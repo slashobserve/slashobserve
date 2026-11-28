@@ -479,7 +479,7 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 - `usage`: the agent's model use so far, cumulative, with `provider`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `model_calls`, `failed_calls`, `retries`, `compactions`, `renewals`, `model_ms` and `max_save_output_tokens`.
   An agent that keeps guards of its own may add their counts: `nudges`, `save_now_refusals`, `stalled_turns`, `one_panel_refusals` and `repair_rounds`, `hypotheses` (its ledger, as `note_hypotheses` takes it, at most 6 and 4 KiB), `call_limit` and `stage_at_save` (`orient`, `hypothesize`, `test` or `conclude`).
   The run stores the larger of each count and the server's own, and the server's ledger and stage when it has them.
-- `agent_state`: `{"session", "carry"}`, any JSON of the agent's own, at most 256 KiB in all, which replaces the state sent before.
+- `agent_state`: `{"session", "carry"}`, any JSON of the agent's own, at most 1 MiB in all, which replaces the state sent before.
   The server keeps it with the run's session, never shows or logs it, and `get_run_brief` returns it.
   `session` is for this attempt; `carry` is also copied to the next attempt of the run, so a retry starts with it.
   A `null` part is left out.

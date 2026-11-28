@@ -82,7 +82,7 @@ const (
 		`"note":{"type":"string","maxLength":500,"description":"One line on what you are doing, shown in the run's steps."},` +
 		`"text":{"type":"string","maxLength":4000,"description":"The end of what your model is writing, shown as live text while the run is running and never stored."},` +
 		`"usage":` + schemaRunUsage + `,` +
-		`"agent_state":{"type":"object","properties":{"session":{"description":"For this attempt."},"carry":{"description":"Also for the next attempt."}},"additionalProperties":false,"description":"Your own state, at most 256 KiB, replacing the last; get_run_brief returns it."},` +
+		`"agent_state":{"type":"object","properties":{"session":{"description":"For this attempt."},"carry":{"description":"Also for the next attempt."}},"additionalProperties":false,"description":"Your own state, at most 1 MiB, replacing the last; get_run_brief returns it."},` +
 		`"steps":{"type":"array","maxItems":20,"items":{"type":"object","properties":{` +
 		`"phase":{"type":"string","enum":["discover","lint","query","save","write","ledger","repair","stage"]},` +
 		`"tool":{"type":"string","maxLength":64},"status":{"type":"string","enum":["ok","error"]},` +

@@ -195,7 +195,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Your own state, at most 256 KiB, replacing the last; get_run_brief returns it."
+      "description": "Your own state, at most 1 MiB, replacing the last; get_run_brief returns it."
     },
     "steps": {
       "type": "array",

@@ -330,7 +330,7 @@ export const briefInput = z.strictObject({
 })
 export type BriefInput = z.infer<typeof briefInput>
 
-export const maxAgentStateBytes = 256 << 10
+export const maxAgentStateBytes = 1 << 20
 export const maxReportedSteps = 20
 
 export const stepPhases = [

@@ -39,7 +39,7 @@ type BriefAnswer struct {
 }
 
 const (
-	MaxAgentStateBytes = 256 << 10
+	MaxAgentStateBytes = 1 << 20
 	MaxReportedSteps   = 20
 )
 
