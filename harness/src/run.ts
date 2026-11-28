@@ -162,13 +162,6 @@ export function failedCallFields(error: CallError): Fields {
   }
 }
 
-const maxFinishMessageRunes = 500
-
-function refusalMessage(error: ToolError): string {
-  const text = `The server refused a call (${error.code}): ${error.message}`
-  return Array.from(text).slice(0, maxFinishMessageRunes).join("")
-}
-
 function failureOf(error: unknown): FailureCode {
   return error instanceof Failure ? error.code : "internal"
 }
@@ -358,11 +351,7 @@ class RunLoop {
       error: error instanceof Error ? error.name : "unknown",
       ...(error instanceof ToolError ? { error_code: error.code } : {}),
     })
-    await this.finishQuietly({
-      outcome: "failed",
-      failure_code: code,
-      ...(error instanceof ToolError ? { message: refusalMessage(error) } : {}),
-    })
+    await this.finishQuietly({ outcome: "failed", failure_code: code })
   }
 
   private async finishQuietly(body: FinishBody): Promise<void> {

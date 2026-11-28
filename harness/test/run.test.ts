@@ -1316,6 +1316,45 @@ describe("the hypothesis ledger in usage", () => {
     return claim
   }
 
+  test("a refused report is logged with the server's code", async () => {
+    const claim = investigation()
+    claim.reportError = () =>
+      new ToolError("invalid_request", 'unknown field "next"')
+    const written: string[] = []
+    configureLog("warn")
+    const spy = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      written.push(String(chunk))
+      return true
+    })
+    try {
+      await runLoop(
+        claim,
+        claimed("why did checkout fail", {
+          kind: "investigate",
+          agent: { loop: true },
+        }),
+        scripted,
+        new AbortController().signal,
+        idle
+      )
+    } finally {
+      spy.mockRestore()
+      configureLog("error")
+    }
+    const failed = written
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((line) => line["msg"] === "run failed")
+    expect(failed).toMatchObject({
+      error: "ToolError",
+      error_code: "invalid_request",
+    })
+    expect(written.join("")).not.toContain("unknown field")
+    expect(claim.finishes.at(-1)).toMatchObject({
+      outcome: "failed",
+      failure_code: "internal",
+    })
+  })
+
   test("every brief, report and finish carries the claim epoch", async () => {
     const claim = investigation()
     await runLoop(
@@ -1334,26 +1373,5 @@ describe("the hypothesis ledger in usage", () => {
     expect(claim.finishes.length).toBeGreaterThan(0)
     const calls = [...claim.briefs, ...claim.reports, ...claim.finishes]
     expect(calls.map((call) => call.claim_epoch)).toEqual(calls.map(() => 7))
-  })
-
-  test("a refused report finishes with the server's code and message", async () => {
-    const claim = investigation()
-    claim.reportError = () =>
-      new ToolError("invalid_request", 'unknown field "next"')
-    await runLoop(
-      claim,
-      claimed("why did checkout fail", {
-        kind: "investigate",
-        agent: { loop: true },
-      }),
-      scripted,
-      new AbortController().signal,
-      idle
-    )
-    const finish = claim.finishes.at(-1)
-    expect(finish?.outcome).toBe("failed")
-    expect(finish?.message).toBe(
-      'The server refused a call (invalid_request): unknown field "next"'
-    )
   })
 })
