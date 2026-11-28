@@ -19,7 +19,9 @@ packages() {
 
 shard="${1:-}"
 if [[ "$shard" == shards ]]; then
-  echo "$named $(seq -f 'rest-%g' -s ' ' 1 "$rest")"
+  list="$named"
+  for ((i = 1; i <= rest; i++)); do list+=" rest-$i"; done
+  echo "$list"
 elif [[ "$shard" =~ ^rest-([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= rest)); then
   taken=()
   for name in $named; do
