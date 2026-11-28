@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Folder } from "@/folders/queries"
 import { addPill, encodePills } from "@/logs/pills"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { logsDraft, tracesDraft, type SearchDraft } from "./draft"
@@ -49,22 +50,26 @@ function stubServer(refuse = false) {
   const saved: unknown[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/folders") return json({ folders })
-      if (url.pathname === "/api/v1/saved-searches") {
-        const body = JSON.parse(await request.text())
-        saved.push(body)
-        if (refuse) {
-          return json(
-            { error: "unknown datasource", code: "unknown_datasource" },
-            422
-          )
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/folders") return json({ folders })
+        if (url.pathname === "/api/v1/saved-searches") {
+          const body = JSON.parse(await request.text())
+          saved.push(body)
+          if (refuse) {
+            return json(
+              { error: "unknown datasource", code: "unknown_datasource" },
+              422
+            )
+          }
+          const echoed: Record<string, unknown> = { ...body }
+          delete echoed.folder_id
+          return json(echoed, 201)
         }
-        return json({ ...body }, 201)
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+        return json({ error: "not found", code: "not_found" }, 404)
+      })
+    )
   )
   return saved
 }

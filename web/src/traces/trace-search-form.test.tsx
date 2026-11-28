@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { TraceSearchForm } from "./trace-search-form"
@@ -61,11 +62,13 @@ describe("TraceSearchForm on ClickHouse", () => {
   function clickhouseForm() {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ values: ["checkout", "payments"] }), {
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(
+          async () =>
+            new Response(JSON.stringify({ values: ["checkout", "payments"] }), {
+              headers: { "Content-Type": "application/json" },
+            })
+        )
       )
     )
     const onSubmit = vi.fn()
@@ -118,7 +121,7 @@ describe("TraceSearchForm on Jaeger", () => {
           headers: { "Content-Type": "application/json" },
         })
     )
-    vi.stubGlobal("fetch", fetchMock)
+    vi.stubGlobal("fetch", completing(fetchMock))
     const onSubmit = vi.fn()
     const view = renderWithProviders(
       <>

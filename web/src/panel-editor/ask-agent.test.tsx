@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { observeKeys } from "@/api/keys"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { AskAgent } from "./ask-agent"
@@ -32,17 +33,19 @@ function stubServer(poll: () => Route) {
   })
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      if (request.method === "POST") {
-        created.push(await request.clone().json())
-        await held
-        return json({
-          status: 202,
-          body: { suggestion: { id: "s1", status: "queued" } },
-        })
-      }
-      return json(poll())
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        if (request.method === "POST") {
+          created.push(await request.clone().json())
+          await held
+          return json({
+            status: 202,
+            body: { suggestion: { id: "s1", status: "queued" } },
+          })
+        }
+        return json(poll())
+      })
+    )
   )
   return { created, release }
 }

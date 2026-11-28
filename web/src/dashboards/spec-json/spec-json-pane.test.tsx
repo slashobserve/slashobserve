@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import type { Dashboard, SpecValidator } from "@/spec"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { SpecJsonPane } from "./spec-json-pane"
@@ -51,13 +52,15 @@ function savedEnvelope(description: string) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const body = (await request.json()) as { spec: Dashboard }
-      return new Response(
-        JSON.stringify(savedEnvelope(body.spec.description ?? "")),
-        { status: 201, headers: { "Content-Type": "application/json" } }
-      )
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const body = (await request.json()) as { spec: Dashboard }
+        return new Response(
+          JSON.stringify(savedEnvelope(body.spec.description ?? "")),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        )
+      })
+    )
   )
 })
 

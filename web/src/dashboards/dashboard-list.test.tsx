@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { parseSearch, stringifySearch } from "@/lib/search"
 import type { Folder } from "@/folders/queries"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import type { DashboardSummary } from "./dashboard-columns"
@@ -117,20 +118,22 @@ function serve(dashboards: DashboardSummary[]) {
   vi.stubGlobal("EventSource", IdleEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/dashboards") {
-        return json({
-          dashboards,
-          next_cursor: null,
-          total_count: dashboards.length,
-        })
-      }
-      if (url.pathname === "/api/v1/folders") {
-        return json({ folders: [shop, ops] })
-      }
-      return json({ error: { code: "not_found", message: "no" } })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/dashboards") {
+          return json({
+            dashboards,
+            next_cursor: null,
+            total_count: dashboards.length,
+          })
+        }
+        if (url.pathname === "/api/v1/folders") {
+          return json({ folders: [shop, ops] })
+        }
+        return json({ error: { code: "not_found", message: "no" } })
+      })
+    )
   )
 }
 

@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { inboxKeys, type InboxView } from "@/api/keys"
 import { ActivityStreamProvider } from "@/live/activity-stream"
 import { FakeEventSource } from "@/test/fake-event-source"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import type { InboxItem } from "./inbox-item"
@@ -56,13 +58,15 @@ beforeEach(() => {
   vi.stubGlobal("EventSource", FakeEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      requests.push(new URL(request.url))
-      return new Response(JSON.stringify(page([10, 9])), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn(async (request: Request) => {
+        requests.push(new URL(request.url))
+        return new Response(JSON.stringify(page([10, 9])), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
       })
-    })
+    )
   )
   useInboxPanelStore.setState({ open: false, view: "for_you", filter: "open" })
 })
@@ -137,18 +141,20 @@ describe("inbox mutations", () => {
     const answer = { send: () => {} }
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        const url = new URL(request.url)
-        requests.push(url)
-        if (request.method === "GET")
-          return new Response(JSON.stringify(page([9, 8])), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
+      completing(
+        vi.fn(async (request: Request) => {
+          const url = new URL(request.url)
+          requests.push(url)
+          if (request.method === "GET")
+            return new Response(JSON.stringify(page([9, 8])), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            })
+          return new Promise<Response>((resolve) => {
+            answer.send = () => resolve(new Response(null, { status: 204 }))
           })
-        return new Promise<Response>((resolve) => {
-          answer.send = () => resolve(new Response(null, { status: 204 }))
         })
-      })
+      )
     )
     return answer
   }
@@ -193,7 +199,7 @@ describe("inbox mutations", () => {
   test("puts the count back when the write fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(null, { status: 500 }))
+      completing(vi.fn(async () => new Response(null, { status: 500 })))
     )
     const client = testQueryClient()
     seedUnread(client)
@@ -243,7 +249,7 @@ describe("usePanelInboxList", () => {
 })
 
 describe("useInboxLive", () => {
-  const event = {
+  const event = fixture(componentSchemas.ActivityEvent, {
     seq: 1,
     type: "dashboard.created",
     target: { kind: "dashboard", id: "d1" },
@@ -252,7 +258,7 @@ describe("useInboxLive", () => {
     actor: { kind: "user", id: "u1", run_id: null },
     data: {},
     created_at: "2026-11-25T10:00:00Z",
-  }
+  })
 
   function mount() {
     vi.useFakeTimers()

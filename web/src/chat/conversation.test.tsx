@@ -7,6 +7,7 @@ import { noModelReviseText } from "@/conversation/delivery"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import { redactedRun } from "@/test/agent-request"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { Conversation } from "./conversation"
@@ -103,7 +104,7 @@ function stubServer(
       )
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -483,7 +484,7 @@ describe("Conversation", () => {
     ["a new revision", { status: 202, body: { request: revision } }, true],
     [
       "a replay of the first one",
-      { status: 200, body: { request: revision, replayed: true } },
+      { status: 200, body: { request: revision } },
       true,
     ],
     [

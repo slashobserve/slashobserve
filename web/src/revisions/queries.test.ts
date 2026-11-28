@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { revisionsQuery } from "./queries"
@@ -23,7 +24,7 @@ describe("revisionsQuery", () => {
         ? json({ revisions: [{ id: "r1" }], next_cursor: "page-2" })
         : json({ revisions: [{ id: "r2" }], next_cursor: null })
     })
-    vi.stubGlobal("fetch", fetchMock)
+    vi.stubGlobal("fetch", completing(fetchMock))
     const revisions = await testQueryClient().fetchQuery(revisionsQuery("d1"))
     expect(revisions.map((revision) => revision.id)).toEqual(["r1", "r2"])
     expect(fetchMock).toHaveBeenCalledTimes(2)

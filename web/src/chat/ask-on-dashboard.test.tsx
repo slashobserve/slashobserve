@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
@@ -33,7 +34,7 @@ function stubCreate() {
         headers: { "Content-Type": "application/json" },
       })
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 

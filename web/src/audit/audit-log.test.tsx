@@ -2,6 +2,9 @@ import { act, screen, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import type { components } from "@/api/schema.gen"
+import { completing, fixture, type Partially } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AuditLog } from "./audit-log"
@@ -19,7 +22,7 @@ let liveStream: FakeStream | null = null
 let streamRequests: { url: string; init?: RequestInit | undefined }[] = []
 
 function auditEvent(id: string, fields: Partial<AuditEvent> = {}): AuditEvent {
-  return {
+  return fixture(componentSchemas.AuditEvent, {
     id,
     seq: 1,
     occurred_at: "2026-11-21T06:00:00Z",
@@ -36,7 +39,7 @@ function auditEvent(id: string, fields: Partial<AuditEvent> = {}): AuditEvent {
     target_id: null,
     data: {},
     ...fields,
-  } as AuditEvent
+  })
 }
 
 function json(body: unknown, status = 200): Response {
@@ -44,6 +47,13 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   })
+}
+
+function eventsJson(
+  body: Partially<components["schemas"]["AuditEventList"]>,
+  status = 200
+): Response {
+  return json(fixture(componentSchemas.AuditEventList, body), status)
 }
 
 type Routes = {
@@ -69,33 +79,43 @@ function serve(routes: Routes = {}) {
         case "/api/v1/audit/events":
           return Promise.resolve(
             routes.events?.(url) ??
-              json({ events: [], next_cursor: null, form: "kql" })
+              json(
+                fixture(componentSchemas.AuditEventList, {
+                  events: [],
+                  next_cursor: null,
+                  form: "kql",
+                })
+              )
           )
         case "/api/v1/audit/facets":
           return Promise.resolve(
-            json({
-              field: url.searchParams.get("field"),
-              values:
-                url.searchParams.get("field") === "outcome"
-                  ? [
-                      { value: "success", count: 40 },
-                      { value: "denied", count: 2 },
-                    ]
-                  : [],
-              form: "kql",
-            })
+            json(
+              fixture(componentSchemas.AuditFacets, {
+                field: url.searchParams.get("field") ?? "",
+                values:
+                  url.searchParams.get("field") === "outcome"
+                    ? [
+                        { value: "success", count: 40 },
+                        { value: "denied", count: 2 },
+                      ]
+                    : [],
+                form: "kql",
+              })
+            )
           )
         case "/api/v1/audit/histogram":
           return Promise.resolve(
-            json({
-              step_ms: 1_800_000,
-              total: routes.total ?? 42,
-              buckets: [
-                { time: "2026-11-21T05:00:00Z", count: 40 },
-                { time: "2026-11-21T05:30:00Z", count: 2 },
-              ],
-              form: "kql",
-            })
+            json(
+              fixture(componentSchemas.AuditHistogram, {
+                step_ms: 1_800_000,
+                total: routes.total ?? 42,
+                buckets: [
+                  { time: "2026-11-21T05:00:00Z", count: 40 },
+                  { time: "2026-11-21T05:30:00Z", count: 2 },
+                ],
+                form: "kql",
+              })
+            )
           )
         case "/api/v1/audit/fields":
           return Promise.resolve(
@@ -179,7 +199,7 @@ beforeEach(() => {
   toastSuccess.mockReset()
   liveStream = null
   streamRequests = []
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -208,12 +228,12 @@ describe("AuditLog", () => {
     serve({
       events: (url) =>
         url.searchParams.get("cursor") === "next"
-          ? json({
+          ? eventsJson({
               events: [auditEvent("e3", { action: "auth.login" })],
               next_cursor: null,
               form: "kql",
             })
-          : json({
+          : eventsJson({
               events: [
                 auditEvent("e1", { action: "dashboard.delete" }),
                 auditEvent("e2", { outcome: "denied", actor_name: "Zoë" }),
@@ -299,7 +319,7 @@ describe("AuditLog", () => {
               { error: "cannot read this query", code: "query_invalid" },
               422
             )
-          : json({
+          : eventsJson({
               events: [auditEvent("e1", { action: "dashboard.delete" })],
               next_cursor: null,
               form: "kql",
@@ -332,7 +352,7 @@ describe("AuditLog", () => {
               { error: "cannot read this query", code: "query_invalid" },
               422
             )
-          : json({
+          : eventsJson({
               events: [auditEvent("e1", { action: "dashboard.delete" })],
               next_cursor: null,
               form: "kql",
@@ -397,7 +417,7 @@ describe("AuditLog", () => {
   it("puts live events on top and turns Live off when the stream refuses", async () => {
     serve({
       events: () =>
-        json({
+        eventsJson({
           events: [auditEvent("e1", { action: "dashboard.delete" })],
           next_cursor: null,
           form: "kql",
@@ -478,7 +498,7 @@ describe("AuditLog", () => {
     serve({
       events: () => {
         lists++
-        return json({
+        return eventsJson({
           events: lists < 3 ? [] : [auditEvent("reloaded")],
           next_cursor: null,
           form: "kql",
@@ -570,7 +590,7 @@ describe("AuditLog", () => {
       stream: () => answers.shift() as Response,
       events: () => {
         lists++
-        return json({ events: [], next_cursor: null, form: "kql" })
+        return eventsJson({ events: [], next_cursor: null, form: "kql" })
       },
     })
     vi.spyOn(Math, "random").mockReturnValue(0)

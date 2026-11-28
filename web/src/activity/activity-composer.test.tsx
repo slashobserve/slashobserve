@@ -3,6 +3,7 @@ import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { pinnedText, ungated, type GateInput } from "@/conversation/delivery"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -40,37 +41,39 @@ function stubServer(
   const posts: Post[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      if (request.method === "POST") {
-        posts.push({ path: pathname, body: await request.clone().json() })
-        await postHeld()
-        return json(
-          {
-            thread: { id: "t1" },
-            message: { id: "m1", thread_id: "t1", body: "", ...sent },
-            to: "everyone",
-            replayed: false,
-          },
-          201
-        )
-      }
-      if (pathname === "/api/v1/agent") {
-        return json({
-          available: true,
-          provider: "anthropic",
-          model: "claude-haiku-5-5",
-          effort: null,
-        })
-      }
-      if (pathname === "/api/v1/agents") {
-        return json({
-          connected: [{ grant_id: grantId, client_name: "Claude Code" }],
-          service_accounts: [],
-        })
-      }
-      return json({ service_accounts: [] })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const { pathname } = new URL(request.url)
+        if (request.method === "POST") {
+          posts.push({ path: pathname, body: await request.clone().json() })
+          await postHeld()
+          return json(
+            {
+              thread: { id: "t1" },
+              message: { id: "m1", thread_id: "t1", body: "", ...sent },
+              to: "everyone",
+              replayed: false,
+            },
+            201
+          )
+        }
+        if (pathname === "/api/v1/agent") {
+          return json({
+            available: true,
+            provider: "anthropic",
+            model: "claude-haiku-5-5",
+            effort: null,
+          })
+        }
+        if (pathname === "/api/v1/agents") {
+          return json({
+            connected: [{ grant_id: grantId, client_name: "Claude Code" }],
+            service_accounts: [],
+          })
+        }
+        return json({ service_accounts: [] })
+      })
+    )
   )
   return posts
 }

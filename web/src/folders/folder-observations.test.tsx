@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { FolderObservations } from "./folder-observations"
@@ -24,12 +25,14 @@ function serve(
   const requested: URL[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      requested.push(url)
-      const page = pages[url.searchParams.has("cursor") ? 1 : 0]
-      return json(page)
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        requested.push(url)
+        const page = pages[url.searchParams.has("cursor") ? 1 : 0]
+        return json(page)
+      })
+    )
   )
   return requested
 }
@@ -105,8 +108,10 @@ describe("FolderObservations", () => {
   it("shows a retryable problem when the list fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        json({ error: { code: "internal", message: "boom" } }, 500)
+      completing(
+        vi.fn(async () =>
+          json({ error: { code: "internal", message: "boom" } }, 500)
+        )
       )
     )
     renderSection()

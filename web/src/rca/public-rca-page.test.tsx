@@ -2,6 +2,7 @@ import { Suspense } from "react"
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { PublicRcaPage } from "./public-rca-page"
@@ -50,7 +51,7 @@ const frames = {
     step_ms: 60000,
     queries: [],
     cached: false,
-    ran_at: to,
+    executed_at: to,
   },
 }
 
@@ -65,23 +66,27 @@ function mockServer(newest: number | null = null, height?: number) {
   const paths: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn((request: Request) => {
-      const path = new URL(request.url).pathname
-      paths.push(path)
-      if (path === `/api/v1/public/${token}/rca`) {
-        const blocks =
-          height === undefined
-            ? view.blocks
-            : view.blocks.map((block) =>
-                block.kind === "snapshot" ? { ...block, height } : block
-              )
-        return Promise.resolve(json({ ...view, blocks, superseded_by: newest }))
-      }
-      if (path === `/api/v1/public/${token}/rca/snapshots/${snapshotId}`) {
-        return Promise.resolve(json(frames))
-      }
-      return Promise.resolve(new Response(null, { status: 401 }))
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const path = new URL(request.url).pathname
+        paths.push(path)
+        if (path === `/api/v1/public/${token}/rca`) {
+          const blocks =
+            height === undefined
+              ? view.blocks
+              : view.blocks.map((block) =>
+                  block.kind === "snapshot" ? { ...block, height } : block
+                )
+          return Promise.resolve(
+            json({ ...view, blocks, superseded_by: newest })
+          )
+        }
+        if (path === `/api/v1/public/${token}/rca/snapshots/${snapshotId}`) {
+          return Promise.resolve(json(frames))
+        }
+        return Promise.resolve(new Response(null, { status: 401 }))
+      })
+    )
   )
   return paths
 }

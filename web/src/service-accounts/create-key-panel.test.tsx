@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { serviceAccountKeys } from "@/api/keys"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { CreateKeyPanel } from "./create-key-panel"
@@ -34,36 +35,38 @@ function serve(current: ServiceAccount, keyFailures = 0) {
   let failuresLeft = keyFailures
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const body =
-        request.method === "GET" ? null : ((await request.json()) as unknown)
-      calls.push({ method: request.method, url: request.url, body })
-      const json = (value: unknown, status = 200) =>
-        new Response(JSON.stringify(value), {
-          status,
-          headers: { "Content-Type": "application/json" },
-        })
-      if (request.method === "PATCH") {
-        return json({ ...current, ...(body as object) })
-      }
-      if (request.method === "POST" && request.url.endsWith("/keys")) {
-        if (failuresLeft > 0) {
-          failuresLeft -= 1
-          return json({ code: "internal", message: "key store is down" }, 500)
+    completing(
+      vi.fn(async (request: Request) => {
+        const body =
+          request.method === "GET" ? null : ((await request.json()) as unknown)
+        calls.push({ method: request.method, url: request.url, body })
+        const json = (value: unknown, status = 200) =>
+          new Response(JSON.stringify(value), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          })
+        if (request.method === "PATCH") {
+          return json({ ...current, ...(body as object) })
         }
-        return json(
-          { token: "sok_secret", key: { id: "k1", name: "laptop" } },
-          201
-        )
-      }
-      if (
-        request.method === "POST" &&
-        request.url.endsWith("/service-accounts")
-      ) {
-        return json({ ...current, id: "a2", ...(body as object) }, 201)
-      }
-      return json({})
-    })
+        if (request.method === "POST" && request.url.endsWith("/keys")) {
+          if (failuresLeft > 0) {
+            failuresLeft -= 1
+            return json({ code: "internal", message: "key store is down" }, 500)
+          }
+          return json(
+            { token: "sok_secret", key: { id: "k1", name: "laptop" } },
+            201
+          )
+        }
+        if (
+          request.method === "POST" &&
+          request.url.endsWith("/service-accounts")
+        ) {
+          return json({ ...current, id: "a2", ...(body as object) }, 201)
+        }
+        return json({})
+      })
+    )
   )
   return calls
 }

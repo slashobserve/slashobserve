@@ -7,6 +7,7 @@ import {
   type AnchorLayoutStore,
 } from "@/panels/anchor-layout"
 import type { Anchor } from "@/panels/anchors"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AskPins } from "./ask-pins"
@@ -47,7 +48,6 @@ function summary(fields: Record<string, unknown>) {
     anchor: onRow,
     requested_by: { kind: "user", id: "u1", name: "Ada" },
     created_at: "2026-11-21T14:31:00Z",
-    read_only: false,
     status: "succeeded",
     trigger: "person",
     observation_id: null,
@@ -59,10 +59,12 @@ function stubRequests(requests: Record<string, unknown>[]) {
   const listed: URL[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      listed.push(new URL(request.url))
-      return Response.json({ requests, next_cursor: null })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        listed.push(new URL(request.url))
+        return Response.json({ requests, next_cursor: null })
+      })
+    )
   )
   return listed
 }
@@ -126,7 +128,7 @@ describe("AskPins", () => {
     const listed = stubRequests([
       summary({ id: "r1" }),
       summary({ id: "r2", requested_by: { kind: "user", id: "u2" } }),
-      summary({ id: "r3", read_only: true }),
+      summary({ id: "r3", requested_by: { kind: "user", id: "u3" } }),
     ])
     const { user } = renderPins()
     const pin = await screen.findByRole("button", {

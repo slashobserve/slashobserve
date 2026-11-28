@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { OpenObservations, useOpenObservationsPage } from "./open-observations"
@@ -46,7 +47,7 @@ function answer(
       headers: { "content-type": "application/json" },
     })
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 

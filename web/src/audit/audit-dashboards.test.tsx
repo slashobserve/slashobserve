@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Folder } from "@/folders/queries"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { AuditDashboards } from "./audit-dashboards"
@@ -84,26 +85,28 @@ function serve(folders: Folder[], searches: unknown[] = []) {
   vi.stubGlobal("EventSource", IdleEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      requestedPaths.push(url.pathname)
-      const detail = folders.find(
-        (item) => url.pathname === `/api/v1/folders/${item.id}`
-      )
-      if (detail !== undefined) return json(detail)
-      switch (url.pathname) {
-        case "/api/v1/folders":
-          return json({ folders })
-        case "/api/v1/dashboards":
-          dashboardLists.push(url.searchParams)
-          return json({ dashboards: [], next_cursor: null, total_count: 0 })
-        case "/api/v1/observations":
-          return json({ observations: [], next_cursor: null })
-        case "/api/v1/saved-searches":
-          return json({ saved_searches: searches, next_cursor: null })
-      }
-      return new Response("{}", { status: 404 })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        requestedPaths.push(url.pathname)
+        const detail = folders.find(
+          (item) => url.pathname === `/api/v1/folders/${item.id}`
+        )
+        if (detail !== undefined) return json(detail)
+        switch (url.pathname) {
+          case "/api/v1/folders":
+            return json({ folders })
+          case "/api/v1/dashboards":
+            dashboardLists.push(url.searchParams)
+            return json({ dashboards: [], next_cursor: null, total_count: 0 })
+          case "/api/v1/observations":
+            return json({ observations: [], next_cursor: null })
+          case "/api/v1/saved-searches":
+            return json({ saved_searches: searches, next_cursor: null })
+        }
+        return new Response("{}", { status: 404 })
+      })
+    )
   )
   return dashboardLists
 }

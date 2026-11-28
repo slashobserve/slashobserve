@@ -1,6 +1,8 @@
 import { act, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { ImportPage } from "./import-page"
@@ -11,23 +13,18 @@ const dashboardId = "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71"
 const grafanaJson = JSON.stringify({ title: "Checkout", panels: [] })
 const otherJson = JSON.stringify({ title: "Payments", panels: [] })
 
-const preview = {
+const preview = fixture(componentSchemas.ImportPreview, {
   summary: {
     format: "classic",
     title: "Checkout",
     uid: "checkout",
     schema_version: 39,
     bytes: 120,
-    panels: 0,
-    rows: 0,
-    variables: 0,
   },
-  datasources: [],
   existing: null,
   ready: true,
-  report: {},
   spec: {},
-}
+})
 
 const existing = {
   dashboard_id: dashboardId,
@@ -36,16 +33,15 @@ const existing = {
   can_update: true,
 }
 
-const imported = {
+const imported = fixture(componentSchemas.ImportedDashboard, {
   dashboard: {
     id: dashboardId,
     title: "Checkout",
     folder: { id: "f1", title: "General", general: true, personal: false },
   },
   version: { version: 1 },
-  import: { datasources: [], report: {} },
   folder_note: null,
-}
+})
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

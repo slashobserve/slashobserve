@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { ProposalsButton } from "./proposals-button"
@@ -39,10 +40,7 @@ function proposal(id: string, over: object = {}) {
 }
 
 function serve(reply: Response | Promise<Response>) {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => reply)
-  )
+  vi.stubGlobal("fetch", completing(vi.fn(async () => reply)))
 }
 
 function list(proposals: object[], next_cursor: string | null = null) {

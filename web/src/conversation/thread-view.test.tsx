@@ -10,6 +10,7 @@ import type {
 } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { noModelReviseText, pinnedText, type AgentGate } from "./delivery"
@@ -170,7 +171,7 @@ function stubFetch(routes: Record<string, Route>) {
       })
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 

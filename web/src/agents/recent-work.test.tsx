@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { AgentRef } from "./agent-ref"
@@ -60,7 +61,7 @@ function serve(reply: (url: URL) => Response) {
       ? reply(url)
       : json({ error: "unexpected", code: "unexpected" }, 500)
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 

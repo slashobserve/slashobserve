@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { PanelPicker } from "./panel-picker"
@@ -49,19 +50,21 @@ beforeEach(() => {
   added = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (
-        request.method === "POST" &&
-        url.pathname === "/api/v1/observations/o1/blocks"
-      ) {
-        added.push(await request.json())
-        return Response.json({ block: { id: "b9" } }, { status: 201 })
-      }
-      const body = replies[`${request.method} ${url.pathname}`]
-      if (body === undefined) return new Response(null, { status: 599 })
-      return Response.json(body)
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (
+          request.method === "POST" &&
+          url.pathname === "/api/v1/observations/o1/blocks"
+        ) {
+          added.push(await request.json())
+          return Response.json({ block: { id: "b9" } }, { status: 201 })
+        }
+        const body = replies[`${request.method} ${url.pathname}`]
+        if (body === undefined) return new Response(null, { status: 599 })
+        return Response.json(body)
+      })
+    )
   )
 })
 

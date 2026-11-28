@@ -45,12 +45,18 @@ describe("api client", () => {
     const handler = vi.fn()
     setUnauthorizedHandler(handler)
     const reply = (status: number) =>
-      vi.fn().mockResolvedValue(
-        new Response(JSON.stringify({ error: "no", code: "x" }), {
-          status,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
+      vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify(
+              status === 200
+                ? { authenticated: false }
+                : { error: "no", code: "x" }
+            ),
+            { status, headers: { "Content-Type": "application/json" } }
+          )
+        )
     for (const status of [200, 403]) {
       vi.stubGlobal("fetch", reply(status))
       await api.GET("/auth/session", { baseUrl })

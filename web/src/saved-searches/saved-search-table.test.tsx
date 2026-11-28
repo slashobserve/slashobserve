@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Folder } from "@/folders/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { SavedSearch } from "./queries"
@@ -79,14 +80,16 @@ function json(body: unknown): Response {
 function serve(searches: SavedSearch[]) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/folders") return json({ folders })
-      if (url.pathname === "/api/v1/saved-searches") {
-        return json({ saved_searches: searches, next_cursor: null })
-      }
-      return json({})
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/folders") return json({ folders })
+        if (url.pathname === "/api/v1/saved-searches") {
+          return json({ saved_searches: searches, next_cursor: null })
+        }
+        return json({})
+      })
+    )
   )
 }
 

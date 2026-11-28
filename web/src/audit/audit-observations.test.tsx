@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Folder } from "@/folders/queries"
 import { parseSearch, stringifySearch } from "@/lib/search"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { AuditObservations } from "./audit-observations"
@@ -52,23 +53,25 @@ function serve(
   const requested: URL[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      requested.push(url)
-      switch (url.pathname) {
-        case "/api/v1/folders":
-          return json({ folders })
-        case "/api/v1/observations":
-          return json({
-            observations: observations.map((item) => ({
-              ...item,
-              updated_at: "2026-11-06T09:00:00Z",
-            })),
-            next_cursor: null,
-          })
-      }
-      return json({}, 404)
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        requested.push(url)
+        switch (url.pathname) {
+          case "/api/v1/folders":
+            return json({ folders })
+          case "/api/v1/observations":
+            return json({
+              observations: observations.map((item) => ({
+                ...item,
+                updated_at: "2026-11-06T09:00:00Z",
+              })),
+              next_cursor: null,
+            })
+        }
+        return json({}, 404)
+      })
+    )
   )
   return requested
 }
@@ -158,10 +161,7 @@ describe("AuditObservations", () => {
   })
 
   it("offers a retry when the folders do not load", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => json({}, 500))
-    )
+    vi.stubGlobal("fetch", completing(vi.fn(async () => json({}, 500))))
     renderPage()
 
     expect(

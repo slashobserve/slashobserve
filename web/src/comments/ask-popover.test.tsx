@@ -15,6 +15,7 @@ import type { SidePanelCard } from "@/dashboards/dock"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import type { Anchor } from "@/panels/anchors"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import type { CanvasSubject } from "./canvas-host"
@@ -162,7 +163,7 @@ function stubServer(turns: ObserveRequest[] = []) {
       return Response.json({ service_accounts: [], connected: [] })
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return posts
 }
 
@@ -707,7 +708,7 @@ describe("AskPopover", () => {
         return Response.json({ service_accounts: [], connected: [] })
       }
     )
-    vi.stubGlobal("fetch", fetch)
+    vi.stubGlobal("fetch", completing(fetch))
     const running = { ...working, can_cancel: true } as ObserveRequest
     const queryClient = seeded()
     queryClient.setQueryData(observeKeys.request("r2"), running)
@@ -825,10 +826,12 @@ describe("AskPopover", () => {
     })
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        if (request.method === "POST") await held
-        return served(request)
-      })
+      completing(
+        vi.fn(async (request: Request) => {
+          if (request.method === "POST") await held
+          return served(request)
+        })
+      )
     )
     const onChatAsked = vi.fn()
     const { user } = renderAsk({ onChatAsked })

@@ -6,6 +6,7 @@ import { ApiError, problemText } from "@/api/errors"
 import type { Message, Thread } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
 import { starterNote } from "@/dashboards/permissions"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import {
@@ -125,7 +126,7 @@ function stubFetch(body: unknown, status = 200) {
         headers: { "Content-Type": "application/json" },
       })
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -721,7 +722,7 @@ describe("AnswerCard", () => {
             headers: { "Content-Type": "application/json" },
           })
     })
-    vi.stubGlobal("fetch", fetch)
+    vi.stubGlobal("fetch", completing(fetch))
     return fetch
   }
 

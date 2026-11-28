@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { RcaRevisionPage } from "./rca-revision-page"
@@ -58,7 +59,7 @@ const snapshot = {
       step_ms: 60000,
       queries: [],
       cached: false,
-      ran_at: to,
+      executed_at: to,
     },
   },
 }
@@ -67,34 +68,41 @@ function serve(rcaStatus: number) {
   const paths: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn((request: Request) => {
-      const path = new URL(request.url).pathname
-      paths.push(path)
-      const reply = (status: number, body: unknown) =>
-        Promise.resolve(
-          new Response(JSON.stringify(body), {
-            status,
-            headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn((request: Request) => {
+        const path = new URL(request.url).pathname
+        paths.push(path)
+        const reply = (status: number, body: unknown) =>
+          Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
+        if (path === `/api/v1/observations/${observationId}/rcas/1`) {
+          return rcaStatus === 200
+            ? reply(200, { rca })
+            : reply(rcaStatus, { error: "not found", code: "not_found" })
+        }
+        if (path === `/api/v1/observations/${observationId}/rcas`) {
+          return reply(200, {
+            rcas: [2, 1].map((revision) => ({
+              id: rca.id,
+              revision,
+              title: rca.title,
+              summary: rca.summary,
+              observation_state: rca.observation_state,
+              created_by: rca.created_by,
+              created_at: rca.created_at,
+            })),
           })
-        )
-      if (path === `/api/v1/observations/${observationId}/rcas/1`) {
-        return rcaStatus === 200
-          ? reply(200, { rca })
-          : reply(rcaStatus, { error: "not found", code: "not_found" })
-      }
-      if (path === `/api/v1/observations/${observationId}/rcas`) {
-        return reply(200, {
-          rcas: [
-            { ...rca, revision: 2 },
-            { ...rca, revision: 1 },
-          ],
-        })
-      }
-      if (path === `/api/v1/snapshots/${snapshotId}`) {
-        return reply(200, snapshot)
-      }
-      return reply(404, { error: "not found", code: "not_found" })
-    })
+        }
+        if (path === `/api/v1/snapshots/${snapshotId}`) {
+          return reply(200, snapshot)
+        }
+        return reply(404, { error: "not found", code: "not_found" })
+      })
+    )
   )
   return paths
 }

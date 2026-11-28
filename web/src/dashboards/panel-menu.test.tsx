@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { LayoutPanel } from "@/spec"
 import { DatasourceListProvider } from "@/datasources/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { useCanvasTool } from "./canvas-tools"
@@ -104,11 +105,13 @@ async function chooseComment(user: ReturnType<typeof renderMenu>["user"]) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ available: false }), {
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ available: false }), {
+            headers: { "Content-Type": "application/json" },
+          })
+      )
     )
   )
   holdMenuExit()
@@ -278,11 +281,13 @@ describe("PanelMenu", () => {
   it("offers Ask to a Commenter once the agent is available", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ available: true }), {
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(
+          async () =>
+            new Response(JSON.stringify({ available: true }), {
+              headers: { "Content-Type": "application/json" },
+            })
+        )
       )
     )
     const { user } = renderMenu()

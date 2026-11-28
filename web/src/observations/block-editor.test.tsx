@@ -13,6 +13,7 @@ import {
 import { DatasourceListProvider } from "@/datasources/queries"
 import { loadSpecValidator } from "@/spec"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -83,30 +84,35 @@ beforeEach(() => {
   sent = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      const text = await request.text()
-      sent.push({
-        method: request.method,
-        path: url.pathname,
-        body: text === "" ? undefined : JSON.parse(text),
-      })
-      if (request.method === "PATCH" && url.pathname === "/api/v1/blocks/b1") {
-        return Response.json({
-          block: { ...panelBlock(["update"]), version: 4 },
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        const text = await request.text()
+        sent.push({
+          method: request.method,
+          path: url.pathname,
+          body: text === "" ? undefined : JSON.parse(text),
         })
-      }
-      if (
-        request.method === "POST" &&
-        url.pathname === "/api/v1/observations/o1/blocks"
-      ) {
-        return Response.json(
-          { block: { ...panelBlock(["update"]), id: "b2" } },
-          { status: 201 }
-        )
-      }
-      return new Response(null, { status: 599 })
-    })
+        if (
+          request.method === "PATCH" &&
+          url.pathname === "/api/v1/blocks/b1"
+        ) {
+          return Response.json({
+            block: { ...panelBlock(["update"]), version: 4 },
+          })
+        }
+        if (
+          request.method === "POST" &&
+          url.pathname === "/api/v1/observations/o1/blocks"
+        ) {
+          return Response.json(
+            { block: { ...panelBlock(["update"]), id: "b2" } },
+            { status: 201 }
+          )
+        }
+        return new Response(null, { status: 599 })
+      })
+    )
   )
 })
 

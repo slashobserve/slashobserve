@@ -2,6 +2,7 @@ import { fireEvent, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AuditDetail } from "./audit-detail"
@@ -71,7 +72,7 @@ function open(
 beforeEach(() => {
   document.body.replaceChildren()
   fetchMock.mockReset()
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => vi.unstubAllGlobals()
 })
 

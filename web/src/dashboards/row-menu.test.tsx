@@ -12,6 +12,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { components } from "@/api/schema.gen"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { DashboardRowMenu } from "./row-menu"
@@ -55,11 +56,14 @@ function dashboard(over: Partial<Summary>): Summary {
 function stubServer() {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ folders }), {
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(async (request: Request) =>
+        request.method === "DELETE"
+          ? new Response(null, { status: 204 })
+          : new Response(JSON.stringify({ folders }), {
+              headers: { "Content-Type": "application/json" },
+            })
+      )
     )
   )
 }

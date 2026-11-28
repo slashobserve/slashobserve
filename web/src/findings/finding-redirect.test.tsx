@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { Route as FindingRoute } from "@/routes/_authed/_shell/findings/$findingId"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 const findingId = "3f1c9a52-7d0e-4b8a-9c21-5e6f7a8b9c01"
@@ -80,14 +81,16 @@ describe("the /findings/<id> address", () => {
     const requested: string[] = []
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        requested.push(new URL(request.url).pathname)
-        return json({
-          finding: { id: findingId, observation_id: observationId },
-          folder: null,
-          permissions: {},
+      completing(
+        vi.fn(async (request: Request) => {
+          requested.push(new URL(request.url).pathname)
+          return json({
+            finding: { id: findingId, observation_id: observationId },
+            folder: null,
+            permissions: {},
+          })
         })
-      })
+      )
     )
     const router = renderAt(`/findings/${findingId}`, testQueryClient())
 
@@ -100,16 +103,18 @@ describe("the /findings/<id> address", () => {
   it("lands on the chat of an answer nobody saved as an observation", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        json({
-          finding: {
-            id: findingId,
-            observation_id: null,
-            agent_request_id: "r7",
-          },
-          folder: null,
-          permissions: {},
-        })
+      completing(
+        vi.fn(async () =>
+          json({
+            finding: {
+              id: findingId,
+              observation_id: null,
+              agent_request_id: "r7",
+            },
+            folder: null,
+            permissions: {},
+          })
+        )
       )
     )
     const router = renderAt(`/findings/${findingId}`, testQueryClient())
@@ -121,8 +126,10 @@ describe("the /findings/<id> address", () => {
   it("says the finding is missing and links to the observations list", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        json({ error: { code: "not_found", message: "not found" } }, 404)
+      completing(
+        vi.fn(async () =>
+          json({ error: { code: "not_found", message: "not found" } }, 404)
+        )
       )
     )
     renderAt(`/findings/${findingId}`, testQueryClient())
@@ -147,10 +154,7 @@ describe("the /findings/<id> address", () => {
           permissions: {},
         }),
     ]
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => answers.shift()?.())
-    )
+    vi.stubGlobal("fetch", completing(vi.fn(async () => answers.shift()?.())))
     const queryClient = testQueryClient()
     renderAt(`/findings/${findingId}`, queryClient)
 

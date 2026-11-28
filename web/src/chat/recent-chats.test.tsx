@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { RecentChats } from "./recent-chats"
@@ -17,33 +18,36 @@ describe("RecentChats", () => {
     const urls: string[] = []
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: Request | string, init?: RequestInit) => {
-        const req = input instanceof Request ? input : new Request(input, init)
-        urls.push(req.url)
-        const body = {
-          chats: [
-            {
-              id: "t1",
-              title: "Checkout health dashboard",
-              dashboard_id: "d1",
-              dashboard_title: "Checkout health",
-              observation_id: null,
-              pinned_at: null,
-              created_at: "2026-11-01T10:00:00Z",
-              last_turn_at: "2026-11-02T10:00:00Z",
-              turns: 3,
-              last_turn: { id: "t3", state: "succeeded", prompt: "x" },
-              owner: { kind: "user", name: "Ada" },
-              read_only: false,
-            },
-          ],
-          next_cursor: null,
-        }
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
+      completing(
+        vi.fn(async (input: Request | string, init?: RequestInit) => {
+          const req =
+            input instanceof Request ? input : new Request(input, init)
+          urls.push(req.url)
+          const body = {
+            chats: [
+              {
+                id: "t1",
+                title: "Checkout health dashboard",
+                dashboard_id: "d1",
+                dashboard_title: "Checkout health",
+                observation_id: null,
+                pinned_at: null,
+                created_at: "2026-11-01T10:00:00Z",
+                last_turn_at: "2026-11-02T10:00:00Z",
+                turns: 3,
+                last_turn: { id: "t3", state: "succeeded", prompt: "x" },
+                owner: { kind: "user", name: "Ada" },
+                read_only: false,
+              },
+            ],
+            next_cursor: null,
+          }
+          return new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
         })
-      })
+      )
     )
     renderWithProviders(<RecentChats />, { route: { path: "/", url: "/" } })
     expect(

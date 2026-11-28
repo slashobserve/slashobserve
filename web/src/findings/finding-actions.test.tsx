@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { MakeDashboardAction, PinAction } from "./finding-actions"
@@ -50,14 +51,16 @@ describe("MakeDashboardAction", () => {
     const dashboardId = "33333333-3333-4333-8333-333333333333"
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              dashboard: { id: dashboardId, title: "Checkout errors" },
-            }),
-            { status: 201, headers: { "Content-Type": "application/json" } }
-          )
+      completing(
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                dashboard: { id: dashboardId, title: "Checkout errors" },
+              }),
+              { status: 201, headers: { "Content-Type": "application/json" } }
+            )
+        )
       )
     )
     const { user, router } = renderWithProviders(
@@ -82,17 +85,19 @@ describe("MakeDashboardAction", () => {
   ])("%s", async (_name, chatId, viewTransition) => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              dashboard: {
-                id: "33333333-3333-4333-8333-333333333333",
-                title: "A",
-              },
-            }),
-            { status: 201, headers: { "Content-Type": "application/json" } }
-          )
+      completing(
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                dashboard: {
+                  id: "33333333-3333-4333-8333-333333333333",
+                  title: "A",
+                },
+              }),
+              { status: 201, headers: { "Content-Type": "application/json" } }
+            )
+        )
       )
     )
     const { user, router } = renderWithProviders(
@@ -119,19 +124,21 @@ function stubObservation(pinning: Pinning) {
   const calls: { method: string; path: string; body: unknown }[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: Request) => {
-      const path = new URL(input.url).pathname
-      const body = input.method === "GET" ? undefined : await input.json()
-      calls.push({ method: input.method, path, body })
-      const json =
-        input.method === "GET"
-          ? { observation: { id: "o9", ...pinning }, folder: null }
-          : { dashboard_id: pinning.dashboard_id, annotation_id: "a1" }
-      return new Response(JSON.stringify(json), {
-        status: input.method === "GET" ? 200 : 201,
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn(async (input: Request) => {
+        const path = new URL(input.url).pathname
+        const body = input.method === "GET" ? undefined : await input.json()
+        calls.push({ method: input.method, path, body })
+        const json =
+          input.method === "GET"
+            ? { observation: { id: "o9", ...pinning } }
+            : { dashboard_id: pinning.dashboard_id, annotation_id: "a1" }
+        return new Response(JSON.stringify(json), {
+          status: input.method === "GET" ? 200 : 201,
+          headers: { "Content-Type": "application/json" },
+        })
       })
-    })
+    )
   )
   return calls
 }

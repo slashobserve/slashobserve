@@ -13,6 +13,7 @@ import { useCanvasTool } from "@/dashboards/canvas-tools"
 import { useLayoutStore } from "@/dashboards/edit/layout-store"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { routeTree } from "@/routeTree.gen"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 const dashboardId = "0b8e4c55-6c55-4d6a-9d8a-2a8c5b5e9a01"
@@ -112,25 +113,27 @@ function mockServer(served: unknown = envelope) {
   vi.stubGlobal("EventSource", IdleEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: Request | string) => {
-      const url = new URL(
-        typeof input === "string" ? input : input.url,
-        "http://localhost"
-      )
-      switch (url.pathname) {
-        case "/api/v1/auth/session":
-          return json({ authenticated: true, principal: admin })
-        case `/api/v1/dashboards/${dashboardId}`:
-          return json(served)
-        case "/api/v1/agent":
-          return json({ available: true })
-        case "/api/v1/datasources":
-          return json({ datasources: [] })
-        case "/api/v1/folders":
-          return json({ folders: [] })
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+    completing(
+      vi.fn(async (input: Request | string) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.url,
+          "http://localhost"
+        )
+        switch (url.pathname) {
+          case "/api/v1/auth/session":
+            return json({ authenticated: true, principal: admin })
+          case `/api/v1/dashboards/${dashboardId}`:
+            return json(served)
+          case "/api/v1/agent":
+            return json({ available: true })
+          case "/api/v1/datasources":
+            return json({ datasources: [] })
+          case "/api/v1/folders":
+            return json({ folders: [] })
+        }
+        return json({ error: "not found", code: "not_found" }, 404)
+      })
+    )
   )
 }
 

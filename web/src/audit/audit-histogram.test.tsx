@@ -1,6 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AuditHistogram } from "./audit-histogram"
@@ -25,7 +27,14 @@ function render() {
   fetchMock.mockImplementation(() =>
     Promise.resolve(
       new Response(
-        JSON.stringify({ step_ms: 1_800_000, total: 48, buckets, form: "kql" }),
+        JSON.stringify(
+          fixture(componentSchemas.AuditHistogram, {
+            step_ms: 1_800_000,
+            total: 48,
+            buckets,
+            form: "kql",
+          })
+        ),
         { headers: { "content-type": "application/json" } }
       )
     )
@@ -56,7 +65,7 @@ function stubGeometry() {
 
 beforeEach(() => {
   fetchMock.mockReset()
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()

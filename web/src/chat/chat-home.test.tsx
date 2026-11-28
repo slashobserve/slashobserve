@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { dashboardKeys, datasourceKeys, observeKeys } from "@/api/keys"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { ChatHome } from "./chat-home"
@@ -74,7 +75,7 @@ const fetch = vi.fn<(request: Request) => Promise<Response>>(
     })
 )
 
-beforeEach(() => vi.stubGlobal("fetch", fetch))
+beforeEach(() => vi.stubGlobal("fetch", completing(fetch)))
 
 afterEach(() => {
   navigate.mockReset()

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ungated } from "@/conversation/delivery"
 import { useCanvasTool, type CanvasDraft } from "@/dashboards/canvas-tools"
 import type { Anchor } from "@/panels/anchors"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -47,22 +48,24 @@ function stubServer() {
   const posts: { path: string; body: Record<string, unknown> }[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      if (request.method === "POST") {
-        posts.push({ path: pathname, body: await request.clone().json() })
-        return json(
-          {
-            thread: { id: "t9" },
-            message: { id: "m1", thread_id: "t9", body: "" },
-            to: "everyone",
-            replayed: false,
-          },
-          201
-        )
-      }
-      return json({ service_accounts: [], connected: [], available: true })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const { pathname } = new URL(request.url)
+        if (request.method === "POST") {
+          posts.push({ path: pathname, body: await request.clone().json() })
+          return json(
+            {
+              thread: { id: "t9" },
+              message: { id: "m1", thread_id: "t9", body: "" },
+              to: "everyone",
+              replayed: false,
+            },
+            201
+          )
+        }
+        return json(pathname === "/api/v1/agent" ? { available: true } : {})
+      })
+    )
   )
   return posts
 }
@@ -314,10 +317,10 @@ describe("CanvasComposer", () => {
   it("leaves the mode on the first Escape while the comment is still being sent", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) =>
-        request.method === "POST"
-          ? new Promise<Response>(() => {})
-          : json({ service_accounts: [], connected: [] })
+      completing(
+        vi.fn(async (request: Request) =>
+          request.method === "POST" ? new Promise<Response>(() => {}) : json({})
+        )
       )
     )
     const user = userEvent.setup()

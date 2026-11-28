@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Folder } from "@/folders/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { SavedSearch } from "./queries"
@@ -82,27 +83,29 @@ function stubServer(refuse = false) {
   const sent: Sent[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/folders") return json({ folders })
-      if (url.pathname === `/api/v1/saved-searches/${searchId}`) {
-        const text = await request.text()
-        sent.push({
-          method: request.method,
-          body: text === "" ? null : JSON.parse(text),
-        })
-        if (refuse) {
-          return json(
-            { error: "you cannot edit that folder", code: "forbidden" },
-            403
-          )
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/folders") return json({ folders })
+        if (url.pathname === `/api/v1/saved-searches/${searchId}`) {
+          const text = await request.text()
+          sent.push({
+            method: request.method,
+            body: text === "" ? null : JSON.parse(text),
+          })
+          if (refuse) {
+            return json(
+              { error: "you cannot edit that folder", code: "forbidden" },
+              403
+            )
+          }
+          return request.method === "DELETE"
+            ? new Response(null, { status: 204 })
+            : json({})
         }
-        return request.method === "DELETE"
-          ? new Response(null, { status: 204 })
-          : json({})
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+        return json({ error: "not found", code: "not_found" }, 404)
+      })
+    )
   )
   return sent
 }

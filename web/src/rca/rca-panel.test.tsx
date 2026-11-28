@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { observationKeys } from "@/api/keys"
 import type { Block, Observation } from "@/observations/queries"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import type { RcaSummary } from "./queries"
@@ -87,17 +88,19 @@ function stubRoutes(routes: Record<string, Route>) {
   const calls: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn((request: Request) => {
-      const key = `${request.method} ${new URL(request.url).pathname}`
-      calls.push(key)
-      const route = routes[key] ?? { status: 200, body: { public_links: [] } }
-      return Promise.resolve(
-        new Response(JSON.stringify(route.body), {
-          status: route.status,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const key = `${request.method} ${new URL(request.url).pathname}`
+        calls.push(key)
+        const route = routes[key] ?? { status: 200, body: { public_links: [] } }
+        return Promise.resolve(
+          new Response(JSON.stringify(route.body), {
+            status: route.status,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
+      })
+    )
   )
   return calls
 }
@@ -150,12 +153,17 @@ describe("RcaPanel", () => {
   it("says why a publish was refused", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ error: "limit", code: "rca_limit" }), {
-            status: 409,
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({ error: "limit", code: "rca_limit" }),
+              {
+                status: 409,
+                headers: { "Content-Type": "application/json" },
+              }
+            )
+          )
         )
       )
     )
@@ -175,21 +183,23 @@ describe("RcaPanel", () => {
   it("names the block that could not be frozen and shows it on request", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              error: "a panel failed",
-              code: "panel_failed",
-              issues: [
-                {
-                  path: "/blocks/1",
-                  code: "query_timeout",
-                  message: "ran out of time",
-                },
-              ],
-            }),
-            { status: 422, headers: { "Content-Type": "application/json" } }
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                error: "a panel failed",
+                code: "panel_failed",
+                issues: [
+                  {
+                    path: "/blocks/1",
+                    code: "query_timeout",
+                    message: "ran out of time",
+                  },
+                ],
+              }),
+              { status: 422, headers: { "Content-Type": "application/json" } }
+            )
           )
         )
       )
@@ -219,12 +229,14 @@ describe("RcaPanel", () => {
   it("opens a revision and lets an editor withdraw it once it is selected", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ public_links: [] }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ public_links: [] }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
         )
       )
     )
@@ -240,16 +252,18 @@ describe("RcaPanel", () => {
   it("says once that a person who may not manage links cannot, with no way to create or retry", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              error: "your role does not allow this",
-              code: "forbidden_role",
-              needed_access: "manage",
-              folder_title: "Payments",
-            }),
-            { status: 403, headers: { "Content-Type": "application/json" } }
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                error: "your role does not allow this",
+                code: "forbidden_role",
+                needed_access: "manage",
+                folder_title: "Payments",
+              }),
+              { status: 403, headers: { "Content-Type": "application/json" } }
+            )
           )
         )
       )
@@ -268,12 +282,14 @@ describe("RcaPanel", () => {
   it("lets someone who may not publish open a revision but not withdraw it", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify({ public_links: [] }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ public_links: [] }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
         )
       )
     )

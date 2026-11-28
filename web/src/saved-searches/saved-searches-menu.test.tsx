@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { SavedSearchesMenu } from "./saved-searches-menu"
@@ -46,10 +47,12 @@ function stubServer(items: unknown[]) {
   const requests: URL[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      requests.push(new URL(request.url))
-      return json({ saved_searches: items, next_cursor: null })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        requests.push(new URL(request.url))
+        return json({ saved_searches: items, next_cursor: null })
+      })
+    )
   )
   return requests
 }

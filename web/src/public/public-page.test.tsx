@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DashboardSearch } from "@/dashboards/search"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { PublicPage } from "./public-page"
@@ -46,7 +47,7 @@ const emptyData = {
     step_ms: 0,
     queries: [],
     cached: false,
-    ran_at: "2026-11-06T01:00:00Z",
+    executed_at: "2026-11-06T01:00:00Z",
   },
 }
 
@@ -75,7 +76,7 @@ function mockServer(body: ReturnType<typeof publicBody>) {
     }
     return Promise.resolve(new Response(null, { status: 401 }))
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return urls
 }
 

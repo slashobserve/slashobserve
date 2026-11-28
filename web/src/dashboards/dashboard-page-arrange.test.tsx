@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useActivityStore } from "@/activity/activity-store"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { routeTree } from "@/routeTree.gen"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { useCanvasTool } from "./canvas-tools"
@@ -143,23 +144,25 @@ function mockServer() {
   vi.stubGlobal("EventSource", IdleEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: Request | string) => {
-      const url = new URL(
-        typeof input === "string" ? input : input.url,
-        "http://localhost"
-      )
-      switch (url.pathname) {
-        case "/api/v1/auth/session":
-          return json({ authenticated: true, principal: admin })
-        case `/api/v1/dashboards/${dashboardId}`:
-          return json(servedEnvelope())
-        case "/api/v1/datasources":
-          return json({ datasources: [] })
-        case "/api/v1/folders":
-          return json({ folders: [] })
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+    completing(
+      vi.fn(async (input: Request | string) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.url,
+          "http://localhost"
+        )
+        switch (url.pathname) {
+          case "/api/v1/auth/session":
+            return json({ authenticated: true, principal: admin })
+          case `/api/v1/dashboards/${dashboardId}`:
+            return json(servedEnvelope())
+          case "/api/v1/datasources":
+            return json({ datasources: [] })
+          case "/api/v1/folders":
+            return json({ folders: [] })
+        }
+        return json({ error: "not found", code: "not_found" }, 404)
+      })
+    )
   )
 }
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/api/errors"
 import { dashboardKeys, observeKeys, threadKeys } from "@/api/keys"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import {
@@ -159,13 +160,15 @@ function stubPosts(reply: (request: Request) => Response) {
   const posts: { path: string; body: Record<string, unknown> }[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      posts.push({
-        path: new URL(request.url).pathname,
-        body: await request.clone().json(),
+    completing(
+      vi.fn(async (request: Request) => {
+        posts.push({
+          path: new URL(request.url).pathname,
+          body: await request.clone().json(),
+        })
+        return reply(request)
       })
-      return reply(request)
-    })
+    )
   )
   return posts
 }

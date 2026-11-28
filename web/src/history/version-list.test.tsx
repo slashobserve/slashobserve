@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { VersionList } from "./version-list"
@@ -31,16 +32,18 @@ function version(
 function serve(versions: Record<string, unknown>[], status = 200) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify(
-            status === 200
-              ? { versions, next_cursor: null }
-              : { error: { code: "internal", message: "boom" } }
-          ),
-          { status, headers: { "Content-Type": "application/json" } }
-        )
+    completing(
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify(
+              status === 200
+                ? { versions, next_cursor: null }
+                : { error: { code: "internal", message: "boom" } }
+            ),
+            { status, headers: { "Content-Type": "application/json" } }
+          )
+      )
     )
   )
 }

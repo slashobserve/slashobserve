@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { datasourceKeys, observeKeys } from "@/api/keys"
 import type { ObserveRequest } from "@/observe/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { Composer, holdingText } from "./composer"
@@ -42,7 +43,7 @@ function stubCreate() {
       )
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -343,20 +344,22 @@ describe("Composer in a chat", () => {
         })
       vi.stubGlobal(
         "fetch",
-        vi.fn<(request: Request) => Promise<Response>>(async (request) => {
-          if (request.method === "POST") {
-            const body = (await request.clone().json()) as {
-              prompt: string
+        completing(
+          vi.fn<(request: Request) => Promise<Response>>(async (request) => {
+            if (request.method === "POST") {
+              const body = (await request.clone().json()) as {
+                prompt: string
+              }
+              posts.push(body)
+              return json({ request: { id: "r1", prompt: body.prompt } }, 202)
             }
-            posts.push(body)
-            return json({ request: { id: "r1", prompt: body.prompt } }, 202)
-          }
-          if (new URL(request.url).pathname.endsWith("/agent")) {
-            agentCalls.push(agentCalls.length)
-            return reply(request)
-          }
-          return json({})
-        })
+            if (new URL(request.url).pathname.endsWith("/agent")) {
+              agentCalls.push(agentCalls.length)
+              return reply(request)
+            }
+            return json({})
+          })
+        )
       )
       const view = renderComposer(props, false)
       return {
@@ -581,7 +584,7 @@ function stubAnswers(...answers: Answer[]) {
     if (answer instanceof Error) throw answer
     return answer
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return bodies
 }
 

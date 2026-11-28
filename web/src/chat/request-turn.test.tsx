@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { OriginFields } from "@/observe/request-origin"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -56,7 +57,7 @@ function renderTurn(summary: TurnSummary) {
 
 beforeEach(() => {
   fetchMock.mockReset()
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => vi.unstubAllGlobals()
 })
 

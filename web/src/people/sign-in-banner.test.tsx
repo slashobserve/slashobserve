@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { SignInBanner } from "./sign-in-banner"
@@ -10,12 +11,14 @@ afterEach(() => vi.unstubAllGlobals())
 function stubInstance(instance: Record<string, unknown>) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify(instance), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(instance), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+      )
     )
   )
 }

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { LayoutPanel } from "@/spec"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { useCanvasTool } from "./canvas-tools"
@@ -29,11 +30,13 @@ const text = {
 function serveAgent(available: boolean) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ available }), {
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ available }), {
+            headers: { "Content-Type": "application/json" },
+          })
+      )
     )
   )
 }

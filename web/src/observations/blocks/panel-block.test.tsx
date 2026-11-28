@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { datasourceKeys } from "@/api/keys"
 import { describeRange } from "@/lib/time"
 import type { Block } from "@/observations/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { PageRangeContext, type PageRange } from "./block-data"
@@ -73,7 +74,7 @@ function stubData(response: () => Response) {
         ? response()
         : json({ available: false }, 200)
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 

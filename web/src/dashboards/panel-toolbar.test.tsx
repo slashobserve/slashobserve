@@ -3,6 +3,7 @@ import { screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { LayoutPanel } from "@/spec"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { PanelToolbar } from "./panel-toolbar"
@@ -24,11 +25,13 @@ const starter = { comment: true, edit: false, propose: false }
 function serveAgent(available: boolean) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ available }), {
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ available }), {
+            headers: { "Content-Type": "application/json" },
+          })
+      )
     )
   )
 }

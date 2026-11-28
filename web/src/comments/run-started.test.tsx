@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { ObserveRequest } from "@/observe/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { RunStarted } from "./run-started"
@@ -17,12 +18,14 @@ function renderLine(props: Parameters<typeof RunStarted>[0]) {
 function stubRequest(request: Partial<ObserveRequest>) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ request }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ request }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+      )
     )
   )
 }
@@ -85,7 +88,7 @@ describe("RunStarted", () => {
         { status: 200, headers: { "Content-Type": "application/json" } }
       )
     })
-    vi.stubGlobal("fetch", fetchMock)
+    vi.stubGlobal("fetch", completing(fetchMock))
     renderLine({
       run: { id: runId, status: "queued", assigned_kind: "builtin" },
       refusal: null,

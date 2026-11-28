@@ -3,6 +3,7 @@ import createClient, { type Middleware } from "openapi-fetch"
 import { invalidateSession } from "@/lib/auth"
 import { NetworkError } from "./errors"
 import type { paths } from "./schema.gen"
+import { validateResponses } from "./validate"
 
 let onUnauthorized: () => void = () => {}
 
@@ -60,4 +61,5 @@ export const api = createClient<paths>({
   credentials: "same-origin",
   headers: { Accept: "application/json" },
 })
+api.use(validateResponses)
 api.use(unauthorized)

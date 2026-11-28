@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { NewFolderDialog } from "./new-folder-dialog"
@@ -18,13 +19,15 @@ function stubServer(status: number, body: unknown) {
   const bodies: unknown[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      bodies.push(await request.clone().json())
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn(async (request: Request) => {
+        bodies.push(await request.clone().json())
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        })
       })
-    })
+    )
   )
   return bodies
 }

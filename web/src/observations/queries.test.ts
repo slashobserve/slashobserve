@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { chatKeys, observationKeys, threadKeys } from "@/api/keys"
 import { ActivityStreamProvider } from "@/live/activity-stream"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { BlockVersionConflict } from "./errors"
@@ -69,7 +71,7 @@ function envelope(
   blocks: Block[] | undefined,
   overrides: Partial<ObservationEnvelope["observation"]> = {}
 ): ObservationEnvelope {
-  return {
+  return fixture(componentSchemas.ObservationEnvelope, {
     observation: {
       id: "o1",
       folder_id: "f1",
@@ -86,10 +88,10 @@ function envelope(
       updated_at: "2026-11-12T10:00:00Z",
       resolved_at: null,
       allowed_actions: ["update"],
-      blocks,
+      ...(blocks === undefined ? {} : { blocks }),
       ...overrides,
     },
-  } as ObservationEnvelope
+  })
 }
 
 describe("replaceBlock", () => {
@@ -190,7 +192,7 @@ function stubServer(replies: Record<string, Reply>) {
       }
     )
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return calls
 }
 

@@ -1,6 +1,8 @@
 import { screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AuditFacets } from "./audit-facets"
@@ -24,16 +26,18 @@ beforeEach(() => {
   fetchMock.mockImplementation((request: Request) => {
     const url = new URL(request.url)
     if (url.pathname.endsWith("/audit/fields")) return json({ fields: [] })
-    return json({
-      field: url.searchParams.get("field"),
-      values:
-        url.searchParams.get("field") === "outcome"
-          ? [{ value: "denied", count: 2 }]
-          : [],
-      form: "kql",
-    })
+    return json(
+      fixture(componentSchemas.AuditFacets, {
+        field: url.searchParams.get("field") ?? "",
+        values:
+          url.searchParams.get("field") === "outcome"
+            ? [{ value: "denied", count: 2 }]
+            : [],
+        form: "kql",
+      })
+    )
   })
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => vi.unstubAllGlobals()
 })
 

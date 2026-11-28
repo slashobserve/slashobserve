@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { DashboardHealthButton } from "./dashboard-health-button"
@@ -71,7 +72,7 @@ function serve(dashboards: HealthItem[]) {
       return json({ dashboards, next_cursor: null })
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -182,7 +183,7 @@ describe("DashboardHealthButton", () => {
           state: "outdated",
           repair: {
             request_id: "r1",
-            state: outcome,
+            state: outcome === "failed" ? "failed" : "succeeded",
             outcome,
             version: outcome === "repaired" ? 5 : null,
             error: null,
@@ -213,7 +214,7 @@ describe("DashboardHealthButton", () => {
         state: "outdated",
         repair: {
           request_id: "r1",
-          state: "still_failing",
+          state: "succeeded",
           outcome: "still_failing",
           version: 5,
           error: null,
@@ -283,7 +284,7 @@ describe("DashboardHealthButton", () => {
   test("renders nothing while loading or when the load fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise<Response>(() => {}))
+      completing(vi.fn(() => new Promise<Response>(() => {})))
     )
     const loading = renderButton()
     expect(loading.container.querySelector("button")).toBeNull()
@@ -291,7 +292,7 @@ describe("DashboardHealthButton", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json({ error: "x", code: "internal" }, 500))
+      completing(vi.fn(async () => json({ error: "x", code: "internal" }, 500)))
     )
     const failed = renderButton()
     await waitFor(() => expect(failed.queryClient.isFetching()).toBe(0))

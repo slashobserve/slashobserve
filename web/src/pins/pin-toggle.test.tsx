@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { PinToggle } from "./pin-toggle"
@@ -21,39 +22,44 @@ function serve(initiallyPinned: boolean, writeStatus: number) {
   const writes: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      if (pathname.endsWith("/stars")) {
+    completing(
+      vi.fn(async (request: Request) => {
+        const { pathname } = new URL(request.url)
+        if (pathname.endsWith("/stars")) {
+          return json({
+            items: pinned
+              ? [
+                  {
+                    id: "d1",
+                    title: "Checkout",
+                    folder_id: "f1",
+                    folder_title: "General",
+                    starred_at: "2026-11-06T09:00:00.000Z",
+                  },
+                ]
+              : [],
+          })
+        }
+        if (pathname.endsWith("/star")) {
+          writes.push(`${request.method} ${pathname}`)
+          if (writeStatus === 204) pinned = request.method === "PUT"
+          return writeStatus === 204
+            ? new Response(null, { status: 204 })
+            : json(
+                { error: { code: "internal", message: "boom" } },
+                writeStatus
+              )
+        }
         return json({
-          items: pinned
-            ? [
-                {
-                  id: "d1",
-                  title: "Checkout",
-                  folder_id: "f1",
-                  folder_title: "General",
-                  starred_at: "2026-11-06T09:00:00.000Z",
-                },
-              ]
-            : [],
+          dashboard: {
+            id: "d1",
+            title: "Checkout",
+            folder: { id: "f1", title: "General" },
+          },
+          version: { version: 1 },
         })
-      }
-      if (pathname.endsWith("/star")) {
-        writes.push(`${request.method} ${pathname}`)
-        if (writeStatus === 204) pinned = request.method === "PUT"
-        return writeStatus === 204
-          ? new Response(null, { status: 204 })
-          : json({ error: { code: "internal", message: "boom" } }, writeStatus)
-      }
-      return json({
-        dashboard: {
-          id: "d1",
-          title: "Checkout",
-          folder: { id: "f1", title: "General" },
-        },
-        version: { version: 1 },
       })
-    })
+    )
   )
   return writes
 }
