@@ -59,12 +59,14 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         requests.push(new URL(request.url))
-        return new Response(JSON.stringify(page([10, 9])), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
+        return Promise.resolve(
+          new Response(JSON.stringify(page([10, 9])), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
     )
   )
@@ -199,7 +201,9 @@ describe("inbox mutations", () => {
   test("puts the count back when the write fails", async () => {
     vi.stubGlobal(
       "fetch",
-      completing(vi.fn(async () => new Response(null, { status: 500 })))
+      completing(
+        vi.fn(() => Promise.resolve(new Response(null, { status: 500 })))
+      )
     )
     const client = testQueryClient()
     seedUnread(client)

@@ -60,9 +60,9 @@ function stubRequests(requests: Record<string, unknown>[]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         listed.push(new URL(request.url))
-        return Response.json({ requests, next_cursor: null })
+        return Promise.resolve(Response.json({ requests, next_cursor: null }))
       })
     )
   )

@@ -119,12 +119,13 @@ function rootMessage(threadId: string, body: string): Message {
 }
 
 function stubFetch(body: unknown, status = 200) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify(body), {
         status,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
   vi.stubGlobal("fetch", completing(fetch))
   return fetch
@@ -269,7 +270,7 @@ describe("AnswerCard", () => {
   })
 
   it("applies the suggested change with Revise the dashboard", async () => {
-    const onRevise = vi.fn(async () => false)
+    const onRevise = vi.fn(() => Promise.resolve(false))
     const { user } = renderCard({
       finding: finding({ suggested_change: "Add a p99 latency panel" }),
       revise: { onRevise, pending: false, blocked: null, dashboardId: "d1" },
@@ -308,7 +309,7 @@ describe("AnswerCard", () => {
     const { user } = renderCard({
       finding: finding({ suggested_change: "Add a p99 latency panel" }),
       revise: {
-        onRevise: vi.fn(async () => ""),
+        onRevise: vi.fn(() => Promise.resolve("")),
         pending: false,
         blocked: null,
         dashboardId: "d1",
@@ -327,7 +328,7 @@ describe("AnswerCard", () => {
     const { user } = renderCard({
       finding: finding({ suggested_change: "Add a p99 latency panel" }),
       revise: {
-        onRevise: vi.fn(async () => true),
+        onRevise: vi.fn(() => Promise.resolve(true)),
         pending: false,
         blocked: null,
         dashboardId: "d1",
@@ -352,7 +353,7 @@ describe("AnswerCard", () => {
       {
         finding: finding({ suggested_change: "Add a p99 latency panel" }),
         revise: {
-          onRevise: vi.fn(async () => false),
+          onRevise: vi.fn(() => Promise.resolve(false)),
           pending: false,
           blocked: null,
           dashboardId: "d1",
@@ -381,7 +382,7 @@ describe("AnswerCard", () => {
         {
           finding: finding({ suggested_change: "Add a p99 latency panel" }),
           revise: {
-            onRevise: vi.fn(async () => false),
+            onRevise: vi.fn(() => Promise.resolve(false)),
             pending: false,
             blocked: null,
             dashboardId: "d1",
@@ -407,7 +408,7 @@ describe("AnswerCard", () => {
       {
         finding: finding({ suggested_change: "Add a p99 latency panel" }),
         revise: {
-          onRevise: vi.fn(async () => false),
+          onRevise: vi.fn(() => Promise.resolve(false)),
           pending: false,
           blocked: null,
           dashboardId: "d1",
@@ -428,7 +429,7 @@ describe("AnswerCard", () => {
   it("shows a suggested change to a reader who cannot revise, without the button", async () => {
     const view = renderCard({
       revise: {
-        onRevise: vi.fn(async () => false),
+        onRevise: vi.fn(() => Promise.resolve(false)),
         pending: false,
         blocked: null,
         dashboardId: "d1",
@@ -713,14 +714,16 @@ describe("AnswerCard", () => {
 
   function stubResponses(...responses: { status: number; body?: unknown }[]) {
     const queue = [...responses]
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(async () => {
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(() => {
       const next = queue.shift() ?? { status: 500 }
-      return next.body === undefined
-        ? new Response(null, { status: next.status })
-        : new Response(JSON.stringify(next.body), {
-            status: next.status,
-            headers: { "Content-Type": "application/json" },
-          })
+      return Promise.resolve(
+        next.body === undefined
+          ? new Response(null, { status: next.status })
+          : new Response(JSON.stringify(next.body), {
+              status: next.status,
+              headers: { "Content-Type": "application/json" },
+            })
+      )
     })
     vi.stubGlobal("fetch", completing(fetch))
     return fetch

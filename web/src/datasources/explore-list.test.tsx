@@ -53,13 +53,15 @@ const replies: Record<string, { status: number; body: unknown }> = {
 }
 
 function stubServices() {
-  const fetch = vi.fn(async (request: Request) => {
+  const fetch = vi.fn((request: Request) => {
     const uid = new URL(request.url).pathname.split("/")[4] ?? ""
     const reply = replies[uid]
-    return new Response(JSON.stringify(reply?.body ?? {}), {
-      status: reply?.status ?? 404,
-      headers: { "Content-Type": "application/json" },
-    })
+    return Promise.resolve(
+      new Response(JSON.stringify(reply?.body ?? {}), {
+        status: reply?.status ?? 404,
+        headers: { "Content-Type": "application/json" },
+      })
+    )
   })
   vi.stubGlobal("fetch", fetch)
   return fetch

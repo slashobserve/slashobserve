@@ -68,11 +68,12 @@ function json(body: unknown, status: number): Response {
 const blockData = "/api/v1/blocks/b1/data"
 
 function stubData(response: () => Response) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (request) =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((request) =>
+    Promise.resolve(
       new URL(request.url).pathname === blockData
         ? response()
         : json({ available: false }, 200)
+    )
   )
   vi.stubGlobal("fetch", completing(fetch))
   return fetch

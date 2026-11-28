@@ -90,8 +90,8 @@ describe("RequestTurn with a build saved before the run finished", () => {
   }
 
   beforeEach(() => {
-    fetchMock.mockImplementation(
-      async () =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
         new Response(
           JSON.stringify({
             dashboard: { id: "d1" },
@@ -108,6 +108,7 @@ describe("RequestTurn with a build saved before the run finished", () => {
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )
+      )
     )
   })
 
@@ -155,12 +156,13 @@ describe("RequestTurn while a run settles", () => {
   }
 
   function serve(detail: object) {
-    fetchMock.mockImplementation(
-      async () =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ request: detail }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
   }
 

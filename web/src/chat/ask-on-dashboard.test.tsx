@@ -27,12 +27,13 @@ const askOn = {
 const prompt = "On the dashboard Checkout add a stat panel of the error rate"
 
 function stubCreate() {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify({ request: { id: "r2", prompt } }), {
         status: 202,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
   vi.stubGlobal("fetch", completing(fetch))
   return fetch

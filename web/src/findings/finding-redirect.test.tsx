@@ -82,13 +82,15 @@ describe("the /findings/<id> address", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async (request: Request) => {
+        vi.fn((request: Request) => {
           requested.push(new URL(request.url).pathname)
-          return json({
-            finding: { id: findingId, observation_id: observationId },
-            folder: null,
-            permissions: {},
-          })
+          return Promise.resolve(
+            json({
+              finding: { id: findingId, observation_id: observationId },
+              folder: null,
+              permissions: {},
+            })
+          )
         })
       )
     )
@@ -104,16 +106,18 @@ describe("the /findings/<id> address", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async () =>
-          json({
-            finding: {
-              id: findingId,
-              observation_id: null,
-              agent_request_id: "r7",
-            },
-            folder: null,
-            permissions: {},
-          })
+        vi.fn(() =>
+          Promise.resolve(
+            json({
+              finding: {
+                id: findingId,
+                observation_id: null,
+                agent_request_id: "r7",
+              },
+              folder: null,
+              permissions: {},
+            })
+          )
         )
       )
     )
@@ -127,8 +131,10 @@ describe("the /findings/<id> address", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async () =>
-          json({ error: { code: "not_found", message: "not found" } }, 404)
+        vi.fn(() =>
+          Promise.resolve(
+            json({ error: { code: "not_found", message: "not found" } }, 404)
+          )
         )
       )
     )
@@ -154,7 +160,10 @@ describe("the /findings/<id> address", () => {
           permissions: {},
         }),
     ]
-    vi.stubGlobal("fetch", completing(vi.fn(async () => answers.shift()?.())))
+    vi.stubGlobal(
+      "fetch",
+      completing(vi.fn(() => Promise.resolve(answers.shift()?.())))
+    )
     const queryClient = testQueryClient()
     renderAt(`/findings/${findingId}`, queryClient)
 

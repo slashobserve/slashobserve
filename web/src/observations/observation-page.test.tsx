@@ -124,14 +124,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         const body = replies[`${request.method} ${url.pathname}`]
-        if (body === undefined) return new Response(null, { status: 599 })
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
+        if (body === undefined)
+          return Promise.resolve(new Response(null, { status: 599 }))
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
     )
   )

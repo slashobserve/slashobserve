@@ -117,8 +117,10 @@ const brokenQuery = "log.level : (error or warn and message : payment"
 
 describe("QueryBar", () => {
   it("asks for the field names only once the lines have arrived", async () => {
-    const fetcher = vi.fn(async () =>
-      Response.json({ labels: ["service_name"], truncated: false })
+    const fetcher = vi.fn(() =>
+      Promise.resolve(
+        Response.json({ labels: ["service_name"], truncated: false })
+      )
     )
     vi.stubGlobal("fetch", fetcher)
     const waiting = setup({
@@ -315,7 +317,7 @@ describe("QueryBar", () => {
     expect(setMode).toHaveBeenCalledWith("builder")
   })
 
-  it("drops the card as soon as the text changes", async () => {
+  it("drops the card as soon as the text changes", () => {
     const { rerender } = setup({ draft: "a:(b" })
     expect(rerender).toBeDefined()
     expect(
@@ -384,17 +386,19 @@ describe("QueryBar", () => {
   it("offers to remove the clause of an unknown field only when the builder can show it", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({
-          diagnostics: [
-            {
-              severity: "warning",
-              message: 'unknown field "payments.provider"',
-              start: 0,
-              end: 17,
-            },
-          ],
-        })
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            diagnostics: [
+              {
+                severity: "warning",
+                message: 'unknown field "payments.provider"',
+                start: 0,
+                end: 17,
+              },
+            ],
+          })
+        )
       )
     )
     const { user, setDraft } = setup({ draft: "payments.provider:x and a:1" })
@@ -412,17 +416,19 @@ describe("QueryBar", () => {
   it("offers the mapped field that ends the same way as an unknown one", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({
-          diagnostics: [
-            {
-              severity: "warning",
-              message: 'unknown field "service.name"',
-              start: 0,
-              end: 12,
-            },
-          ],
-        })
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            diagnostics: [
+              {
+                severity: "warning",
+                message: 'unknown field "service.name"',
+                start: 0,
+                end: 12,
+              },
+            ],
+          })
+        )
       )
     )
     const { user, setDraft } = setup({
@@ -445,17 +451,19 @@ describe("QueryBar", () => {
   it("offers no removal when the clause sits inside an or", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({
-          diagnostics: [
-            {
-              severity: "warning",
-              message: 'unknown field "payments.provider"',
-              start: 0,
-              end: 17,
-            },
-          ],
-        })
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({
+            diagnostics: [
+              {
+                severity: "warning",
+                message: 'unknown field "payments.provider"',
+                start: 0,
+                end: 17,
+              },
+            ],
+          })
+        )
       )
     )
     setup({ draft: "payments.provider:x or a:1" })

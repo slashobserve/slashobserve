@@ -19,12 +19,13 @@ function stubRequest(request: Partial<ObserveRequest>) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ request }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
     )
   )
@@ -73,19 +74,21 @@ describe("RunStarted", () => {
   )
 
   it("offers Stop while the run can be canceled and cancels it", async () => {
-    const fetchMock = vi.fn(async (input: Request | string | URL) => {
+    const fetchMock = vi.fn((input: Request | string | URL) => {
       const request = input instanceof Request ? input : new Request(input)
       const canceled = request.method === "POST"
-      return new Response(
-        JSON.stringify({
-          request: {
-            id: runId,
-            status: canceled ? "failed" : "running",
-            state: canceled ? "canceled" : "running",
-            can_cancel: !canceled,
-          },
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            request: {
+              id: runId,
+              status: canceled ? "failed" : "running",
+              state: canceled ? "canceled" : "running",
+              can_cancel: !canceled,
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
       )
     })
     vi.stubGlobal("fetch", completing(fetchMock))
@@ -174,7 +177,7 @@ describe("RunStarted", () => {
     expect(screen.queryByRole("link")).toBeNull()
   })
 
-  it("renders nothing when no run started and none was refused", async () => {
+  it("renders nothing when no run started and none was refused", () => {
     const { container } = renderLine({
       run: null,
       refusal: null,

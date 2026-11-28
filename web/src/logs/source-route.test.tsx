@@ -26,12 +26,13 @@ vi.mock("./logs-page", () => ({
 }))
 
 function stubFetch() {
-  const fetch = vi.fn(
-    async () =>
+  const fetch = vi.fn(() =>
+    Promise.resolve(
       new Response("{}", {
         status: 200,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
   vi.stubGlobal("fetch", fetch)
   return fetch

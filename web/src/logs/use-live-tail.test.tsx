@@ -275,8 +275,8 @@ describe("useLiveTail", () => {
       )
     const fetchMock = vi
       .fn()
-      .mockImplementationOnce(
-        async (_url: string, init: { signal: AbortSignal }) =>
+      .mockImplementationOnce((_url: string, init: { signal: AbortSignal }) =>
+        Promise.resolve(
           Object.assign(refusal(), {
             json: () =>
               new Promise((_resolve, reject) => {
@@ -285,8 +285,9 @@ describe("useLiveTail", () => {
                 )
               }),
           })
+        )
       )
-      .mockImplementation(async () => refusal())
+      .mockImplementation(() => Promise.resolve(refusal()))
     vi.stubGlobal("fetch", fetchMock)
     const { result } = mount()
     act(() => latestSource().connectionLost())

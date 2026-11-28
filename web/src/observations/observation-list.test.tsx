@@ -45,17 +45,21 @@ function serve(observations: unknown[]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         if (url.pathname === "/api/v1/observations") {
-          return json({ observations, total: observations.length })
+          return Promise.resolve(
+            json({ observations, total: observations.length })
+          )
         }
         if (url.pathname === "/api/v1/folders") {
-          return json({
-            folders: [{ id: folderId, title: "Shop", permissions: {} }],
-          })
+          return Promise.resolve(
+            json({
+              folders: [{ id: folderId, title: "Shop", permissions: {} }],
+            })
+          )
         }
-        return json({})
+        return Promise.resolve(json({}))
       })
     )
   )

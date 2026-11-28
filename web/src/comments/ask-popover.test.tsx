@@ -692,22 +692,22 @@ describe("AskPopover", () => {
       build: null,
     }
     const cancels: string[] = []
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(
-      async (request) => {
-        const { pathname } = new URL(request.url)
-        if (pathname === "/api/v1/observe/r2/cancel") {
-          cancels.push(pathname)
-          return Response.json({ request: canceled })
-        }
-        if (pathname === "/api/v1/observe/r2") {
-          return Response.json({ request: running })
-        }
-        if (pathname === "/api/v1/chats/c1") {
-          return Response.json(chatOf([running]))
-        }
-        return Response.json({ service_accounts: [], connected: [] })
+    const fetch = vi.fn<(request: Request) => Promise<Response>>((request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === "/api/v1/observe/r2/cancel") {
+        cancels.push(pathname)
+        return Promise.resolve(Response.json({ request: canceled }))
       }
-    )
+      if (pathname === "/api/v1/observe/r2") {
+        return Promise.resolve(Response.json({ request: running }))
+      }
+      if (pathname === "/api/v1/chats/c1") {
+        return Promise.resolve(Response.json(chatOf([running])))
+      }
+      return Promise.resolve(
+        Response.json({ service_accounts: [], connected: [] })
+      )
+    })
     vi.stubGlobal("fetch", completing(fetch))
     const running = { ...working, can_cancel: true } as ObserveRequest
     const queryClient = seeded()

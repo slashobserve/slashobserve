@@ -124,19 +124,21 @@ describe("MentionButton", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async (request: Request) => {
+        vi.fn((request: Request) => {
           urls.push(request.url)
-          return new Response(
-            JSON.stringify({
-              people: [
-                {
-                  id: "11111111-1111-4111-8111-111111111111",
-                  name: "Linus",
-                  email: "ada.lab@example.com",
-                },
-              ],
-            }),
-            { headers: { "content-type": "application/json" } }
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                people: [
+                  {
+                    id: "11111111-1111-4111-8111-111111111111",
+                    name: "Linus",
+                    email: "ada.lab@example.com",
+                  },
+                ],
+              }),
+              { headers: { "content-type": "application/json" } }
+            )
           )
         })
       )

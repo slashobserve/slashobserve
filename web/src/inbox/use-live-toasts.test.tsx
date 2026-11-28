@@ -96,15 +96,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const limit = Number(new URL(request.url).searchParams.get("limit"))
-        return new Response(
-          JSON.stringify({
-            items: server.items.slice(0, limit),
-            next_cursor: null,
-            unread_count: server.items.length,
-          }),
-          { headers: { "Content-Type": "application/json" } }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: server.items.slice(0, limit),
+              next_cursor: null,
+              unread_count: server.items.length,
+            }),
+            { headers: { "Content-Type": "application/json" } }
+          )
         )
       })
     )

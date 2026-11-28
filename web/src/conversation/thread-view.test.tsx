@@ -158,19 +158,19 @@ function request(patch: Partial<ObserveRequest>): ObserveRequest {
 type Route = { status: number; body: unknown }
 
 function stubFetch(routes: Record<string, Route>) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (input) => {
-      const key = `${input.method} ${new URL(input.url).pathname}`
-      const route = routes[key] ?? {
-        status: 404,
-        body: { error: { code: "not_found", message: "not found" } },
-      }
-      return new Response(JSON.stringify(route.body), {
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((input) => {
+    const key = `${input.method} ${new URL(input.url).pathname}`
+    const route = routes[key] ?? {
+      status: 404,
+      body: { error: { code: "not_found", message: "not found" } },
+    }
+    return Promise.resolve(
+      new Response(JSON.stringify(route.body), {
         status: route.status,
         headers: { "Content-Type": "application/json" },
       })
-    }
-  )
+    )
+  })
   vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }

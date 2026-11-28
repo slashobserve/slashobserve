@@ -178,7 +178,7 @@ describe("FieldsAside", () => {
   })
 
   it("counts the values only once the lines have arrived", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ linesLoading: true, seedFacets: false })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -186,21 +186,21 @@ describe("FieldsAside", () => {
   })
 
   it("counts a wide range as soon as the lines are in, without waiting for the volume", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ window: { from: "now-7d", to: "now" }, seedFacets: false })
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
   })
 
   it("counts a narrow range at once without waiting for the volume", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ seedFacets: false })
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
   })
 
   it("does not count the values when the lines timed out, and shows the failure instead of waiting", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ linesTimedOut: true, seedFacets: false })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -212,7 +212,7 @@ describe("FieldsAside", () => {
   })
 
   it("counts the values only once a rerun's lines have arrived", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ linesRerunning: true, seedFacets: false })
     await new Promise((resolve) => setTimeout(resolve, 20))

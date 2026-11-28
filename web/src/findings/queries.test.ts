@@ -18,12 +18,13 @@ describe("useMakeDashboard", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(
-          async () =>
+        vi.fn(() =>
+          Promise.resolve(
             new Response("{}", {
               status: 201,
               headers: { "Content-Type": "application/json" },
             })
+          )
         )
       )
     )

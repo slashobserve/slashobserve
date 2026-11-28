@@ -362,7 +362,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const queryClient = useQueryClient()
   const holdsForAgent =
     place.kind === "chat" || (place.kind === "canvas" && place.tool === "ask")
-  const submitNow = useRef<() => Promise<void>>(async () => undefined)
+  const submitNow = useRef<() => Promise<void>>(() => Promise.resolve())
 
   function cancelHold() {
     dispatch({ type: "hold_cancelled", place: key })

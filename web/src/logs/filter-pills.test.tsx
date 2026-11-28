@@ -118,8 +118,10 @@ describe("FilterPills", () => {
     vi.mocked(toast).mockClear()
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({ labels: [], values: [], truncated: false })
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({ labels: [], values: [], truncated: false })
+        )
       )
     )
   })

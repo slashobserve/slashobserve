@@ -52,14 +52,15 @@ describe("MakeDashboardAction", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(
-          async () =>
+        vi.fn(() =>
+          Promise.resolve(
             new Response(
               JSON.stringify({
                 dashboard: { id: dashboardId, title: "Checkout errors" },
               }),
               { status: 201, headers: { "Content-Type": "application/json" } }
             )
+          )
         )
       )
     )
@@ -86,8 +87,8 @@ describe("MakeDashboardAction", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(
-          async () =>
+        vi.fn(() =>
+          Promise.resolve(
             new Response(
               JSON.stringify({
                 dashboard: {
@@ -97,6 +98,7 @@ describe("MakeDashboardAction", () => {
               }),
               { status: 201, headers: { "Content-Type": "application/json" } }
             )
+          )
         )
       )
     )

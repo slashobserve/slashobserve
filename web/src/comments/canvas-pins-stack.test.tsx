@@ -155,7 +155,7 @@ beforeEach(() => {
   })
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response("{}", { status: 200 }))
+    vi.fn(() => Promise.resolve(new Response("{}", { status: 200 })))
   )
 })
 

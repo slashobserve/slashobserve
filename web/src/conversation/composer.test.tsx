@@ -515,7 +515,7 @@ describe("Composer in a chat", () => {
       const field = await box()
       await user.type(field, "{Enter}")
       await screen.findByText(holdingText)
-      answerNext(async () => json({}, 500))
+      answerNext(() => Promise.resolve(json({}, 500)))
       resolveAgent(json({}, 500))
       expect(await screen.findByText(agentFailedText)).toBeVisible()
       expect(posts).toEqual([])

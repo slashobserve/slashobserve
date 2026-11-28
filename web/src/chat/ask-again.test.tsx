@@ -8,12 +8,13 @@ import { AskAgainButton } from "./ask-again"
 import { must } from "@/test/must"
 
 function stubCreate() {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify({ request: { id: "r2", prompt: "q" } }), {
         status: 202,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
   vi.stubGlobal("fetch", completing(fetch))
   return fetch

@@ -105,23 +105,27 @@ const overview = {
 function stubServer(agents: Response = json(overview)) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request | string) => {
+    vi.fn((request: Request | string) => {
       const url = new URL(
         typeof request === "string" ? request : request.url,
         "http://x"
       )
       switch (url.pathname) {
         case "/api/v1/agent":
-          return json({
-            available: true,
-            provider: "p",
-            model: "m",
-            effort: null,
-          })
+          return Promise.resolve(
+            json({
+              available: true,
+              provider: "p",
+              model: "m",
+              effort: null,
+            })
+          )
         case "/api/v1/agents":
-          return agents
+          return Promise.resolve(agents)
         default:
-          return json({ error: "not found", code: "not_found" }, 404)
+          return Promise.resolve(
+            json({ error: "not found", code: "not_found" }, 404)
+          )
       }
     })
   )

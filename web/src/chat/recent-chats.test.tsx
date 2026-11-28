@@ -19,7 +19,7 @@ describe("RecentChats", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async (input: Request | string, init?: RequestInit) => {
+        vi.fn((input: Request | string, init?: RequestInit) => {
           const req =
             input instanceof Request ? input : new Request(input, init)
           urls.push(req.url)
@@ -42,10 +42,12 @@ describe("RecentChats", () => {
             ],
             next_cursor: null,
           }
-          return new Response(JSON.stringify(body), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          })
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
         })
       )
     )

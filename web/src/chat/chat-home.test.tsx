@@ -67,12 +67,13 @@ function render(
   })
 }
 
-const fetch = vi.fn<(request: Request) => Promise<Response>>(
-  async () =>
+const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+  Promise.resolve(
     new Response("[]", {
       status: 200,
       headers: { "Content-Type": "application/json" },
     })
+  )
 )
 
 beforeEach(() => vi.stubGlobal("fetch", completing(fetch)))
@@ -163,12 +164,13 @@ describe("ChatHome", () => {
   })
 
   it("asks about the dashboard in the chip without changing it", async () => {
-    fetch.mockImplementation(
-      async () =>
+    fetch.mockImplementation(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ request: { id: "r1", prompt: "q" } }), {
           status: 202,
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
     const { user } = render({
       initialPrompt: "Add a latency row to Payments",
@@ -194,7 +196,7 @@ describe("ChatHome", () => {
 
   it("looks up a dashboard to ask about that the title list does not hold", async () => {
     const far = "5c1d9a40-7a3b-4e2f-8c55-0d9e6b2a1f33"
-    fetch.mockImplementation(async (request) => {
+    fetch.mockImplementation((request) => {
       const path = new URL(request.url).pathname
       const body = path.endsWith(`/dashboards/${far}`)
         ? {
@@ -202,10 +204,12 @@ describe("ChatHome", () => {
             version: { version: 1 },
           }
         : { dashboards: [dashboard(mine, "Payments", true)] }
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      })
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
     })
     render({ initialPrompt: "Add a row", dashboardId: far })
     const chips = await screen.findByRole("list", { name: "Context" })

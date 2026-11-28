@@ -57,12 +57,13 @@ describe("refreshChat", () => {
     })
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ chat: saved, turns: [] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
     )
     await refreshChat(queryClient, "c1")

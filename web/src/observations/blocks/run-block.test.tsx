@@ -24,8 +24,8 @@ function stubRequest(request: Partial<ObserveRequest>, status = 200) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(
             JSON.stringify(
               status === 200
@@ -34,6 +34,7 @@ function stubRequest(request: Partial<ObserveRequest>, status = 200) {
             ),
             { status, headers: { "Content-Type": "application/json" } }
           )
+        )
       )
     )
   )

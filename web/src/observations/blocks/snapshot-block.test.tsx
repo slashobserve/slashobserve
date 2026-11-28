@@ -78,12 +78,13 @@ describe("SnapshotBlock", () => {
   })
 
   it("reads the snapshot from the snapshot route", async () => {
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(
-      async () =>
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+      Promise.resolve(
         new Response(JSON.stringify(frozen([])), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
     vi.stubGlobal("fetch", completing(fetch))
     renderSnapshot(snapshotBlock({ snapshot_id: snapshotId }))

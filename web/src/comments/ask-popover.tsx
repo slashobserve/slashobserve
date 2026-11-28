@@ -299,7 +299,10 @@ function AgentPart({
         finding={request.finding}
         own={request.requested_by.id === principal.id}
         about={subject}
-        onRevised={async (next) => onAsked(next)}
+        onRevised={(next) => {
+          onAsked(next)
+          return Promise.resolve()
+        }}
         showToEveryone={false}
         reviseNote={reviseSharedText}
       />

@@ -63,11 +63,12 @@ describe("TraceSearchForm on ClickHouse", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(
-          async () =>
+        vi.fn(() =>
+          Promise.resolve(
             new Response(JSON.stringify({ values: ["checkout", "payments"] }), {
               headers: { "Content-Type": "application/json" },
             })
+          )
         )
       )
     )
@@ -115,11 +116,12 @@ describe("TraceSearchForm on Jaeger", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   function jaegerForm(value: Parameters<typeof TraceSearchForm>[0]["value"]) {
-    const fetchMock = vi.fn<typeof fetch>(
-      async () =>
+    const fetchMock = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ values: ["checkout", "payments"] }), {
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
     vi.stubGlobal("fetch", completing(fetchMock))
     const onSubmit = vi.fn()

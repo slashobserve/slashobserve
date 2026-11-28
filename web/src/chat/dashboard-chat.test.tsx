@@ -67,7 +67,7 @@ function stub(listed: Chat[], details: Chat[] = listed) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (input: Request | string, init?: RequestInit) => {
+      vi.fn((input: Request | string, init?: RequestInit) => {
         const req = input instanceof Request ? input : new Request(input, init)
         urls.push(req.url)
         const path = new URL(req.url).pathname
@@ -75,10 +75,12 @@ function stub(listed: Chat[], details: Chat[] = listed) {
         const body = detail
           ? { chat: detail, turns: [] }
           : { chats: listed, next_cursor: null }
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
     )
   )
@@ -241,12 +243,13 @@ describe("DashboardChat", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(
-          async () =>
+        vi.fn(() =>
+          Promise.resolve(
             new Response(
               JSON.stringify({ error: "boom", code: "internal_error" }),
               { status: 500, headers: { "Content-Type": "application/json" } }
             )
+          )
         )
       )
     )
@@ -264,7 +267,7 @@ describe("DashboardChat", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async (input: Request | string, init?: RequestInit) => {
+        vi.fn((input: Request | string, init?: RequestInit) => {
           const req =
             input instanceof Request ? input : new Request(input, init)
           const path = new URL(req.url).pathname
@@ -276,10 +279,12 @@ describe("DashboardChat", () => {
                 : path === "/api/v1/observe/c1-t2"
                   ? [200, { request: { id: "c1-t2", chat_id: "c1" } }]
                   : [200, { chats: [root], next_cursor: null }]
-          return new Response(JSON.stringify(body), {
-            status,
-            headers: { "Content-Type": "application/json" },
-          })
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
         })
       )
     )
