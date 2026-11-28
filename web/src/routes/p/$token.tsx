@@ -35,7 +35,10 @@ export const Route = createFileRoute("/p/$token")({
   validateSearch: (raw: Record<string, unknown>): DashboardSearchParams =>
     publicSearchParams(raw),
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(publicDashboardQuery(params.token)),
+    context.queryClient.query({
+      ...publicDashboardQuery(params.token),
+      staleTime: "static",
+    }),
   remountDeps: ({ params }) => ({ token: params.token }),
   pendingComponent: PublicPageSkeleton,
   errorComponent: ({ error, reset }) =>

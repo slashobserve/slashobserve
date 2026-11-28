@@ -10,8 +10,8 @@ export const Route = createFileRoute("/_authed/_shell/traces/$datasourceUid")({
   staticData: { crumbs: [{ label: "Traces", to: "/traces" }], pageTitle: true },
   loader: async ({ context }) => {
     await Promise.allSettled([
-      context.queryClient.ensureQueryData(datasourcesQuery()),
-      context.queryClient.ensureQueryData(agentInfoQuery()),
+      context.queryClient.query({ ...datasourcesQuery(), staleTime: "static" }),
+      context.queryClient.query({ ...agentInfoQuery(), staleTime: "static" }),
     ])
   },
   component: TracesSourceRoute,

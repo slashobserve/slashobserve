@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils"
 
 export const Route = createFileRoute("/_authed/_shell/findings/$findingId")({
   beforeLoad: async ({ params, context }) => {
-    const { finding } = await context.queryClient.fetchQuery(
+    const { finding } = await context.queryClient.query(
       findingQuery(params.findingId)
     )
     if (finding.observation_id !== null) {

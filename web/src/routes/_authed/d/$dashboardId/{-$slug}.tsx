@@ -41,18 +41,19 @@ export const Route = createFileRoute("/_authed/d/$dashboardId/{-$slug}")({
     version: validateDashboardSearch(search).version,
   }),
   loader: async ({ context, params, deps }) => {
-    void context.queryClient.prefetchQuery(datasourcesQuery())
-    void context.queryClient.prefetchQuery(agentInfoQuery())
+    void context.queryClient.query(datasourcesQuery()).catch(() => undefined)
+    void context.queryClient.query(agentInfoQuery()).catch(() => undefined)
     const latest = latestDashboardQuery(context.queryClient, params.dashboardId)
     if (deps.version === undefined) {
-      await context.queryClient.ensureQueryData(latest)
+      await context.queryClient.query({ ...latest, staleTime: "static" })
       return
     }
     await Promise.all([
-      context.queryClient.ensureQueryData(
-        dashboardVersionQuery(params.dashboardId, deps.version)
-      ),
-      context.queryClient.ensureQueryData(latest),
+      context.queryClient.query({
+        ...dashboardVersionQuery(params.dashboardId, deps.version),
+        staleTime: "static",
+      }),
+      context.queryClient.query({ ...latest, staleTime: "static" }),
     ])
   },
   remountDeps: ({ params }) => ({ dashboardId: params.dashboardId }),
