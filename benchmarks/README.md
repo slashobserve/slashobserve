@@ -23,7 +23,7 @@ Harbor starts the task, and `slashobserve_bench.agent:SlashObserveAgent` does th
 6. It writes the result into the trial's `agent/` folder and removes both containers.
 
 The answer is the finding's Markdown text, led by one line per structured field when the finding has them.
-A finding from a server built from `agent-rca-accuracy` or later leads with one line per cause, with its confidence band, whether it is stated or unconfirmed, the cause it is a knock-on of, its component, mechanism and trigger; an older server's finding leads with its root cause line.
+A finding from a 0.1.6 server or later leads with one line per cause, with its confidence band, whether it is stated or unconfirmed, the cause it is a knock-on of, its component, mechanism and trigger; an older server's finding leads with its root cause line.
 The bands mean something only with finding grounding on, which the adapter turns on (see [Finding grounding](#finding-grounding)).
 o11y-bench grades the last agent message of `agent/trajectory.json`, so the last step of the trajectory is that text with no tool calls.
 Full trace ids in the answer are the agent's job, not the adapter's.
@@ -160,7 +160,7 @@ The results file records under `settings` exactly what was sent, and `server def
 
 ### Server defaults
 
-An image built from `agent-investigation-core` or later (an image with task types) and an older one, such as main or v0.1.5, have different defaults for an investigation:
+An image of 0.1.6 or later (an image with task types) and an older one, such as v0.1.5, have different defaults for an investigation:
 
 | Setting | Image with task types | Older image |
 | --- | --- | --- |
@@ -389,7 +389,7 @@ ORCA-bench grades a report against every plausible cause of the task, takes poin
 - Under 5 Whys each root cause and knock-on has its onset, the components it affects, and its evidence: every query from `evidence.queries` verbatim and every trace id in full.
 - With no stated cause, the Markdown fills the sections as for an older server, and the unconfirmed causes still go under Unexplored branches.
 
-The server sends `causes` from branch `agent-rca-accuracy` on, so build the image under test from that branch or later.
+The server sends `causes` from 0.1.6 on, so the image under test must be 0.1.6 or later.
 It scores and bands the causes only with finding grounding on, which the adapter sends as `enforce` unless told otherwise (see [Finding grounding](#finding-grounding)); with `off` every cause counts as stated, so an unsupported guess reaches the report as a root cause.
 
 ### Spans
@@ -398,7 +398,7 @@ The `traces` entry of the datasources file sets `spans: jaeger` and `timeField: 
 `get_trace`, `trace_stats`, `compare_traces`, `trace_error_origins` and `trace_slow_path` then answer on it, and the question tells the agent to use them.
 `logs_for_trace` reads a trace's log lines from `logs`, whose trace id and span id fields the server finds by name.
 
-The server image under test must understand that field, so it must be built from `agent-rca-accuracy` or later.
+The server image under test must understand that field, so it must be 0.1.6 or later.
 The datasources file rejects unknown fields, so an older image refuses `spans` and does not start; the trial then fails, names `--ak span_index=false` and keeps the reason in `agent/server.log`.
 With `span_index=false` the entry has no `spans` field, the spans are plain documents with the operation name as the message and `traceID` and `spanID` as the trace and span id roles, the trace tools do not answer, and the question only names the datasource.
 
@@ -472,7 +472,7 @@ The script downloads one task's package, writes a replay fixture for its questio
 No model is called, but the snapshot must already be staged, because the trial needs the demo's data.
 The trial starts the code server like any other, so build its image first; `SLASHOBSERVE_CODESERVER_IMAGE` and `SLASHOBSERVE_SPAN_INDEX` set `codeserver_image` and `span_index`, and the fixture's question carries the code and spans notes to match.
 Run it by hand on a machine that has the snapshot; it is not part of any test.
-The fixture saves a finding with one cause, so it needs a server built from `agent-rca-accuracy` or later; an older one refuses `causes` and the trial ends without a finding.
+The fixture saves a finding with one cause, so it needs a 0.1.6 server or later; an older one refuses `causes` and the trial ends without a finding.
 It saves twice, because with grounding enforced the server sends the first save back once, and the second is accepted.
 The replay cause cites nothing the run read, so the server scores it low and marks it unconfirmed, and the report is written from the Markdown with the cause under Unexplored branches.
 
@@ -532,7 +532,7 @@ The file replaces SREGym's `agents.yaml`, so keep SREGym's default `api` judge b
 4. The server's MCP sources file registers `sregym-kubectl`, SREGym's kubectl MCP server at `http://host.docker.internal:<MCP_SERVER_PORT>/kubectl/sse`, with `allowPrivate: true` and `approve: [exec_kubectl_cmd_safely]` only.
    `rollback_command` and `get_previous_rollbackable_cmd` stay unapproved, so the agent never sees them.
    `SLASHOBSERVE_OUTBOUND_DOMAINS` is `host.docker.internal`, so the server may call nothing else.
-   The image must be built from branch `agent-rca-accuracy` or later, because only from there does the server speak SSE to an MCP source and approve, from the `approve` list, a tool its server does not mark read-only.
+   The image must be 0.1.6 or later, because only from 0.1.6 does the server speak SSE to an MCP source and approve, from the `approve` list, a tool its server does not mark read-only.
    SREGym's kubectl server sets no MCP tool annotations, so an older image never lists the tool or keeps it `refused`.
 5. It waits up to `--kubectl-wait-sec` (120) for the server's discovery to approve the tool, and writes in `notes.txt` whether the tools listing marks it read-only.
    When the tool is not approved, it stops before any run with an error that says the image is too old, unless `--without-kubectl` lets the run work from telemetry alone.
@@ -557,7 +557,7 @@ A cause with `stated: false`, and a knock-on of one, is left out entirely, becau
 The finding's `impact` follows, and nothing else: `ruled_out`, `next_steps` and the Markdown are left out, because a component they mention could read as another suspect.
 On an older server without `causes`, `root_cause.component` (`namespace/Kind/name`) and `root_cause.summary` give the origin and the mechanism.
 Without a stated cause or a root cause the Markdown is submitted as it is.
-The causes need a server image built from `agent-rca-accuracy` or later, which the kubectl tool needs anyway, and are scored only with finding grounding on, which `--finding-grounding` sets and which is `enforce` when it is not given (see [Finding grounding](#finding-grounding)); with `off` every cause counts as stated.
+The causes need a 0.1.6 server image or later, which the kubectl tool needs anyway, and are scored only with finding grounding on, which `--finding-grounding` sets and which is `enforce` when it is not given (see [Finding grounding](#finding-grounding)); with `off` every cause counts as stated.
 A finding with `no_incident` submits that no faulty component was found, and a run without a finding submits that no diagnosis was produced, so the attempt is scored as a miss and not lost.
 A run that stops before the investigation (no `diagnosis` stage, the tool not approved, a port-forward or the server failing) submits nothing, and SREGym records the attempt as incomplete.
 
@@ -569,7 +569,7 @@ A run that stops before the investigation (no `diagnosis` stage, the tool not ap
 | `notes.txt` | How each store was reached, the finding grounding and loop settings that were sent, whether kubectl was approved and marked read-only, and that no mitigation was submitted. |
 
 The options are those of ORCA-bench without `code_context`, as `--` flags, plus `--conductor-url`, `--mcp-url`, `--prometheus-url`, `--loki-url`, `--kubectl-wait-sec`, `--without-kubectl` and `--out`.
-`--without-kubectl` is for a telemetry-only baseline, or for a run on an image older than `agent-rca-accuracy`, which cannot approve the tool.
+`--without-kubectl` is for a telemetry-only baseline, or for a run on an image older than 0.1.6, which cannot approve the tool.
 `--model` defaults to SREGym's `--model`, `--server-image` to `slashobserve-server:local` and `--out` to `AGENT_LOGS_DIR`.
 `--model replay/replay` without `--replay-dir` writes a replay fixture for the problem's question from `fixtures/sregym-answer.json`, so a run proves the plumbing with no model.
 Like the ORCA-bench fixture it saves one cause twice, for the send-back of enforced grounding, and its cause comes back unconfirmed, so the Markdown is submitted; give SREGym a real `--judge-model`, or its judge leaves the attempt unscored.
@@ -578,7 +578,7 @@ The spend ledger, the cost cap and the key file work as for o11y-bench.
 ### Requirements
 
 - A SREGym checkout with its kind cluster from `kind/setup_kind_cluster.sh`, which needs 8 vCPU and 16 GB for SREGym-Lite, plus `kubectl`, Docker and `uv` on the same Linux host.
-- A server image built from branch `agent-rca-accuracy` or later, for example `docker build -t slashobserve-server:rca .` in a checkout of that branch, because the run needs both SSE to an MCP source and the approval of a tool that is not marked read-only.
+- A 0.1.6 server image or later, such as `ghcr.io/slashobserve/slashobserve:0.1.6`, or `docker build -t slashobserve-server:rca .` in a checkout of `main`, because the run needs both SSE to an MCP source and the approval of a tool that is not marked read-only.
 - `SLASHOBSERVE_BENCH_LLM_KEY_FILE` for the model under test, and the judge's key as SREGym asks for it, such as `ANTHROPIC_API_KEY`.
 
 ### Run the subset
@@ -630,7 +630,7 @@ The runs are private, and no result is submitted to the leaderboard.
 The adapter has run only in its unit tests, never against a cluster.
 A real run must confirm:
 
-- That `exec_kubectl_cmd_safely` comes back `approved` from the provisioning file on an image built from `agent-rca-accuracy` or later, and that `notes.txt` records it as not marked read-only.
+- That `exec_kubectl_cmd_safely` comes back `approved` from the provisioning file on a 0.1.6 image or later, and that `notes.txt` records it as not marked read-only.
 - That a container reaches the host's port-forwards through `host.docker.internal` mapped to `host-gateway`, which depends on the host's firewall.
 - That `kubectl port-forward` works through SREGym's filtering proxy, which relays upgraded connections.
 - That the Services and ports in `observe` are the ones a run deploys, and that its Prometheus and Loki hold the app's metrics and logs.

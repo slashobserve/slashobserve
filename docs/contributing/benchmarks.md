@@ -73,7 +73,7 @@ The steps, what SREGym records and what a first run must confirm are in the SREG
 
 ## Server defaults and baselines
 
-An image built with task types has newer investigation defaults than an older one, such as main or v0.1.5; the [configuration reference](../reference/configuration.md) has the newer values.
+An image built with task types has newer investigation defaults than an older one, such as v0.1.5; the [configuration reference](../reference/configuration.md) has the newer values.
 
 | Option | Omitted, on an image with task types | Omitted, on an older image |
 | --- | --- | --- |
