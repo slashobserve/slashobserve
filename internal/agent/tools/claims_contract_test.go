@@ -40,6 +40,11 @@ func TestClaimToolSchemasRefuseEveryFieldTheirDecoderRefuses(t *testing.T) {
 }
 
 func TestClaimToolSchemasMatchTheSharedFixtures(t *testing.T) {
+	root, err := os.OpenRoot(claimSchemasDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
 	for _, c := range claimContracts {
 		t.Run(c.name, func(t *testing.T) {
 			var want bytes.Buffer
@@ -47,17 +52,15 @@ func TestClaimToolSchemasMatchTheSharedFixtures(t *testing.T) {
 				t.Fatal(err)
 			}
 			want.WriteByte('\n')
-			path := filepath.Join(claimSchemasDir, c.name+".json")
+			name := c.name + ".json"
+			path := filepath.Join(claimSchemasDir, name)
 			if *updateFixtures {
-				if err := os.MkdirAll(claimSchemasDir, 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(path, want.Bytes(), 0o644); err != nil {
+				if err := root.WriteFile(name, want.Bytes(), 0o600); err != nil {
 					t.Fatal(err)
 				}
 				return
 			}
-			got, err := os.ReadFile(path)
+			got, err := root.ReadFile(name)
 			if err != nil {
 				t.Fatalf("%v; run go test ./internal/agent/tools -run TestClaimToolSchemasMatchTheSharedFixtures -update", err)
 			}
