@@ -67,7 +67,7 @@ import type { DataPanel } from "@/spec"
 import { AddToDashboardAction } from "./add-to-dashboard-action"
 import { AddToObservationAction } from "./add-to-observation-action"
 import { wholeTrace, type Zoom } from "./minimap"
-import { TraceMinimap } from "./minimap.tsx"
+import { TraceMinimap } from "./trace-minimap"
 import {
   canSearchTraces,
   normaliseTraceId,

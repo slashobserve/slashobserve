@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import { spanColumns } from "@/panels/traces/traces-panel"
 import type { TraceViewProps } from "@/panels/traces/traces-panel"
 
-import { TraceMinimap } from "./minimap.tsx"
+import { TraceMinimap } from "./trace-minimap"
 import { wholeTrace } from "./minimap"
 
 const model = { spans: [] } as unknown as TraceViewProps["model"]
