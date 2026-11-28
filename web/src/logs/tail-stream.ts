@@ -1,4 +1,7 @@
+import * as z from "zod/mini"
+
 import type { WireFrame } from "@/dashboards/queries"
+import { parseJson } from "@/lib/parse"
 
 export type TailEvent =
   | { type: "ready"; from: string }
@@ -21,39 +24,45 @@ export function tailUrl(
   return `/api/v1/datasources/${encodeURIComponent(uid)}/tail?${params}`
 }
 
-function record(data: string): Record<string, unknown> | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(data)
-  } catch {
-    return null
-  }
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>)
-    : null
+const readyFrame = z.object({ from: z.string() })
+
+const errorFrame = z.object({ code: z.string(), error: z.string() })
+
+function linesFrame(frame: z.ZodMiniType<WireFrame>) {
+  return z.object({
+    frames: z.array(frame),
+    newest: z.string(),
+    truncated: z.catch(z.boolean(), false),
+  })
 }
 
-export function parseTailEvent(name: string, data: string): TailEvent | null {
-  const raw = record(data)
-  if (raw === null) return null
+export function parseTailEvent(
+  name: string,
+  data: string,
+  frame: z.ZodMiniType<WireFrame>
+): TailEvent | null {
   switch (name) {
-    case "ready":
-      return typeof raw.from === "string"
-        ? { type: "ready", from: raw.from }
-        : null
-    case "lines":
-      return Array.isArray(raw.frames) && typeof raw.newest === "string"
-        ? {
+    case "ready": {
+      const raw = parseJson(readyFrame, data, null)
+      return raw === null ? null : { type: "ready", from: raw.from }
+    }
+    case "lines": {
+      const raw = parseJson(linesFrame(frame), data, null)
+      return raw === null
+        ? null
+        : {
             type: "lines",
-            frames: raw.frames as WireFrame[],
+            frames: raw.frames,
             newest: raw.newest,
-            truncated: raw.truncated === true,
+            truncated: raw.truncated,
           }
-        : null
-    case "error":
-      return typeof raw.code === "string" && typeof raw.error === "string"
-        ? { type: "error", code: raw.code, error: raw.error }
-        : null
+    }
+    case "error": {
+      const raw = parseJson(errorFrame, data, null)
+      return raw === null
+        ? null
+        : { type: "error", code: raw.code, error: raw.error }
+    }
     default:
       return null
   }

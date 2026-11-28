@@ -1,5 +1,7 @@
 import { useState } from "react"
+import * as z from "zod/mini"
 
+import { parseJson } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
 
 const promptHistoryKey = "slashobserve-prompt-history"
@@ -9,17 +11,10 @@ export type HistoryCursor = { index: number; draft: string }
 
 export const freshCursor: HistoryCursor = { index: -1, draft: "" }
 
+const storedHistory = z.array(z.string())
+
 export function parseStoredHistory(raw: string | null): string[] {
-  if (raw === null) return []
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return []
-  }
-  if (!Array.isArray(parsed)) return []
-  if (!parsed.every((entry) => typeof entry === "string")) return []
-  return parsed.slice(0, promptHistoryLimit)
+  return parseJson(storedHistory, raw, []).slice(0, promptHistoryLimit)
 }
 
 export function pushPrompt(

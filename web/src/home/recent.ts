@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
+import * as z from "zod/mini"
 
+import { parseJson, validItems } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
 
 const recentKeys = {
@@ -12,35 +14,25 @@ export const recentLimit = 20
 
 export type RecentEntry = { id: string; title: string; viewed_at: string }
 
-function isRecent(entry: unknown): entry is RecentEntry {
-  if (typeof entry !== "object" || entry === null) return false
-  const { id, title, viewed_at } = entry as Record<string, unknown>
-  return (
-    typeof id === "string" &&
-    id !== "" &&
-    typeof title === "string" &&
-    typeof viewed_at === "string" &&
-    !Number.isNaN(Date.parse(viewed_at))
-  )
-}
+const recentEntry = z.object({
+  id: z.string().check(z.minLength(1)),
+  title: z.string(),
+  viewed_at: z
+    .string()
+    .check(z.refine((value) => !Number.isNaN(Date.parse(value)))),
+})
+
+const storedRecent = validItems<RecentEntry>(recentEntry)
 
 export function parseRecent(raw: string | null): RecentEntry[] {
-  if (raw === null) return []
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return []
-  }
-  if (!Array.isArray(parsed)) return []
   const seen = new Set<string>()
-  const out: RecentEntry[] = []
-  for (const entry of parsed) {
-    if (!isRecent(entry) || seen.has(entry.id)) continue
-    seen.add(entry.id)
-    out.push({ id: entry.id, title: entry.title, viewed_at: entry.viewed_at })
-  }
-  return out.slice(0, recentLimit)
+  return parseJson(storedRecent, raw, [])
+    .filter((entry) => {
+      if (seen.has(entry.id)) return false
+      seen.add(entry.id)
+      return true
+    })
+    .slice(0, recentLimit)
 }
 
 export function recordRecent(

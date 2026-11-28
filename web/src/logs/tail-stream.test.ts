@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+
 import {
   parseTailEvent,
   tailFailureText,
   tailStartFrom,
   tailUrl,
 } from "./tail-stream"
+
+const parse = (name: string, data: string) =>
+  parseTailEvent(name, data, componentSchemas.Frame)
 
 describe("tailUrl", () => {
   it("encodes a Loki selector with braces, quotes and a pipe", () => {
@@ -36,9 +41,10 @@ describe("tailUrl", () => {
 
 describe("parseTailEvent", () => {
   it("reads a ready event", () => {
-    expect(
-      parseTailEvent("ready", '{"datasource_uid":"ds","from":"now-10s"}')
-    ).toEqual({ type: "ready", from: "now-10s" })
+    expect(parse("ready", '{"datasource_uid":"ds","from":"now-10s"}')).toEqual({
+      type: "ready",
+      from: "now-10s",
+    })
   })
 
   it("reads a lines event with its frames, newest time and truncation", () => {
@@ -51,7 +57,7 @@ describe("parseTailEvent", () => {
       },
     ]
     expect(
-      parseTailEvent(
+      parse(
         "lines",
         JSON.stringify({
           frames,
@@ -69,13 +75,13 @@ describe("parseTailEvent", () => {
 
   it("treats a missing truncated flag as false", () => {
     expect(
-      parseTailEvent("lines", '{"frames":[],"newest":"2026-11-07T12:00:00Z"}')
+      parse("lines", '{"frames":[],"newest":"2026-11-07T12:00:00Z"}')
     ).toMatchObject({ type: "lines", truncated: false })
   })
 
   it("reads an error event", () => {
     expect(
-      parseTailEvent("error", '{"code":"query_invalid","error":"bad query"}')
+      parse("error", '{"code":"query_invalid","error":"bad query"}')
     ).toEqual({ type: "error", code: "query_invalid", error: "bad query" })
   })
 
@@ -88,7 +94,7 @@ describe("parseTailEvent", () => {
     ["error", '{"code":"x"}'],
     ["ping", "{}"],
   ])("gives null for a malformed %s event: %s", (name, data) => {
-    expect(parseTailEvent(name, data)).toBeNull()
+    expect(parse(name, data)).toBeNull()
   })
 })
 

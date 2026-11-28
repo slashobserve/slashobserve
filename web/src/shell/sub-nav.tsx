@@ -1,23 +1,26 @@
 import { useEffect, useState, type ReactNode } from "react"
+import * as z from "zod/mini"
 
 import { Skeleton } from "@/components/ui/skeleton"
+import { parseJson } from "@/lib/parse"
 
 const rowsKey = "slashobserve-sidebar-rows"
 
-function readRows(): Record<string, number> {
+const storedCounts = z.record(z.string(), z.unknown())
+
+const rowCount = z.int().check(z.positive())
+
+function readRows(): Record<string, unknown> {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(rowsKey) ?? "{}")
-    return typeof parsed === "object" && parsed !== null
-      ? (parsed as Record<string, number>)
-      : {}
+    return parseJson(storedCounts, localStorage.getItem(rowsKey), {})
   } catch {
     return {}
   }
 }
 
 export function storedRows(list: string): number {
-  const count = readRows()[list]
-  return count !== undefined && Number.isInteger(count) && count > 0 ? count : 0
+  const count = z.safeParse(rowCount, readRows()[list])
+  return count.success ? count.data : 0
 }
 
 export function storeRows(list: string, count: number) {

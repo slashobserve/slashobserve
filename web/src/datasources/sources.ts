@@ -23,7 +23,7 @@ import type { DatasourceStatus } from "./queries"
 
 export type ExploreKind = "logs" | "traces" | "metrics"
 
-export const exploreKinds = ["logs", "traces", "metrics"] as const
+const exploreKinds = ["logs", "traces", "metrics"] as const
 
 export const exploreText = {
   logs: { page: "Logs", word: "log", sources: "Log sources", path: "/logs" },

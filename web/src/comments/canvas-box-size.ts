@@ -1,3 +1,7 @@
+import * as z from "zod/mini"
+
+import { parseJson } from "@/lib/parse"
+
 export type CanvasBox = "comment" | "ask"
 
 export type BoxSize = { width: number; height: number }
@@ -19,31 +23,23 @@ export const boxSizeKey = "slashobserve-canvas-box-size"
 
 type Stored = Partial<Record<CanvasBox, BoxSize>>
 
-function positive(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0
-}
+const positive = z.number().check(z.positive())
 
-function sizeOf(value: unknown): BoxSize | null {
-  if (typeof value !== "object" || value === null) return null
-  const { width, height } = value as Record<string, unknown>
-  return positive(width) && positive(height) ? { width, height } : null
-}
+const size = z.catch(
+  z.optional(z.object({ width: positive, height: positive })),
+  undefined
+)
+
+const storedSizes = z.pipe(
+  z.object({ comment: size, ask: size }),
+  z.transform(({ comment, ask }): Stored => ({
+    ...(comment === undefined ? {} : { comment }),
+    ...(ask === undefined ? {} : { ask }),
+  }))
+)
 
 export function parseStoredBoxSizes(raw: string | null): Stored {
-  if (raw === null) return {}
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (typeof parsed !== "object" || parsed === null) return {}
-    const boxes = parsed as Record<string, unknown>
-    const comment = sizeOf(boxes.comment)
-    const ask = sizeOf(boxes.ask)
-    return {
-      ...(comment === null ? {} : { comment }),
-      ...(ask === null ? {} : { ask }),
-    }
-  } catch {
-    return {}
-  }
+  return parseJson(storedSizes, raw, {})
 }
 
 function readStored(): Stored {

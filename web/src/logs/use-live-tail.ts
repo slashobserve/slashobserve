@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
 import { ApiError, toApiError } from "@/api/errors"
+import { withApiSchemas } from "@/api/schemas"
 import { backoffDelay } from "@/dashboards/live/reconnect"
 import type { WireFrame } from "@/dashboards/queries"
 import { closeWhileCached } from "@/lib/page-cache"
@@ -146,32 +147,41 @@ export function useLiveTail({
       })
       stream.addEventListener("lines", (message) => {
         if (source !== stream) return
-        const event = parseTailEvent(
-          "lines",
-          (message as MessageEvent<string>).data
-        )
-        if (event?.type !== "lines") return
-        resumeFrom = event.newest
-        setHeld((current) =>
-          current.session === session
-            ? {
-                ...current,
-                buffer: mergeTail(
-                  current.buffer,
-                  event.frames,
-                  tailRows,
-                  oldestKept(Date.now())
-                ),
-              }
-            : current
-        )
+        const data = (message as MessageEvent<string>).data
+        withApiSchemas(({ componentSchemas }) => {
+          if (source !== stream) return
+          const event = parseTailEvent("lines", data, componentSchemas.Frame)
+          if (event?.type !== "lines") return
+          resumeFrom = event.newest
+          setHeld((current) =>
+            current.session === session
+              ? {
+                  ...current,
+                  buffer: mergeTail(
+                    current.buffer,
+                    event.frames,
+                    tailRows,
+                    oldestKept(Date.now())
+                  ),
+                }
+              : current
+          )
+        })
       })
       stream.addEventListener("error", (event) => {
         if (source !== stream) return
         if (event instanceof MessageEvent) {
-          const failure = parseTailEvent("error", String(event.data))
-          if (failure?.type !== "error") return
-          fail(new ApiError(streamErrorStatus, failure.code, failure.error))
+          const data = String(event.data)
+          withApiSchemas(({ componentSchemas }) => {
+            if (source !== stream) return
+            const failure = parseTailEvent(
+              "error",
+              data,
+              componentSchemas.Frame
+            )
+            if (failure?.type !== "error") return
+            fail(new ApiError(streamErrorStatus, failure.code, failure.error))
+          })
           return
         }
         stream.close()

@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+
 import { FakeStream, lastEventIdOf, refusedStream } from "./stream-fake"
 import { useAuditStream } from "./use-audit-stream"
 
@@ -21,7 +24,10 @@ function mount() {
   return { ...handlers, hook }
 }
 
-const event = { id: "e1", occurred_at: "2026-11-21T06:00:00Z" }
+const event = fixture(componentSchemas.AuditEvent, {
+  id: "e1",
+  occurred_at: "2026-11-21T06:00:00Z",
+})
 
 describe("useAuditStream", () => {
   beforeEach(() => {

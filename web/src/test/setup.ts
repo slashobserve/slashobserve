@@ -5,7 +5,7 @@ import { afterEach } from "vitest"
 import { loadApiSchemas } from "@/api/schemas"
 import { useRevisionsAsked } from "@/conversation/revisions-asked"
 
-// The response validator loads the API schemas lazily; a test must not wait on that before its first request.
+// The API schemas load lazily; a test must not wait on that before its first request or stream event.
 await loadApiSchemas()
 
 if (typeof document !== "undefined" && !("fonts" in document)) {
