@@ -20,18 +20,6 @@ export type { GroundingRecord, Mode } from "./record"
 
 const callMCPTool = "call_mcp_tool"
 
-export function parseMode(raw: string | undefined): Mode | undefined {
-  switch (raw) {
-    case undefined:
-    case "":
-    case "enforce":
-      return "enforce"
-    case "off":
-      return "off"
-  }
-  return undefined
-}
-
 export function startGrounding(mode: Mode): GroundingRecord | undefined {
   return newRecord(mode)
 }

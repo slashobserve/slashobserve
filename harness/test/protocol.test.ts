@@ -257,6 +257,17 @@ describe("protocol", () => {
     ).toBeNull()
   })
 
+  test("grounding is off or enforce, and enforce when the server sends none", () => {
+    expect(
+      claimAnswer.parse({ ...claimed, model, agent: {} }).agent?.grounding
+    ).toBe("enforce")
+    for (const grounding of ["", "report"]) {
+      expect(
+        claimAnswer.parse({ ...claimed, model, agent: { grounding } }).agent
+      ).toBeNull()
+    }
+  })
+
   test("a brief reads the structured brief and keeps working without it", () => {
     const brief = {
       request: {

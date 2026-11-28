@@ -8,7 +8,6 @@ import {
   checkSave,
   type GroundingRecord,
   noteResult,
-  parseMode,
   type SaveCheck,
   savedFinding,
   startGrounding,
@@ -204,7 +203,7 @@ export class RunState implements Watch {
         name,
         this.specs.find((spec) => spec.name === name)?.readOnly !== false
       )
-    const mode = parseMode(input.agent.grounding) ?? "off"
+    const mode = input.agent.grounding
     if (stored !== undefined) {
       this.task = stored.task
       this.guard = new Guard(stored.guard, phaseOf)

@@ -148,7 +148,7 @@ export const agentSettings = z.object({
   save_calls: count.default(0),
   suggest_calls: count.default(0),
   loop: z.boolean().default(false),
-  grounding: z.string().default(""),
+  grounding: z.enum(["off", "enforce"]).default("enforce"),
   brief_sweep: z.boolean().default(false),
   session_renew_bytes: count.default(0),
 })
