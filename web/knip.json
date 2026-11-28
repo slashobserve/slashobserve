@@ -10,6 +10,7 @@
   "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.mjs", "e2e/**/*.ts"],
   "ignoreIssues": {
     "src/api/schema.gen.ts": ["exports", "types"],
+    "src/api/schema.zod.gen.ts": ["exports", "types"],
     "src/spec/*.gen.ts": ["exports", "types"],
     "src/components/ui/**": ["files", "exports", "types"]
   }

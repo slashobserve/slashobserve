@@ -5571,7 +5571,7 @@ export interface components {
             folder_id: string | null;
             actor: components["schemas"]["Actor"];
             /** @description Ids, numbers, enums, titles and the version summary of the change, by type as `listActivity` lists; never body text. */
-            data: Record<string, never>;
+            data: Record<string, unknown>;
             /** Format: date-time */
             created_at: string;
         };
@@ -5631,7 +5631,7 @@ export interface components {
             /** Format: uuid */
             folder_id: string | null;
             actor: components["schemas"]["Actor"];
-            data: Record<string, never>;
+            data: Record<string, unknown>;
             /** Format: date-time */
             created_at: string;
             /**
@@ -7542,7 +7542,7 @@ export interface components {
             /** @description The finding as Markdown of at most 400 words. */
             markdown: string;
             /** @description Up to 4 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-4`. */
-            evidence: Record<string, never>[];
+            evidence: Record<string, unknown>[];
             /** @description One plain-text sentence describing the change the person asked for or the nearest safe one, which only an ask about a dashboard may carry; null when the agent suggested none. Nothing applies it until a person starts a revision with it. */
             suggested_change: string | null;
             /** @description True when the agent judged the answer worth keeping as an observation, because it describes a jump, a drop or an error spike; it only promotes saving the answer and saves nothing. */
