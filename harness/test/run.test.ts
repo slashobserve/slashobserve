@@ -1248,6 +1248,14 @@ describe("the hypothesis ledger in usage", () => {
       stop: "tool_use",
       usage,
     },
+    {
+      text: "",
+      toolCalls: [
+        { id: "t2", name: "note_hypotheses", input: JSON.stringify(ledger) },
+      ],
+      stop: "tool_use",
+      usage,
+    },
     { text: "done", toolCalls: [], stop: "end_turn", usage },
   ]
   const scripted: SessionFactory = () =>
@@ -1288,6 +1296,12 @@ describe("the hypothesis ledger in usage", () => {
     )
     expect(sent.length).toBeGreaterThan(0)
     expect(sent[0]).toEqual(ledger.hypotheses[0])
+    const turns = claim.tools.calls.flatMap((call) =>
+      call.turn === undefined ? [] : [call.turn]
+    )
+    expect(turns.length).toBeGreaterThan(0)
+    expect(turns.some((turn) => turn.usage !== undefined)).toBe(true)
+    expect(turns.some((turn) => "hypotheses" in (turn.usage ?? {}))).toBe(false)
     expect(claim.finishes.at(-1)?.failure_code).not.toBe("internal")
   })
 

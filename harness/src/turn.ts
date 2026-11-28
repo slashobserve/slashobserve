@@ -6,6 +6,7 @@ import {
   type CallHints,
   type RunMeta,
   type TurnMeta,
+  type TurnUsage,
   type Usage,
 } from "./protocol"
 import type { ToolCall, ToolResult } from "./session/types"
@@ -94,6 +95,12 @@ async function inParallel<T>(
   )
 }
 
+function turnUsageOf(usage: Usage): TurnUsage {
+  const out = { ...usage }
+  delete out.hypotheses
+  return out
+}
+
 export async function executeTurn(
   tools: RunTools,
   calls: ToolCall[],
@@ -121,7 +128,7 @@ export async function executeTurn(
     id: turnId,
     calls: dispatches.length,
     saves: dispatches.filter((d) => isSave(d.call.name)).length,
-    usage,
+    usage: turnUsageOf(usage),
   }
   let last: number | undefined
   let stop: Stop | undefined

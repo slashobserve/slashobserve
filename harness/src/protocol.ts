@@ -304,11 +304,14 @@ export const usage = z.strictObject({
 })
 export type Usage = z.infer<typeof usage>
 
+export const turnUsage = usage.omit({ hypotheses: true })
+export type TurnUsage = z.infer<typeof turnUsage>
+
 export const turnMeta = z.strictObject({
   id: z.string().min(1),
   calls: z.number().int().min(1),
   saves: count,
-  usage: usage.optional(),
+  usage: turnUsage.optional(),
 })
 export type TurnMeta = z.infer<typeof turnMeta>
 
