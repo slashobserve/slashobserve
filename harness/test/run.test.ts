@@ -1290,4 +1290,56 @@ describe("the hypothesis ledger in usage", () => {
     expect(sent[0]).toEqual(ledger.hypotheses[0])
     expect(claim.finishes.at(-1)?.failure_code).not.toBe("internal")
   })
+
+  function investigation(): FakeClaim {
+    const claim = new FakeClaim()
+    claim.tools.specs = ["note_hypotheses", "save_finding"].map((name) => ({
+      name,
+      description: "",
+      inputSchema: {},
+      readOnly: true,
+    }))
+    return claim
+  }
+
+  test("every brief, report and finish carries the claim epoch", async () => {
+    const claim = investigation()
+    await runLoop(
+      claim,
+      claimed("why did checkout fail", {
+        kind: "investigate",
+        agent: { loop: true },
+        claim_epoch: 7,
+      }),
+      scripted,
+      new AbortController().signal,
+      idle
+    )
+    expect(claim.briefs.length).toBeGreaterThan(0)
+    expect(claim.reports.length).toBeGreaterThan(0)
+    expect(claim.finishes.length).toBeGreaterThan(0)
+    const calls = [...claim.briefs, ...claim.reports, ...claim.finishes]
+    expect(calls.map((call) => call.claim_epoch)).toEqual(calls.map(() => 7))
+  })
+
+  test("a refused report finishes with the server's code and message", async () => {
+    const claim = investigation()
+    claim.reportError = () =>
+      new ToolError("invalid_request", 'unknown field "next"')
+    await runLoop(
+      claim,
+      claimed("why did checkout fail", {
+        kind: "investigate",
+        agent: { loop: true },
+      }),
+      scripted,
+      new AbortController().signal,
+      idle
+    )
+    const finish = claim.finishes.at(-1)
+    expect(finish?.outcome).toBe("failed")
+    expect(finish?.message).toBe(
+      'The server refused a call (invalid_request): unknown field "next"'
+    )
+  })
 })

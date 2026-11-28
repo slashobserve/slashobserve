@@ -320,7 +320,9 @@ export type ClaimInput = z.infer<typeof claimInput>
 const runRef = {
   run_id: z.string().min(1),
   attempt: z.number().int().min(1),
+  claim_epoch: z.number().int().min(1).optional(),
 }
+export type RunRef = z.infer<z.ZodObject<typeof runRef>>
 
 export const briefInput = z.strictObject({
   ...runRef,
@@ -362,10 +364,7 @@ export const reportInput = z.strictObject({
 })
 export type ReportInput = z.infer<typeof reportInput>
 
-export const releaseInput = z.strictObject({
-  ...runRef,
-  claim_epoch: z.number().int().min(1).optional(),
-})
+export const releaseInput = z.strictObject(runRef)
 export type ReleaseInput = z.infer<typeof releaseInput>
 
 export const finishInput = z.strictObject({

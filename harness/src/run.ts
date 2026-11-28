@@ -19,6 +19,7 @@ import {
   type OfferedRun,
   type RunSessionOffer,
   type RunMeta,
+  type RunRef,
   type Usage,
   ToolError,
   defaultSessionRenewBytes,
@@ -161,6 +162,13 @@ export function failedCallFields(error: CallError): Fields {
   }
 }
 
+const maxFinishMessageRunes = 500
+
+function refusalMessage(error: ToolError): string {
+  const text = `The server refused a call (${error.code}): ${error.message}`
+  return Array.from(text).slice(0, maxFinishMessageRunes).join("")
+}
+
 function failureOf(error: unknown): FailureCode {
   return error instanceof Failure ? error.code : "internal"
 }
@@ -201,7 +209,7 @@ class RunLoop {
   private readonly cancel = new AbortController()
   private readonly reporter: Reporter
   private readonly mode: Mode
-  private readonly runRef: { run_id: string; attempt: number }
+  private readonly runRef: RunRef
   private readonly renewBytes: number
   private specs: ToolSpec[] = []
   private state: RunState | undefined
@@ -243,7 +251,13 @@ class RunLoop {
     this.startRetry = startRetry
     this.finishRetry = finishRetry
     this.mode = modeOf(claimed.run)
-    this.runRef = { run_id: claimed.run.id, attempt: claimed.run.attempt }
+    this.runRef = {
+      run_id: claimed.run.id,
+      attempt: claimed.run.attempt,
+      ...(claimed.run.claim_epoch === undefined
+        ? {}
+        : { claim_epoch: claimed.run.claim_epoch }),
+    }
     this.renewBytes =
       claimed.model.session_renew_bytes > 0
         ? claimed.model.session_renew_bytes
@@ -342,8 +356,13 @@ class RunLoop {
       ...this.counters(),
       failure_code: code,
       error: error instanceof Error ? error.name : "unknown",
+      ...(error instanceof ToolError ? { error_code: error.code } : {}),
     })
-    await this.finishQuietly({ outcome: "failed", failure_code: code })
+    await this.finishQuietly({
+      outcome: "failed",
+      failure_code: code,
+      ...(error instanceof ToolError ? { message: refusalMessage(error) } : {}),
+    })
   }
 
   private async finishQuietly(body: FinishBody): Promise<void> {
@@ -354,6 +373,9 @@ class RunLoop {
         log("warn", "finish_run failed", {
           run_id: this.runRef.run_id,
           error: finishError instanceof Error ? finishError.name : "unknown",
+          ...(finishError instanceof ToolError
+            ? { error_code: finishError.code }
+            : {}),
         })
       }
     }

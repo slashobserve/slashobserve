@@ -7,6 +7,7 @@ import {
   type Usage,
   ToolError,
   maxReportedSteps,
+  type RunRef,
 } from "./protocol"
 import { type RetryPolicy, retryWithin } from "./retry"
 
@@ -82,7 +83,7 @@ export function chunkText(text: string, size: number): string[] {
 
 export class Reporter {
   private readonly api: ClaimApi
-  private readonly run: { run_id: string; attempt: number }
+  private readonly run: RunRef
   private readonly options: ReporterOptions
   private readonly hooks: ReporterHooks
   private readonly signal: AbortSignal
@@ -97,7 +98,7 @@ export class Reporter {
 
   constructor(
     api: ClaimApi,
-    run: { run_id: string; attempt: number },
+    run: RunRef,
     options: ReporterOptions,
     hooks: ReporterHooks,
     signal: AbortSignal

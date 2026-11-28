@@ -179,6 +179,7 @@ export function claimed(
     renew?: number
     maxTokens?: number
     agent?: Partial<AgentSettings>
+    claim_epoch?: number
   } = {}
 ): ClaimedRun {
   return {
@@ -190,6 +191,9 @@ export function claimed(
       intent: extra.intent ?? "ask",
       prompt,
       dashboard_id: extra.dashboard_id ?? null,
+      ...(extra.claim_epoch === undefined
+        ? {}
+        : { claim_epoch: extra.claim_epoch }),
     },
     session: { url: "http://127.0.0.1:1/mcp", token: "sot_test" },
     model: {
