@@ -26,11 +26,12 @@ function serveAgent(available: boolean) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ available }), {
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
     )
   )

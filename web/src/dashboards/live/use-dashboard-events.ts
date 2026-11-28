@@ -252,7 +252,7 @@ export function useDashboardEvents(
       deletedBy: string
     }): Promise<"gone" | "kept"> {
       try {
-        await queryClient.fetchQuery({
+        await queryClient.query({
           ...latestDashboardQuery(queryClient, dashboardId),
           staleTime: 0,
           retry: false,
@@ -327,7 +327,7 @@ export function useDashboardEvents(
       for (const name of eventNames) {
         stream.addEventListener(name, (message) => {
           if (source !== stream) return
-          const event = parseEvent(name, (message as MessageEvent<string>).data)
+          const event = parseEvent(name, messageData(message))
           if (event) handle(event)
         })
       }
@@ -335,7 +335,7 @@ export function useDashboardEvents(
         if (source !== stream) return
         stream.close()
         source = undefined
-        continueAfterClosed((message as MessageEvent<string>).data)
+        continueAfterClosed(messageData(message))
       })
       stream.onerror = () => {
         if (source !== stream) return
@@ -414,4 +414,10 @@ export function useDashboardEvents(
     status:
       reported.dashboardId === dashboardId ? reported.status : "connecting",
   }
+}
+
+function messageData(message: Event): string {
+  return message instanceof MessageEvent && typeof message.data === "string"
+    ? message.data
+    : ""
 }

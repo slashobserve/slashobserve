@@ -31,12 +31,14 @@ function holdMenuExit() {
   const exiting = new Promise<void>((resolve) => {
     finishExit = resolve
   })
-  const getAnimations = Element.prototype.getAnimations
+  const getAnimations: unknown = Reflect.get(Element.prototype, "getAnimations")
   vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (
     this: Element
   ) {
     if (this.getAttribute("data-slot") !== "dropdown-menu-content") {
-      return getAnimations ? getAnimations.call(this) : []
+      return typeof getAnimations === "function"
+        ? (getAnimations.call(this) as Animation[])
+        : []
     }
     return [{ finished: exiting }] as unknown as Animation[]
   })
@@ -106,11 +108,12 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ available: false }), {
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
     )
   )
@@ -282,11 +285,12 @@ describe("PanelMenu", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(
-          async () =>
+        vi.fn(() =>
+          Promise.resolve(
             new Response(JSON.stringify({ available: true }), {
               headers: { "Content-Type": "application/json" },
             })
+          )
         )
       )
     )

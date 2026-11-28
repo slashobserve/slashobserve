@@ -844,7 +844,7 @@ describe("unknownValues", () => {
     datasource: "prom",
     query: "up",
     label: "Host",
-  } as Variable
+  }
   const ready = (
     variable: Variable,
     options: string[],
@@ -878,7 +878,7 @@ describe("unknownValues", () => {
   })
 
   it("skips variable types that take free text", () => {
-    const text: Variable = { name: "q", type: "textbox" } as Variable
+    const text: Variable = { name: "q", type: "textbox" }
     expect(unknownValues([ready(text, [], ["anything"])])).toEqual([])
   })
 })

@@ -4,7 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
+  type SubmitEvent,
   type ReactNode,
 } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -212,7 +212,7 @@ export function DetailsDialog({
     )
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (next === null || unchanged || pending) return

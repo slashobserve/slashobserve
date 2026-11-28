@@ -163,10 +163,11 @@ export function resizeItem(
 
 function stackSections(layout: Layout, membership: Membership): Layout {
   const headers = layout.filter((item) => item.static).sort((a, b) => a.y - b.y)
-  const loose = { header: undefined, members: [] as LayoutItem[] }
-  const sections = [
+  type Section = { header: LayoutItem | undefined; members: LayoutItem[] }
+  const loose: Section = { header: undefined, members: [] }
+  const sections: Section[] = [
     loose,
-    ...headers.map((header) => ({ header, members: [] as LayoutItem[] })),
+    ...headers.map((header): Section => ({ header, members: [] })),
   ]
   for (const item of layout) {
     if (item.static) continue

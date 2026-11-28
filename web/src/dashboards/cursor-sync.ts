@@ -19,7 +19,9 @@ export function isCursorSync(value: unknown): value is CursorSync {
 }
 
 export function cursorSyncLabel(mode: CursorSync): string {
-  return cursorSyncOptions.find((option) => option.value === mode)!.label
+  return (
+    cursorSyncOptions.find((option) => option.value === mode)?.label ?? mode
+  )
 }
 
 export function savedCursorSync(

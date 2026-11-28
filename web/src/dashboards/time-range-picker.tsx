@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type Ref } from "react"
+import { useId, useRef, useState, type SubmitEvent, type Ref } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { CalendarIcon, ClockIcon, RefreshCwIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -114,7 +114,7 @@ export function TimeRangeControl({
     return result.range
   }
 
-  function onSubmit(event: FormEvent) {
+  function onSubmit(event: SubmitEvent) {
     event.preventDefault()
     const range = read()
     if (range !== null) choose(range.from, range.to)

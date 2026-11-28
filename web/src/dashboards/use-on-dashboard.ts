@@ -8,7 +8,8 @@ export function useOnDashboard(dashboardId: string): boolean {
       matches.some(
         (match) =>
           match.fullPath === dashboardViewPath &&
-          (match.params as { dashboardId?: string }).dashboardId === dashboardId
+          "dashboardId" in match.params &&
+          match.params.dashboardId === dashboardId
       ),
   })
 }

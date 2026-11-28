@@ -17,7 +17,7 @@ function stat(
     gridPos,
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function row(

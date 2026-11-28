@@ -120,7 +120,7 @@ describe("appendPanel", () => {
       input
     )
     const row = next.panels[0]
-    expect(row?.type === "row" && row?.panels?.[0]?.gridPos.y).toBe(8)
+    expect(row?.type === "row" && row.panels?.[0]?.gridPos.y).toBe(8)
   })
 
   it("never mutates the dashboard it is given", () => {

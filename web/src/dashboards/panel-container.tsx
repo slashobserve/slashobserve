@@ -469,7 +469,8 @@ export const PanelContainer = memo(function PanelContainer({
   )
   const onPointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || viewing) return
-    const target = event.target as Element
+    const target = event.target
+    if (!(target instanceof Element)) return
     const pressesTitle =
       pointing === "select" && target.closest("[data-panel-title]") !== null
     if (!pressesTitle && target.closest(interactiveTarget)) return

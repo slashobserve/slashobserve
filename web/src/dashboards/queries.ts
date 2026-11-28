@@ -37,8 +37,10 @@ function isDashboardShape(raw: unknown): raw is Dashboard {
   return (
     typeof raw === "object" &&
     raw !== null &&
-    (raw as { specVersion?: unknown }).specVersion === "0" &&
-    Array.isArray((raw as { panels?: unknown }).panels)
+    "specVersion" in raw &&
+    raw.specVersion === "0" &&
+    "panels" in raw &&
+    Array.isArray(raw.panels)
   )
 }
 

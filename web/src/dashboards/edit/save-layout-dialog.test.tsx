@@ -17,7 +17,8 @@ const calls = vi.hoisted(() => ({
 vi.mock("sonner", () => ({ toast: calls.toast }))
 vi.mock("@/spec", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/spec")>()),
-  loadSpecValidator: async () => (spec: unknown) => ({ valid: true, spec }),
+  loadSpecValidator: () =>
+    Promise.resolve((spec: unknown) => ({ valid: true, spec })),
 }))
 vi.mock("../search", () => ({
   useDashboardSearch: () => ({}),
@@ -84,7 +85,7 @@ describe("SaveLayoutDialog", () => {
         screen.queryByRole("region", { name: "Unsaved layout" })
       ).toBeNull()
     )
-    await act(async () => {
+    await act(() => {
       respond({
         kind: "saved",
         envelope: {} as never,
@@ -92,6 +93,7 @@ describe("SaveLayoutDialog", () => {
         mergedFrom: null,
         warning: null,
       })
+      return Promise.resolve()
     })
 
     await waitFor(() =>

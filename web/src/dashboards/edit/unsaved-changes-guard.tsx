@@ -58,8 +58,17 @@ type GuardedLocation = {
 }
 
 function pinnedVersion(location: GuardedLocation): string | undefined {
-  const { version } = (location.search ?? {}) as { version?: unknown }
-  return version === undefined ? undefined : String(version)
+  const search = location.search
+  if (typeof search !== "object" || search === null || !("version" in search)) {
+    return undefined
+  }
+  const version = search.version
+  if (version === undefined) return undefined
+  if (typeof version === "string") return version
+  if (typeof version === "number" || typeof version === "boolean") {
+    return String(version)
+  }
+  return JSON.stringify(version)
 }
 
 export function shouldBlockNavigation({

@@ -683,7 +683,10 @@ function DashboardView({
   }
   useDashboardShortcuts({
     view: () => {
-      if (viewed !== undefined) return closeView()
+      if (viewed !== undefined) {
+        closeView()
+        return
+      }
       const panel = shortcutPanel()
       if (panel && !editing) {
         setSearch((state) => ({ ...state, viewPanel: panel.id }))
@@ -709,15 +712,21 @@ function DashboardView({
         onCanvas,
       })
       switch (action.kind) {
-        case "leaveMode":
-          return useCanvasTool.getState().leave("select")
-        case "enterMode":
-          return useCanvasTool.getState().leave("comment")
+        case "leaveMode": {
+          useCanvasTool.getState().leave("select")
+          return
+        }
+        case "enterMode": {
+          useCanvasTool.getState().leave("comment")
+          return
+        }
         case "panel":
           commentOnThisPanel(setSearch, action.panelId, onCanvas, composerRef)
           return
-        case "pane":
-          return focusComment(setSearch, composerRef)
+        case "pane": {
+          focusComment(setSearch, composerRef)
+          return
+        }
       }
     },
     ask: () => {
@@ -734,10 +743,14 @@ function DashboardView({
         onCanvas,
       })
       switch (action.kind) {
-        case "leaveMode":
-          return useCanvasTool.getState().leave("select")
-        case "enterMode":
-          return useCanvasTool.getState().leave("ask")
+        case "leaveMode": {
+          useCanvasTool.getState().leave("select")
+          return
+        }
+        case "enterMode": {
+          useCanvasTool.getState().leave("ask")
+          return
+        }
         case "panel":
           askAboutThisPanel(setSearch, action.panelId, onCanvas)
           return
@@ -749,7 +762,10 @@ function DashboardView({
       const panel = inspectablePanelOf(spec, shortcutPanelId() ?? undefined)
       if (!panel || editing) return
       if (closeInboxIfOpen() && panel.id === search.inspect) return
-      if (panel.id === search.inspect) return closeInspect()
+      if (panel.id === search.inspect) {
+        closeInspect()
+        return
+      }
       setSearch((state) => ({
         ...state,
         edit: undefined,

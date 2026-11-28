@@ -52,7 +52,7 @@ function DashboardNotice({
             size="sm"
             disabled={pending}
             aria-busy={pending}
-            onClick={signOut}
+            onClick={() => void signOut()}
           >
             Sign out
           </Button>,

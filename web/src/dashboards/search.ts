@@ -284,11 +284,10 @@ export function withVariables<Q extends object>(
   query: Q,
   vars: Record<string, string[]>
 ): Q {
-  const out = { ...query } as Record<string, unknown>
-  for (const [name, values] of Object.entries(vars)) {
-    out[`${variablePrefix}${name}`] = values
-  }
-  return out as Q
+  const named = Object.entries(vars).map(
+    ([name, values]) => [`${variablePrefix}${name}`, values] as const
+  )
+  return { ...query, ...Object.fromEntries(named) }
 }
 
 export const dashboardRouteId = "/_authed/d/$dashboardId/{-$slug}"

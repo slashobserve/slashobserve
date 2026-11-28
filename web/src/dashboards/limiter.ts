@@ -20,13 +20,13 @@ export function createLimiter(max: number): Limiter {
     run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
       return new Promise<T>((resolve, reject) => {
         if (signal?.aborted) {
-          reject(signal.reason)
+          reject(abortReason(signal))
           return
         }
         const onAbort = () => {
           const index = queue.indexOf(entry)
           if (index >= 0) queue.splice(index, 1)
-          reject(signal?.reason)
+          reject(abortReason(signal))
         }
         const entry: Entry = {
           start() {
@@ -49,3 +49,10 @@ export function createLimiter(max: number): Limiter {
 }
 
 export const panelRequestLimiter = createLimiter(4)
+
+function abortReason(signal: AbortSignal | undefined): Error {
+  const reason: unknown = signal?.reason
+  return reason instanceof Error
+    ? reason
+    : new DOMException("This operation was aborted", "AbortError")
+}

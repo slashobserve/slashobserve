@@ -48,10 +48,10 @@ function kindOf(
 ): ExploreKind | undefined {
   if (panel.type === "logs" || panel.type === "traces") return panel.type
   if (datasourceType === undefined) return undefined
-  if ((metricsDatasourceTypes as readonly string[]).includes(datasourceType)) {
+  if (metricsDatasourceTypes.some((type) => type === datasourceType)) {
     return "metrics"
   }
-  if ((logsDatasourceTypes as readonly string[]).includes(datasourceType)) {
+  if (logsDatasourceTypes.some((type) => type === datasourceType)) {
     return "logs"
   }
   return undefined

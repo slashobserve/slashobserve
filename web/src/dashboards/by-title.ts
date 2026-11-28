@@ -22,7 +22,7 @@ export function validateByTitleSearch(
 ): ByTitleSearch {
   const { from, to, vars } = validateDashboardSearch(raw)
   const carried = searchFromState({ from, to, vars })
-  const title = Array.isArray(raw.title) ? raw.title[0] : raw.title
+  const title: unknown = Array.isArray(raw.title) ? raw.title[0] : raw.title
   if (typeof title !== "string") return carried
   const trimmed = title.trim()
   const length = Array.from(trimmed).length

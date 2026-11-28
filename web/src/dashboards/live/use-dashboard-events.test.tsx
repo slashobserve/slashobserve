@@ -18,7 +18,7 @@ const session = vi.hoisted(() => ({ authenticated: true }))
 
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
-  refreshSession: async () => ({ session, changed: false }),
+  refreshSession: () => Promise.resolve({ session, changed: false }),
 }))
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -97,10 +97,14 @@ it("closes the dashboard stream while the page sits in the back/forward cache an
   )
   expect(result.current.status).toBe("live")
 
-  act(() => window.dispatchEvent(pageTransition("pagehide", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pagehide", true))
+  })
   expect(openSources()).toHaveLength(0)
 
-  act(() => window.dispatchEvent(pageTransition("pageshow", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pageshow", true))
+  })
   expect(openSources()).toHaveLength(1)
   expect(openSources()[0]?.url).toBe("/api/v1/dashboards/d1/events")
 })
@@ -152,7 +156,9 @@ it("closes the stream 15 seconds after the tab is hidden and catches up when it 
 
     hidden = false
     invalidate.mockClear()
-    act(() => document.dispatchEvent(new Event("visibilitychange")))
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
     expect(openSources()).toHaveLength(1)
     act(() =>
       openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
@@ -188,8 +194,12 @@ it("refetches the dashboard and the list on every reconnect, so a move made whil
   )
   expect(refetched()).not.toContainEqual(dashboardKeys.latest("d1"))
 
-  act(() => window.dispatchEvent(pageTransition("pagehide", true)))
-  act(() => window.dispatchEvent(pageTransition("pageshow", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pagehide", true))
+  })
+  act(() => {
+    window.dispatchEvent(pageTransition("pageshow", true))
+  })
   act(() =>
     openSource().send("ready", { dashboard_id: "d1", latest_version: 3 })
   )
@@ -217,11 +227,13 @@ it("checks the dashboard as soon as its stream ends, so a dashboard the caller l
   const requested: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    vi.fn((request: Request) => {
       requested.push(new URL(request.url).pathname)
-      return new Response(
-        JSON.stringify({ error: "dashboard not found", code: "not_found" }),
-        { status: 404, headers: { "Content-Type": "application/json" } }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ error: "dashboard not found", code: "not_found" }),
+          { status: 404, headers: { "Content-Type": "application/json" } }
+        )
       )
     })
   )
@@ -246,12 +258,14 @@ function answerDashboardReadsWith(status: number, code: string) {
   const requested: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    vi.fn((request: Request) => {
       requested.push(new URL(request.url).pathname)
-      return new Response(JSON.stringify({ error: code, code }), {
-        status,
-        headers: { "Content-Type": "application/json" },
-      })
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: code, code }), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
     })
   )
   return requested
@@ -272,7 +286,7 @@ it("reopens the stream at once, without checking the dashboard, when the server 
 
   act(() => source.send("closed", { reason: "lifetime" }))
 
-  expect(source?.closed).toBe(true)
+  expect(source.closed).toBe(true)
   expect(openSources()).toHaveLength(1)
   expect(openSources()[0]).not.toBe(source)
   expect(result.current.status).toBe("live")
@@ -288,7 +302,7 @@ it("stops the stream and shows the dashboard as gone when the server says the ca
 
   await waitFor(() => expect(router.invalidate).toHaveBeenCalledTimes(1))
   expect(requested).toEqual(["/api/v1/dashboards/d1"])
-  expect(source?.closed).toBe(true)
+  expect(source.closed).toBe(true)
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
   expect(FakeEventSource.instances).toHaveLength(1)
 })
@@ -315,7 +329,7 @@ it("reconnects after a delay when the server closed the stream for any other rea
     const { source } = liveStream()
 
     act(() => source.send("closed", { reason: "stopping" }))
-    expect(source?.closed).toBe(true)
+    expect(source.closed).toBe(true)
     await act(() => vi.advanceTimersByTimeAsync(499))
     expect(openSources()).toHaveLength(0)
 

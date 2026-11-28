@@ -64,7 +64,7 @@ function AddButton({
     setPending(true)
     onProblem(null)
     try {
-      const latest = await queryClient.fetchQuery({
+      const latest = await queryClient.query({
         ...latestDashboardQuery(queryClient, target.id),
         staleTime: 0,
       })
@@ -191,7 +191,9 @@ export function AddPanelToDashboard({
       <RadioGroup
         aria-labelledby={`${ids}-targets`}
         value={selectedId ?? ""}
-        onValueChange={(next) => setSelectedId(next as string)}
+        onValueChange={(next) => {
+          if (typeof next === "string") setSelectedId(next)
+        }}
       >
         {targets.data.map((target) => (
           <label

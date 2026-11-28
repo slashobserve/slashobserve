@@ -176,7 +176,7 @@ describe("latestDashboardQuery", () => {
     const client = new QueryClient()
     const query = latestDashboardQuery(client, "d1")
 
-    const loader = client.ensureQueryData(query)
+    const loader = client.query({ ...query, staleTime: "static" })
     const unsubscribe = new QueryObserver(client, query).subscribe(() => {})
     unsubscribe()
     answer(

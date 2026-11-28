@@ -85,7 +85,7 @@ function PanelProblemState({
 type Props = {
   panel: LayoutPanel
   state: PanelState
-  error?: unknown | undefined
+  error?: unknown
   refreshing?: boolean | undefined
   staleNotice?: string | undefined
   onRetry?: (() => void) | undefined
@@ -133,7 +133,7 @@ export function PanelChrome({
   const emphasized = editing || highlighted
   const timeOverride = isDataPanel(panel) ? timeOverrideLabel(panel) : null
   const titleHidden = isDataPanel(panel) && panel.titleHidden === true
-  const transparent = "transparent" in panel && panel.transparent === true
+  const transparent = "transparent" in panel && panel.transparent
   const selectable = onSelect !== undefined && !titleHidden
   const showsStale = showsStaleRow(state, staleNotice)
   return (

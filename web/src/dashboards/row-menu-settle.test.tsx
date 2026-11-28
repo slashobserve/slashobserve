@@ -17,7 +17,7 @@ type Summary = components["schemas"]["DashboardListItem"]
 
 const calls = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
-  move: vi.fn(),
+  move: vi.fn<(input: { id: string; folderId: string }) => Promise<unknown>>(),
 }))
 
 vi.mock("sonner", () => ({ toast: calls.toast }))

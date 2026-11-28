@@ -57,12 +57,14 @@ function stubServer() {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) =>
-        request.method === "DELETE"
-          ? new Response(null, { status: 204 })
-          : new Response(JSON.stringify({ folders }), {
-              headers: { "Content-Type": "application/json" },
-            })
+      vi.fn((request: Request) =>
+        Promise.resolve(
+          request.method === "DELETE"
+            ? new Response(null, { status: 204 })
+            : new Response(JSON.stringify({ folders }), {
+                headers: { "Content-Type": "application/json" },
+              })
+        )
       )
     )
   )

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -126,11 +126,12 @@ export function SaveLayoutDialog({ dashboardId, open, onOpenChange }: Props) {
       })
       .then(
         (outcome) => finish(saveToast(outcome)),
-        (failure) => setProblem(saveProblemFrom(failure, rejectedHeading))
+        (failure: unknown) =>
+          setProblem(saveProblemFrom(failure, rejectedHeading))
       )
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (error !== null || pending) return

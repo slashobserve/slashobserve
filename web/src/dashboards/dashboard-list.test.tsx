@@ -119,19 +119,23 @@ function serve(dashboards: DashboardSummary[]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         if (url.pathname === "/api/v1/dashboards") {
-          return json({
-            dashboards,
-            next_cursor: null,
-            total_count: dashboards.length,
-          })
+          return Promise.resolve(
+            json({
+              dashboards,
+              next_cursor: null,
+              total_count: dashboards.length,
+            })
+          )
         }
         if (url.pathname === "/api/v1/folders") {
-          return json({ folders: [shop, ops] })
+          return Promise.resolve(json({ folders: [shop, ops] }))
         }
-        return json({ error: { code: "not_found", message: "no" } })
+        return Promise.resolve(
+          json({ error: { code: "not_found", message: "no" } })
+        )
       })
     )
   )
@@ -215,7 +219,7 @@ describe("DashboardList", () => {
     expect(
       within(grid)
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toContain("Folder")
     expect(within(grid).queryByRole("button", { name: /^Collapse/ })).toBeNull()
     expect(within(grid).getAllByText("Shop")).toHaveLength(2)

@@ -17,7 +17,8 @@ const calls = vi.hoisted(() => ({
 vi.mock("sonner", () => ({ toast: calls.toast }))
 vi.mock("@/spec", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/spec")>()),
-  loadSpecValidator: async () => (spec: unknown) => ({ valid: true, spec }),
+  loadSpecValidator: () =>
+    Promise.resolve((spec: unknown) => ({ valid: true, spec })),
 }))
 vi.mock("../queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../queries")>()),

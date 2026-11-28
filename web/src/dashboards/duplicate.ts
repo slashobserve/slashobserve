@@ -6,7 +6,7 @@ const maxSourceCodePoints = 195
 export type DuplicateTargets = { choices: Folder[]; initial: string | null }
 
 export function duplicateTitle(title: string): string {
-  const kept = [...title.trim()].slice(0, maxSourceCodePoints).join("")
+  const kept = Array.from(title.trim()).slice(0, maxSourceCodePoints).join("")
   return `${kept.trimEnd()}${copySuffix}`
 }
 

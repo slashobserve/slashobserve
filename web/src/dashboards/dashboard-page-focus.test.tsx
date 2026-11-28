@@ -114,24 +114,28 @@ function mockServer(served: unknown = envelope) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (input: Request | string) => {
+      vi.fn((input: Request | string) => {
         const url = new URL(
           typeof input === "string" ? input : input.url,
           "http://localhost"
         )
         switch (url.pathname) {
           case "/api/v1/auth/session":
-            return json({ authenticated: true, principal: admin })
+            return Promise.resolve(
+              json({ authenticated: true, principal: admin })
+            )
           case `/api/v1/dashboards/${dashboardId}`:
-            return json(served)
+            return Promise.resolve(json(served))
           case "/api/v1/agent":
-            return json({ available: true })
+            return Promise.resolve(json({ available: true }))
           case "/api/v1/datasources":
-            return json({ datasources: [] })
+            return Promise.resolve(json({ datasources: [] }))
           case "/api/v1/folders":
-            return json({ folders: [] })
+            return Promise.resolve(json({ folders: [] }))
         }
-        return json({ error: "not found", code: "not_found" }, 404)
+        return Promise.resolve(
+          json({ error: "not found", code: "not_found" }, 404)
+        )
       })
     )
   )
@@ -228,7 +232,7 @@ describe("dashboard page panes", () => {
   })
 
   it("returns focus to the More button when Escape closes the Spec JSON pane, even when no animation frame runs", async () => {
-    vi.mocked(window.requestAnimationFrame).mockRestore()
+    vi.mocked(window).requestAnimationFrame.mockRestore()
     useActivityStore.setState({ open: false })
     const { user } = renderDashboard()
     await user.click(await screen.findByRole("button", { name: /^More:/ }))

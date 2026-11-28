@@ -109,7 +109,7 @@ export function DashboardRowMenu({
     )
     move.mutateAsync({ id: dashboard.id, folderId: target.id }).then(
       () => toast.success(`${movedVerb} to ${target.title}`),
-      (error) => {
+      (error: unknown) => {
         refocus.current = false
         toast.error(
           `Could not move ${dashboard.title}. ${loadProblemText(error)}`

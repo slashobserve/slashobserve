@@ -75,7 +75,7 @@ export function evaluateSpecJson(
   try {
     value = JSON.parse(text)
   } catch (error) {
-    const message = (error as SyntaxError).message
+    const message = error instanceof Error ? error.message : "Invalid JSON"
     const line = jsonErrorLine(message, text)
     return {
       kind: "invalid",

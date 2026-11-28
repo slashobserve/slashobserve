@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { calendarMonthOf, readDraft } from "./time-draft"
 
-const unreadableTime = expect.stringMatching(
+const unreadableTime: unknown = expect.stringMatching(
   /^Enter a time like now-6h, now\/d or \d{4}-\d\d-\d\d \d\d:\d\d\.$/
 )
 

@@ -15,7 +15,7 @@ function text(id: string, x: number, y: number, w = 12, h = 4): LayoutPanel {
     title: id.toUpperCase(),
     gridPos: { x, y, w, h },
     content: id,
-  } as LayoutPanel
+  }
 }
 
 function dashboard(panels: Dashboard["panels"]): Dashboard {
@@ -24,7 +24,7 @@ function dashboard(panels: Dashboard["panels"]): Dashboard {
     title: "Shop",
     time: { from: "now-1h", to: "now" },
     panels,
-  } as Dashboard
+  }
 }
 
 describe("duplicatePanelPatch", () => {

@@ -62,7 +62,8 @@ const plainEvents = new Set([
 type PlainEvent = typeof plainEvents extends Set<infer T> ? T : never
 
 function isPlain(name: string): name is PlainEvent {
-  return plainEvents.has(name as PlainEvent)
+  const known: ReadonlySet<string> = plainEvents
+  return known.has(name)
 }
 
 export function parseEvent(
