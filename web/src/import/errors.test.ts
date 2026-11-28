@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import { ApiError } from "@/api/errors"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
 
 import {
   DatasourcesUnresolvedError,
@@ -118,16 +120,27 @@ describe("importFailure", () => {
 
 describe("toImportError", () => {
   it("keeps the datasources of an unresolved import", () => {
+    const source = fixture(componentSchemas.ImportSourceDatasource, {
+      key: "p",
+    })
     const body = {
       error: "unresolved",
       code: "datasources_unresolved",
-      datasources: [{ key: "p" }],
+      datasources: [source],
     }
     const error = toImportError(new Response(null, { status: 422 }), body)
     expect(error).toBeInstanceOf(DatasourcesUnresolvedError)
-    expect((error as DatasourcesUnresolvedError).datasources).toEqual([
-      { key: "p" },
-    ])
+    expect((error as DatasourcesUnresolvedError).datasources).toEqual([source])
+  })
+
+  it("returns a plain ApiError when the datasources do not match the document", () => {
+    const error = toImportError(new Response(null, { status: 422 }), {
+      error: "unresolved",
+      code: "datasources_unresolved",
+      datasources: [{ key: "p" }],
+    })
+    expect(error).not.toBeInstanceOf(DatasourcesUnresolvedError)
+    expect(error.code).toBe("datasources_unresolved")
   })
 
   it("returns a plain ApiError for other responses", () => {

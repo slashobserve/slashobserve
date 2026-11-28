@@ -128,7 +128,10 @@ describe("ImportPage", () => {
         send(otherJson)
         await new Promise((resolve) => setTimeout(resolve, 0))
       })
-      await act(async () => held.release())
+      await act(() => {
+        held.release()
+        return Promise.resolve()
+      })
 
       expect(
         await screen.findByText(/Imported as Checkout, version 1/)
@@ -159,7 +162,10 @@ describe("ImportPage", () => {
     await screen.findByRole("button", { name: "Importing..." })
     expect(card.dataset.dragging).toBeUndefined()
 
-    await act(async () => held.release())
+    await act(() => {
+      held.release()
+      return Promise.resolve()
+    })
     await screen.findByText(/Imported as Checkout, version 1/)
     expect(card.dataset.dragging).toBe("true")
   })

@@ -15,7 +15,6 @@ import { rememberImportFolder } from "./folder-choice"
 
 export type Source = { id: number; name: string; text: string; pasted: boolean }
 export type Mapping = Record<string, string>
-type ImportPreview = components["schemas"]["ImportPreview"]
 export type ImportedDashboard = components["schemas"]["ImportedDashboard"]
 
 let lastSourceId = 0
@@ -53,7 +52,7 @@ export function previewQuery(source: Source | null, mapping: Mapping) {
               if (!result.response.ok) {
                 throw toImportError(result.response, result.error)
               }
-              return result.data as ImportPreview
+              return unwrap(result)
             })
       : skipToken,
     staleTime: Infinity,

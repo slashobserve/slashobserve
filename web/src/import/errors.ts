@@ -1,5 +1,8 @@
+import * as z from "zod/mini"
+
 import { ApiError, problemText, toApiError } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
+import { componentSchemas } from "@/api/schema.zod.gen"
 
 import { TOO_LARGE_MESSAGE } from "./read-source"
 
@@ -30,22 +33,23 @@ const serverTextCodes = new Set([
   "too_many_panels",
 ])
 
+const sourceDatasources = z.array(componentSchemas.ImportSourceDatasource)
+
 export function toImportError(response: Response, body: unknown): ApiError {
   const error = toApiError(response, body)
   if (
-    error.status === 422 &&
-    error.code === "datasources_unresolved" &&
-    typeof body === "object" &&
-    body !== null &&
-    "datasources" in body &&
-    Array.isArray(body.datasources)
+    error.status !== 422 ||
+    error.code !== "datasources_unresolved" ||
+    typeof body !== "object" ||
+    body === null ||
+    !("datasources" in body)
   ) {
-    return new DatasourcesUnresolvedError(
-      error,
-      body.datasources as ImportSourceDatasource[]
-    )
+    return error
   }
-  return error
+  const datasources = z.safeParse(sourceDatasources, body.datasources)
+  return datasources.success
+    ? new DatasourcesUnresolvedError(error, datasources.data)
+    : error
 }
 
 function settledText(error: unknown, text: string): string {
