@@ -36,7 +36,6 @@ export function CopyButton({
 
   async function copy() {
     try {
-      if (!navigator.clipboard?.writeText) throw new Error("unavailable")
       await navigator.clipboard.writeText(text)
     } catch {
       onCopyFailed?.()

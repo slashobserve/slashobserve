@@ -50,7 +50,7 @@ beforeEach(() => {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const { pathname } = new URL(request.url)
         const body = pathname.endsWith("/stars")
           ? { items: pins }
@@ -64,10 +64,12 @@ beforeEach(() => {
                   next_cursor: null,
                 }
               : { items: [], next_cursor: null, unread_count: 0 }
-        return new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        })
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        )
       })
     )
   )

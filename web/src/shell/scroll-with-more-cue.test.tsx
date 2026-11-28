@@ -54,8 +54,9 @@ describe("ScrollWithMoreCue", () => {
     const element = container.firstElementChild as HTMLDivElement
     Object.defineProperty(element, "clientHeight", { value: 100 })
     Object.defineProperty(element, "scrollHeight", { value: 300 })
-    await act(async () => {
+    await act(() => {
       element.append(document.createElement("a"))
+      return Promise.resolve()
     })
     expect(element.hasAttribute("data-more-below")).toBe(true)
   })

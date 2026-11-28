@@ -13,8 +13,13 @@ const principal = {
 function serveRole(role: string) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () =>
-      Response.json({ authenticated: true, principal: { ...principal, role } })
+    vi.fn(() =>
+      Promise.resolve(
+        Response.json({
+          authenticated: true,
+          principal: { ...principal, role },
+        })
+      )
     )
   )
 }

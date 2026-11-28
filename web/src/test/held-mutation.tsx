@@ -21,8 +21,9 @@ export function resetHeldMutation() {
 }
 
 export async function releaseHeldMutation() {
-  await act(async () => {
+  await act(() => {
     hold.release()
+    return Promise.resolve()
   })
 }
 
@@ -44,10 +45,12 @@ export function HeldMutationHost({ children }: { children: ReactNode }) {
 }
 
 export async function unmountHostThenSettle() {
-  await act(async () => {
+  await act(() => {
     hideHost()
+    return Promise.resolve()
   })
-  await act(async () => {
+  await act(() => {
     hold.release()
+    return Promise.resolve()
   })
 }

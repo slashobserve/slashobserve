@@ -209,7 +209,9 @@ describe("pendingPaneHeading", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     render(<Page />)
     await user.click(screen.getByRole("button", { name: "Open" }))
-    act(() => vi.advanceTimersByTime(2500))
+    act(() => {
+      vi.advanceTimersByTime(2500)
+    })
     expect(pendingPaneHeading()).toBeNull()
     vi.useRealTimers()
   })

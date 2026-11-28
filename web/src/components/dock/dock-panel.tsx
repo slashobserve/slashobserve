@@ -2,7 +2,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -96,7 +95,7 @@ export function DockPanel({
       onKeyDown={onKeyDown}
       data-sheet={mode === "sheet" ? "" : undefined}
       data-peek={mode === "sheet" && peek ? "" : undefined}
-      style={{ "--dock-w": `${width}px` } as CSSProperties}
+      style={{ "--dock-w": `${width}px` }}
       className={cn("group/dock", frameClass, modeClass[mode])}
     >
       {mode === "sheet" ? (

@@ -14,12 +14,12 @@ export function parseSearch(searchStr: string): Record<string, SearchValue> {
 }
 
 export function firstString(value: unknown): string | undefined {
-  const item = Array.isArray(value) ? value[0] : value
+  const item: unknown = Array.isArray(value) ? value[0] : value
   return typeof item === "string" ? item : undefined
 }
 
 export function firstText(value: unknown): string | undefined {
-  const item = Array.isArray(value) ? value[0] : value
+  const item: unknown = Array.isArray(value) ? value[0] : value
   return typeof item === "number" ? String(item) : firstString(item)
 }
 

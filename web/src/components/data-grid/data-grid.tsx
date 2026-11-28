@@ -251,7 +251,7 @@ export function DataGrid<T>({
   fullWidthRow?: FullWidthRows<T>
   busy?: boolean
   focusAfterRemoving?: DataGridRemoval | null
-  ref?: Ref<HTMLDivElement>
+  ref?: Ref<HTMLDivElement | null>
   className?: string
 }) {
   const narrow = useNarrow()
@@ -273,7 +273,10 @@ export function DataGrid<T>({
   const highlightRef = useRef(onHighlightRow)
   const sortRef = useRef(onSort)
   const nameRef = useRef({ label, labelledBy })
-  useImperativeHandle(ref, () => containerRef.current as HTMLDivElement)
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(
+    ref,
+    () => containerRef.current
+  )
   useLayoutEffect(() => {
     nameRef.current = { label, labelledBy }
     highlightRef.current = onHighlightRow
@@ -422,7 +425,7 @@ export function DataGrid<T>({
     }
     containerRef.current
       ?.querySelector(`[role=row][row-id="${CSS.escape(id)}"]`)
-      ?.scrollIntoView?.({ block: "nearest" })
+      ?.scrollIntoView({ block: "nearest" })
   }, [])
   useEffect(reveal, [revealRowId, reveal])
 

@@ -145,7 +145,13 @@ describe("query and expression issues", () => {
 })
 
 describe("variable sort, custom values and saved filters", () => {
-  const variableOptions = JSON.parse(variableOptionsText)
+  type Variable = {
+    default?: Record<string, unknown>[]
+    [key: string]: unknown
+  }
+  const variableOptions = JSON.parse(variableOptionsText) as {
+    variables: Variable[]
+  }
 
   it("accepts the shared example", () => {
     expect(validateSpecSchema(variableOptions).valid).toBe(true)
@@ -157,13 +163,13 @@ describe("variable sort, custom values and saved filters", () => {
     ["a value over 500 characters", { value: "x".repeat(501) }],
   ])("refuses a saved filter with %s", (_name, change) => {
     const adhoc = structuredClone(variableOptions)
-    Object.assign(adhoc.variables[3].default[0], change)
+    Object.assign(adhoc.variables[3]!.default![0]!, change)
     expect(validateSpecSchema(adhoc).valid).toBe(false)
   })
 
   it("refuses more than 20 saved filters", () => {
     const adhoc = structuredClone(variableOptions)
-    adhoc.variables[3].default = Array.from({ length: 21 }, () => ({
+    adhoc.variables[3]!.default = Array.from({ length: 21 }, () => ({
       key: "job",
       operator: "=",
       value: "api",

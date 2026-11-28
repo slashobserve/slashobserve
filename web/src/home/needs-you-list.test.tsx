@@ -25,7 +25,7 @@ function item(over: Partial<InboxItem>): InboxItem {
       run_id: null,
       label: "Ada",
     },
-    data: { title: "Checkout" } as unknown as InboxItem["data"],
+    data: { title: "Checkout" },
     created_at: new Date().toISOString(),
     reason: "proposal_closed",
     unread: true,

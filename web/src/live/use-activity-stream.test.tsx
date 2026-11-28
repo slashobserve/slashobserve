@@ -61,10 +61,14 @@ it("closes the stream while the page sits in the back/forward cache and catches 
   )
   expect(openSources()).toHaveLength(1)
 
-  act(() => window.dispatchEvent(pageTransition("pagehide", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pagehide", true))
+  })
   expect(openSources()).toHaveLength(0)
 
-  act(() => window.dispatchEvent(pageTransition("pageshow", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pageshow", true))
+  })
   expect(openSources()).toHaveLength(1)
   act(() => must(openSources()[0]).send("ready"))
   expect(onGap).toHaveBeenCalledTimes(1)
@@ -78,7 +82,9 @@ it("leaves the stream alone on a first page show", () => {
       onGap: vi.fn(),
     })
   )
-  act(() => window.dispatchEvent(pageTransition("pageshow", false)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pageshow", false))
+  })
   expect(FakeEventSource.instances).toHaveLength(1)
 })
 

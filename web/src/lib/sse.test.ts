@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-import { readSse, SseParser } from "./sse"
+import { readSse, SseParser, type SseFrame } from "./sse"
 
 describe("SseParser", () => {
   test("joins a frame split across chunks, even inside a CRLF", () => {
@@ -91,7 +91,7 @@ describe("readSse", () => {
         "5\nevent: audit\ndata: {}\n\n",
       ])
     )
-    const onFrame = vi.fn()
+    const onFrame = vi.fn<(frame: SseFrame) => void>()
     const read = await readSse("/s", {
       lastEventId: "x-4",
       signal: new AbortController().signal,

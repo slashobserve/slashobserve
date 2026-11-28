@@ -583,9 +583,13 @@ export type ParsedUnit =
 
 const plainUnit: ParsedUnit = { kind: "id", id: "none" }
 
+function isUnitId(unit: string): unit is UnitId {
+  return Object.hasOwn(rules, unit)
+}
+
 export function parseUnit(unit: string | undefined): ParsedUnit {
   if (!unit) return plainUnit
-  if (Object.hasOwn(rules, unit)) return { kind: "id", id: unit as UnitId }
+  if (isUnitId(unit)) return { kind: "id", id: unit }
   for (const kind of customUnitKinds) {
     if (!unit.startsWith(`${kind}:`)) continue
     const rest = unit.slice(kind.length + 1)

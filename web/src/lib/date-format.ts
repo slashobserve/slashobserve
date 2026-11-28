@@ -137,7 +137,7 @@ export function parseDate(
     millis: 0,
   }
   let pm: boolean | null = null
-  order.forEach((token, i) => {
+  for (const [i, token] of order.entries()) {
     const raw = found[i + 1]
     const value = Number(raw)
     switch (token) {
@@ -173,7 +173,7 @@ export function parseDate(
       default:
         pm = raw?.toLowerCase() === "pm"
     }
-  })
+  }
   if (pm !== null) parts.hours = (parts.hours % 12) + (pm ? 12 : 0)
   const date = utc
     ? new Date(

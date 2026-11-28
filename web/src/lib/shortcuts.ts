@@ -8,10 +8,11 @@ export type ChordEvent = {
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (target === null || !("tagName" in target)) return false
-  const element = target as { tagName: string; isContentEditable?: boolean }
+  const { tagName } = target
   return (
-    element.isContentEditable === true ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)
+    ("isContentEditable" in target && target.isContentEditable === true) ||
+    (typeof tagName === "string" &&
+      ["INPUT", "TEXTAREA", "SELECT"].includes(tagName))
   )
 }
 

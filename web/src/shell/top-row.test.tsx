@@ -41,8 +41,8 @@ beforeEach(() => {
   vi.stubGlobal("EventSource", QuietEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
+    vi.fn(() =>
+      Promise.resolve(
         new Response(
           JSON.stringify({
             items: [],
@@ -53,6 +53,7 @@ beforeEach(() => {
           }),
           { status: 200, headers: { "content-type": "application/json" } }
         )
+      )
     )
   )
   return () => vi.unstubAllGlobals()

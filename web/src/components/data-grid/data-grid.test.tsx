@@ -60,7 +60,7 @@ describe("DataGrid", () => {
     expect(
       screen
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toEqual(["Name", "Owner", "Note", "Open"])
     expect(
       screen.getByRole("gridcell", { name: "Checkout" })
@@ -243,7 +243,9 @@ describe("DataGrid", () => {
               <button
                 key={verb}
                 type="button"
-                onClick={() => pressed(verb, row.id)}
+                onClick={() => {
+                  pressed(verb, row.id)
+                }}
               >
                 {verb} {row.name}
               </button>
@@ -845,10 +847,11 @@ describe("DataGrid", () => {
 
   it("scrolls the revealed row into view when its id changes", async () => {
     const scrolled: (string | null)[] = []
-    const original = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this.getAttribute("row-id"))
-    }
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        scrolled.push(this.getAttribute("row-id"))
+      })
     try {
       const props = {
         label: "Services",
@@ -863,7 +866,7 @@ describe("DataGrid", () => {
       rerender(<DataGrid {...props} revealRowId="b" />)
       await waitFor(() => expect(scrolled).toEqual(["b"]))
     } finally {
-      Element.prototype.scrollIntoView = original
+      scroll.mockRestore()
     }
   })
 
@@ -1276,7 +1279,7 @@ describe("DataGrid focus after removing a row", () => {
         focused.push(
           target.getAttribute("role") === "gridcell"
             ? `cell ${target.closest("[row-id]")?.getAttribute("row-id")}`
-            : (target.textContent ?? "")
+            : target.textContent
         )
       },
       { signal: listening.signal }

@@ -20,7 +20,8 @@ function report(route: string, status: number, problems: string[]) {
 function issuePaths(error: z.core.$ZodError): string[] {
   return error.issues.map((issue) => {
     const at = issue.path.map(String).join(".") || "(body)"
-    const keys = issue.code === "unrecognized_keys" ? ` ${issue.keys}` : ""
+    const keys =
+      issue.code === "unrecognized_keys" ? ` ${issue.keys.join(",")}` : ""
     return `${at}: ${issue.code}${keys}`
   })
 }

@@ -1,3 +1,5 @@
+import * as z from "zod/mini"
+
 import type { Role } from "./roles"
 import {
   agreesWith,
@@ -16,6 +18,20 @@ export type Principal = {
 
 export type Session =
   { authenticated: false } | { authenticated: true; principal: Principal }
+
+const sessionSchema = z.union([
+  z.object({ authenticated: z.literal(false) }),
+  z.object({
+    authenticated: z.literal(true),
+    principal: z.object({
+      kind: z.enum(["user", "service_account"]),
+      id: z.string(),
+      email: z.exactOptional(z.string()),
+      name: z.string(),
+      role: z.enum(["admin", "editor", "commenter", "viewer"]),
+    }),
+  }),
+])
 
 let cachedSession: Promise<Session> | undefined
 let generation = 0
@@ -86,7 +102,10 @@ async function fetchSession(): Promise<Session> {
     headers: { Accept: "application/json" },
   })
   if (!response.ok) throw new Error(`session check failed: ${response.status}`)
-  return (await response.json()) as Session
+  const parsed = z.safeParse(sessionSchema, await response.json())
+  if (!parsed.success)
+    throw new Error("session check failed: unexpected response")
+  return parsed.data
 }
 
 export async function logout(): Promise<void> {

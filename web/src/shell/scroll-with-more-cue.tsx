@@ -35,7 +35,7 @@ export function ScrollWithMoreCue({
     update()
     node.addEventListener("scroll", update, { passive: true })
     mutation.observe(node, { childList: true, subtree: true })
-    void document.fonts?.ready.then(update)
+    if ("fonts" in document) void document.fonts.ready.then(update)
     return () => {
       node.removeEventListener("scroll", update)
       resize.disconnect()

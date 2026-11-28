@@ -93,7 +93,8 @@ describe("response validation", () => {
     reply(204, undefined)
     const result = await api.POST("/auth/logout", { baseUrl })
     expect(result.response.status).toBe(204)
-    expect(unwrap(result)).toBeUndefined()
+    const unwrapped: () => unknown = () => unwrap(result)
+    expect(unwrapped()).toBeUndefined()
   })
 
   test("keeps the handling of an error body that matches the Error schema", async () => {

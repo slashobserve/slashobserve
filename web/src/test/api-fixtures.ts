@@ -206,5 +206,5 @@ export function fixture<T>(schema: z.ZodMiniType<T>, partial: Partially<T>): T {
   const paths = result.error.issues.map(
     (issue) => `/${issue.path.map(String).join("/")}: ${issue.code}`
   )
-  throw new Error(`fixture does not match the API document: ${paths}`)
+  throw new Error(`fixture does not match the API document: ${paths.join(",")}`)
 }

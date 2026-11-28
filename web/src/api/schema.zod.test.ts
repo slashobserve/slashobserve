@@ -55,9 +55,8 @@ type ResponseMismatch = {
     : P
 }[keyof paths]
 
-type Extra =
-  | Exclude<keyof Generated, keyof Schemas>
-  | Exclude<keyof Responses, keyof paths>
+type ExtraComponents = Exclude<keyof Generated, keyof Schemas>
+type ExtraRoutes = Exclude<keyof Responses, keyof paths>
 
 const componentsAgree: [ComponentMismatch] extends [never]
   ? true
@@ -65,7 +64,9 @@ const componentsAgree: [ComponentMismatch] extends [never]
 const responsesAgree: [ResponseMismatch] extends [never]
   ? true
   : ResponseMismatch = true
-const nothingExtra: [Extra] extends [never] ? true : Extra = true
+const nothingExtra: [ExtraComponents, ExtraRoutes] extends [never, never]
+  ? true
+  : [ExtraComponents, ExtraRoutes] = true
 
 describe("generated zod schemas", () => {
   it("describe exactly the generated TypeScript types", () => {
@@ -82,7 +83,7 @@ describe("generated zod schemas", () => {
       expect(entries.length, route).toBeGreaterThan(0)
       for (const [method, statuses] of entries) {
         expect(
-          Object.keys(statuses).length,
+          Object.keys(statuses as Record<string, unknown>).length,
           `${method} ${route}`
         ).toBeGreaterThan(0)
       }

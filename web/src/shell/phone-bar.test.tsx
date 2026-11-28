@@ -21,12 +21,13 @@ describe("PhoneBar menu", () => {
   it("opens a modal dialog named Menu that Escape closes and returns focus from", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ items: [], next_cursor: null }), {
             status: 200,
             headers: { "content-type": "application/json" },
           })
+        )
       )
     )
     const { user } = renderWithProviders(<PhoneBar />, {

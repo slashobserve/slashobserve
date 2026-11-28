@@ -228,7 +228,7 @@ describe("spec defaults", () => {
   })
 
   it("displayWithDefaults keeps a __proto__ key as plain data", () => {
-    const given = JSON.parse(
+    const given: unknown = JSON.parse(
       '{"__proto__": {"polluted": true}, "tooltip": "all"}'
     )
     const merged = displayWithDefaults("timeseries", given)

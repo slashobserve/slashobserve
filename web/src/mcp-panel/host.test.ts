@@ -31,7 +31,7 @@ async function connected(h = handlers()) {
   const pending = connect(fake.parent, window, h)
   const init = must(fake.sent[0])
   fake.deliver({
-    id: init.id as number,
+    id: init.id,
     result: {
       protocolVersion,
       hostInfo: { name: "host", version: "1" },
@@ -110,7 +110,7 @@ describe("connect", () => {
       method: "ui/open-link",
       params: { url: "https://observe.test/d/1" },
     })
-    deliver({ id: request.id as number, result: {} })
+    deliver({ id: request.id, result: {} })
     await expect(opened).resolves.toBeUndefined()
     host.reportSize(500, 320)
     expect(sent[sent.length - 1]).toMatchObject({
@@ -124,7 +124,7 @@ describe("connect", () => {
     const { deliver, sent, host } = await connected()
     const opened = host.openLink("https://observe.test/d/1")
     deliver({
-      id: must(sent[sent.length - 1]).id as number,
+      id: must(sent[sent.length - 1]).id,
       error: { code: -32000, message: "denied" },
     })
     await expect(opened).rejects.toThrow("denied")

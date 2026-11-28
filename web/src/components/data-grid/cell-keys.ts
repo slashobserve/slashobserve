@@ -105,7 +105,8 @@ function focusBeyond(grid: HTMLElement, backwards: boolean): boolean {
       !element.contains(grid) &&
       (grid.compareDocumentPosition(element) & wanted) !== 0 &&
       element.closest("[inert], [aria-hidden='true']") === null &&
-      element.checkVisibility?.({ visibilityProperty: true }) !== false
+      (!("checkVisibility" in element) ||
+        element.checkVisibility({ visibilityProperty: true }))
   )
   const target = backwards ? candidates.at(-1) : candidates[0]
   target?.focus()

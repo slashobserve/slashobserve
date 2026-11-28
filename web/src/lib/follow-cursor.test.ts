@@ -10,11 +10,12 @@ describe("followCursor", () => {
       b: { items: [3], next: "c" },
       c: { items: [4], next: null },
     }
-    const items = await followCursor(async (cursor) => {
+    const items = await followCursor((cursor) => {
       seen.push(cursor)
       const page = pages[cursor ?? "first"]
-      if (page === undefined) throw new Error(`no page ${cursor}`)
-      return page
+      if (page === undefined)
+        return Promise.reject(new Error(`no page ${cursor}`))
+      return Promise.resolve(page)
     })
     expect(items).toEqual([1, 2, 3, 4])
     expect(seen).toEqual([undefined, "b", "c"])
@@ -22,9 +23,9 @@ describe("followCursor", () => {
 
   it("stops after ten pages", async () => {
     let calls = 0
-    const items = await followCursor(async () => {
+    const items = await followCursor(() => {
       calls++
-      return { items: [calls], next: `page-${calls}` }
+      return Promise.resolve({ items: [calls], next: `page-${calls}` })
     })
     expect(calls).toBe(10)
     expect(items).toHaveLength(10)
@@ -32,18 +33,18 @@ describe("followCursor", () => {
 
   it("takes another page limit", async () => {
     let calls = 0
-    await followCursor(async () => {
+    await followCursor(() => {
       calls++
-      return { items: [calls], next: `page-${calls}` }
+      return Promise.resolve({ items: [calls], next: `page-${calls}` })
     }, 3)
     expect(calls).toBe(3)
   })
 
   it("stops when the server repeats a cursor", async () => {
     let calls = 0
-    const items = await followCursor(async () => {
+    const items = await followCursor(() => {
       calls++
-      return { items: [calls], next: "same" }
+      return Promise.resolve({ items: [calls], next: "same" })
     })
     expect(calls).toBe(2)
     expect(items).toEqual([1, 2])

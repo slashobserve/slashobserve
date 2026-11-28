@@ -7,6 +7,12 @@ import { parseJson } from "@/lib/parse"
 
 import type { ActivityEvent } from "./activity-match"
 
+function messageData(event: Event): string | undefined {
+  return "data" in event && typeof event.data === "string"
+    ? event.data
+    : undefined
+}
+
 type ActivityStreamInput = {
   enabled: boolean
   onEvent: (event: ActivityEvent) => void
@@ -63,7 +69,7 @@ export function useActivityStream({
       })
       stream.addEventListener("activity", (message) => {
         if (source !== stream) return
-        const data = (message as MessageEvent<string>).data
+        const data = messageData(message)
         withApiSchemas(({ componentSchemas }) => {
           if (source !== stream) return
           const event = parseJson(componentSchemas.ActivityEvent, data, null)
@@ -76,7 +82,7 @@ export function useActivityStream({
       })
       stream.addEventListener("closed", (message) => {
         if (source !== stream) return
-        if (afterClosed((message as MessageEvent<string>).data) !== "stop") {
+        if (afterClosed(messageData(message) ?? "") !== "stop") {
           return
         }
         stream.close()

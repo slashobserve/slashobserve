@@ -56,7 +56,7 @@ function host() {
   const handshake = async (theme: "light" | "dark") => {
     await waitFor(() => expect(sent[0]).toBeDefined())
     deliver({
-      id: must(sent[0]).id as number,
+      id: must(sent[0]).id,
       result: { hostContext: { theme, containerDimensions: { height: 320 } } },
     })
     await waitFor(() => expect(sent.length).toBeGreaterThan(1))
@@ -132,7 +132,7 @@ describe("McpPanel", () => {
     })
     act(() => button.click())
     fake.deliver({
-      id: must(fake.sent[fake.sent.length - 1]).id as number,
+      id: must(fake.sent[fake.sent.length - 1]).id,
       ...answer,
     })
   }

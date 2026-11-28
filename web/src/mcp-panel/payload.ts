@@ -3,7 +3,8 @@ import * as z from "zod/mini"
 import { componentSchemas } from "@/api/schema.zod.gen"
 import type { PanelDataResponse } from "@/dashboards/queries"
 import type { DatasourceRef } from "@/datasources/queries"
-import { isDataPanel, type DataPanel, type Panel } from "@/spec"
+import { isRecord } from "@/lib/parse"
+import { isDataPanelType, type DataPanel } from "@/spec"
 
 export type PanelPayload = {
   title: string
@@ -28,11 +29,11 @@ export const toolResultSchema = z.object({
 export type ToolResult = z.output<typeof toolResultSchema>
 
 const dataPanel = z.custom<DataPanel>(
-  (value) =>
-    typeof value === "object" &&
-    value !== null &&
+  (value: unknown) =>
+    isRecord(value) &&
     !Array.isArray(value) &&
-    isDataPanel(value as Panel)
+    typeof value.type === "string" &&
+    isDataPanelType(value.type)
 )
 
 const payloadSchema = z.looseObject({

@@ -4,7 +4,7 @@ const transientLayer = '[role="menu"], [role="dialog"]'
 
 export function useOpenerFocus(
   card: RefObject<HTMLElement | null>,
-  fallback?: (() => HTMLElement | null) | undefined
+  fallback?: () => HTMLElement | null
 ) {
   const opener = useRef<HTMLElement | null>(null)
 

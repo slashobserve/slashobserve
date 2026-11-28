@@ -62,7 +62,10 @@ export function McpPanel({ target = window.parent, self = window }: Props) {
       onContext: setContext,
     }).then(
       (h) => {
-        if (!live) return h.disconnect()
+        if (!live) {
+          h.disconnect()
+          return
+        }
         connected = h
         host.current = h
       },

@@ -35,8 +35,14 @@ export const dataPanelTypes: readonly DataPanelType[] = [
   "alertlist",
 ]
 
+const dataPanelTypeSet: ReadonlySet<string> = new Set(dataPanelTypes)
+
+export function isDataPanelType(type: string): type is DataPanelType {
+  return dataPanelTypeSet.has(type)
+}
+
 export function isDataPanel(panel: Panel): panel is DataPanel {
-  return (dataPanelTypes as readonly string[]).includes(panel.type)
+  return isDataPanelType(panel.type)
 }
 
 export function isRowPanel(panel: Panel): panel is RowPanel {
@@ -44,6 +50,18 @@ export function isRowPanel(panel: Panel): panel is RowPanel {
 }
 
 export type LayoutPanel = Exclude<Panel, RowPanel>
+
+export function isLayoutPanelShape(raw: unknown): raw is LayoutPanel {
+  return (
+    typeof raw === "object" &&
+    raw !== null &&
+    "id" in raw &&
+    typeof raw.id === "string" &&
+    "type" in raw &&
+    typeof raw.type === "string" &&
+    raw.type !== "row"
+  )
+}
 
 export function panelTitle(panel: { id: string; title?: string }): string {
   return panel.title ?? panel.id

@@ -10,7 +10,7 @@ export function keepOrder<T extends { id: string }>(
   const arrivals = items.filter((item) => !rank.has(item.id))
   const known = items
     .filter((item) => rank.has(item.id))
-    .sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+    .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0))
   return [...arrivals, ...known]
 }
 

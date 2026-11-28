@@ -41,7 +41,7 @@ function localTimeMs(text: string, zone: string | undefined): number | null {
   if (!match) return null
   const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = match
     .slice(1)
-    .map((part) => (part === undefined ? 0 : Number(part)))
+    .map((part: string | undefined) => (part === undefined ? 0 : Number(part)))
   const ms =
     zone === undefined
       ? new Date(year, month - 1, day, hour, minute, second).getTime()
@@ -335,7 +335,11 @@ export function browserZoneName(at: Date, zone?: string): string {
   return part?.value ?? "local time"
 }
 
-const absoluteUnitMs = { s: 1000, m: 60_000, h: 3_600_000 }
+const absoluteUnitMs: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+}
 
 const monthsPerUnit: Record<string, number> = { M: 1, y: 12, fQ: 3, fy: 12 }
 
@@ -388,8 +392,9 @@ function knownZone(zone: string | undefined): string | undefined {
 
 function nowDelayMs(value: string | undefined): number | undefined {
   const match = value === undefined ? null : nowDelayPattern.exec(value)
-  if (!match) return undefined
-  return Number(match[1]) * absoluteUnitMs[match[2] as "s" | "m" | "h"]
+  const unitMs = match ? absoluteUnitMs[match[2] ?? ""] : undefined
+  if (!match || unitMs === undefined) return undefined
+  return Number(match[1]) * unitMs
 }
 
 export function timeOptionsFor(settings: TimeSettings): TimeOptions {
@@ -536,7 +541,7 @@ function advance(ms: number, count: number, unit: string, zone: string) {
       local.millisecond
     )
   }
-  return ms + count * absoluteUnitMs[unit as keyof typeof absoluteUnitMs]
+  return ms + count * (absoluteUnitMs[unit] ?? Number.NaN)
 }
 
 function startOf(
@@ -707,13 +712,19 @@ export const refreshPattern = /^[1-9][0-9]{0,4}[smhd]$/
 
 export const liveNowRefresh = "5s"
 
-const refreshUnitMs = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
+const refreshUnitMs: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+}
 const minRefreshMs = 5000
 const maxRefreshMs = 2_147_483_647
 
 export function refreshToMs(value: string | undefined): number | null {
   if (value === undefined || !refreshPattern.test(value)) return null
-  const unit = value[value.length - 1] as keyof typeof refreshUnitMs
-  const ms = Number(value.slice(0, -1)) * refreshUnitMs[unit]
+  const unitMs = refreshUnitMs[value.slice(-1)]
+  if (unitMs === undefined) return null
+  const ms = Number(value.slice(0, -1)) * unitMs
   return Math.min(Math.max(ms, minRefreshMs), maxRefreshMs)
 }

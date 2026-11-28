@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 function titleWhenCut(event: PointerEvent<HTMLElement>) {
   const element = event.currentTarget
   if (element.scrollWidth > element.clientWidth) {
-    element.title = element.textContent ?? ""
+    element.title = element.textContent
   } else {
     element.removeAttribute("title")
   }

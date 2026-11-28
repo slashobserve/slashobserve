@@ -16,6 +16,10 @@ export function parseJson<T, F>(
   return result.success ? result.data : fallback
 }
 
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
 export function validItems<T>(item: z.ZodMiniType<T>) {
   return z.pipe(
     z.array(z.unknown()),
