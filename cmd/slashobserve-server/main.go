@@ -245,7 +245,7 @@ func mcpSourcesExit(err error) error {
 }
 
 func migrationExit(err error) error {
-	if errors.Is(err, db.ErrBeforeBaseline) {
+	if errors.Is(err, db.ErrBeforeV015) {
 		return described("migration_failed", err)
 	}
 	exit := &exitError{code: "migration_failed", cause: err}

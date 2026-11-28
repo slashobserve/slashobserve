@@ -48,7 +48,7 @@ FROM audit_events WHERE action IN ('server.start', 'server.stop') ORDER BY occur
 		t.Fatal(err)
 	}
 	var migrations int
-	if err := database.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM goose_db_version WHERE version_id > 0`).Scan(&migrations); err != nil {
+	if err := database.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM slashobserve_migrations WHERE version_id > 0`).Scan(&migrations); err != nil {
 		t.Fatal(err)
 	}
 	if applied != migrations || migrations == 0 {

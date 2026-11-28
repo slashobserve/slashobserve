@@ -573,7 +573,7 @@ token_request() {
 
 check_c1() {
   local dup n state
-  dup="$(psql_app "SELECT version_id FROM goose_db_version GROUP BY 1 HAVING count(*) > 1")"
+  dup="$(psql_app "SELECT version_id FROM slashobserve_migrations GROUP BY 1 HAVING count(*) > 1")"
   [[ -z "$dup" ]] || fail "a migration version was applied twice ($dup)"
   for n in 1 2; do
     curl -fsS -o /dev/null "http://localhost:$(server_port "$n")/readyz" || fail "server $n is not ready"

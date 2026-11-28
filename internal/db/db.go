@@ -108,6 +108,7 @@ func newMigrator(sqlDB *sql.DB, logger *slog.Logger) (*goose.Provider, error) {
 		return nil, fmt.Errorf("create migration lock: %w", err)
 	}
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations,
+		goose.WithTableName(migrationTable),
 		goose.WithSessionLocker(locker),
 		goose.WithDisableGlobalRegistry(true),
 		goose.WithSlog(logger),
@@ -123,19 +124,21 @@ type AppliedMigration struct {
 	Duration time.Duration
 }
 
-var ErrBeforeBaseline = errors.New("this database was created before the migration baseline; recreate it, for example with make demo-reset or scripts/e2e.sh down")
-
 func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
-	current, target, err := d.migrator.GetVersions(ctx)
+	var results []*goose.MigrationResult
+	err := d.withMigrationLock(ctx, func() error {
+		if err := d.adoptLegacyHistory(ctx); err != nil {
+			return err
+		}
+		var err error
+		results, err = d.migrator.Up(ctx)
+		if err != nil {
+			return fmt.Errorf("apply migrations: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("read the migration version: %w", err)
-	}
-	if current > target {
-		return nil, ErrBeforeBaseline
-	}
-	results, err := d.migrator.Up(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("apply migrations: %w", err)
+		return nil, err
 	}
 	d.migrationsApplied.Store(true)
 	applied := make([]AppliedMigration, len(results))
