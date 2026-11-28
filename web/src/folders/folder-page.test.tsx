@@ -136,39 +136,54 @@ function mockServer(
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         requested.push(url)
         if (url.pathname === "/api/v1/observations") {
-          return json({
-            observations: extras.observations ?? [],
-            next_cursor: null,
-          })
+          return Promise.resolve(
+            json({
+              observations: extras.observations ?? [],
+              next_cursor: null,
+            })
+          )
         }
         if (url.pathname === "/api/v1/saved-searches") {
-          return json({
-            saved_searches: extras.searches ?? [],
-            next_cursor: null,
-          })
+          return Promise.resolve(
+            json({
+              saved_searches: extras.searches ?? [],
+              next_cursor: null,
+            })
+          )
         }
         if (url.pathname === `/api/v1/folders/${folderId}`) {
-          return shown === null
-            ? json({ error: { code: "not_found", message: "not found" } }, 404)
-            : json(shown)
+          return Promise.resolve(
+            shown === null
+              ? json(
+                  { error: { code: "not_found", message: "not found" } },
+                  404
+                )
+              : json(shown)
+          )
         }
         if (url.pathname === "/api/v1/folders") {
           const other = folder({ id: otherFolderId, title: "Payments" })
-          return json({ folders: shown === null ? [other] : [shown, other] })
+          return Promise.resolve(
+            json({ folders: shown === null ? [other] : [shown, other] })
+          )
         }
         if (url.pathname === "/api/v1/dashboards") {
           listed.push(url.searchParams)
-          return json({
-            dashboards,
-            next_cursor: null,
-            total_count: dashboards.length,
-          })
+          return Promise.resolve(
+            json({
+              dashboards,
+              next_cursor: null,
+              total_count: dashboards.length,
+            })
+          )
         }
-        return json({ error: { code: "not_found", message: "not found" } }, 404)
+        return Promise.resolve(
+          json({ error: { code: "not_found", message: "not found" } }, 404)
+        )
       })
     )
   )

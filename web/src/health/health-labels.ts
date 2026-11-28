@@ -51,7 +51,7 @@ export function isProblemFilter(value: unknown): value is ProblemFilter {
   return (
     value === "any" ||
     value === importedFilter ||
-    healthKinds.includes(value as HealthKind)
+    healthKinds.some((kind) => kind === value)
   )
 }
 

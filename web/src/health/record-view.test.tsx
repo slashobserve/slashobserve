@@ -12,8 +12,8 @@ const first = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
 const second = "7a1d2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
 
 function stubFetch(status = 204) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () => new Response(null, { status })
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(new Response(null, { status }))
   )
   vi.stubGlobal("fetch", fetch)
   return fetch

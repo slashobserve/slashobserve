@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type RefObject } from "react"
+import { useId, useState, type SubmitEvent, type RefObject } from "react"
 import { LoaderCircleIcon } from "lucide-react"
 
 import { problemText } from "@/api/errors"
@@ -48,7 +48,7 @@ export function NewFolderDialog({
     create.reset()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (trimmed === "" || inline !== null || create.isPending) return
     setProblem(null)

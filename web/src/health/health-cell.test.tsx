@@ -176,7 +176,7 @@ describe("HealthCell", () => {
         error: null,
         updated_at: "2026-11-06T10:00:00Z",
       },
-    } as Partial<HealthItem>)
+    })
     renderCell()
     const trigger = await screen.findByRole("button", {
       name: "Health of Checkout: Query fails and 1 more problem, Repairing",
@@ -250,7 +250,7 @@ describe("HealthCell", () => {
           message: null,
         },
       ],
-    } as Partial<HealthItem>)
+    })
     renderCell()
     expect(
       await screen.findByRole("button", {
@@ -293,7 +293,7 @@ describe("HealthCell", () => {
   )
 
   test("says a changed dashboard waits for a recheck instead of listing its old problems", async () => {
-    provider.item = item({ state: "outdated" } as Partial<HealthItem>)
+    provider.item = item({ state: "outdated" })
     const { user } = renderCell()
     const trigger = await screen.findByRole("button", {
       name: "Health of Checkout: Recheck pending",

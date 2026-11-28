@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type Ref } from "react"
+import { useId, useRef, useState, type SubmitEvent, type Ref } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 import { LoaderCircleIcon, PlusIcon } from "lucide-react"
@@ -59,6 +59,10 @@ const intro =
   "With nobody listed, everyone follows their role. Once you add someone, only the people and groups below, plus admins, can see it."
 
 type Access = "everyone" | "listed" | "admins"
+
+function isAccess(value: unknown): value is Access {
+  return value === "everyone" || value === "listed" || value === "admins"
+}
 
 type Confirming = "clear" | "open" | "admins"
 
@@ -231,7 +235,9 @@ function AccessCard({
           <RadioGroup
             value={access}
             disabled={pending}
-            onValueChange={(next) => chooseAccess(next as Access)}
+            onValueChange={(next) => {
+              if (isAccess(next)) chooseAccess(next)
+            }}
           >
             <label className="flex items-start gap-2 text-[13px]">
               <RadioGroupItem value="everyone" className="mt-0.5" />
@@ -540,7 +546,7 @@ function AddGrantForm({
   const parsed = parseGrantee(draft)
   const options = levelOptions("error" in parsed ? { group: draft } : parsed)
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (pending) return
     const grantee = parseGrantee(draft)

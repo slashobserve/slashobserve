@@ -43,7 +43,7 @@ export function DeleteFolderCard({ folder }: { folder: Folder }) {
         toast.success(`Deleted ${folder.title}`)
         void navigate({ to: "/dashboards" })
       },
-      (error) =>
+      (error: unknown) =>
         setProblem(
           problemText(error, {
             codes: {

@@ -45,13 +45,15 @@ function serve(dashboards: HealthItem[]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const body = new URL(request.url).pathname.endsWith("/agent")
           ? { available: true }
           : { dashboards, next_cursor: null }
-        return new Response(JSON.stringify(body), {
-          headers: { "Content-Type": "application/json" },
-        })
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
     )
   )

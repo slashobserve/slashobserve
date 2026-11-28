@@ -23,41 +23,47 @@ function serve(initiallyPinned: boolean, writeStatus: number) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const { pathname } = new URL(request.url)
         if (pathname.endsWith("/stars")) {
-          return json({
-            items: pinned
-              ? [
-                  {
-                    id: "d1",
-                    title: "Checkout",
-                    folder_id: "f1",
-                    folder_title: "General",
-                    starred_at: "2026-11-06T09:00:00.000Z",
-                  },
-                ]
-              : [],
-          })
+          return Promise.resolve(
+            json({
+              items: pinned
+                ? [
+                    {
+                      id: "d1",
+                      title: "Checkout",
+                      folder_id: "f1",
+                      folder_title: "General",
+                      starred_at: "2026-11-06T09:00:00.000Z",
+                    },
+                  ]
+                : [],
+            })
+          )
         }
         if (pathname.endsWith("/star")) {
           writes.push(`${request.method} ${pathname}`)
           if (writeStatus === 204) pinned = request.method === "PUT"
-          return writeStatus === 204
-            ? new Response(null, { status: 204 })
-            : json(
-                { error: { code: "internal", message: "boom" } },
-                writeStatus
-              )
+          return Promise.resolve(
+            writeStatus === 204
+              ? new Response(null, { status: 204 })
+              : json(
+                  { error: { code: "internal", message: "boom" } },
+                  writeStatus
+                )
+          )
         }
-        return json({
-          dashboard: {
-            id: "d1",
-            title: "Checkout",
-            folder: { id: "f1", title: "General" },
-          },
-          version: { version: 1 },
-        })
+        return Promise.resolve(
+          json({
+            dashboard: {
+              id: "d1",
+              title: "Checkout",
+              folder: { id: "f1", title: "General" },
+            },
+            version: { version: 1 },
+          })
+        )
       })
     )
   )

@@ -86,7 +86,7 @@ function DiscardButton({
         setOpen(false)
         setReason("")
       },
-      (error) => {
+      (error: unknown) => {
         setProblem(loadProblemText(error))
         if (mergeLeftProposalStale(error)) onStale()
       }

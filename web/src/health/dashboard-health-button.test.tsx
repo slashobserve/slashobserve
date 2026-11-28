@@ -62,16 +62,15 @@ function json(body: unknown, status = 200) {
 }
 
 function serve(dashboards: HealthItem[]) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (request) => {
-      const { pathname } = new URL(request.url)
-      if (pathname === "/api/v1/agent") return json({ available: true })
-      if (pathname === "/api/v1/health/repairs") {
-        return json({ queued: [dashboardId], skipped: [] })
-      }
-      return json({ dashboards, next_cursor: null })
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/agent")
+      return Promise.resolve(json({ available: true }))
+    if (pathname === "/api/v1/health/repairs") {
+      return Promise.resolve(json({ queued: [dashboardId], skipped: [] }))
     }
-  )
+    return Promise.resolve(json({ dashboards, next_cursor: null }))
+  })
   vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
@@ -158,7 +157,7 @@ describe("DashboardHealthButton", () => {
             message: null,
           },
         ],
-      } as Partial<HealthItem>),
+      }),
     ])
     const { user } = renderButton()
     await user.click(
@@ -252,7 +251,7 @@ describe("DashboardHealthButton", () => {
             message: null,
           },
         ],
-      } as Partial<HealthItem>),
+      }),
     ])
     renderButton()
     expect(
@@ -292,7 +291,11 @@ describe("DashboardHealthButton", () => {
 
     vi.stubGlobal(
       "fetch",
-      completing(vi.fn(async () => json({ error: "x", code: "internal" }, 500)))
+      completing(
+        vi.fn(() =>
+          Promise.resolve(json({ error: "x", code: "internal" }, 500))
+        )
+      )
     )
     const failed = renderButton()
     await waitFor(() => expect(failed.queryClient.isFetching()).toBe(0))

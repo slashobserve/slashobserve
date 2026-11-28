@@ -51,7 +51,10 @@ export function ConflictChoices({
           aria-label={label}
           value={value ?? ""}
           disabled={disabled}
-          onValueChange={(next) => onChange(next as Side)}
+          onValueChange={(next) => {
+            const side = sides.find((entry) => entry.value === next)
+            if (side !== undefined) onChange(side.value)
+          }}
         >
           {sides.map((side) => (
             <label

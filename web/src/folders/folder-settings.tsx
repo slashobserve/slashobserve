@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -66,7 +66,7 @@ function NameCard({ folder }: { folder: Folder }) {
     trimmed !== folder.title &&
     !rename.isPending
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (!canRename) return
     setProblem(null)

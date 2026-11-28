@@ -287,12 +287,13 @@ describe("ProposalPage", () => {
         },
       ])
     )
+    const openDashboardAction: unknown = expect.objectContaining({
+      label: "Open dashboard",
+    })
     await waitFor(() =>
       expect(toasts.success).toHaveBeenCalledWith(
         "Merged as version 5",
-        expect.objectContaining({
-          action: expect.objectContaining({ label: "Open dashboard" }),
-        })
+        expect.objectContaining({ action: openDashboardAction })
       )
     )
   })

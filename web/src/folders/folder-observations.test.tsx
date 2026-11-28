@@ -26,11 +26,11 @@ function serve(
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         requested.push(url)
         const page = pages[url.searchParams.has("cursor") ? 1 : 0]
-        return json(page)
+        return Promise.resolve(json(page))
       })
     )
   )
@@ -109,8 +109,10 @@ describe("FolderObservations", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async () =>
-          json({ error: { code: "internal", message: "boom" } }, 500)
+        vi.fn(() =>
+          Promise.resolve(
+            json({ error: { code: "internal", message: "boom" } }, 500)
+          )
         )
       )
     )
