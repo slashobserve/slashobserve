@@ -5,6 +5,7 @@ import { inboxKeys } from "@/api/keys"
 import { panelWidth } from "@/components/dock/card-width"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { LiveToaster } from "@/components/ui/sonner"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { InboxItem } from "./inbox-item"
@@ -70,17 +71,21 @@ beforeEach(() => {
   )
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const limit = Number(new URL(request.url).searchParams.get("limit"))
-      return new Response(
-        JSON.stringify({
-          items: server.items.slice(0, limit),
-          next_cursor: null,
-          unread_count: server.items.length,
-        }),
-        { headers: { "Content-Type": "application/json" } }
-      )
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const limit = Number(new URL(request.url).searchParams.get("limit"))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: server.items.slice(0, limit),
+              next_cursor: null,
+              unread_count: server.items.length,
+            }),
+            { headers: { "Content-Type": "application/json" } }
+          )
+        )
+      })
+    )
   )
   resetLiveToasts()
   useInboxPanelStore.setState(useInboxPanelStore.getInitialState())

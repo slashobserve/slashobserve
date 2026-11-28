@@ -3,6 +3,7 @@ import { isTimeValue } from "@/lib/time"
 import type { NewPill } from "./pills"
 import { withForm } from "./query-form"
 import { decodeRison, RisonError } from "./rison"
+import { isRecord } from "@/lib/parse"
 
 export class DiscoverUrlError extends Error {
   constructor(message: string) {
@@ -12,10 +13,10 @@ export class DiscoverUrlError extends Error {
 }
 
 export type DiscoverImport = {
-  q?: string
-  from?: string
-  to?: string
-  cols?: string[]
+  q?: string | undefined
+  from?: string | undefined
+  to?: string | undefined
+  cols?: string[] | undefined
   pills: NewPill[]
   dropped: number
 }
@@ -29,9 +30,7 @@ export function isDiscoverUrl(text: string): boolean {
 }
 
 function recordOf(value: unknown): JsonObject | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as JsonObject)
-    : undefined
+  return isRecord(value) ? value : undefined
 }
 
 function stateOf(params: URLSearchParams, name: string): JsonObject {
@@ -106,7 +105,7 @@ function pillOf(filter: unknown): NewPill | null {
   if (meta?.type === "phrases" && Array.isArray(params)) {
     const values = params.map(scalarText)
     return values.length > 0 && values.every((value) => value !== undefined)
-      ? { ...base, kind: "oneOf", values: values as string[] }
+      ? { ...base, kind: "oneOf", values: values }
       : null
   }
   return null
@@ -119,7 +118,7 @@ export function importDiscoverUrl(text: string): DiscoverImport {
   const global = stateOf(params, "_g")
   const app = stateOf(params, "_a")
   const query = stateOf(params, "_q")
-  const filters = [global, app, query].flatMap((state) =>
+  const filters = [global, app, query].flatMap((state): unknown[] =>
     Array.isArray(state.filters) ? state.filters : []
   )
   const pills: NewPill[] = []

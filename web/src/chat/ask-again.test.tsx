@@ -1,19 +1,22 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AskAgainButton } from "./ask-again"
+import { must } from "@/test/must"
 
 function stubCreate() {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify({ request: { id: "r2", prompt: "q" } }), {
         status: 202,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -39,8 +42,8 @@ describe("AskAgainButton", () => {
     const { user, onSent } = render({ chatId: "c1" })
     await user.click(await screen.findByRole("button", { name: "Ask again" }))
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(onSent.mock.calls[0][1]).toBe("same")
-    const sent = (await fetch.mock.calls[0][0].json()) as Record<
+    expect(must(onSent.mock.calls[0])[1]).toBe("same")
+    const sent = (await must(fetch.mock.calls[0])[0].json()) as Record<
       string,
       unknown
     >
@@ -67,7 +70,7 @@ describe("AskAgainButton", () => {
     })
     await user.click(await screen.findByRole("button", { name: "Ask again" }))
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    const sent = (await fetch.mock.calls[0][0].json()) as Record<
+    const sent = (await must(fetch.mock.calls[0])[0].json()) as Record<
       string,
       unknown
     >

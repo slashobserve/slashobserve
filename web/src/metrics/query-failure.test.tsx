@@ -7,11 +7,13 @@ import { renderWithProviders } from "@/test/render"
 import { QueryFailure } from "./query-failure"
 
 function answerLint(diagnostics: unknown[]) {
-  const fetch = vi.fn(async () => {
-    return new Response(JSON.stringify({ diagnostics }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })
+  const fetch = vi.fn(() => {
+    return Promise.resolve(
+      new Response(JSON.stringify({ diagnostics }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    )
   })
   vi.stubGlobal("fetch", fetch)
   return fetch

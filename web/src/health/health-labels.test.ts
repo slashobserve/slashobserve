@@ -295,6 +295,16 @@ describe("repairAction", () => {
       { kind: "open" },
     ],
     [
+      "a repair that proposed its change",
+      item({
+        problems: failing,
+        checked_version: 4,
+        repair: { ...repair, state: "succeeded", outcome: "proposed" },
+      }),
+      true,
+      { kind: "proposed" },
+    ],
+    [
       "a failed repair",
       item({
         problems: failing,
@@ -623,6 +633,7 @@ describe("repairStatus", () => {
       { kind: "repaired", version: 2 },
       { tone: "ok", label: "Repaired" },
     ],
+    [{ kind: "proposed" }, { tone: "none", label: "Repair proposed" }],
     [
       { kind: "failed", error: null, canRetry: true, disabledReason: null },
       { tone: "critical", label: "Repair failed" },
@@ -768,17 +779,13 @@ describe("isHealthy", () => {
       item({ problems: [problem({ kind: "unopened" })] }),
       true,
     ],
-    [
-      "checked before the latest version",
-      item({ state: "outdated" } as Partial<HealthItem>),
-      false,
-    ],
+    ["checked before the latest version", item({ state: "outdated" }), false],
     [
       "checked before the latest version with a repair on record",
       item({
         state: "outdated",
         repair: repair("repaired", 5),
-      } as Partial<HealthItem>),
+      }),
       false,
     ],
     [
@@ -787,7 +794,7 @@ describe("isHealthy", () => {
         state: "outdated",
         problems: [problem({ kind: "query_failed", panel_id: "1" })],
         repair: repair("failed"),
-      } as Partial<HealthItem>),
+      }),
       false,
     ],
     [
@@ -796,7 +803,7 @@ describe("isHealthy", () => {
         state: "outdated",
         problems: [problem({ kind: "query_failed", panel_id: "1" })],
         repair: repair("still_failing", 5),
-      } as Partial<HealthItem>),
+      }),
       false,
     ],
     ["never checked", item({ checked_at: null, checked_version: null }), false],
@@ -852,7 +859,7 @@ describe("a dashboard that changed since its last check", () => {
         problem({ kind: "duplicate_title" }),
       ],
       ...fields,
-    } as Partial<HealthItem>)
+    })
 
   test("keeps only the problems that do not come from the old check", () => {
     expect(currentProblems(outdated()).map((p) => p.kind)).toEqual([
@@ -862,9 +869,7 @@ describe("a dashboard that changed since its last check", () => {
   })
 
   test("shows every problem when the check is of the latest version", () => {
-    expect(
-      currentProblems(outdated({ state: "failing" } as Partial<HealthItem>))
-    ).toHaveLength(4)
+    expect(currentProblems(outdated({ state: "failing" }))).toHaveLength(4)
   })
 
   test("cannot be repaired from the old problems", () => {
@@ -881,8 +886,6 @@ describe("a dashboard that changed since its last check", () => {
         } as unknown as Partial<HealthItem>)
       )
     ).toBe(true)
-    expect(
-      awaitsRecheck(outdated({ state: "healthy" } as Partial<HealthItem>))
-    ).toBe(false)
+    expect(awaitsRecheck(outdated({ state: "healthy" }))).toBe(false)
   })
 })

@@ -13,6 +13,7 @@ import {
 import { DatasourceListProvider } from "@/datasources/queries"
 import { loadSpecValidator } from "@/spec"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -83,30 +84,35 @@ beforeEach(() => {
   sent = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      const text = await request.text()
-      sent.push({
-        method: request.method,
-        path: url.pathname,
-        body: text === "" ? undefined : JSON.parse(text),
-      })
-      if (request.method === "PATCH" && url.pathname === "/api/v1/blocks/b1") {
-        return Response.json({
-          block: { ...panelBlock(["update"]), version: 4 },
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        const text = await request.text()
+        sent.push({
+          method: request.method,
+          path: url.pathname,
+          body: text === "" ? undefined : JSON.parse(text),
         })
-      }
-      if (
-        request.method === "POST" &&
-        url.pathname === "/api/v1/observations/o1/blocks"
-      ) {
-        return Response.json(
-          { block: { ...panelBlock(["update"]), id: "b2" } },
-          { status: 201 }
-        )
-      }
-      return new Response(null, { status: 599 })
-    })
+        if (
+          request.method === "PATCH" &&
+          url.pathname === "/api/v1/blocks/b1"
+        ) {
+          return Response.json({
+            block: { ...panelBlock(["update"]), version: 4 },
+          })
+        }
+        if (
+          request.method === "POST" &&
+          url.pathname === "/api/v1/observations/o1/blocks"
+        ) {
+          return Response.json(
+            { block: { ...panelBlock(["update"]), id: "b2" } },
+            { status: 201 }
+          )
+        }
+        return new Response(null, { status: 599 })
+      })
+    )
   )
 })
 
@@ -205,9 +211,9 @@ describe("BlockEditorDock", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("b1"), saveWait)
     const [write] = writes()
-    expect(write.method).toBe("PATCH")
-    expect(write.path).toBe("/api/v1/blocks/b1")
-    const body = write.body as {
+    expect(write?.method).toBe("PATCH")
+    expect(write?.path).toBe("/api/v1/blocks/b1")
+    const body = write!.body as {
       version: number
       body: { panel: Record<string, unknown>; from: string }
     }
@@ -231,9 +237,9 @@ describe("BlockEditorDock", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Suggest edit" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("b2"), saveWait)
     const [write] = writes()
-    expect(write.method).toBe("POST")
-    expect(write.path).toBe("/api/v1/observations/o1/blocks")
-    const body = write.body as {
+    expect(write?.method).toBe("POST")
+    expect(write?.path).toBe("/api/v1/observations/o1/blocks")
+    const body = write!.body as {
       kind: string
       position: number
       width: string
@@ -269,8 +275,8 @@ describe("BlockEditorDock", { timeout: 20_000 }, () => {
     await user.click(screen.getByRole("button", { name: "Add" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("b2"), saveWait)
     const [write] = writes()
-    expect(write.path).toBe("/api/v1/observations/o1/blocks")
-    const body = write.body as {
+    expect(write?.path).toBe("/api/v1/observations/o1/blocks")
+    const body = write!.body as {
       position?: number
       body: { panel: Record<string, unknown>; from?: string }
     }
@@ -293,15 +299,15 @@ describe("BlockEditorDock", { timeout: 20_000 }, () => {
         /Someone deleted this block\. Your draft stays here/
       )
     ).toBeTruthy()
-    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
       "Checkout errors"
     )
     await user.click(screen.getByRole("button", { name: "Add as a new block" }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("b2"), saveWait)
     const [write] = writes()
-    expect(write.method).toBe("POST")
-    expect(write.path).toBe("/api/v1/observations/o1/blocks")
-    expect(write.body).toMatchObject({
+    expect(write?.method).toBe("POST")
+    expect(write?.path).toBe("/api/v1/observations/o1/blocks")
+    expect(write?.body).toMatchObject({
       kind: "panel",
       position: 2,
       width: "half",
@@ -363,9 +369,7 @@ describe("editableBlock", () => {
 
   it("opens nothing for a missing block, another kind or a row", () => {
     expect(editableBlock(undefined, page)).toBeNull()
-    expect(
-      editableBlock({ ...panelBlock([]), kind: "text" } as Block, page)
-    ).toBeNull()
+    expect(editableBlock({ ...panelBlock([]), kind: "text" }, page)).toBeNull()
     expect(
       editableBlock(
         { ...panelBlock([]), body: { panel: { type: "row", title: "Group" } } },

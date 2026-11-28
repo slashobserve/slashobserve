@@ -1,4 +1,5 @@
 import {
+  dataPanelTypes,
   displayKeysByType,
   instantPanelTypes,
   isDataPanel,
@@ -19,6 +20,22 @@ import {
 import { optionDefault } from "./field-options/values"
 
 export type EditablePanel = DataPanel | TextPanel | DashlistPanel | NewsPanel
+
+export function isEditableShape(raw: unknown): raw is EditablePanel {
+  if (typeof raw !== "object" || raw === null) return false
+  if (!("id" in raw) || typeof raw.id !== "string") return false
+  if (!("gridPos" in raw) || typeof raw.gridPos !== "object") return false
+  if (raw.gridPos === null || !("type" in raw)) return false
+  const type = raw.type
+  if (type === "text")
+    return "content" in raw && typeof raw.content === "string"
+  if (type === "dashlist" || type === "news") return true
+  return (
+    dataPanelTypes.some((dataType) => dataType === type) &&
+    "queries" in raw &&
+    Array.isArray(raw.queries)
+  )
+}
 
 export function isEditablePanel(panel: Panel): panel is EditablePanel {
   return (
@@ -116,7 +133,7 @@ function editQuery(
   if (!target || !isPanelQuery(target)) return state
   return editData(state, (panel) => {
     const query = panel.queries[index]
-    if (isPanelQuery(query)) edit(query)
+    if (query !== undefined && isPanelQuery(query)) edit(query)
   })
 }
 
@@ -143,7 +160,7 @@ function setDisplay(
   value: unknown
 ) {
   const display: Record<string, unknown> = { ...panel.display }
-  if (value === undefined) delete display[key]
+  if (value === undefined) Reflect.deleteProperty(display, key)
   else display[key] = structuredClone(value)
   if (Object.keys(display).length === 0) delete panel.display
   else panel.display = display

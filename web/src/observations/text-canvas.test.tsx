@@ -88,7 +88,7 @@ function message(threadId: string): Message {
     can_delete: false,
     block_id: "b1",
     reply_to: null,
-  } as Message
+  }
 }
 
 const otherBlock = {
@@ -195,7 +195,9 @@ function selectText(text: string) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ requests: [], next_cursor: null }))
+    vi.fn(() =>
+      Promise.resolve(Response.json({ requests: [], next_cursor: null }))
+    )
   )
   vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([
     DOMRect.fromRect({ x: 10, y: 20, width: 120, height: 16 }),

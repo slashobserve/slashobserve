@@ -25,7 +25,7 @@ export function DetailRow<T>({
     <div
       ref={ref}
       data-detail-row=""
-      onPointerEnter={() => data && onHighlight(data.rowId)}
+      onPointerEnter={() => onHighlight(data.rowId)}
       className="px-3.5 py-2.5 text-[13px] leading-normal"
     >
       {render(data.row)}

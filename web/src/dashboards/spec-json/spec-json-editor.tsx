@@ -95,7 +95,7 @@ export default function SpecJsonEditor({
   async function reload() {
     setReloading(true)
     try {
-      const latest = await queryClient.fetchQuery({
+      const latest = await queryClient.query({
         ...latestDashboardQuery(queryClient, dashboardId),
         staleTime: 0,
       })

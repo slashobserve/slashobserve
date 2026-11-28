@@ -20,9 +20,9 @@ import { publicDashboardQuery, useLinkGone } from "@/public/queries"
 
 function publicSearch(state: DashboardSearch): DashboardSearch {
   return {
-    from: state.from,
-    to: state.to,
-    refresh: state.refresh,
+    ...(state.from === undefined ? {} : { from: state.from }),
+    ...(state.to === undefined ? {} : { to: state.to }),
+    ...(state.refresh === undefined ? {} : { refresh: state.refresh }),
     vars: state.vars,
   }
 }
@@ -35,7 +35,10 @@ export const Route = createFileRoute("/p/$token")({
   validateSearch: (raw: Record<string, unknown>): DashboardSearchParams =>
     publicSearchParams(raw),
   loader: ({ context, params }) =>
-    context.queryClient.ensureQueryData(publicDashboardQuery(params.token)),
+    context.queryClient.query({
+      ...publicDashboardQuery(params.token),
+      staleTime: "static",
+    }),
   remountDeps: ({ params }) => ({ token: params.token }),
   pendingComponent: PublicPageSkeleton,
   errorComponent: ({ error, reset }) =>

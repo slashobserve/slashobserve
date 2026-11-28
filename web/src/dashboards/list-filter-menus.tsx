@@ -72,7 +72,9 @@ export function MadeByMenu({ value, onChange }: MenuProps) {
       <DropdownMenuContent className={contentClass}>
         <DropdownMenuRadioGroup
           value={value ?? ""}
-          onValueChange={(next) => onChange(next === "" ? undefined : next)}
+          onValueChange={(next) =>
+            onChange(typeof next === "string" && next !== "" ? next : undefined)
+          }
         >
           <DropdownMenuRadioItem closeOnClick value="">
             Anyone
@@ -123,7 +125,9 @@ export function DatasourceMenu({
       <DropdownMenuContent className={contentClass}>
         <DropdownMenuRadioGroup
           value={value ?? ""}
-          onValueChange={(next) => onChange(next === "" ? undefined : next)}
+          onValueChange={(next) =>
+            onChange(typeof next === "string" && next !== "" ? next : undefined)
+          }
         >
           <DropdownMenuRadioItem closeOnClick value="">
             Any
@@ -151,7 +155,9 @@ export function FolderMenu({ value, onChange }: MenuProps) {
       <DropdownMenuContent className={contentClass}>
         <DropdownMenuRadioGroup
           value={value ?? ""}
-          onValueChange={(next) => onChange(next === "" ? undefined : next)}
+          onValueChange={(next) =>
+            onChange(typeof next === "string" && next !== "" ? next : undefined)
+          }
         >
           <DropdownMenuRadioItem closeOnClick value="">
             Any
@@ -222,7 +228,7 @@ function tagsQuery(excludeAudit: boolean) {
       api
         .GET("/dashboards/tags", {
           params: {
-            query: { exclude_audit: excludeAudit ? true : undefined },
+            query: excludeAudit ? { exclude_audit: true } : {},
           },
           signal,
         })

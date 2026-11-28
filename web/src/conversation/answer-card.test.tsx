@@ -2,19 +2,21 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { dashboardKeys, folderKeys, observeKeys, threadKeys } from "@/api/keys"
-import { ApiError } from "@/api/errors"
+import { ApiError, problemText } from "@/api/errors"
 import type { Message, Thread } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
 import { starterNote } from "@/dashboards/permissions"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import {
   AnswerCard,
   evidenceChipText,
-  reviseFailureText,
+  reviseProblems,
   starterCardNote,
   threadLabel,
 } from "./answer-card"
+import { must } from "@/test/must"
 
 vi.mock("@/findings/evidence-panel", () => ({
   EvidencePanel: ({ panel }: { panel: { title: string } }) => (
@@ -52,7 +54,7 @@ function finding(patch: Partial<Finding> = {}): Finding {
     evidence: [
       { id: "e1", type: "timeseries", title: "Error rate" },
       { id: "e2", type: "timeseries", title: "Latency" },
-    ] as unknown as Finding["evidence"],
+    ],
     from: "2026-11-06T10:00:00Z",
     to: "2026-11-06T11:00:00Z",
     as_of: null,
@@ -117,19 +119,20 @@ function rootMessage(threadId: string, body: string): Message {
 }
 
 function stubFetch(body: unknown, status = 200) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify(body), {
         status,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
 async function sent(fetch: ReturnType<typeof stubFetch>, call = 0) {
-  const request = fetch.mock.calls[call][0]
+  const request = must(fetch.mock.calls[call])[0]
   const raw = await request.clone().text()
   return {
     line: `${request.method} ${new URL(request.url).pathname}`,
@@ -217,7 +220,7 @@ describe("threadLabel", () => {
       "Why did checkout errors rise?"
     )
     const label = threadLabel("a".repeat(80))
-    expect([...label]).toHaveLength(60)
+    expect(Array.from(label)).toHaveLength(60)
     expect(label.endsWith("…")).toBe(true)
   })
 })
@@ -225,8 +228,9 @@ describe("threadLabel", () => {
 describe("reviseFailureText", () => {
   it("names a starter dashboard when the server refuses the change as provisioned", () => {
     expect(
-      reviseFailureText(
-        new ApiError(409, "provisioned", "dashboard is provisioned")
+      problemText(
+        new ApiError(409, "provisioned", "dashboard is provisioned"),
+        reviseProblems
       )
     ).toBe(starterNote)
   })
@@ -238,7 +242,7 @@ describe("reviseFailureText", () => {
     ],
     [new Error(""), "The change could not be asked for. Try again."],
   ])("words any other refusal from its message", (error, text) => {
-    expect(reviseFailureText(error)).toBe(text)
+    expect(problemText(error, reviseProblems)).toBe(text)
   })
 })
 
@@ -266,7 +270,7 @@ describe("AnswerCard", () => {
   })
 
   it("applies the suggested change with Revise the dashboard", async () => {
-    const onRevise = vi.fn(async () => false)
+    const onRevise = vi.fn(() => Promise.resolve(false))
     const { user } = renderCard({
       finding: finding({ suggested_change: "Add a p99 latency panel" }),
       revise: { onRevise, pending: false, blocked: null, dashboardId: "d1" },
@@ -305,7 +309,7 @@ describe("AnswerCard", () => {
     const { user } = renderCard({
       finding: finding({ suggested_change: "Add a p99 latency panel" }),
       revise: {
-        onRevise: vi.fn(async () => ""),
+        onRevise: vi.fn(() => Promise.resolve("")),
         pending: false,
         blocked: null,
         dashboardId: "d1",
@@ -324,7 +328,7 @@ describe("AnswerCard", () => {
     const { user } = renderCard({
       finding: finding({ suggested_change: "Add a p99 latency panel" }),
       revise: {
-        onRevise: vi.fn(async () => true),
+        onRevise: vi.fn(() => Promise.resolve(true)),
         pending: false,
         blocked: null,
         dashboardId: "d1",
@@ -349,7 +353,7 @@ describe("AnswerCard", () => {
       {
         finding: finding({ suggested_change: "Add a p99 latency panel" }),
         revise: {
-          onRevise: vi.fn(async () => false),
+          onRevise: vi.fn(() => Promise.resolve(false)),
           pending: false,
           blocked: null,
           dashboardId: "d1",
@@ -378,7 +382,7 @@ describe("AnswerCard", () => {
         {
           finding: finding({ suggested_change: "Add a p99 latency panel" }),
           revise: {
-            onRevise: vi.fn(async () => false),
+            onRevise: vi.fn(() => Promise.resolve(false)),
             pending: false,
             blocked: null,
             dashboardId: "d1",
@@ -404,7 +408,7 @@ describe("AnswerCard", () => {
       {
         finding: finding({ suggested_change: "Add a p99 latency panel" }),
         revise: {
-          onRevise: vi.fn(async () => false),
+          onRevise: vi.fn(() => Promise.resolve(false)),
           pending: false,
           blocked: null,
           dashboardId: "d1",
@@ -425,7 +429,7 @@ describe("AnswerCard", () => {
   it("shows a suggested change to a reader who cannot revise, without the button", async () => {
     const view = renderCard({
       revise: {
-        onRevise: vi.fn(async () => false),
+        onRevise: vi.fn(() => Promise.resolve(false)),
         pending: false,
         blocked: null,
         dashboardId: "d1",
@@ -537,6 +541,14 @@ describe("AnswerCard", () => {
       screen.queryByRole("button", { name: "Pin to dashboard" })
     ).toBeNull()
     view.unmount()
+    stubFetch({
+      observation: {
+        id: "o9",
+        dashboard_id: "d1",
+        pinned: false,
+        can_pin: true,
+      },
+    })
     renderCard({
       finding: finding({ dashboard_id: "d1", observation_id: "o9" }),
     })
@@ -544,7 +556,7 @@ describe("AnswerCard", () => {
       await screen.findByRole("button", { name: "Make a dashboard" })
     ).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Pin to dashboard" })
+      await screen.findByRole("button", { name: "Pin to dashboard" })
     ).toBeVisible()
     expect(
       screen.getByRole("button", { name: "2 evidence panels" })
@@ -702,16 +714,18 @@ describe("AnswerCard", () => {
 
   function stubResponses(...responses: { status: number; body?: unknown }[]) {
     const queue = [...responses]
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(async () => {
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(() => {
       const next = queue.shift() ?? { status: 500 }
-      return next.body === undefined
-        ? new Response(null, { status: next.status })
-        : new Response(JSON.stringify(next.body), {
-            status: next.status,
-            headers: { "Content-Type": "application/json" },
-          })
+      return Promise.resolve(
+        next.body === undefined
+          ? new Response(null, { status: next.status })
+          : new Response(JSON.stringify(next.body), {
+              status: next.status,
+              headers: { "Content-Type": "application/json" },
+            })
+      )
     })
-    vi.stubGlobal("fetch", fetch)
+    vi.stubGlobal("fetch", completing(fetch))
     return fetch
   }
 

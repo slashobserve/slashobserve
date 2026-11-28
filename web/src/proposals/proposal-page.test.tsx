@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { ProposalPage } from "./proposal-page"
@@ -72,6 +73,16 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
   }
 }
 
+function summaryOf(full: Proposal): Partial<Proposal> {
+  const summary: Partial<Proposal> = { ...full }
+  delete summary.spec
+  delete summary.changes
+  delete summary.diff
+  delete summary.conflicts
+  delete summary.mergeability
+  return summary
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -91,57 +102,61 @@ function mockServer(options: {
   let reads = 0
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      if (request.method === "POST") {
-        posts.push({ path: pathname, body: await request.clone().json() })
-        const reply = pathname.endsWith("/merge")
-          ? options.merge
-          : options.discard
-        return (typeof reply === "function" ? reply() : reply) ?? json({}, 500)
-      }
-      if (pathname === `/api/v1/proposals/${proposalId}`) {
-        if (options.status !== undefined) {
-          return json({ error: "no", code: "not_found" }, options.status)
+    completing(
+      vi.fn(async (request: Request) => {
+        const { pathname } = new URL(request.url)
+        if (request.method === "POST") {
+          posts.push({ path: pathname, body: await request.clone().json() })
+          const reply = pathname.endsWith("/merge")
+            ? options.merge
+            : options.discard
+          return (
+            (typeof reply === "function" ? reply() : reply) ?? json({}, 500)
+          )
         }
-        const index = Math.min(reads, options.proposals.length - 1)
-        reads += 1
-        return json(options.proposals[index])
-      }
-      if (pathname === `/api/v1/dashboards/${dashboardId}`) {
-        return json({
-          dashboard: { id: dashboardId, title: "Checkout" },
-          version: {
-            version: 4,
-            spec: {
-              specVersion: "0",
-              panels: [{ id: "p-errors", title: "Error ratio" }],
+        if (pathname === `/api/v1/proposals/${proposalId}`) {
+          if (options.status !== undefined) {
+            return json({ error: "no", code: "not_found" }, options.status)
+          }
+          const index = Math.min(reads, options.proposals.length - 1)
+          reads += 1
+          return json(options.proposals[index])
+        }
+        if (pathname === `/api/v1/dashboards/${dashboardId}`) {
+          return json({
+            dashboard: { id: dashboardId, title: "Checkout" },
+            version: {
+              version: 4,
+              spec: {
+                specVersion: "0",
+                panels: [{ id: "p-errors", title: "Error ratio" }],
+              },
             },
-          },
-        })
-      }
-      if (pathname === `/api/v1/dashboards/${dashboardId}/versions/3`) {
-        return json({
-          dashboard: { id: dashboardId, title: "Checkout" },
-          version: {
-            version: 3,
-            spec: {
-              specVersion: "0",
-              panels: [{ id: "p-errors", title: "Error rate" }],
+          })
+        }
+        if (pathname === `/api/v1/dashboards/${dashboardId}/versions/3`) {
+          return json({
+            dashboard: { id: dashboardId, title: "Checkout" },
+            version: {
+              version: 3,
+              spec: {
+                specVersion: "0",
+                panels: [{ id: "p-errors", title: "Error rate" }],
+              },
             },
-          },
-        })
-      }
-      if (pathname === "/api/v1/threads") {
-        return json({
-          threads: [],
-          messages: [],
-          next_cursor: null,
-          can_comment: true,
-        })
-      }
-      return json({ error: "unexpected", code: "unexpected" }, 500)
-    })
+          })
+        }
+        if (pathname === "/api/v1/threads") {
+          return json({
+            threads: [],
+            messages: [],
+            next_cursor: null,
+            can_comment: true,
+          })
+        }
+        return json({ error: "unexpected", code: "unexpected" }, 500)
+      })
+    )
   )
   return posts
 }
@@ -240,7 +255,11 @@ describe("ProposalPage", () => {
   it("keeps Merge disabled until a side is picked, then sends the choice", async () => {
     const posts = mockServer({
       proposals: [proposal()],
-      merge: json({ ...proposal(), state: "merged", merged_version: 5 }),
+      merge: json({
+        ...summaryOf(proposal()),
+        state: "merged",
+        merged_version: 5,
+      }),
     })
     const { user } = renderPage()
     const merge = await screen.findByRole("button", { name: "Merge" })
@@ -268,12 +287,13 @@ describe("ProposalPage", () => {
         },
       ])
     )
+    const openDashboardAction: unknown = expect.objectContaining({
+      label: "Open dashboard",
+    })
     await waitFor(() =>
       expect(toasts.success).toHaveBeenCalledWith(
         "Merged as version 5",
-        expect.objectContaining({
-          action: expect.objectContaining({ label: "Open dashboard" }),
-        })
+        expect.objectContaining({ action: openDashboardAction })
       )
     )
   })
@@ -281,7 +301,11 @@ describe("ProposalPage", () => {
   it("sends no choices when the proposal has no conflicts", async () => {
     const posts = mockServer({
       proposals: [proposal({ conflicts: [], behind: false })],
-      merge: json({ ...proposal(), state: "merged", merged_version: 4 }),
+      merge: json({
+        ...summaryOf(proposal()),
+        state: "merged",
+        merged_version: 4,
+      }),
     })
     const { user } = renderPage()
     await user.click(await screen.findByRole("button", { name: "Merge" }))
@@ -365,7 +389,7 @@ describe("ProposalPage", () => {
   it("asks before discarding and then discards", async () => {
     const posts = mockServer({
       proposals: [proposal({ conflicts: [] })],
-      discard: json({ ...proposal(), state: "discarded" }),
+      discard: json({ ...summaryOf(proposal()), state: "discarded" }),
     })
     const { user } = renderPage()
     await user.click(await screen.findByRole("button", { name: "Discard" }))
@@ -387,7 +411,7 @@ describe("ProposalPage", () => {
   it("sends the reason typed in the discard dialog", async () => {
     const posts = mockServer({
       proposals: [proposal({ conflicts: [] })],
-      discard: json({ ...proposal(), state: "discarded" }),
+      discard: json({ ...summaryOf(proposal()), state: "discarded" }),
     })
     const { user } = renderPage()
     await user.click(await screen.findByRole("button", { name: "Discard" }))

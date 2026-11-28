@@ -10,12 +10,13 @@ import { FilterPills } from "./filter-pills"
 import { applyPills, decodePills, encodePills, type Pill } from "./pills"
 import type { LogsSearch } from "./search"
 import { LogsWorkspaceContext, type LogsWorkspace } from "./workspace"
+import { matching } from "@/test/matchers"
 
 vi.mock("sonner", () => ({ toast: vi.fn() }))
 
 const range = { from: "now-1h", to: "now" }
 
-const seeded: Pill[] = [
+const seeded: [Pill, Pill, Pill] = [
   {
     id: "0",
     kind: "is",
@@ -118,8 +119,10 @@ describe("FilterPills", () => {
     vi.mocked(toast).mockClear()
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        Response.json({ labels: [], values: [], truncated: false })
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({ labels: [], values: [], truncated: false })
+        )
       )
     )
   })
@@ -204,7 +207,7 @@ describe("FilterPills", () => {
       screen.getByRole("button", { name: "Filter NOT host.name: canary-*" })
     )
     await user.click(screen.getByRole("button", { name: "Include" }))
-    expect(lastFilters(update)[1].negate).toBe(false)
+    expect(lastFilters(update)[1]?.negate).toBe(false)
   })
 
   it("pauses a pill without dropping it", async () => {
@@ -215,7 +218,7 @@ describe("FilterPills", () => {
     await user.click(screen.getByRole("button", { name: "Pause" }))
     const written = lastFilters(update)
     expect(written).toHaveLength(3)
-    expect(written[0].paused).toBe(true)
+    expect(written[0]?.paused).toBe(true)
     expect(applyPills("timeout", "elasticsearch", written)).not.toContain(
       "service.name"
     )
@@ -227,7 +230,7 @@ describe("FilterPills", () => {
       screen.getByRole("button", { name: "Filter service.name: checkout" })
     )
     await user.click(screen.getByRole("button", { name: "Pin" }))
-    expect(lastFilters(update)[0].pinned).toBe(true)
+    expect(lastFilters(update)[0]?.pinned).toBe(true)
 
     await user.click(
       screen.getByRole("button", {
@@ -327,7 +330,7 @@ describe("FilterPills", () => {
     expect(toast).toHaveBeenCalledWith(
       "2 filters cleared; pinned filters kept",
       expect.objectContaining({
-        action: expect.objectContaining({ label: "Undo" }),
+        action: matching({ label: "Undo" }),
       })
     )
   })
@@ -336,7 +339,7 @@ describe("FilterPills", () => {
     const { changeQuery, update, run } = setup()
     const before = vi.mocked(update).mock.calls.length
     changeQuery("payment failed")
-    const options = vi.mocked(toast).mock.calls[0][1] as unknown as {
+    const options = vi.mocked(toast).mock.calls[0]![1] as unknown as {
       action: { onClick: () => void }
     }
     options.action.onClick()

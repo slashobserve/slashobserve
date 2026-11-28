@@ -38,6 +38,8 @@ import {
   type Placement,
   type Size,
 } from "./placement"
+import { isRecord } from "@/lib/parse"
+import { reducerOr, wireText } from "../display-read"
 
 const kinds = [
   "text",
@@ -180,11 +182,7 @@ type Bound = { entry: Entry; shown: DisplayValue; color: string }
 
 type ImageRef = { url: string } | { field: string }
 
-type ColorRef = "field" | string | null
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
+type ColorRef = string | null
 
 function entriesOf(
   frames: PreparedFrame[],
@@ -219,10 +217,7 @@ function oneOf<T extends string>(
   allowed: readonly T[],
   value: unknown
 ): T | null {
-  return typeof value === "string" &&
-    (allowed as readonly string[]).includes(value)
-    ? (value as T)
-    : null
+  return allowed.find((item) => item === value) ?? null
 }
 
 function imageRef(raw: unknown): ImageRef | null {
@@ -514,7 +509,7 @@ function lastValue(
         fields.displayName(frame, field) === name
       if (!matches) continue
       for (const value of field.values) {
-        if (value !== null && value !== undefined) found = String(value)
+        if (value !== null && value !== undefined) found = wireText(value)
       }
     }
   }
@@ -563,11 +558,11 @@ export function iconOutlineWidth(strokeWidth: number, box: Size): number {
   return iconLineWidth + (2 * strokeWidth * iconGrid) / side
 }
 
-const angleFields = {
-  droneTop: "yawField",
-  droneFront: "rollField",
-  droneSide: "pitchField",
-} as const
+const angleFields = new Map<string, "yawField" | "rollField" | "pitchField">([
+  ["droneTop", "yawField"],
+  ["droneFront", "rollField"],
+  ["droneSide", "pitchField"],
+])
 
 export function canvasModel(
   frames: PreparedFrame[],
@@ -576,7 +571,11 @@ export function canvasModel(
   body: Size,
   rgbOf: RgbOf = liveRgb
 ): CanvasModel {
-  const entries = entriesOf(frames, fields, display.reduce as Reducer)
+  const entries = entriesOf(
+    frames,
+    fields,
+    reducerOr(display.reduce, "lastNotNull")
+  )
   const shownCache = new Map<Entry, Bound>()
   const bind = (name: string | null): Bound | null => {
     const entry =
@@ -642,10 +641,8 @@ export function canvasModel(
     if (rate) {
       details.push({ name: rate.entry.displayName, text: rate.shown.text })
     }
-    const angleField =
-      parsed.kind in angleFields
-        ? parsed[angleFields[parsed.kind as keyof typeof angleFields]]
-        : null
+    const angleKey = angleFields.get(parsed.kind)
+    const angleField = angleKey === undefined ? null : parsed[angleKey]
     return {
       key: `${index}:${parsed.id}`,
       id: parsed.id,

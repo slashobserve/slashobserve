@@ -163,7 +163,7 @@ describe("AnnotationLayer", () => {
     const user = userEvent.setup()
     layer([annotation()])
     await user.hover(screen.getByRole("button"))
-    const text = screen.getByRole("group").textContent ?? ""
+    const text = screen.getByRole("group").textContent
     const order = [
       "2026-11-01 10:10:00",
       "ci-deploy · Every dashboard",

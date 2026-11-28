@@ -27,7 +27,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { traceLink, tracesLink } from "@/lib/links"
 import { zonedDateTimeMs } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { useElementSize } from "@/logs/use-element-size"
+import { useElementSize } from "@/lib/use-element-size"
 import {
   wholeTrace,
   zoomedOffset,
@@ -350,6 +350,32 @@ function SpanRow({
 const foldHatch =
   "bg-[repeating-linear-gradient(45deg,var(--fold-color)_0_3px,transparent_3px_6px)]"
 
+function someIn(
+  ids: ReadonlySet<string> | undefined | null,
+  spans: readonly { id: string }[]
+): boolean | null {
+  return ids ? spans.some((span) => ids.has(span.id)) : null
+}
+
+function everyIn(
+  ids: ReadonlySet<string> | undefined | null,
+  spans: readonly { id: string }[]
+): boolean {
+  return ids ? spans.every((span) => ids.has(span.id)) : false
+}
+
+function foldStyle(
+  bar: { offset: number; width: number },
+  color: string
+): CSSProperties & Record<"--fold-color", string> {
+  return {
+    left: `${bar.offset * 100}%`,
+    width: `${bar.width * 100}%`,
+    minWidth: 2,
+    "--fold-color": color,
+  }
+}
+
 function FoldRow({
   group,
   open,
@@ -437,14 +463,7 @@ function FoldRow({
                   onPath &&
                     "outline outline-2 -outline-offset-2 outline-foreground"
                 )}
-                style={
-                  {
-                    left: `${bar.offset * 100}%`,
-                    width: `${bar.width * 100}%`,
-                    minWidth: 2,
-                    "--fold-color": styleForSlot(group.slot).color,
-                  } as CSSProperties
-                }
+                style={foldStyle(bar, styleForSlot(group.slot).color)}
               >
                 {group.errors > 0 ? (
                   <span className="absolute inset-y-0 left-0 w-0.5 rounded-l-[2px] bg-status-critical" />
@@ -1158,7 +1177,8 @@ export function TraceView(props: TraceViewProps) {
   function onKeyDown(event: KeyboardEvent<HTMLUListElement>) {
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (isFormField(event.target)) return
-    const target = event.target as HTMLElement
+    const target = event.target
+    if (!(target instanceof Element)) return
     const currentId =
       target.closest<HTMLElement>("[data-span-id]")?.dataset.spanId
     const current = rows.findIndex((row) => rowId(row) === currentId)
@@ -1319,20 +1339,8 @@ export function TraceView(props: TraceViewProps) {
                           : group.spans.some((span) => matchedIds.has(span.id))
                       }
                       needle={needle}
-                      onPath={
-                        props.criticalPathIds
-                          ? group.spans.some((span) =>
-                              props.criticalPathIds!.has(span.id)
-                            )
-                          : null
-                      }
-                      dim={
-                        props.dimmed
-                          ? group.spans.every((span) =>
-                              props.dimmed!.has(span.id)
-                            )
-                          : false
-                      }
+                      onPath={someIn(props.criticalPathIds, group.spans)}
+                      dim={everyIn(props.dimmed, group.spans)}
                       zoom={zoom}
                       formatDuration={model.formatDuration}
                       onToggle={() => toggleFold(group)}

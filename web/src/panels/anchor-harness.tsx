@@ -2,7 +2,9 @@ import type { ReactNode } from "react"
 import { render } from "@testing-library/react"
 import { vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
 import type { PanelDataMeta } from "@/dashboards/queries"
+import { fixture } from "@/test/api-fixtures"
 import { displayWithDefaults, type DataPanel } from "@/spec"
 
 import type { Rect } from "./anchors"
@@ -12,10 +14,13 @@ import { createSharedCursor } from "./shared-cursor"
 import type { PreparedFrame } from "./transforms"
 import type { PanelRenderer, PanelRendererProps } from "./types"
 
-export const meta = {
-  from: "2026-11-21T10:00:00Z",
-  to: "2026-11-21T11:00:00Z",
-} as PanelDataMeta
+export const meta: PanelDataMeta = fixture(componentSchemas.PanelData, {
+  meta: {
+    kind: "range",
+    from: "2026-11-21T10:00:00Z",
+    to: "2026-11-21T11:00:00Z",
+  },
+}).meta
 
 export function panelOf(
   type: DataPanel["type"],
@@ -29,7 +34,7 @@ export function panelOf(
     datasource: "ds",
     queries: [{ query: "q" }],
     display,
-  } as DataPanel
+  }
 }
 
 export function renderInStore(ui: ReactNode) {
@@ -50,10 +55,7 @@ export function renderPublishing(
     panel,
     frames,
     fields: createFieldResolver(panel),
-    display: displayWithDefaults(
-      panel.type as Parameters<typeof displayWithDefaults>[0],
-      panel.display
-    ),
+    display: displayWithDefaults(panel.type, panel.display),
     zone: "UTC",
     meta,
     width: 400,

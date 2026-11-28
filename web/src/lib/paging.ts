@@ -4,6 +4,8 @@ export type PageMeta = components["schemas"]["PageMeta"]
 
 export type PageItem = number | "start-ellipsis" | "end-ellipsis"
 
+export const noCursor: string | undefined = undefined
+
 export function pageItems(page: number, pageCount: number): PageItem[] {
   if (pageCount <= 7) {
     return Array.from({ length: pageCount }, (_, i) => i + 1)
@@ -41,18 +43,18 @@ export type PageState = {
   page: number
   pageSize: PageSize
   rows: number
-  total?: number
+  total?: number | undefined
   totalRelation: "eq" | "gte" | "unknown"
   hasNext: boolean
   hasPrev: boolean
   byOffset: boolean
-  window?: number
-  next?: string
-  prev?: string
+  window?: number | undefined
+  next?: string | undefined
+  prev?: string | undefined
 }
 
 function integerOf(value: unknown): number | undefined {
-  const item = Array.isArray(value) ? value[0] : value
+  const item: unknown = Array.isArray(value) ? value[0] : value
   if (typeof item === "number") {
     return Number.isInteger(item) ? item : undefined
   }

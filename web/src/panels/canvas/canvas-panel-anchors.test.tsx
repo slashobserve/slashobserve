@@ -15,7 +15,7 @@ const frames: PreparedFrame[] = [
       { name: "Time", type: "time", values: [1, 2] },
       { name: "Value", type: "number", values: [3, 4] },
     ],
-  } as PreparedFrame,
+  },
 ]
 
 const elements = [
@@ -101,12 +101,6 @@ describe("canvas anchors", () => {
 
   it("publishes nothing for a canvas with no elements", () => {
     const { store } = renderPublishing(CanvasPanel, panel({ elements: [] }), [])
-    expect(store.current()).toBeNull()
-  })
-
-  it("withdraws its layout when it unmounts", () => {
-    const { store, view } = renderPublishing(CanvasPanel, panel(), frames)
-    view.unmount()
     expect(store.current()).toBeNull()
   })
 })

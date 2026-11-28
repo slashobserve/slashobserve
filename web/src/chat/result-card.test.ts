@@ -31,7 +31,7 @@ describe("missingPanelsPrompt", () => {
 
   it("stays within the prompt limit", () => {
     expect(
-      [...missingPanelsPrompt("x".repeat(maxPromptLength))].length
+      Array.from(missingPanelsPrompt("x".repeat(maxPromptLength))).length
     ).toBeLessThanOrEqual(maxPromptLength)
   })
 })

@@ -11,13 +11,13 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
+import { AskAnswer, AskedFrom, AskProblem } from "@/ask/ask-result"
+import { exploreKeys } from "@/api/keys"
 import { AskField } from "@/ask/ask-field"
 import { askModeLabel, nextMode, type InputMode } from "@/ask/input-mode"
 import { useAsk } from "@/ask/use-ask"
 import { useInputModeShortcut } from "@/ask/use-input-mode-shortcut"
-import { AgentMark } from "@/components/agent-mark"
 import { StatusLabel } from "@/components/status-label"
-import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -31,7 +31,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import type { PanelDataResponse } from "@/dashboards/queries"
 import { languageReference } from "@/datasources/sources"
 import { matcherInsert } from "@/panel-editor/insert-text"
 import { labelNamesQuery } from "@/panel-editor/queries"
@@ -64,9 +63,10 @@ import { withFilter } from "./query-filters"
 import { decodePills, encodePills, mergePills, unpinnedCleared } from "./pills"
 import { formLabels, formOf, splitForm, withForm } from "./query-form"
 import { problemOf, unreadableKql, type QueryProblem } from "./query-problem"
-import { QueryProblemCard } from "./query-problem.tsx"
+import { QueryProblemCard } from "./query-problem-card"
 import { isSearchFamily, queryModeLabel, type LogsSearch } from "./search"
 import { useLogsWorkspace } from "./workspace"
+import { isRecord } from "@/lib/parse"
 
 const askPlaceholder =
   "Ask in plain language, like: errors from checkout in the last hour with a trace id"
@@ -159,10 +159,8 @@ function ModeSwitch() {
     event.preventDefault()
     const reachable = modes.filter(available)
     const index = reachable.indexOf(shown)
-    choose(
-      reachable[(index + step + reachable.length) % reachable.length],
-      "key"
-    )
+    const next = reachable[(index + step + reachable.length) % reachable.length]
+    if (next !== undefined) choose(next, "key")
   }
 
   function segment(value: InputMode) {
@@ -234,11 +232,11 @@ function lastGoodRun(
   let best: { at: number; rows: number } | null = null
   for (const query of queryClient
     .getQueryCache()
-    .findAll({ queryKey: ["explore", uid, "query"] })) {
-    const data = query.state.data as PanelDataResponse | undefined
-    if (query.state.status !== "success" || data === undefined) continue
+    .findAll({ queryKey: exploreKeys.queries(uid) })) {
+    const rows = rowsOf(query.state.data)
+    if (query.state.status !== "success" || rows === undefined) continue
     if (best === null || query.state.dataUpdatedAt > best.at) {
-      best = { at: query.state.dataUpdatedAt, rows: data.meta.rows }
+      best = { at: query.state.dataUpdatedAt, rows }
     }
   }
   return best
@@ -478,8 +476,8 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
   const unknownFields =
     lint?.status === "ok" && lint.query === draft
       ? lint.items.flatMap((item) => {
-          const match = unknownFieldMessage.exec(item.message)
-          return match === null ? [] : [match[1]]
+          const field = unknownFieldMessage.exec(item.message)?.[1]
+          return field === undefined ? [] : [field]
         })
       : []
 
@@ -519,34 +517,9 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
           </div>
         ) : null}
         {shown === "ask" && ask.answer !== null ? (
-          <div className="flex flex-col gap-1">
-            {ask.answer.explanation !== "" ? (
-              <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
-                <AgentMark size={20} className="text-primary" />
-                <span className="min-w-0">{ask.answer.explanation}</span>
-              </p>
-            ) : null}
-            {ask.answer.warnings.map((warning) => (
-              <p key={warning} className="text-xs">
-                <StatusLabel tone="warning">{warning}</StatusLabel>
-              </p>
-            ))}
-          </div>
+          <AskAnswer answer={ask.answer} />
         ) : null}
-        {ask.problem !== null ? (
-          <Alert variant="destructive">
-            <AlertDescription className="flex flex-col items-start gap-1">
-              {ask.problem.kind === "cannot_translate" ? (
-                <>
-                  <p>I could not turn that into a query.</p>
-                  <p className="text-muted-foreground">{ask.problem.reason}</p>
-                </>
-              ) : (
-                <p>{ask.problem.text}</p>
-              )}
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        {ask.problem !== null ? <AskProblem problem={ask.problem} /> : null}
         {labelsShown && editorShown ? (
           <div
             ref={labelsRef}
@@ -580,7 +553,7 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
                 ariaLabel={`${modeLabel} query`}
                 onLint={setLint}
                 editorRef={editorRef}
-                completionNames={completionNames}
+                {...(completionNames === undefined ? {} : { completionNames })}
               />
             </div>
             {problem !== null ? (
@@ -715,20 +688,7 @@ export function QueryBar({ filters }: { filters?: ReactNode }) {
               ) : null}
             </span>
             {shown !== "ask" && ask.fromQuestion !== null ? (
-              <>
-                <span className="min-w-0 truncate text-xs text-muted-foreground">
-                  From: {ask.fromQuestion}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="narrow:h-11"
-                  onClick={askAgain}
-                >
-                  Write again
-                </Button>
-              </>
+              <AskedFrom question={ask.fromQuestion} onWriteAgain={askAgain} />
             ) : null}
             {shown === "ask" ? (
               <Button
@@ -811,3 +771,8 @@ function UnknownField({
 }
 
 QueryBar.ModeSwitch = ModeSwitch
+
+function rowsOf(data: unknown): number | undefined {
+  if (!isRecord(data) || !isRecord(data.meta)) return undefined
+  return typeof data.meta.rows === "number" ? data.meta.rows : undefined
+}

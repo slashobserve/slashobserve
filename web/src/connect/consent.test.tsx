@@ -162,12 +162,11 @@ describe("ConsentPage", () => {
       path: `/api/v1/oauth/requests/${requestId}/approve`,
     })
     expect(
-      (screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement)
+      screen.getByRole<HTMLButtonElement>("button", { name: "Approve" })
         .disabled
     ).toBe(true)
     expect(
-      (screen.getByRole("button", { name: "Deny" }) as HTMLButtonElement)
-        .disabled
+      screen.getByRole<HTMLButtonElement>("button", { name: "Deny" }).disabled
     ).toBe(true)
   })
 
@@ -243,8 +242,7 @@ describe("ConsentPage", () => {
       screen.getByRole("link", { name: "Open Settings" }).getAttribute("href")
     ).toBe("/settings#connected-agents")
     expect(
-      (screen.getByRole("button", { name: "Deny" }) as HTMLButtonElement)
-        .disabled
+      screen.getByRole<HTMLButtonElement>("button", { name: "Deny" }).disabled
     ).toBe(false)
     expect(assign).not.toHaveBeenCalled()
   })

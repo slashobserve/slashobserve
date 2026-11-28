@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { serviceAccountKeys } from "@/api/keys"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { CreateKeyPanel } from "./create-key-panel"
 import type { ServiceAccount } from "./queries"
+import { must } from "@/test/must"
 
 function account(over: Partial<ServiceAccount> = {}): ServiceAccount {
   return {
@@ -33,36 +35,38 @@ function serve(current: ServiceAccount, keyFailures = 0) {
   let failuresLeft = keyFailures
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const body =
-        request.method === "GET" ? null : ((await request.json()) as unknown)
-      calls.push({ method: request.method, url: request.url, body })
-      const json = (value: unknown, status = 200) =>
-        new Response(JSON.stringify(value), {
-          status,
-          headers: { "Content-Type": "application/json" },
-        })
-      if (request.method === "PATCH") {
-        return json({ ...current, ...(body as object) })
-      }
-      if (request.method === "POST" && request.url.endsWith("/keys")) {
-        if (failuresLeft > 0) {
-          failuresLeft -= 1
-          return json({ code: "internal", message: "key store is down" }, 500)
+    completing(
+      vi.fn(async (request: Request) => {
+        const body =
+          request.method === "GET" ? null : ((await request.json()) as unknown)
+        calls.push({ method: request.method, url: request.url, body })
+        const json = (value: unknown, status = 200) =>
+          new Response(JSON.stringify(value), {
+            status,
+            headers: { "Content-Type": "application/json" },
+          })
+        if (request.method === "PATCH") {
+          return json({ ...current, ...(body as object) })
         }
-        return json(
-          { token: "sok_secret", key: { id: "k1", name: "laptop" } },
-          201
-        )
-      }
-      if (
-        request.method === "POST" &&
-        request.url.endsWith("/service-accounts")
-      ) {
-        return json({ ...current, id: "a2", ...(body as object) }, 201)
-      }
-      return json({})
-    })
+        if (request.method === "POST" && request.url.endsWith("/keys")) {
+          if (failuresLeft > 0) {
+            failuresLeft -= 1
+            return json({ code: "internal", message: "key store is down" }, 500)
+          }
+          return json(
+            { token: "sok_secret", key: { id: "k1", name: "laptop" } },
+            201
+          )
+        }
+        if (
+          request.method === "POST" &&
+          request.url.endsWith("/service-accounts")
+        ) {
+          return json({ ...current, id: "a2", ...(body as object) }, 201)
+        }
+        return json({})
+      })
+    )
   )
   return calls
 }
@@ -132,8 +136,8 @@ describe("CreateKeyPanel takes agent runs", () => {
     )
     const patches = calls.filter((call) => call.method === "PATCH")
     expect(patches).toHaveLength(1)
-    expect(patches[0].url).toMatch(/\/service-accounts\/a1$/)
-    expect(patches[0].body).toEqual({ takes_runs: true })
+    expect(must(patches[0]).url).toMatch(/\/service-accounts\/a1$/)
+    expect(must(patches[0]).body).toEqual({ takes_runs: true })
   })
 
   it("turns an account that takes runs off", async () => {
@@ -221,7 +225,7 @@ describe("CreateKeyPanel role", () => {
     const { user } = renderPanel(account(), onClose)
     await user.click(await screen.findByLabelText("Expires"))
     const options = await screen.findAllByRole("option")
-    await user.click(options[options.length - 1])
+    await user.click(must(options[options.length - 1]))
     expect(onClose).not.toHaveBeenCalled()
   })
 })
@@ -253,7 +257,7 @@ describe("CreateKeyPanel after the account was created and the key was not", () 
     expect(accountPosts).toHaveLength(1)
     const keyPosts = calls.filter((call) => call.url.endsWith("/keys"))
     expect(keyPosts).toHaveLength(2)
-    expect(keyPosts[1].url).toMatch(/\/service-accounts\/a2\/keys$/)
+    expect(must(keyPosts[1]).url).toMatch(/\/service-accounts\/a2\/keys$/)
   })
 
   it("keeps the plain form when an existing account's key fails", async () => {

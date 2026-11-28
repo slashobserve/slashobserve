@@ -122,16 +122,18 @@ describe("DashboardGrid", () => {
   it("does not write the fitted view back into a session that reopens after a save", async () => {
     const reports: Layout[] = []
     render(<ArrangingPage reports={reports} />)
-    await act(async () => {
+    await act(() => {
       useLayoutStore
         .getState()
         .setLayout(
           saved.map((item) => (item.x === 0 ? { ...item, w: 3 } : item))
         )
+      return Promise.resolve()
     })
     reports.length = 0
-    await act(async () => {
+    await act(() => {
       useLayoutStore.getState().end()
+      return Promise.resolve()
     })
     await act(async () => {})
     expect(reports.flat().filter((item) => item.w !== 4)).toEqual([])
@@ -148,8 +150,9 @@ describe("DashboardGrid", () => {
     const lifted = saved.map((item, index) =>
       index === 0 ? { ...item, y: 8 } : item
     )
-    await act(async () => {
+    await act(() => {
       view.rerender(<MovingPage given={lifted} onReport={onReport} />)
+      return Promise.resolve()
     })
     await act(async () => {})
     expect(onReport).toHaveBeenLastCalledWith(

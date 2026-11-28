@@ -343,9 +343,10 @@ export default function PanelEditor({
         (query) =>
           !isPanelQuery(query) ||
           (query.query.trim() !== "" &&
-            [...query.query].length <= maxQueryLength)
+            Array.from(query.query).length <= maxQueryLength)
       )
-    : current.type !== "text" || [...current.content].length <= maxContentLength
+    : current.type !== "text" ||
+      Array.from(current.content).length <= maxContentLength
   const locked = readOnly || saving || applying
   const canSave =
     validate !== undefined &&
@@ -397,8 +398,9 @@ export default function PanelEditor({
           })
           return
         }
-        if (onlyEmptyResult(error.issues)) {
-          setProblem({ kind: "empty", message: error.issues[0].message })
+        const [firstIssue] = error.issues
+        if (firstIssue !== undefined && onlyEmptyResult(error.issues)) {
+          setProblem({ kind: "empty", message: firstIssue.message })
           return
         }
         setProblem({
@@ -498,7 +500,7 @@ export default function PanelEditor({
     setApplying(true)
     setProblem(null)
     try {
-      const latest = await queryClient.fetchQuery({
+      const latest = await queryClient.query({
         ...latestDashboardQuery(queryClient, dashboardId),
         staleTime: 0,
       })

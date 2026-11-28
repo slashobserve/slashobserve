@@ -218,17 +218,29 @@ describe("trendChange", () => {
   it.each([
     [
       "growth",
-      [...Array(10).fill(1), ...Array(10).fill(0), ...Array(10).fill(4.4)],
+      [
+        ...Array<number>(10).fill(1),
+        ...Array<number>(10).fill(0),
+        ...Array<number>(10).fill(4.4),
+      ],
       "+340%",
     ],
     [
       "decline",
-      [...Array(10).fill(10), ...Array(10).fill(0), ...Array(10).fill(5)],
+      [
+        ...Array<number>(10).fill(10),
+        ...Array<number>(10).fill(0),
+        ...Array<number>(10).fill(5),
+      ],
       "-50%",
     ],
-    ["a new pattern", [...Array(20).fill(0), ...Array(10).fill(2)], "new"],
-    ["a flat pattern", Array(30).fill(3), "0%"],
-    ["a silent pattern", Array(30).fill(0), null],
+    [
+      "a new pattern",
+      [...Array<number>(20).fill(0), ...Array<number>(10).fill(2)],
+      "new",
+    ],
+    ["a flat pattern", Array<number>(30).fill(3), "0%"],
+    ["a silent pattern", Array<number>(30).fill(0), null],
     ["no buckets", [], null],
   ])("labels %s", (_name, counts, expected) => {
     expect(trendChange(buckets(counts))).toBe(expected)

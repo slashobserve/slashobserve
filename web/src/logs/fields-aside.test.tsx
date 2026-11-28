@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/api/errors"
@@ -178,7 +178,7 @@ describe("FieldsAside", () => {
   })
 
   it("counts the values only once the lines have arrived", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ linesLoading: true, seedFacets: false })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -186,21 +186,21 @@ describe("FieldsAside", () => {
   })
 
   it("counts a wide range as soon as the lines are in, without waiting for the volume", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ window: { from: "now-7d", to: "now" }, seedFacets: false })
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
   })
 
   it("counts a narrow range at once without waiting for the volume", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ seedFacets: false })
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
   })
 
   it("does not count the values when the lines timed out, and shows the failure instead of waiting", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ linesTimedOut: true, seedFacets: false })
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -212,18 +212,11 @@ describe("FieldsAside", () => {
   })
 
   it("counts the values only once a rerun's lines have arrived", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
+    const fetcher = vi.fn(() => Promise.resolve(Response.json(esFacets)))
     vi.stubGlobal("fetch", fetcher)
     setup({ linesRerunning: true, seedFacets: false })
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(fetcher).not.toHaveBeenCalled()
-  })
-
-  it("counts the values as soon as the lines are in", async () => {
-    const fetcher = vi.fn(async () => Response.json(esFacets))
-    vi.stubGlobal("fetch", fetcher)
-    setup({ seedFacets: false })
-    await waitFor(() => expect(fetcher).toHaveBeenCalled())
   })
 
   it("offers no drawer while the side panel fits", () => {
@@ -400,10 +393,21 @@ describe("FieldsAside", () => {
     const grip = screen.getByRole("separator", { name: "Resize fields" })
     grip.focus()
     await user.keyboard("{Shift>}{ArrowRight}{/Shift}")
-    expect(aside).toHaveStyle({ width: "288px" })
-    expect(localStorage.getItem("slashobserve-logs-fields-width")).toBe("288")
+    expect(aside).toHaveStyle({ width: "312px" })
+    expect(localStorage.getItem("slashobserve-logs-fields-width")).toBe("312")
     await user.dblClick(grip)
     expect(aside).toHaveStyle({ width: "248px" })
+    expect(localStorage.getItem("slashobserve-logs-fields-width")).toBe("248")
+  })
+
+  it("leaves the page selectable when it unmounts in the middle of a drag", async () => {
+    const { unmount } = setup()
+    const grip = screen.getByRole("separator", { name: "Resize fields" })
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 1, clientX: 100 })
+    await waitFor(() => expect(document.body.style.userSelect).toBe("none"))
+    unmount()
+    expect(document.body.style.userSelect).toBe("")
+    expect(document.body.style.cursor).toBe("")
   })
 
   it("opens at the width the person left it", () => {

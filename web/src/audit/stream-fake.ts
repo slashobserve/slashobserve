@@ -41,6 +41,5 @@ export function refusedStream(status: number, code: string): Response {
 }
 
 export function lastEventIdOf(init: RequestInit | undefined): string | null {
-  const headers = (init?.headers ?? {}) as Record<string, string>
-  return headers["last-event-id"] ?? null
+  return new Headers(init?.headers).get("last-event-id")
 }

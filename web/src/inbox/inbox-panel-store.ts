@@ -86,9 +86,10 @@ export function followNavigationWithInbox(router: AnyRouter) {
 }
 
 function shown(element: HTMLElement): boolean {
+  const checked: Partial<HTMLElement> = element
   return (
     element.isConnected &&
-    (element.checkVisibility?.() ?? element.offsetParent !== null)
+    (checked.checkVisibility?.() ?? element.offsetParent !== null)
   )
 }
 

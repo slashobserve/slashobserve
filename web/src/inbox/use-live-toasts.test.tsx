@@ -4,14 +4,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { inboxKeys } from "@/api/keys"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { InboxItem } from "./inbox-item"
 import { useInboxPanelStore } from "./inbox-panel-store"
 import { liveToastDuration, liveToasterId } from "./live-toasts"
 import { resetLiveToasts, useLiveInboxToasts } from "./use-live-toasts"
+import { must } from "@/test/must"
 
-const toastMock = vi.hoisted(() => vi.fn())
+type ToastOptions = {
+  toasterId: string
+  duration: number
+  action: { label: string; onClick: () => void }
+}
+
+const toastMock = vi.hoisted(() =>
+  vi.fn<(title: string, options: ToastOptions) => void>()
+)
 vi.mock("sonner", () => ({ toast: toastMock }))
 
 const signedIn = vi.hoisted(() => ({ id: "u1" }))
@@ -33,7 +43,7 @@ function setHidden(hidden: boolean) {
 const dashboardId = "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71"
 
 function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data as InboxItem["data"]
+  return data
 }
 
 function mention(seq: number): InboxItem {
@@ -93,17 +103,21 @@ async function mounted(items: InboxItem[]) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const limit = Number(new URL(request.url).searchParams.get("limit"))
-      return new Response(
-        JSON.stringify({
-          items: server.items.slice(0, limit),
-          next_cursor: null,
-          unread_count: server.items.length,
-        }),
-        { headers: { "Content-Type": "application/json" } }
-      )
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const limit = Number(new URL(request.url).searchParams.get("limit"))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: server.items.slice(0, limit),
+              next_cursor: null,
+              unread_count: server.items.length,
+            }),
+            { headers: { "Content-Type": "application/json" } }
+          )
+        )
+      })
+    )
   )
   toastMock.mockReset()
   resetLiveToasts()
@@ -121,7 +135,7 @@ describe("useLiveInboxToasts", () => {
 
     await setItems(queryClient, [mention(6), mention(5)])
     await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
-    const [title, options] = toastMock.mock.calls[0]
+    const [title, options] = must(toastMock.mock.calls[0])
     expect(title).toBe("Ada mentioned you on Checkout")
     expect(options.toasterId).toBe(liveToasterId)
     expect(options.duration).toBe(liveToastDuration)
@@ -140,7 +154,7 @@ describe("useLiveInboxToasts", () => {
     const burst = [2, 3, 4, 5, 6].map(mention).reverse()
     await setItems(queryClient, [...burst, mention(1)])
     await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
-    const [title, options] = toastMock.mock.calls[0]
+    const [title, options] = must(toastMock.mock.calls[0])
     expect(title).toBe("5 new in Inbox")
     act(() => options.action.onClick())
     expect(useInboxPanelStore.getState().open).toBe(true)
@@ -155,7 +169,9 @@ describe("useLiveInboxToasts", () => {
     setHidden(false)
     await act(async () => {})
     await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
-    expect(toastMock.mock.calls[0][0]).toBe("Ada mentioned you on Checkout")
+    expect(must(toastMock.mock.calls[0])[0]).toBe(
+      "Ada mentioned you on Checkout"
+    )
   })
 
   it("sums items missed while hidden into one summary on return", async () => {
@@ -166,7 +182,7 @@ describe("useLiveInboxToasts", () => {
     setHidden(false)
     await act(async () => {})
     await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
-    expect(toastMock.mock.calls[0][0]).toBe("4 new in Inbox")
+    expect(must(toastMock.mock.calls[0])[0]).toBe("4 new in Inbox")
   })
 
   it("toasts nothing on return when nothing arrived while hidden", async () => {
@@ -205,7 +221,7 @@ describe("useLiveInboxToasts", () => {
     } as InboxItem
     await setItems(queryClient, [pageless, mention(5)])
     await waitFor(() => expect(toastMock).toHaveBeenCalledTimes(1))
-    act(() => toastMock.mock.calls[0][1].action.onClick())
+    act(() => must(toastMock.mock.calls[0])[1].action.onClick())
     const state = useInboxPanelStore.getState()
     expect(state.open).toBe(true)
     expect(state.item).toBe(6)

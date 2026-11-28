@@ -23,7 +23,9 @@ function routeSearch(url: string) {
     parseSearch,
     stringifySearch,
   })
-  return router.matchRoutes(router.state.location).at(-1)?.search
+  const { pathname, search } = router.state.location
+  return router.matchRoutes(pathname, search).at(-1)?.search as
+    Record<string, unknown> | undefined
 }
 
 describe("validateHistorySearch", () => {

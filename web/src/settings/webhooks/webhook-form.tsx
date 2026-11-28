@@ -3,7 +3,7 @@ import {
   useId,
   useRef,
   useState,
-  type FormEvent,
+  type SubmitEvent,
   type RefObject,
 } from "react"
 import { Link } from "@tanstack/react-router"
@@ -38,7 +38,7 @@ import {
 
 type Props = {
   formId: string
-  initial?: WebhookInput
+  initial?: WebhookInput | undefined
   serverError: unknown
   onSubmit: (input: WebhookInput) => void
   firstInputRef: RefObject<HTMLInputElement | null>
@@ -127,7 +127,7 @@ export function WebhookForm({
     }
   }, [serverError])
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     const found = webhookProblems(values)
     setProblems(found)
@@ -212,7 +212,10 @@ export function WebhookForm({
         <legend className="mb-1.5 text-[13px] font-medium">Message</legend>
         <RadioGroup
           value={values.format}
-          onValueChange={(next) => change({ format: next as WebhookFormat })}
+          onValueChange={(next) => {
+            const format = formats.find((entry) => entry.value === next)
+            if (format) change({ format: format.value })
+          }}
         >
           {formats.map((format) => (
             <label

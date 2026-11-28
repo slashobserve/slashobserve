@@ -17,12 +17,13 @@ const observation = {
 function render(confined?: Confined) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
+    vi.fn(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ folders: [] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
   )
   const host = document.createElement("div")

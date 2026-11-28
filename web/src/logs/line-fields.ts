@@ -24,7 +24,9 @@ export function fieldNames(entries: readonly LogEntry[], max = 200): string[] {
     }
   }
   return [...counts.keys()].sort(
-    (a, b) => counts.get(b)! - counts.get(a)! || (a < b ? -1 : a > b ? 1 : 0)
+    (a, b) =>
+      (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
+      (a < b ? -1 : a > b ? 1 : 0)
   )
 }
 
@@ -52,9 +54,10 @@ export function moveColumn(
 ): string[] {
   const from = names.indexOf(name)
   const to = from + step
-  if (from < 0 || to < 0 || to >= names.length) return [...names]
+  const other = names[to]
+  if (from < 0 || other === undefined) return [...names]
   const moved = [...names]
-  moved[from] = names[to]
+  moved[from] = other
   moved[to] = name
   return moved
 }

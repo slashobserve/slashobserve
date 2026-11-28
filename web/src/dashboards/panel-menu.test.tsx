@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { LayoutPanel } from "@/spec"
 import { DatasourceListProvider } from "@/datasources/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { useCanvasTool } from "./canvas-tools"
@@ -30,12 +31,14 @@ function holdMenuExit() {
   const exiting = new Promise<void>((resolve) => {
     finishExit = resolve
   })
-  const getAnimations = Element.prototype.getAnimations
+  const getAnimations: unknown = Reflect.get(Element.prototype, "getAnimations")
   vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (
     this: Element
   ) {
     if (this.getAttribute("data-slot") !== "dropdown-menu-content") {
-      return getAnimations ? getAnimations.call(this) : []
+      return typeof getAnimations === "function"
+        ? (getAnimations.call(this) as Animation[])
+        : []
     }
     return [{ finished: exiting }] as unknown as Animation[]
   })
@@ -104,11 +107,14 @@ async function chooseComment(user: ReturnType<typeof renderMenu>["user"]) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ available: false }), {
-          headers: { "Content-Type": "application/json" },
-        })
+    completing(
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ available: false }), {
+            headers: { "Content-Type": "application/json" },
+          })
+        )
+      )
     )
   )
   holdMenuExit()
@@ -278,11 +284,14 @@ describe("PanelMenu", () => {
   it("offers Ask to a Commenter once the agent is available", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(JSON.stringify({ available: true }), {
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ available: true }), {
+              headers: { "Content-Type": "application/json" },
+            })
+          )
+        )
       )
     )
     const { user } = renderMenu()

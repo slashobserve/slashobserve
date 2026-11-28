@@ -26,6 +26,7 @@ import {
   type Problems,
   type SavedCredentials,
 } from "./draft"
+import { intoElementRef } from "./element-ref"
 import { SourceKindSelect } from "./source-kind-select"
 
 type Props = {
@@ -47,8 +48,8 @@ function Field({
 }: {
   id: string
   label: string
-  hint?: string
-  error?: string
+  hint?: string | undefined
+  error?: string | undefined
   children: ReactNode
 }) {
   return (
@@ -103,7 +104,7 @@ function TextField({
   placeholder?: string
   hint?: string
   mono?: boolean
-  inputRef?: RefObject<HTMLElement | null>
+  inputRef?: RefObject<HTMLElement | null> | undefined
   disabled?: boolean
 }) {
   const id = `${baseId}-${name}`
@@ -112,7 +113,7 @@ function TextField({
     <Field id={id} label={label} hint={hint} error={error}>
       <Input
         id={id}
-        ref={inputRef as RefObject<HTMLInputElement> | undefined}
+        ref={intoElementRef(inputRef)}
         autoComplete="off"
         spellCheck={false}
         disabled={disabled}
@@ -144,7 +145,7 @@ function CredentialField({
   isSet: boolean
   value: string
   cleared: boolean
-  error?: string
+  error?: string | undefined
   onValue: (value: string) => void
   onToggleClear: () => void
 }) {

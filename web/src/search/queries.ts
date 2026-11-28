@@ -4,6 +4,7 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { searchKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { noCursor } from "@/lib/paging"
 
 export type SearchKind = components["schemas"]["SearchResult"]["kind"]
 
@@ -28,15 +29,15 @@ export function searchPageQuery(q: string, kind: SearchKind | null) {
           params: {
             query: {
               q,
-              kind: kind === null ? undefined : [kind],
-              cursor: pageParam,
+              ...(kind === null ? {} : { kind: [kind] }),
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
               limit: 20,
             },
           },
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     retry: false,
     staleTime: 15_000,

@@ -28,6 +28,7 @@ export function NarrowRow<T>({
   node,
   api,
 }: ICellRendererParams<GridLine<T>>) {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a React context cannot carry the grid's row type parameter; DataGrid provides it for this grid's rows
   const { columns, onHighlight, fullWidth } = useContext(
     NarrowRowsContext
   ) as NarrowRows<T>

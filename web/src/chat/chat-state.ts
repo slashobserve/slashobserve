@@ -2,6 +2,7 @@ import type { StatusTone } from "@/components/status-label"
 import { buildStatusText } from "@/observe/build"
 import { requestStatusView, type RequestSummary } from "@/observe/queries"
 import { requestOrigin } from "@/observe/request-origin"
+import { keysOf } from "@/lib/parse"
 
 export function chatState(state: RequestSummary["state"]): {
   word: "Running" | "Stopped" | "Done"
@@ -32,7 +33,7 @@ const everyState = {
 } satisfies Record<RequestSummary["state"], true>
 
 export function statesFor(filter: ChatStateFilter): RequestSummary["state"][] {
-  return (Object.keys(everyState) as RequestSummary["state"][]).filter(
+  return keysOf(everyState).filter(
     (state) => chatState(state).word.toLowerCase() === filter
   )
 }
@@ -209,7 +210,9 @@ export function deleteTurnsText(
   turns: readonly RequestSummary[],
   removing: ReadonlySet<string> = new Set()
 ): string {
-  if (turns.length === 1) return deleteChatText(turns[0], removing)
+  const [only] = turns
+  if (turns.length === 1 && only !== undefined)
+    return deleteChatText(only, removing)
   const left = `All ${turns.length} messages in this chat leave your chat lists and cannot be added back.`
   const things = savedThings(turns, removing)
   const removed = savedObservations(turns).filter((observation) =>

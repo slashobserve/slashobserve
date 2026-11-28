@@ -21,6 +21,7 @@ import {
   entryPlaceholder,
   enumDefaultLabel,
   optionDefault,
+  optionText,
   parseOptionEntry,
 } from "./values"
 
@@ -67,7 +68,7 @@ function EnumOption({ name, stored, set, disabled }: OptionProps) {
   return (
     <SelectField
       label={optionLabels[name]}
-      value={stored === undefined ? "" : String(stored)}
+      value={optionText(stored)}
       options={[
         { value: "", label: enumDefaultLabel(name) },
         ...values.map((value) => ({
@@ -109,7 +110,7 @@ function EntryOption({ name, stored, set, disabled }: OptionProps) {
               edit(next, current)
               return
             }
-            edit(next, parsed.value === undefined ? "" : String(parsed.value))
+            edit(next, optionText(parsed.value))
             set(parsed.value)
           }}
         />
@@ -188,7 +189,7 @@ export function FieldOptions({
   panel: DataPanel
   dispatch: Dispatch<DraftAction>
   readOnly: boolean
-  onOpenJson?: () => void
+  onOpenJson?: (() => void) | undefined
 }) {
   const fields: Record<string, unknown> = { ...panel }
   return (

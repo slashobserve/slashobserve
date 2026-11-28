@@ -1,9 +1,11 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { SavedSearchesMenu } from "./saved-searches-menu"
+import { must } from "@/test/must"
 
 const navigate = vi.hoisted(() => vi.fn())
 
@@ -45,10 +47,14 @@ function stubServer(items: unknown[]) {
   const requests: URL[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      requests.push(new URL(request.url))
-      return json({ saved_searches: items, next_cursor: null })
-    })
+    completing(
+      vi.fn((request: Request) => {
+        requests.push(new URL(request.url))
+        return Promise.resolve(
+          json({ saved_searches: items, next_cursor: null })
+        )
+      })
+    )
   )
   return requests
 }
@@ -71,7 +77,7 @@ describe("SavedSearchesMenu", () => {
       "Checkout errorsShop",
       "Slow paymentsMy Dashboards",
     ])
-    expect(requests[0].searchParams.get("kind")).toBe("logs")
+    expect(must(requests[0]).searchParams.get("kind")).toBe("logs")
   })
 
   it("opens and lists a search the caller may only view", async () => {

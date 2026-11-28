@@ -264,7 +264,11 @@ describe("withDeadline", () => {
 
   function hangs(signal: AbortSignal) {
     return new Promise<string>((_, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason))
+      signal.addEventListener("abort", () =>
+        reject(
+          signal.reason instanceof Error ? signal.reason : new Error("aborted")
+        )
+      )
     })
   }
 

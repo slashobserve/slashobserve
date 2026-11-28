@@ -178,7 +178,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         const order = await rows.evaluateAll(
           (buttons, followUp) => ({
             followUp: buttons.findIndex((button) =>
-              button.textContent?.includes(followUp)
+              button.textContent.includes(followUp)
             ),
             current: buttons.findIndex(
               (button) => button.getAttribute("aria-current") === "true"

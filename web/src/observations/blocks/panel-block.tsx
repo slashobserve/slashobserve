@@ -45,12 +45,13 @@ import {
 } from "./block-data"
 import { useBlockInspect } from "./block-inspect"
 
-const unreadablePanel = {
+const unreadablePanel: LayoutPanel = {
   id: blockPanelId,
   type: "text",
   title: "Panel",
   content: "",
-} as unknown as LayoutPanel
+  gridPos: { x: 0, y: 0, w: 24, h: 8 },
+}
 
 const noAnnotations: never[] = []
 
@@ -232,7 +233,7 @@ function ReadablePanelBlock({
       ]
     : []
   const blockMenu: BlockMenuHost = {
-    onInspect: inspect === null ? undefined : () => inspect.open(block.id),
+    ...(inspect === null ? {} : { onInspect: () => inspect.open(block.id) }),
     actions: [...editActions, ...pinActions],
   }
   const dataPanel = isDataPanel(panel) ? panel : undefined
@@ -244,7 +245,7 @@ function ReadablePanelBlock({
         datasourceUid)
 
   if (isRowPanel(panel)) return null
-  const layoutPanel = panel as LayoutPanel
+  const layoutPanel = panel
 
   return (
     <BlockFrame

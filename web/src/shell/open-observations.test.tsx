@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { OpenObservations, useOpenObservationsPage } from "./open-observations"
@@ -37,16 +38,18 @@ function answer(
   nextCursor: string | null,
   inbox: unknown[] = []
 ) {
-  const fetch = vi.fn(async (request: Request) => {
+  const fetch = vi.fn((request: Request) => {
     const body = new URL(request.url).pathname.endsWith("/inbox")
       ? { items: inbox, next_cursor: null, unread_count: inbox.length }
       : { observations, next_cursor: nextCursor }
-    return new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    })
+    return Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })
+    )
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 

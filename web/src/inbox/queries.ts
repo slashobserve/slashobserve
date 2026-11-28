@@ -24,6 +24,7 @@ import {
   type InboxPages,
 } from "./inbox-cache"
 import { useInboxPanelStore } from "./inbox-panel-store"
+import { noCursor } from "@/lib/paging"
 
 const pageSize = 50
 const countStaleTime = 30_000
@@ -52,12 +53,17 @@ function inboxInfiniteQuery(view: InboxView, filter: InboxFilter = "open") {
       api
         .GET("/inbox", {
           params: {
-            query: { view, filter, cursor: pageParam, limit: pageSize },
+            query: {
+              view,
+              filter,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
+              limit: pageSize,
+            },
           },
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
 }
@@ -106,7 +112,6 @@ function useInboxMutation<Input>(
 ) {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: send,
     onMutate: async (input: Input) => {
       await queryClient.cancelQueries({ queryKey: inboxKeys.all })

@@ -27,13 +27,15 @@ describe("DeleteFolderCard", () => {
   it("says a refused delete means findings or saved searches are still in the folder", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        json(
-          {
-            error: "folder still holds content",
-            code: "folder_not_empty",
-          },
-          409
+      vi.fn(() =>
+        Promise.resolve(
+          json(
+            {
+              error: "folder still holds content",
+              code: "folder_not_empty",
+            },
+            409
+          )
         )
       )
     )

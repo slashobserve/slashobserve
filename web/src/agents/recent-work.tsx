@@ -3,7 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
 import { api } from "@/api/client"
-import { unwrap } from "@/api/errors"
+import { unwrap, loadProblemText } from "@/api/errors"
 import { agentKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { LoadProblem } from "@/components/load-problem"
@@ -11,11 +11,11 @@ import { RelativeTime } from "@/components/relative-time"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { dashboardLink, observationLink } from "@/lib/links"
-import { loadProblemText } from "@/service-accounts/queries"
 
 import type { AgentRef } from "./agent-ref"
 import { costText } from "./stats"
 import { plainTitle } from "@/comments/plain-title"
+import { noCursor } from "@/lib/paging"
 
 type AgentRun = components["schemas"]["AgentRun"]
 
@@ -41,7 +41,7 @@ function runsQuery(agentRef: AgentRef) {
   const id = agentRef.kind === "observe" ? undefined : agentRef.id
   return {
     queryKey: runsKey(agentRef),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     queryFn: ({
       pageParam,
       signal,
@@ -51,7 +51,14 @@ function runsQuery(agentRef: AgentRef) {
     }) =>
       api
         .GET("/agents/runs", {
-          params: { query: { kind, id, limit: pageSize, cursor: pageParam } },
+          params: {
+            query: {
+              kind,
+              ...(id === undefined ? {} : { id }),
+              limit: pageSize,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
+            },
+          },
           signal,
         })
         .then(unwrap),

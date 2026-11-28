@@ -31,8 +31,9 @@ const remarkPlugins = [remarkGfm]
 
 const commentComponents: Components = {
   ...components,
-  h1: components.h3,
-  h2: components.h3,
+  ...(components.h3 === undefined
+    ? {}
+    : { h1: components.h3, h2: components.h3 }),
   img: ({ alt }) => <>{alt}</>,
   p: ({ children }) => (
     <p className="my-1 whitespace-pre-line first:mt-0 last:mb-0">{children}</p>
@@ -94,8 +95,9 @@ function chipsPlugin(chips: readonly Chip[]): Plugin<[], HastRoot> {
           children.push(...split(child, chips, code))
           continue
         }
+        if (child.type === "doctype") continue
         if (child.type === "element") visit(child, code)
-        children.push(child as Child)
+        children.push(child)
       }
       node.children = children
     }

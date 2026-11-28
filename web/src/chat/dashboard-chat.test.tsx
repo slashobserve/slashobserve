@@ -2,6 +2,7 @@ import { useState } from "react"
 import { cleanup, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { Chat } from "./chats-queries"
@@ -65,19 +66,23 @@ function stub(listed: Chat[], details: Chat[] = listed) {
   const urls: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: Request | string, init?: RequestInit) => {
-      const req = input instanceof Request ? input : new Request(input, init)
-      urls.push(req.url)
-      const path = new URL(req.url).pathname
-      const detail = details.find((c) => path === `/api/v1/chats/${c.id}`)
-      const body = detail
-        ? { chat: detail, turns: [] }
-        : { chats: listed, next_cursor: null }
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn((input: Request | string, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(input, init)
+        urls.push(req.url)
+        const path = new URL(req.url).pathname
+        const detail = details.find((c) => path === `/api/v1/chats/${c.id}`)
+        const body = detail
+          ? { chat: detail, turns: [] }
+          : { chats: listed, next_cursor: null }
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
-    })
+    )
   )
   return urls
 }
@@ -237,12 +242,15 @@ describe("DashboardChat", () => {
   it("says the chats did not load and loads them again on Retry", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({ error: "boom", code: "internal_error" }),
-            { status: 500, headers: { "Content-Type": "application/json" } }
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({ error: "boom", code: "internal_error" }),
+              { status: 500, headers: { "Content-Type": "application/json" } }
+            )
           )
+        )
       )
     )
     const { user } = render(undefined)
@@ -258,22 +266,27 @@ describe("DashboardChat", () => {
     const root = chat("c1", "Why did checkout errors rise")
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: Request | string, init?: RequestInit) => {
-        const req = input instanceof Request ? input : new Request(input, init)
-        const path = new URL(req.url).pathname
-        const [status, body] =
-          path === "/api/v1/chats/c1"
-            ? [200, { chat: root, turns: [] }]
-            : path === "/api/v1/chats/c1-t2"
-              ? [404, { error: "chat not found", code: "not_found" }]
-              : path === "/api/v1/observe/c1-t2"
-                ? [200, { request: { id: "c1-t2", chat_id: "c1" } }]
-                : [200, { chats: [root], next_cursor: null }]
-        return new Response(JSON.stringify(body), {
-          status,
-          headers: { "Content-Type": "application/json" },
+      completing(
+        vi.fn((input: Request | string, init?: RequestInit) => {
+          const req =
+            input instanceof Request ? input : new Request(input, init)
+          const path = new URL(req.url).pathname
+          const [status, body] =
+            path === "/api/v1/chats/c1"
+              ? [200, { chat: root, turns: [] }]
+              : path === "/api/v1/chats/c1-t2"
+                ? [404, { error: "chat not found", code: "not_found" }]
+                : path === "/api/v1/observe/c1-t2"
+                  ? [200, { request: { id: "c1-t2", chat_id: "c1" } }]
+                  : [200, { chats: [root], next_cursor: null }]
+          return Promise.resolve(
+            new Response(JSON.stringify(body), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
         })
-      })
+      )
     )
     renderAddress("c1-t2")
     await vi.waitFor(() =>

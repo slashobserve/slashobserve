@@ -2,11 +2,13 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import type { Chat } from "./chats-queries"
 import { ChatsPage } from "./chats-page"
 import type { ChatsSearch } from "./chats-search"
+import { must } from "@/test/must"
 
 const session = vi.hoisted(() => ({ role: "editor", id: "u1" }))
 const observation = vi.hoisted(() => ({ allowed: [] as string[] }))
@@ -105,38 +107,40 @@ function stub(
   const calls: Call[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: Request | string, init?: RequestInit) => {
-      const req = input instanceof Request ? input : new Request(input, init)
-      const url = new URL(req.url)
-      calls.push({
-        method: req.method,
-        url: url.pathname,
-        query: url.search,
-        body: req.method === "GET" ? "" : await req.text(),
+    completing(
+      vi.fn(async (input: Request | string, init?: RequestInit) => {
+        const req = input instanceof Request ? input : new Request(input, init)
+        const url = new URL(req.url)
+        calls.push({
+          method: req.method,
+          url: url.pathname,
+          query: url.search,
+          body: req.method === "GET" ? "" : await req.text(),
+        })
+        if (req.method === "DELETE") return new Response(null, { status: 204 })
+        if (req.method !== "GET") return json(written)
+        const observationId = /^\/api\/v1\/observations\/([^/]+)$/.exec(
+          url.pathname
+        )?.[1]
+        if (observationId !== undefined) {
+          return json({
+            observation: {
+              id: observationId,
+              title: "p99 latency",
+              allowed_actions: observation.allowed,
+            },
+          })
+        }
+        if (url.pathname === "/api/v1/observe") {
+          return json({
+            requests: turns,
+            next_cursor: null,
+            summary: { total: turns.length, people: null },
+          })
+        }
+        return json({ chats, next_cursor: null })
       })
-      if (req.method === "DELETE") return new Response(null, { status: 204 })
-      if (req.method !== "GET") return json(written)
-      const observationId = /^\/api\/v1\/observations\/([^/]+)$/.exec(
-        url.pathname
-      )?.[1]
-      if (observationId !== undefined) {
-        return json({
-          observation: {
-            id: observationId,
-            title: "p99 latency",
-            allowed_actions: observation.allowed,
-          },
-        })
-      }
-      if (url.pathname === "/api/v1/observe") {
-        return json({
-          requests: turns,
-          next_cursor: null,
-          summary: { total: turns.length, people: null },
-        })
-      }
-      return json({ chats, next_cursor: null })
-    })
+    )
   )
   return calls
 }
@@ -247,7 +251,7 @@ describe("ChatsPage rows", () => {
           Number(a.getAttribute("row-index")) -
           Number(b.getAttribute("row-index"))
       )
-      .map((row) => within(row).getAllByRole("link")[0].textContent)
+      .map((row) => must(within(row).getAllByRole("link")[0]).textContent)
     expect(titles).toEqual([
       "Pinned older chat",
       "Newest chat",

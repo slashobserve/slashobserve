@@ -20,7 +20,7 @@ describe("rangeCaption", () => {
     const odd = {
       ...payload,
       data: { ...payload.data, meta: { ...payload.data.meta, from: "x" } },
-    } as PanelPayload
+    }
     expect(rangeCaption(odd, "UTC")).toBe("now-1h to now")
   })
 })

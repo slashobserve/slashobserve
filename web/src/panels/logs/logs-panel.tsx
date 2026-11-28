@@ -43,6 +43,7 @@ import {
   type LogDetail,
   type LogEntry,
   type LogLevelKind,
+  logsDisplay,
   type LogsDisplay,
   type MessageToken,
   type TimePrecision,
@@ -597,8 +598,8 @@ function useRowHeights(enabled: boolean) {
     let frame = 0
     const observer = new ResizeObserver((records) => {
       for (const record of records) {
-        const key = (record.target as HTMLElement).dataset.key
-        const height = record.borderBoxSize?.[0]?.blockSize
+        const key = record.target.getAttribute("data-key") ?? undefined
+        const height = firstBlockSize(record.borderBoxSize)
         if (key !== undefined && height !== undefined) pending.set(key, height)
       }
       if (frame !== 0 || pending.size === 0) return
@@ -647,9 +648,9 @@ function useViewportHeight(element: HTMLDivElement | null) {
   const [height, setHeight] = useState(0)
   useEffect(() => {
     if (!element) return
-    const observer = new ResizeObserver(([record]) =>
-      setHeight(record.contentRect.height)
-    )
+    const observer = new ResizeObserver(([record]) => {
+      if (record) setHeight(record.contentRect.height)
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [element])
@@ -683,7 +684,7 @@ function logAnchorLayout(
   const view = rectWithin(scroller, root)
   const lines: LogAnchorLayout["lines"][number][] = []
   for (const element of list.children) {
-    const entry = byKey.get((element as HTMLElement).dataset.key ?? "")
+    const entry = byKey.get(element.getAttribute("data-key") ?? "")
     const rect = visibleBand(rectWithin(element, root), view)
     if (entry === undefined || rect === null) continue
     lines.push({ rect, entry })
@@ -847,11 +848,11 @@ export function LogsView({
       const index = keys.indexOf(key)
       if (index < 0 || scrollElement === null) return
       if (windowed) {
-        scrollElement.scrollTo({ top: offsets[index] })
+        scrollElement.scrollTo({ top: offsets[index] ?? 0 })
         return
       }
       const row = Array.from(listRef.current?.children ?? []).find(
-        (child) => (child as HTMLElement).dataset.key === key
+        (child) => child.getAttribute("data-key") === key
       )
       if (row) scrollWithin(scrollElement, row)
     },
@@ -904,15 +905,21 @@ export function LogsView({
     if (index < 0) return
     scrolledKey.current = controlledKey
     if (!windowed) {
-      Array.from(listRef.current?.children ?? [])
-        .find((row) => (row as HTMLElement).dataset.key === controlledKey)
-        ?.scrollIntoView?.({ block: "nearest" })
+      const row = Array.from(listRef.current?.children ?? []).find(
+        (child) => child.getAttribute("data-key") === controlledKey
+      )
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "nearest" })
+      }
       return
     }
+    const top = offsets[index]
+    const bottom = offsets[index + 1]
+    if (top === undefined || bottom === undefined) return
     const hidden =
-      offsets[index] < scrollElement.scrollTop ||
-      offsets[index + 1] > scrollElement.scrollTop + viewport
-    if (hidden) scrollElement.scrollTo({ top: offsets[index] })
+      top < scrollElement.scrollTop ||
+      bottom > scrollElement.scrollTop + viewport
+    if (hidden) scrollElement.scrollTo({ top })
   }, [controlledKey, keys, windowed, offsets, scrollElement, viewport])
 
   useEffect(() => {
@@ -968,9 +975,9 @@ export function LogsView({
             data-logs-count={entries.length}
             className="@container m-0 list-none p-0"
             onFocus={(event) => {
-              const key = (event.target as HTMLElement)
-                .closest("li")
-                ?.getAttribute("data-key")
+              const target = event.target
+              if (!(target instanceof Element)) return
+              const key = target.closest("li")?.getAttribute("data-key")
               if (key) setFocusedKey(key)
             }}
             onKeyDown={(event) => {
@@ -1040,6 +1047,12 @@ export function LogsView({
   )
 }
 
+function firstBlockSize(
+  sizes: readonly ResizeObserverSize[] | undefined
+): number | undefined {
+  return sizes?.[0]?.blockSize
+}
+
 const LogsPanel: PanelRenderer = ({
   panel,
   frames,
@@ -1049,7 +1062,7 @@ const LogsPanel: PanelRenderer = ({
   width,
   height,
 }) => {
-  const display = rawDisplay as LogsDisplay
+  const display = useMemo(() => logsDisplay(rawDisplay), [rawDisplay])
   const settings = [
     display.order,
     display.wrap,

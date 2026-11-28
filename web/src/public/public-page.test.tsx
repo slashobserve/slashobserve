@@ -2,11 +2,13 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DashboardSearch } from "@/dashboards/search"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { PublicPage } from "./public-page"
 import { publicDashboardQuery, type PublicDashboard } from "./queries"
 import type { PublicMode } from "./supported"
+import { must } from "@/test/must"
 
 const token = `pub_${"a".repeat(43)}`
 
@@ -45,7 +47,7 @@ const emptyData = {
     step_ms: 0,
     queries: [],
     cached: false,
-    ran_at: "2026-11-06T01:00:00Z",
+    executed_at: "2026-11-06T01:00:00Z",
   },
 }
 
@@ -74,7 +76,7 @@ function mockServer(body: ReturnType<typeof publicBody>) {
     }
     return Promise.resolve(new Response(null, { status: 401 }))
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return urls
 }
 
@@ -99,7 +101,7 @@ async function renderPublic(
 ) {
   const urls = mockServer(body)
   const queryClient = testQueryClient()
-  const dashboard: PublicDashboard = await queryClient.fetchQuery(
+  const dashboard: PublicDashboard = await queryClient.query(
     publicDashboardQuery(token)
   )
   renderWithProviders(
@@ -145,9 +147,9 @@ describe("PublicPage", () => {
       await screen.findByRole("combobox", { name: "job" })
     ).toHaveTextContent("api")
     await waitFor(() => expect(panelRequests(urls)).toHaveLength(1))
-    expect(panelRequests(urls)[0].searchParams.getAll("var-job")).toEqual([
-      "api",
-    ])
+    expect(must(panelRequests(urls)[0]).searchParams.getAll("var-job")).toEqual(
+      ["api"]
+    )
   })
 
   it("shows a frozen link's selections as text and ignores the address", async () => {
@@ -157,9 +159,9 @@ describe("PublicPage", () => {
     expect(await screen.findByText("job: api")).toBeInTheDocument()
     expect(screen.queryByRole("combobox", { name: "job" })).toBeNull()
     await waitFor(() => expect(panelRequests(urls)).toHaveLength(1))
-    expect(panelRequests(urls)[0].searchParams.getAll("var-job")).toEqual([
-      "api",
-    ])
+    expect(must(panelRequests(urls)[0]).searchParams.getAll("var-job")).toEqual(
+      ["api"]
+    )
   })
 
   it("renders panel types that need sign-in as unavailable without a request", async () => {
@@ -168,7 +170,7 @@ describe("PublicPage", () => {
       await screen.findByText("Not available on a public link")
     ).toBeInTheDocument()
     await waitFor(() => expect(panelRequests(urls)).toHaveLength(1))
-    expect(panelRequests(urls)[0].pathname).toBe(
+    expect(must(panelRequests(urls)[0]).pathname).toBe(
       `/api/v1/public/${token}/panels/p2/data`
     )
   })

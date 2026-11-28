@@ -50,7 +50,7 @@ beforeEach(() => {
   document.body.append(host)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(null, { status: 599 }))
+    vi.fn(() => Promise.resolve(new Response(null, { status: 599 })))
   )
 })
 

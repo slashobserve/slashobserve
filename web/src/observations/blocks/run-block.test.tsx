@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Block } from "@/observations/queries"
 import type { ObserveRequest } from "@/observe/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { RunBlock } from "./run-block"
@@ -22,16 +23,19 @@ function runBlock(cites: string[], overrides: Partial<Block> = {}): Block {
 function stubRequest(request: Partial<ObserveRequest>, status = 200) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify(
-            status === 200
-              ? { request }
-              : { error: "not found", code: "not_found" }
-          ),
-          { status, headers: { "Content-Type": "application/json" } }
+    completing(
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify(
+              status === 200
+                ? { request }
+                : { error: "not found", code: "not_found" }
+            ),
+            { status, headers: { "Content-Type": "application/json" } }
+          )
         )
+      )
     )
   )
 }

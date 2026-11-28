@@ -3,6 +3,7 @@ import remarkGfm from "remark-gfm"
 
 import { components, markdownRehypePlugins } from "../../text/html"
 import { safeUrl } from "../../text/safe-url"
+import { wireText } from "../../display-read"
 
 export function MarkdownCell({
   value,
@@ -27,7 +28,7 @@ export function MarkdownCell({
         urlTransform={(url) => safeUrl(url)}
         components={components}
       >
-        {String(value)}
+        {wireText(value)}
       </Markdown>
     </div>
   )

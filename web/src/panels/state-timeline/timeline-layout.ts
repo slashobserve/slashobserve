@@ -1,4 +1,5 @@
 import type { Rgb } from "../contrast"
+import { flag, oneOf, optionalNumber, optionalOneOf } from "../display-read"
 import type { TooltipSort } from "../timeseries/tooltip-rows"
 
 export type ShowValues = "auto" | "always" | "never"
@@ -16,18 +17,18 @@ const trailingGap = 1
 
 export type TimelineDisplay = {
   showValues: ShowValues
-  rowHeight?: number
-  columnWidth?: number
-  perPage?: number
+  rowHeight?: number | undefined
+  columnWidth?: number | undefined
+  perPage?: number | undefined
   alignValue: AlignValue
   legend: "bottom" | "right" | "hidden"
-  legendMode?: "list" | "table"
-  legendWidth?: number
+  legendMode?: "list" | "table" | undefined
+  legendWidth?: number | undefined
   tooltip: "single" | "all" | "hidden"
   tooltipSort: TooltipSort
   tooltipHideZeros: boolean
-  tooltipMaxWidth?: number
-  tooltipMaxHeight?: number
+  tooltipMaxWidth?: number | undefined
+  tooltipMaxHeight?: number | undefined
 }
 
 export function timelineDisplay(
@@ -35,28 +36,23 @@ export function timelineDisplay(
 ): TimelineDisplay {
   return {
     showValues: showValuesOf(display),
-    rowHeight: display.rowHeight as number | undefined,
-    columnWidth: display.columnWidth as number | undefined,
-    perPage: display.perPage as number | undefined,
-    alignValue:
-      display.alignValue === "center" || display.alignValue === "right"
-        ? display.alignValue
-        : "left",
-    legend: display.legend as TimelineDisplay["legend"],
-    legendMode: display.legendMode as TimelineDisplay["legendMode"],
-    legendWidth: display.legendWidth as number | undefined,
-    tooltip: display.tooltip as TimelineDisplay["tooltip"],
-    tooltipSort: display.tooltipSort as TooltipSort,
-    tooltipHideZeros: display.tooltipHideZeros as boolean,
-    tooltipMaxWidth: display.tooltipMaxWidth as number | undefined,
-    tooltipMaxHeight: display.tooltipMaxHeight as number | undefined,
+    rowHeight: optionalNumber(display.rowHeight),
+    columnWidth: optionalNumber(display.columnWidth),
+    perPage: optionalNumber(display.perPage),
+    alignValue: oneOf(display.alignValue, ["left", "center", "right"], "left"),
+    legend: oneOf(display.legend, ["bottom", "right", "hidden"], "bottom"),
+    legendMode: optionalOneOf(display.legendMode, ["list", "table"]),
+    legendWidth: optionalNumber(display.legendWidth),
+    tooltip: oneOf(display.tooltip, ["single", "all", "hidden"], "single"),
+    tooltipSort: oneOf(display.tooltipSort, ["none", "asc", "desc"], "desc"),
+    tooltipHideZeros: flag(display.tooltipHideZeros),
+    tooltipMaxWidth: optionalNumber(display.tooltipMaxWidth),
+    tooltipMaxHeight: optionalNumber(display.tooltipMaxHeight),
   }
 }
 
 function showValuesOf(display: Record<string, unknown>): ShowValues {
-  return display.showValues === "always" || display.showValues === "never"
-    ? display.showValues
-    : "auto"
+  return oneOf(display.showValues, ["auto", "always", "never"], "auto")
 }
 
 export function labelWidth(innerWidth: number): number {
@@ -117,10 +113,13 @@ export function borderWidth(lineWidth: number | undefined): number {
 }
 
 export function blendOver(color: Rgb, backdrop: Rgb, opacity: number): Rgb {
-  const mixed = color.map((channel, index) =>
-    Math.round(channel * opacity + backdrop[index] * (1 - opacity))
-  )
-  return [mixed[0], mixed[1], mixed[2]]
+  const mix = (channel: number, under: number) =>
+    Math.round(channel * opacity + under * (1 - opacity))
+  return [
+    mix(color[0], backdrop[0]),
+    mix(color[1], backdrop[1]),
+    mix(color[2], backdrop[2]),
+  ]
 }
 
 export type TextPlacement = {

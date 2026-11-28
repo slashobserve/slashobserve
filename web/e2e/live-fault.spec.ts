@@ -62,9 +62,9 @@ const checkoutBody = {
 }
 
 function startTraffic(request: APIRequestContext) {
-  let running = true
+  const traffic = { running: true }
   const loop = (async () => {
-    while (running) {
+    while (traffic.running) {
       const userId = `e2e-${Date.now()}`
       await request
         .post(`${shopUrl}/api/cart`, {
@@ -82,7 +82,7 @@ function startTraffic(request: APIRequestContext) {
     }
   })()
   return async () => {
-    running = false
+    traffic.running = false
     await loop
   }
 }

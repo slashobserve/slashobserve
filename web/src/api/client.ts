@@ -1,8 +1,10 @@
 import createClient, { type Middleware } from "openapi-fetch"
 
 import { invalidateSession } from "@/lib/auth"
+import { isRecord } from "@/lib/parse"
 import { NetworkError } from "./errors"
 import type { paths } from "./schema.gen"
+import { validateResponses } from "./validate"
 
 let onUnauthorized: () => void = () => {}
 
@@ -22,11 +24,7 @@ async function isRoleRefusal(response: Response): Promise<boolean> {
     .clone()
     .json()
     .catch(() => null)
-  return (
-    typeof body === "object" &&
-    body !== null &&
-    (body as { code?: unknown }).code === "forbidden_role"
-  )
+  return isRecord(body) && body.code === "forbidden_role"
 }
 
 const unauthorized: Middleware = {
@@ -60,4 +58,5 @@ export const api = createClient<paths>({
   credentials: "same-origin",
   headers: { Accept: "application/json" },
 })
+api.use(validateResponses)
 api.use(unauthorized)

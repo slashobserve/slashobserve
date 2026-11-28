@@ -167,7 +167,7 @@ describe("DashboardTopRow", () => {
     const user = userEvent.setup()
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response("{}", { status: 404 }))
+      vi.fn(() => Promise.resolve(new Response("{}", { status: 404 })))
     )
     const onEditJson = vi.fn()
     await renderRow([], null, [

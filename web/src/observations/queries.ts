@@ -24,6 +24,7 @@ import { touchesObservation } from "@/live/activity-match"
 import { useActivitySubscription } from "@/live/activity-stream"
 
 import { BlockVersionConflict, unwrapBlockWrite } from "./errors"
+import { noCursor } from "@/lib/paging"
 
 export type Observation = components["schemas"]["Observation"]
 export type Block = components["schemas"]["ObservationBlock"]
@@ -131,7 +132,7 @@ export function observationsInfiniteQuery(
           params: {
             query: {
               limit,
-              cursor: pageParam,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
               ...(filters.state === undefined ? {} : { state: filters.state }),
               ...(filters.folderId === undefined
                 ? {}
@@ -141,7 +142,7 @@ export function observationsInfiniteQuery(
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
 }
@@ -232,7 +233,6 @@ export type CreateObservationInput =
 export function useCreateObservation() {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: (input: CreateObservationInput) =>
       api.POST("/observations", { body: input }).then(unwrap),
     onSuccess: (envelope) => {
@@ -250,7 +250,6 @@ function useObservationMutation<Input>(
 ) {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: call,
     onSuccess: (envelope) => writeEnvelope(queryClient, id, envelope),
     onSettled: () => refreshLists(queryClient),
@@ -358,7 +357,6 @@ export function useMakeDashboard(target: {
 export function useDeleteObservation() {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: (id: string) =>
       api
         .DELETE("/observations/{id}", { params: { path: { id } } })
@@ -376,7 +374,6 @@ export function useDeleteObservation() {
 export function useResolveObservations() {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: ({ id, summary }: { id: string; summary: string }) =>
       api
         .POST("/observations/{id}/resolve", {
@@ -392,7 +389,6 @@ export function useResolveObservations() {
 export function useReopenObservationRow() {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: (id: string) =>
       api
         .POST("/observations/{id}/reopen", { params: { path: { id } } })
@@ -411,7 +407,6 @@ function useBlockMutation<Input, Result>(
   const observationOf = (input: Input) =>
     typeof id === "string" ? id : id(input)
   return useMutation({
-    networkMode: "always",
     mutationFn: call,
     onSuccess: (result, input) => {
       onWritten(queryClient, result, input)

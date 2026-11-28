@@ -43,7 +43,7 @@ function stubApi(
       const call = {
         method: request.method,
         url: new URL(request.url).pathname,
-        body: text === "" ? undefined : JSON.parse(text),
+        body: text === "" ? undefined : (JSON.parse(text) as unknown),
       }
       calls.push(call)
       const { status, body } = respond(call)

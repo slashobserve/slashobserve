@@ -30,18 +30,22 @@ const placedByPosition: ReadonlySet<Anchor["kind"]> = new Set([
   "title",
 ])
 
+function layoutOf(published: PublishedLayout): never {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- AnchorsModule takes each panel type's own layout as never, and useCanvasSurface loads the module for published.type
+  return published.layout as never
+}
+
 function hitTestOf(surface: CanvasSurface) {
   const { module, published } = surface
   if (module === null || published === null) return null
-  return (point: Point) =>
-    module.hitTest(published.layout as never, point) ?? null
+  return (point: Point) => module.hitTest(layoutOf(published), point) ?? null
 }
 
 function locatorOf(surface: CanvasSurface) {
   const { module, published } = surface
   if (module?.locate === undefined || published === null) return null
   const locate = module.locate
-  return (anchor: Anchor) => locate(published.layout as never, anchor)
+  return (anchor: Anchor) => locate(layoutOf(published), anchor)
 }
 
 export function pointerAnchor(
@@ -67,7 +71,7 @@ export function dragAnchor(
   const { module, published } = surface
   if (module?.rangeTest === undefined || published === null) return null
   if (Math.abs(end.x - start.x) < minDrag) return null
-  return module.rangeTest(published.layout as never, start, end)
+  return module.rangeTest(layoutOf(published), start, end)
 }
 
 export function titleAnchor(point: Point, body: Size): Anchor {
@@ -85,7 +89,7 @@ export function outlineOf(
 export function revealAnchor(surface: CanvasSurface, anchor: Anchor): boolean {
   const { module, published } = surface
   if (module?.reveal === undefined || published === null) return false
-  return module.reveal(published.layout as never, anchor)
+  return module.reveal(layoutOf(published), anchor)
 }
 
 export function withWindow(
@@ -115,7 +119,7 @@ function detachedSpot(body: Size): Point {
 function hiddenBy(surface: CanvasSurface, anchor: Anchor): boolean {
   const { module, published } = surface
   if (module?.hides === undefined || published === null) return false
-  return module.hides(published.layout as never, anchor)
+  return module.hides(layoutOf(published), anchor)
 }
 
 export function placePin(

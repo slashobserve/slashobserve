@@ -1,7 +1,5 @@
 import { useMemo } from "react"
 
-import { stableJson } from "@/lib/json"
-
 import { dataRenderers } from "../index"
 import { alignFrames } from "../timeseries/align"
 import { shapeNulls } from "../timeseries/gaps"
@@ -17,6 +15,7 @@ import {
   xAxisFor,
   xFieldName,
 } from "./trend-model"
+import { useJsonStable } from "../use-json-stable"
 
 const TrendPanel: PanelRenderer = (props) => {
   const { frames, fields, display, meta } = props
@@ -36,12 +35,14 @@ const TrendPanel: PanelRenderer = (props) => {
     () => shapeNulls(placed, configs, meta),
     [placed, configs, meta]
   )
-  const xConfigJson = useMemo(() => {
-    const frame = usable[0]
-    const field = frame && source.fieldOf(frame)
-    return frame && field ? stableJson(fields.configFor(frame, field)) : null
-  }, [usable, source, fields])
-  const xAxis = useMemo(() => xAxisFor(xConfigJson), [xConfigJson])
+  const xConfig = useJsonStable(
+    useMemo(() => {
+      const frame = usable[0]
+      const field = frame && source.fieldOf(frame)
+      return frame && field ? fields.configFor(frame, field) : null
+    }, [usable, source, fields])
+  )
+  const xAxis = useMemo(() => xAxisFor(xConfig), [xConfig])
 
   if (usable.length === 0 || !xAxis) {
     return (

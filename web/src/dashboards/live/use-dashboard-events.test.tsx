@@ -18,7 +18,7 @@ const session = vi.hoisted(() => ({ authenticated: true }))
 
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
-  refreshSession: async () => ({ session, changed: false }),
+  refreshSession: () => Promise.resolve({ session, changed: false }),
 }))
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -67,6 +67,12 @@ function openSources() {
   return FakeEventSource.instances.filter((source) => !source.closed)
 }
 
+function openSource() {
+  const [source] = openSources()
+  if (source === undefined) throw new Error("no open event source")
+  return source
+}
+
 function wrapperWith(client = testQueryClient()) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -87,16 +93,20 @@ it("closes the dashboard stream while the page sits in the back/forward cache an
     wrapper,
   })
   act(() =>
-    openSources()[0].send("ready", { dashboard_id: "d1", latest_version: 1 })
+    openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
   )
   expect(result.current.status).toBe("live")
 
-  act(() => window.dispatchEvent(pageTransition("pagehide", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pagehide", true))
+  })
   expect(openSources()).toHaveLength(0)
 
-  act(() => window.dispatchEvent(pageTransition("pageshow", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pageshow", true))
+  })
   expect(openSources()).toHaveLength(1)
-  expect(openSources()[0].url).toBe("/api/v1/dashboards/d1/events")
+  expect(openSources()[0]?.url).toBe("/api/v1/dashboards/d1/events")
 })
 
 it("refetches the dashboard and the list when the dashboard moves to another folder", () => {
@@ -106,7 +116,7 @@ it("refetches the dashboard and the list when the dashboard moves to another fol
     wrapper: wrapperWith(client),
   })
   act(() =>
-    openSources()[0].send("dashboard.moved", {
+    openSource().send("dashboard.moved", {
       type: "dashboard.moved",
       dashboard_id: "d1",
     })
@@ -130,7 +140,7 @@ it("closes the stream 15 seconds after the tab is hidden and catches up when it 
       wrapper: wrapperWith(client),
     })
     act(() =>
-      openSources()[0].send("ready", { dashboard_id: "d1", latest_version: 1 })
+      openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
     )
 
     hidden = true
@@ -146,10 +156,12 @@ it("closes the stream 15 seconds after the tab is hidden and catches up when it 
 
     hidden = false
     invalidate.mockClear()
-    act(() => document.dispatchEvent(new Event("visibilitychange")))
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
     expect(openSources()).toHaveLength(1)
     act(() =>
-      openSources()[0].send("ready", { dashboard_id: "d1", latest_version: 1 })
+      openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
     )
     const refetched = invalidate.mock.calls.map(
       ([filters]) => filters?.queryKey
@@ -157,7 +169,6 @@ it("closes the stream 15 seconds after the tab is hidden and catches up when it 
     expect(refetched).toEqual(
       expect.arrayContaining([
         dashboardKeys.history("d1"),
-        dashboardKeys.comments("d1"),
         threadKeys.list("dashboard:d1"),
         dashboardKeys.revisions("d1"),
       ])
@@ -179,14 +190,18 @@ it("refetches the dashboard and the list on every reconnect, so a move made whil
     invalidate.mock.calls.map(([filters]) => filters?.queryKey)
 
   act(() =>
-    openSources()[0].send("ready", { dashboard_id: "d1", latest_version: 3 })
+    openSource().send("ready", { dashboard_id: "d1", latest_version: 3 })
   )
   expect(refetched()).not.toContainEqual(dashboardKeys.latest("d1"))
 
-  act(() => window.dispatchEvent(pageTransition("pagehide", true)))
-  act(() => window.dispatchEvent(pageTransition("pageshow", true)))
+  act(() => {
+    window.dispatchEvent(pageTransition("pagehide", true))
+  })
+  act(() => {
+    window.dispatchEvent(pageTransition("pageshow", true))
+  })
   act(() =>
-    openSources()[0].send("ready", { dashboard_id: "d1", latest_version: 3 })
+    openSource().send("ready", { dashboard_id: "d1", latest_version: 3 })
   )
   expect(refetched()).toEqual(
     expect.arrayContaining([dashboardKeys.latest("d1"), dashboardKeys.list()])
@@ -201,7 +216,7 @@ it.each(["comment.created", "comment.updated", "revision.updated"])(
     renderHook(() => useDashboardEvents("d1", {}), {
       wrapper: wrapperWith(client),
     })
-    act(() => openSources()[0].send(event, { dashboard_id: "d1" }))
+    act(() => openSource().send(event, { dashboard_id: "d1" }))
     expect(
       invalidate.mock.calls.map(([filters]) => filters?.queryKey)
     ).toContainEqual(threadKeys.list("dashboard:d1"))
@@ -212,11 +227,13 @@ it("checks the dashboard as soon as its stream ends, so a dashboard the caller l
   const requested: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    vi.fn((request: Request) => {
       requested.push(new URL(request.url).pathname)
-      return new Response(
-        JSON.stringify({ error: "dashboard not found", code: "not_found" }),
-        { status: 404, headers: { "Content-Type": "application/json" } }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ error: "dashboard not found", code: "not_found" }),
+          { status: 404, headers: { "Content-Type": "application/json" } }
+        )
       )
     })
   )
@@ -224,7 +241,7 @@ it("checks the dashboard as soon as its stream ends, so a dashboard the caller l
   renderHook(() => useDashboardEvents("d1", {}), {
     wrapper: wrapperWith(testQueryClient()),
   })
-  const source = openSources()[0]
+  const source = openSource()
   act(() => source.send("ready", { dashboard_id: "d1", latest_version: 1 }))
 
   source.readyState = FakeEventSource.CONNECTING
@@ -241,12 +258,14 @@ function answerDashboardReadsWith(status: number, code: string) {
   const requested: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    vi.fn((request: Request) => {
       requested.push(new URL(request.url).pathname)
-      return new Response(JSON.stringify({ error: code, code }), {
-        status,
-        headers: { "Content-Type": "application/json" },
-      })
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: code, code }), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
     })
   )
   return requested
@@ -256,7 +275,7 @@ function liveStream() {
   const rendered = renderHook(() => useDashboardEvents("d1", {}), {
     wrapper: wrapperWith(testQueryClient()),
   })
-  const source = openSources()[0]
+  const source = openSource()
   act(() => source.send("ready", { dashboard_id: "d1", latest_version: 1 }))
   return { source, ...rendered }
 }

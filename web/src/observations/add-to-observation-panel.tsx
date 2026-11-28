@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { ApiError } from "@/api/errors"
+import { ApiError, sentence, loadProblemText } from "@/api/errors"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,8 +20,6 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { observationLink } from "@/lib/links"
-import { sentence } from "@/observe/queries"
-import { loadProblemText } from "@/service-accounts/queries"
 import { SidePanel } from "@/shell/side-panel"
 import { panelTitle, type DataPanel, type Variable } from "@/spec"
 
@@ -35,18 +33,21 @@ import {
   useCreateObservation,
   type Observation,
 } from "./queries"
+import { isOneOf } from "@/lib/parse"
 
 type Props = {
   panel: DataPanel
-  variables?: readonly Variable[]
-  from?: string
-  to?: string
+  variables?: readonly Variable[] | undefined
+  from?: string | undefined
+  to?: string | undefined
   onClose: () => void
   trigger: RefObject<HTMLElement | null>
-  defaultObservationId?: string
+  defaultObservationId?: string | undefined
 }
 
-type Where = "open" | "new"
+const wheres = ["open", "new"] as const
+
+type Where = (typeof wheres)[number]
 
 const maxTitleLength = 200
 const emptyListText = "No open observations. Start a new one."
@@ -277,7 +278,9 @@ export function AddToObservationPanel({
           aria-labelledby={`${ids}-where`}
           value={mode}
           disabled={pending || created !== null}
-          onValueChange={(next) => setWhere(next as Where)}
+          onValueChange={(next) => {
+            if (isOneOf(wheres, next)) setWhere(next)
+          }}
         >
           <label className="flex items-center gap-2 text-[13px]">
             <RadioGroupItem value="open" disabled={noOpen} />

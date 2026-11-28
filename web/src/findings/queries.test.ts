@@ -4,6 +4,7 @@ import { act, renderHook } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { chatKeys } from "@/api/keys"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { useMakeDashboard } from "./queries"
@@ -16,12 +17,15 @@ describe("useMakeDashboard", () => {
   it("marks the chats stale so a send right after is planned from the attached chat", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
-          new Response("{}", {
-            status: 201,
-            headers: { "Content-Type": "application/json" },
-          })
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            new Response("{}", {
+              status: 201,
+              headers: { "Content-Type": "application/json" },
+            })
+          )
+        )
       )
     )
     const queryClient = testQueryClient()

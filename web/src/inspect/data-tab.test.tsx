@@ -80,7 +80,7 @@ describe("DataTab", () => {
     expect(
       screen
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toEqual(["Time", "cpu"])
     expect(
       await screen.findByRole("gridcell", { name: "1%" })
@@ -121,7 +121,7 @@ describe("DataTab", () => {
     expect(container.querySelector('[row-id="500"]')).toBeNull()
   })
 
-  it("downloads every frame as CSV", async () => {
+  it("downloads every frame as CSV", () => {
     const frames = [frameOf(3)]
     renderWithProviders(
       <DataTab target={targetWith(frames)} title="Requests" zone="UTC" />

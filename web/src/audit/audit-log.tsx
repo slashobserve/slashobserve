@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { LoaderCircleIcon, TextSearchIcon } from "lucide-react"
 
+import { loadProblemText } from "@/api/errors"
 import type { AuditWindowKey } from "@/api/keys"
 import { EmptyState } from "@/components/empty-state"
 import { PageHeader } from "@/components/page-header"
@@ -14,7 +15,6 @@ import { Switch } from "@/components/ui/switch"
 import { TimeRangeControl } from "@/dashboards/time-range-picker"
 import { quickRanges } from "@/lib/time"
 import { cn } from "@/lib/utils"
-import { loadProblemText } from "@/service-accounts/queries"
 import { SettingsProblem } from "@/settings/settings-card"
 
 import { AuditDetail } from "./audit-detail"
@@ -118,9 +118,12 @@ export function AuditLog({
   async function check(next: AuditView, ticket: number) {
     const anchor = stamp()
     const range = auditWindow(next.from, next.to, anchor)
-    if (range.problem !== undefined) return apply(next, anchor)
+    if (range.problem !== undefined) {
+      apply(next, anchor)
+      return
+    }
     const outcome = await queryClient
-      .fetchInfiniteQuery(
+      .infiniteQuery(
         auditEventsQuery({ q: next.q, since: range.since, until: range.until })
       )
       .then(() => null)

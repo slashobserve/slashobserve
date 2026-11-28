@@ -10,7 +10,11 @@ describe("skeletonRows", () => {
     const rows = skeletonRows(3)
     expect(rows).toHaveLength(3)
     expect(new Set(rows.map((row) => row.id)).size).toBe(3)
-    expect(rows.every((row) => row.kind === "skeleton")).toBe(true)
+    expect(rows.map((row) => row.kind)).toEqual([
+      "skeleton",
+      "skeleton",
+      "skeleton",
+    ])
   })
 })
 

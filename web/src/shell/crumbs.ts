@@ -20,11 +20,12 @@ export function useCrumbs(): RouteCrumbs {
   return useMatches({
     select: (matches): RouteCrumbs => {
       const match = matches.findLast((candidate) => candidate.staticData.crumbs)
-      const crumbs = match?.staticData.crumbs
+      if (match === undefined) return { crumbs: [], pageTitle: false }
+      const { crumbs } = match.staticData
       return {
         crumbs:
-          typeof crumbs === "function" ? crumbs(match!.params) : (crumbs ?? []),
-        pageTitle: match?.staticData.pageTitle ?? false,
+          typeof crumbs === "function" ? crumbs(match.params) : (crumbs ?? []),
+        pageTitle: match.staticData.pageTitle ?? false,
       }
     },
   })

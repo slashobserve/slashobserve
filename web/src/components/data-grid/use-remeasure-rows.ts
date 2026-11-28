@@ -32,7 +32,7 @@ export function useRemeasureRows(
             remeasure()
           })
     observer?.observe(element)
-    void document.fonts?.ready.then(remeasure)
+    if ("fonts" in document) void document.fonts.ready.then(remeasure)
     return () => {
       stopped = true
       clearTimeout(timer)

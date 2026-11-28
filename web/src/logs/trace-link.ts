@@ -1,5 +1,6 @@
 import type { DatasourceStatus } from "@/datasources/queries"
 import type { LogEntry } from "@/panels/logs/logs-model"
+import { cellText } from "./plain-table"
 
 const traceIdText = /^[0-9a-fA-F]{16}$|^[0-9a-fA-F]{32}$/
 const spanIdText = /^[0-9a-fA-F]{16}$/
@@ -8,7 +9,7 @@ const allZeros = /^0+$/
 export function detailValue(detail: LogEntry["details"][number]): string {
   return "text" in detail
     ? detail.text
-    : String(detail.field.values[detail.index] ?? "")
+    : cellText(detail.field.values[detail.index])
 }
 
 export function traceIdOf(entry: LogEntry): string | null {

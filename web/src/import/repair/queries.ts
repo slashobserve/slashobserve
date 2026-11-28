@@ -7,6 +7,7 @@ import {
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { repairKeys } from "@/api/keys"
+import { noCursor } from "@/lib/paging"
 import type { components } from "@/api/schema.gen"
 
 import { anyActive } from "./repair-state"
@@ -27,14 +28,14 @@ export function repairsQuery(folderId: string | null) {
           params: {
             query: {
               limit: pageSize,
-              cursor: pageParam,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
               ...(folderId === null ? {} : { folder_id: folderId }),
             },
           },
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: (query) =>
       anyActive(
@@ -56,7 +57,6 @@ function bodyOf(target: RepairTarget) {
 export function useRequestRepairs() {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: (target: RepairTarget) =>
       api.POST("/repairs", { body: bodyOf(target) }).then(unwrap),
     onSuccess: () =>

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
@@ -102,7 +102,7 @@ export function AdhocFilterForm({
     validFilter(filter, datasourceType) &&
     listedProblem === null
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (canAdd) onAdd(filter)
   }

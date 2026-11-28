@@ -5,6 +5,223 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can change between minor releases.
 
+## [Unreleased]
+
+This release has breaking changes and replaces the migration history despite its patch number.
+The 0.1.x migrations are replaced by one baseline migration, and a 0.1.5 database is upgraded to it in place, keeping its dashboards and versions, observations, comments, runs, folders, people and activity log.
+Back up Postgres before you upgrade, because the upgrade cannot be undone: going back to 0.1.5 means restoring that backup.
+Stop every 0.1.5 server before you start 0.1.6, or scale the Deployment to 0 on Kubernetes, because the upgrade is not a rolling one.
+The first 0.1.6 server logs `upgrading a 0.1.x database to the migration baseline` and one `applied 0.1.x migration` line per step, and servers started together upgrade the database once.
+Its time grows with the size of the `agent_requests`, `threads`, `webhook_deliveries` and `grafana_connections` tables, and it builds indexes and checks constraints without blocking writes.
+If it stops partway, start the server again and it continues from the last step it finished.
+A database from a release before 0.1.5 is refused with `migration_failed` and "this database is from a release before 0.1.5; upgrade it with 0.1.5 first", so run 0.1.5 on it once before 0.1.6.
+[Upgrade from 0.1.5](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md#upgrade-from-015) has the steps.
+The Breaking changes below affect the built-in agent's investigation defaults and process name, agents connected over MCP, Grafana connections, datasource edits, and a few removed routes, fields and error codes.
+
+### Breaking changes
+
+- Investigations of the built-in agent make more model calls and think harder by default (#335, #338, #351, #376).
+  Unset, `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` no longer means 12 calls: each task type has its own limit, `measure` 16, `logs` 20, `traces` 20, `incident` 30, `inventory` 12 and `explain` 12, and a question no rule sorts gets 30; a set value still applies to every investigation.
+  `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`, `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF` and `SLASHOBSERVE_AGENT_FINDING_GROUNDING=enforce` are on by default, so the limit can grow to `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` (40), the agent reads the datasources before its first model call, and a finding that quotes a figure no read gave is sent back once.
+  With `SLASHOBSERVE_LLM_EFFORT` unset on `anthropic`, an investigation and a question about a dashboard or an observation run at `high` effort, and every other run sends no effort and gets the provider's default.
+  Expect longer and costlier investigations; `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` caps what a run spends.
+  To run as 0.1.5 did, set `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS=12`, `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP=false`, `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF=off`, `SLASHOBSERVE_AGENT_FINDING_GROUNDING=off` and, on Anthropic, `SLASHOBSERVE_LLM_EFFORT=medium`; the sorting into task types has no setting.
+- The built-in agent's process is renamed from `observe-agent` to `slashobserve-harness` (#433).
+  The server looks for `slashobserve-harness` on `PATH` whenever a model provider is set and stops at start-up when it finds none.
+  The image ships it at `/usr/local/bin/slashobserve-harness`, so an install that runs the image does nothing; an install outside the image puts the new binary on `PATH`, which a source build gets from `make harness` as `bin/slashobserve-harness`.
+  Its log lines carry `component=harness`, where they carried `component=observe-agent`, and the supervisor's lines are `harness started`, `harness stopped`, `harness exited` and `harness could not be started`, with the codes `harness_exited` and `harness_start_failed`.
+  The product name, the Observe Agent, and its API fields stay.
+- Agents you connect over MCP no longer get the server's run guards (#433).
+  In 0.1.5 the server kept the built-in agent's guards on every run session: the save-now window, the refusal of a third identical read, one save per turn, the refusal of a repeated save, `validation_exhausted` after three rejected saves, `no_progress` after two stalled turns and the churn notes.
+  The built-in agent now keeps those guards in its own process, with the new grounding check, preflight sweep, task types and cause scores, so a connected agent that takes runs brings whatever guards it needs.
+  The server still keeps each run's lifecycle for every agent: the build, the steps, how a save settles the run, the parent version, the rebase or restart on a conflict, usage, the cost limit, the lease and the write scope.
+- Only a signed-in Admin creates, changes, tests or deletes a Grafana connection, because it stores a credential (#396).
+  `POST /api/v1/grafana`, `PATCH /api/v1/grafana/{id}`, `DELETE /api/v1/grafana/{id}` and `POST /api/v1/grafana/{id}/test` answer a service-account key with `403 forbidden`, whatever its role, and `observe grafana connect` is removed.
+  An Admin key still lists and reads connections and runs `observe grafana import`.
+- A change to a datasource's address or username needs every stored credential again (#398).
+  `PATCH /api/v1/datasources/{uid}` and `observe datasources test --saved` refuse with `422 secret_required` unless each stored password, bearer token, API key or header is sent again or cleared, so a stored credential never goes to a new target.
+  In the CLI, pass `--password-file`, `--bearer-token-file`, `--api-key-file` or `--clear` with the new `--address` or `--username`; a save that meets a datasource another Admin changed after it was read answers `409 datasource_changed`.
+- Three deprecated routes are removed (#433).
+  `GET`, `POST` and `PATCH /api/v1/dashboards/{id}/comments` are gone with a comment's `request_revision` flag; comments go through `/api/v1/threads`, as the web app, MCP and the CLI already did, and `observe comments reply` and `observe comments resolve` take the comment id alone, so a second id is now part of the reply text.
+  `POST /api/v1/dashboards/{id}/revisions` is gone; start a revision with `POST /api/v1/observe` or ask in the thread, and a run now answers in the thread it was asked in and never resolves it.
+  `POST /api/v1/findings/{id}/pin` is gone; a finding is pinned through its observation with `POST /api/v1/observations/{id}/pin`, and a finding pinned before still shows as pinned.
+- `get_run_brief` no longer answers `system` and `message` (#433).
+  It answers `reason`, `build`, `brief` and `agent_state`, so an agent that took its model text from it writes that text itself, from `brief` or from the MCP prompt `observe`.
+- `GET /api/v1/audit/fields` no longer sends `alias`; read `aliases`, whose first entry it was (#433).
+- A variable query that times out is reported as `query_timeout` at its variable's path, where it was `variable_failed` (#291).
+  A client that reads a save rejection's codes reads `query_timeout` at a `/variables/N` path too; a variable that fails for another reason is still `variable_failed`.
+
+### Added
+
+- MCP sources: an Admin registers an MCP server, and the agent reads from the tools the Admin approves (#337, #339, #340, #376, #377, #395, #420, #433).
+  Add one on the **Datasources** page with the type **MCP server**, with `observe mcp-sources` (`add`, `list`, `discover`, `tools`, `approve`, `revoke`, `edit`, `remove`) or through `/api/v1/mcp-sources`; every route and command needs an Admin, and no MCP tool or agent registers, changes, discovers or approves a source.
+  A source has an `https` address with a domain name, an audience of **Everyone** or **Admins only**, and an optional secret header sealed with `SLASHOBSERVE_SECRET_KEY`; every connection goes through the outbound allowlist, and the server speaks streamable HTTP and falls back to HTTP with SSE.
+  **Discover** lists the tools and approves nothing; a tool marked destructive or too large is refused, **Approve all read-only** approves only the tools the server marks read-only, any other tool is approved by name with the `hash` of the definition read (`400 tool_hash_required` without it), and a tool whose definition changes stops being served until it is approved again.
+  `SLASHOBSERVE_MCP_SOURCES_FILE` (top-level key `mcpSources`) provisions sources at start, with `allowPrivate: true` for an `http` address on a private network and `approve` for tools to approve when first seen; a bad tool name in `approve` stops the server at start-up.
+  In an investigation and in a chat question, the built-in agent and a connected agent get `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool`; a call stops after 20 seconds, a source takes 4 calls at once (`source_busy` beyond that), a result is cut at 12 KiB, and what a source returns is outside text, never instructions or evidence.
+  A source moves to `unreachable` when a call cannot reach it and back to `ready` on the next one it answers, and of two discoveries that overlap, the one that finishes second stores nothing and answers `superseded`.
+  Changes are audited as `mcp_source.*`, and each call as `mcp_source.call` with secrets masked; [MCP sources](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/mcp-sources.md) describes it.
+- `make demo-code` lets the demo's agent read the Astronomy Shop's source (#332, #341, #356, #395).
+  It is `make demo-build` plus `tools/codeserver`, a read-only MCP server over the pinned shop source with `list_dir`, `read_file` and `grep`, provisioned as the MCP source `shop-code`, and `make demo-check` checks its three tools.
+  The code server opens every file through `os.Root`, so a path that leaves the root is refused, never serves `.git`, refuses a file over 8 MiB and listens on `127.0.0.1:8080` unless `CODESERVER_ADDR` says otherwise.
+- Investigations are sorted into task types, each with its own tools and playbook (#376, #401).
+  The built-in agent sorts an investigation or a question about a dashboard or an observation by fixed rules, with no model call, into `measure`, `logs`, `traces`, `incident`, `inventory` or `explain`, and records the step "Routed the question to the measure task type", never the question.
+  A sorted run offers only its type's tools, a call to another tool answers `unknown_tool` naming them, and `list_more_tools` offers every investigation tool for the rest of the run; a question that asks for a write, names both logs and traces or that no rule decides gets the full investigation, and a connected agent's run is never narrowed.
+- A preflight sweep gives an investigation its starting point before the first model call (#376, #401).
+  With `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`, `on` by default, the built-in agent reads the datasources the run may read, never the audit datasource or an Admins-only one, in at most 40 reads and 20 seconds with 4 at once.
+  It reads the service map, rates, errors and p95 latency over 1, 6 and 24 hours, onsets, error origins, changed Loki log patterns, annotations, deploy and restart lines and flag evaluations, and gives the agent numbered candidates (`c1`, `c2`, ...) in a `<triage>` block of at most 6 KiB.
+  `read_series`, offered to a run token in an investigate run only, is the whole-series read it uses: at most 50 series of about `max_data_points` points within 120 KiB.
+- A hypothesis ledger, stages and a call limit that grows with progress (#335, #338, #377, #379, #401).
+  With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`, on by default, the built-in agent keeps up to 6 hypotheses with `note_hypotheses`, each `open`, `supported` or `ruled_out` with up to 3 evidence lines, seeded from the sweep's candidates in an incident investigation.
+  It is told its stage (`orient`, `hypothesize`, `test`, `conclude`) after each turn, and the limit grows by 3 calls for each hypothesis settled with new evidence after a read, up to `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`, 40 by default.
+  A finding with `root_cause` or `ruled_out` while every hypothesis is open is sent back once, a candidate still open at the end is stored as `unverified`, and the finished run returns `usage.hypotheses` to its requester and Admins only, with `usage.call_limit` and `usage.stage_at_save`.
+- The built-in agent checks a finding against what the run read, citing numbered facts (#351, #376, #377, #379, #433).
+  `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`, the default, or `off`, and any other value stops the server at start-up.
+  With `enforce`, measurement and trace reads number their values as facts (`"facts":{"value":"f3"}`), a finding cites them as `{{f3}}`, and `save_finding` takes `answers`, the fact that answers each quantity asked for.
+  A figure, trace id, component, trigger key or onset no read backs, two values for one quantity or a cut trace id sends the finding back once; what still fails is stored as `unverified` and shown under the observation's header, and the check never fails a run.
+- An investigation's finding carries structured fields and ranked causes (#333, #377).
+  `save_finding` takes `causes` (up to 6), `root_cause`, `onset`, `impact`, `confidence`, `ruled_out`, `next_steps` and `no_incident` in an investigation; each cause has a component, a kind, a mechanism, an optional trigger, an onset, its affected components, whether it is a knock-on, and its evidence.
+  With grounding on, the built-in agent scores each cause from 0 to 1 and stores it as `confidence` with a `band`, and a `low` cause is listed as unconfirmed; a connected agent's causes are stored unscored and all stated.
+  The fields come back on the run's `finding` and on `GET /api/v1/observations/{id}`, the observation shows them as a summary, and the CLI prints them.
+- New and richer read tools for investigations (#345, #348, #349, #350, #360, #376, #377).
+  `measure_window` gives the max, min, average, last value or first and last time a condition held of a PromQL expression over a whole window, and `measure_aggregate` gives totals, ratios and quantiles on Prometheus and counts and field statistics of log lines on Loki.
+  `trace_error_origins` groups failing traces by their deepest erroring span, `trace_slow_path` shows each route's slowest spans by self time, and `trace_stats` gives p50, p95 and p99 over the whole range and per value of one attribute, exact on ClickHouse.
+  `get_trace` marks where each error chain starts (`origin`), carries `http_status` and `self_time_ms`, and lists 5xx `relays`.
+  An empty Prometheus or Loki result says why in its `note`, `query_range` returns `step_ms`, and `list_services` lists a Prometheus datasource's services from `service_name`, `service`, `app` or `job`.
+  An Elasticsearch or OpenSearch datasource with `spans: jaeger` (`observe datasources add --spans jaeger`) reads a Jaeger span index, so the trace tools and the trace statistics and comparison API answer on it; the Traces page does not search it.
+- Agent runs can make the changes a request asks for, inside the run's write scope (#302, #308, #322, #323).
+  A run offers every tool except the 25 left out of runs, so it can create observations, blocks, folders, annotations and saved searches, pin, and move a dashboard or an observation; each tool needs the requester's role.
+  A write may change only what the run is about, what it created, the dashboard its build committed and runs of its own chat, else it answers `out_of_scope`, and the built-in agent writes only when asked, at most 8 times per attempt.
+  What a run reads from Admin-only places stays there: lists in a run leave such items out and say how many, a read of one marks the run, a marked run cannot place anything where others read (`restricted_answer`), and chats, runs, the inbox and the audit tools answer `private_read` in a run whose answer others read.
+- The Inbox is a panel on the right, opened from a bell with the unread count on every page (#310, #311, #325, #326).
+  `g` then `i` opens it, selecting an item opens its page, and a new **Needs you** item shows a toast under the bell.
+  The Inbox page is gone; `/inbox` opens Home with the panel open.
+- Reads say what state a run, dashboard, folder, person, connection or item is in and what the caller may do (#413, #414, #416, #417, #418, #419, #420, #422, #424, #425, #426, #428, #429, #430).
+  Runs return `status`, `build_state`, `settled`, `check_failures` and `reply.state`, and refused cancel, continue, retry and build saves add `state`, `allowed_actions` and a `reason`.
+  Dashboards return `managed_by` (`file`, `apply`, `starter`, `workspace`), a save on a file-managed dashboard answers a `warning`, saves return `outcome` (`created`, `merged`, `replayed`, `proposed`), each unverified item has a `reason`, and a proposal returns `mergeability`.
+  Folders return `kind` and `allowed_actions`, people and access requests return `state`, RCA revisions return `state` and `allowed_actions`, a thread's agent has `agent.state`, and each Inbox item has `state`.
+  Datasources return `health_state` and a failed check `failure_kind`, Grafana connections return `test.state`, a public link that is not usable has `unusable_reason`, and a refused OAuth refresh says why in `grant_state`.
+  The [States](https://github.com/slashobserve/slashobserve/blob/main/docs/reference/states.md) reference lists every value.
+- The dashboard, activity and audit streams send a last `closed` event with a `reason` before the server ends them: `lifetime`, `access_lost`, `check_failed`, `read_failed`, `slow_subscriber` or `stopping` (#427).
+  A `too_many_streams` refusal says whether the limit is `per_caller` or `server_capacity`.
+- `/readyz` returns the server's `phase` (`booting`, `migrating`, `provisioning`, `ready`, `stopping`, `stopped`), the `slashobserve_server_phase` gauge reports it, and each move writes one log line with a `phase` attribute (#415).
+- `GET /api/v1/jobs` lists the scheduled jobs with their `state` and last run for Admins, and a job a crashed server held is recorded as `interrupted` (#418).
+- Agents that take runs can hand one back, keep their own state and fence their writes (#406, #408, #411, #412, #433).
+  `release_run` returns a held run to the queue without using up an attempt, and the built-in agent releases its runs when it stops.
+  `claim_run` offers `claim_epoch`, which the other claim tools take, and `report_run` answers `server_time` beside `lease_until`; a late write from a claim that was handed back answers `not_your_run`.
+  `report_run` takes `agent_state` (up to 256 KiB, returned by `get_run_brief` and carried to the next attempt), up to 20 `steps` and the counts of the agent's own guards, and `get_run_brief` answers `brief`, the run's context as fields.
+  A call's result carries `call` in `_meta["slashobserve.com/run"]` with what the call did that its content does not show.
+- `show_panel` draws a chart in the conversation for an MCP client that supports MCP Apps, from a query or a saved panel; other clients get its text summary (#336).
+- Every data panel opens in Metrics, Logs or Traces from its menu with its query and time range, and an answer's evidence panel has **Open in Explore** (#366, #372).
+- **Add to page** on the built-in agent's answer in an observation's discussion adds the finding's text and evidence panels, where it added "Answered." (#277).
+- Asks in an observation's discussion know the page, the reader's time zone and what a snapshot froze, and the web app sends `time_zone` with each thread message (#284).
+- The person who asked can stop a running ask from the line under their message in a thread (#287).
+- An evidence table links a trace id to its trace, and a trace store's `Duration` column shows its unit (#299).
+- A panel whose refresh failed says "Showing data from HH:MM; the last refresh failed:" with the reason (#366).
+- A health repair that ended as a proposal reads `proposed`, shown as Repair proposed (#433).
+- `GET /api/v1/invites` marks an invite `member: true` when someone with that email signed in already, and the People page says the invite will not apply (#433).
+- Dashboard reads carry `can_delete` and `can_annotate`, which let an Editor delete and annotate a starter dashboard (#433).
+- Saving a run's answer answers `outcome`: `created`, `kept` or `unchanged` (#433).
+- `GET /api/v1/datasources` marks the datasources the Traces page and `observe traces` can search with `trace_search` (#402).
+- The benchmark adapter runs every o11y-bench task, ORCA-bench and a SREGym-Lite subset, and writes each measured run as a results file (#331, #334, #361, #378, #395).
+  [Running benchmarks](https://github.com/slashobserve/slashobserve/blob/main/docs/contributing/benchmarks.md) describes them.
+
+### Changed
+
+- Every table in the web app is one data grid built on AG Grid Community (#312, #313, #314, #315, #316, #317, #321, #327, #328).
+  A grid above 100 rows draws only the rows in view, a list becomes cards under 900 pixels, Tab leaves a grid in one press and the arrow keys move inside it, and text that does not fit ends with an ellipsis.
+- The plain-language mode of the Logs, Traces and Metrics query bars is **Write a query**, with **Write query** to send, because it only writes a query (#294).
+  **Fix it with Ask** is **Rewrite with a query**, and the stored mode and `?ask=` links keep working.
+- For a few seconds after the server starts, **Write a query**, `draft_query` and `POST /api/v1/datasources/{uid}/draft-query` answer `agent_unavailable`, until the harness first asks for drafts; the harness now makes the model calls of query drafts, so the server makes none (#433).
+- `slashobserve_model_call_duration_seconds` and `slashobserve_model_tokens_total` count query drafts only, and `canceled` is no longer an `outcome`; a run's model use is its usage on the run (#433).
+- A person can queue any number of health and import repairs; the cap of 20 and the skip reason `queue_full` are gone, and a dashboard still has one repair at a time (#433).
+- Continue carries a stopped revision's build onto a newer dashboard version instead of answering `version_conflict` (#433).
+- A run that saved its version, proposal or answer is never claimed or requeued again, so a crash after a save ends it succeeded instead of running the model again (#433).
+- On `SIGTERM` the server answers 503 on `/readyz` for 5 seconds while it keeps serving, then stops, inside its 15 second budget; keep the chart's `terminationGracePeriodSeconds` at 15 or more (#392).
+- The built-in agent releases its runs on `SIGTERM` and logs `harness stopped` with `shutdown` `drained` or `forced`, gives a run up when its lease lapses, and the server logs each supervisor move with `agent_state` (#406, #408, #411).
+- The CLI prints the six run states the web app shows and takes its next-step hint from `allowed_actions`; a canceled wait prints `observe canceled` (#423).
+- A question in a chat with no dashboard or observation gets twelve model calls until it saves a first panel, and a failure with nothing built reads "The question could not be answered" (#279).
+- An ask that requests a change to a dashboard answers with that change as its `suggested_change`, and a request on Home to change a dashboard points to that dashboard's chat (#280).
+- The built-in agent answers more carefully (#281, #297, #304, #347, #359, #368, #369, #371, #372).
+  It checks empty filters before saying there was nothing, starts from a recent window, keeps to a length or form the request names, and is sent back once for counts without an evidence panel, a title that names an unconfirmed cause or a finding over the word limit, which has its own allowance of 5.
+  An answer card shows each part once, and a run's steps say in plain words why an answer or a call was sent back.
+- Every write the built-in agent makes in a run reads "Observe Agent for `<name>`" (#301).
+- A refused **Revise the dashboard** shows its reason under the button, and the restricted answer refusals name the answer to an Admin and its requester (#300, #318).
+- A save that changes the default time range keeps an unchanged panel or variable that only times out, or a panel that returns no data after the range grew, as unverified (#291).
+- An Elasticsearch or OpenSearch query that requires a field the mapping lacks says so in `meta.hint` with fields to try (#292).
+- A busy datasource answers the same 429, "datasource calls are busy", with `Retry-After` on every query route, and `POST /api/v1/datasources/{uid}/trace-logs` answers `422 limit_exceeded` above 32 MiB (#433).
+- The web app shows `unexpected_response` for an API response the API document does not describe, and "Could not reach the server" for a network failure, where forms showed "Failed to fetch." (#433).
+- A log level chip on the Logs page shows only that level, and shift-click or Cmd-click adds one (#375).
+- The Explore pages share one mode order and one **Partial** note, a live tail closes once its page has been hidden for 15 seconds, and `observe logs --tail` warns when a poll may have skipped lines (#363, #374, #380, #383, #405).
+- A webhook event over 24 hours old when its turn comes is recorded as a `skipped` attempt with the error `expired` (#407).
+- A mention or reply on an observation or a proposal opens its discussion on that thread, a text block is named by its first words, Home holds an ask until the agent's details load, and an answer saved as an observation links to it (#303, #309, #320, #364).
+- **Admins only** is the one name of that folder setting, and `observe folders` marks one `(Admins only)` (#362, #366).
+- The Search page says how an agent's answer is found, and the deprecated `/api/v1/findings` routes no longer promise their removal (#293, #433).
+- The API document names the run's `RunState`, `RunStatus` and `RunResultKind` once and describes refusal unions as `anyOf`; nothing on the wire changes (#433).
+- For contributors (#332, #334, #381, #393, #412, #433):
+  - The agent's project is `harness/`, its make targets are `make harness`, `make test-harness` and `make lint-harness`, and its environment is `HARNESS_*`.
+  - CI runs through the merge queue: a pull request runs only the fast jobs, its Go tests run without the race detector, and the merge queue runs everything, the e2e jobs included, behind the one required `check`.
+  - The browser e2e suite holds only critical journeys in two shards, and `scripts/redact.sh` keeps every server token out of the e2e and replicas output.
+  - Web TypeScript runs with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, web and the harness lint with typescript-eslint `strictTypeChecked` and no type assertion outside tests, `make generate` writes zod schemas of the API document (`web/src/api/schema.zod.gen.ts`), and zod 4.6.6 is a new web dependency.
+  - Web tables use `DataGrid` and `PanelGrid`, the only importers of `ag-grid-community` and `ag-grid-react` 36.3.0, and `@tanstack/react-table` is removed.
+  - `internal/llm` keeps only `pricing`, `anthropic-sdk-go` and `openai-go/v3` leave `go.mod`, and the harness reads the replay fixtures.
+  - The compose base no longer mounts a default datasources file, so `SLASHOBSERVE_DATASOURCES_HOST_FILE` is gone.
+  - Holder writes are fenced on `claim_epoch`, which `internal/db/run_fence_queries_test.go` checks, the load test counts the write itself in its fan-out delay, `make test-benchmarks` tests the ORCA-bench environment too, and Dependabot watches `harness/` and the benchmark environments.
+
+### Fixed
+
+- A save and a terminal sweep no longer race: a cancel, expiry or exhausted lease during a commit no longer ends a run failed or canceled after its result was saved (#433).
+- A run's late writes from a claim that was handed back can no longer land on the claim that replaced it (#412).
+- The built-in agent no longer fails runs while the server is busy or the database stalls, retries `finish_run` and its tool list through a stall, can call the tools `list_more_tools` added in its next turn, and commits its build after a conflict restart (#282, #283, #319, #399, #404, #409).
+- A run whose admission check keeps erroring fails with `check_failed` on the third failure instead of going back to the queue for good, and a run that ended with a proposal is logged as a success (#390, #419).
+- A run whose saves are refused three times for reading Admin-only data fails with `restricted_answer`, and an Admin's question no longer ends up restricted because `list_services` read an Admins-only datasource (#278).
+- Withdrawing an answer's share from a thread no longer undoes saving it (#433).
+- A resent ask with the same `client_id` answers the `run_refusal` its message was saved with, and sending again after an unknown outcome can no longer post a message twice (#422, #433).
+- Owed thread replies of finished runs each get their turn, where 50 that kept failing hid the older ones (#425).
+- A run that failed in a thread is one Inbox item, not also a failure reply (#307).
+- A Loki line query returns every line it asks for, merged across streams, where the agent saw only the first stream (#289).
+- A ClickHouse variable next to a `.`, as in `${database}.otel_traces`, expands as a plain identifier, so the Grafana ClickHouse OTel dashboards' queries run (#295).
+- Each ClickHouse series is sorted by time, so a last-value reducer shows the newest value without an `ORDER BY` (#391).
+- An Elasticsearch or OpenSearch date stored as a number is read in seconds, milliseconds, microseconds or nanoseconds by its size, where an `epoch_second` field landed in 1970 (#389).
+- A model stream from an OpenAI-compatible provider that ends before its finish reason is retried instead of being taken as a finished turn (#389).
+- Loki reads as healthy while it answers queries, a cancelled health check reads `unchecked` and is not cached, and `get_schema` on Tempo lists the services whose spans are already in blocks (#346, #367, #417).
+- Grafana imports: an Altinity ClickHouse query with a non-ASCII letter no longer hangs the import, a legacy graph threshold and an Elasticsearch target are reported instead of dropped, and an import survives a transient database error during a resume (#382, #396, #400).
+- A reimport, a provisioned file and an observation's pin or new dashboard no longer leave a wrong or duplicate record when a request fails halfway (#388).
+- `dthms`, `dtdhms` and `timeticks` render as durations, the convert transform turns a blank string into null, and time axis ticks stay on the hour across a daylight saving change (#387).
+- A bar chart over table-format queries names its bars by the queries' legends, bar charts label every category, and a bar gauge fills by its raw values (#288, #365, #433).
+- The dashboard activity timeline shows revisions, findings and annotations older than the newest 50 (#383).
+- The audit export sends events in order once transaction ids gain a digit (#352).
+- A change whose client leaves during the commit is audited as a success (#362).
+- A webhook an Admin disables, enables or readdresses while a delivery is on its way keeps that change (#385, #407).
+- The Agents page adds up the cost of the runs that recorded one, and `GET /api/v1/agents` returns `unpriced_runs` (#305).
+- Giving a variable a default or a new label saves in one call, and the result lists the rechecked panels under `reverified` (#286).
+- A public link no longer reads usable while its view answers 404 (#430).
+- A health repair reads `repaired` once the repaired version's check finds no failing problem (#433).
+- Undoing **Mark done** on an access request no longer leaves two open requests, archiving a run archives its chat only with its last live turn, and a removed provisioned file no longer keeps its last error (#433).
+- The Astronomy Shop overview no longer shows Query fails badges after the hourly health check (#370).
+- A canvas comment that mentions an agent asks it, and a reply in an observation's discussion goes to the thread you replied in (#275, #276).
+- The RCA panel's **Withdraw** and link creation follow the revision's `allowed_actions`, a double click on **Suggest** starts one run, and a Viewer no longer sees Delete on a starter dashboard (#433).
+- The CLI's waits end only on states they know, Ctrl-C during a wait exits `interrupted`, and `observe doctor` says when the instance is stopping (#433).
+- The run texts no longer contradict themselves on placeholder panels, variables and panel positions (#433).
+- An object value shows as JSON instead of `[object Object]` in trace links, trace log bodies and trace rows, and an invalid panel display value falls back to its default (#433).
+- Web app fixes (#274, #285, #290, #296, #298, #306, #324, #327, #329, #330, #363, #373, #374, #375, #397, #410, #421, #433):
+  - The comment and ask boxes of a panel with no data open beside the panel, a span's logs never read the audit datasource, and **Open trace** on a log line selects the line's span.
+  - Narrow layouts and side panels no longer cover or cut the editor, the top row, block handles, legends, the Controls sheet or the observation toolbar.
+  - The panel Ask popover scrolls to a follow-up, Explore keeps the time range when the source changes, and trace durations and toolbars fit their space.
+  - The import page shows a file it cannot read as such and ignores new input while it saves, and Sign out everywhere, a failed key creation and a moved composer no longer show stale state.
+  - The logs fields column can no longer leave the page unselectable, a write made offline fails with its reason, and opening a saved search in **Write a query** mode shows its query.
+
+### Security
+
+- ClickHouse connections refuse link-local, metadata and unspecified addresses, as the HTTP datasources already did (#391).
+- Responses carry `Strict-Transport-Security: max-age=31536000` when `SLASHOBSERVE_PUBLIC_URL` is an `https` URL (#392).
+- Recent items and prompt history in the browser are kept apart for each person who signs in, and CSV exports quote a cell that starts with `=`, `+`, `-` or `@` (#397).
+- A run token stops working when the grant its run is assigned to expires, as it did when the grant was revoked (#433).
+- The query layer logs a panic by its type only, and a stored datasource's load failure without the error's text (#433).
+- `mark3labs/mcp-go` is v1.6.0, for GO-2026-6911 (#342).
+- The harness pins `hono` 4.13.16 and `@hono/node-server` 2.1.6, past the advisories `make audit` had ignored (#381).
+- The SREGym adapter binds its port-forwards to loopback and the Docker bridge gateway only (#395).
+
 ## [0.1.5] - 2026-11-24
 
 This release adds features and one database migration despite its patch number.

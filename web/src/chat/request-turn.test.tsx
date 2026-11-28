@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { OriginFields } from "@/observe/request-origin"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -56,7 +57,7 @@ function renderTurn(summary: TurnSummary) {
 
 beforeEach(() => {
   fetchMock.mockReset()
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => vi.unstubAllGlobals()
 })
 
@@ -89,8 +90,8 @@ describe("RequestTurn with a build saved before the run finished", () => {
   }
 
   beforeEach(() => {
-    fetchMock.mockImplementation(
-      async () =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
         new Response(
           JSON.stringify({
             dashboard: { id: "d1" },
@@ -107,6 +108,7 @@ describe("RequestTurn with a build saved before the run finished", () => {
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )
+      )
     )
   })
 
@@ -154,12 +156,13 @@ describe("RequestTurn while a run settles", () => {
   }
 
   function serve(detail: object) {
-    fetchMock.mockImplementation(
-      async () =>
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ request: detail }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
   }
 

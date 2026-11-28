@@ -1,38 +1,41 @@
+import * as z from "zod/mini"
 import { create } from "zustand"
 
-import { exploreKinds, type ExploreKind } from "./sources"
+import { parseJson, validItems } from "@/lib/parse"
+
+import type { ExploreKind } from "./sources"
 
 const storageKey = "slashobserve-explore-datasource"
 const rememberedCap = 20
 
 type Memory = Record<ExploreKind, string[]>
 
-function uidList(value: unknown): string[] {
-  if (typeof value === "string") return [value]
-  if (!Array.isArray(value)) return []
-  return value
-    .filter((uid): uid is string => typeof uid === "string")
-    .slice(0, rememberedCap)
-}
+const uidList = z.catch(
+  z.union([
+    z.pipe(
+      z.string(),
+      z.transform((uid) => [uid])
+    ),
+    z.pipe(
+      validItems(z.string()),
+      z.transform((uids) => uids.slice(0, rememberedCap))
+    ),
+  ]),
+  []
+)
+
+const storedMemory = z.object({
+  logs: uidList,
+  traces: uidList,
+  metrics: uidList,
+})
 
 function emptyMemory(): Memory {
   return { logs: [], traces: [], metrics: [] }
 }
 
 export function parseMemory(raw: string | null): Memory {
-  try {
-    const parsed: unknown = JSON.parse(raw ?? "")
-    if (typeof parsed !== "object" || parsed === null) return emptyMemory()
-    const stored = parsed as Record<string, unknown>
-    return {
-      ...emptyMemory(),
-      ...Object.fromEntries(
-        exploreKinds.map((kind) => [kind, uidList(stored[kind])])
-      ),
-    }
-  } catch {
-    return emptyMemory()
-  }
+  return parseJson(storedMemory, raw, emptyMemory())
 }
 
 export function rememberIn(list: readonly string[], uid: string): string[] {

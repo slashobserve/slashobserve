@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type SubmitEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { sentence } from "@/api/errors"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,7 +19,6 @@ import { Label } from "@/components/ui/label"
 import { dashboardKeys } from "@/api/keys"
 import { panelTitles } from "@/history/diff-groups"
 import { loadSpecValidator } from "@/spec"
-import { sentence } from "@/observe/queries"
 
 import { useAddVersion } from "../queries"
 import { saveToast } from "../save-outcome"
@@ -126,11 +126,12 @@ export function SaveLayoutDialog({ dashboardId, open, onOpenChange }: Props) {
       })
       .then(
         (outcome) => finish(saveToast(outcome)),
-        (failure) => setProblem(saveProblemFrom(failure, rejectedHeading))
+        (failure: unknown) =>
+          setProblem(saveProblemFrom(failure, rejectedHeading))
       )
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (error !== null || pending) return

@@ -13,6 +13,7 @@ import { useCanvasTool } from "@/dashboards/canvas-tools"
 import { useLayoutStore } from "@/dashboards/edit/layout-store"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { routeTree } from "@/routeTree.gen"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 const dashboardId = "0b8e4c55-6c55-4d6a-9d8a-2a8c5b5e9a01"
@@ -112,25 +113,31 @@ function mockServer(served: unknown = envelope) {
   vi.stubGlobal("EventSource", IdleEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (input: Request | string) => {
-      const url = new URL(
-        typeof input === "string" ? input : input.url,
-        "http://localhost"
-      )
-      switch (url.pathname) {
-        case "/api/v1/auth/session":
-          return json({ authenticated: true, principal: admin })
-        case `/api/v1/dashboards/${dashboardId}`:
-          return json(served)
-        case "/api/v1/agent":
-          return json({ available: true })
-        case "/api/v1/datasources":
-          return json({ datasources: [] })
-        case "/api/v1/folders":
-          return json({ folders: [] })
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+    completing(
+      vi.fn((input: Request | string) => {
+        const url = new URL(
+          typeof input === "string" ? input : input.url,
+          "http://localhost"
+        )
+        switch (url.pathname) {
+          case "/api/v1/auth/session":
+            return Promise.resolve(
+              json({ authenticated: true, principal: admin })
+            )
+          case `/api/v1/dashboards/${dashboardId}`:
+            return Promise.resolve(json(served))
+          case "/api/v1/agent":
+            return Promise.resolve(json({ available: true }))
+          case "/api/v1/datasources":
+            return Promise.resolve(json({ datasources: [] }))
+          case "/api/v1/folders":
+            return Promise.resolve(json({ folders: [] }))
+        }
+        return Promise.resolve(
+          json({ error: "not found", code: "not_found" }, 404)
+        )
+      })
+    )
   )
 }
 
@@ -225,7 +232,7 @@ describe("dashboard page panes", () => {
   })
 
   it("returns focus to the More button when Escape closes the Spec JSON pane, even when no animation frame runs", async () => {
-    vi.mocked(window.requestAnimationFrame).mockRestore()
+    vi.mocked(window).requestAnimationFrame.mockRestore()
     useActivityStore.setState({ open: false })
     const { user } = renderDashboard()
     await user.click(await screen.findByRole("button", { name: /^More:/ }))
@@ -299,7 +306,7 @@ describe("dashboard page panel keys", () => {
       )
     )
     const copy = screen.getAllByRole("article", { name: "Latency" })[1]
-    await user.hover(copy)
+    await user.hover(copy!)
     await user.keyboard("c")
     await waitFor(() =>
       expect(router.state.location.search).toMatchObject({
@@ -400,7 +407,7 @@ describe("dashboard page panel keys", () => {
     )
     await waitFor(() => expect(agentRequested()).toBe(true))
     const copy = screen.getAllByRole("article", { name: "Latency" })[1]
-    await user.hover(copy)
+    await user.hover(copy!)
     await waitFor(async () => {
       await user.keyboard("a")
       expect(router.state.location.search).toMatchObject({ tab: "chat" })

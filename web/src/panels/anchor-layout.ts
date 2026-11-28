@@ -13,7 +13,7 @@ import { rendererManifests } from "./index"
 export type PublishedLayout = { type: string; layout: unknown }
 
 export type AnchorLayoutStore = {
-  publish: (type: string, layout: unknown | null) => void
+  publish: (type: string, layout: unknown) => void
   current: () => PublishedLayout | null
   subscribe: (listener: () => void) => () => void
 }

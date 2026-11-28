@@ -3,7 +3,7 @@ import {
   useId,
   useReducer,
   useRef,
-  type FormEvent,
+  type SubmitEvent,
   type RefObject,
 } from "react"
 import { useQuery } from "@tanstack/react-query"
@@ -39,7 +39,7 @@ import {
   keyNameError,
 } from "./key-status"
 import {
-  problemText,
+  accountProblemText,
   serviceAccountsQuery,
   useCreateKey,
   useCreateServiceAccount,
@@ -132,7 +132,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
   const showAccountNameError =
     accountNameProblem !== null && (submitted || newAccountName.length > 0)
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (pending || locked || loadingAccounts) return
     if (keyNameProblem !== null) {
@@ -167,7 +167,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
       } catch (error) {
         dispatch({
           type: "failed",
-          problem: problemText(error, {
+          problem: accountProblemText(error, {
             accountName: newAccountName,
             what: "account",
           }),
@@ -183,7 +183,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
       } catch (error) {
         dispatch({
           type: "failed",
-          problem: problemText(error, { what: "account" }),
+          problem: accountProblemText(error, { what: "account" }),
         })
         return
       }
@@ -201,7 +201,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
         onError: (error) =>
           dispatch({
             type: "failed",
-            problem: problemText(error, { what: "key" }),
+            problem: accountProblemText(error, { what: "key" }),
           }),
       }
     )

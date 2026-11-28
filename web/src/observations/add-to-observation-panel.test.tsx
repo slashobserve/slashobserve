@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DataPanel } from "@/spec"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AddToObservationPanel } from "./add-to-observation-panel"
+import { matching } from "@/test/matchers"
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -78,21 +80,23 @@ function stubServer(replies: Record<string, Reply>) {
   const calls: Call[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      const text = await request.clone().text()
-      calls.push({
-        method: request.method,
-        path: url.pathname,
-        body: text === "" ? undefined : JSON.parse(text),
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        const text = await request.clone().text()
+        calls.push({
+          method: request.method,
+          path: url.pathname,
+          body: text === "" ? undefined : JSON.parse(text),
+        })
+        const reply = replies[`${request.method} ${url.pathname}`]
+        if (reply === undefined) return new Response(null, { status: 599 })
+        return new Response(JSON.stringify(reply.body), {
+          status: reply.status,
+          headers: { "Content-Type": "application/json" },
+        })
       })
-      const reply = replies[`${request.method} ${url.pathname}`]
-      if (reply === undefined) return new Response(null, { status: 599 })
-      return new Response(JSON.stringify(reply.body), {
-        status: reply.status,
-        headers: { "Content-Type": "application/json" },
-      })
-    })
+    )
   )
   return calls
 }
@@ -176,7 +180,7 @@ describe("AddToObservationPanel", () => {
     expect(toast.success).toHaveBeenCalledWith(
       "Added to Payments down",
       expect.objectContaining({
-        action: expect.objectContaining({ label: "Open" }),
+        action: matching({ label: "Open" }),
       })
     )
   })

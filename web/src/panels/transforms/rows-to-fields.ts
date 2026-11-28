@@ -2,6 +2,7 @@ import type { FieldProps, Transform } from "@/spec"
 
 import { isNumber } from "../reducers"
 import {
+  frameName,
   cell,
   copyFrame,
   rowCount,
@@ -9,6 +10,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type RowsToFieldsOptions = Extract<Transform, { type: "rowsToFields" }>
 type Mapping = NonNullable<RowsToFieldsOptions["mappings"]>[number]
@@ -41,7 +43,7 @@ export function configProps(
       props[target] = value
     }
   }
-  return Object.keys(props).length > 0 ? (props as FieldProps) : undefined
+  return Object.keys(props).length > 0 ? props : undefined
 }
 
 function columnFor(
@@ -84,13 +86,13 @@ function toFields(
       configured.map(({ target, column }) => [target, cell(column, row)])
     )
     fields.push({
-      name: String(cell(nameColumn, row) ?? ""),
+      name: wireText(cell(nameColumn, row) ?? ""),
       type: valueColumn.type,
       values: [cell(valueColumn, row)],
       ...(config ? { config } : {}),
     })
   }
-  return { ref: frame.ref, name: frame.name, fields }
+  return { ref: frame.ref, ...frameName(frame), fields }
 }
 
 export function rowsToFields(

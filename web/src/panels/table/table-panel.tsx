@@ -106,6 +106,7 @@ import {
   type TableColumn,
   type TableRow as ModelRow,
 } from "./table-model"
+import { wireText } from "../display-read"
 
 const maxRows = 1000
 const expandWidth = 32
@@ -155,7 +156,7 @@ function compareValues(a: unknown, b: unknown): number {
     return b === null || b === undefined ? 0 : 1
   if (b === null || b === undefined) return -1
   if (typeof a === "number" && typeof b === "number") return a - b
-  return collator.compare(String(a), String(b))
+  return collator.compare(wireText(a), wireText(b))
 }
 
 function cellFill(
@@ -791,6 +792,7 @@ const TablePanel: PanelRenderer = ({
       ...views.map((view, index): PanelGridColumn<ModelRow> => {
         const key = view.column.key
         const autoHeight = growsWith(fields, display, view.column, samples)
+        const columnWidth = layout?.widths[index]
         return {
           id: key,
           label: view.column.label,
@@ -810,12 +812,12 @@ const TablePanel: PanelRenderer = ({
               onClear={(column) => changeFilters(clearFilter(filters, column))}
             />
           ),
-          sort: showHeader
-            ? sort?.key === key
-              ? sort.direction
-              : "none"
-            : undefined,
-          onSort: showHeader ? () => toggleSort(key) : undefined,
+          ...(showHeader
+            ? {
+                sort: sort?.key === key ? sort.direction : "none",
+                onSort: () => toggleSort(key),
+              }
+            : {}),
           cell: (row) => (
             <BodyCell
               view={view}
@@ -831,10 +833,13 @@ const TablePanel: PanelRenderer = ({
           cellStyle: (row) => ({
             backgroundColor: cellFill(fields, views, view.column, row) ?? "",
           }),
-          footer: (row) => (
-            <FooterCell footer={footer[row]} index={index} view={view} />
-          ),
-          width: layout?.widths[index],
+          footer: (row) => {
+            const line = footer[row]
+            return line === undefined ? null : (
+              <FooterCell footer={line} index={index} view={view} />
+            )
+          },
+          ...(columnWidth === undefined ? {} : { width: columnWidth }),
           pinned: index < frozen,
           autoHeight,
           wrapHeader: showHeader && view.wrapHeader,
@@ -939,7 +944,7 @@ const TablePanel: PanelRenderer = ({
           headerHeight={showHeader ? headerPx : 0}
           footerRows={footer.length}
           footerHeight={footerRowPx}
-          details={expandable ? details : undefined}
+          {...(expandable ? { details } : {})}
           sizeToContent={layout === null}
           onLayout={measure}
         />

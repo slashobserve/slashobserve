@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type Ref } from "react"
+import { useId, useRef, useState, type SubmitEvent, type Ref } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { Checkbox } from "@/components/ui/checkbox"
@@ -44,14 +44,14 @@ function TextField({
   problem,
   disabled,
 }: {
-  ref?: Ref<HTMLInputElement>
+  ref?: Ref<HTMLInputElement> | undefined
   id: string
   label: string
   value: string
   onChange: (value: string) => void
-  placeholder?: string
-  problem?: string | null
-  disabled?: boolean
+  placeholder?: string | undefined
+  problem?: string | null | undefined
+  disabled?: boolean | undefined
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -89,7 +89,7 @@ function ServiceCombobox({
   type,
   disabled,
 }: {
-  ref?: Ref<HTMLInputElement>
+  ref?: Ref<HTMLInputElement> | undefined
   id: string
   value: string
   onChange: (value: string) => void
@@ -192,7 +192,7 @@ export function TraceSearchForm({
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setChecked(true)
     if (queryReplacesFields) {

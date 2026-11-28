@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 
@@ -57,7 +57,7 @@ function GroupByKeyForm({
   const problem = key !== "" && !isGroupByKey(key)
   const canAdd = !full && isGroupByKey(key) && !selected.includes(key)
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (canAdd) onAdd(key)
   }

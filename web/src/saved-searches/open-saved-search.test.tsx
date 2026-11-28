@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { savedSearchKeys } from "@/api/keys"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import type { SearchDraft } from "./draft"
@@ -148,18 +149,17 @@ describe("OpenSavedSearch", () => {
     const sent: unknown[] = []
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        sent.push(await request.clone().json())
-        return Response.json({ ...logsSaved, query: "level:warn" })
-      })
+      completing(
+        vi.fn(async (request: Request) => {
+          sent.push(await request.clone().json())
+          return Response.json({ ...logsSaved, query: "level:warn" })
+        })
+      )
     )
+    const draft = { ...logsDraft, query: "level:warn", from: "now-1h" }
+    delete draft.filters
     const { user } = setup({
-      draft: {
-        ...logsDraft,
-        query: "level:warn",
-        filters: undefined,
-        from: "now-1h",
-      },
+      draft,
     })
     await user.click(updateButton()!)
     await waitFor(() =>
@@ -187,10 +187,12 @@ describe("OpenSavedSearch", () => {
     const sent: unknown[] = []
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        sent.push(await request.clone().json())
-        return Response.json(tracesSaved)
-      })
+      completing(
+        vi.fn(async (request: Request) => {
+          sent.push(await request.clone().json())
+          return Response.json(tracesSaved)
+        })
+      )
     )
     const { user } = setup({
       stored: { ...tracesSaved, query: "{ status = error }" },
@@ -204,10 +206,9 @@ describe("OpenSavedSearch", () => {
   it("offers Update on a metrics search when its mode changed", () => {
     setup({ stored: metricsSaved, draft: metricsDraft })
     expect(updateButton()).toBeNull()
-    setup({
-      stored: metricsSaved,
-      draft: { ...metricsDraft, filters: undefined },
-    })
+    const draft = { ...metricsDraft }
+    delete draft.filters
+    setup({ stored: metricsSaved, draft })
     expect(updateButton()).toBeVisible()
   })
 

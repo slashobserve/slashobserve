@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { PinnedDashboards, useVisiblePins } from "./pinned-dashboards"
@@ -29,27 +30,31 @@ function serve(initial: Pin[], dashboard = { id: "d9", title: "Checkout" }) {
   const calls: string[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      calls.push(`${request.method} ${pathname}`)
-      if (pathname.endsWith("/stars")) return json({ items })
-      if (pathname.endsWith("/star")) {
-        const id = pathname.split("/").at(-2)!
-        items =
-          request.method === "PUT"
-            ? [pin(id, dashboard.title), ...items]
-            : items.filter((item) => item.id !== id)
-        return new Response(null, { status: 204 })
-      }
-      return json({
-        dashboard: {
-          id: dashboard.id,
-          title: dashboard.title,
-          folder: { id: "f1", title: "General" },
-        },
-        version: { version: 1 },
+    completing(
+      vi.fn((request: Request) => {
+        const { pathname } = new URL(request.url)
+        calls.push(`${request.method} ${pathname}`)
+        if (pathname.endsWith("/stars")) return Promise.resolve(json({ items }))
+        if (pathname.endsWith("/star")) {
+          const id = pathname.split("/").at(-2)!
+          items =
+            request.method === "PUT"
+              ? [pin(id, dashboard.title), ...items]
+              : items.filter((item) => item.id !== id)
+          return Promise.resolve(new Response(null, { status: 204 }))
+        }
+        return Promise.resolve(
+          json({
+            dashboard: {
+              id: dashboard.id,
+              title: dashboard.title,
+              folder: { id: "f1", title: "General" },
+            },
+            version: { version: 1 },
+          })
+        )
       })
-    })
+    )
   )
   return calls
 }

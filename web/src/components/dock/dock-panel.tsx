@@ -2,7 +2,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -26,7 +25,7 @@ type Props = {
   bounds: WidthBounds
   onWidthChange: (width: number) => void
   stacked: DockStacking
-  hidden?: boolean
+  hidden?: boolean | undefined
   isInbox?: boolean
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void
   ref?: Ref<HTMLElement>
@@ -96,7 +95,7 @@ export function DockPanel({
       onKeyDown={onKeyDown}
       data-sheet={mode === "sheet" ? "" : undefined}
       data-peek={mode === "sheet" && peek ? "" : undefined}
-      style={{ "--dock-w": `${width}px` } as CSSProperties}
+      style={{ "--dock-w": `${width}px` }}
       className={cn("group/dock", frameClass, modeClass[mode])}
     >
       {mode === "sheet" ? (

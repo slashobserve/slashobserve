@@ -71,7 +71,7 @@ function message(threadId: string, body: string): Message {
     can_delete: false,
     block_id: null,
     reply_to: null,
-  } as Message
+  }
 }
 
 const agent: Message["actor"] = {
@@ -155,7 +155,7 @@ beforeEach(() => {
   })
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response("{}", { status: 200 }))
+    vi.fn(() => Promise.resolve(new Response("{}", { status: 200 })))
   )
 })
 

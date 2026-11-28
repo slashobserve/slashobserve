@@ -5,11 +5,17 @@ import { renderWithProviders } from "@/test/render"
 
 import { RepairQueue } from "./repair-page"
 import type { RepairItem } from "./repair-state"
+import { must } from "@/test/must"
 
-function item(id: string, title: string, extra: Partial<RepairItem> = {}) {
+function item(
+  id: string,
+  title: string,
+  extra: Partial<RepairItem> = {}
+): RepairItem {
   return {
     id,
     title,
+    url: `/d/${id}`,
     folder: { id: "f1", title: "Shop", general: false, personal: false },
     unverified_panels: 2,
     unverified_variables: 0,
@@ -17,7 +23,7 @@ function item(id: string, title: string, extra: Partial<RepairItem> = {}) {
     last_import_at: "2026-11-06T09:00:00Z",
     repair: null,
     ...extra,
-  } as unknown as RepairItem
+  }
 }
 
 function json(body: unknown, status = 200): Response {
@@ -41,7 +47,12 @@ function serve(items: RepairItem[], agentAvailable: boolean) {
         return json({ dashboards: items, next_cursor: null })
       }
       if (url.pathname === "/api/v1/agent") {
-        return json({ available: agentAvailable })
+        return json({
+          available: agentAvailable,
+          provider: null,
+          model: null,
+          effort: null,
+        })
       }
       return json({ error: { code: "not_found", message: "no" } }, 404)
     })
@@ -72,7 +83,7 @@ describe("RepairQueue", () => {
     })
     expect(buttons[1]).toHaveAttribute("aria-disabled", "true")
 
-    await user.click(buttons[0])
+    await user.click(must(buttons[0]))
     await waitFor(() => expect(posted).toEqual([{ dashboard_ids: ["d1"] }]))
   })
 

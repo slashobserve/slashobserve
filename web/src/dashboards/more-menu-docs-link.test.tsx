@@ -9,11 +9,12 @@ import { MoreMenu } from "./more-menu"
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
+    vi.fn(() =>
+      Promise.resolve(
         new Response(JSON.stringify({ available: false }), {
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
   )
 })

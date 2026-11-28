@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { datasourceKeys } from "@/api/keys"
 import { describeRange } from "@/lib/time"
 import type { Block } from "@/observations/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { PageRangeContext, type PageRange } from "./block-data"
@@ -67,13 +68,14 @@ function json(body: unknown, status: number): Response {
 const blockData = "/api/v1/blocks/b1/data"
 
 function stubData(response: () => Response) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (request) =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((request) =>
+    Promise.resolve(
       new URL(request.url).pathname === blockData
         ? response()
         : json({ available: false }, 200)
+    )
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -158,8 +160,8 @@ describe("PanelBlock", () => {
 
     expect(await screen.findByText("No data")).toBeTruthy()
     const [url] = dataRequests(fetch)
-    expect(url.searchParams.get("from")).toBe("2026-11-06T10:00:00Z")
-    expect(url.searchParams.get("to")).toBe("2026-11-06T11:00:00Z")
+    expect(url?.searchParams.get("from")).toBe("2026-11-06T10:00:00Z")
+    expect(url?.searchParams.get("to")).toBe("2026-11-06T11:00:00Z")
   })
 
   it("names the datasource, says which window the block is pinned to and credits the person who added it", async () => {
@@ -314,7 +316,7 @@ describe("PanelBlock", () => {
         dataRequests(fetch).at(-1)?.searchParams.getAll("var-env")
       ).toEqual(["staging"])
     )
-    expect(dataRequests(fetch)[0].searchParams.getAll("var-env")).toEqual([
+    expect(dataRequests(fetch)[0]?.searchParams.getAll("var-env")).toEqual([
       "prod",
     ])
   })
@@ -331,8 +333,8 @@ describe("PanelBlock", () => {
     ).toBeTruthy()
     await waitFor(() => expect(dataRequests(fetch)).toHaveLength(1))
     const [url] = dataRequests(fetch)
-    expect(url.searchParams.get("from")).toBe(page.from)
-    expect(url.searchParams.get("to")).toBe(page.to)
+    expect(url?.searchParams.get("from")).toBe(page.from)
+    expect(url?.searchParams.get("to")).toBe(page.to)
   })
 
   it("shows the last hour live when neither the page nor the block has a range", async () => {
@@ -344,8 +346,8 @@ describe("PanelBlock", () => {
     ).toBeTruthy()
     await waitFor(() => expect(dataRequests(fetch)).toHaveLength(1))
     const [url] = dataRequests(fetch)
-    expect(url.searchParams.get("from")).toBe("now-1h")
-    expect(url.searchParams.get("to")).toBe("now")
+    expect(url?.searchParams.get("from")).toBe("now-1h")
+    expect(url?.searchParams.get("to")).toBe("now")
   })
 
   it("pins a following block to the window it shows now", async () => {
@@ -450,7 +452,7 @@ describe("PanelBlock", () => {
     expect(await screen.findByText("checkout")).toBeTruthy()
     expect(screen.queryByRole("textbox")).toBeNull()
     await waitFor(() => expect(dataRequests(fetch)).toHaveLength(1))
-    expect(dataRequests(fetch)[0].searchParams.getAll("var-svc")).toEqual([
+    expect(dataRequests(fetch)[0]?.searchParams.getAll("var-svc")).toEqual([
       "checkout",
     ])
   })

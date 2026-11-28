@@ -24,9 +24,10 @@ type FocusRequest = { from: number; to: number }
 export const Route = createFileRoute("/_authed/d/$dashboardId/versions")({
   validateSearch: validateHistorySearch,
   loader: async ({ context, params }) => {
-    await context.queryClient.ensureQueryData(
-      latestDashboardQuery(context.queryClient, params.dashboardId)
-    )
+    await context.queryClient.query({
+      ...latestDashboardQuery(context.queryClient, params.dashboardId),
+      staleTime: "static",
+    })
   },
   errorComponent: ({ error }) => {
     if (

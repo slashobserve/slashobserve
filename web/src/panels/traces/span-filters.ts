@@ -106,8 +106,7 @@ export function criticalPath(spans: readonly Span[]): Set<string> {
   }
   const path = new Set<string>()
   const pending = lastFinishing(children.get(null) ?? [])
-  while (pending.length > 0) {
-    const span = pending.pop()!
+  for (let span = pending.pop(); span !== undefined; span = pending.pop()) {
     path.add(span.id)
     pending.push(...lastFinishing(children.get(span.id) ?? []))
   }
@@ -155,8 +154,8 @@ export function errorAncestors(spans: readonly Span[]): Set<string> {
 
 function withChildrenMarked(spans: Span[]): Span[] {
   return spans.map((span, index) => {
-    const hasChildren =
-      index + 1 < spans.length && spans[index + 1].depth > span.depth
+    const next = spans[index + 1]
+    const hasChildren = next !== undefined && next.depth > span.depth
     return hasChildren === span.hasChildren ? span : { ...span, hasChildren }
   })
 }

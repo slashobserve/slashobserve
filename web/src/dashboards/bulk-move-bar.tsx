@@ -1,6 +1,7 @@
 import { useId, useState } from "react"
 import { toast } from "sonner"
 
+import { loadProblemText } from "@/api/errors"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -11,7 +12,6 @@ import {
 } from "@/components/ui/select"
 import { moveChoices } from "@/folders/move-targets"
 import type { Folder } from "@/folders/queries"
-import { loadProblemText } from "@/service-accounts/queries"
 
 import { bulkMoveResult, splitByFolder } from "./bulk-move"
 import type { DashboardSummary } from "./dashboard-columns"
@@ -45,17 +45,18 @@ export function BulkMoveBar({ selected, folders, onMoved, onClear }: Props) {
       )
     )
     setMoving(false)
-    const failed = outcomes.flatMap((outcome, index) =>
-      outcome.status === "rejected"
+    const failed = toMove.flatMap((dashboard, index) => {
+      const outcome = outcomes[index]
+      return outcome?.status === "rejected"
         ? [
             {
-              id: toMove[index]!.id,
-              title: toMove[index]!.title,
+              id: dashboard.id,
+              title: dashboard.title,
               reason: loadProblemText(outcome.reason),
             },
           ]
         : []
-    )
+    })
     const result = bulkMoveResult({
       folder: folderTitle,
       moved: toMove.length - failed.length,

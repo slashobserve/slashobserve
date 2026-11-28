@@ -35,7 +35,7 @@ export function AddToDashboardAction({
       {open ? (
         <AddPanelToDashboard
           idBase={panel.id}
-          defaultTitle={panel.title ?? "Traces"}
+          defaultTitle={panel.title}
           description={`Adds a full-width ${kind} panel with this query under the dashboard's last row.`}
           summary={`Add a ${kind} panel from the traces page`}
           panelFor={(slot) => placedPanel(panel, slot)}

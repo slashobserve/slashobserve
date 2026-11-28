@@ -7,6 +7,12 @@ import { cn } from "@/lib/utils"
 import { gridMargin } from "./fit-layout"
 import { gridRowHeight } from "./stack-heights"
 
+type WithCustomProperties = CSSProperties & Record<`--${string}`, string>
+
+function activityWidth(width: number): WithCustomProperties {
+  return { "--activity-w": `${width}px` }
+}
+
 export function pageClass(stacked: boolean) {
   return cn(
     "flex overflow-x-clip bg-background text-foreground narrow:overflow-x-visible",
@@ -55,7 +61,7 @@ export function DashboardPageSkeleton() {
         {open ? (
           <div
             aria-hidden="true"
-            style={{ "--activity-w": `${layout.width}px` } as CSSProperties}
+            style={activityWidth(layout.width)}
             className={cn(
               "bg-background narrow:fixed narrow:inset-x-0 narrow:bottom-0 narrow:z-40 narrow:h-[85svh] narrow:w-auto narrow:rounded-t-card narrow:border-t narrow:border-l-0",
               layout.stacked

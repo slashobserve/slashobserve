@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query"
 import { renderHook, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import type { HealthItem, HealthProblem } from "./health-labels"
@@ -43,14 +44,18 @@ const item = {
 function serve(dashboards: HealthItem[]) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const body = new URL(request.url).pathname.endsWith("/agent")
-        ? { available: true }
-        : { dashboards, next_cursor: null }
-      return new Response(JSON.stringify(body), {
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn((request: Request) => {
+        const body = new URL(request.url).pathname.endsWith("/agent")
+          ? { available: true }
+          : { dashboards, next_cursor: null }
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
-    })
+    )
   )
 }
 

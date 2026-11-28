@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { createFieldResolver } from "../field-config"
 import type { PreparedFrame } from "../transforms"
 import { seriesName } from "../transforms"
 import { alignFrames } from "../timeseries/align"
@@ -20,7 +21,7 @@ function frame(
     values: unknown[]
   }[]
 ): PreparedFrame {
-  return { ref, fields } as PreparedFrame
+  return { ref, fields }
 }
 
 const speed = frame("A", [
@@ -83,7 +84,7 @@ describe("aligning on the x field", () => {
     const aligned = alignFrames([speed], seriesName, [], trendSource(undefined))
     expect(aligned.xs).toEqual([10, 20, 30])
     expect(aligned.series.map((s) => s.field.name)).toEqual(["power"])
-    expect(aligned.series[0].values).toEqual([100, 200, 300])
+    expect(aligned.series[0]?.values).toEqual([100, 200, 300])
   })
 
   it("joins frames on shared x values", () => {
@@ -107,7 +108,18 @@ describe("aligning on the x field", () => {
 
 describe("xAxisFor", () => {
   it("formats ticks with the field config", () => {
-    const axis = xAxisFor(JSON.stringify({ unit: "s", mappings: [] }))
+    const field = { name: "x", type: "number" as const, values: [90] }
+    const frame = { ref: "A", fields: [field] }
+    const config = createFieldResolver({
+      id: "p1",
+      title: "Trend",
+      gridPos: { x: 0, y: 0, w: 12, h: 8 },
+      type: "trend",
+      datasource: "prom",
+      queries: [{ query: "q" }],
+      unit: "s",
+    }).configFor(frame, field)
+    const axis = xAxisFor(config)
     expect(axis?.kind).toBe("number")
     expect(axis?.kind === "number" && axis.format(90)).toBe("1.5 min")
   })

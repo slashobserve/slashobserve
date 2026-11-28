@@ -14,6 +14,7 @@ import type { DashboardSummary } from "@/dashboards/dashboard-columns"
 import { parseSearch, stringifySearch } from "@/lib/search"
 import { Route as FolderRoute } from "@/routes/_authed/_shell/f/$folderId"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { FolderPage } from "./folder-page"
@@ -134,40 +135,57 @@ function mockServer(
   vi.stubGlobal("EventSource", IdleEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      requested.push(url)
-      if (url.pathname === "/api/v1/observations") {
-        return json({
-          observations: extras.observations ?? [],
-          next_cursor: null,
-        })
-      }
-      if (url.pathname === "/api/v1/saved-searches") {
-        return json({
-          saved_searches: extras.searches ?? [],
-          next_cursor: null,
-        })
-      }
-      if (url.pathname === `/api/v1/folders/${folderId}`) {
-        return shown === null
-          ? json({ error: { code: "not_found", message: "not found" } }, 404)
-          : json(shown)
-      }
-      if (url.pathname === "/api/v1/folders") {
-        const other = folder({ id: otherFolderId, title: "Payments" })
-        return json({ folders: shown === null ? [other] : [shown, other] })
-      }
-      if (url.pathname === "/api/v1/dashboards") {
-        listed.push(url.searchParams)
-        return json({
-          dashboards,
-          next_cursor: null,
-          total_count: dashboards.length,
-        })
-      }
-      return json({ error: { code: "not_found", message: "not found" } }, 404)
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const url = new URL(request.url)
+        requested.push(url)
+        if (url.pathname === "/api/v1/observations") {
+          return Promise.resolve(
+            json({
+              observations: extras.observations ?? [],
+              next_cursor: null,
+            })
+          )
+        }
+        if (url.pathname === "/api/v1/saved-searches") {
+          return Promise.resolve(
+            json({
+              saved_searches: extras.searches ?? [],
+              next_cursor: null,
+            })
+          )
+        }
+        if (url.pathname === `/api/v1/folders/${folderId}`) {
+          return Promise.resolve(
+            shown === null
+              ? json(
+                  { error: { code: "not_found", message: "not found" } },
+                  404
+                )
+              : json(shown)
+          )
+        }
+        if (url.pathname === "/api/v1/folders") {
+          const other = folder({ id: otherFolderId, title: "Payments" })
+          return Promise.resolve(
+            json({ folders: shown === null ? [other] : [shown, other] })
+          )
+        }
+        if (url.pathname === "/api/v1/dashboards") {
+          listed.push(url.searchParams)
+          return Promise.resolve(
+            json({
+              dashboards,
+              next_cursor: null,
+              total_count: dashboards.length,
+            })
+          )
+        }
+        return Promise.resolve(
+          json({ error: { code: "not_found", message: "not found" } }, 404)
+        )
+      })
+    )
   )
   return Object.assign(listed, { requested })
 }

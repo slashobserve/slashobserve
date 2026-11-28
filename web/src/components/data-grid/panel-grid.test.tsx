@@ -66,7 +66,7 @@ describe("PanelGrid", () => {
     expect(
       screen
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toEqual(["Name", "Count"])
     expect(container.querySelector("[data-own-header]")).not.toBeNull()
     expect(screen.getByRole("gridcell", { name: "search" })).toBeInTheDocument()
@@ -191,7 +191,12 @@ describe("PanelGrid", () => {
         ? {
             ...column,
             cell: (row: Row) => (
-              <button type="button" onClick={() => onOpen(row.id)}>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpen(row.id)
+                }}
+              >
                 {row.name}
               </button>
             ),

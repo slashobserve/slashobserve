@@ -163,7 +163,10 @@ export function useLeaveGuard<Kind extends string>({
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key !== "Escape" || event.defaultPrevented || discardOpen) return
-    if ((event.target as Element).closest('[role="alertdialog"]')) return
+    const target = event.target
+    if (target instanceof Element && target.closest('[role="alertdialog"]')) {
+      return
+    }
     event.preventDefault()
     // The dialog mounts during this keydown and its own Escape listener would see the same event and close it at once.
     window.setTimeout(() => leave(closeKind), 0)

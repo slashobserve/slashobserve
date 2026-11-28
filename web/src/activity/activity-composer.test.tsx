@@ -3,6 +3,7 @@ import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { pinnedText, ungated, type GateInput } from "@/conversation/delivery"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import {
@@ -10,6 +11,7 @@ import {
   type Replying,
   type Target,
 } from "./activity-composer"
+import { must } from "@/test/must"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -39,37 +41,42 @@ function stubServer(
   const posts: Post[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      if (request.method === "POST") {
-        posts.push({ path: pathname, body: await request.clone().json() })
-        await postHeld()
-        return json(
-          {
-            thread: { id: "t1" },
-            message: { id: "m1", thread_id: "t1", body: "", ...sent },
-            to: "everyone",
-            replayed: false,
-          },
-          201
-        )
-      }
-      if (pathname === "/api/v1/agent") {
-        return json({
-          available: true,
-          provider: "anthropic",
-          model: "claude-haiku-5-5",
-          effort: null,
-        })
-      }
-      if (pathname === "/api/v1/agents") {
-        return json({
-          connected: [{ grant_id: grantId, client_name: "Claude Code" }],
-          service_accounts: [],
-        })
-      }
-      return json({ service_accounts: [] })
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const { pathname } = new URL(request.url)
+        if (request.method === "POST") {
+          posts.push({
+            path: pathname,
+            body: (await request.clone().json()) as Record<string, unknown>,
+          })
+          await postHeld()
+          return json(
+            {
+              thread: { id: "t1" },
+              message: { id: "m1", thread_id: "t1", body: "", ...sent },
+              to: "everyone",
+              replayed: false,
+            },
+            201
+          )
+        }
+        if (pathname === "/api/v1/agent") {
+          return json({
+            available: true,
+            provider: "anthropic",
+            model: "claude-haiku-5-5",
+            effort: null,
+          })
+        }
+        if (pathname === "/api/v1/agents") {
+          return json({
+            connected: [{ grant_id: grantId, client_name: "Claude Code" }],
+            service_accounts: [],
+          })
+        }
+        return json({ service_accounts: [] })
+      })
+    )
   )
   return posts
 }
@@ -171,8 +178,8 @@ describe("ActivityComposer", () => {
       body: {
         target: "dashboard:dashboard",
         body: "Raise the threshold",
-        client_id: expect.any(String),
-        time_zone: expect.any(String),
+        client_id: expect.any(String) as unknown,
+        time_zone: expect.any(String) as unknown,
         panel_id: "latency",
       },
     })
@@ -185,7 +192,7 @@ describe("ActivityComposer", () => {
     expect(posts).toHaveLength(0)
     await user.keyboard("{Enter}")
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].body.body).toBe("one\ntwo")
+    expect(must(posts[0]).body.body).toBe("one\ntwo")
     expect(await field()).toHaveValue("")
   })
 
@@ -204,7 +211,7 @@ describe("ActivityComposer", () => {
       })
     )
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].body).toMatchObject({ to: "agent" })
+    expect(must(posts[0]).body).toMatchObject({ to: "agent" })
   })
 
   it("keeps the thread's agent on when a person is mentioned in a reply", async () => {
@@ -217,8 +224,8 @@ describe("ActivityComposer", () => {
     expect(within(await form()).getByText("To: everyone here")).toBeVisible()
     await user.click(within(await form()).getByRole("button", { name: "Send" }))
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].path).toBe("/api/v1/threads/t9/messages")
-    expect(posts[0].body).not.toHaveProperty("to")
+    expect(must(posts[0]).path).toBe("/api/v1/threads/t9/messages")
+    expect(must(posts[0]).body).not.toHaveProperty("to")
   })
 
   it("asks the mentioned agent and shows the run line", async () => {
@@ -236,10 +243,10 @@ describe("ActivityComposer", () => {
       })
     )
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].body).toMatchObject({
+    expect(must(posts[0]).body).toMatchObject({
       body: "@observe raise the threshold",
     })
-    expect(posts[0].body).not.toHaveProperty("to")
+    expect(must(posts[0]).body).not.toHaveProperty("to")
     expect(
       await within(await form()).findByText(/Observe Agent is working on it/)
     ).toBeVisible()
@@ -300,7 +307,7 @@ describe("ActivityComposer", () => {
     expect(await field()).toHaveFocus()
     await user.keyboard("{Enter}")
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].path).toBe("/api/v1/threads")
+    expect(must(posts[0]).path).toBe("/api/v1/threads")
   })
 
   it("delivers a double send once", async () => {

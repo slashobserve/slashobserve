@@ -24,14 +24,14 @@ export type PieOptions = {
   valueSize: number
   legendColumns: LegendColumn[]
   legendMode: "list" | "table"
-  legendSortBy?: LegendSort
+  legendSortBy?: LegendSort | undefined
   legendSortDesc: boolean
-  legendWidth?: number
+  legendWidth?: number | undefined
   tooltip: TooltipMode
   tooltipSort: TooltipSort
   tooltipHideZeros: boolean
-  tooltipMaxWidth?: number
-  tooltipMaxHeight?: number
+  tooltipMaxWidth?: number | undefined
+  tooltipMaxHeight?: number | undefined
 }
 
 export type PieEntry = {
@@ -107,8 +107,8 @@ export function pieOptions(display: Record<string, unknown>): PieOptions {
   }
 }
 
-function isDrawn(value: number | null): value is number {
-  return value !== null && value > 0
+function drawnValue(value: number | null): number | null {
+  return value !== null && value > 0 ? value : null
 }
 
 export function pieEntries(
@@ -124,24 +124,23 @@ export function pieEntries(
     zone
   )
   const decimals = decimalsByUnit(
-    items.map(({ config, value }) => ({
-      unit: config.unit,
-      decimals: config.decimals,
-      value,
-    }))
+    items.map(({ config, value }) => ({ ...config, value }))
   )
   return items.map(({ key, label, config, value, raw }, index) => {
-    const shown = displayValue(raw, config, {
-      decimals: decimals.get(config.unit),
-    })
+    const shared = decimals.get(config.unit)
+    const shown = displayValue(
+      raw,
+      config,
+      shared === undefined ? {} : { decimals: shared }
+    )
     return {
       key,
       name: label,
       value,
       text: shown.text,
       color: shown.color ?? styleForSlot(index).color,
-      hideInLegend: config.hideInLegend === true,
-      hideInTooltip: config.hideInTooltip === true,
+      hideInLegend: config.hideInLegend,
+      hideInTooltip: config.hideInTooltip,
     }
   })
 }
@@ -164,18 +163,18 @@ export function pieModel(
   entries: readonly PieEntry[],
   hidden: ReadonlySet<string> = noneHidden
 ): PieModel {
-  const total = entries.reduce(
-    (sum, { key, value }) =>
-      isDrawn(value) && !hidden.has(key) ? sum + value : sum,
-    0
-  )
+  const total = entries.reduce((sum, { key, value }) => {
+    const drawn = drawnValue(value)
+    return drawn !== null && !hidden.has(key) ? sum + drawn : sum
+  }, 0)
   const slices: Slice[] = []
   const percents = new Map<string, number | null>()
   let angle = 0
   for (const entry of entries) {
-    const { key, value } = entry
-    if (!isDrawn(value)) {
-      percents.set(key, value === null ? null : 0)
+    const { key } = entry
+    const value = drawnValue(entry.value)
+    if (value === null) {
+      percents.set(key, entry.value === null ? null : 0)
       continue
     }
     if (hidden.has(key)) {

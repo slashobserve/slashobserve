@@ -41,13 +41,12 @@ export function arrowOf(value: unknown): Arrow {
 }
 
 function inTimeOrder(rows: RouteRow[]): RouteRow[] {
-  if (rows.some((row) => row.time === null)) return rows
-  return rows
-    .map((row, index) => ({ row, index }))
-    .sort(
-      (a, b) =>
-        (a.row.time as number) - (b.row.time as number) || a.index - b.index
-    )
+  const timed = rows.flatMap((row, index) =>
+    row.time === null ? [] : [{ row, time: row.time, index }]
+  )
+  if (timed.length < rows.length) return rows
+  return timed
+    .sort((a, b) => a.time - b.time || a.index - b.index)
     .map(({ row }) => row)
 }
 

@@ -15,6 +15,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./transforms"
+import { numberOr, reducerOr } from "./display-read"
 
 export type ReduceType = Extract<
   DataPanelType,
@@ -50,13 +51,12 @@ export function reduceOptionsOf(
 ): ReduceOptions {
   const merged = displayWithDefaults(type, display)
   return {
-    reduce: merged.reduce as Reducer,
+    reduce: reducerOr(merged.reduce, "lastNotNull"),
     allValues: merged.allValues === true,
-    limit: merged.limit as number,
-    fields:
-      typeof merged.fields === "string" && merged.fields !== ""
-        ? merged.fields
-        : undefined,
+    limit: numberOr(merged.limit, 5000),
+    ...(typeof merged.fields === "string" && merged.fields !== ""
+      ? { fields: merged.fields }
+      : {}),
   }
 }
 

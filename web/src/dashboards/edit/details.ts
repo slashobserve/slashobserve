@@ -9,7 +9,7 @@ const maxTags = 20
 const tagPattern = /^[a-z0-9][a-z0-9_.-]{0,39}$/
 
 function length(text: string): number {
-  return [...text].length
+  return Array.from(text).length
 }
 
 export function detailsOf(spec: Dashboard): Details {

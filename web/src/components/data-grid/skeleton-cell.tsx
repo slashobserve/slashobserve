@@ -11,14 +11,21 @@ export function skeletonRows(count: number): SkeletonRow[] {
   }))
 }
 
+function isKind<R extends { kind: string }, K extends R["kind"]>(
+  row: R,
+  kind: K
+): row is Extract<R, { kind: K }> {
+  return row.kind === kind
+}
+
 export function dataCell<R extends { kind: string }, K extends R["kind"]>(
   kind: K,
   skeletonClassName: string,
   render: (row: Extract<R, { kind: K }>) => ReactNode
 ) {
   return (row: R): ReactNode =>
-    row.kind === kind ? (
-      render(row as Extract<R, { kind: K }>)
+    isKind(row, kind) ? (
+      render(row)
     ) : row.kind === "skeleton" ? (
       <Skeleton className={skeletonClassName} />
     ) : null

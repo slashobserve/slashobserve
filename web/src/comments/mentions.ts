@@ -1,4 +1,5 @@
 import type { components } from "@/api/schema.gen"
+import { isOneOf } from "@/lib/parse"
 
 type Mention = components["schemas"]["Mention"]
 
@@ -38,8 +39,10 @@ const agentMention: MentionRef = { kind: "agent", id: observeHandle }
 const uuid =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 const handleRune = "[\\p{L}\\p{Nd}_-]"
+const linkedKinds = ["user", "grant", "service_account"] as const
+
 const mentionPattern = new RegExp(
-  `@\\[([^\\]\\n]*)\\]\\((user|grant|service_account):(${uuid})\\)|(?<!${handleRune})@${observeHandle}(?!${handleRune})`,
+  `@\\[([^\\]\\n]*)\\]\\((${linkedKinds.join("|")}):(${uuid})\\)|(?<!${handleRune})@${observeHandle}(?!${handleRune})`,
   "gu"
 )
 
@@ -52,14 +55,9 @@ export function mentionSegments(body: string): MentionSegment[] {
     }
     const [raw, name, kind, id] = match
     segments.push(
-      id === undefined
-        ? { kind: "mention", ref: agentMention, name: observeHandle, raw }
-        : {
-            kind: "mention",
-            ref: { kind: kind as MentionRef["kind"], id },
-            name,
-            raw,
-          }
+      id !== undefined && name !== undefined && isOneOf(linkedKinds, kind)
+        ? { kind: "mention", ref: { kind, id }, name, raw }
+        : { kind: "mention", ref: agentMention, name: observeHandle, raw }
     )
     from = match.index + raw.length
   }

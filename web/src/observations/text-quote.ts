@@ -27,11 +27,13 @@ function indexText(root: Node): TextIndex {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const index: TextIndex = { text: "", at: [] }
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const value = node.nodeValue ?? ""
+    if (!(node instanceof Text)) continue
+    const value = node.data
     for (let offset = 0; offset < value.length; offset += 1) {
-      if (space.test(value[offset])) continue
-      index.text += value[offset]
-      index.at.push({ node: node as Text, offset })
+      const char = value[offset]
+      if (char === undefined || space.test(char)) continue
+      index.text += char
+      index.at.push({ node, offset })
     }
   }
   return index
@@ -40,6 +42,9 @@ function indexText(root: Node): TextIndex {
 function rangeOf(index: TextIndex, start: number, length: number): Range {
   const first = index.at[start]
   const last = index.at[start + length - 1]
+  if (first === undefined || last === undefined) {
+    throw new RangeError(`no text at ${start}+${length}`)
+  }
   const range = document.createRange()
   range.setStart(first.node, first.offset)
   range.setEnd(last.node, last.offset + 1)
@@ -103,5 +108,5 @@ function locate(layout: TextLayout, anchor: Anchor): Rect | null {
 
 export const textAnchors: AnchorsModule = {
   hitTest: () => null,
-  locate: locate as NonNullable<AnchorsModule["locate"]>,
+  locate: locate,
 }

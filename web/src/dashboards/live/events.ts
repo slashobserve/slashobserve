@@ -1,3 +1,7 @@
+import * as z from "zod/mini"
+
+import { parseJson } from "@/lib/parse"
+
 export type DashboardEvent =
   | { type: "ready"; dashboardId: string; latestVersion: number }
   | { type: "resync"; dashboardId: string }
@@ -20,72 +24,91 @@ export type DashboardEvent =
       dashboardId: string
     }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+const text = z.string().check(z.minLength(1))
+
+const versionNumber = z.int().check(z.positive())
+
+const authorName = z.catch(
+  z.pipe(
+    z.object({ name: z.string() }),
+    z.transform((author) => author.name)
+  ),
+  ""
+)
+
+const frame = z.object({ dashboard_id: text })
+
+const frames = {
+  ready: z.object({ dashboard_id: text, latest_version: versionNumber }),
+  "version.created": z.object({
+    dashboard_id: text,
+    version: versionNumber,
+    summary: z.catch(z.string(), ""),
+    author: authorName,
+  }),
+  "dashboard.deleted": z.object({ dashboard_id: text, author: authorName }),
 }
 
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined
-}
+const plainEvents = new Set([
+  "resync",
+  "role.changed",
+  "dashboard.moved",
+  "comment.created",
+  "comment.updated",
+  "revision.updated",
+  "proposal.updated",
+] as const)
 
-function versionNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
-    ? value
-    : undefined
-}
+type PlainEvent = typeof plainEvents extends Set<infer T> ? T : never
 
-function authorNameOf(raw: Record<string, unknown>): string {
-  const author = isRecord(raw.author) ? raw.author : {}
-  return typeof author.name === "string" ? author.name : ""
+function isPlain(name: string): name is PlainEvent {
+  const known: ReadonlySet<string> = plainEvents
+  return known.has(name)
 }
 
 export function parseEvent(
   eventName: string,
   data: string
 ): DashboardEvent | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(data)
-  } catch {
-    return null
-  }
-  if (!isRecord(raw)) return null
-  const dashboardId = text(raw.dashboard_id)
-  if (dashboardId === undefined) return null
-
   switch (eventName) {
     case "ready": {
-      const latestVersion = versionNumber(raw.latest_version)
-      if (latestVersion === undefined) return null
-      return { type: "ready", dashboardId, latestVersion }
+      const raw = parseJson(frames.ready, data, null)
+      return raw === null
+        ? null
+        : {
+            type: "ready",
+            dashboardId: raw.dashboard_id,
+            latestVersion: raw.latest_version,
+          }
     }
-    case "resync":
-    case "role.changed":
-      return { type: eventName, dashboardId }
-    case "dashboard.deleted":
-      return {
-        type: "dashboard.deleted",
-        dashboardId,
-        authorName: authorNameOf(raw),
-      }
     case "version.created": {
-      const version = versionNumber(raw.version)
-      if (version === undefined) return null
-      return {
-        type: "version.created",
-        dashboardId,
-        version,
-        summary: typeof raw.summary === "string" ? raw.summary : "",
-        authorName: authorNameOf(raw),
-      }
+      const raw = parseJson(frames["version.created"], data, null)
+      return raw === null
+        ? null
+        : {
+            type: "version.created",
+            dashboardId: raw.dashboard_id,
+            version: raw.version,
+            summary: raw.summary,
+            authorName: raw.author,
+          }
     }
-    case "dashboard.moved":
-    case "comment.created":
-    case "comment.updated":
-    case "revision.updated":
-    case "proposal.updated":
-      return { type: eventName, dashboardId }
-    default:
-      return null
+    case "dashboard.deleted": {
+      const raw = parseJson(frames["dashboard.deleted"], data, null)
+      return raw === null
+        ? null
+        : {
+            type: "dashboard.deleted",
+            dashboardId: raw.dashboard_id,
+            authorName: raw.author,
+          }
+    }
+    default: {
+      if (!isPlain(eventName)) return null
+      const raw = parseJson(frame, data, null)
+      return raw === null
+        ? null
+        : { type: eventName, dashboardId: raw.dashboard_id }
+    }
   }
 }

@@ -10,6 +10,8 @@ import { renderWithProviders, testQueryClient } from "@/test/render"
 import type { InboxItem } from "./inbox-item"
 import { InboxPanel } from "./inbox-panel"
 import { useInboxPanelStore } from "./inbox-panel-store"
+import { must } from "@/test/must"
+import { matching } from "@/test/matchers"
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast: toasts }))
@@ -28,7 +30,7 @@ const ada = {
 }
 
 function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data as InboxItem["data"]
+  return data
 }
 
 function item(over: Partial<InboxItem>): InboxItem {
@@ -350,7 +352,9 @@ describe("InboxPanel", () => {
     openPanel()
     await screen.findByRole("heading", { name: "Needs you" })
 
-    await user.click(screen.getAllByRole("button", { name: "Mark done" })[0])
+    await user.click(
+      must(screen.getAllByRole("button", { name: "Mark done" })[0])
+    )
 
     await waitFor(() =>
       expect(server.states).toEqual([
@@ -361,7 +365,7 @@ describe("InboxPanel", () => {
       expect(toasts.success).toHaveBeenCalledWith(
         "Marked done",
         expect.objectContaining({
-          action: expect.objectContaining({ label: "Undo" }),
+          action: matching({ label: "Undo" }),
         })
       )
     )

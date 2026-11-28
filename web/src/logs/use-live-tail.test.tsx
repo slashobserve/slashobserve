@@ -71,7 +71,9 @@ function mount(running = true, seed: WireFrame[] = []) {
 }
 
 function latestSource(): FakeEventSource {
-  return FakeEventSource.instances[FakeEventSource.instances.length - 1]
+  const source = FakeEventSource.instances.at(-1)
+  if (source === undefined) throw new Error("no event source opened")
+  return source
 }
 
 describe("useLiveTail", () => {
@@ -273,8 +275,8 @@ describe("useLiveTail", () => {
       )
     const fetchMock = vi
       .fn()
-      .mockImplementationOnce(
-        async (_url: string, init: { signal: AbortSignal }) =>
+      .mockImplementationOnce((_url: string, init: { signal: AbortSignal }) =>
+        Promise.resolve(
           Object.assign(refusal(), {
             json: () =>
               new Promise((_resolve, reject) => {
@@ -283,8 +285,9 @@ describe("useLiveTail", () => {
                 )
               }),
           })
+        )
       )
-      .mockImplementation(async () => refusal())
+      .mockImplementation(() => Promise.resolve(refusal()))
     vi.stubGlobal("fetch", fetchMock)
     const { result } = mount()
     act(() => latestSource().connectionLost())

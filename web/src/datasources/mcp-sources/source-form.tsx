@@ -3,7 +3,7 @@ import {
   useId,
   useRef,
   useState,
-  type FormEvent,
+  type SubmitEvent,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -27,22 +27,22 @@ import {
   isDomainNotAllowed,
   sourceProblems,
   trimSource,
-  type Audience,
   type SourceInput,
   type SourceProblems,
 } from "./problems"
 import type { MCPSource } from "./queries"
+import { keysOf } from "@/lib/parse"
 
 type Props = {
   formId: string
   mode: "add" | "edit"
-  source?: MCPSource
+  source?: MCPSource | undefined
   serverError: unknown
   onSubmit: (input: SourceInput) => void
   firstInputRef: RefObject<HTMLInputElement | null>
 }
 
-const audiences = (Object.keys(audienceLabels) as Audience[]).map((value) => ({
+const audiences = keysOf(audienceLabels).map((value) => ({
   value,
   label: audienceLabels[value],
 }))
@@ -69,7 +69,7 @@ function Field({
 }: {
   id: string
   label: string
-  error?: string
+  error?: string | undefined
   hint?: string
   children: ReactNode
 }) {
@@ -148,7 +148,7 @@ export function SourceForm({
     setValues((current) => ({ ...current, ...next }))
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const found = sourceProblems(values, mode, secretStored)
     setProblems(found)

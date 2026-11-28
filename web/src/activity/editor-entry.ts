@@ -1,9 +1,15 @@
 import { useEffect } from "react"
 import { useRouter } from "@tanstack/react-router"
 
-type EntryState = { __TSR_key?: string } | null
+import { isRecord } from "@/lib/parse"
 
-const documentEntry = (window.history.state as EntryState)?.__TSR_key
+function entryKey(state: unknown): string | undefined {
+  if (!isRecord(state)) return undefined
+  const key = state.__TSR_key
+  return typeof key === "string" ? key : undefined
+}
+
+const documentEntry = entryKey(window.history.state)
 let checked = false
 
 export function withoutEditor(href: string): string {

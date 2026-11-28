@@ -40,6 +40,7 @@ Past a stream limit the server answers `429` (per person) or `503` (per server p
 On the dashboard, activity and audit streams the body's `reason` is `per_caller` or `server_capacity`.
 The audit stream answers `429` for both limits, so read the `reason` there.
 Before the server ends a dashboard, activity or audit stream itself, it sends a last `closed` event whose `reason` says why, for example `lifetime` or `stopping`.
+A dashboard stream ends with `slow_subscriber` when the client read too slowly to keep up with the dashboard's events, which a proxy that buffers the response can cause.
 A stream that ends without `closed` was cut by the client, the network or a proxy.
 
 Also set your proxy to:
@@ -158,6 +159,6 @@ It ends at the first ping after its session or key stops being valid, or after t
 
 ### The image
 
-The image carries `observe-agent` at `/usr/local/bin/observe-agent` beside `slashobserve-server`.
-The server starts `observe-agent` whenever a model provider is configured.
-The base is `distroless/base-nossl`, which has glibc for the `observe-agent` binary and still runs as the non-root user `nonroot`.
+The image carries `slashobserve-harness` at `/usr/local/bin/slashobserve-harness` beside `slashobserve-server`.
+The server starts `slashobserve-harness` whenever a model provider is configured.
+The base is `distroless/base-nossl`, which has glibc for the `slashobserve-harness` binary and still runs as the non-root user `nonroot`.

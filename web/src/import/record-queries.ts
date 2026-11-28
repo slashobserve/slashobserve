@@ -3,6 +3,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { importKeys } from "@/api/keys"
+import { noCursor } from "@/lib/paging"
 
 export function myImportsQuery() {
   return infiniteQueryOptions({
@@ -11,12 +12,16 @@ export function myImportsQuery() {
       api
         .GET("/imports", {
           params: {
-            query: { made_by: "me", limit: 20, cursor: pageParam },
+            query: {
+              made_by: "me",
+              limit: 20,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
+            },
           },
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 10_000,
   })

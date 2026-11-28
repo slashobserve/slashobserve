@@ -4,7 +4,7 @@ import {
   useState,
   type ChangeEvent,
   type DragEvent,
-  type FormEvent,
+  type SubmitEvent,
 } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import { CircleAlertIcon, FileJsonIcon } from "lucide-react"
@@ -81,7 +81,7 @@ export function ImportStart({ autoFocus }: { autoFocus: boolean }) {
     }
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     const trimmed = text.trim()
     if (trimmed === "" || fetching) return

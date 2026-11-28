@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select"
 
 import { datasourceTypes, isDatasourceType, type DatasourceType } from "./draft"
+import { intoElementRef } from "./element-ref"
 
 export type SourceKind = DatasourceType | "mcp"
 
@@ -30,7 +31,7 @@ type Props = {
   onChange: (kind: SourceKind) => void
   triggerRef?: RefObject<HTMLElement | null>
   invalid?: boolean
-  describedBy?: string
+  describedBy?: string | undefined
 }
 
 export function SourceKindSelect({
@@ -51,7 +52,7 @@ export function SourceKindSelect({
     >
       <SelectTrigger
         id={id}
-        ref={triggerRef as RefObject<HTMLButtonElement> | undefined}
+        ref={intoElementRef(triggerRef)}
         className="w-full narrow:h-11"
         aria-invalid={invalid}
         aria-describedby={describedBy}

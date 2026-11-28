@@ -1,4 +1,7 @@
+import * as z from "zod/mini"
+
 import type { ApiError } from "@/api/errors"
+import { parseJson } from "@/lib/parse"
 
 const minBackoffMs = 1_000
 const maxBackoffMs = 30_000
@@ -20,16 +23,10 @@ export function shouldCheckDashboard(failures: number): boolean {
 
 export type AfterClosed = "reopen" | "stop" | "retry"
 
-function closeReason(data: string): unknown {
-  try {
-    return (JSON.parse(data) as { reason?: unknown } | null)?.reason
-  } catch {
-    return undefined
-  }
-}
+const closedFrame = z.object({ reason: z.string() })
 
 export function afterClosed(data: string): AfterClosed {
-  switch (closeReason(data)) {
+  switch (parseJson(closedFrame, data, null)?.reason) {
     case "lifetime":
       return "reopen"
     case "access_lost":

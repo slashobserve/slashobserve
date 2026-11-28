@@ -14,6 +14,7 @@ import {
   tracesDraft,
   type SearchDraft,
 } from "./draft"
+import { must } from "@/test/must"
 
 const range = { from: "now-6h", to: "now" }
 
@@ -28,15 +29,17 @@ function folder(id: string, extra: Partial<Folder> = {}, create = true) {
   } as Folder
 }
 
-const pills = encodePills(
-  addPill([], {
-    kind: "is",
-    field: "service",
-    value: "checkout",
-    negate: false,
-    pinned: false,
-    paused: false,
-  })
+const pills = must(
+  encodePills(
+    addPill([], {
+      kind: "is",
+      field: "service",
+      value: "checkout",
+      negate: false,
+      pinned: false,
+      paused: false,
+    })
+  )
 )
 
 describe("defaultTitle", () => {
@@ -58,7 +61,7 @@ describe("defaultTitle", () => {
       datasource_uid: "es",
       query: "\u{1F600}".repeat(90),
     } as SearchDraft
-    expect([...defaultTitle(draft)]).toHaveLength(80)
+    expect(Array.from(defaultTitle(draft))).toHaveLength(80)
   })
 
   it("names a trace search without a query by its service and span", () => {
@@ -214,7 +217,9 @@ describe("tracesDraft", () => {
       search: { service: "checkout" },
       range,
     })
-    expect(JSON.parse(JSON.stringify(draft)).filters).toEqual({
+    expect(
+      (JSON.parse(JSON.stringify(draft)) as { filters: unknown }).filters
+    ).toEqual({
       service: "checkout",
     })
   })
@@ -271,9 +276,9 @@ describe("matchesSaved", () => {
   })
 
   it("treats no columns the same whether the filters are missing or empty", () => {
-    expect(
-      matchesSaved({ ...draft, filters: undefined }, { ...saved, filters: {} })
-    ).toBe(true)
+    const bare = { ...draft }
+    delete bare.filters
+    expect(matchesSaved(bare, { ...saved, filters: {} })).toBe(true)
   })
 
   it.each([

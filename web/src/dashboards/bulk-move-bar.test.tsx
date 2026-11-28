@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Folder } from "@/folders/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { BulkMoveBar } from "./bulk-move-bar"
@@ -65,16 +66,16 @@ function stubMoves(failFor: string[] = []) {
     calls.push({ id, folder: body.folder_id })
     if (failFor.includes(id)) {
       return new Response(
-        JSON.stringify({ error: { code: "forbidden", message: "no edit" } }),
+        JSON.stringify({ error: "no edit", code: "forbidden" }),
         { status: 403, headers: { "Content-Type": "application/json" } }
       )
     }
-    return new Response(JSON.stringify({ id }), {
+    return new Response(JSON.stringify({ dashboard: { id } }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     })
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return calls
 }
 

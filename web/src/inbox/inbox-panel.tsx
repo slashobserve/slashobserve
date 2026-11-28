@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
-import { ApiError } from "@/api/errors"
+import { ApiError, sentence, loadProblemText } from "@/api/errors"
 import type { InboxFilter, InboxView } from "@/api/keys"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
@@ -28,8 +28,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
-import { sentence } from "@/observe/queries"
-import { loadProblemText } from "@/service-accounts/queries"
 import { useDashboardShortcuts } from "@/shortcuts/use-dashboard-shortcuts"
 
 import { groupItems, itemLink, type InboxItem } from "./inbox-item"
@@ -257,7 +255,8 @@ function InboxCard() {
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Escape" || event.defaultPrevented) return
-    if (!asideRef.current?.contains(event.target as Node)) return
+    const target = event.target
+    if (!(target instanceof Node) || !asideRef.current?.contains(target)) return
     event.preventDefault()
     closeToOpener()
   }
@@ -267,9 +266,10 @@ function InboxCard() {
     const rows = Array.from(
       listRef.current?.querySelectorAll<HTMLElement>("[data-inbox-row]") ?? []
     )
-    const row = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-inbox-row]"
-    )
+    const row =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-inbox-row]")
+        : null
     const here = row === null ? -1 : rows.indexOf(row)
     if (here < 0) return
     event.preventDefault()
@@ -277,8 +277,9 @@ function InboxCard() {
       rows.length - 1,
       Math.max(0, here + (event.key === "ArrowDown" ? 1 : -1))
     )
-    rows[next].focus()
-    setFocused(ordered[next].seq)
+    rows[next]?.focus()
+    const focusedItem = ordered[next]
+    if (focusedItem !== undefined) setFocused(focusedItem.seq)
   }
 
   function body() {
@@ -293,7 +294,7 @@ function InboxCard() {
       return (
         <LoadProblem
           title="Could not load the inbox"
-          detail={sentence(query.error.message)}
+          detail={loadProblemText(query.error)}
           retrying={query.isFetching}
           onRetry={() => void query.refetch()}
         />
@@ -344,7 +345,7 @@ function InboxCard() {
           <div className="mt-2 px-1">
             <LoadProblem
               title="Could not load more of the inbox"
-              detail={sentence(query.error?.message ?? "")}
+              detail={sentence(query.error.message)}
               retrying={false}
               onRetry={loadMore}
             />

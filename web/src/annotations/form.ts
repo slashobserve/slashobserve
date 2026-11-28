@@ -32,7 +32,7 @@ const tagPattern = /^[a-z0-9][a-z0-9_.-]{0,39}$/
 function textError(text: string): string | null {
   const trimmed = text.trim()
   if (trimmed === "") return "Enter what happened."
-  if ([...trimmed].length > maxTextLength) {
+  if (Array.from(trimmed).length > maxTextLength) {
     return `Use at most ${maxTextLength} characters.`
   }
   return null

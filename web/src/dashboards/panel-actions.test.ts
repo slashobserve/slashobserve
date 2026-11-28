@@ -121,7 +121,7 @@ const textPanel: LayoutPanel = {
   title: "Notes",
   gridPos: { x: 0, y: 0, w: 12, h: 6 },
   content: "hello",
-} as LayoutPanel
+}
 
 describe("conversationActionsFor", () => {
   it.each([

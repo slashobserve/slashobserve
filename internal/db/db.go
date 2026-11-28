@@ -108,10 +108,10 @@ func newMigrator(sqlDB *sql.DB, logger *slog.Logger) (*goose.Provider, error) {
 		return nil, fmt.Errorf("create migration lock: %w", err)
 	}
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations,
+		goose.WithTableName(migrationTable),
 		goose.WithSessionLocker(locker),
 		goose.WithDisableGlobalRegistry(true),
 		goose.WithSlog(logger),
-		goose.WithGoMigrations(evolveSpecsMigration()),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create migration provider: %w", err)
@@ -125,9 +125,20 @@ type AppliedMigration struct {
 }
 
 func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
-	results, err := d.migrator.Up(ctx)
+	var results []*goose.MigrationResult
+	err := d.withMigrationLock(ctx, func() error {
+		if err := d.adoptLegacyHistory(ctx); err != nil {
+			return err
+		}
+		var err error
+		results, err = d.migrator.Up(ctx)
+		if err != nil {
+			return fmt.Errorf("apply migrations: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("apply migrations: %w", err)
+		return nil, err
 	}
 	d.migrationsApplied.Store(true)
 	applied := make([]AppliedMigration, len(results))

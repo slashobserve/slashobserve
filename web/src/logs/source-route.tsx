@@ -35,7 +35,7 @@ export async function preloadLogsSource(
 ) {
   if (uid === auditDatasourceUid && !roleAtLeast(role, "admin")) return
   await Promise.allSettled([
-    queryClient.ensureQueryData(datasourcesQuery()),
-    queryClient.ensureQueryData(agentInfoQuery()),
+    queryClient.query({ ...datasourcesQuery(), staleTime: "static" }),
+    queryClient.query({ ...agentInfoQuery(), staleTime: "static" }),
   ])
 }

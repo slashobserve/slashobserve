@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type RefObject } from "react"
+import { useId, useState, type SubmitEvent, type RefObject } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Input } from "@/components/ui/input"
@@ -50,7 +50,7 @@ export function ConnectionForm({
   )
   const [problems, setProblems] = useState<ConnectionProblems>({})
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     const found = connectionProblems(values, stored)
     setProblems(found)

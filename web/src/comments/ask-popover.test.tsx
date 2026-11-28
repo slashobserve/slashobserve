@@ -15,6 +15,7 @@ import type { SidePanelCard } from "@/dashboards/dock"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import type { Anchor } from "@/panels/anchors"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import type { CanvasSubject } from "./canvas-host"
@@ -28,6 +29,8 @@ import {
   useOpenChat,
   type AskSpot,
 } from "./ask-popover"
+import { must } from "@/test/must"
+import { anyString } from "@/test/matchers"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -161,7 +164,7 @@ function stubServer(turns: ObserveRequest[] = []) {
       return Response.json({ service_accounts: [], connected: [] })
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return posts
 }
 
@@ -467,7 +470,7 @@ describe("AskPopover", () => {
       chat_id: "c1",
       panel_id: "p1",
       anchor: onRow,
-      client_id: expect.any(String),
+      client_id: anyString,
       time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     })
     expect(
@@ -639,7 +642,7 @@ describe("AskPopover", () => {
       anchor: onRow,
     })
     expect(posts[0]).not.toHaveProperty("panel_id")
-    expect(posts[0].chat_id).toBe(chatId)
+    expect(must(posts[0]).chat_id).toBe(chatId)
   })
 
   it("lists the turns asked at the same spot of the same observation block", async () => {
@@ -690,23 +693,23 @@ describe("AskPopover", () => {
       build: null,
     }
     const cancels: string[] = []
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(
-      async (request) => {
-        const { pathname } = new URL(request.url)
-        if (pathname === "/api/v1/observe/r2/cancel") {
-          cancels.push(pathname)
-          return Response.json({ request: canceled })
-        }
-        if (pathname === "/api/v1/observe/r2") {
-          return Response.json({ request: running })
-        }
-        if (pathname === "/api/v1/chats/c1") {
-          return Response.json(chatOf([running]))
-        }
-        return Response.json({ service_accounts: [], connected: [] })
+    const fetch = vi.fn<(request: Request) => Promise<Response>>((request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === "/api/v1/observe/r2/cancel") {
+        cancels.push(pathname)
+        return Promise.resolve(Response.json({ request: canceled }))
       }
-    )
-    vi.stubGlobal("fetch", fetch)
+      if (pathname === "/api/v1/observe/r2") {
+        return Promise.resolve(Response.json({ request: running }))
+      }
+      if (pathname === "/api/v1/chats/c1") {
+        return Promise.resolve(Response.json(chatOf([running])))
+      }
+      return Promise.resolve(
+        Response.json({ service_accounts: [], connected: [] })
+      )
+    })
+    vi.stubGlobal("fetch", completing(fetch))
     const running = { ...working, can_cancel: true } as ObserveRequest
     const queryClient = seeded()
     queryClient.setQueryData(observeKeys.request("r2"), running)
@@ -824,10 +827,12 @@ describe("AskPopover", () => {
     })
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        if (request.method === "POST") await held
-        return served(request)
-      })
+      completing(
+        vi.fn(async (request: Request) => {
+          if (request.method === "POST") await held
+          return served(request)
+        })
+      )
     )
     const onChatAsked = vi.fn()
     const { user } = renderAsk({ onChatAsked })

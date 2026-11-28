@@ -1,4 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react"
+import * as z from "zod/mini"
 import {
   queryOptions,
   useQuery,
@@ -12,6 +13,7 @@ import { annotationKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import type { PanelSource } from "@/dashboards/panel-source"
 import { followCursor } from "@/lib/follow-cursor"
+import { parseJson } from "@/lib/parse"
 import { resolveTime, timeOptionsFor } from "@/lib/time"
 
 export type Annotation = components["schemas"]["Annotation"]
@@ -110,7 +112,7 @@ export function annotationActivityQuery(dashboardId: string) {
               query: {
                 dashboard_id: dashboardId,
                 limit: activityLimit,
-                cursor,
+                ...(cursor === undefined ? {} : { cursor }),
               },
             },
             signal,
@@ -133,5 +135,5 @@ export function useKnownAnnotationTags(dashboardId: string): string[] {
     (notify) => queryClient.getQueryCache().subscribe(notify),
     () => cachedTags(queryClient, dashboardId)
   )
-  return useMemo(() => JSON.parse(tags) as string[], [tags])
+  return useMemo(() => parseJson(z.array(z.string()), tags, []), [tags])
 }

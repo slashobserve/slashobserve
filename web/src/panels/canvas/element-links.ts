@@ -2,6 +2,7 @@ import type { Link } from "@/spec"
 
 import { resolveLink, type LinkScope, type ResolvedLink } from "../field-config"
 import type { ActionValue, RunnableAction } from "../actions/actions"
+import { isRecord } from "@/lib/parse"
 
 export type OneClick = "link" | "action"
 
@@ -18,10 +19,6 @@ export type Interactive = {
   kind: string
   oneClick: OneClick | null
   actions: RunnableAction[]
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 export function parseLinks(raw: unknown): Link[] {
@@ -67,6 +64,9 @@ export function interactionOf(
       ? undefined
       : targets.find((target) => target.kind === element.oneClick)
   if (preferred) return { mode: "direct", target: preferred }
-  if (targets.length === 1) return { mode: "direct", target: targets[0] }
+  const [only] = targets
+  if (targets.length === 1 && only !== undefined) {
+    return { mode: "direct", target: only }
+  }
   return { mode: "menu", targets }
 }

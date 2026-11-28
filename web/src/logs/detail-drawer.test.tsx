@@ -1,6 +1,14 @@
 import { useRef, useState } from "react"
 import { screen, within } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vitest"
 
 import { datasourceKeys } from "@/api/keys"
 import type { DatasourceStatus } from "@/datasources/queries"
@@ -82,7 +90,7 @@ function withIds(filters: NewPill[]): Pill[] {
   return filters.map((filter, index) => ({ ...filter, id: String(index) }))
 }
 
-function written(update: ReturnType<typeof vi.fn>): Pill[][] {
+function written(update: Mock<(search: { f?: string }) => void>): Pill[][] {
   return update.mock.calls.map(([next]) => decodePills(next.f))
 }
 
@@ -322,8 +330,8 @@ describe("DetailDrawer", () => {
       await user.click(await screen.findByRole("button", { name: button }))
       const [pills] = written(update)
       expect(pills).toHaveLength(1)
-      expect(pills[0]).toMatchObject({ kind: "is", ...expected })
-      expect(pills[0].line).toBe(expected.line)
+      expect(pills?.[0]).toMatchObject({ kind: "is", ...expected })
+      expect(pills?.[0]?.line).toBe(expected.line)
     })
 
     it("keeps the pills already there when it adds one", async () => {
@@ -338,7 +346,7 @@ describe("DetailDrawer", () => {
       await user.click(
         await screen.findByRole("button", { name: "Include trace_id abc" })
       )
-      expect(written(update)[0].map((pill) => pill.field)).toEqual([
+      expect(written(update)[0]?.map((pill) => pill.field)).toEqual([
         "status",
         "trace_id",
       ])
@@ -453,7 +461,7 @@ describe("DetailDrawer", () => {
       selection: selection(lokiDetails, { service_name: "checkout" }),
     })
     await user.click(await screen.findByRole("tab", { name: "JSON" }))
-    const printed = (await screen.findByText(/"message"/)).textContent ?? ""
+    const printed = (await screen.findByText(/"message"/)).textContent
     expect(JSON.parse(printed)).toMatchObject({
       level: "Error",
       message: "acquirer-b returned 503",

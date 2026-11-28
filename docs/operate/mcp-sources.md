@@ -13,10 +13,6 @@ Register an SSE server by the address of its event stream, which usually ends in
 
 This page covers registering a source, approving its tools and what the agent may do with them.
 
-MCP sources were called context sources before this name.
-An upgrade renames the stored sources and keeps their approved tools.
-What an operator must change by hand: the setting `SLASHOBSERVE_CONTEXT_SOURCES_FILE` is now `SLASHOBSERVE_MCP_SOURCES_FILE`, the top-level key `contextSources` in that file is now `mcpSources`, the API path `/api/v1/context-sources` is now `/api/v1/mcp-sources`, the CLI command `observe context` is now `observe mcp-sources`, and the tools `list_context_sources`, `find_context_tools` and `call_context_tool` are now `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool`.
-
 ## Register a source
 
 1. Sign in as an Admin and open **Datasources**.
@@ -103,11 +99,6 @@ Nobody can approve a refused tool.
 Every tool shows whether the server marks it read-only (`readOnlyHint: true`): `read_only` in the API, **Not marked read-only** beside the tool in the web app, and the `READ-ONLY` column of `observe mcp-sources tools`.
 The mark is the server's word, and SlashObserve cannot check it.
 
-Servers before this release also refused a tool that was not marked read-only.
-After an upgrade such a tool stays `refused`, with the old reason, until the source's next discovery, which offers it like any other new tool; nothing is approved by the upgrade.
-Choose **Discover**, or run `observe mcp-sources discover <id>`, to see them; a source with an `approve` list in the provisioning file is discovered again at every start.
-Approved and offered tools keep their state and their pins, and read as marked read-only, because only such tools could be in those states before.
-
 An Admin approves a tool one by one, or approves every `offered` tool the server marks read-only at once with **Approve all read-only** or `observe mcp-sources approve <id> --all-read-only`.
 A tool that is not marked read-only is never approved in bulk: approve it by name, with **Approve** on its row, `observe mcp-sources approve <id> <tool>` or the `approve` list of the provisioning file.
 Approving such a tool means the agent can call it, and a tool that changes the system it reaches will change it when the agent calls it.
@@ -125,6 +116,7 @@ An agent's call moves it too: a call the server cannot reach turns the source `u
 A call that is refused before it is sent (a tool that is not approved, arguments that do not fit, a source at its call limit) changes nothing.
 
 A failed discovery answers `200` with the failure code in `failure`: `outbound_domain_not_allowed`, `unauthorized`, `timeout`, `not_an_mcp_server`, `unreachable`, `too_many_tools`, `secret_key_missing` or `secret_unreadable`.
+When two discoveries of one source run at once, the one that finishes second stores nothing and answers `200` with `superseded` true and the source as the first one left it, so an older list of tools never replaces a newer one.
 Changing the address or the secret resets the check.
 Changing the address also deletes the stored tools, so approvals never carry over to another server.
 A change that sends an empty `description` removes it.
@@ -157,6 +149,7 @@ mcpSources:
   A source with it shows `private: true` in the API and the web app, and every audit event of the source carries `private: true`.
   Removing the line makes the source public again, resets its check and refuses an `http` address.
 - `approve` is an optional list of tool names, such as `approve: [list_dir, read_file]`.
+  A name is 1 to 128 letters, digits, dots, dashes or underscores with at least one letter or digit, the rule a discovered tool's name must meet, so a name no tool can have stops the server at start.
   At every start, after it makes the entries match, the server runs a discovery for each source with a list, in the background, so the tools can be a few seconds behind the start.
   It approves a listed tool the first time the server sees it, when the tool is `offered` and was not known before that discovery.
   That is the only definition the file ever pins: a tool an Admin revoked, a tool an Admin or an earlier discovery already knew and left unapproved, and a tool that is `changed` stay as they are until an Admin approves them, so a revoke sticks across restarts and the file never approves a definition nobody read.

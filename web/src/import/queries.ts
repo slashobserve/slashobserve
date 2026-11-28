@@ -15,7 +15,6 @@ import { rememberImportFolder } from "./folder-choice"
 
 export type Source = { id: number; name: string; text: string; pasted: boolean }
 export type Mapping = Record<string, string>
-type ImportPreview = components["schemas"]["ImportPreview"]
 export type ImportedDashboard = components["schemas"]["ImportedDashboard"]
 
 let lastSourceId = 0
@@ -53,7 +52,7 @@ export function previewQuery(source: Source | null, mapping: Mapping) {
               if (!result.response.ok) {
                 throw toImportError(result.response, result.error)
               }
-              return result.data as ImportPreview
+              return unwrap(result)
             })
       : skipToken,
     staleTime: Infinity,
@@ -68,7 +67,6 @@ export function useImportDashboard() {
   const queryClient = useQueryClient()
   return useMutation({
     gcTime: 0,
-    networkMode: "always",
     mutationFn: async ({
       source,
       mapping,
@@ -77,8 +75,8 @@ export function useImportDashboard() {
     }: {
       source: Source
       mapping: Mapping
-      folder?: string
-      update?: string
+      folder?: string | undefined
+      update?: string | undefined
     }): Promise<ImportedDashboard> => {
       const result = await api.POST("/imports", {
         body: requestBody(source, mapping, folder, update),
@@ -113,13 +111,12 @@ export function useCreateDashboardFromSpec() {
   const queryClient = useQueryClient()
   return useMutation({
     gcTime: 0,
-    networkMode: "always",
     mutationFn: async ({
       spec,
       folderId,
     }: {
       spec: Record<string, unknown>
-      folderId?: string
+      folderId?: string | undefined
     }): Promise<CreatedDashboard> =>
       unwrap(
         await api.POST("/dashboards", {

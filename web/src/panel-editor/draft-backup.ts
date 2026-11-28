@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
+import * as z from "zod/mini"
 
 import { sessionEnded } from "@/lib/auth"
+import { parseJson } from "@/lib/parse"
 
 import { panelChanges, rebasePanel } from "./changes"
 import type { EditablePanel, EditorDraft } from "./draft"
@@ -11,12 +13,13 @@ function keyOf(dashboardId: string, panelId: string): string {
   return `slashobserve-panel-draft:${dashboardId}:${panelId}`
 }
 
-function isPanelWithId(value: unknown, id: string): value is EditablePanel {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { id?: unknown }).id === id
+const panelId = z.looseObject({ id: z.string() })
+
+function backupOf(id: string) {
+  const panel = z.custom<EditablePanel>(
+    (value) => z.safeParse(panelId, value).data?.id === id
   )
+  return z.object({ base: panel, panel })
 }
 
 export function readBackup(
@@ -25,15 +28,15 @@ export function readBackup(
   panelId: string
 ): Backup | null {
   try {
-    const parsed: unknown = JSON.parse(
-      storage.getItem(keyOf(dashboardId, panelId)) ?? ""
+    const stored = parseJson(
+      backupOf(panelId),
+      storage.getItem(keyOf(dashboardId, panelId)),
+      null
     )
-    if (typeof parsed !== "object" || parsed === null) return null
-    const { base, panel } = parsed as { base?: unknown; panel?: unknown }
-    if (!isPanelWithId(base, panelId) || !isPanelWithId(panel, panelId)) {
-      return null
-    }
-    return panelChanges(base, panel).length > 0 ? { base, panel } : null
+    if (stored === null) return null
+    return panelChanges(stored.base, stored.panel).length > 0
+      ? { base: stored.base, panel: stored.panel }
+      : null
   } catch {
     return null
   }

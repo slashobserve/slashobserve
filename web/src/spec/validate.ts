@@ -11,7 +11,7 @@ import {
   validate,
 } from "./validate.gen"
 import type { Dashboard } from "./observespec.gen"
-import { dataPanelTypes } from "./panels"
+import { isDataPanelType } from "./panels"
 
 export type SpecIssue = { path: string; message: string }
 
@@ -33,28 +33,56 @@ type AjvValidate = ((
   errors?: AjvError[] | null
 }
 
-const run = validate as unknown as AjvValidate
+type SpecValidate = ((value: unknown) => value is Dashboard) & {
+  errors?: AjvError[] | null
+}
+
+function isValidator(fn: unknown): fn is AjvValidate {
+  return typeof fn === "function"
+}
+
+function isSpecValidator(fn: unknown): fn is SpecValidate {
+  return typeof fn === "function"
+}
+
+function validator(fn: unknown): AjvValidate {
+  if (!isValidator(fn)) throw new Error("validate.gen.ts exports no validator")
+  return fn
+}
+
+function specValidator(fn: unknown): SpecValidate {
+  if (!isSpecValidator(fn)) {
+    throw new Error("validate.gen.ts exports no validator")
+  }
+  return fn
+}
+
+const run = specValidator(validate)
+
+const dataPanelBranch = validator(dataPanel)
 
 const panelBranches: Record<string, AjvValidate> = {
-  text: textPanel as unknown as AjvValidate,
-  placeholder: placeholderPanel as unknown as AjvValidate,
-  row: rowPanel as unknown as AjvValidate,
-  dashlist: dashlistPanel as unknown as AjvValidate,
-  news: newsPanel as unknown as AjvValidate,
+  text: validator(textPanel),
+  placeholder: validator(placeholderPanel),
+  row: validator(rowPanel),
+  dashlist: validator(dashlistPanel),
+  news: validator(newsPanel),
 }
 
 const queryBranches = {
-  query: panelQuery as unknown as AjvValidate,
-  expression: expressionQuery as unknown as AjvValidate,
-  source: dashboardQuery as unknown as AjvValidate,
+  query: validator(panelQuery),
+  expression: validator(expressionQuery),
+  source: validator(dashboardQuery),
+}
+
+function isDataPanelSite(panel: Record<string, unknown>): boolean {
+  return typeof panel.type === "string" && isDataPanelType(panel.type)
 }
 
 function branchFor(panel: Record<string, unknown>): AjvValidate | undefined {
   const type = panel.type
   if (typeof type !== "string") return undefined
-  if ((dataPanelTypes as readonly string[]).includes(type)) {
-    return dataPanel as unknown as AjvValidate
-  }
+  if (isDataPanelType(type)) return dataPanelBranch
   return Object.hasOwn(panelBranches, type) ? panelBranches[type] : undefined
 }
 
@@ -110,12 +138,15 @@ function isWithin(path: string, pointer: string): boolean {
 }
 
 function panelErrors(value: unknown, errors: AjvError[]): AjvError[] {
-  const sites = panelSites(value).filter((site) => branchFor(site.panel))
+  const checked = panelSites(value).flatMap((site) => {
+    const branch = branchFor(site.panel)
+    return branch ? [{ site, branch }] : []
+  })
+  const sites = checked.map(({ site }) => site)
   const kept = errors.filter(
     (error) => !sites.some((site) => isWithin(error.instancePath, site.pointer))
   )
-  for (const site of sites) {
-    const branch = branchFor(site.panel)!
+  for (const { site, branch } of checked) {
     branch(site.panel, { instancePath: site.pointer })
     const deeper = sites.filter(
       (other) => other !== site && other.pointer.startsWith(site.pointer + "/")
@@ -129,9 +160,7 @@ function panelErrors(value: unknown, errors: AjvError[]): AjvError[] {
     }
   }
   return sites
-    .filter((site) =>
-      (dataPanelTypes as readonly unknown[]).includes(site.panel.type)
-    )
+    .filter((site) => isDataPanelSite(site.panel))
     .reduce(queryErrors, kept)
 }
 
@@ -241,7 +270,7 @@ function collapseExclusiveMembers(errors: AjvError[]): {
 
 export function validateSpecSchema(value: unknown): SpecValidation {
   if (run(value)) {
-    return { valid: true, spec: value as Dashboard }
+    return { valid: true, spec: value }
   }
   const collapsed = collapseExclusiveMembers(
     panelErrors(value, [...(run.errors ?? [])])

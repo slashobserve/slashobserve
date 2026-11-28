@@ -7,10 +7,12 @@ import { ViewerNames, viewersLabel } from "./viewer-names"
 const dashboardId = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
 
 function stubViewers(names: string[]) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(async () =>
-    Response.json({
-      viewers: names.map((name, index) => ({ id: `id-${index}`, name })),
-    })
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
+      Response.json({
+        viewers: names.map((name, index) => ({ id: `id-${index}`, name })),
+      })
+    )
   )
   vi.stubGlobal("fetch", fetch)
   return fetch
@@ -45,7 +47,7 @@ describe("ViewerNames", () => {
     const fetch = stubViewers(["Ada", "Grace"])
     renderNames()
     expect(await screen.findByText("Also viewing: Ada, Grace")).toBeTruthy()
-    const [request] = fetch.mock.calls[0]
+    const [request] = fetch.mock.calls[0]!
     expect([request.method, new URL(request.url).pathname]).toEqual([
       "POST",
       `/api/v1/dashboards/${dashboardId}/viewers`,

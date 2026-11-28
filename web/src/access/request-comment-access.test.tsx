@@ -23,8 +23,10 @@ function answer(status: number, body: unknown) {
 }
 
 const created = {
+  state: "open",
   id: "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71",
   object: { kind: "dashboard", id: dashboardId, title: "Checkout" },
+  folder: { id: "f1", title: "General", general: true },
   requested_by: { kind: "user", id: "u1", name: "Ben" },
   note: "",
   created_at: "2026-11-20T10:00:00Z",

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError, NetworkError } from "@/api/errors"
 import type { DataPanel } from "@/spec"
 
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import {
@@ -168,12 +169,14 @@ describe("blockPreviewQuery", () => {
     const requests: Request[] = []
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        requests.push(request.clone())
-        return Response.json({ frames: [] })
-      })
+      completing(
+        vi.fn((request: Request) => {
+          requests.push(request.clone())
+          return Promise.resolve(Response.json({ frames: [] }))
+        })
+      )
     )
-    await testQueryClient().fetchQuery(
+    await testQueryClient().query(
       blockPreviewQuery({
         observationId: "o1",
         blockId,
@@ -188,8 +191,8 @@ describe("blockPreviewQuery", () => {
     )
     const [request] = requests
     return {
-      path: new URL(request.url).pathname,
-      body: (await request.json()) as Record<string, unknown>,
+      path: new URL(request!.url).pathname,
+      body: (await request!.json()) as Record<string, unknown>,
     }
   }
 

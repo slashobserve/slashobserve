@@ -2,6 +2,7 @@ import type { Transform } from "@/spec"
 
 import { commonType, fillValue } from "./empty-value"
 import {
+  frameName,
   cell,
   copyFrame,
   matchesName,
@@ -9,6 +10,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type MatrixOptions = Extract<Transform, { type: "groupingToMatrix" }>
 
@@ -23,7 +25,7 @@ function pick(
 }
 
 function text(value: unknown): string {
-  return value === null || value === undefined ? "" : String(value)
+  return value === null || value === undefined ? "" : wireText(value)
 }
 
 function matrix(frame: PreparedFrame, options: MatrixOptions): PreparedFrame {
@@ -51,7 +53,7 @@ function matrix(frame: PreparedFrame, options: MatrixOptions): PreparedFrame {
   })
   return {
     ref: frame.ref,
-    name: frame.name,
+    ...frameName(frame),
     fields: [
       {
         name: `${row.name}\\${column.name}`,

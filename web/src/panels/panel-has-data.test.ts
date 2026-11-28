@@ -14,7 +14,7 @@ function frame(ref: string, values: unknown[]): WireFrame {
       { name: "Time", type: "time", values: [1, 2] },
       { name: "Value", type: "number", values },
     ],
-  } as WireFrame
+  }
 }
 
 function panel(props: Partial<DataPanel> = {}): DataPanel {
@@ -26,7 +26,7 @@ function panel(props: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "a" }, { query: "b" }],
     ...props,
-  } as DataPanel
+  }
 }
 
 function has(p: DataPanel, frames: WireFrame[]) {
@@ -58,24 +58,17 @@ describe("panelHasData", () => {
   })
 
   it("stays true while a timeseries still has a series that is not hidden", () => {
-    expect(has(panel({ overrides: hideB } as Partial<DataPanel>), frames)).toBe(
-      true
-    )
+    expect(has(panel({ overrides: hideB }), frames)).toBe(true)
   })
 
   it("is false when every timeseries series is hidden by config", () => {
-    expect(
-      has(panel({ overrides: hideBoth } as Partial<DataPanel>), frames)
-    ).toBe(false)
+    expect(has(panel({ overrides: hideBoth }), frames)).toBe(false)
   })
 
   it("ignores hidden for panel types that do not hide series", () => {
-    expect(
-      has(
-        panel({ type: "table", overrides: hideBoth } as Partial<DataPanel>),
-        frames
-      )
-    ).toBe(true)
+    expect(has(panel({ type: "table", overrides: hideBoth }), frames)).toBe(
+      true
+    )
   })
 
   it("is true for an alert list without frames, since no alerts is the healthy answer", () => {

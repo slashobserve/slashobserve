@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { observationKeys } from "@/api/keys"
 import type { Block } from "@/observations/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { SnapshotBlock } from "./snapshot-block"
@@ -63,7 +64,7 @@ afterEach(() => {
 describe("SnapshotBlock", () => {
   it("shows the frozen range and credits Observe Agent without asking for new data", async () => {
     const fetch = vi.fn()
-    vi.stubGlobal("fetch", fetch)
+    vi.stubGlobal("fetch", completing(fetch))
     renderSnapshot(snapshotBlock({ snapshot_id: snapshotId }), frozen([]))
 
     expect(
@@ -77,18 +78,19 @@ describe("SnapshotBlock", () => {
   })
 
   it("reads the snapshot from the snapshot route", async () => {
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(
-      async () =>
+    const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+      Promise.resolve(
         new Response(JSON.stringify(frozen([])), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         })
+      )
     )
-    vi.stubGlobal("fetch", fetch)
+    vi.stubGlobal("fetch", completing(fetch))
     renderSnapshot(snapshotBlock({ snapshot_id: snapshotId }))
 
     expect(await screen.findByText(/^Frozen, /)).toBeTruthy()
-    expect(new URL(fetch.mock.calls[0][0].url).pathname).toBe(
+    expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe(
       `/api/v1/snapshots/${snapshotId}`
     )
   })

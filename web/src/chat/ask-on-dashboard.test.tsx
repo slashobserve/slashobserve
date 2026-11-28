@@ -1,9 +1,11 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
+import { must } from "@/test/must"
 
 const permissions = vi.hoisted(() => ({ comment: true, edit: false }))
 
@@ -25,14 +27,15 @@ const askOn = {
 const prompt = "On the dashboard Checkout add a stat panel of the error rate"
 
 function stubCreate() {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify({ request: { id: "r2", prompt } }), {
         status: 202,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -60,7 +63,7 @@ describe("AskOnDashboard", () => {
       screen.getByRole("button", { name: "Ask this on Checkout" })
     )
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-    const sent = fetch.mock.calls[0][0]
+    const sent = must(fetch.mock.calls[0])[0]
     expect(new URL(sent.url).pathname).toBe("/api/v1/observe")
     expect(await sent.json()).toEqual({
       prompt,

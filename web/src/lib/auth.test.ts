@@ -13,13 +13,15 @@ beforeEach(() => {
   responses = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => {
+    vi.fn(() => {
       const next = responses.shift()
-      if (!next) throw new Error("no response queued")
-      return new Response(JSON.stringify(next.body), {
-        status: next.status,
-        headers: { "content-type": "application/json" },
-      })
+      if (!next) return Promise.reject(new Error("no response queued"))
+      return Promise.resolve(
+        new Response(JSON.stringify(next.body), {
+          status: next.status,
+          headers: { "content-type": "application/json" },
+        })
+      )
     })
   )
 })

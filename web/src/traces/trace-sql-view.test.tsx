@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { DatasourceStatus } from "@/datasources/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { TraceSqlEditor, TraceSqlResults } from "./trace-sql-view"
@@ -48,17 +49,19 @@ function stubQuery(answer: () => Response) {
   const sent: unknown[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/datasources/ch/labels") {
-        return json({ labels: ["TraceId", "ServiceName"] })
-      }
-      if (url.pathname === "/api/v1/datasources/ch/query") {
-        sent.push(JSON.parse(await request.text()))
-        return answer()
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/datasources/ch/labels") {
+          return json({ labels: ["TraceId", "ServiceName"] })
+        }
+        if (url.pathname === "/api/v1/datasources/ch/query") {
+          sent.push(JSON.parse(await request.text()))
+          return answer()
+        }
+        return json({ error: "not found", code: "not_found" }, 404)
+      })
+    )
   )
   return sent
 }

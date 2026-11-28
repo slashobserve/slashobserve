@@ -9,6 +9,12 @@ import type { PreparedFrame } from "../transforms"
 import type { TableAnchorLayout } from "./anchors"
 import TablePanel from "./table-panel"
 
+function nth<T>(items: ArrayLike<T>, index: number): T {
+  const item = items[index]
+  expect(item).toBeDefined()
+  return item as T
+}
+
 type Field = PreparedFrame["fields"][number]
 
 const text = (name: string, values: (string | null)[]): Field => ({
@@ -49,7 +55,7 @@ function tableOf(
   display: Record<string, unknown> = {},
   config: Partial<DataPanel> = {}
 ): DataPanel {
-  return { ...panelOf("table", display), ...config } as DataPanel
+  return { ...panelOf("table", display), ...config }
 }
 
 function show(
@@ -63,7 +69,7 @@ function show(
 function cellsOf(column: string): string[] {
   return Array.from(
     document.querySelectorAll<HTMLElement>(`[data-column="${column}"]`)
-  ).map((cell) => cell.textContent ?? "")
+  ).map((cell) => cell.textContent)
 }
 
 function rowOf(key: string): HTMLElement {
@@ -105,7 +111,7 @@ describe("table panel", () => {
     expect(
       screen
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toEqual(["route", "requests"])
   })
 
@@ -180,7 +186,7 @@ describe("table panel", () => {
     show(tableOf({ pagination: true }), many(30), { height: 200 })
     const status = await screen.findByRole("status")
     await waitFor(() => expect(status).toHaveTextContent(/^Page 1 of \d+$/))
-    const pages = Number(/of (\d+)/.exec(status.textContent ?? "")?.[1])
+    const pages = Number(/of (\d+)/.exec(status.textContent)?.[1])
     expect(pages).toBeGreaterThan(1)
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled()
     await waitFor(() => expect(cellsOf("route")[0]).toBe("/r0"))
@@ -231,9 +237,11 @@ describe("table panel", () => {
       merged
     )
     await waitFor(() => expect(cellsOf("route")).toHaveLength(2))
-    const [first, second] = Array.from(
+    const routes = Array.from(
       document.querySelectorAll<HTMLElement>('[data-column="route"]')
     )
+    const first = nth(routes, 0)
+    const second = nth(routes, 1)
     expect(first).not.toHaveClass("h-full")
     expect(second).not.toHaveClass("h-full")
     expect(second.firstElementChild).toHaveClass("whitespace-normal")
@@ -249,7 +257,7 @@ describe("table panel", () => {
   })
 
   it("filters rows from a column's filter menu", async () => {
-    show(tableOf({}, { filterable: true } as Partial<DataPanel>))
+    show(tableOf({}, { filterable: true }))
     await waitFor(() => expect(cellsOf("route")).toHaveLength(3))
     const user = userEvent.setup()
     await user.click(screen.getByRole("button", { name: "Filter route" }))
@@ -263,12 +271,15 @@ describe("table panel", () => {
 
   it("draws each cell type through its own cell", async () => {
     show(
-      tableOf({}, {
-        overrides: [
-          { match: { field: "route" }, cell: { type: "pill" } },
-          { match: { field: "requests" }, cell: { type: "gauge" } },
-        ],
-      } as Partial<DataPanel>)
+      tableOf(
+        {},
+        {
+          overrides: [
+            { match: { field: "route" }, cell: { type: "pill" } },
+            { match: { field: "requests" }, cell: { type: "gauge" } },
+          ],
+        }
+      )
     )
     await waitFor(() => expect(cellsOf("route")).toHaveLength(3))
     const types = (column: string) =>
@@ -281,17 +292,22 @@ describe("table panel", () => {
 
   it("fills a background cell and marks its threshold", async () => {
     show(
-      tableOf({}, {
-        thresholds: [{ color: "ok" }, { value: 10, color: "warning" }],
-        overrides: [
-          { match: { field: "requests" }, cell: { type: "background" } },
-        ],
-      } as Partial<DataPanel>)
+      tableOf(
+        {},
+        {
+          thresholds: [{ color: "ok" }, { value: 10, color: "warning" }],
+          overrides: [
+            { match: { field: "requests" }, cell: { type: "background" } },
+          ],
+        }
+      )
     )
     await waitFor(() => expect(cellsOf("requests")).toHaveLength(3))
-    const [low, high] = Array.from(
+    const requests = Array.from(
       document.querySelectorAll<HTMLElement>('[data-column="requests"]')
     )
+    const low = nth(requests, 0)
+    const high = nth(requests, 1)
     expect(gridCellOf(low).style.backgroundColor).toBe("var(--threshold-ok)")
     expect(gridCellOf(high).style.backgroundColor).toBe(
       "var(--threshold-warning)"
@@ -303,22 +319,25 @@ describe("table panel", () => {
 
   it("fills the whole row from a whole-row background cell", async () => {
     show(
-      tableOf({}, {
-        thresholds: [{ color: "ok" }, { value: 10, color: "warning" }],
-        overrides: [
-          {
-            match: { field: "requests" },
-            cell: { type: "background", wholeRow: true },
-          },
-        ],
-      } as Partial<DataPanel>)
+      tableOf(
+        {},
+        {
+          thresholds: [{ color: "ok" }, { value: 10, color: "warning" }],
+          overrides: [
+            {
+              match: { field: "requests" },
+              cell: { type: "background", wholeRow: true },
+            },
+          ],
+        }
+      )
     )
     await waitFor(() => expect(cellsOf("route")).toHaveLength(3))
     const route = document.querySelectorAll('[data-column="route"]')
-    expect(gridCellOf(route[0]).style.backgroundColor).toBe(
+    expect(gridCellOf(nth(route, 0)).style.backgroundColor).toBe(
       "var(--threshold-ok)"
     )
-    expect(gridCellOf(route[1]).style.backgroundColor).toBe(
+    expect(gridCellOf(nth(route, 1)).style.backgroundColor).toBe(
       "var(--threshold-warning)"
     )
   })

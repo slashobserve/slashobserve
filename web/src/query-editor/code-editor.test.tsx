@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { CodeEditor, type CodeEditorHandle } from "./code-editor"
 
-async function openWithCompletion(focused = true) {
+function openWithCompletion(focused = true) {
   const handle = createRef<CodeEditorHandle>()
   const view = render(
     <CodeEditor
@@ -20,7 +20,7 @@ async function openWithCompletion(focused = true) {
     />
   )
   const content = view.container.querySelector<HTMLElement>(".cm-content")
-  if (content === null) throw new Error("editor did not mount")
+  if (content === null) return Promise.reject(new Error("editor did not mount"))
   if (focused) content.focus()
   act(() => {
     content.dispatchEvent(
@@ -32,7 +32,7 @@ async function openWithCompletion(focused = true) {
       })
     )
   })
-  return handle
+  return Promise.resolve(handle)
 }
 
 describe("CodeEditor completions", () => {

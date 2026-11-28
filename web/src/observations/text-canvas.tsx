@@ -160,7 +160,10 @@ function TextSurface({
     const root = rootRef.current
     const element = surfaceRef.current
     if (root === null || element === null) return
-    if (host.gate.layoutEditing) return setOffer(null)
+    if (host.gate.layoutEditing) {
+      setOffer(null)
+      return
+    }
     const next = selectionOffer(document.getSelection(), root, element)
     if (next !== null && pointing !== "select") open(pointing, next)
     else setOffer(next)

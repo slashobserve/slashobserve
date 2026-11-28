@@ -13,10 +13,12 @@ export type AuthorMarkModel = {
   tint: PersonTint | null
 }
 
+const personTints: readonly PersonTint[] = [1, 2, 3, 4, 5, 6]
+
 export function personTint(id: string): PersonTint {
   let sum = 0
   for (let i = 0; i < id.length; i++) sum += id.charCodeAt(i)
-  return ((sum % 6) + 1) as PersonTint
+  return personTints[sum % personTints.length] ?? 1
 }
 
 export const observeAgentMark: AuthorMarkModel = {

@@ -15,12 +15,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }))
 
 function stubUsers() {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async () =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+    Promise.resolve(
       new Response(JSON.stringify({ users: [], next_cursor: null }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
   vi.stubGlobal("fetch", fetch)
   return fetch
@@ -77,12 +78,13 @@ describe("FolderMenu", () => {
   async function open(value: string | undefined) {
     vi.stubGlobal(
       "fetch",
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ folders }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
     )
     renderWithProviders(<FolderMenu value={value} onChange={() => {}} />)
@@ -114,12 +116,13 @@ describe("TagsMenu", () => {
   ])(
     "asks for the tags with excludeAudit %s as %j",
     async (excludeAudit, query) => {
-      const fetch = vi.fn<(request: Request) => Promise<Response>>(
-        async () =>
+      const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+        Promise.resolve(
           new Response(JSON.stringify({ tags: [] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
       vi.stubGlobal("fetch", fetch)
       renderWithProviders(

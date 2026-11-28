@@ -19,18 +19,20 @@ import { BlockByline } from "./block-byline"
 import {
   blockPanelId,
   frozenCaption,
+  isLayoutPanelShape,
   snapshotIdOf,
   snapshotQuery,
 } from "./block-data"
 
 const noVars = {}
 
-const unreadablePanel = {
+const unreadablePanel: LayoutPanel = {
   id: blockPanelId,
   type: "text",
   title: "Snapshot",
   content: "",
-} as unknown as LayoutPanel
+  gridPos: { x: 0, y: 0, w: 24, h: 8 },
+}
 
 function ignoreRangeSelect() {}
 
@@ -42,7 +44,7 @@ function SnapshotFrame({
   children,
 }: {
   block: Block
-  caption?: string
+  caption?: string | undefined
   children: ReactNode
 }) {
   return (
@@ -83,17 +85,11 @@ function ReadableSnapshotBlock({
   const [cursor] = useState(createSharedCursor)
   const query = useQuery(snapshotQuery(snapshotId))
   const snapshot = query.data
-  const panel = useMemo(
-    () =>
-      snapshot === undefined
-        ? undefined
-        : ({
-            ...snapshot.panel,
-            id: blockPanelId,
-            queries: [],
-          } as unknown as LayoutPanel),
-    [snapshot]
-  )
+  const panel = useMemo(() => {
+    if (snapshot === undefined) return undefined
+    const frozen = { ...snapshot.panel, id: blockPanelId, queries: [] }
+    return isLayoutPanelShape(frozen) ? frozen : unreadablePanel
+  }, [snapshot])
   const dataPanel =
     panel !== undefined && isDataPanel(panel) ? panel : undefined
   const supported = panel !== undefined && isRenderable(panel.type)

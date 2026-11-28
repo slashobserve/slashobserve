@@ -23,6 +23,7 @@ import {
   SelectField,
   type Option,
 } from "./field-controls"
+import { optionText } from "./field-options/values"
 import { toggleOrdered } from "./ordered-set"
 import { reducerChoices, reducerPools } from "./reducer-choices"
 import { ReducerSelect } from "./reducer-select"
@@ -61,14 +62,14 @@ function Choice({
   label: string
   name: string
   options: readonly Option[]
-  absent?: string
-  numeric?: boolean
+  absent?: string | undefined
+  numeric?: boolean | undefined
 }) {
   const stored = controls.display[name]
   return (
     <SelectField
       label={label}
-      value={numeric ? String(stored ?? "") : text(controls.display, name)}
+      value={numeric ? optionText(stored ?? "") : text(controls.display, name)}
       options={
         absent === undefined
           ? options
@@ -116,7 +117,7 @@ function ReducerChoice({
   label: string
   name: string
   options: readonly Option[]
-  absent?: string
+  absent?: string | undefined
   more: ReducerPool
 }) {
   const { shown, offered } = reducerChoices(
@@ -155,8 +156,8 @@ function Reducers({
   label: string
   name: string
   options: readonly Option[]
-  max?: number
-  more?: ReducerPool
+  max?: number | undefined
+  more?: ReducerPool | undefined
 }) {
   const selected = list(controls.display, name)
   const { shown, offered } =
@@ -219,12 +220,12 @@ export function EntryField({
   children,
 }: {
   label: string
-  hint?: string
+  hint?: string | undefined
   invalid: boolean
   children: (props: {
     id: string
     "aria-invalid": boolean
-    "aria-describedby"?: string
+    "aria-describedby"?: string | undefined
   }) => ReactNode
 }) {
   const id = useId()
@@ -356,10 +357,15 @@ function BucketsOption({
   sizeHint: string
   countHint: string
 }) {
-  const stored = controls.display[name] as
-    { mode?: string; value?: number } | undefined
-  const mode = stored?.mode ?? ""
-  const current = typeof stored?.value === "number" ? String(stored.value) : ""
+  const stored = controls.display[name]
+  const shape = typeof stored === "object" && stored !== null ? stored : {}
+  const mode =
+    "mode" in shape && typeof shape.mode === "string" ? shape.mode : ""
+  const storedValue =
+    "value" in shape && typeof shape.value === "number"
+      ? shape.value
+      : undefined
+  const current = storedValue === undefined ? "" : String(storedValue)
   const { entry, edit } = useEntry(current)
   const trimmed = entry.trim()
   const invalid =
@@ -378,9 +384,7 @@ function BucketsOption({
           }
           controls.set(name, {
             mode: next,
-            ...(typeof stored?.value === "number"
-              ? { value: stored.value }
-              : {}),
+            ...(storedValue === undefined ? {} : { value: storedValue }),
           })
         }}
       />
@@ -448,7 +452,7 @@ function ListOption({
   label: string
   name: string
   max: number
-  placeholder?: string
+  placeholder?: string | undefined
 }) {
   const { parse, allowed } = listKinds[kind]
   const stored = list(controls.display, name).join(", ")

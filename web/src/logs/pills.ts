@@ -1,3 +1,7 @@
+import * as z from "zod/mini"
+
+import { parseJson } from "@/lib/parse"
+
 import { perLineLokiLabels } from "./context-query"
 import { appendExists, appendIn, appendKql, appendRange } from "./kql"
 import { filterTarget, withFilter } from "./query-filters"
@@ -25,8 +29,6 @@ export type NewPill = Omit<Pill, "id">
 export const maxPills = 50
 
 const maxFieldLength = 256
-const kinds: readonly PillKind[] = ["is", "oneOf", "range", "exists"]
-const operators: readonly RangeOperator[] = [">", ">=", "<", "<="]
 const negateFlag = 1
 const pinnedFlag = 2
 const pausedFlag = 4
@@ -81,68 +83,74 @@ export function encodePills(pills: Pill[]): string | undefined {
   return toBase64Url(JSON.stringify(pills.slice(0, maxPills).map(entryOf)))
 }
 
-function isStringList(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((item) => typeof item === "string")
-  )
-}
+const fieldName = z.string().check(z.minLength(1), z.maxLength(maxFieldLength))
+
+const flagBits = z.int().check(z.gte(0), z.lte(allFlags))
+
+const entrySchema = z.union([
+  z.tuple([z.literal("is"), fieldName, z.string(), flagBits], z.unknown()),
+  z.tuple(
+    [
+      z.literal("oneOf"),
+      fieldName,
+      z.array(z.string()).check(z.minLength(1)),
+      flagBits,
+    ],
+    z.unknown()
+  ),
+  z.tuple(
+    [
+      z.literal("range"),
+      fieldName,
+      z.string(),
+      flagBits,
+      z.enum([">", ">=", "<", "<="]),
+    ],
+    z.unknown()
+  ),
+  z.tuple([z.literal("exists"), fieldName, z.unknown(), flagBits], z.unknown()),
+])
 
 function pillOfEntry(entry: unknown, index: number): Pill | null {
-  if (!Array.isArray(entry)) return null
-  const [kind, field, payload, flags, op] = entry as unknown[]
-  if (!kinds.includes(kind as PillKind)) return null
-  if (
-    typeof field !== "string" ||
-    field === "" ||
-    field.length > maxFieldLength
-  ) {
-    return null
-  }
-  if (
-    typeof flags !== "number" ||
-    !Number.isInteger(flags) ||
-    flags < 0 ||
-    flags > allFlags
-  ) {
-    return null
-  }
+  const parsed = z.safeParse(entrySchema, entry)
+  if (!parsed.success) return null
+  const [kind, field, , flags] = parsed.data
   const base = {
     id: String(index),
-    kind: kind as PillKind,
     field,
     negate: (flags & negateFlag) !== 0,
     pinned: (flags & pinnedFlag) !== 0,
     paused: (flags & pausedFlag) !== 0,
     ...((flags & lineFlag) !== 0 ? { line: true as const } : {}),
   }
-  switch (base.kind) {
+  switch (kind) {
     case "is":
-      return typeof payload === "string" ? { ...base, value: payload } : null
+      return { ...base, kind, value: parsed.data[2] }
     case "oneOf":
-      return isStringList(payload) ? { ...base, values: payload } : null
+      return { ...base, kind, values: parsed.data[2] }
     case "range":
-      return typeof payload === "string" &&
-        operators.includes(op as RangeOperator)
-        ? { ...base, negate: false, value: payload, op: op as RangeOperator }
-        : null
+      return {
+        ...base,
+        kind,
+        negate: false,
+        value: parsed.data[2],
+        op: parsed.data[4],
+      }
     case "exists":
-      return base
+      return { ...base, kind }
   }
 }
 
 export function decodePills(text: string | undefined): Pill[] {
   if (text === undefined || text === "") return []
-  let parsed: unknown
+  let decoded: string
   try {
-    parsed = JSON.parse(fromBase64Url(text))
+    decoded = fromBase64Url(text)
   } catch {
     return []
   }
-  if (!Array.isArray(parsed)) return []
   const pills: Pill[] = []
-  for (const entry of parsed) {
+  for (const entry of parseJson(z.array(z.unknown()), decoded, [])) {
     const pill = pillOfEntry(entry, pills.length)
     if (pill !== null) pills.push(pill)
     if (pills.length === maxPills) break
@@ -183,7 +191,7 @@ function renumbered(pills: Pill[]): Pill[] {
 export function addPill(pills: Pill[], next: NewPill): Pill[] {
   const twin = pills.findIndex((pill) => sameClause(pill, next))
   if (twin >= 0) {
-    if (!pills[twin].paused) return pills
+    if (!pills[twin]?.paused) return pills
     return pills.map((pill, index) =>
       index === twin ? { ...pill, paused: false } : pill
     )

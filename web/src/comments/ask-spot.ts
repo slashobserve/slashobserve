@@ -2,6 +2,7 @@ import type { ContextChip } from "@/chat/context-chips"
 import { chipParts, describeAnchor } from "@/conversation/anchor"
 import type { ObserveRequest, RequestSummary } from "@/observe/queries"
 import type { Anchor } from "@/panels/anchors"
+import { isRecord } from "@/lib/parse"
 
 export type PinTurn = Pick<
   RequestSummary,
@@ -39,11 +40,11 @@ export type PrivatePin = {
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical)
-  if (typeof value !== "object" || value === null) return value
+  if (!isRecord(value)) return value
   return Object.fromEntries(
     Object.keys(value)
       .sort()
-      .map((key) => [key, canonical((value as Record<string, unknown>)[key])])
+      .map((key) => [key, canonical(value[key])])
   )
 }
 

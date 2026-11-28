@@ -28,7 +28,12 @@ export const thresholdWords: Record<ThresholdColor, string> = {
   custom: "Custom color",
 }
 
-export const thresholdColors = Object.keys(thresholdWords) as ThresholdColor[]
+function isThresholdColor(key: string): key is ThresholdColor {
+  return Object.hasOwn(thresholdWords, key)
+}
+
+export const thresholdColors =
+  Object.keys(thresholdWords).filter(isThresholdColor)
 
 const addOrder = ["warning", "critical", "info", "ok"] as const
 const semanticColors = [...addOrder, "text"] as const
@@ -43,7 +48,7 @@ function newKey(): string {
 }
 
 function isSemantic(color: string): color is (typeof semanticColors)[number] {
-  return (semanticColors as readonly string[]).includes(color)
+  return semanticColors.some((semantic) => semantic === color)
 }
 
 function parseValue(text: string): number | null {
@@ -88,7 +93,9 @@ export function thresholdsFromRows(rows: readonly ThresholdRow[]): RowsResult {
     thresholds: rows.map((row, index) => {
       const color = row.color === "custom" ? row.hex : row.color
       const value = values[index]
-      return value === null ? { color } : { value, color }
+      return value === null || value === undefined
+        ? { color }
+        : { value, color }
     }),
   }
 }

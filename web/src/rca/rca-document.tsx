@@ -28,7 +28,7 @@ import { PanelBody } from "@/panels/panel-body"
 import { panelHasData } from "@/panels/panel-has-data"
 import { createSharedCursor } from "@/panels/shared-cursor"
 import { availableOnPublicLink } from "@/public/supported"
-import { isDataPanel, type LayoutPanel } from "@/spec"
+import { isDataPanel, isLayoutPanelShape } from "@/spec"
 
 import type { RcaBlock } from "./queries"
 
@@ -79,16 +79,13 @@ function FrozenPanel({
   const [cursor] = useState(createSharedCursor)
   const query = useSnapshot(item.snapshot_id)
   const frozen = query.data
-  const panel = useMemo(
-    () =>
-      ({
-        ...item.panel,
-        id: panelId,
-        title: item.title,
-        queries: [],
-      }) as unknown as LayoutPanel,
-    [item.panel, item.title]
-  )
+  const panel = useMemo(() => {
+    const raw = { ...item.panel, id: panelId, title: item.title, queries: [] }
+    if (!isLayoutPanelShape(raw)) {
+      throw new Error("Server returned an invalid panel")
+    }
+    return raw
+  }, [item.panel, item.title])
   const dataPanel = isDataPanel(panel) ? panel : undefined
   const supported =
     availableOnPublicLink(panel.type) && isRenderable(panel.type)

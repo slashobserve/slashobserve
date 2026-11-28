@@ -26,7 +26,12 @@ function isInboxView(value: unknown): value is InboxView {
 const seqPattern = /^[0-9]{1,15}$/
 
 export function inboxChoice(search: Record<string, unknown>): InboxChoice {
-  const item = String(search.item ?? "")
+  const item =
+    typeof search.item === "string"
+      ? search.item
+      : typeof search.item === "number"
+        ? String(search.item)
+        : ""
   return {
     view: isInboxView(search.view) ? search.view : "for_you",
     filter: isInboxFilter(search.filter) ? search.filter : "open",

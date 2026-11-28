@@ -1,5 +1,7 @@
 import { useState } from "react"
+import * as z from "zod/mini"
 
+import { parseJson } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
 
 const promptHistoryKey = "slashobserve-prompt-history"
@@ -9,17 +11,10 @@ export type HistoryCursor = { index: number; draft: string }
 
 export const freshCursor: HistoryCursor = { index: -1, draft: "" }
 
+const storedHistory = z.array(z.string())
+
 export function parseStoredHistory(raw: string | null): string[] {
-  if (raw === null) return []
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return []
-  }
-  if (!Array.isArray(parsed)) return []
-  if (!parsed.every((entry) => typeof entry === "string")) return []
-  return parsed.slice(0, promptHistoryLimit)
+  return parseJson(storedHistory, raw, []).slice(0, promptHistoryLimit)
 }
 
 export function pushPrompt(
@@ -43,15 +38,16 @@ export function stepHistory(
   if (direction === "older") {
     const index = cursor.index + 1
     if (index >= history.length) return null
+    const entry = history[index]
+    if (entry === undefined) return null
     const draft = cursor.index === -1 ? text : cursor.draft
-    return { cursor: { index, draft }, text: history[index] }
+    return { cursor: { index, draft }, text: entry }
   }
   if (cursor.index === -1) return null
   const index = cursor.index - 1
-  return {
-    cursor: { index, draft: cursor.draft },
-    text: index === -1 ? cursor.draft : history[index],
-  }
+  const entry = index === -1 ? cursor.draft : history[index]
+  if (entry === undefined) return null
+  return { cursor: { index, draft: cursor.draft }, text: entry }
 }
 
 function readHistory(storageKey: string): string[] {

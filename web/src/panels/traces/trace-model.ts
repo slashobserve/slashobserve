@@ -3,6 +3,8 @@ import { abbreviateTimeUnits } from "@/lib/units"
 import { displayValue, type FieldResolver } from "../field-config"
 import type { PreparedField, PreparedFrame } from "../transforms"
 import { rowCount } from "../transforms/names"
+import { isRecord } from "@/lib/parse"
+import { wireText } from "../display-read"
 
 export const maxSpans = 5000
 
@@ -73,18 +75,18 @@ export type RowWindow = {
 }
 
 type Columns = {
-  traceId?: PreparedField
+  traceId?: PreparedField | undefined
   spanId: PreparedField
-  parentId?: PreparedField
-  operation?: PreparedField
-  service?: PreparedField
+  parentId?: PreparedField | undefined
+  operation?: PreparedField | undefined
+  service?: PreparedField | undefined
   start: PreparedField
-  duration?: PreparedField
-  status?: PreparedField
-  statusMessage?: PreparedField
-  kind?: PreparedField
-  events?: PreparedField
-  links?: PreparedField
+  duration?: PreparedField | undefined
+  status?: PreparedField | undefined
+  statusMessage?: PreparedField | undefined
+  kind?: PreparedField | undefined
+  events?: PreparedField | undefined
+  links?: PreparedField | undefined
   attributes: { field: PreparedField; source: AttributeSource }[]
 }
 
@@ -164,16 +166,12 @@ function textOf(value: unknown): string {
 
 function idOf(value: unknown): string | null {
   if (value === null || value === undefined) return null
-  const text = String(value)
+  const text = wireText(value)
   return text === "" ? null : text
 }
 
 function finite(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function parseJson(text: string): unknown {
@@ -248,9 +246,7 @@ function compareKeys(a: SpanAttribute, b: SpanAttribute): number {
 function convertsNanoseconds(field: PreparedField | undefined): boolean {
   return (
     field?.name === nanosecondsColumn &&
-    field.values.every(
-      (value) => value === null || Number.isInteger(value as number)
-    )
+    field.values.every((value) => value === null || Number.isInteger(value))
   )
 }
 
@@ -276,7 +272,7 @@ function rowsOf(frame: PreparedFrame, columns: Columns) {
         error:
           status !== null &&
           status !== undefined &&
-          errorStatuses.has(String(status).toLowerCase()),
+          errorStatuses.has(wireText(status).toLowerCase()),
         statusMessage: textOf(columns.statusMessage?.values[index] ?? ""),
         attributes: columns.attributes
           .flatMap(({ field, source }) => pairsOf(field.values[index], source))
@@ -314,14 +310,14 @@ function treeOrder(rows: SpanRow[]) {
   const visited = new Set<string>()
   const walk = (root: SpanRow) => {
     const stack = [{ row: root, depth: 0 }]
-    while (stack.length > 0) {
-      const item = stack.pop()!
+    for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
       if (visited.has(item.row.id)) continue
       visited.add(item.row.id)
       ordered.push({ ...item, parentId: parentOf(item.row) })
       const below = children.get(item.row.id) ?? []
       for (let index = below.length - 1; index >= 0; index--) {
-        stack.push({ row: below[index], depth: item.depth + 1 })
+        const row = below[index]
+        if (row !== undefined) stack.push({ row, depth: item.depth + 1 })
       }
     }
   }
@@ -353,8 +349,13 @@ export function traceModel(
     Math.max(options.traceIndex ?? 0, 0),
     traces.size - 1
   )
-  const [traceId, all] = [...traces.entries()][traceIndex]
-  const { frame, columns } = located[0]
+  const picked = [...traces.entries()][traceIndex]
+  const source = located[0]
+  if (picked === undefined || source === undefined) {
+    return { reason: missingColumnsReason }
+  }
+  const [traceId, all] = picked
+  const { frame, columns } = source
 
   const notes: string[] = []
   const byStart = [...all].sort((a, b) => a.start - b.start)
@@ -393,6 +394,9 @@ export function traceModel(
     links: row.links,
   }))
 
+  const root = spans[0]
+  if (root === undefined) return { reason: missingColumnsReason }
+
   const durationConfig = {
     ...fields.configFor(frame, columns.duration ?? columns.start),
     unit: "ms",
@@ -402,8 +406,8 @@ export function traceModel(
     traceId,
     traceCount: traces.size,
     traceIndex,
-    rootService: spans[0].service,
-    rootOperation: spans[0].operation,
+    rootService: root.service,
+    rootOperation: root.operation,
     start: traceStart,
     duration: total,
     spans,

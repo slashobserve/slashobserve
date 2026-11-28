@@ -80,7 +80,12 @@ export function AccountMenu({ collapsed }: { collapsed: boolean }) {
           Help and docs
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={pending} onClick={signOut}>
+        <DropdownMenuItem
+          disabled={pending}
+          onClick={() => {
+            void signOut()
+          }}
+        >
           <LogOutIcon aria-hidden="true" />
           Sign out
         </DropdownMenuItem>

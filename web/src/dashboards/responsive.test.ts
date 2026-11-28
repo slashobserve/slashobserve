@@ -31,7 +31,7 @@ function dashboard(): Dashboard {
         ],
       },
     ],
-  } as Dashboard
+  }
 }
 
 function responsiveOf(spec: Dashboard, id: string) {

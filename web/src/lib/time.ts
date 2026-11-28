@@ -39,9 +39,9 @@ type UserTime = { value: string } | { problem: "invalid" | "early" }
 function localTimeMs(text: string, zone: string | undefined): number | null {
   const match = localDateTime.exec(text)
   if (!match) return null
-  const [year, month, day, hour, minute, second] = match
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = match
     .slice(1)
-    .map((part) => (part === undefined ? 0 : Number(part)))
+    .map((part: string | undefined) => (part === undefined ? 0 : Number(part)))
   const ms =
     zone === undefined
       ? new Date(year, month - 1, day, hour, minute, second).getTime()
@@ -184,8 +184,8 @@ const unitNames: Record<TimeUnit, string> = {
 
 const maxRelativeCount = 2147483647
 
-function isTimeUnit(value: string): value is TimeUnit {
-  return Object.hasOwn(unitNames, value)
+function isTimeUnit(value: string | undefined): value is TimeUnit {
+  return value !== undefined && Object.hasOwn(unitNames, value)
 }
 
 function describeRelativeRange(from: string, to: string): string | null {
@@ -224,6 +224,16 @@ export function describeDuration(text: string): string | null {
   const count = Number(match[1])
   if (!Number.isSafeInteger(count) || !isTimeUnit(match[2])) return null
   return durationText(count, match[2])
+}
+
+export function exploreRange(search: {
+  from?: string | undefined
+  to?: string | undefined
+}): {
+  from: string
+  to: string
+} {
+  return { from: search.from ?? "now-1h", to: search.to ?? "now" }
 }
 
 export type QuickRange = { label: string; from: string; to: string }
@@ -325,7 +335,11 @@ export function browserZoneName(at: Date, zone?: string): string {
   return part?.value ?? "local time"
 }
 
-const absoluteUnitMs = { s: 1000, m: 60_000, h: 3_600_000 }
+const absoluteUnitMs: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+}
 
 const monthsPerUnit: Record<string, number> = { M: 1, y: 12, fQ: 3, fy: 12 }
 
@@ -336,16 +350,16 @@ const nowDelayPattern = /^([1-9][0-9]{0,4})([smh])$/
 const maxResolvedYear = 9999
 
 export type TimeOptions = {
-  zone?: string
-  weekStart?: Dashboard["weekStart"]
-  fiscalYearStartMonth?: number
-  nowDelayMs?: number
+  zone?: string | undefined
+  weekStart?: Dashboard["weekStart"] | undefined
+  fiscalYearStartMonth?: number | undefined
+  nowDelayMs?: number | undefined
 }
 
-type TimeSettings = Pick<
-  Dashboard,
-  "timezone" | "weekStart" | "fiscalYearStartMonth" | "nowDelay"
->
+type TimeSettings = {
+  [K in "timezone" | "weekStart" | "fiscalYearStartMonth" | "nowDelay"]?:
+    Dashboard[K] | undefined
+}
 
 function browserZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -378,8 +392,9 @@ function knownZone(zone: string | undefined): string | undefined {
 
 function nowDelayMs(value: string | undefined): number | undefined {
   const match = value === undefined ? null : nowDelayPattern.exec(value)
-  if (!match) return undefined
-  return Number(match[1]) * absoluteUnitMs[match[2] as "s" | "m" | "h"]
+  const unitMs = match ? absoluteUnitMs[match[2] ?? ""] : undefined
+  if (!match || unitMs === undefined) return undefined
+  return Number(match[1]) * unitMs
 }
 
 export function timeOptionsFor(settings: TimeSettings): TimeOptions {
@@ -507,8 +522,11 @@ function addMonthsClamped(ms: number, months: number, zone: string): number {
 }
 
 function advance(ms: number, count: number, unit: string, zone: string) {
-  if (Object.hasOwn(monthsPerUnit, unit)) {
-    return addMonthsClamped(ms, monthsPerUnit[unit] * count, zone)
+  const months = Object.hasOwn(monthsPerUnit, unit)
+    ? monthsPerUnit[unit]
+    : undefined
+  if (months !== undefined) {
+    return addMonthsClamped(ms, months * count, zone)
   }
   if (unit === "d" || unit === "w") {
     const local = localTime(ms, zone)
@@ -523,7 +541,7 @@ function advance(ms: number, count: number, unit: string, zone: string) {
       local.millisecond
     )
   }
-  return ms + count * absoluteUnitMs[unit as keyof typeof absoluteUnitMs]
+  return ms + count * (absoluteUnitMs[unit] ?? Number.NaN)
 }
 
 function startOf(
@@ -585,7 +603,7 @@ export function resolveTime(
   }
   const zone = options.zone ?? "UTC"
   let time = now - (options.nowDelayMs ?? 0)
-  if (match[2]) {
+  if (match[2] && match[3]) {
     const count = Number(match[2]) * (match[1] === "-" ? -1 : 1)
     time = advance(time, count, match[3], zone)
   }
@@ -694,13 +712,19 @@ export const refreshPattern = /^[1-9][0-9]{0,4}[smhd]$/
 
 export const liveNowRefresh = "5s"
 
-const refreshUnitMs = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }
+const refreshUnitMs: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+}
 const minRefreshMs = 5000
 const maxRefreshMs = 2_147_483_647
 
 export function refreshToMs(value: string | undefined): number | null {
   if (value === undefined || !refreshPattern.test(value)) return null
-  const unit = value[value.length - 1] as keyof typeof refreshUnitMs
-  const ms = Number(value.slice(0, -1)) * refreshUnitMs[unit]
+  const unitMs = refreshUnitMs[value.slice(-1)]
+  if (unitMs === undefined) return null
+  const ms = Number(value.slice(0, -1)) * unitMs
   return Math.min(Math.max(ms, minRefreshMs), maxRefreshMs)
 }

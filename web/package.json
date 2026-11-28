@@ -61,6 +61,7 @@
     "uplot": "1.6.32",
     "us-atlas": "3.0.1",
     "world-atlas": "2.0.2",
+    "zod": "4.6.6",
     "zustand": "5.1.0"
   },
   "devDependencies": {

@@ -15,6 +15,7 @@ import {
 } from "@/components/dock/card-width"
 import { ApiError } from "@/api/errors"
 import { useChat, type Chat } from "@/chat/chats-queries"
+import { isRecord } from "@/lib/parse"
 
 const storageKey = "slashobserve-activity"
 const retiredReviseKey = "slashobserve-revise-on-comment"
@@ -51,8 +52,8 @@ type ActivityState = Persisted & {
 }
 
 function sanitize(saved: unknown, current: ActivityState): ActivityState {
-  if (typeof saved !== "object" || saved === null) return current
-  const stored = saved as Partial<Record<keyof Persisted, unknown>>
+  if (!isRecord(saved)) return current
+  const stored = saved
   const number = (value: unknown, fallback: number) =>
     typeof value === "number" ? value : fallback
   return {
@@ -159,14 +160,16 @@ export const useActivityStore = create<ActivityState>()(
 
 export function useDraft(dashboardId: string): string {
   return useActivityStore((state) =>
-    Object.hasOwn(state.drafts, dashboardId) ? state.drafts[dashboardId] : ""
+    Object.hasOwn(state.drafts, dashboardId)
+      ? (state.drafts[dashboardId] ?? "")
+      : ""
   )
 }
 
 export function useStoredTarget(dashboardId: string): string | null {
   return useActivityStore((state) =>
     Object.hasOwn(state.targets, dashboardId)
-      ? state.targets[dashboardId]
+      ? (state.targets[dashboardId] ?? null)
       : null
   )
 }
@@ -201,7 +204,7 @@ export function watchPostedDrafts(queryClient: QueryClient) {
     const { drafts, setDraft } = useActivityStore.getState()
     if (
       Object.hasOwn(drafts, dashboardId) &&
-      drafts[dashboardId].trim() === text
+      drafts[dashboardId]?.trim() === text
     ) {
       setDraft(dashboardId, "")
     }

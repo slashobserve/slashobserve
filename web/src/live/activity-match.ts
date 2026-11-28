@@ -1,5 +1,6 @@
 import type { components } from "@/api/schema.gen"
 import type { Block, Observation } from "@/observations/queries"
+import { isRecord } from "@/lib/parse"
 
 export type ActivityEvent = components["schemas"]["ActivityEvent"]
 
@@ -19,9 +20,8 @@ export function matchesActivityFilter(
 type Touch = "observation" | "discussion" | "both"
 
 function namesObservation(event: ActivityEvent, id: string): boolean {
-  const object = (event.data as { object?: { kind?: unknown; id?: unknown } })
-    .object
-  return object?.kind === "observation" && object.id === id
+  const object = event.data.object
+  return isRecord(object) && object.kind === "observation" && object.id === id
 }
 
 function discussionTouch(event: ActivityEvent): Touch {
@@ -31,7 +31,7 @@ function discussionTouch(event: ActivityEvent): Touch {
 export function touchesObservation(
   event: ActivityEvent,
   observation: Pick<Observation, "id" | "thread_id"> & {
-    blocks?: readonly Pick<Block, "run_id">[]
+    blocks?: readonly Pick<Block, "run_id">[] | undefined
   }
 ): Touch | null {
   const { kind, id } = event.target

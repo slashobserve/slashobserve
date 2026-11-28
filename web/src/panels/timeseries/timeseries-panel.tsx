@@ -52,6 +52,7 @@ import {
   type ThresholdLines,
   type XAxis,
 } from "./plot-model"
+import { plotXs } from "./plot-data"
 import { exemplarPoints } from "./exemplars"
 import {
   cursorPlugin,
@@ -69,6 +70,7 @@ import { seriesLabels } from "../anchors"
 import type { AnchorSeries, TimeseriesAnchorLayout } from "./anchors"
 import { scaleDistribution } from "./axis-scale"
 import { breakingGaps, shapeNulls } from "./gaps"
+import { pairedAt } from "./paired"
 import { zonedPlotDate } from "./plot-zone"
 import { isolatedPoints, squarePoints } from "./points"
 import { thresholdParts } from "./threshold-style"
@@ -105,11 +107,18 @@ const noExemplars: ExemplarLayer = { points: [], seriesKeys: [] }
 
 const barAlign = { before: -1, center: 0, after: 1 } as const
 
+function builder<T>(factory: T | undefined, name: string): T {
+  if (factory === undefined) throw new Error(`uPlot has no ${name} paths`)
+  return factory
+}
+
+const barsPaths = builder(uPlot.paths.bars, "bars")
+
 const pathBuilders: Record<Interpolation, uPlot.Series.PathBuilder> = {
-  linear: uPlot.paths.linear!(),
-  smooth: uPlot.paths.spline!(),
-  stepBefore: uPlot.paths.stepped!({ align: -1 }),
-  stepAfter: uPlot.paths.stepped!({ align: 1 }),
+  linear: builder(uPlot.paths.linear, "linear")(),
+  smooth: builder(uPlot.paths.spline, "spline")(),
+  stepBefore: builder(uPlot.paths.stepped, "stepped")({ align: -1 }),
+  stepAfter: builder(uPlot.paths.stepped, "stepped")({ align: 1 }),
 }
 
 type Latest = {
@@ -144,9 +153,9 @@ type PlotConfig = {
   latest: { current: Latest }
   xAxis: XAxis
   zone: string | undefined
-  draw?: uPlot.Plugin
+  draw?: uPlot.Plugin | undefined
   onPlace: (place: PlotPlace | null) => void
-  onDrawn?: (u: uPlot) => void
+  onDrawn?: ((u: uPlot) => void) | undefined
 }
 
 const tickEdgeGap = 24
@@ -230,7 +239,7 @@ function seriesOptions(
     scale: scaleOf[entry.axis],
     show: !hidden.has(entry.key),
     stroke,
-    dash: entry.dash,
+    ...(entry.dash === undefined ? {} : { dash: entry.dash }),
     spanGaps: entry.spanNulls === true,
   }
   if (customPainted) {
@@ -241,7 +250,7 @@ function seriesOptions(
       ...base,
       width: 1,
       fill: fillStyle(fillColor, fill),
-      paths: uPlot.paths.bars!({
+      paths: barsPaths({
         size: [entry.config.barWidthFactor, entry.config.barMaxWidth],
         align: barAlign[entry.config.barAlignment],
       }),
@@ -398,6 +407,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
         : colors.muted
     return {
       scale: scaleOf[key],
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- uPlot declares Side as an ambient const enum, which isolatedModules cannot reference
       side,
       show,
       stroke,
@@ -423,7 +433,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
       },
       size:
         settings.width ??
-        ((u, values) => {
+        ((u, values: string[] | null) => {
           if (!values) return 48
           u.ctx.font = `${axisFontSize * uPlot.pxRatio}px ${colors.font}`
           const widest = Math.max(
@@ -435,6 +445,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
   }
 
   const valueScale = (settings: AxisSettings): uPlot.Scale => ({
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- uPlot declares Distr as an ambient const enum, which isolatedModules cannot reference
     ...(settings.percent
       ? {}
       : scaleDistribution(
@@ -490,10 +501,10 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
           xAxis.kind === "time"
             ? timeLabels(
                 splits,
-                (u.scales.x.max ?? 0) - (u.scales.x.min ?? 0),
+                (u.scales.x?.max ?? 0) - (u.scales.x?.min ?? 0),
                 zone
               )
-            : splits.map((value) =>
+            : splits.map((value: number | null) =>
                 value === null ? "" : xAxis.format(value)
               ),
       },
@@ -642,7 +653,7 @@ export type ChartProps = PanelRendererProps & {
   xAxis?: XAxis
   draw?: uPlot.Plugin
   painted?: number
-  rowColor?: (row: number) => string
+  rowColor?: ((row: number) => string | undefined) | undefined
 }
 
 export function TimeseriesChart({
@@ -740,7 +751,9 @@ export function TimeseriesChart({
         {
           mode: legendMode,
           values: reducers,
-          sortBy: options.legendSortBy,
+          ...(options.legendSortBy === undefined
+            ? {}
+            : { sortBy: options.legendSortBy }),
           sortDesc: options.legendSortDesc,
           hideZero: options.legendHideZero,
           hideEmpty: options.legendHideEmpty,
@@ -749,7 +762,11 @@ export function TimeseriesChart({
     [series, shownLabel, legendMode, reducers, options]
   )
   const listed = useMemo(
-    () => order.map((index) => series[index]),
+    () =>
+      order.flatMap((index) => {
+        const entry = series[index]
+        return entry === undefined ? [] : [entry]
+      }),
     [order, series]
   )
   const legendShown =
@@ -816,8 +833,8 @@ export function TimeseriesChart({
         scale: scaleOf[entry.axis],
         config: entry.config,
         values: entry.values,
-        stacked: stacked[index],
-        below: below[index],
+        stacked: pairedAt(stacked, index),
+        below: pairedAt(below, index),
         hideInTooltip: entry.config.hideInTooltip,
         rowColor,
       })),
@@ -915,7 +932,7 @@ export function TimeseriesChart({
     const container = containerRef.current
     const host = hostRef.current
     if (!container || !host || !ready) return
-    const member = { current: null as CursorMember | null }
+    const member: { current: CursorMember | null } = { current: null }
     const peerTooltip = { current: false }
     const plot = createPlot(container, {
       member,
@@ -1088,7 +1105,9 @@ export function TimeseriesChart({
           {...legendProps}
           reducers={reducers}
           cells={cells}
-          sortBy={options.legendSortBy}
+          {...(options.legendSortBy === undefined
+            ? {}
+            : { sortBy: options.legendSortBy })}
           sortDesc={options.legendSortDesc}
         />
       ) : null}
@@ -1142,7 +1161,7 @@ function timeseriesAnchorLayout(
   }
 ): TimeseriesAnchorLayout {
   const plot = rectWithin(u.over, surfaceOf(u.over))
-  const xs = (u.data[0] ?? []) as number[]
+  const xs = plotXs(u)
   const hidden: Record<string, string>[] = []
   const drawn: AnchorSeries[] = series.flatMap((entry, index) => {
     const options = u.series[first + index]

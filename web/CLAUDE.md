@@ -8,13 +8,18 @@ The Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`; read it before editing
 - Bun is the package manager and script runtime.
   `web/bunfig.toml` forces the Bun runtime for every `bun run` script.
   Node and pnpm are not used.
+- Every tsconfig is `strict` with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
+  Narrow an index read or an optional key instead of casting it; app code adds no `!` and no `as` to get past either flag, and tests take a value that must exist through `must()` (`web/src/panels/must.ts`).
+- ESLint runs typescript-eslint `strictTypeChecked` on `src` and `e2e`, with no type assertion and no `!` outside tests (`as const` is not an assertion).
+  App code narrows instead, with `isRecord`, `isOneOf` and `keysOf` from `@/lib/parse` or zod at a boundary; a cast the types cannot avoid is a one-line `eslint-disable-next-line` that states the constraint.
+  `src/spec/validate.ts` skips the type-aware rules, which overflow the stack on the generated validator, and a component never shares its module name with a `.ts` file, because TypeScript then checks only the `.ts` one.
 - Add shadcn components with `bun x shadcn add <name>` from `web/`; they live in `web/src/components/ui`.
-  Restyle every new one to the M1 rules before commit: controls `rounded-control` and `h-8`, popups and dialogs `border border-border` with no shadow, ring or backdrop blur, badges never pill-shaped, focus a solid 2px `ring-ring`.
+  Restyle every new one to the M6 rule set below before commit: controls `rounded-control` and `h-8`, popups and dialogs `border border-border` with no shadow, ring or backdrop blur, badges never pill-shaped, focus a solid 2px `ring-ring`.
 - Import `cn` only from `@/lib/utils`, which knows the custom `control` and `card` radii.
   A generated file that imports `cn` from `cn` is rewritten in the same restyle.
 - Workspace pages are built from `PageHeader`, `DataGrid` (`web/src/components/data-grid/`), `StatusLabel` and `RelativeTime` in `web/src/components`.
-- `web/src/routeTree.gen.ts`, `web/src/spec/*.gen.ts` and `web/src/api/schema.gen.ts` are generated; commit them, never edit them.
-  The route tree comes from the Vite plugin on `dev` and `build`, the other two from `make generate`.
+- `web/src/routeTree.gen.ts`, `web/src/spec/*.gen.ts`, `web/src/api/schema.gen.ts` and `web/src/api/schema.zod.gen.ts` are generated; commit them, never edit them.
+  The route tree comes from the Vite plugin on `dev` and `build`, the others from `make generate`.
 - Import the Spec only from `web/src/spec/index.ts`, and keep `web/src/spec` free of app imports so it can become the `@slashobserve/spec` package.
   The server's `spec.Parse` is the one Spec validator on read; `asDashboardSpec` only checks shape.
   Editors validate through `useSpecValidator()` or `await loadSpecValidator()`, never a static import, so the 1.3 MB validator stays out of the initial bundle; only `web/src/spec` tests, editor tests and `scripts/check-spec-fixtures.mjs` import `web/src/spec/validate.ts` directly.
@@ -32,6 +37,10 @@ The Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`; read it before editing
 
 - Server data goes through TanStack Query with keys from `web/src/api/keys.ts` only.
   The typed client is `api` from `web/src/api/client.ts`, and responses are unwrapped with `unwrap`, which throws `ApiError`.
+- API responses are validated by the generated zod schemas (`web/src/api/schema.zod.gen.ts`, loaded lazily through `loadApiSchemas`) in the client's `validateResponses` middleware: a success that does not match its route and status throws `ApiError` `unexpected_response`, which names the route and never the data.
+  Error bodies are parsed with their documented schema and keep their handling.
+- Every other trust boundary parses with zod (`parseJson` and `validItems` in `web/src/lib/parse.ts`): storage, stream payloads, `postMessage` and address parameters, each falling back to the reader's default on a bad value; the Spec stays with its ajv validator.
+- Test fakes of API responses match the document: build them with `fixture` or wrap a stubbed fetch in `completing` (`web/src/test/api-fixtures.ts`), never loosen a schema.
 - Zustand holds UI-only state (theme, unsaved layout edits, the selected panel and the canvas tool).
   Never copy server data into a store: events from `useDashboardEvents` only invalidate query keys.
 - The router uses plain `URLSearchParams` serialization (`web/src/lib/search.ts`).

@@ -2,6 +2,7 @@ import { screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { ObservationPage } from "./observation-page"
@@ -106,7 +107,13 @@ const baseReplies: Record<string, unknown> = {
   "GET /api/v1/dashboards": { dashboards: [], next_cursor: null },
   "GET /api/v1/datasources": {
     datasources: [
-      { uid: "prom", name: "Prometheus", type: "prometheus", health: "ok" },
+      {
+        uid: "prom",
+        name: "Prometheus",
+        type: "prometheus",
+        healthy: true,
+        health_state: "healthy",
+      },
     ],
   },
 }
@@ -116,15 +123,20 @@ beforeEach(() => {
   vi.stubGlobal("EventSource", QuietEventSource)
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      const body = replies[`${request.method} ${url.pathname}`]
-      if (body === undefined) return new Response(null, { status: 599 })
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn((request: Request) => {
+        const url = new URL(request.url)
+        const body = replies[`${request.method} ${url.pathname}`]
+        if (body === undefined)
+          return Promise.resolve(new Response(null, { status: 599 }))
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        )
       })
-    })
+    )
   )
 })
 
@@ -265,7 +277,7 @@ describe("ObservationPage right dock", { timeout: 20_000 }, () => {
       ).toBeTruthy()
       await user.click(screen.getByRole("button", { name: "Keep editing" }))
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
         "Checkout errors"
       )
     }

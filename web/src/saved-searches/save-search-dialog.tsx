@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { loadProblemText } from "@/api/errors"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -23,7 +24,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { foldersQuery } from "@/folders/queries"
-import { loadProblemText } from "@/service-accounts/queries"
 
 import { defaultTitle, saveTargets, type SearchDraft } from "./draft"
 import { useSaveSearch } from "./queries"
@@ -79,7 +79,7 @@ export function SaveSearchDialog({
     else if (!save.isPending) close()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (title.trim() === "" || folder === null || save.isPending) return
     setProblem(null)

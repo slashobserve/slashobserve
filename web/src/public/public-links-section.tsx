@@ -1,8 +1,8 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
-import { ApiError } from "@/api/errors"
+import { ApiError, loadProblemText } from "@/api/errors"
 import { CopyButton } from "@/components/copy-button"
 import { LoadProblem } from "@/components/load-problem"
 import { RelativeTime } from "@/components/relative-time"
@@ -27,7 +27,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { formatDateTime } from "@/lib/time"
-import { loadProblemText } from "@/service-accounts/queries"
 import type { Variable } from "@/spec"
 
 import {
@@ -109,7 +108,7 @@ function CreatePublicLink({ dashboardId, variables, vars }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [createdUrl, setCreatedUrl] = useState<string | null>(null)
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (create.isPending) return
     const chosen = expiryFor(expiry, date)

@@ -67,7 +67,7 @@ export function EvidencePanel({ findingId, panel, from, to, height }: Props) {
   const datasources = useDatasources().data
   const executed = useCallback(
     (ref: string) =>
-      query.data?.meta.queries?.find((entry) => entry.ref === ref)?.executed,
+      query.data?.meta.queries.find((entry) => entry.ref === ref)?.executed,
     [query.data]
   )
   const explore = useMemo(
@@ -148,7 +148,7 @@ export function EvidencePanel({ findingId, panel, from, to, height }: Props) {
               timezone={undefined}
               from={from}
               to={to}
-              columnOverrides={columnOverrides}
+              {...(columnOverrides === undefined ? {} : { columnOverrides })}
             />
           ) : null}
           {isStaticPanel(panel) && supported ? (

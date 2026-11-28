@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
+import * as z from "zod/mini"
 
 import { toApiError } from "@/api/errors"
+import { withApiSchemas } from "@/api/schemas"
 import { backoffDelay } from "@/dashboards/live/reconnect"
 import { readSse, type SseFrame } from "@/lib/sse"
 
@@ -66,6 +68,13 @@ export function useAuditStream({
     }
 
     function onFrame(frame: SseFrame) {
+      withApiSchemas((schemas) => handleFrame(frame, schemas.componentSchemas))
+    }
+
+    function handleFrame(
+      frame: SseFrame,
+      schemas: { AuditEvent: z.ZodMiniType<AuditEvent> }
+    ) {
       switch (frame.event) {
         case "ready":
           attempt = 0
@@ -76,7 +85,7 @@ export function useAuditStream({
           }
           return
         case "audit": {
-          const event = parseAuditFrame(frame.data)
+          const event = parseAuditFrame(frame.data, schemas.AuditEvent)
           if (event !== null) handlers.current.onEvent(event)
           return
         }

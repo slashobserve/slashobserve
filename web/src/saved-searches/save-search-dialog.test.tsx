@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Folder } from "@/folders/queries"
 import { addPill, encodePills } from "@/logs/pills"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { logsDraft, tracesDraft, type SearchDraft } from "./draft"
 import { SaveSearchDialog } from "./save-search-dialog"
+import { must } from "@/test/must"
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -48,22 +50,29 @@ function stubServer(refuse = false) {
   const saved: unknown[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/folders") return json({ folders })
-      if (url.pathname === "/api/v1/saved-searches") {
-        const body = JSON.parse(await request.text())
-        saved.push(body)
-        if (refuse) {
-          return json(
-            { error: "unknown datasource", code: "unknown_datasource" },
-            422
-          )
+    completing(
+      vi.fn(async (request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/folders") return json({ folders })
+        if (url.pathname === "/api/v1/saved-searches") {
+          const body = JSON.parse(await request.text()) as Record<
+            string,
+            unknown
+          >
+          saved.push(body)
+          if (refuse) {
+            return json(
+              { error: "unknown datasource", code: "unknown_datasource" },
+              422
+            )
+          }
+          const echoed: Record<string, unknown> = { ...body }
+          delete echoed.folder_id
+          return json(echoed, 201)
         }
-        return json({ ...body }, 201)
-      }
-      return json({ error: "not found", code: "not_found" }, 404)
-    })
+        return json({ error: "not found", code: "not_found" }, 404)
+      })
+    )
   )
   return saved
 }
@@ -98,15 +107,17 @@ afterEach(() => {
 describe("SaveSearchDialog", () => {
   it("saves the query with its pills folded in, the columns and the range", async () => {
     const saved = stubServer()
-    const pills = encodePills(
-      addPill([], {
-        kind: "is",
-        field: "service",
-        value: "checkout",
-        negate: false,
-        pinned: false,
-        paused: false,
-      })
+    const pills = must(
+      encodePills(
+        addPill([], {
+          kind: "is",
+          field: "service",
+          value: "checkout",
+          negate: false,
+          pinned: false,
+          paused: false,
+        })
+      )
     )
     const { user } = open(
       logsDraftOf({ q: "level:error", f: pills, cols: "host,message" })

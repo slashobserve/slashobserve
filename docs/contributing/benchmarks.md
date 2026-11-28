@@ -53,9 +53,9 @@ By default each trial gives the agent the task's source code through the reposit
 Build its image once with `docker build -f tools/codeserver/Dockerfile -t slashobserve-codeserver:local .` from the repository root, or pass `--ak code_context=off` to run without code.
 A server image built before MCP sources were renamed reads the older sources file setting and needs `--ak source_names=context`.
 
-The trial's spans are an OpenSearch index that the datasources file marks `spans: jaeger`, so the trace tools answer on it, and that needs a server image built from `agent-rca-accuracy` or later.
+The trial's spans are an OpenSearch index that the datasources file marks `spans: jaeger`, so the trace tools answer on it, and that needs a 0.1.6 server image or later.
 An older image refuses the field and does not start; pass `--ak span_index=false` for it, and the spans are read as plain documents without the trace tools.
-The report is built from the finding's ranked causes, which a server image sends from `agent-rca-accuracy` on: each stated cause that follows no other is a root cause with its component, mechanism, trigger key and value, the queries and trace ids behind it and its onset in UTC.
+The report is built from the finding's ranked causes, which a server image sends from 0.1.6 on: each stated cause that follows no other is a root cause with its component, mechanism, trigger key and value, the queries and trace ids behind it and its onset in UTC.
 A knock-on is written as a consequence of its root cause, and a cause the server did not confirm goes under the report's unexplored branches, never as a root cause.
 An older image's finding fills the report from its single root cause or from its text, as before.
 The steps, the disk the snapshot needs and how to point the judge at a Claude model are in the ORCA-bench section of [`benchmarks/README.md`](https://github.com/slashobserve/slashobserve/blob/main/benchmarks/README.md).
@@ -64,7 +64,7 @@ The steps, the disk the snapshot needs and how to point the judge at a Claude mo
 
 SREGym runs the adapter as one of its registered agents, on the host beside its kind cluster, without changing the SREGym checkout.
 The adapter answers the diagnosis stage only, never mitigates, and runs a fixed subset of ten SREGym-Lite problems.
-It needs a server image built from branch `agent-rca-accuracy` or later, because SREGym's kubectl MCP server speaks SSE and marks no tool read-only, and only from that branch does the server speak SSE and approve such a tool when the provisioning file names it.
+It needs a 0.1.6 server image or later, because SREGym's kubectl MCP server speaks SSE and marks no tool read-only, and only from 0.1.6 on does the server speak SSE and approve such a tool when the provisioning file names it.
 An older image cannot approve the kubectl tool, and the run then stops before the investigation, or works from telemetry alone with `--without-kubectl`.
 The diagnosis is built from the finding's ranked causes: each stated cause that follows no other is an origin with its component, mechanism and changed key and value, and its knock-ons and affected components are its scope, while an unconfirmed cause is left out because an extra suspect costs points.
 Read-only on the cluster is an instruction in the playbook and not enforced by the server, which is acceptable only because the benchmark cluster is thrown away after each run.

@@ -7,10 +7,12 @@ import { noModelReviseText } from "@/conversation/delivery"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import { redactedRun } from "@/test/agent-request"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { Conversation } from "./conversation"
 import type { ChatPanel } from "./panel-target"
+import { must } from "@/test/must"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -102,12 +104,12 @@ function stubServer(
       )
     }
   )
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
 function ChatPage() {
-  const { requestId } = useParams({ strict: false }) as { requestId: string }
+  const requestId = must(useParams({ strict: false }).requestId)
   return <Conversation key={requestId} requestId={requestId} layout="page" />
 }
 
@@ -179,14 +181,14 @@ const finding: Finding = {
   observe_worthy: false,
 }
 
-function answered(patch: Partial<ObserveRequest> = {}) {
+function answered(patch: Partial<ObserveRequest> = {}): ObserveRequest {
   return {
     ...root,
     result_kind: "answer",
     finding,
     shared_thread_id: null,
     ...patch,
-  } as ObserveRequest
+  }
 }
 
 async function openAnswerMenu(
@@ -261,7 +263,7 @@ describe("Conversation", () => {
       ...root,
       dashboard_id: null,
       kind: "build",
-    } as ObserveRequest)
+    })
     const box = await screen.findByRole("textbox", {
       name: "Message the agent",
     })
@@ -482,7 +484,7 @@ describe("Conversation", () => {
     ["a new revision", { status: 202, body: { request: revision } }, true],
     [
       "a replay of the first one",
-      { status: 200, body: { request: revision, replayed: true } },
+      { status: 200, body: { request: revision } },
       true,
     ],
     [
@@ -681,7 +683,7 @@ describe("Conversation", () => {
       "Which services had the most errors in the last hour?",
       "Which routes are slowest right now?",
     ])
-    await user.click(chips[1])
+    await user.click(must(chips[1]))
     const posted = await vi.waitFor(() => {
       const found = fetch.mock.calls.find(
         ([request]) =>

@@ -53,7 +53,7 @@ export async function homeDashboardHref(
   if (searchStr !== "" || checked()) return null
   markHomeChecked()
   try {
-    const home = await queryClient.fetchQuery(homeDashboardQuery())
+    const home = await queryClient.query(homeDashboardQuery())
     return home.status === "ok" && home.dashboard
       ? `/d/${home.dashboard.id}`
       : null

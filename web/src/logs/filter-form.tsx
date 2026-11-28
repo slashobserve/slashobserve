@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useState, type SubmitEvent, type SyntheticEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { XIcon } from "lucide-react"
 
@@ -91,9 +91,9 @@ function SuggestBox({
   label: string
   value: string
   onChange: (next: string) => void
-  onEnter?: (event: FormEvent) => void
+  onEnter?: ((event: SyntheticEvent) => void) | undefined
   items: readonly string[]
-  placeholder?: string
+  placeholder?: string | undefined
   autoFocus?: boolean
 }) {
   return (
@@ -184,7 +184,7 @@ export function FilterForm({
     setValue("")
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (oneOf && pending !== "") {
       addPendingValue()

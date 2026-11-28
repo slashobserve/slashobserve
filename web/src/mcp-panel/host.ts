@@ -1,22 +1,24 @@
-import type { ToolResult } from "./payload"
+import * as z from "zod/mini"
+
+import { toolResultSchema, type ToolResult } from "./payload"
 
 export const protocolVersion = "2026-01-26"
 
-type Theme = "light" | "dark"
+const hostContextSchema = z.object({
+  theme: z.exactOptional(z.enum(["light", "dark"])),
+  locale: z.exactOptional(z.string()),
+  timeZone: z.exactOptional(z.string()),
+  containerDimensions: z.exactOptional(
+    z.object({
+      width: z.exactOptional(z.number()),
+      maxWidth: z.exactOptional(z.number()),
+      height: z.exactOptional(z.number()),
+      maxHeight: z.exactOptional(z.number()),
+    })
+  ),
+})
 
-type ContainerDimensions = {
-  width?: number
-  maxWidth?: number
-  height?: number
-  maxHeight?: number
-}
-
-export type HostContext = {
-  theme?: Theme
-  locale?: string
-  timeZone?: string
-  containerDimensions?: ContainerDimensions
-}
+export type HostContext = z.output<typeof hostContextSchema>
 
 export type HostHandlers = {
   onToolResult: (result: ToolResult) => void
@@ -31,23 +33,27 @@ export type Host = {
   disconnect: () => void
 }
 
-type Message = {
-  jsonrpc?: string
-  id?: number | string
-  method?: string
-  params?: unknown
-  result?: unknown
-  error?: { code?: number; message?: string }
-}
+const messageSchema = z.object({
+  jsonrpc: z.literal("2.0"),
+  id: z.exactOptional(z.union([z.number(), z.string()])),
+  method: z.exactOptional(z.string()),
+  params: z.exactOptional(z.unknown()),
+  result: z.exactOptional(z.unknown()),
+  error: z.exactOptional(
+    z.object({
+      code: z.exactOptional(z.number()),
+      message: z.exactOptional(z.string()),
+    })
+  ),
+})
+
+type Message = Omit<z.output<typeof messageSchema>, "jsonrpc">
 
 const methodNotFound = -32601
 
-function isMessage(data: unknown): data is Message {
-  return (
-    typeof data === "object" &&
-    data !== null &&
-    (data as Message).jsonrpc === "2.0"
-  )
+function parsed<T, F>(schema: z.ZodMiniType<T>, value: unknown, fallback: F) {
+  const result = z.safeParse(schema, value)
+  return result.success ? result.data : fallback
 }
 
 export function connect(
@@ -75,8 +81,9 @@ export function connect(
   const notify = (method: string, params: unknown) => post({ method, params })
 
   const listener = (event: MessageEvent) => {
-    if (event.source !== target || !isMessage(event.data)) return
-    const message = event.data
+    if (event.source !== target) return
+    const message = parsed(messageSchema, event.data, null)
+    if (message === null) return
     if (message.method === undefined) {
       if (message.id === undefined) return
       const waiting = pending.get(message.id)
@@ -88,13 +95,18 @@ export function connect(
     }
     switch (message.method) {
       case "ui/notifications/tool-result":
-        handlers.onToolResult((message.params ?? {}) as ToolResult)
+        handlers.onToolResult(
+          parsed(toolResultSchema, message.params ?? {}, {})
+        )
         return
       case "ui/notifications/tool-cancelled":
         handlers.onToolCancelled()
         return
       case "ui/notifications/host-context-changed":
-        context = { ...context, ...(message.params as HostContext) }
+        context = {
+          ...context,
+          ...parsed(hostContextSchema, message.params, {}),
+        }
         handlers.onContext(context)
         return
     }
@@ -118,8 +130,9 @@ export function connect(
     appCapabilities: { availableDisplayModes: ["inline"] },
     protocolVersion,
   }).then((result) => {
-    context = ((result as { hostContext?: HostContext } | undefined)
-      ?.hostContext ?? {}) as HostContext
+    context = parsed(z.object({ hostContext: hostContextSchema }), result, {
+      hostContext: {},
+    }).hostContext
     notify("ui/notifications/initialized", {})
     handlers.onContext(context)
     return {

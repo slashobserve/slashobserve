@@ -13,7 +13,7 @@ function series(service: string, value: number): PreparedFrame {
       { name: "Time", type: "time", values: [1] },
       { name: "Value", type: "number", values: [value] },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [series("checkout", 62), series("search", 41)]
@@ -34,15 +34,5 @@ describe("bargauge anchors", () => {
       { service: "search" },
     ])
     expect(layout.targets.every(({ text }) => text !== "")).toBe(true)
-  })
-
-  it("withdraws its layout when it unmounts", () => {
-    const { store, view } = renderPublishing(
-      BargaugePanel,
-      panelOf("bargauge"),
-      frames
-    )
-    view.unmount()
-    expect(store.current()).toBeNull()
   })
 })

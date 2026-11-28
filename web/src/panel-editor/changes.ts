@@ -339,7 +339,7 @@ const fieldLabels: { [K in FieldKey]: string } = {
 const coveredKeys = new Set<string>(coveredKeyList)
 
 function labelFor(labels: Record<string, string>, key: string): string {
-  return Object.hasOwn(labels, key) ? labels[key] : key
+  return (Object.hasOwn(labels, key) ? labels[key] : undefined) ?? key
 }
 
 function sortedUnion(a: Fields, b: Fields): string[] {
@@ -350,8 +350,8 @@ function trimmed(value: unknown): unknown {
   return typeof value === "string" ? value.trim() : value
 }
 
-function queriesOf(panel: Fields): DataQuery[] {
-  return Array.isArray(panel.queries) ? (panel.queries as DataQuery[]) : []
+function queriesOf(panel: EditablePanel): DataQuery[] {
+  return isDataPanel(panel) ? panel.queries : []
 }
 
 function withoutRef(query: DataQuery): Fields {
@@ -383,36 +383,40 @@ export function queryChanged(base: DataQuery, draft: DataQuery): boolean {
   )
 }
 
-function sameQueries(a: unknown, b: unknown): boolean {
-  if (!Array.isArray(a) || !Array.isArray(b)) return sameJson(a, b)
-  const before = a as DataQuery[]
-  const after = b as DataQuery[]
+function sameQueries(base: EditablePanel, draft: EditablePanel): boolean {
+  if (!isDataPanel(base) || !isDataPanel(draft)) return false
+  const before = base.queries
+  const after = draft.queries
   return (
     before.length === after.length &&
-    before.every(
-      (query, index) =>
-        queryRef(query, index) === queryRef(after[index], index) &&
-        !queryChanged(query, after[index])
-    )
+    before.every((query, index) => {
+      const other = after[index]
+      return (
+        other !== undefined &&
+        queryRef(query, index) === queryRef(other, index) &&
+        !queryChanged(query, other)
+      )
+    })
   )
 }
 
-const sameValueOf = new Map<string, (a: unknown, b: unknown) => boolean>([
-  ["title", (a, b) => sameJson(trimmed(a), trimmed(b))],
-  ["queries", sameQueries],
-])
-
-function changedTopKeys(base: Fields, draft: Fields): string[] {
-  return sortedUnion(base, draft).filter(
-    (key) => !(sameValueOf.get(key) ?? sameJson)(base[key], draft[key])
-  )
+function changedTopKeys(base: EditablePanel, draft: EditablePanel): string[] {
+  const before: Fields = { ...base }
+  const after: Fields = { ...draft }
+  return sortedUnion(before, after).filter((key) => {
+    if (key === "queries") return !sameQueries(base, draft)
+    if (key === "title") {
+      return !sameJson(trimmed(before.title), trimmed(after.title))
+    }
+    return !sameJson(before[key], after[key])
+  })
 }
 
 function orKey(key: string, changes: Change[]): Change[] {
   return changes.length > 0 ? changes : [{ key, label: key }]
 }
 
-function queryChanges(base: Fields, draft: Fields): Change[] {
+function queryChanges(base: EditablePanel, draft: EditablePanel): Change[] {
   const baseQueries = queriesOf(base)
   const draftQueries = queriesOf(draft)
   const single = draftQueries.length === 1
@@ -461,13 +465,12 @@ function queryChanges(base: Fields, draft: Fields): Change[] {
         label: `${name} datasource`,
       })
     }
-    const options = (value: DataQuery) => {
-      const rest = withoutRef(value)
-      for (const key of ["query", "legend", "datasource"]) {
-        delete rest[key]
-      }
-      return rest
-    }
+    const options = (value: DataQuery) =>
+      Object.fromEntries(
+        Object.entries(withoutRef(value)).filter(
+          ([key]) => key !== "query" && key !== "legend" && key !== "datasource"
+        )
+      )
     if (!sameJson(options(before), options(query))) {
       changes.push({ key: `queries.${ref}.options`, label: `${name} options` })
     }
@@ -485,13 +488,11 @@ function queryChanges(base: Fields, draft: Fields): Change[] {
   return changes
 }
 
-function stepsOf(panel: Fields): Threshold[] {
-  return Array.isArray(panel.thresholds)
-    ? (panel.thresholds as Threshold[])
-    : []
+function stepsOf(panel: EditablePanel): Threshold[] {
+  return ("thresholds" in panel ? panel.thresholds : undefined) ?? []
 }
 
-function thresholdChanges(base: Fields, draft: Fields): Change[] {
+function thresholdChanges(base: EditablePanel, draft: EditablePanel): Change[] {
   const before = stepsOf(base)
   const after = stepsOf(draft)
   const valued = (steps: Threshold[]) =>
@@ -522,13 +523,11 @@ function thresholdChanges(base: Fields, draft: Fields): Change[] {
   return changes
 }
 
-function displayOf(panel: Fields): Fields {
-  return typeof panel.display === "object" && panel.display !== null
-    ? (panel.display as Fields)
-    : {}
+function displayOf(panel: EditablePanel): Fields {
+  return "display" in panel ? { ...panel.display } : {}
 }
 
-function displayChanges(base: Fields, draft: Fields): Change[] {
+function displayChanges(base: EditablePanel, draft: EditablePanel): Change[] {
   const before = displayOf(base)
   const after = displayOf(draft)
   return sortedUnion(before, after)
@@ -543,13 +542,11 @@ export function panelChanges(
   base: EditablePanel,
   draft: EditablePanel
 ): Change[] {
-  const before: Fields = { ...base }
-  const after: Fields = { ...draft }
-  const changed = new Set(changedTopKeys(before, after))
+  const changed = new Set(changedTopKeys(base, draft))
   const changes: Change[] = []
 
   if (changed.has("queries")) {
-    changes.push(...orKey("queries", queryChanges(before, after)))
+    changes.push(...orKey("queries", queryChanges(base, draft)))
   }
 
   const simple: [string, string][] = [
@@ -564,10 +561,10 @@ export function panelChanges(
   }
 
   if (changed.has("thresholds")) {
-    changes.push(...orKey("thresholds", thresholdChanges(before, after)))
+    changes.push(...orKey("thresholds", thresholdChanges(base, draft)))
   }
   if (changed.has("display")) {
-    changes.push(...orKey("display", displayChanges(before, after)))
+    changes.push(...orKey("display", displayChanges(base, draft)))
   }
 
   for (const key of changed) {
@@ -578,13 +575,17 @@ export function panelChanges(
   return changes
 }
 
-export type Overlap = Change & { theirs?: string; yours?: string }
+export type Overlap = Change & {
+  theirs?: string | undefined
+  yours?: string | undefined
+}
 
 const shownValueKeys = ["title", "datasource", "type", "unit"]
 
 function shownValue(panel: EditablePanel, key: string): string | undefined {
   if (!shownValueKeys.includes(key)) return undefined
-  const value = (panel as unknown as Fields)[key]
+  const fields: Fields = { ...panel }
+  const value = fields[key]
   return typeof value === "string" ? value : ""
 }
 
@@ -636,12 +637,14 @@ export function rebasePanel(
   draft: EditablePanel,
   latest: EditablePanel
 ): EditablePanel {
-  const before: Fields = { ...base }
   const after: Fields = { ...draft }
-  const result: Fields = { ...structuredClone(latest) }
-  for (const key of changedTopKeys(before, after)) {
-    if (Object.hasOwn(after, key)) result[key] = structuredClone(after[key])
-    else delete result[key]
+  const result = structuredClone(latest)
+  for (const key of changedTopKeys(base, draft)) {
+    if (Object.hasOwn(after, key)) {
+      Object.assign(result, { [key]: structuredClone(after[key]) })
+    } else {
+      Reflect.deleteProperty(result, key)
+    }
   }
-  return result as unknown as EditablePanel
+  return result
 }

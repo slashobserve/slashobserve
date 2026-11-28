@@ -1,9 +1,17 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
 
+import { withApiSchemas } from "@/api/schemas"
 import { afterClosed, backoffDelay } from "@/dashboards/live/reconnect"
 import { closeWhileCached } from "@/lib/page-cache"
+import { parseJson } from "@/lib/parse"
 
 import type { ActivityEvent } from "./activity-match"
+
+function messageData(event: Event): string | undefined {
+  return "data" in event && typeof event.data === "string"
+    ? event.data
+    : undefined
+}
 
 type ActivityStreamInput = {
   enabled: boolean
@@ -24,15 +32,6 @@ export function useDocumentVisible(): boolean {
     () => !document.hidden,
     () => true
   )
-}
-
-function parseActivity(data: string): ActivityEvent | null {
-  try {
-    const event = JSON.parse(data) as ActivityEvent
-    return typeof event?.target?.id === "string" ? event : null
-  } catch {
-    return null
-  }
 }
 
 export function useActivityStream({
@@ -70,8 +69,12 @@ export function useActivityStream({
       })
       stream.addEventListener("activity", (message) => {
         if (source !== stream) return
-        const event = parseActivity((message as MessageEvent<string>).data)
-        if (event !== null) handlers.current.onEvent(event)
+        const data = messageData(message)
+        withApiSchemas(({ componentSchemas }) => {
+          if (source !== stream) return
+          const event = parseJson(componentSchemas.ActivityEvent, data, null)
+          if (event !== null) handlers.current.onEvent(event)
+        })
       })
       stream.addEventListener("reset", () => {
         if (source !== stream) return
@@ -79,7 +82,7 @@ export function useActivityStream({
       })
       stream.addEventListener("closed", (message) => {
         if (source !== stream) return
-        if (afterClosed((message as MessageEvent<string>).data) !== "stop") {
+        if (afterClosed(messageData(message) ?? "") !== "stop") {
           return
         }
         stream.close()

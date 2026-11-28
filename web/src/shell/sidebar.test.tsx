@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { DatasourceStatus } from "@/datasources/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { SidebarContent } from "./sidebar"
@@ -48,23 +49,29 @@ beforeEach(() => {
   datasources = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      const body = pathname.endsWith("/stars")
-        ? { items: pins }
-        : pathname.endsWith("/datasources")
-          ? { datasources }
-          : pathname.endsWith("/observations")
-            ? {
-                observations: [{ id: "o1", title: "Slow pods", state: "open" }],
-                next_cursor: null,
-              }
-            : { items: [], next_cursor: null, unread_count: 0 }
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "content-type": "application/json" },
+    completing(
+      vi.fn((request: Request) => {
+        const { pathname } = new URL(request.url)
+        const body = pathname.endsWith("/stars")
+          ? { items: pins }
+          : pathname.endsWith("/datasources")
+            ? { datasources }
+            : pathname.endsWith("/observations")
+              ? {
+                  observations: [
+                    { id: "o1", title: "Slow pods", state: "open" },
+                  ],
+                  next_cursor: null,
+                }
+              : { items: [], next_cursor: null, unread_count: 0 }
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          })
+        )
       })
-    })
+    )
   )
   return () => vi.unstubAllGlobals()
 })

@@ -35,7 +35,12 @@ const ramps: Record<ColorScheme, Ramp> = {
   warm: { kind: "path", stops: [purple, orange, warning] },
 }
 
-export const schemes = Object.keys(ramps) as ColorScheme[]
+export function isColorScheme(value: unknown): value is ColorScheme {
+  return typeof value === "string" && Object.hasOwn(ramps, value)
+}
+
+export const schemes: readonly ColorScheme[] =
+  Object.keys(ramps).filter(isColorScheme)
 
 function mix(from: string, to: string, percentOfTo: number): string {
   if (percentOfTo <= 0) return `var(${from})`
@@ -53,11 +58,10 @@ export function schemeColor(scheme: ColorScheme, t: number): string {
   const segments = ramp.stops.length - 1
   const scaled = position * segments
   const index = Math.min(Math.floor(scaled), segments - 1)
-  return mix(
-    ramp.stops[index],
-    ramp.stops[index + 1],
-    Math.round((scaled - index) * 100)
-  )
+  const from = ramp.stops[index]
+  const to = ramp.stops[index + 1]
+  if (from === undefined || to === undefined) return background
+  return mix(from, to, Math.round((scaled - index) * 100))
 }
 
 export function rangePosition(value: number, min: number, max: number): number {

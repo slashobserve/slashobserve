@@ -54,7 +54,9 @@ function show(onCanvas: boolean) {
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ service_accounts: [], connected: [] }))
+    vi.fn(() =>
+      Promise.resolve(Response.json({ service_accounts: [], connected: [] }))
+    )
   )
   useCanvasTool.setState({
     tool: "comment",

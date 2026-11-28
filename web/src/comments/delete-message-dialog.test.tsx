@@ -43,14 +43,16 @@ function stub(status: number) {
   const sent: { url: string; method: string }[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    vi.fn((request: Request) => {
       sent.push({ url: new URL(request.url).pathname, method: request.method })
-      return status === 204
-        ? new Response(null, { status })
-        : new Response(
-            JSON.stringify({ error: "not your comment", code: "not_author" }),
-            { status, headers: { "Content-Type": "application/json" } }
-          )
+      return Promise.resolve(
+        status === 204
+          ? new Response(null, { status })
+          : new Response(
+              JSON.stringify({ error: "not your comment", code: "not_author" }),
+              { status, headers: { "Content-Type": "application/json" } }
+            )
+      )
     })
   )
   return sent

@@ -5,6 +5,7 @@ import { actionDefaults } from "@/spec"
 
 import { selectedValues } from "../field-config/variable-format"
 import { thresholdColor } from "../thresholds"
+import { isRecord } from "@/lib/parse"
 
 export type ActionContext = {
   dashboardId: string
@@ -73,10 +74,6 @@ const maxValueBytes = 1000
 const maxInputs = 10
 export const maxInputLength = 1000
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
 export function disabledReason(context: ActionContext | null): string | null {
   if (context === null) return outsideDashboardReason
   if (!context.canRun) return needsEditReason
@@ -87,7 +84,7 @@ export function disabledReason(context: ActionContext | null): string | null {
 export function actionHost(url: unknown): string | null {
   if (typeof url !== "string") return null
   const match = hostOfUrl.exec(url)
-  return match ? match[1].toLowerCase() : null
+  return match?.[1]?.toLowerCase() ?? null
 }
 
 function referenceNames(template: string): string[] {
@@ -99,7 +96,7 @@ function referenceNames(template: string): string[] {
       const closing = rest.indexOf("}")
       if (closing < 0) break
       const [name] = rest.slice(1, closing).split(":", 1)
-      if (name !== "") names.push(name)
+      if (name !== undefined && name !== "") names.push(name)
       at += closing + 1
       continue
     }

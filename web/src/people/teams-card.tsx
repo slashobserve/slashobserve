@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { loadProblemText, problemText } from "@/api/errors"
 import { LoadProblem } from "@/components/load-problem"
 import { DataGrid, type DataGridColumn } from "@/components/data-grid/data-grid"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -37,13 +38,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { loadProblemText } from "@/service-accounts/queries"
 
 import { usersQuery, type User } from "./queries"
 import {
   candidatesFor,
   teamNameProblem,
-  teamProblemText,
+  teamProblems,
   teamsQuery,
   useCreateTeam,
   useDeleteTeam,
@@ -74,7 +74,7 @@ function NewTeamButton() {
     create.reset()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (create.isPending) return
     const found = teamNameProblem(name)
@@ -85,7 +85,7 @@ function NewTeamButton() {
         toast.success(`Created team ${team.name}`)
         close()
       },
-      onError: (error) => setProblem(teamProblemText(error)),
+      onError: (error) => setProblem(problemText(error, teamProblems)),
     })
   }
 
@@ -168,7 +168,7 @@ function AddMember({ team, people }: { team: Team; people: readonly User[] }) {
       {
         onSuccess: () =>
           toast.success(`Added ${personLabel(person)} to ${team.name}`),
-        onError: (error) => toast.error(teamProblemText(error)),
+        onError: (error) => toast.error(problemText(error, teamProblems)),
       }
     )
   }
@@ -238,17 +238,18 @@ function Members({ team }: { team: Team }) {
             className="narrow:size-9"
             disabled={member.isPending}
             aria-label={`Remove ${personLabel(person)} from ${team.name}`}
-            onClick={() =>
-              member
+            onClick={() => {
+              void member
                 .mutateAsync({ team: team.id, user: person.id, add: false })
                 .then(
                   () =>
                     toast.success(
                       `Removed ${personLabel(person)} from ${team.name}`
                     ),
-                  (error) => toast.error(teamProblemText(error))
+                  (error: unknown) =>
+                    toast.error(problemText(error, teamProblems))
                 )
-            }
+            }}
           >
             <XIcon aria-hidden="true" />
           </Button>
@@ -294,7 +295,7 @@ function DeleteTeamButton({ team }: { team: Team }) {
           {remove.isError ? (
             <Alert variant="destructive">
               <AlertDescription>
-                {teamProblemText(remove.error)}
+                {problemText(remove.error, teamProblems)}
               </AlertDescription>
             </Alert>
           ) : null}
@@ -307,15 +308,15 @@ function DeleteTeamButton({ team }: { team: Team }) {
               disabled={remove.isPending}
               focusableWhenDisabled
               aria-busy={remove.isPending}
-              onClick={() =>
-                remove.mutateAsync(team.id).then(
+              onClick={() => {
+                void remove.mutateAsync(team.id).then(
                   () => {
                     toast.success(`Deleted team ${team.name}`)
                     setOpen(false)
                   },
                   () => {}
                 )
-              }
+              }}
             >
               {remove.isPending ? (
                 <LoaderCircleIcon

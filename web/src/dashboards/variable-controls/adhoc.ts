@@ -15,7 +15,10 @@ export type AdhocFilter = {
   condition?: "or"
 }
 
-export type FilterLabels = { keyLabel?: string; valueLabel?: string }
+export type FilterLabels = {
+  keyLabel?: string | undefined
+  valueLabel?: string | undefined
+}
 
 export const maxAdhocFilters = 20
 
@@ -26,7 +29,7 @@ const columnPattern = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/
 const numberPattern = /^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$/
 
 function isOp(text: string): text is AdhocOp {
-  return (allOps as readonly string[]).includes(text)
+  return allOps.some((op) => op === text)
 }
 
 export function opsFor(datasourceType: string | undefined): readonly AdhocOp[] {

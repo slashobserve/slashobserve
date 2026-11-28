@@ -28,7 +28,7 @@ const base: Dashboard = {
       content: "hello",
     },
   ],
-} as Dashboard
+}
 
 describe("detailsOf", () => {
   it("reads the three fields", () => {

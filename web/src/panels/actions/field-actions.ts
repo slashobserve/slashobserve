@@ -12,6 +12,7 @@ import {
   type PendingRequest,
   type RunnableAction,
 } from "./actions"
+import { wireText } from "../display-read"
 
 export type FieldAction = RunnableAction & { override: number | null }
 
@@ -32,7 +33,7 @@ export function fieldActionValue(
 ): ActionValue | null {
   const { value, valueText } = scope
   if (value === undefined && valueText === undefined) return null
-  const raw = value === undefined || value === null ? "" : String(value)
+  const raw = value === undefined || value === null ? "" : wireText(value)
   return {
     raw,
     text: valueText ?? raw,
@@ -72,8 +73,8 @@ export function oneClickTarget(
   actions: FieldAction[]
 ): OneClickTarget | null {
   if (links.length + actions.length !== 1) return null
-  if (links.length === 1) {
-    return links[0].oneClick ? { kind: "link", link: links[0] } : null
-  }
-  return actions[0].oneClick ? { kind: "action", action: actions[0] } : null
+  const [link] = links
+  if (link) return link.oneClick ? { kind: "link", link } : null
+  const [action] = actions
+  return action?.oneClick ? { kind: "action", action } : null
 }

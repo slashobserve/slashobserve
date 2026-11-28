@@ -10,6 +10,7 @@ import { ApiError, unwrap } from "@/api/errors"
 import { publicKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import type { Dashboard } from "@/spec"
+import { asDashboardSpec } from "@/dashboards/queries"
 
 type PublicDashboardBody = components["schemas"]["PublicDashboard"]
 
@@ -18,7 +19,7 @@ export type PublicDashboard = Omit<PublicDashboardBody, "spec"> & {
 }
 
 function withoutQueryText(body: PublicDashboardBody): PublicDashboard {
-  return { ...body, spec: body.spec as unknown as Dashboard }
+  return { ...body, spec: asDashboardSpec(body.spec) }
 }
 
 export function publicDashboardQuery(token: string) {
@@ -34,11 +35,12 @@ export function publicDashboardQuery(token: string) {
 }
 
 export function isLinkGoneError(
-  queryKey: readonly unknown[],
+  queryKey: unknown,
   token: string,
   error: unknown
 ): boolean {
   return (
+    Array.isArray(queryKey) &&
     queryKey[0] === "public" &&
     queryKey[1] === token &&
     queryKey.length > 2 &&
@@ -87,7 +89,6 @@ export function useCreatePublicLink(dashboardId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     gcTime: 0,
-    networkMode: "always",
     mutationFn: (body: CreatePublicLink) =>
       api
         .POST("/dashboards/{id}/public-links", {
@@ -105,7 +106,6 @@ export function useCreatePublicLink(dashboardId: string) {
 export function useRevokePublicLink(dashboardId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    networkMode: "always",
     mutationFn: (linkId: string) =>
       api
         .DELETE("/dashboards/{id}/public-links/{link_id}", {

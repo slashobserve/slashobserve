@@ -37,7 +37,7 @@ Choose a provider whose data handling fits what your datasources contain.
 
 Set `SLASHOBSERVE_LLM_MODEL`, for example `claude-opus-5-5` for harder prompts or `claude-haiku-5-5` for lower cost.
 The server does not check the model name.
-`SLASHOBSERVE_LLM_EFFORT` sets the effort level: `low`, `medium`, `high`, `xhigh` or `max`; unset, an investigation and a question about a dashboard or an observation run at `high` and every other run at `medium`.
+`SLASHOBSERVE_LLM_EFFORT` sets the effort level: `low`, `medium`, `high`, `xhigh` or `max`; unset, an investigation and a question about a dashboard or an observation run at `high`, and every other run sends no effort, so it gets the provider's default.
 To read the key from a file, such as a Docker or Kubernetes secret, use `SLASHOBSERVE_LLM_API_KEY_FILE` instead.
 Set only one of the two.
 
@@ -84,20 +84,20 @@ An agent of your own connects over [MCP](../use/mcp.md) and takes runs with its 
 These behave differently without a provider:
 
 - The endpoints that start the built-in agent answer `503 agent_unavailable`.
-  They are `POST /api/v1/observe` for a request the built-in agent would take, revision prompts, suggestions, health repairs and query drafts.
+  They are `POST /api/v1/observe` for a request the built-in agent would take, suggestions, health repairs and query drafts.
 - A message that mentions `@observe` is saved, and its `run_refusal` is `agent_unavailable`.
-- A comment sent with `request_revision` is saved and queues no revision.
-  Turning the agent on later replays neither.
+  Turning the agent on later does not replay it.
 - Home's **Ask Observe Agent** tab says no model is connected.
 - `GET /api/v1/agent` answers `available: false`, and `observe doctor` reports that no model is configured.
 
 ## Allow the agent's network calls
 
-The model calls come from `observe-agent`, the process the server starts whenever a provider is configured, not from the server itself.
+The model calls come from `slashobserve-harness`, the process the server starts whenever a provider is configured, not from the server itself.
 It calls `api.anthropic.com` for `anthropic` and `api.openai.com` for `openai`, over HTTPS, unless `SLASHOBSERVE_LLM_BASE_URL` names another server.
 The [outbound allowlist](../operate/outbound-access.md) does not cover these calls, so a firewall that restricts egress must allow the host.
 
-The server hands the process the provider settings, including the key, when it claims a run, so the process needs no settings of its own.
+That includes the model calls of query drafts.
+The server hands the process the provider settings, including the key, when it claims a run or a query draft, so the process needs no settings of its own.
 It gives the process only `PATH`, `HOME` and `TZ` from its own environment.
 A proxy variable such as `HTTPS_PROXY` set on the server does not reach it, and neither do the provider's own variables such as `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL`.
 Set every value through `SLASHOBSERVE_LLM_*`.
@@ -158,7 +158,7 @@ It also holds a `replay` model, priced at zero, for the replay provider that tes
 | `SLASHOBSERVE_LLM_API_KEY` | none | Required for `anthropic`. |
 | `SLASHOBSERVE_LLM_API_KEY_FILE` | none | A file holding the key. Not with `SLASHOBSERVE_LLM_API_KEY`. |
 | `SLASHOBSERVE_LLM_BASE_URL` | the provider's own | Without `/v1` for `anthropic`, with it for `openai`. |
-| `SLASHOBSERVE_LLM_EFFORT` | `high` for investigations and `medium` for other runs on `anthropic` | Values depend on the provider. |
+| `SLASHOBSERVE_LLM_EFFORT` | `high` for investigations on `anthropic`, and the provider's default for other runs | Values depend on the provider. |
 | `SLASHOBSERVE_LLM_PRICES_FILE` | the built-in table | Replaces the price table. |
 
 The provider is lower-cased, so `Anthropic` works.

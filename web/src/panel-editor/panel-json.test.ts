@@ -126,9 +126,9 @@ describe("parsePanelJson", () => {
   it("reports a syntax error at path root", () => {
     const issues = failure('{\n  "id": "top",\n  "type": \n}', "top")
     expect(issues).toHaveLength(1)
-    expect(issues[0].path).toBe("")
-    expect(issues[0].message).not.toBe("")
-    expect(issues[0].scope).toBe("panel")
+    expect(issues[0]?.path).toBe("")
+    expect(issues[0]?.message).not.toBe("")
+    expect(issues[0]?.scope).toBe("panel")
   })
 
   it("reports a non-object", () => {
@@ -305,9 +305,10 @@ describe("parsePanelJson", () => {
       validateSpecSchema
     )
     if (result.ok) throw new Error("expected issues")
+    const anyMessage: unknown = expect.any(String)
     expect(result.issues).toContainEqual({
       path: "/panels/1/content",
-      message: expect.any(String),
+      message: anyMessage,
       scope: "dashboard",
     })
   })

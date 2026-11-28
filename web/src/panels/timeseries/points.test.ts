@@ -57,7 +57,8 @@ describe("isolatedIndices", () => {
     const values = new Proxy(new Array<number | null>(100000).fill(1), {
       get(target, key, receiver) {
         if (typeof key === "string" && /^\d+$/.test(key)) reads.add(Number(key))
-        return Reflect.get(target, key, receiver)
+        const value: unknown = Reflect.get(target, key, receiver)
+        return value
       },
     })
     expect(isolatedIndices(values, 50000, 50002)).toEqual([])

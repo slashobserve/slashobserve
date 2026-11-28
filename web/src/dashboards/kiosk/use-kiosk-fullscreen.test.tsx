@@ -94,7 +94,7 @@ describe("useKioskFullscreen", () => {
     expect(leaveKiosk).not.toHaveBeenCalled()
   })
 
-  test("leaves once when full screen ends before TV mode does", async () => {
+  test("leaves once when full screen ends before TV mode does", () => {
     element = document.documentElement
     const { result, leaveKiosk } = renderKiosk(true)
     act(() => result.current.leave())

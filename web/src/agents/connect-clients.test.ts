@@ -7,7 +7,7 @@ describe("connectClients", () => {
     expect(connectClients.map((client) => client.label)).toEqual([
       "Claude Code",
     ])
-    expect(connectClients[0]?.snippet("https://observe.example/mcp")).toBe(
+    expect(connectClients[0].snippet("https://observe.example/mcp")).toBe(
       "claude mcp add --transport http slashobserve https://observe.example/mcp"
     )
   })

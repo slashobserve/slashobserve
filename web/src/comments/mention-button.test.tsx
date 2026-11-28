@@ -3,6 +3,7 @@ import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { MentionButton } from "./mention-button"
@@ -25,7 +26,7 @@ function Harness({
   initial: string
   replaceFrom?: number | null
   initiallyOpen?: boolean
-  target?: string | null
+  target?: string | null | undefined
 }) {
   const picks = useMentionPicks()
   const [value, setValue] = useState(initial)
@@ -122,21 +123,25 @@ describe("MentionButton", () => {
     const urls: string[] = []
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (request: Request) => {
-        urls.push(request.url)
-        return new Response(
-          JSON.stringify({
-            people: [
-              {
-                id: "11111111-1111-4111-8111-111111111111",
-                name: "Linus",
-                email: "ada.lab@example.com",
-              },
-            ],
-          }),
-          { headers: { "content-type": "application/json" } }
-        )
-      })
+      completing(
+        vi.fn((request: Request) => {
+          urls.push(request.url)
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                people: [
+                  {
+                    id: "11111111-1111-4111-8111-111111111111",
+                    name: "Linus",
+                    email: "ada.lab@example.com",
+                  },
+                ],
+              }),
+              { headers: { "content-type": "application/json" } }
+            )
+          )
+        })
+      )
     )
     const { user, body } = await setup("", 0, "dashboard:d1")
     await user.keyboard("ada.lab")

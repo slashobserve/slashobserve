@@ -7,9 +7,10 @@ import { observationKeys } from "@/api/keys"
 import { formatDate, zoneLabel } from "@/lib/date-format"
 import { describeRange, liveNowRefresh, refreshToMs } from "@/lib/time"
 import type { Block } from "@/observations/queries"
-import type { DataPanel, Panel, Variable } from "@/spec"
+import type { DataPanel, LayoutPanel, Panel, Variable } from "@/spec"
 
 import { blockRange } from "../panel-input"
+import { isRecord } from "@/lib/parse"
 
 export const blockPanelId = "block"
 
@@ -21,8 +22,16 @@ export type PanelBlockBody = {
 }
 export type RunBlockBody = { runId: string; cites: string[] }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+function isPanelShape(value: unknown): value is Panel {
+  return isRecord(value) && typeof value.type === "string"
+}
+
+export function isLayoutPanelShape(value: unknown): value is LayoutPanel {
+  return isPanelShape(value) && value.type !== "row"
+}
+
+function isVariableShape(value: unknown): value is Variable {
+  return isRecord(value)
 }
 
 function optionalString(value: unknown): string | undefined | null {
@@ -32,15 +41,15 @@ function optionalString(value: unknown): string | undefined | null {
 
 export function panelBlockBody(block: Block): PanelBlockBody | null {
   const { panel, from, to, variables } = block.body
-  if (!isRecord(panel) || typeof panel.type !== "string") return null
+  if (!isRecord(panel)) return null
+  const withId = { ...panel, id: blockPanelId }
+  if (!isPanelShape(withId)) return null
   const parsedFrom = optionalString(from)
   const parsedTo = optionalString(to)
   if (parsedFrom === null || parsedTo === null) return null
-  const body: PanelBlockBody = {
-    panel: { ...panel, id: blockPanelId } as unknown as Panel,
-  }
-  if (Array.isArray(variables) && variables.every(isRecord)) {
-    body.variables = variables as unknown as Variable[]
+  const body: PanelBlockBody = { panel: withId }
+  if (Array.isArray(variables) && variables.every(isVariableShape)) {
+    body.variables = variables
   }
   if (parsedFrom !== undefined) body.from = parsedFrom
   if (parsedTo !== undefined) body.to = parsedTo
@@ -127,15 +136,13 @@ export function runBlockBody(block: Block): RunBlockBody | null {
   if (typeof runId !== "string" || runId === "") return null
   if (!Array.isArray(cites)) return null
   if (!cites.every((cite) => typeof cite === "string")) return null
-  return { runId, cites: cites as string[] }
+  return { runId, cites }
 }
 
 export function datasourceUidOf(panel: DataPanel): string | undefined {
   if (panel.datasource !== undefined) return panel.datasource
   for (const query of panel.queries) {
-    if ("datasource" in query && query.datasource !== undefined) {
-      return query.datasource
-    }
+    if ("datasource" in query) return query.datasource
   }
   return undefined
 }

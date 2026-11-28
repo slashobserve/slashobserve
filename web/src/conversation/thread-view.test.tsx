@@ -10,10 +10,12 @@ import type {
 } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { noModelReviseText, pinnedText, type AgentGate } from "./delivery"
 import { ThreadView } from "./thread-view"
+import { must } from "@/test/must"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -113,9 +115,7 @@ function finding(patch: Partial<Finding> = {}): Finding {
     restricted: false,
     title: "Checkout errors rose",
     markdown: "Errors **doubled** after the deploy.",
-    evidence: [
-      { id: "e1", type: "timeseries", title: "Error rate" },
-    ] as unknown as Finding["evidence"],
+    evidence: [{ id: "e1", type: "timeseries", title: "Error rate" }],
     from: "2026-11-06T08:00:00Z",
     to: "2026-11-06T09:00:00Z",
     as_of: null,
@@ -156,20 +156,20 @@ function request(patch: Partial<ObserveRequest>): ObserveRequest {
 type Route = { status: number; body: unknown }
 
 function stubFetch(routes: Record<string, Route>) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (input) => {
-      const key = `${input.method} ${new URL(input.url).pathname}`
-      const route = routes[key] ?? {
-        status: 404,
-        body: { error: { code: "not_found", message: "not found" } },
-      }
-      return new Response(JSON.stringify(route.body), {
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((input) => {
+    const key = `${input.method} ${new URL(input.url).pathname}`
+    const route = routes[key] ?? {
+      status: 404,
+      body: { error: { code: "not_found", message: "not found" } },
+    }
+    return Promise.resolve(
+      new Response(JSON.stringify(route.body), {
         status: route.status,
         headers: { "Content-Type": "application/json" },
       })
-    }
-  )
-  vi.stubGlobal("fetch", fetch)
+    )
+  })
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -180,9 +180,9 @@ function Harness({
   on = target,
 }: {
   initial: ThreadWithMessages
-  later?: Message
-  gate?: AgentGate
-  on?: string
+  later?: Message | undefined
+  gate?: AgentGate | undefined
+  on?: string | undefined
 }) {
   const [entry, setEntry] = useState(initial)
   return (
@@ -460,7 +460,7 @@ describe("ThreadView", () => {
     expect(posts.map(([input]) => new URL(input.url).pathname)).toEqual([
       "/api/v1/threads/t1/apply",
     ])
-    expect(await posts[0][0].clone().json()).toEqual({ finding_id: "f1" })
+    expect(await must(posts[0])[0].clone().json()).toEqual({ finding_id: "f1" })
   })
 
   it.each([

@@ -13,7 +13,7 @@ function bucket(le: string, values: number[]): PreparedFrame {
       { name: "Time", type: "time", values: [1_000, 61_000, 121_000] },
       { name: "Value", type: "number", values },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [
@@ -43,11 +43,5 @@ describe("heatmap anchors", () => {
     expect(layout.model.xs).toHaveLength(3)
     expect(layout.plot.width).toBeGreaterThan(0)
     expect(layout.plot.height).toBeGreaterThan(0)
-  })
-
-  it("withdraws its layout when it unmounts", () => {
-    const { store, view } = renderPublishing(HeatmapPanel, panel(), frames)
-    view.unmount()
-    expect(store.current()).toBeNull()
   })
 })

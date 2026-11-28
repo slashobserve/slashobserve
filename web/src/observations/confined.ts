@@ -11,5 +11,7 @@ const confinedNotes: Record<Confined["reason"], string> = {
 
 export function confinedNote(confined: Confined | undefined): string | null {
   if (confined === undefined) return null
-  return confinedNotes[confined.reason] ?? null
+  return Object.hasOwn(confinedNotes, confined.reason)
+    ? confinedNotes[confined.reason]
+    : null
 }

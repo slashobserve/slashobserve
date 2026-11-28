@@ -234,7 +234,7 @@ export function VersionList({
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
           {loadMoreFailed ? (
             <p role="alert" className="text-sm text-destructive">
-              Could not load more versions: {query.error?.message}
+              Could not load more versions: {query.error.message}
             </p>
           ) : null}
           <Button

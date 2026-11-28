@@ -30,10 +30,12 @@ const spec: Dashboard = {
 const datasources = [{ uid: "prom", type: "prometheus" }]
 const saveWait = { timeout: 5000 }
 
+const anyText: unknown = expect.any(String)
+
 beforeEach(() => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(null, { status: 599 }))
+    vi.fn(() => Promise.resolve(new Response(null, { status: 599 })))
   )
 })
 
@@ -107,7 +109,7 @@ describe("PanelEditor on a dashboard", { timeout: 20_000 }, () => {
             expect.objectContaining({ id: "errors", title: "Checkout errors" }),
           ],
         },
-        summary: expect.any(String),
+        summary: anyText,
         parent_version: 4,
         propose: false,
       })
@@ -157,15 +159,13 @@ describe("PanelEditor on an observation block", { timeout: 20_000 }, () => {
   })
 
   it("keeps the draft and says why when the block save fails", async () => {
-    const save = vi.fn(async () => {
-      throw new Error("offline")
-    })
+    const save = vi.fn(() => Promise.reject(new Error("offline")))
     const { user, onSaved } = renderEditor(blockTarget(save))
     await retitle(user, "Checkout errors")
     await user.click(screen.getByRole("button", { name: "Suggest edit" }))
     await waitFor(() => expect(save).toHaveBeenCalled(), saveWait)
     expect(onSaved).not.toHaveBeenCalled()
-    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
       "Checkout errors"
     )
   })

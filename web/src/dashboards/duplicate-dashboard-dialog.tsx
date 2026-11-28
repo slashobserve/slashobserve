@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type SubmitEvent } from "react"
 import { useNavigate } from "@tanstack/react-router"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { sentence } from "@/api/errors"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -23,7 +24,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { dashboardLink } from "@/lib/links"
-import { sentence } from "@/observe/queries"
 
 import { cleanText } from "@/lib/user-text"
 
@@ -87,7 +87,7 @@ export function DuplicateDashboardDialog({
     else if (!duplicate.isPending) close()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (titleProblem !== null || folder === null || duplicate.isPending) return

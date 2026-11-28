@@ -32,7 +32,7 @@ export function useAuditExport(window: AuditWindowKey | null) {
     setPending(true)
     setNotice(null)
     const total = await queryClient
-      .ensureQueryData(auditHistogramQuery(window))
+      .query({ ...auditHistogramQuery(window), staleTime: "static" })
       .then((histogram) => histogram.total)
       .catch(() => null)
     setPending(false)

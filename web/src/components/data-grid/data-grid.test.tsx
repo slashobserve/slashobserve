@@ -9,9 +9,9 @@ import { createRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { DataGrid, type DataGridColumn } from "./data-grid"
-import { useNarrow } from "./use-narrow"
+import { useNarrow } from "@/lib/use-narrow"
 
-vi.mock("./use-narrow", () => ({ useNarrow: vi.fn(() => false) }))
+vi.mock("@/lib/use-narrow", () => ({ useNarrow: vi.fn(() => false) }))
 
 type Row = { id: string; name: string; owner: string; note: string }
 
@@ -60,7 +60,7 @@ describe("DataGrid", () => {
     expect(
       screen
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toEqual(["Name", "Owner", "Note", "Open"])
     expect(
       screen.getByRole("gridcell", { name: "Checkout" })
@@ -201,7 +201,7 @@ describe("DataGrid", () => {
     rerender(
       <DataGrid
         {...props}
-        rows={[{ ...rows[0], name: "Basket" }]}
+        rows={[{ ...rows[0]!, name: "Basket" }]}
         columns={counted("b")}
       />
     )
@@ -243,7 +243,9 @@ describe("DataGrid", () => {
               <button
                 key={verb}
                 type="button"
-                onClick={() => pressed(verb, row.id)}
+                onClick={() => {
+                  pressed(verb, row.id)
+                }}
               >
                 {verb} {row.name}
               </button>
@@ -552,7 +554,7 @@ describe("DataGrid", () => {
     const onChange = vi.fn()
     const withHeader = (label: string) => [
       {
-        ...columns[0],
+        ...columns[0]!,
         headerCell: () => (
           <label>
             <input type="checkbox" onChange={onChange} />
@@ -845,10 +847,11 @@ describe("DataGrid", () => {
 
   it("scrolls the revealed row into view when its id changes", async () => {
     const scrolled: (string | null)[] = []
-    const original = Element.prototype.scrollIntoView
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this.getAttribute("row-id"))
-    }
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(function (this: Element) {
+        scrolled.push(this.getAttribute("row-id"))
+      })
     try {
       const props = {
         label: "Services",
@@ -863,7 +866,7 @@ describe("DataGrid", () => {
       rerender(<DataGrid {...props} revealRowId="b" />)
       await waitFor(() => expect(scrolled).toEqual(["b"]))
     } finally {
-      Element.prototype.scrollIntoView = original
+      scroll.mockRestore()
     }
   })
 
@@ -1276,7 +1279,7 @@ describe("DataGrid focus after removing a row", () => {
         focused.push(
           target.getAttribute("role") === "gridcell"
             ? `cell ${target.closest("[row-id]")?.getAttribute("row-id")}`
-            : (target.textContent ?? "")
+            : target.textContent
         )
       },
       { signal: listening.signal }
@@ -1311,9 +1314,9 @@ describe("DataGrid focus after removing a row", () => {
 
   it("focuses the first cell of the row that takes the removed row's place when that row has no such control", async () => {
     const onlySome: DataGridColumn<Row>[] = [
-      withRemove[0],
+      withRemove[0]!,
       {
-        ...withRemove[1],
+        ...withRemove[1]!,
         cell: (row) =>
           row.id === "d" ? null : (
             <button type="button" data-remove="">

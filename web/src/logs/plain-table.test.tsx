@@ -63,7 +63,7 @@ describe("PlainTable", () => {
     expect(
       screen
         .getAllByRole("columnheader")
-        .map((header) => header.textContent?.trim())
+        .map((header) => header.textContent.trim())
     ).toEqual(["service", "errors"])
     expect(await screen.findByRole("gridcell", { name: "api" })).toBeTruthy()
     expect(screen.getByRole("gridcell", { name: "9" })).toBeTruthy()

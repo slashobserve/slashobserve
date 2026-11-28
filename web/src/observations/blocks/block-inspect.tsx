@@ -12,7 +12,7 @@ import { InspectPane, type InspectTarget } from "@/inspect/inspect-pane"
 import { displayZone } from "@/lib/time"
 import type { Block } from "@/observations/queries"
 import { PanelHostContext } from "@/shell/side-panel"
-import { isDataPanel, panelTitle, type LayoutPanel } from "@/spec"
+import { isDataPanel, panelTitle } from "@/spec"
 
 import { panelBlockBody } from "./block-data"
 
@@ -85,7 +85,7 @@ export function BlockInspectDock({
   if (host === null || body === null) return null
   return createPortal(
     <InspectPane
-      title={panelTitle(body.panel as LayoutPanel)}
+      title={panelTitle(body.panel)}
       tab={tab}
       target={target}
       variables={body.variables ?? []}

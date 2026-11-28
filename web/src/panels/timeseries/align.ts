@@ -65,7 +65,7 @@ export function alignFrames(
   const index = new Map(sorted.map((ms, position) => [ms, position]))
 
   function alignColumn({ field, times }: Column): Cell[] {
-    const aligned: Cell[] = new Array(sorted.length).fill(undefined)
+    const aligned = new Array<Cell>(sorted.length).fill(undefined)
     times.forEach((ms, row) => {
       const position = typeof ms === "number" ? index.get(ms) : undefined
       if (position !== undefined)

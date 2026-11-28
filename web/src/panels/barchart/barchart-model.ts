@@ -41,6 +41,8 @@ import {
   type ValueAxisSettings,
   type ValueScale,
 } from "../value-axis"
+import { optionalSortBy, reducerList, wireText } from "../display-read"
+import { got } from "../lookup"
 
 export type Orientation = "horizontal" | "vertical"
 type Stack = FieldConfig["stack"]
@@ -71,8 +73,8 @@ export type Bar = {
 }
 
 type BarAxis = {
-  unit?: string
-  decimals?: number
+  unit?: string | undefined
+  decimals?: number | undefined
   settings: ValueAxisSettings
   color: string | null
 }
@@ -114,11 +116,11 @@ export type BarOptions = {
   tooltip: BarchartTooltip
   tooltipSort: TooltipSort
   tooltipHideZeros: boolean
-  tooltipMaxWidth?: number
-  tooltipMaxHeight?: number
+  tooltipMaxWidth?: number | undefined
+  tooltipMaxHeight?: number | undefined
   xTickRotation: number
   xTickSpacing: number
-  xTickMaxLength?: number
+  xTickMaxLength?: number | undefined
   barRadius: number
   fullHighlight: boolean
   valueSize: number
@@ -136,18 +138,17 @@ function numberOf(value: unknown): number | undefined {
 
 export function barOptions(display: Record<string, unknown>): BarOptions {
   const merged = displayWithDefaults("barchart", display)
-  const sortBy = merged.legendSortBy
+  const sortBy = optionalSortBy(merged.legendSortBy)
+  const legendWidth = numberOf(merged.legendWidth)
   return {
     legend: legendOf(merged),
-    legendMode:
-      merged.legendMode === "list" || merged.legendMode === "table"
-        ? merged.legendMode
-        : undefined,
-    legendValues: (merged.legendValues ?? []) as Reducer[],
-    legendSortBy:
-      typeof sortBy === "string" ? (sortBy as "name" | Reducer) : undefined,
+    ...(merged.legendMode === "list" || merged.legendMode === "table"
+      ? { legendMode: merged.legendMode }
+      : {}),
+    legendValues: reducerList(merged.legendValues),
+    ...(sortBy === undefined ? {} : { legendSortBy: sortBy }),
     legendSortDesc: merged.legendSortDesc === true,
-    legendWidth: numberOf(merged.legendWidth),
+    ...(legendWidth === undefined ? {} : { legendWidth }),
     tooltip: tooltipOf(merged),
     tooltipSort:
       merged.tooltipSort === "asc" || merged.tooltipSort === "desc"
@@ -293,8 +294,8 @@ function colorsFrom(
   const colors = new Map<number, string>()
   for (const [row, category] of rows) {
     const color = displayValue(finite(source.values[row]), config, {
-      fieldMin: range?.min,
-      fieldMax: range?.max,
+      ...(range.min === undefined ? {} : { fieldMin: range.min }),
+      ...(range.max === undefined ? {} : { fieldMax: range.max }),
     }).color
     if (color) colors.set(category, color)
   }
@@ -364,7 +365,12 @@ function seriesLabelsByFrame(
       : []
   })
   const labels = displayLabels(panel, named)
-  return new Map(named.map(({ frame }, index) => [frame, labels[index]]))
+  return new Map(
+    named.flatMap(({ frame }, index): [PreparedFrame, string][] => {
+      const label = labels[index]
+      return label === undefined ? [] : [[frame, label]]
+    })
+  )
 }
 
 function instantColumnName(
@@ -393,21 +399,21 @@ function instantBarSource(
   const seriesLabels = seriesLabelsByFrame(panel, frames, fields)
   let truncated = false
 
-  frames.forEach((frame, frameIndex) => {
+  for (const [frameIndex, frame] of frames.entries()) {
     const text = frame.fields.find((field) => field.type === "string")
     const visible = visibleNumbers(frame, fields)
     const [first] = visible
-    if (!first) return
+    if (!first) continue
     const label =
       text === undefined
         ? (seriesLabels.get(frame) ?? fields.displayName(frame, first))
-        : String(text.values[0] ?? "")
+        : wireText(text.values[0] ?? "")
     const categoryKey = text === undefined ? `#${frameIndex}` : label
     let category = indexByKey.get(categoryKey)
     if (category === undefined) {
       if (categories.length >= maxCategories) {
         truncated = true
-        return
+        continue
       }
       category = categories.length
       indexByKey.set(categoryKey, category)
@@ -438,7 +444,7 @@ function instantBarSource(
         byColor?.get(category) ?? fields.configFor(frame, field).color
       if (color) column.colors?.set(category, thresholdColor(color))
     }
-  })
+  }
 
   return {
     categories,
@@ -476,21 +482,21 @@ export function barSource(
     usable = true
     const rows = new Map<number, number>()
     const spanMs = spanOf(x)
-    x.values.forEach((value, row) => {
-      if (value === null || value === undefined) return
-      const key = String(value)
+    for (const [row, value] of x.values.entries()) {
+      if (value === null || value === undefined) continue
+      const key = wireText(value)
       let index = indexByKey.get(key)
       if (index === undefined) {
         if (categories.length >= maxCategories) {
           truncated = true
-          return
+          continue
         }
         index = categories.length
         indexByKey.set(key, index)
         categories.push(categoryOf(x, value, spanMs, zone))
       }
       rows.set(row, index)
-    })
+    }
     const colors = colorsFrom(frame, colorByField, fields, rows)
     for (const field of frame.fields) {
       if (field.type !== "number" || field === x) continue
@@ -514,7 +520,8 @@ export function barSource(
     }
   }
   displayLabels(panel, named).forEach((label, index) => {
-    columns[index].series.name = label
+    const column = columns[index]
+    if (column) column.series.name = label
   })
 
   return {
@@ -559,7 +566,7 @@ function stackedBars(cells: Cell[][], shown: Map<Cell, DisplayValue>): Bar[][] {
     const outermost = new Map<string, Bar>()
     const bars = row.map((cell): Bar => {
       const { column, value } = cell
-      const display = shown.get(cell) as DisplayValue
+      const display = got(shown, cell, "display value")
       const mode = column.series.stack
       const bar: Bar = {
         value,
@@ -626,6 +633,17 @@ const defaultAxisConfig = {
   axisCenteredZero: false,
 } as const
 
+function percentSettings(settings: ValueAxisSettings): ValueAxisSettings {
+  const out: ValueAxisSettings = {
+    ...settings,
+    scale: "linear",
+    centeredZero: false,
+  }
+  delete out.softMin
+  delete out.softMax
+  return out
+}
+
 function axisOf(columns: Column[]): BarAxis {
   const [first] = columns
   if (!first) {
@@ -636,15 +654,7 @@ function axisOf(columns: Column[]): BarAxis {
   return {
     unit: percent ? "percent" : first.config.unit,
     decimals: percent ? 0 : first.config.decimals,
-    settings: percent
-      ? {
-          ...settings,
-          scale: "linear",
-          softMin: undefined,
-          softMax: undefined,
-          centeredZero: false,
-        }
-      : settings,
+    settings: percent ? percentSettings(settings) : settings,
     color: settings.seriesColored ? first.series.color : null,
   }
 }
@@ -734,11 +744,7 @@ export function barchartModel(
     }))
   )
   const decimals = decimalsByUnit(
-    cells.flat().map(({ column, value }) => ({
-      unit: column.config.unit,
-      decimals: column.config.decimals,
-      value,
-    }))
+    cells.flat().map(({ column, value }) => ({ ...column.config, value }))
   )
   const ranges = new Map(
     columns.map((column) => [column, fieldRange(column.field)])
@@ -747,12 +753,13 @@ export function barchartModel(
   for (const cell of cells.flat()) {
     const { config } = cell.column
     const range = ranges.get(cell.column)
+    const shared = decimals.get(config.unit)
     shown.set(
       cell,
       displayValue(cell.value, config, {
-        decimals: decimals.get(config.unit),
-        fieldMin: range?.min,
-        fieldMax: range?.max,
+        ...(shared === undefined ? {} : { decimals: shared }),
+        ...(range?.min === undefined ? {} : { fieldMin: range.min }),
+        ...(range?.max === undefined ? {} : { fieldMax: range.max }),
       })
     )
   }
@@ -766,9 +773,11 @@ export function barchartModel(
     categories,
     series: columns.map(({ series }) => ({
       ...series,
-      slot: slots.get(
-        series.stack === "none" ? series.key : `stack:${series.stack}`
-      ) as number,
+      slot: got(
+        slots,
+        series.stack === "none" ? series.key : `stack:${series.stack}`,
+        "bar slot"
+      ),
     })),
     slotCount: slots.size,
     bars,
@@ -790,16 +799,26 @@ export function tooltipIndexes(
   hit: Hit,
   options: Pick<BarOptions, "tooltip" | "tooltipSort" | "tooltipHideZeros">
 ): number[] {
-  const row = model.bars[hit.category]
+  const row = model.bars[hit.category] ?? []
   const candidates =
     options.tooltip === "single"
       ? hit.bar === null
         ? []
         : [hit.bar]
       : row.flatMap((bar, index) => (bar.value === null ? [] : [index]))
-  const listed = candidates
-    .filter((index) => !model.series[index].hideInTooltip)
-    .map((index) => ({ index, value: row[index].value as number }))
+  const listed = candidates.flatMap((index) => {
+    const bar = row[index]
+    const series = model.series[index]
+    if (
+      bar === undefined ||
+      bar.value === null ||
+      series === undefined ||
+      series.hideInTooltip
+    ) {
+      return []
+    }
+    return [{ index, value: bar.value }]
+  })
   return tooltipRows(
     listed,
     {
@@ -829,7 +848,7 @@ export function axisTicks(
   const ticks = Array.from({ length: high - low + 1 }, (_, index) =>
     Number(((low + index) * step).toPrecision(12))
   )
-  return { min: ticks[0], max: ticks[ticks.length - 1], ticks }
+  return { min: ticks[0] ?? min, max: ticks.at(-1) ?? max, ticks }
 }
 
 export function labelStride(
@@ -1081,9 +1100,10 @@ export function hitTest(
     Math.max(0, Math.floor((vertical ? x : y) / slotLength))
   )
   let hit: number | null = null
-  for (const [index, bar] of model.bars[category].entries()) {
-    if (bar.value === null) continue
-    const rect = barRect(layout, category, model.series[index].slot, bar)
+  for (const [index, bar] of (model.bars[category] ?? []).entries()) {
+    const series = model.series[index]
+    if (bar.value === null || series === undefined) continue
+    const rect = barRect(layout, category, series.slot, bar)
     if (
       x >= rect.x &&
       x <= rect.x + rect.width &&

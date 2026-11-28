@@ -1,5 +1,8 @@
 import { describe, expect, test } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+
 import {
   type AuditEvent,
   auditStreamUrl,
@@ -27,17 +30,27 @@ describe("auditStreamUrl", () => {
   })
 })
 
+const schema = componentSchemas.AuditEvent
+
 describe("parseAuditFrame", () => {
   test("reads an event", () => {
-    expect(
-      parseAuditFrame('{"id":"e1","occurred_at":"2026-11-21T06:00:00Z"}')
-    ).toMatchObject({ id: "e1" })
+    const event = fixture(componentSchemas.AuditEvent, {
+      id: "e1",
+      occurred_at: "2026-11-21T06:00:00Z",
+    })
+    expect(parseAuditFrame(JSON.stringify(event), schema)).toEqual(event)
   })
 
   test("drops a frame that is not an event", () => {
-    expect(parseAuditFrame("{}")).toBe(null)
-    expect(parseAuditFrame("not json")).toBe(null)
-    expect(parseAuditFrame("[]")).toBe(null)
+    expect(parseAuditFrame("{}", schema)).toBe(null)
+    expect(parseAuditFrame("not json", schema)).toBe(null)
+    expect(parseAuditFrame("[]", schema)).toBe(null)
+    expect(
+      parseAuditFrame(
+        '{"id":"e1","occurred_at":"2026-11-21T06:00:00Z"}',
+        schema
+      )
+    ).toBe(null)
   })
 })
 
@@ -65,7 +78,9 @@ describe("streamRefusal", () => {
   test("stops on too many streams, a refused role and a bad query", () => {
     expect(streamRefusal(429, "too_many_streams", "")).toMatchObject({
       kind: "stop",
-      message: expect.stringMatching(/already follow 5 audit streams/),
+      message: expect.stringMatching(
+        /already follow 5 audit streams/
+      ) as unknown,
     })
     expect(streamRefusal(403, "forbidden_role", "")).toEqual({
       kind: "stop",

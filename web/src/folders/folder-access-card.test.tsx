@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Role } from "@/lib/roles"
+import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
 
 import { FolderAccessCard } from "./folder-access-card"
@@ -50,31 +51,33 @@ function renderCard(
 ) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const path = new URL(request.url).pathname
-      if (path === `/api/v1/folders/${folderId}/permissions`) {
-        if (request.method === "PUT" && put !== undefined) {
-          return put(await request.json())
+    completing(
+      vi.fn(async (request: Request) => {
+        const path = new URL(request.url).pathname
+        if (path === `/api/v1/folders/${folderId}/permissions`) {
+          if (request.method === "PUT" && put !== undefined) {
+            return put(await request.json())
+          }
+          return json({
+            restricted: adminsOnly || entries.length > 0,
+            admins_only: adminsOnly,
+            entries,
+          })
         }
-        return json({
-          restricted: adminsOnly || entries.length > 0,
-          admins_only: adminsOnly,
-          entries,
-        })
-      }
-      if (path === "/api/v1/users") {
-        return json({
-          users: [
-            person("1", "Edie", "editor@example.com"),
-            person("2", "Vic", "viewer@example.com"),
-          ],
-          next_cursor: null,
-        })
-      }
-      if (path === "/api/v1/instance")
-        return json({ oidc_provider_name: "Dex" })
-      return new Response("{}", { status: 404 })
-    })
+        if (path === "/api/v1/users") {
+          return json({
+            users: [
+              person("1", "Edie", "editor@example.com"),
+              person("2", "Vic", "viewer@example.com"),
+            ],
+            next_cursor: null,
+          })
+        }
+        if (path === "/api/v1/instance")
+          return json({ oidc_provider_name: "Dex" })
+        return new Response("{}", { status: 404 })
+      })
+    )
   )
   const root = createRootRoute()
   const authed = createRoute({

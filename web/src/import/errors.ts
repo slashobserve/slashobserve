@@ -1,5 +1,8 @@
-import { ApiError, toApiError } from "@/api/errors"
+import * as z from "zod/mini"
+
+import { ApiError, problemText, toApiError } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
+import { componentSchemas } from "@/api/schema.zod.gen"
 
 import { TOO_LARGE_MESSAGE } from "./read-source"
 
@@ -30,22 +33,29 @@ const serverTextCodes = new Set([
   "too_many_panels",
 ])
 
+const sourceDatasources = z.array(componentSchemas.ImportSourceDatasource)
+
 export function toImportError(response: Response, body: unknown): ApiError {
   const error = toApiError(response, body)
   if (
-    error.status === 422 &&
-    error.code === "datasources_unresolved" &&
-    typeof body === "object" &&
-    body !== null &&
-    "datasources" in body &&
-    Array.isArray(body.datasources)
+    error.status !== 422 ||
+    error.code !== "datasources_unresolved" ||
+    typeof body !== "object" ||
+    body === null ||
+    !("datasources" in body)
   ) {
-    return new DatasourcesUnresolvedError(
-      error,
-      body.datasources as ImportSourceDatasource[]
-    )
+    return error
   }
-  return error
+  const datasources = z.safeParse(sourceDatasources, body.datasources)
+  return datasources.success
+    ? new DatasourcesUnresolvedError(error, datasources.data)
+    : error
+}
+
+function settledText(error: unknown, text: string): string {
+  return error instanceof ApiError
+    ? text
+    : problemText(error, { fallback: text })
 }
 
 export function previewFailure(error: unknown): Failure {
@@ -60,7 +70,10 @@ export function previewFailure(error: unknown): Failure {
       return { message: error.message, retry: false, resetMapping: true }
     }
   }
-  return { message: "Could not read this dashboard. Try again.", retry: true }
+  return {
+    message: settledText(error, "Could not read this dashboard. Try again."),
+    retry: true,
+  }
 }
 
 export function importFailure(error: unknown): Failure {
@@ -91,7 +104,10 @@ export function importFailure(error: unknown): Failure {
       }
     }
   }
-  return { message: "Could not import. Try again.", retry: false }
+  return {
+    message: settledText(error, "Could not import. Try again."),
+    retry: false,
+  }
 }
 
 export function specFailure(error: unknown): Failure {
@@ -112,5 +128,8 @@ export function specFailure(error: unknown): Failure {
       }
     }
   }
-  return { message: "Could not create the dashboard. Try again.", retry: false }
+  return {
+    message: settledText(error, "Could not create the dashboard. Try again."),
+    retry: false,
+  }
 }

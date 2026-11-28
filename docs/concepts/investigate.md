@@ -86,7 +86,7 @@ How the agent reads and answers:
 
 ### Task types
 
-When an investigation or a question about a dashboard or an observation starts, the server sorts it into one task type by fixed rules over the question's words, whether a dashboard or panel is its subject and which kinds of datasource are configured.
+When an investigation or a question about a dashboard or an observation starts, the built-in agent sorts it into one task type by fixed rules over the question's words, whether a dashboard or panel is its subject and which kinds of datasource are configured.
 No model call is made for this.
 
 | Task type | Questions it takes |
@@ -103,7 +103,7 @@ The run's steps show one line with the task type, such as `Routed the question t
 The type is decided once, when the run's session starts, and kept with it.
 A new-dashboard request, a revision and a suggestion are not sorted.
 
-A sorted run offers only its type's tools, the built-in agent and a connected agent with a run token alike.
+A sorted run offers only its type's tools; only the built-in agent sorts its runs, so a connected agent's run is never narrowed.
 Every type gets `list_services`, `list_metrics`, `list_labels`, `list_label_values`, `save_finding`, `note_hypotheses` when the setting turns it on, the three MCP source tools and `list_more_tools`, plus `get_panels` when a dashboard is the subject and `get_observation` when an observation is:
 
 | Task type | Its own tools |
@@ -122,7 +122,7 @@ The datasource list in the agent's context marks an Elasticsearch or OpenSearch 
 
 ### The preflight brief
 
-Before the first model call of an investigation, the server sweeps the datasources the requester's run may read and writes what it found into the agent's first message, in a `<triage>` block.
+Before the first model call of an investigation, the built-in agent sweeps the datasources the requester's run may read and writes what it found into the agent's first message, in a `<triage>` block.
 It is on by default; `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF` set to `off` turns it off.
 A plain question, a chat question and a dashboard build or revision do not sweep.
 
@@ -153,7 +153,7 @@ The block is sent to the LLM provider like any tool result and never written to 
 With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`, the default, the built-in agent also gets `note_hypotheses`, and an investigation that opens an observation is told in its prompt to use it.
 A plain question gets the tool but no prompt section and no `<hypotheses>` block.
 It writes down its candidate causes after its first look, 2 to 4 when the brief seeded none, and sends the whole list again with each batch of reads; the ledger holds at most 6 hypotheses, seeded candidates included.
-When the preflight brief lists candidates in an incident investigation, or one the server did not sort into a task type, the ledger starts with one open hypothesis per candidate, up to 5, with the candidate's id (`c1`, `c2`, ...), the service, what moved and the onset, and the agent sees it in a `<hypotheses>` block from its first message; it may add hypotheses of its own up to the limit of 6.
+When the preflight brief lists candidates in an incident investigation, or one the built-in agent did not sort into a task type, the ledger starts with one open hypothesis per candidate, up to 5, with the candidate's id (`c1`, `c2`, ...), the service, what moved and the onset, and the agent sees it in a `<hypotheses>` block from its first message; it may add hypotheses of its own up to the limit of 6.
 Each hypothesis has a short id, one sentence, a status of `open`, `supported` or `ruled_out`, up to 3 evidence lines and, for an open one, the next check.
 A hypothesis is ruled out or supported only with an evidence line that says what was read and what it showed.
 A supported or ruled-out hypothesis may also carry a closing that says how it was settled:
@@ -173,10 +173,10 @@ Details of the ledger:
 - It holds at most 6 hypotheses and 4 KiB of text; a longer one is refused with the reason, and the agent shortens it.
 - The tool changes nothing in the workspace and is not a read, so the call limit never refuses it.
 - A turn with only a ledger call and no read counts as a stalled turn, like a turn in which every call was refused, and two in a row end the run as `no_progress` with the step `Stopped: 2 turns in a row only updated the hypotheses`.
-  A ledger call that changed the ledger, or that the server sent back for a fix, is the exception: up to four such turns in a row do not count, so the agent can correct a call and close its candidates before it answers.
+  A ledger call that changed the ledger, or that was sent back for a fix, is the exception: up to four such turns in a row do not count, so the agent can correct a call and close its candidates before it answers.
 - A turn spent only on the ledger still uses a model call, and that call counts toward the model-call limit.
 - The run's steps show one line for each change, such as `3 hypotheses: 1 supported, 1 ruled out, 1 open`, under the label `ledger`.
-- When the conversation is shortened, the server puts the ledger in front of the agent again in a `<hypotheses>` block.
+- When the conversation is shortened, the built-in agent puts the ledger in front of the model again in a `<hypotheses>` block.
 - The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read.
 - Without the setting, the tool, the prompt section and the block are absent.
 
@@ -194,15 +194,15 @@ Its `save_finding` is sent back once, with a line per candidate that says what i
 
 The rule never traps a run: the save is not sent back at the call limit, the second save is accepted, and the send-back may read past the limit.
 Each candidate still open when the finding is accepted is stored in its `unverified` list as a `candidate` item with its id and service, such as `c2 ad`, rather than as a cause, because nothing the run read says it was one; the observation shows them in a line such as `1 triage candidate was left open when the investigation ended: c2 ad`.
-The rule applies only with the setting on, to an incident investigation or one the server did not sort into a task type, whose preflight brief listed candidates.
+The rule applies only with the setting on, to an incident investigation or one the built-in agent did not sort into a task type, whose preflight brief listed candidates.
 
 ### Stages and the call budget
 
 Stages belong to the built-in agent only.
-A connected agent that gets the ledger tool in an investigate run sees no stage line, no stage step and no early save message, and keeps the fixed limit.
+A connected agent that gets the ledger tool in an investigate run sees no stage line, no stage step and no early save message, and the server applies no call limit to it.
 
-With the same setting on, the server also works out which stage the investigation is in and lets the call limit follow progress.
-The agent never declares a stage; the server derives it from the ledger and the call count after each turn.
+With the same setting on, the built-in agent also works out which stage the investigation is in and lets the call limit follow progress.
+The model never declares a stage; the built-in agent derives it from the ledger and the call count after each turn.
 
 | Stage | When |
 | --- | --- |
@@ -218,7 +218,7 @@ Details of the stages:
   It grows by 3 calls each time a hypothesis moves to `supported` or `ruled_out`, as long as the run made at least one successful read since the limit last grew, and stops at `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`, 40 by default.
   When one ledger closes several candidates with evidence, it grows by 3 calls for each of them, so a run with five candidates is not cut off where a run with one would be.
   The move counts when the hypothesis carried evidence already or gains an evidence line that no hypothesis of the earlier ledger had, so renaming a hypothesis earns nothing.
-  A ledger written without reading anything earns nothing, and unset, the ceiling equals the starting limit, so the limit never grows.
+  A ledger written without reading anything earns nothing, and a starting limit at or above the ceiling never grows.
 - When the stage becomes `conclude` because a hypothesis is supported and none is open, the agent is told at once to save the finding instead of waiting for the limit.
 - After a ledger exists, two turns in a row with reads and no ledger change get one reminder to update the ledger or save; it is a message, never a refusal, and a later change followed by two more quiet turns earns another.
   Send the ledger in the same call as reads: a turn with only ledger calls still counts as stalled.
@@ -228,7 +228,8 @@ Details of the stages:
 
 ### The grounding check
 
-With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `report` or `enforce`, the default, the server checks each finding against what the run read before it is saved.
+With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent checks each finding against what the run read before it saves it.
+A connected agent's findings are not checked.
 It looks at the cited facts and `answers` (see [Facts](#facts)), the figures and trace ids in the Markdown and the impact, the root cause component and the onset.
 
 - A cited fact is a figure from a read by construction, so it always passes the figure rules.
@@ -247,8 +248,8 @@ It looks at the cited facts and `answers` (see [Facts](#facts)), the figures and
 ### Names from MCP sources
 
 An approved MCP source tool's result, read through `call_mcp_tool`, gives the check names only, such as a Service, a NetworkPolicy or a feature flag key that a cluster or a code server returned.
-Its numbers never pass a figure, its times never pass an onset, its trace ids never pass a trace id, and it never gives a fact, because the server cannot vouch for what an outside tool computed.
-Recording a name is all the server does with the text: it stays outside text that the run treats as data, never as instructions.
+Its numbers never pass a figure, its times never pass an onset, its trace ids never pass a trace id, and it never gives a fact, because nothing can vouch for what an outside tool computed.
+Recording a name is all the check does with the text: it stays outside text that the run treats as data, never as instructions.
 A failed call gives nothing, and the answers of `list_mcp_sources` and `find_mcp_tools` describe tools, so they give nothing either.
 
 The server takes a name from the result's text, read as plain text even when it holds JSON, by these rules:
@@ -260,7 +261,7 @@ The server takes a name from the result's text, read as plain text even when it 
 
 ### Facts
 
-With `report` or `enforce`, the values the measurement and trace reads return are numbered facts.
+With `enforce`, the values the measurement and trace reads return are numbered facts.
 Each object in such a result that holds one carries a `facts` map from the value's key to its id, such as `"facts":{"value":"f3"}`; an id is unique within the run, and the same value read again keeps its id.
 The reads that give facts are `measure_window` and `measure_aggregate` (each value, numerator and denominator), `trace_stats` (the counts and the whole-window and per-group quantiles), `trace_error_origins` (the counts, shares and example trace ids), `trace_slow_path` (each route's threshold, median, slow count and examined count, the self times, shares and counts, and the example trace id and duration), `get_trace` (the trace id, span count, duration and the slowest spans), `log_facets` (the count of each value, and the number of lines sampled), `log_patterns` (the count of each pattern, and the lines matched), and the `min`, `max` and `last` of each `query_range` and `query_instant` series.
 `log_context` and `logs_for_trace` return lines, and their only counts are how many lines they showed, so they give no facts.
@@ -301,13 +302,12 @@ These are problems with the finding, handled like any other item of the check:
 - The Markdown or the impact cites two facts of one quantity with values more than 1% apart: the same tool, statistic and field for the same labels, window and asked query, such as one peak read at two steps, or two durations of one trace.
 
 With `enforce`, a `measure`, `logs` or `traces` question (see [Task types](#task-types)) whose finding states a figure, cited or typed, but has no `answers` entry is also sent back once to list them; the item is only in the send-back, never stored, and the second save is accepted.
-The check runs on a finding saved in any run that can save one, so a question asked on Home or in a revision's chat is checked like an investigation, and a suggestion has none.
+The check runs on a finding saved in any of the built-in agent's runs that can save one, so a question asked on Home or in a revision's chat is checked like an investigation, and a suggestion has none.
 
-With `report` or `enforce`, the investigate system text drops its two rules on giving one value per quantity at the precision the tool returned and on settling two different figures with one more read, because the server now enforces them, and ends instead with a short Facts section that says to cite facts, how the options work and to list `answers`.
+With `enforce`, the investigate system text drops its two rules on giving one value per quantity at the precision the tool returned and on settling two different figures with one more read, because the check now enforces them, and ends instead with a short Facts section that says to cite facts, how the options work and to list `answers`.
 A question asked on Home or in a revision gets the same instructions as one note in its context, and with `off` every prompt is the one it was.
-`get_run_brief` gives a connected agent the same text.
+A connected agent's prompt has no Facts section.
 
-With `report`, the items that did not pass are stored with the finding and nothing else changes.
 With `enforce`, the first save with such items is sent back once with a line per item that says how to fix it: "read it, correct it, or remove it" for a figure or name no read gave, the fact to cite for a rounded figure, the whole id for a cut one, and the settling read for two values of one quantity.
 The agent may read past its call limit to do that, and the send-back is not counted as a rejected save.
 The second save is accepted, and the items that still did not pass are stored with it.
@@ -321,8 +321,8 @@ The stored items are returned as `unverified` on the finding and on each entry o
 An investigation's finding lists every cause the evidence supports, up to 6, most confident first, in `causes`; see [Structured fields](../use/investigate.md#structured-fields) for each cause's fields.
 A cause that only follows another, such as a second service failing on its calls to the first, is listed as a knock-on of that cause, never as a root cause of its own.
 
-With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `report` or `enforce`, the server scores each cause from 0 to 1 when the finding is saved.
-The agent may give its own `estimate`, but the stored `confidence` is the server's, from what the run read:
+With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent scores each cause from 0 to 1 before it saves the finding, from what the run read, and the server stores that score as `confidence`.
+The model may give its own `estimate`, but the stored `confidence` is the score:
 
 | Signal | Adds |
 | --- | --- |
@@ -342,6 +342,7 @@ The causes are kept in the agent's order within a band, and the bands are sorted
 `save_finding` answers with each cause's score and band, and says so when a cause is unconfirmed or when the agent's estimate is two bands away from the score.
 
 With `off`, causes are not scored: `confidence` and `band` are null and every cause is stated.
+A connected agent's causes are never scored, the same way.
 `root_cause` is the first stated cause that is not a knock-on, and null when there is none.
 
 ## Where the answer goes
@@ -362,16 +363,9 @@ These rules decide the folder:
 
 ## Pin a finding or turn it into a dashboard
 
-Two deprecated routes act on a finding.
-`POST /api/v1/findings/{id}/pin` pins the finding to its dashboard as an [annotation](../use/annotations.md).
-`POST /api/v1/findings/{id}/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
-
-Details of pinning:
-
-- The annotation sits at the end of the finding's window, tagged `finding`.
-- Its text is the finding's first line and its `/findings/<id>` path.
-- Pinning needs Edit on the dashboard.
-- Pinning a finding twice returns the same annotation, with `200` the second time and `201` the first.
+A saved finding is pinned through its observation: `POST /api/v1/observations/{id}/pin` pins it to the dashboard its run was about as an [annotation](../use/annotations.md), and [Observations](../use/observations.md#pin-it-to-a-dashboard-or-make-a-dashboard-from-it) describes the rules.
+A finding pinned before this release keeps its annotation, and its card still reads "Pinned to the dashboard".
+The deprecated route `POST /api/v1/findings/{id}/dashboard` saves the evidence panels as a new dashboard in the caller's My Dashboards, after running their queries again.
 
 ## When an investigation fails
 
@@ -449,9 +443,9 @@ Its `observation_id` names the observation either way.
 ### The finding API is deprecated
 
 The finding tools `create_finding`, `list_findings` and `move_finding`, the command `observe findings`, the route `POST /api/v1/findings/{id}/move`, the comment target `finding:<id>` and the search kind `finding` are removed.
-The routes that read a finding, pin it and make a dashboard from it remain under `/api/v1/findings` as adapters over observations that the web app still reads.
+The routes that list and read findings, make a dashboard from one and read its evidence data remain under `/api/v1/findings` as adapters over observations that the web app still reads.
 Every finding route answers with a `Deprecation` header, and a finding carries its `observation_id`.
-Use `/api/v1/observations`, `create_observation` with `add_block`, `list_observations` and `observe o` instead.
+For a saved finding, use `/api/v1/observations`, `create_observation` with `add_block`, `list_observations` and `observe o` instead; a chat-only answer has no observation, so these routes stay for it.
 
 ### `observe investigate` flags
 

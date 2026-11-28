@@ -17,7 +17,7 @@ function bar(value: number | null, start: number, end: number): Bar {
     start,
     end,
     roundEnd: false,
-  } as Bar
+  }
 }
 
 const layout: Layout = {

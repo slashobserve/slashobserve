@@ -1,6 +1,10 @@
+import * as z from "zod/mini"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
 import type { PanelDataResponse } from "@/dashboards/queries"
 import type { DatasourceRef } from "@/datasources/queries"
-import { isDataPanel, type DataPanel, type Panel } from "@/spec"
+import { isRecord } from "@/lib/parse"
+import { isDataPanelType, type DataPanel } from "@/spec"
 
 export type PanelPayload = {
   title: string
@@ -14,26 +18,40 @@ export type PanelPayload = {
   open_url: string
 }
 
-export type ToolResult = {
-  content?: { type: string; text?: string }[]
-  structuredContent?: unknown
-  isError?: boolean
-}
+export const toolResultSchema = z.object({
+  content: z.exactOptional(
+    z.array(z.object({ type: z.string(), text: z.exactOptional(z.string()) }))
+  ),
+  structuredContent: z.exactOptional(z.unknown()),
+  isError: z.exactOptional(z.boolean()),
+})
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
+export type ToolResult = z.output<typeof toolResultSchema>
+
+const dataPanel = z.custom<DataPanel>(
+  (value: unknown) =>
+    isRecord(value) &&
+    !Array.isArray(value) &&
+    typeof value.type === "string" &&
+    isDataPanelType(value.type)
+)
+
+const payloadSchema = z.looseObject({
+  title: z.string(),
+  panel: dataPanel,
+  data: componentSchemas.PanelData,
+  datasources: z.array(z.object({ uid: z.string(), type: z.string() })),
+  variables: z.record(z.string(), z.array(z.string())),
+  timezone: z.exactOptional(z.string()),
+  from: z.string(),
+  to: z.string(),
+  open_url: z.string(),
+})
 
 export function payloadOf(result: ToolResult): PanelPayload | undefined {
-  const raw = result.structuredContent
-  if (result.isError || !isRecord(raw)) return undefined
-  const { panel, data } = raw
-  if (!isRecord(panel) || !isDataPanel(panel as unknown as Panel))
-    return undefined
-  if (!isRecord(data) || !Array.isArray(data.frames) || !isRecord(data.meta)) {
-    return undefined
-  }
-  return raw as unknown as PanelPayload
+  if (result.isError) return undefined
+  const parsed = z.safeParse(payloadSchema, result.structuredContent)
+  return parsed.success ? parsed.data : undefined
 }
 
 export function failureOf(result: ToolResult): string {

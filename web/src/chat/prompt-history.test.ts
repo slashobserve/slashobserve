@@ -10,7 +10,7 @@ import {
   usePromptHistory,
 } from "./prompt-history"
 
-const principal = vi.hoisted(() => ({ id: "u1" as string | undefined }))
+const principal = vi.hoisted((): { id: string | undefined } => ({ id: "u1" }))
 vi.mock("@/lib/auth", () => ({ signedInPrincipalId: () => principal.id }))
 
 describe("parseStoredHistory", () => {

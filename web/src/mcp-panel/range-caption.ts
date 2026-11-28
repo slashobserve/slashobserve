@@ -7,8 +7,7 @@ export function rangeCaption(
   payload: PanelPayload,
   zone: string | undefined
 ): string {
-  const from = payload.data.meta.from ?? payload.from
-  const to = payload.data.meta.to ?? payload.to
+  const { from, to } = payload.data.meta
   const end = Date.parse(to)
   if (Number.isNaN(Date.parse(from)) || Number.isNaN(end)) {
     return `${payload.from} to ${payload.to}`

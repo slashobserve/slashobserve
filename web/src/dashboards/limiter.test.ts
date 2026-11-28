@@ -26,12 +26,12 @@ describe("createLimiter", () => {
     )
     await Promise.resolve()
     expect(started).toEqual([0, 1])
-    gates[0].resolve()
+    gates[0]!.resolve()
     await expect(results[0]).resolves.toBe(0)
     await Promise.resolve()
     expect(started).toEqual([0, 1, 2])
-    gates[1].resolve()
-    gates[2].resolve()
+    gates[1]!.resolve()
+    gates[2]!.resolve()
     await expect(Promise.all(results)).resolves.toEqual([0, 1, 2])
   })
 
@@ -41,8 +41,9 @@ describe("createLimiter", () => {
     const first = limiter.run(() => gate.promise)
     const controller = new AbortController()
     let ran = false
-    const queued = limiter.run(async () => {
+    const queued = limiter.run(() => {
       ran = true
+      return Promise.resolve()
     }, controller.signal)
     controller.abort(new Error("gone"))
     await expect(queued).rejects.toThrow("gone")
@@ -56,9 +57,9 @@ describe("createLimiter", () => {
     const limiter = createLimiter(1)
     const controller = new AbortController()
     controller.abort(new Error("early"))
-    await expect(limiter.run(async () => 1, controller.signal)).rejects.toThrow(
-      "early"
-    )
+    await expect(
+      limiter.run(() => Promise.resolve(1), controller.signal)
+    ).rejects.toThrow("early")
   })
 
   it("frees the slot when a task fails", async () => {
@@ -66,7 +67,7 @@ describe("createLimiter", () => {
     await expect(
       limiter.run(() => Promise.reject(new Error("boom")))
     ).rejects.toThrow("boom")
-    await expect(limiter.run(async () => "ok")).resolves.toBe("ok")
+    await expect(limiter.run(() => Promise.resolve("ok"))).resolves.toBe("ok")
   })
 
   it("turns a synchronous throw into a rejection", async () => {
@@ -76,7 +77,7 @@ describe("createLimiter", () => {
         throw new Error("sync")
       })
     ).rejects.toThrow("sync")
-    await expect(limiter.run(async () => "ok")).resolves.toBe("ok")
+    await expect(limiter.run(() => Promise.resolve("ok"))).resolves.toBe("ok")
   })
 })
 

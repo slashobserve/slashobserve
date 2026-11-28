@@ -7,12 +7,14 @@ import {
   type AnchorLayoutStore,
 } from "@/panels/anchor-layout"
 import type { Anchor } from "@/panels/anchors"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AskPins } from "./ask-pins"
 import { useCanvasSurface } from "./canvas-composer"
 import type { CanvasSubject } from "./canvas-host"
 import type { PinView } from "./canvas-target"
+import { must } from "@/test/must"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -46,7 +48,6 @@ function summary(fields: Record<string, unknown>) {
     anchor: onRow,
     requested_by: { kind: "user", id: "u1", name: "Ada" },
     created_at: "2026-11-21T14:31:00Z",
-    read_only: false,
     status: "succeeded",
     trigger: "person",
     observation_id: null,
@@ -58,10 +59,12 @@ function stubRequests(requests: Record<string, unknown>[]) {
   const listed: URL[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      listed.push(new URL(request.url))
-      return Response.json({ requests, next_cursor: null })
-    })
+    completing(
+      vi.fn((request: Request) => {
+        listed.push(new URL(request.url))
+        return Promise.resolve(Response.json({ requests, next_cursor: null }))
+      })
+    )
   )
   return listed
 }
@@ -125,7 +128,7 @@ describe("AskPins", () => {
     const listed = stubRequests([
       summary({ id: "r1" }),
       summary({ id: "r2", requested_by: { kind: "user", id: "u2" } }),
-      summary({ id: "r3", read_only: true }),
+      summary({ id: "r3", requested_by: { kind: "user", id: "u3" } }),
     ])
     const { user } = renderPins()
     const pin = await screen.findByRole("button", {
@@ -142,12 +145,12 @@ describe("AskPins", () => {
       surface: "s1",
     })
     expect(pin).toHaveAttribute("aria-expanded", "true")
-    expect(listed[0].pathname).toBe("/api/v1/observe")
-    expect(Object.fromEntries(listed[0].searchParams)).toMatchObject({
+    expect(must(listed[0]).pathname).toBe("/api/v1/observe")
+    expect(Object.fromEntries(must(listed[0]).searchParams)).toMatchObject({
       dashboard_id: "d1",
       anchored: "true",
     })
-    expect(listed[0].searchParams.has("scope")).toBe(false)
+    expect(must(listed[0]).searchParams.has("scope")).toBe(false)
   })
 
   it("pins only private asks, not an investigation or a mention that answers on the observation", async () => {
@@ -176,7 +179,7 @@ describe("AskPins", () => {
       name: "Your question on Slow services, Row payments, 440",
     })
     expect(screen.getAllByRole("button")).toHaveLength(1)
-    expect(Object.fromEntries(listed[0].searchParams)).toMatchObject({
+    expect(Object.fromEntries(must(listed[0]).searchParams)).toMatchObject({
       observation_id: "o1",
       anchored: "true",
     })

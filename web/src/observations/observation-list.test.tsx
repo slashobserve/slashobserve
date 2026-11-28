@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { ObservationList } from "./observation-list"
@@ -43,18 +44,24 @@ function json(body: unknown): Response {
 function serve(observations: unknown[]) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/observations") {
-        return json({ observations, total: observations.length })
-      }
-      if (url.pathname === "/api/v1/folders") {
-        return json({
-          folders: [{ id: folderId, title: "Shop", permissions: {} }],
-        })
-      }
-      return json({})
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const url = new URL(request.url)
+        if (url.pathname === "/api/v1/observations") {
+          return Promise.resolve(
+            json({ observations, total: observations.length })
+          )
+        }
+        if (url.pathname === "/api/v1/folders") {
+          return Promise.resolve(
+            json({
+              folders: [{ id: folderId, title: "Shop", permissions: {} }],
+            })
+          )
+        }
+        return Promise.resolve(json({}))
+      })
+    )
   )
 }
 

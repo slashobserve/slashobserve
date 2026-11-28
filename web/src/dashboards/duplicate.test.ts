@@ -33,7 +33,7 @@ function folder(
   }
 }
 
-const codePoints = (text: string) => [...text].length
+const codePoints = (text: string) => Array.from(text).length
 
 describe("duplicateTitle", () => {
   it("appends copy to the title", () => {

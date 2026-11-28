@@ -2,23 +2,29 @@ import { act, screen, waitFor, within } from "@testing-library/react"
 import { useEffect, useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import type { components } from "@/api/schema.gen"
+import { completing, fixture, type Partially } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AuditLog } from "./audit-log"
 import type { AuditView } from "./search"
 import { type AuditEvent, liveRowLimit } from "./stream"
 import { FakeStream, refusedStream } from "./stream-fake"
+import { must } from "@/test/must"
 
-const fetchMock = vi.hoisted(() => vi.fn())
+const fetchMock = vi.hoisted(() =>
+  vi.fn<(request: Request | string, init?: RequestInit) => Promise<Response>>()
+)
 const toastSuccess = vi.hoisted(() => vi.fn())
 
 vi.mock("sonner", () => ({ toast: { success: toastSuccess } }))
 
 let liveStream: FakeStream | null = null
-let streamRequests: { url: string; init?: RequestInit }[] = []
+let streamRequests: { url: string; init?: RequestInit | undefined }[] = []
 
 function auditEvent(id: string, fields: Partial<AuditEvent> = {}): AuditEvent {
-  return {
+  return fixture(componentSchemas.AuditEvent, {
     id,
     seq: 1,
     occurred_at: "2026-11-21T06:00:00Z",
@@ -35,7 +41,7 @@ function auditEvent(id: string, fields: Partial<AuditEvent> = {}): AuditEvent {
     target_id: null,
     data: {},
     ...fields,
-  } as AuditEvent
+  })
 }
 
 function json(body: unknown, status = 200): Response {
@@ -43,6 +49,13 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { "content-type": "application/json" },
   })
+}
+
+function eventsJson(
+  body: Partially<components["schemas"]["AuditEventList"]>,
+  status = 200
+): Response {
+  return json(fixture(componentSchemas.AuditEventList, body), status)
 }
 
 type Routes = {
@@ -60,7 +73,10 @@ function serve(routes: Routes = {}) {
       )
       switch (url.pathname) {
         case "/api/v1/audit/stream": {
-          streamRequests.push({ url: String(request), init })
+          streamRequests.push({
+            url: typeof request === "string" ? request : request.url,
+            init,
+          })
           if (routes.stream) return Promise.resolve(routes.stream())
           liveStream = new FakeStream()
           return Promise.resolve(liveStream.response)
@@ -68,33 +84,43 @@ function serve(routes: Routes = {}) {
         case "/api/v1/audit/events":
           return Promise.resolve(
             routes.events?.(url) ??
-              json({ events: [], next_cursor: null, form: "kql" })
+              json(
+                fixture(componentSchemas.AuditEventList, {
+                  events: [],
+                  next_cursor: null,
+                  form: "kql",
+                })
+              )
           )
         case "/api/v1/audit/facets":
           return Promise.resolve(
-            json({
-              field: url.searchParams.get("field"),
-              values:
-                url.searchParams.get("field") === "outcome"
-                  ? [
-                      { value: "success", count: 40 },
-                      { value: "denied", count: 2 },
-                    ]
-                  : [],
-              form: "kql",
-            })
+            json(
+              fixture(componentSchemas.AuditFacets, {
+                field: url.searchParams.get("field") ?? "",
+                values:
+                  url.searchParams.get("field") === "outcome"
+                    ? [
+                        { value: "success", count: 40 },
+                        { value: "denied", count: 2 },
+                      ]
+                    : [],
+                form: "kql",
+              })
+            )
           )
         case "/api/v1/audit/histogram":
           return Promise.resolve(
-            json({
-              step_ms: 1_800_000,
-              total: routes.total ?? 42,
-              buckets: [
-                { time: "2026-11-21T05:00:00Z", count: 40 },
-                { time: "2026-11-21T05:30:00Z", count: 2 },
-              ],
-              form: "kql",
-            })
+            json(
+              fixture(componentSchemas.AuditHistogram, {
+                step_ms: 1_800_000,
+                total: routes.total ?? 42,
+                buckets: [
+                  { time: "2026-11-21T05:00:00Z", count: 40 },
+                  { time: "2026-11-21T05:30:00Z", count: 2 },
+                ],
+                form: "kql",
+              })
+            )
           )
         case "/api/v1/audit/fields":
           return Promise.resolve(
@@ -102,7 +128,7 @@ function serve(routes: Routes = {}) {
               fields: [
                 {
                   name: "outcome",
-                  alias: null,
+                  aliases: [],
                   type: "enum",
                   description: "",
                   values: [],
@@ -178,7 +204,7 @@ beforeEach(() => {
   toastSuccess.mockReset()
   liveStream = null
   streamRequests = []
-  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("fetch", completing(fetchMock))
   return () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -207,12 +233,12 @@ describe("AuditLog", () => {
     serve({
       events: (url) =>
         url.searchParams.get("cursor") === "next"
-          ? json({
+          ? eventsJson({
               events: [auditEvent("e3", { action: "auth.login" })],
               next_cursor: null,
               form: "kql",
             })
-          : json({
+          : eventsJson({
               events: [
                 auditEvent("e1", { action: "dashboard.delete" }),
                 auditEvent("e2", { outcome: "denied", actor_name: "Zoë" }),
@@ -228,7 +254,7 @@ describe("AuditLog", () => {
       expect.stringContaining("dashboard.delete"),
       expect.stringContaining("Zoë"),
     ])
-    expect(within(rows[1]).getByText("Denied")).toBeInTheDocument()
+    expect(within(must(rows[1])).getByText("Denied")).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Load older events" }))
     expect(await within(table).findByText("auth.login")).toBeInTheDocument()
     const first = fetchMock.mock.calls
@@ -298,7 +324,7 @@ describe("AuditLog", () => {
               { error: "cannot read this query", code: "query_invalid" },
               422
             )
-          : json({
+          : eventsJson({
               events: [auditEvent("e1", { action: "dashboard.delete" })],
               next_cursor: null,
               form: "kql",
@@ -331,7 +357,7 @@ describe("AuditLog", () => {
               { error: "cannot read this query", code: "query_invalid" },
               422
             )
-          : json({
+          : eventsJson({
               events: [auditEvent("e1", { action: "dashboard.delete" })],
               next_cursor: null,
               form: "kql",
@@ -396,7 +422,7 @@ describe("AuditLog", () => {
   it("puts live events on top and turns Live off when the stream refuses", async () => {
     serve({
       events: () =>
-        json({
+        eventsJson({
           events: [auditEvent("e1", { action: "dashboard.delete" })],
           next_cursor: null,
           form: "kql",
@@ -407,7 +433,9 @@ describe("AuditLog", () => {
     await user.click(screen.getByRole("switch"))
     await waitFor(() => expect(liveStream).not.toBe(null))
     const stream = liveStream as unknown as FakeStream
-    expect(streamRequests[0].url).toBe("/api/v1/audit/stream?q=origin%3Amcp")
+    expect(must(streamRequests[0]).url).toBe(
+      "/api/v1/audit/stream?q=origin%3Amcp"
+    )
     act(() => {
       stream.frame("ready", {})
       stream.frame("audit", auditEvent("e9", { action: "auth.login" }), "x-1")
@@ -437,7 +465,7 @@ describe("AuditLog", () => {
       )
     ).toBeInTheDocument()
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false")
-    expect(streamRequests[0].init?.signal?.aborted).toBe(true)
+    expect(must(streamRequests[0]).init?.signal?.aborted).toBe(true)
   })
 
   it("reloads the list up to now when Live turns on", async () => {
@@ -445,11 +473,13 @@ describe("AuditLog", () => {
     const advance = shiftClock()
     const { user } = renderPage()
     await screen.findByText("No audit events in the last 24 hours.")
-    const opened = untilOf(listRequests()[0])
+    const opened = untilOf(must(listRequests()[0]))
     advance(hour)
     await user.click(screen.getByRole("switch"))
     await waitFor(() => expect(listRequests()).toHaveLength(2))
-    expect(untilOf(listRequests()[1]) - opened).toBeGreaterThanOrEqual(hour)
+    expect(untilOf(must(listRequests()[1])) - opened).toBeGreaterThanOrEqual(
+      hour
+    )
   })
 
   it("reloads the list up to now when the view changes from outside", async () => {
@@ -459,11 +489,11 @@ describe("AuditLog", () => {
       route: { path: "/", url: "/" },
     })
     await screen.findByText("No audit events in the last 24 hours.")
-    const opened = untilOf(listRequests()[0])
+    const opened = untilOf(must(listRequests()[0]))
     advance(hour)
     act(() => outside.setView({ ...defaults, q: "origin:mcp" }))
     await waitFor(() => expect(listRequests()).toHaveLength(2))
-    const [, back] = listRequests()
+    const back = must(listRequests()[1])
     expect(back.searchParams.get("q")).toBe("origin:mcp")
     expect(untilOf(back) - opened).toBeGreaterThanOrEqual(hour)
   })
@@ -473,7 +503,7 @@ describe("AuditLog", () => {
     serve({
       events: () => {
         lists++
-        return json({
+        return eventsJson({
           events: lists < 3 ? [] : [auditEvent("reloaded")],
           next_cursor: null,
           form: "kql",
@@ -522,13 +552,13 @@ describe("AuditLog", () => {
       expect(toastSuccess).toHaveBeenCalledWith(
         "Download started: the audit log as CSV."
       )
-      const url = new URL(clicked[0])
+      const url = new URL(must(clicked[0]))
       expect(url.pathname).toBe("/api/v1/audit/export")
       expect(url.searchParams.get("q")).toBe("origin:mcp")
       expect(url.searchParams.get("format")).toBe("csv")
       expect(
         fetchMock.mock.calls.some(([request]) =>
-          String(typeof request === "string" ? request : request.url).includes(
+          (typeof request === "string" ? request : request.url).includes(
             "/audit/export"
           )
         )
@@ -565,7 +595,7 @@ describe("AuditLog", () => {
       stream: () => answers.shift() as Response,
       events: () => {
         lists++
-        return json({ events: [], next_cursor: null, form: "kql" })
+        return eventsJson({ events: [], next_cursor: null, form: "kql" })
       },
     })
     vi.spyOn(Math, "random").mockReturnValue(0)

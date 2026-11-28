@@ -228,7 +228,7 @@ describe("spec defaults", () => {
   })
 
   it("displayWithDefaults keeps a __proto__ key as plain data", () => {
-    const given = JSON.parse(
+    const given: unknown = JSON.parse(
       '{"__proto__": {"polluted": true}, "tooltip": "all"}'
     )
     const merged = displayWithDefaults("timeseries", given)
@@ -271,7 +271,7 @@ describe("spec defaults", () => {
       range: { min: number; tags: { id: number }[] }
     }
     first.range.min = 5
-    first.range.tags[0].id = 9
+    first.range.tags[0]!.id = 9
     expect(mod.displayWithDefaults("timeseries", {})).toEqual({
       range: { min: 0, tags: [{ id: 1 }] },
     })

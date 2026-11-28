@@ -51,49 +51,47 @@ const reorderLabels: Record<string, string> = {
 }
 
 function overrideField(rest: string[]): string | undefined {
-  const separator = rest[1]?.indexOf(":") ?? -1
-  if (rest[0] !== "overrides" || separator < 0) return undefined
-  const kind = rest[1].slice(0, separator)
-  const value = JSON.stringify(rest[1].slice(separator + 1))
+  const [area, override] = rest
+  const separator = override?.indexOf(":") ?? -1
+  if (area !== "overrides" || override === undefined || separator < 0)
+    return undefined
+  const kind = override.slice(0, separator)
+  const value = JSON.stringify(override.slice(separator + 1))
   const field = rest.slice(2).join(".")
   return `override ${kind} ${value}${field === "" ? "" : ` > ${field}`}`
 }
 
 function panelField(op: DiffChange["op"], rest: string[]): string {
-  if (
+  const [only] = rest
+  const reorder =
     op === "reorder" &&
     rest.length === 1 &&
-    Object.hasOwn(reorderLabels, rest[0])
-  ) {
-    return reorderLabels[rest[0]]
-  }
+    only !== undefined &&
+    Object.hasOwn(reorderLabels, only)
+      ? reorderLabels[only]
+      : undefined
+  if (reorder !== undefined) return reorder
   return overrideField(rest) ?? rest.join(".")
 }
 
 function collectTitles(panels: unknown, titles: Map<string, string>) {
   if (!Array.isArray(panels)) return
-  for (const panel of panels) {
+  const list: unknown[] = panels
+  for (const panel of list) {
     if (typeof panel !== "object" || panel === null) continue
-    const {
-      id,
-      title,
-      panels: children,
-    } = panel as {
-      id?: unknown
-      title?: unknown
-      panels?: unknown
-    }
+    const id = "id" in panel ? panel.id : undefined
+    const title = "title" in panel ? panel.title : undefined
     if (typeof id === "string") {
       titles.set(id, typeof title === "string" ? title : id)
     }
-    collectTitles(children, titles)
+    collectTitles("panels" in panel ? panel.panels : undefined, titles)
   }
 }
 
 export function panelTitles(spec: unknown): Map<string, string> {
   const titles = new Map<string, string>()
   if (typeof spec !== "object" || spec === null) return titles
-  collectTitles((spec as { panels?: unknown }).panels, titles)
+  collectTitles("panels" in spec ? spec.panels : undefined, titles)
   return titles
 }
 

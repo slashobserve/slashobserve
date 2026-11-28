@@ -141,7 +141,7 @@ export function blockSpec(title: string, editable: EditableBlock): Dashboard {
     time: editable.range,
     variables: editable.variables,
     panels: [editable.panel],
-  } as Dashboard
+  }
 }
 
 function leavesObservation(

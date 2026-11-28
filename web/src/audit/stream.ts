@@ -1,4 +1,7 @@
+import * as z from "zod/mini"
+
 import type { components } from "@/api/schema.gen"
+import { parseJson } from "@/lib/parse"
 
 export type AuditEvent = components["schemas"]["AuditEvent"]
 
@@ -12,26 +15,17 @@ export function auditStreamUrl(q: string): string {
     : `${streamPath}?${new URLSearchParams({ q })}`
 }
 
-function record(data: string): Record<string, unknown> | null {
-  let raw: unknown
-  try {
-    raw = JSON.parse(data)
-  } catch {
-    return null
-  }
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>)
-    : null
+export function parseAuditFrame(
+  data: string,
+  event: z.ZodMiniType<AuditEvent>
+): AuditEvent | null {
+  return parseJson(event, data, null)
 }
 
-export function parseAuditFrame(data: string): AuditEvent | null {
-  const raw = record(data)
-  return raw !== null &&
-    typeof raw.id === "string" &&
-    typeof raw.occurred_at === "string"
-    ? (raw as AuditEvent)
-    : null
-}
+const stopFrame = z.object({
+  code: z.catch(z.string(), ""),
+  error: z.catch(z.optional(z.string()), undefined),
+})
 
 export const forbiddenText =
   "Live stopped: only Admins can follow the audit log."
@@ -41,11 +35,11 @@ const tooExpensiveText =
 
 export function stopFrameText(name: "forbidden" | "error", data: string) {
   if (name === "forbidden") return forbiddenText
-  const raw = record(data)
+  const raw = parseJson(stopFrame, data, null)
   if (raw?.code === "query_too_expensive") return tooExpensiveText
-  return typeof raw?.error === "string"
-    ? `Live stopped: ${raw.error}`
-    : "Live stopped: the stream reported an error."
+  return raw?.error === undefined
+    ? "Live stopped: the stream reported an error."
+    : `Live stopped: ${raw.error}`
 }
 
 export type StreamRefusal =

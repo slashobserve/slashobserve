@@ -90,14 +90,14 @@ function fieldLabel(name: string): string {
 
 export function eventFields(event: AuditEvent): EventField[] {
   return Object.entries(event).flatMap(([name, value]) => {
-    if (name === "data" || value === null || value === undefined) return []
+    if (value === null || typeof value === "object") return []
     const text = String(value)
     return text === "" ? [] : [{ name, label: fieldLabel(name), value: text }]
   })
 }
 
 export function eventData(event: AuditEvent): string | null {
-  const data = event.data as unknown
+  const data: unknown = event.data
   if (data === null || data === undefined) return null
   if (typeof data === "object" && Object.keys(data).length === 0) return null
   return JSON.stringify(data, null, 2)

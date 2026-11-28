@@ -12,6 +12,8 @@ import type { Dashboard } from "@/spec"
 
 import { asDashboardSpec, latestDashboardQuery, useAddVersion } from "./queries"
 
+import { completing } from "@/test/api-fixtures"
+
 const invalid = "Server returned an invalid Spec"
 
 describe("asDashboardSpec", () => {
@@ -53,13 +55,15 @@ function stubSave(status: number, body: unknown) {
   const sent: unknown[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      sent.push(await request.json())
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": "application/json" },
+    completing(
+      vi.fn(async (request: Request) => {
+        sent.push(await request.json())
+        return new Response(JSON.stringify(body), {
+          status,
+          headers: { "Content-Type": "application/json" },
+        })
       })
-    })
+    )
   )
   return sent
 }
@@ -165,12 +169,14 @@ describe("latestDashboardQuery", () => {
     let answer: (response: Response) => void = () => {}
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+      completing(
+        vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+      )
     )
     const client = new QueryClient()
     const query = latestDashboardQuery(client, "d1")
 
-    const loader = client.ensureQueryData(query)
+    const loader = client.query({ ...query, staleTime: "static" })
     const unsubscribe = new QueryObserver(client, query).subscribe(() => {})
     unsubscribe()
     answer(

@@ -19,7 +19,9 @@ export function isCursorSync(value: unknown): value is CursorSync {
 }
 
 export function cursorSyncLabel(mode: CursorSync): string {
-  return cursorSyncOptions.find((option) => option.value === mode)!.label
+  return (
+    cursorSyncOptions.find((option) => option.value === mode)?.label ?? mode
+  )
 }
 
 export function savedCursorSync(
@@ -30,7 +32,9 @@ export function savedCursorSync(
 
 export function nextCursorSync(mode: CursorSync): CursorSync {
   const index = cursorSyncOptions.findIndex((option) => option.value === mode)
-  return cursorSyncOptions[(index + 1) % cursorSyncOptions.length].value
+  const next = cursorSyncOptions[(index + 1) % cursorSyncOptions.length]
+  if (next === undefined) throw new Error(`no cursor sync after ${mode}`)
+  return next.value
 }
 
 export function cursorOverride(

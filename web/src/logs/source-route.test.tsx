@@ -1,4 +1,3 @@
-import { QueryClient } from "@tanstack/react-query"
 import {
   createMemoryHistory,
   createRootRoute,
@@ -26,12 +25,13 @@ vi.mock("./logs-page", () => ({
 }))
 
 function stubFetch() {
-  const fetch = vi.fn(
-    async () =>
+  const fetch = vi.fn(() =>
+    Promise.resolve(
       new Response("{}", {
         status: 200,
         headers: { "Content-Type": "application/json" },
       })
+    )
   )
   vi.stubGlobal("fetch", fetch)
   return fetch
@@ -68,7 +68,7 @@ describe("LogsSource", () => {
 })
 
 describe("preloadLogsSource", () => {
-  const client = () => testQueryClient() as QueryClient
+  const client = () => testQueryClient()
 
   it("loads the sources for an Admin on the audit datasource", async () => {
     const fetch = stubFetch()

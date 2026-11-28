@@ -30,6 +30,12 @@ import {
   truncatedNote,
 } from "./barchart-model"
 
+function nth<T>(items: ArrayLike<T>, index: number): T {
+  const item = items[index]
+  expect(item).toBeDefined()
+  return item as T
+}
+
 const wide = { width: 600, height: 300 }
 
 function panel(extra: Partial<DataPanel> = {}): DataPanel {
@@ -41,7 +47,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function frame(
@@ -68,7 +74,7 @@ function build(
   display: Record<string, unknown> = {},
   size = wide,
   hidden: ReadonlySet<string> = new Set(),
-  zone: string | undefined = undefined
+  zone?: string
 ) {
   const merged = displayWithDefaults("barchart", display)
   const built = panel(extra)
@@ -96,7 +102,7 @@ describe("barchartModel categories", () => {
       "/y",
     ])
     expect(model.series.map((series) => series.name)).toEqual(["a", "b"])
-    expect(model.bars[1].map((bar) => bar.value)).toEqual([2, 4])
+    expect(nth(model.bars, 1).map((bar) => bar.value)).toEqual([2, 4])
     expect(model.reason).toBeNull()
   })
 
@@ -126,8 +132,8 @@ describe("barchartModel categories", () => {
       ]),
     ])
     expect(model.categories).toHaveLength(2)
-    expect(model.categories[0].title).toMatch(/^\d{4}-\d{2}-\d{2} /)
-    expect(model.categories[0].label).toMatch(/^\d{2}:\d{2}:\d{2}$/)
+    expect(nth(model.categories, 0).title).toMatch(/^\d{4}-\d{2}-\d{2} /)
+    expect(nth(model.categories, 0).label).toMatch(/^\d{2}:\d{2}:\d{2}$/)
     expect(model.series.map((series) => series.name)).toEqual(["v"])
   })
 
@@ -249,7 +255,7 @@ describe("barchartModel categories", () => {
   it("colors an instant bar by its own series override", () => {
     const overridden = panel({
       overrides: [{ match: { series: "y" }, color: "critical" }],
-    } as Partial<DataPanel>)
+    })
     const source = barSource(
       overridden,
       [
@@ -272,9 +278,9 @@ describe("barchartModel categories", () => {
       displayWithDefaults("barchart", {}),
       undefined
     )
-    expect([...(source.columns[0].colors ?? new Map()).entries()]).toEqual([
-      [1, "var(--threshold-critical)"],
-    ])
+    expect([...(nth(source.columns, 0).colors ?? new Map()).entries()]).toEqual(
+      [[1, "var(--threshold-critical)"]]
+    )
   })
 
   it("labels time categories in the given zone", () => {
@@ -295,7 +301,7 @@ describe("barchartModel categories", () => {
       "1970-01-01 05:30:00",
       "1970-01-01 05:31:00",
     ])
-    expect(model.categories[0].label).toBe("05:30:00")
+    expect(nth(model.categories, 0).label).toBe("05:30:00")
   })
 
   it("prefers xField, matched by field name, over the text field", () => {
@@ -350,7 +356,7 @@ describe("barchartModel categories", () => {
             hidden: true,
           },
         ],
-      } as Partial<DataPanel>
+      }
     )
     expect(model.series.map((series) => series.name)).toEqual(["keep"])
   })
@@ -392,7 +398,7 @@ describe("barchartModel stacking", () => {
   it("draws unstacked bars from zero over a range that spans zero", () => {
     const model = build(frames)
     expect(model.slotCount).toBe(2)
-    expect(model.bars[0].map(({ start, end }) => [start, end])).toEqual([
+    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
       [0, 1],
       [0, 3],
     ])
@@ -400,9 +406,9 @@ describe("barchartModel stacking", () => {
   })
 
   it("stacks fields of the same mode in one slot", () => {
-    const model = build(frames, { stack: "normal" } as Partial<DataPanel>)
+    const model = build(frames, { stack: "normal" })
     expect(model.slotCount).toBe(1)
-    expect(model.bars[0].map(({ start, end }) => [start, end])).toEqual([
+    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
       [0, 1],
       [1, 4],
     ])
@@ -411,9 +417,9 @@ describe("barchartModel stacking", () => {
   it("stacks negative values downward apart from positive ones", () => {
     const model = build(
       [frame([text("r", ["/a"]), numbers("p", [2]), numbers("n", [-3])])],
-      { stack: "normal" } as Partial<DataPanel>
+      { stack: "normal" }
     )
-    expect(model.bars[0].map(({ start, end }) => [start, end])).toEqual([
+    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
       [0, 2],
       [0, -3],
     ])
@@ -421,18 +427,18 @@ describe("barchartModel stacking", () => {
   })
 
   it("normalises percent stacks to 100 per category", () => {
-    const model = build(frames, { stack: "percent" } as Partial<DataPanel>)
-    expect(model.bars[0].map(({ start, end }) => [start, end])).toEqual([
+    const model = build(frames, { stack: "percent" })
+    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
       [0, 25],
       [25, 100],
     ])
-    expect(model.bars[1][1].shown.text).toBe("4")
+    expect(nth(nth(model.bars, 1), 1).shown.text).toBe("4")
     expect(model.axis.unit).toBe("percent")
     expect(model.max).toBe(100)
   })
 
   it("widens the range by a field's min and max", () => {
-    const model = build(frames, { min: -10, max: 50 } as Partial<DataPanel>)
+    const model = build(frames, { min: -10, max: 50 })
     expect([model.min, model.max]).toEqual([-10, 50])
   })
 
@@ -445,17 +451,19 @@ describe("barchartModel stacking", () => {
 describe("barchartModel colors", () => {
   it("uses the palette, a fixed color or the threshold color", () => {
     const frames = [frame([text("r", ["/a", "/b"]), numbers("one", [1, 9])])]
-    expect(build(frames).bars[0][0].color).toBe("var(--series-1)")
-    expect(
-      build(frames, { color: "#ff0000" } as Partial<DataPanel>).series[0].color
-    ).toBe("#ff0000")
+    expect(nth(nth(build(frames).bars, 0), 0).color).toBe("var(--series-1)")
+    expect(nth(build(frames, { color: "#ff0000" }).series, 0).color).toBe(
+      "#ff0000"
+    )
     const thresholds = build(frames, {
       thresholds: [
         { value: null, color: "green" },
         { value: 5, color: "red" },
       ],
     } as Partial<DataPanel>)
-    expect(thresholds.bars[0][0].color).not.toBe(thresholds.bars[1][0].color)
+    expect(nth(nth(thresholds.bars, 0), 0).color).not.toBe(
+      nth(nth(thresholds.bars, 1), 0).color
+    )
   })
 })
 
@@ -581,7 +589,7 @@ describe("barchartModel legend hiding", () => {
     const stacked = { stack: "normal" } as Partial<DataPanel>
     const model = build(frames, stacked, {}, wide, new Set(["A:{}#one"]))
     expect(model.series.map((series) => series.name)).toEqual(["two"])
-    expect(model.bars[0].map(({ start, end }) => [start, end])).toEqual([
+    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
       [0, 3],
     ])
   })
@@ -591,7 +599,7 @@ describe("barchartModel scales", () => {
   it("draws log bars from the bottom of the decade range", () => {
     const model = build(
       [frame([text("r", ["/a", "/b"]), numbers("v", [5, 500])])],
-      { scale: "log" } as Partial<DataPanel>
+      { scale: "log" }
     )
     expect(model.scale.kind).toBe("log")
     expect(model.min).toBe(1)
@@ -601,7 +609,7 @@ describe("barchartModel scales", () => {
   it("draws symlog bars around zero", () => {
     const model = build(
       [frame([text("r", ["/a", "/b"]), numbers("v", [-50, 500])])],
-      { scale: "symlog" } as Partial<DataPanel>
+      { scale: "symlog" }
     )
     expect(model.scale.kind).toBe("symlog")
     expect(model.min).toBeLessThan(0)
@@ -612,12 +620,15 @@ describe("barchartModel fill and border", () => {
   const frames = [frame([text("r", ["/a"]), numbers("v", [1])])]
 
   it("is opaque with no border unless fill and line width are written", () => {
-    const plain = build(frames).series[0]
+    const plain = nth(build(frames).series, 0)
     expect([plain.fillOpacity, plain.borderWidth]).toEqual([1, 0])
-    const written = build(frames, {
-      fill: 40,
-      lineWidth: 3,
-    } as Partial<DataPanel>).series[0]
+    const written = nth(
+      build(frames, {
+        fill: 40,
+        lineWidth: 3,
+      }).series,
+      0
+    )
     expect([written.fillOpacity, written.borderWidth]).toEqual([0.4, 3])
   })
 })
@@ -641,8 +652,8 @@ describe("barchartModel colorByField", () => {
       } as Partial<DataPanel>,
       { colorByField: "level" }
     )
-    const first = model.bars[0][0].color
-    expect(first).not.toBe(model.bars[1][0].color)
+    const first = nth(nth(model.bars, 0), 0).color
+    expect(first).not.toBe(nth(nth(model.bars, 1), 0).color)
   })
 })
 
@@ -658,7 +669,7 @@ describe("tooltipIndexes", () => {
   const model = build(frames)
   const hit = { category: 0, bar: 0 }
   const names = (indexes: number[]) =>
-    indexes.map((index) => model.series[index].name)
+    indexes.map((index) => nth(model.series, index).name)
 
   it("lists only the hovered bar in single mode", () => {
     const options = barOptions({ tooltip: "single" })
@@ -779,29 +790,29 @@ describe("barchartModel threshold style", () => {
   it("draws nothing without thresholds", () => {
     const model = build(frames, {
       thresholdsStyle: "line",
-    } as Partial<DataPanel>)
+    })
     expect(model.thresholds).toBeNull()
   })
 
   it("draws nothing on a percent stack, whose axis is not in value units", () => {
-    expect(
-      styled("line", { stack: "percent" } as Partial<DataPanel>)
-    ).toBeNull()
+    expect(styled("line", { stack: "percent" })).toBeNull()
   })
 
   it("keeps coloring bars by their threshold in the series style", () => {
     const model = build(frames, {
       thresholds: steps,
       thresholdsStyle: "series",
-    } as Partial<DataPanel>)
-    expect(model.bars[0][0].color).not.toBe(model.bars[1][0].color)
+    })
+    expect(nth(nth(model.bars, 0), 0).color).not.toBe(
+      nth(nth(model.bars, 1), 0).color
+    )
   })
 
   it("reads the style of an override on the first series", () => {
     const model = build(frames, {
       thresholds: steps,
       overrides: [{ match: { series: "one" }, thresholdsStyle: "area" }],
-    } as Partial<DataPanel>)
+    })
     expect(model.thresholds).toMatchObject({ style: "area" })
   })
 })

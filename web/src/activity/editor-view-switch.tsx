@@ -14,7 +14,7 @@ type Props = {
 }
 
 export function EditorViewSwitch({ view, onChange }: Props) {
-  const buttons = useRef<Partial<Record<EditorView, HTMLButtonElement>>>({})
+  const buttons = useRef(new Map<EditorView, HTMLButtonElement>())
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step =
@@ -26,9 +26,10 @@ export function EditorViewSwitch({ view, onChange }: Props) {
     if (step === 0) return
     event.preventDefault()
     const at = views.findIndex((item) => item.view === view)
-    const next = views[(at + step + views.length) % views.length].view
+    const next = views[(at + step + views.length) % views.length]?.view
+    if (next === undefined) return
     onChange(next)
-    buttons.current[next]?.focus()
+    buttons.current.get(next)?.focus()
   }
 
   return (
@@ -44,8 +45,8 @@ export function EditorViewSwitch({ view, onChange }: Props) {
           <button
             key={item.view}
             ref={(node) => {
-              if (node) buttons.current[item.view] = node
-              else delete buttons.current[item.view]
+              if (node) buttons.current.set(item.view, node)
+              else buttons.current.delete(item.view)
             }}
             type="button"
             role="radio"

@@ -5,10 +5,12 @@ import { QueryClient } from "@tanstack/react-query"
 
 import { agentKeys } from "@/api/keys"
 import { PanelHostContext } from "@/shell/side-panel"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { ConnectPanel } from "./connect-panel"
 import type { AgentsOverview } from "./queries"
+import { must } from "@/test/must"
 
 function overview(grantIds: string[]): AgentsOverview {
   return {
@@ -58,18 +60,22 @@ function serve(answers: string[][]) {
   let reads = 0
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
-      if (pathname === "/api/v1/instance") {
-        return json({ mcp_url: "https://observe.example/mcp" })
-      }
-      if (pathname === "/api/v1/agents") {
-        const index = Math.min(reads, answers.length - 1)
-        reads += 1
-        return json(overview(answers[index]))
-      }
-      return json({})
-    })
+    completing(
+      vi.fn((request: Request) => {
+        const { pathname } = new URL(request.url)
+        if (pathname === "/api/v1/instance") {
+          return Promise.resolve(
+            json({ mcp_url: "https://observe.example/mcp" })
+          )
+        }
+        if (pathname === "/api/v1/agents") {
+          const index = Math.min(reads, answers.length - 1)
+          reads += 1
+          return Promise.resolve(json(overview(must(answers[index]))))
+        }
+        return Promise.resolve(json({}))
+      })
+    )
   )
 }
 

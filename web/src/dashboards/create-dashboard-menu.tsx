@@ -1,4 +1,10 @@
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
+import {
+  useId,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type RefObject,
+} from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import {
@@ -129,7 +135,7 @@ function BlankDashboardDialog({
     else if (!create.isPending) close()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (titleProblem !== null || folder === null || create.isPending) return

@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import type { Message, Thread } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { Discussion, DiscussionFeed } from "./discussion"
+import { must } from "@/test/must"
+import { anyString } from "@/test/matchers"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -123,7 +126,7 @@ function mockServer({
       can_comment: canComment,
     })
   })
-  vi.stubGlobal("fetch", fetch)
+  vi.stubGlobal("fetch", completing(fetch))
   return posts
 }
 
@@ -201,8 +204,8 @@ describe("Discussion", () => {
           path: "/api/v1/threads/t1/messages",
           body: {
             body: "Rolling back now",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
           },
         },
       ])
@@ -222,8 +225,8 @@ describe("Discussion", () => {
           body: {
             target,
             body: "First",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
           },
         },
       ])
@@ -301,8 +304,8 @@ describe("Discussion", () => {
           path: "/api/v1/threads/t1/messages",
           body: {
             body: "@observe why did latency rise",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
           },
         },
       ])
@@ -347,10 +350,10 @@ describe("Discussion", () => {
     await user.paste("@[Grace](user:2f1f0d1e-9a3b-4c2d-8e5f-6a7b8c9d0e1f) look")
     await user.click(screen.getByRole("button", { name: "Send" }))
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].body).toEqual({
+    expect(must(posts[0]).body).toEqual({
       body: "@[Grace](user:2f1f0d1e-9a3b-4c2d-8e5f-6a7b8c9d0e1f) look",
-      client_id: expect.any(String),
-      time_zone: expect.any(String),
+      client_id: anyString,
+      time_zone: anyString,
     })
   })
 })
@@ -379,9 +382,7 @@ describe("Discussion with a run", () => {
       restricted: false,
       title: "Latency rose",
       markdown: "Latency **doubled** after the deploy.",
-      evidence: [
-        { id: "e1", type: "timeseries", title: "Latency" },
-      ] as unknown as Finding["evidence"],
+      evidence: [{ id: "e1", type: "timeseries", title: "Latency" }],
       from: "2020-11-10T08:00:00Z",
       to: "2020-11-10T09:00:00Z",
       as_of: null,
@@ -522,7 +523,7 @@ describe("Discussion with a run", () => {
     const posts = mockServer({
       threads: [thread],
       messages: () => listed,
-      sent: { run: asked.run },
+      sent: { run: must(asked.run) },
     })
     const { user } = renderDiscussion({ route: { path: "/", url: "/" } })
     await screen.findByRole("list", { name: "Discussion" })
@@ -548,7 +549,7 @@ describe("Discussion with a run", () => {
     const posts = mockServer({
       threads: [thread],
       messages: () => listed,
-      sent: { run: asked.run },
+      sent: { run: must(asked.run) },
     })
     const { user } = renderWithProviders(
       <DiscussionFeed
@@ -667,8 +668,8 @@ describe("DiscussionFeed on an observation", () => {
           path: "/api/v1/threads/t1/messages",
           body: {
             body: "Yes",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
             reply_to_id: "m1",
           },
         },
@@ -688,10 +689,10 @@ describe("DiscussionFeed on an observation", () => {
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Hi")
     await user.click(screen.getByRole("button", { name: "Send" }))
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].body).toEqual({
+    expect(must(posts[0]).body).toEqual({
       body: "Hi",
-      client_id: expect.any(String),
-      time_zone: expect.any(String),
+      client_id: anyString,
+      time_zone: anyString,
     })
   })
 
@@ -711,8 +712,8 @@ describe("DiscussionFeed on an observation", () => {
           body: {
             target,
             body: "Why",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
             block_id: "b1",
           },
         },
@@ -730,10 +731,10 @@ describe("DiscussionFeed on an observation", () => {
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Hi")
     await user.click(screen.getByRole("button", { name: "Send" }))
     await waitFor(() => expect(posts).toHaveLength(1))
-    expect(posts[0].body).toEqual({
+    expect(must(posts[0]).body).toEqual({
       body: "Hi",
-      client_id: expect.any(String),
-      time_zone: expect.any(String),
+      client_id: anyString,
+      time_zone: anyString,
     })
   })
 })

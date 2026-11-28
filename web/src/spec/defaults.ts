@@ -29,18 +29,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+function copyRecord(value: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, copyValue(item)])
+  )
+}
+
 function copyValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(copyValue)
-  if (isPlainObject(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, copyValue(item)])
-    )
-  }
+  if (isPlainObject(value)) return copyRecord(value)
   return value
 }
 
 function displayDefaultsFor(type: string): Record<string, unknown> {
-  return Object.hasOwn(displayTable, type) ? displayTable[type] : {}
+  return (Object.hasOwn(displayTable, type) ? displayTable[type] : {}) ?? {}
 }
 
 export function displayWithDefaults(
@@ -51,7 +53,7 @@ export function displayWithDefaults(
     ? Object.entries(display).filter(([, value]) => value !== undefined)
     : []
   return Object.fromEntries([
-    ...Object.entries(copyValue(displayDefaultsFor(type)) as object),
+    ...Object.entries(copyRecord(displayDefaultsFor(type))),
     ...given,
   ])
 }

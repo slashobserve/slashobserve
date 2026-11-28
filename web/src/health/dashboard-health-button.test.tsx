@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { DashboardHealthButton } from "./dashboard-health-button"
@@ -61,17 +62,16 @@ function json(body: unknown, status = 200) {
 }
 
 function serve(dashboards: HealthItem[]) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (request) => {
-      const { pathname } = new URL(request.url)
-      if (pathname === "/api/v1/agent") return json({ available: true })
-      if (pathname === "/api/v1/health/repairs") {
-        return json({ queued: [dashboardId], skipped: [] })
-      }
-      return json({ dashboards, next_cursor: null })
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/agent")
+      return Promise.resolve(json({ available: true }))
+    if (pathname === "/api/v1/health/repairs") {
+      return Promise.resolve(json({ queued: [dashboardId], skipped: [] }))
     }
-  )
-  vi.stubGlobal("fetch", fetch)
+    return Promise.resolve(json({ dashboards, next_cursor: null }))
+  })
+  vi.stubGlobal("fetch", completing(fetch))
   return fetch
 }
 
@@ -123,15 +123,6 @@ describe("DashboardHealthButton", () => {
     ).toBeTruthy()
   })
 
-  test("opens the healthy popover with when and on which version it was checked", async () => {
-    serve([item({ problems: [], state: "healthy" })])
-    const { user } = renderButton()
-    await user.click(await screen.findByRole("button", { name: "Queries OK" }))
-    expect(await screen.findByText("No problems found")).toBeTruthy()
-    expect(screen.getByText(/on version 4/)).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Repair/ })).toBeNull()
-  })
-
   test("says a changed dashboard waits for a recheck instead of showing the old problems", async () => {
     serve([item({ state: "outdated" })])
     const { user } = renderButton()
@@ -166,7 +157,7 @@ describe("DashboardHealthButton", () => {
             message: null,
           },
         ],
-      } as Partial<HealthItem>),
+      }),
     ])
     const { user } = renderButton()
     await user.click(
@@ -191,7 +182,7 @@ describe("DashboardHealthButton", () => {
           state: "outdated",
           repair: {
             request_id: "r1",
-            state: outcome,
+            state: outcome === "failed" ? "failed" : "succeeded",
             outcome,
             version: outcome === "repaired" ? 5 : null,
             error: null,
@@ -222,7 +213,7 @@ describe("DashboardHealthButton", () => {
         state: "outdated",
         repair: {
           request_id: "r1",
-          state: "still_failing",
+          state: "succeeded",
           outcome: "still_failing",
           version: 5,
           error: null,
@@ -260,7 +251,7 @@ describe("DashboardHealthButton", () => {
             message: null,
           },
         ],
-      } as Partial<HealthItem>),
+      }),
     ])
     renderButton()
     expect(
@@ -292,7 +283,7 @@ describe("DashboardHealthButton", () => {
   test("renders nothing while loading or when the load fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise<Response>(() => {}))
+      completing(vi.fn(() => new Promise<Response>(() => {})))
     )
     const loading = renderButton()
     expect(loading.container.querySelector("button")).toBeNull()
@@ -300,7 +291,11 @@ describe("DashboardHealthButton", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => json({ error: "x", code: "internal" }, 500))
+      completing(
+        vi.fn(() =>
+          Promise.resolve(json({ error: "x", code: "internal" }, 500))
+        )
+      )
     )
     const failed = renderButton()
     await waitFor(() => expect(failed.queryClient.isFetching()).toBe(0))

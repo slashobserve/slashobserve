@@ -89,7 +89,7 @@ func TestDirectURLToAnotherDatabaseIsRefusedBeforeMigrating(t *testing.T) {
 		t.Fatalf("Open = %v, want ErrDirectURLMismatch", err)
 	}
 	var migrated bool
-	if err := other.SQLDB(t).QueryRow(`SELECT to_regclass('goose_db_version') IS NOT NULL`).Scan(&migrated); err != nil {
+	if err := other.SQLDB(t).QueryRow(`SELECT to_regclass('slashobserve_migrations') IS NOT NULL`).Scan(&migrated); err != nil {
 		t.Fatal(err)
 	}
 	if migrated {

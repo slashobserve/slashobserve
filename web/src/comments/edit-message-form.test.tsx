@@ -1,6 +1,7 @@
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { EditMessageForm } from "./edit-message-form"
@@ -19,14 +20,16 @@ function stubServer(respond: () => Response) {
   const sent: { url: string; method: string; body: unknown }[] = []
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
-      sent.push({
-        url: new URL(request.url).pathname,
-        method: request.method,
-        body: await request.json(),
+    completing(
+      vi.fn(async (request: Request) => {
+        sent.push({
+          url: new URL(request.url).pathname,
+          method: request.method,
+          body: await request.json(),
+        })
+        return respond()
       })
-      return respond()
-    })
+    )
   )
   return sent
 }
