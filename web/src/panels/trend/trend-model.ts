@@ -40,9 +40,8 @@ export function framesWithX(
   return frames.filter((frame) => source.fieldOf(frame) !== undefined)
 }
 
-export function xAxisFor(configJson: string | null): XAxis | null {
-  if (configJson === null) return null
-  const config = JSON.parse(configJson) as FieldConfig
+export function xAxisFor(config: FieldConfig | null): XAxis | null {
+  if (config === null) return null
   return {
     kind: "number",
     format: (value) => displayValue(value, config).text,

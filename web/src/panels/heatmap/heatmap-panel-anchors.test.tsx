@@ -13,7 +13,7 @@ function bucket(le: string, values: number[]): PreparedFrame {
       { name: "Time", type: "time", values: [1_000, 61_000, 121_000] },
       { name: "Value", type: "number", values },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [

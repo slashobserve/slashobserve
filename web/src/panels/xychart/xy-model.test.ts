@@ -33,7 +33,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "ch",
     queries: [{ query: "select 1" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function frame(
@@ -129,7 +129,7 @@ describe("xyModel", () => {
   it("skips hidden y fields", () => {
     const model = build([frame({ x: [1, 2], keep: [1, 2], drop: [3, 4] })], {
       overrides: [{ match: { field: "drop" }, hidden: true }],
-    } as Partial<DataPanel>)
+    })
     expect(model.series.map((series) => series.name)).toEqual(["keep"])
   })
 
@@ -140,7 +140,7 @@ describe("xyModel", () => {
         { value: 50, color: "warning" },
         { value: 90, color: "critical" },
       ],
-    } as Partial<DataPanel>)
+    })
     const colors = nth(model.series, 0).points.map(([, , color]) => color)
     expect(colors).toEqual([
       "var(--threshold-ok)",
@@ -436,7 +436,7 @@ describe("series mapping", () => {
       [frame({ x: [1, 2], y: [1, 2], n: [0, 100] })],
       {
         overrides: [{ match: { field: "n" }, min: 0, max: 200 }],
-      } as Partial<DataPanel>,
+      },
       { pointSizeMin: 4, pointSizeMax: 24, series: [{ size: "n" }] }
     )
     expect(nth(model.series, 0).points.map((point) => point[3])).toEqual([
@@ -452,7 +452,7 @@ describe("series mapping", () => {
   it("colors points by the color field instead of the y value", () => {
     const model = build(
       [frame({ x: [1, 2, 3], y: [1, 2, 3], c: [10, 60, 95] })],
-      { thresholds } as Partial<DataPanel>,
+      { thresholds },
       { series: [{ color: "c" }] }
     )
     expect(nth(model.series, 0).points.map((point) => point[2])).toEqual([
@@ -476,10 +476,7 @@ describe("series drawing", () => {
 
   it("draws lines 1.5 wide unless the field sets a width", () => {
     expect(nth(build(frames).series, 0).lineWidth).toBe(1.5)
-    expect(
-      nth(build(frames, { lineWidth: 3 } as Partial<DataPanel>).series, 0)
-        .lineWidth
-    ).toBe(3)
+    expect(nth(build(frames, { lineWidth: 3 }).series, 0).lineWidth).toBe(3)
   })
 
   it("reads the dash, point shape, stroke and fill", () => {
@@ -496,7 +493,7 @@ describe("series drawing", () => {
         pointShape: "square",
         pointStrokeWidth: 2,
         fill: 40,
-      } as Partial<DataPanel>).series,
+      }).series,
       0
     )
     expect(styled.dash.length).toBeGreaterThan(0)
@@ -508,18 +505,15 @@ describe("series drawing", () => {
   })
 
   it("draws square dots as a dash as long as the line is wide", () => {
-    expect(
-      nth(
-        build(frames, { lineStyle: "square" } as Partial<DataPanel>).series,
-        0
-      ).dash
-    ).toEqual([1.5, 1.5])
+    expect(nth(build(frames, { lineStyle: "square" }).series, 0).dash).toEqual([
+      1.5, 1.5,
+    ])
     expect(
       nth(
         build(frames, {
           lineStyle: "square",
           lineWidth: 3,
-        } as Partial<DataPanel>).series,
+        }).series,
         0
       ).dash
     ).toEqual([3, 3])
@@ -531,7 +525,7 @@ describe("series drawing", () => {
         build(frames, {
           lineStyle: "dashed",
           lineDash: [6, 3],
-        } as Partial<DataPanel>).series,
+        }).series,
         0
       ).dash
     ).toEqual([6, 3])
@@ -540,7 +534,7 @@ describe("series drawing", () => {
         build(frames, {
           lineStyle: "dotted",
           lineDash: [6, 3],
-        } as Partial<DataPanel>).series,
+        }).series,
         0
       ).dash
     ).not.toEqual([6, 3])
@@ -551,7 +545,7 @@ describe("series drawing", () => {
       axis: "right",
       axisLabel: "Latency",
       axisBorder: true,
-    } as Partial<DataPanel>)
+    })
     expect(model.y.settings).toMatchObject({
       side: "end",
       label: "Latency",
@@ -562,7 +556,7 @@ describe("series drawing", () => {
   it("drops points at or below zero on a log axis", () => {
     const model = build([frame({ x: [0, 1, 10, 100], y: [1, 2, 3, 4] })], {
       scale: "log",
-    } as Partial<DataPanel>)
+    })
     expect(nth(model.series, 0).points.map(([x]) => x)).toEqual([1, 10, 100])
     expect(model.x.scale.kind).toBe("log")
     expect(model.x.range.min).toBeGreaterThan(0)
@@ -573,7 +567,7 @@ describe("log axes", () => {
   it("places points by their position on the scale", () => {
     const model = build([frame({ x: [1, 10, 100], y: [1, 2, 3] })], {
       scale: "log",
-    } as Partial<DataPanel>)
+    })
     const pixelX = axisFraction(model.x, 10) * scale.width
     const pixelY = (1 - axisFraction(model.y, 2)) * scale.height
     expect(nearestPoint(model, pixelX, pixelY, scale)).toMatchObject({
@@ -619,7 +613,7 @@ describe("tooltip", () => {
   it("leaves out series hidden from the tooltip", () => {
     const model = build(frames, {
       overrides: [{ match: { field: "a" }, hideInTooltip: true }],
-    } as Partial<DataPanel>)
+    })
     const kept = tooltipHits(model, hits, xyOptions({}))
     expect(kept.map(({ series }) => series)).toEqual([1, 2])
   })
@@ -627,7 +621,7 @@ describe("tooltip", () => {
   it("lists the size and color fields beside x and y", () => {
     const model = build(
       [frame({ x: [1], y: [2], n: [30], c: [40] })],
-      { unit: "ms" } as Partial<DataPanel>,
+      { unit: "ms" },
       { series: [{ size: "n", color: "c" }] }
     )
     expect(pointSummary(model, { series: 0, index: 0 })).toEqual({

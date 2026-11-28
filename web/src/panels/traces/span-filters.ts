@@ -106,8 +106,7 @@ export function criticalPath(spans: readonly Span[]): Set<string> {
   }
   const path = new Set<string>()
   const pending = lastFinishing(children.get(null) ?? [])
-  while (pending.length > 0) {
-    const span = pending.pop()!
+  for (let span = pending.pop(); span !== undefined; span = pending.pop()) {
     path.add(span.id)
     pending.push(...lastFinishing(children.get(span.id) ?? []))
   }

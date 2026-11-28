@@ -156,7 +156,7 @@ export function applyQueryFormats(
 
   const groups = new Map<string, PreparedFrame[]>()
   for (const frame of frames) {
-    if (frame.ref === undefined || !tableRefs.has(frame.ref)) continue
+    if (!tableRefs.has(frame.ref)) continue
     const group = groups.get(frame.ref) ?? []
     group.push(frame)
     groups.set(frame.ref, group)

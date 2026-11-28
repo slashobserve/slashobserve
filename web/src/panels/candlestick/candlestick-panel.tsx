@@ -1,19 +1,19 @@
 import { useMemo } from "react"
 import uPlot from "uplot"
 
-import { stableJson } from "@/lib/json"
 import { cn } from "@/lib/utils"
 
 import { resolveColor } from "../colors"
 import { dataRenderers } from "../index"
 import { alignFrames } from "../timeseries/align"
 import { shapeNulls } from "../timeseries/gaps"
+import { plotColumn, plotXs } from "../timeseries/plot-data"
 import type { Cell } from "../timeseries/stack"
 import { LegendSwatch } from "../legend/legend"
 import { TimeseriesChart } from "../timeseries/timeseries-panel"
-import type { PreparedFrame } from "../transforms"
 import type { PanelRenderer } from "../types"
 import { Unsupported } from "../unsupported"
+import { useJsonStable } from "../use-json-stable"
 import {
   bodyWidth,
   candleConfigs,
@@ -28,7 +28,6 @@ import {
   type CandleColumn,
   type CandleMode,
   type CandleOptions,
-  type CandleSelection,
   type CandleRole,
   type CandleStyle,
   type Direction,
@@ -64,11 +63,11 @@ function candlesPlugin(paint: Paint): uPlot.Plugin {
         const { left, top, width, height } = u.bbox
         const ratio = uPlot.pxRatio
         const stroke = Math.max(1, Math.round(ratio))
-        const xs = u.data[0] as number[]
-        const column = (
-          role: CandleRole
-        ): readonly (number | null | undefined)[] =>
-          columns[role] === undefined ? [] : (u.data[columns[role]] as Cell[])
+        const xs = plotXs(u)
+        const column = (role: CandleRole): readonly Cell[] => {
+          const index = columns[role]
+          return index === undefined ? [] : plotColumn(u, index)
+        }
         const open = column("open")
         const high = column("high")
         const low = column("low")
@@ -160,39 +159,32 @@ function candlesPlugin(paint: Paint): uPlot.Plugin {
   }
 }
 
-function paintKeyOf(options: CandleOptions, columns: CandleColumn[]): string {
-  return stableJson({
+function paintOf(options: CandleOptions, columns: CandleColumn[]): Paint {
+  const placed: Partial<Record<CandleRole, number>> = {}
+  columns.forEach(({ role }, index) => {
+    placed[role] = index + 1
+  })
+  return {
     mode: options.mode,
     candleStyle: options.candleStyle,
     colorStrategy: options.colorStrategy,
     upColor: options.upColor,
     downColor: options.downColor,
-    flatColor: options.flatColor,
-    columns: Object.fromEntries(
-      columns.map(({ role }, index) => [role, index + 1])
-    ),
-  })
-}
-
-function candlesPluginFor(paintKey: string): uPlot.Plugin {
-  return candlesPlugin(JSON.parse(paintKey) as Paint)
-}
-
-function selectCandlesFor(
-  frames: PreparedFrame[],
-  optionsKey: string
-): CandleSelection {
-  return selectCandles(frames, JSON.parse(optionsKey) as CandleOptions)
+    ...(options.flatColor === undefined
+      ? {}
+      : { flatColor: options.flatColor }),
+    columns: placed,
+  }
 }
 
 const CandlestickPanel: PanelRenderer = (props) => {
   const { frames, fields, display, meta, width, height } = props
   const options = useMemo(() => candleOptions(display), [display])
   const legend = candlestickLegend(display)
-  const optionsKey = useMemo(() => stableJson(options), [options])
+  const stableOptions = useJsonStable(options)
   const selection = useMemo(
-    () => selectCandlesFor(frames, optionsKey),
-    [frames, optionsKey]
+    () => selectCandles(frames, stableOptions),
+    [frames, stableOptions]
   )
   const source = selection.reason === null ? selection.frame : null
   const columns = useMemo(
@@ -240,11 +232,8 @@ const CandlestickPanel: PanelRenderer = (props) => {
     )
     return (row: number) => colors[row]
   }, [aligned, columns, options])
-  const paintKey = useMemo(
-    () => paintKeyOf(options, columns),
-    [options, columns]
-  )
-  const draw = useMemo(() => candlesPluginFor(paintKey), [paintKey])
+  const paint = useJsonStable(paintOf(options, columns))
+  const draw = useMemo(() => candlesPlugin(paint), [paint])
 
   if (selection.reason !== null) {
     return (
@@ -273,9 +262,7 @@ const CandlestickPanel: PanelRenderer = (props) => {
       : {
           ...display,
           legend:
-            columns.length < (aligned?.series.length ?? 0)
-              ? options.legend
-              : "hidden",
+            columns.length < aligned.series.length ? options.legend : "hidden",
           legendValues: [],
           tooltip,
         }

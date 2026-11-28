@@ -24,7 +24,7 @@ function alert(
       { name: "Time", type: "time", values: [now] },
       { name: "Value", type: "number", values: [1] },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [

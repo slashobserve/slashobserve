@@ -5,7 +5,6 @@ import { AnchorLayoutProvider, createAnchorLayoutStore } from "../anchor-layout"
 import { renderInStore, stubRects } from "../anchor-harness"
 import { createFieldResolver } from "../field-config"
 import type { PreparedField, PreparedFrame } from "../transforms"
-import type { DataPanel } from "@/spec"
 import { locate, type SpanAnchorLayout } from "./anchors"
 import { foldGroups, foldThreshold } from "./fold"
 import { spanFilters } from "./span-filters"
@@ -50,7 +49,7 @@ const model = traceModel(
     type: "traces",
     datasource: "ds",
     queries: [{ query: "q" }],
-  } as DataPanel)
+  })
 )
 
 function view() {
@@ -86,7 +85,7 @@ const resolver = createFieldResolver({
   type: "traces",
   datasource: "ds",
   queries: [{ query: "q" }],
-} as DataPanel)
+})
 
 function crowdModel(count: number) {
   const ids = ["r", ...Array.from({ length: count }, (_, index) => `c${index}`)]
@@ -167,10 +166,14 @@ function stubTree(detail = 0) {
     if (element.querySelector(":scope > ul[role=tree]") !== null) {
       return { x: 0, y: 0, width: 400, height: 240 }
     }
-    if (element.className.toString().startsWith("sticky")) {
+    if ((element.getAttribute("class") ?? "").startsWith("sticky")) {
       return { x: 0, y: 0, width: 400, height: 25 }
     }
-    if (element.className.toString().includes("border-t border-border px-2")) {
+    if (
+      (element.getAttribute("class") ?? "").includes(
+        "border-t border-border px-2"
+      )
+    ) {
       return { x: 0, y: 0, width: 400, height: detail }
     }
     const item = element.tagName === "LI" ? element : element.parentElement
@@ -243,7 +246,7 @@ describe("trace anchors with measured rows", () => {
       observe() {
         this.callback(
           [{ contentRect: { width: 400, height: 60 } } as ResizeObserverEntry],
-          this as unknown as ResizeObserver
+          this
         )
       }
       unobserve() {}

@@ -72,7 +72,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function series(
@@ -536,7 +536,7 @@ describe("bargaugeModel value options", () => {
     }
     const { fields, display, model } = build(
       [series([10, 40, 90])],
-      { links: [link] } as Partial<DataPanel>,
+      { links: [link] },
       { allValues: true }
     )
     const resolved = barLinks(fields, nth(model.bars, 1), reducerOf(display), {

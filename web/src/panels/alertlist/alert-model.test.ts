@@ -20,7 +20,7 @@ function instant(
       { name: "Time", type: "time", values: [now] },
       { name: "Value", type: "number", values: [value] },
     ],
-  } as PreparedFrame
+  }
 }
 
 function alert(

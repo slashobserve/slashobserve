@@ -402,9 +402,11 @@ const HistogramPanel: PanelRenderer = ({
       buckets - 1,
       Math.max(0, Math.floor((x / box.width) * buckets))
     )
-    const target = event.target as Element
+    const target = event.target
     const series =
-      target.closest("[data-series]")?.getAttribute("data-series") ?? null
+      target instanceof Element
+        ? (target.closest("[data-series]")?.getAttribute("data-series") ?? null)
+        : null
     setHover({ index, series, x, y: event.clientY - box.top })
   }
 

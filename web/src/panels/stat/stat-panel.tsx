@@ -30,7 +30,7 @@ import {
   statTiles,
   type ChangeDirection,
   type ChangeTone,
-  type StatDisplay,
+  statDisplay,
   type StatTile,
 } from "./stat-tiles"
 
@@ -87,7 +87,7 @@ const StatPanel: PanelRenderer = ({
 }) => {
   const { resolved: theme } = useTheme()
   const { runner, dialog } = useStableActionRunner(panel.id, meta)
-  const display = rawDisplay as StatDisplay
+  const display = useMemo(() => statDisplay(rawDisplay), [rawDisplay])
   const tiles = useMemo(
     () => statTiles(frames, fields, display, panel.unit, zone),
     [frames, fields, display, panel.unit, zone]
@@ -389,8 +389,8 @@ function statAnchorLayout(
   return {
     body,
     targets: tiles.flatMap((tile, index) => {
-      const element = drawn.item(index)
-      if (element === null) return []
+      const element = drawn[index]
+      if (element === undefined) return []
       return [
         {
           rect: rectWithin(element, root),

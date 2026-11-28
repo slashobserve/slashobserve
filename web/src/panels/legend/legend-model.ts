@@ -1,6 +1,6 @@
 import type { AnyReducer, Reducer } from "@/spec"
 
-import { isNumber, reduce, reducerLabel } from "../reducers"
+import { isAnyReducer, isNumber, reduce, reducerLabel } from "../reducers"
 
 export type LegendMode = "list" | "table"
 
@@ -140,7 +140,12 @@ export function legendHeaders(
   columns: readonly string[],
   headers?: readonly string[]
 ): readonly string[] {
-  return headers ?? columns.map((column) => reducerLabel(column as AnyReducer))
+  return (
+    headers ??
+    columns.map((column) =>
+      isAnyReducer(column) ? reducerLabel(column) : column
+    )
+  )
 }
 
 export function inlineValues(

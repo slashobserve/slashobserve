@@ -52,6 +52,7 @@ import {
   type ThresholdLines,
   type XAxis,
 } from "./plot-model"
+import { plotXs } from "./plot-data"
 import { exemplarPoints } from "./exemplars"
 import {
   cursorPlugin,
@@ -106,11 +107,18 @@ const noExemplars: ExemplarLayer = { points: [], seriesKeys: [] }
 
 const barAlign = { before: -1, center: 0, after: 1 } as const
 
+function builder<T>(factory: T | undefined, name: string): T {
+  if (factory === undefined) throw new Error(`uPlot has no ${name} paths`)
+  return factory
+}
+
+const barsPaths = builder(uPlot.paths.bars, "bars")
+
 const pathBuilders: Record<Interpolation, uPlot.Series.PathBuilder> = {
-  linear: uPlot.paths.linear!(),
-  smooth: uPlot.paths.spline!(),
-  stepBefore: uPlot.paths.stepped!({ align: -1 }),
-  stepAfter: uPlot.paths.stepped!({ align: 1 }),
+  linear: builder(uPlot.paths.linear, "linear")(),
+  smooth: builder(uPlot.paths.spline, "spline")(),
+  stepBefore: builder(uPlot.paths.stepped, "stepped")({ align: -1 }),
+  stepAfter: builder(uPlot.paths.stepped, "stepped")({ align: 1 }),
 }
 
 type Latest = {
@@ -242,7 +250,7 @@ function seriesOptions(
       ...base,
       width: 1,
       fill: fillStyle(fillColor, fill),
-      paths: uPlot.paths.bars!({
+      paths: barsPaths({
         size: [entry.config.barWidthFactor, entry.config.barMaxWidth],
         align: barAlign[entry.config.barAlignment],
       }),
@@ -424,7 +432,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
       },
       size:
         settings.width ??
-        ((u, values) => {
+        ((u, values: string[] | null) => {
           if (!values) return 48
           u.ctx.font = `${axisFontSize * uPlot.pxRatio}px ${colors.font}`
           const widest = Math.max(
@@ -494,7 +502,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
                 (u.scales.x?.max ?? 0) - (u.scales.x?.min ?? 0),
                 zone
               )
-            : splits.map((value) =>
+            : splits.map((value: number | null) =>
                 value === null ? "" : xAxis.format(value)
               ),
       },
@@ -922,7 +930,7 @@ export function TimeseriesChart({
     const container = containerRef.current
     const host = hostRef.current
     if (!container || !host || !ready) return
-    const member = { current: null as CursorMember | null }
+    const member: { current: CursorMember | null } = { current: null }
     const peerTooltip = { current: false }
     const plot = createPlot(container, {
       member,
@@ -1151,7 +1159,7 @@ function timeseriesAnchorLayout(
   }
 ): TimeseriesAnchorLayout {
   const plot = rectWithin(u.over, surfaceOf(u.over))
-  const xs = (u.data[0] ?? []) as number[]
+  const xs = plotXs(u)
   const hidden: Record<string, string>[] = []
   const drawn: AnchorSeries[] = series.flatMap((entry, index) => {
     const options = u.series[first + index]

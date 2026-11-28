@@ -356,7 +356,10 @@ function useDismiss(
       if (event.key === "Escape") close()
     }
     const onPointer = (event: globalThis.PointerEvent) => {
-      if (!inside.current?.contains(event.target as Node)) close()
+      const target = event.target
+      if (!(target instanceof Node) || !inside.current?.contains(target)) {
+        close()
+      }
     }
     document.addEventListener("keydown", onKey)
     document.addEventListener("pointerdown", onPointer)

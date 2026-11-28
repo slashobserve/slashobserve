@@ -13,7 +13,7 @@ function series(service: string, value: number): PreparedFrame {
       { name: "Time", type: "time", values: [1] },
       { name: "Value", type: "number", values: [value] },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [series("checkout", 62), series("search", 41)]

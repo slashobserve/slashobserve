@@ -61,7 +61,7 @@ export function stackSeries(
   stackGroups: readonly string[]
 ): Stacked {
   const drawn: Cell[][] = values.map((series) => [...series])
-  const below = modes.map(() => null as number | null)
+  const below = modes.map((): number | null => null)
   const directions = modes.map((): Direction => 1)
   for (const { members, mode, direction } of groupMembers(
     values,

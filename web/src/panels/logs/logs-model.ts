@@ -8,6 +8,7 @@ import {
   type PreparedFrame,
 } from "../transforms"
 import { rowCount } from "../transforms/names"
+import { flag, isRecord, oneOf, optionalOneOf, wireText } from "../display-read"
 
 export const maxEntries = 1000
 
@@ -30,6 +31,41 @@ export type LogsDisplay = {
   lineFields?: string[] | undefined
   showAttributes?: boolean
   timePrecision?: TimePrecision
+}
+
+export function logsDisplay(display: Record<string, unknown>): LogsDisplay {
+  const detailsMode = optionalOneOf(display.detailsMode, ["inline", "sidebar"])
+  const timePrecision = optionalOneOf(display.timePrecision, ["ms", "ns"])
+  const lineFields = display.lineFields
+  return {
+    wrap: flag(display.wrap),
+    showTime: flag(display.showTime),
+    order: oneOf(display.order, ["newest", "oldest"], "newest"),
+    showLabels: flag(display.showLabels),
+    showCommonLabels: flag(display.showCommonLabels),
+    details: flag(display.details),
+    prettify: flag(display.prettify),
+    dedup: oneOf(
+      display.dedup,
+      ["none", "exact", "numbers", "signature"],
+      "none"
+    ),
+    controls: flag(display.controls),
+    fontSize: oneOf(display.fontSize, ["default", "small"], "default"),
+    highlight: flag(display.highlight),
+    ...(detailsMode === undefined ? {} : { detailsMode }),
+    ...(Array.isArray(lineFields)
+      ? {
+          lineFields: lineFields.filter(
+            (name): name is string => typeof name === "string"
+          ),
+        }
+      : {}),
+    ...(typeof display.showAttributes === "boolean"
+      ? { showAttributes: display.showAttributes }
+      : {}),
+    ...(timePrecision === undefined ? {} : { timePrecision }),
+  }
 }
 
 export type Labels = Record<string, string>
@@ -144,7 +180,7 @@ function capitalise(word: string): string {
 
 export function logLevel(value: unknown): LogLevel | null {
   if (value === null || value === undefined) return null
-  const text = String(value).trim()
+  const text = wireText(value).trim()
   if (text === "") return null
   const known = levelsByAlias.get(text.toLowerCase())
   if (known === noLevel) return { ...noLevel, raw: text }
@@ -241,11 +277,7 @@ function jsonObjectOf(value: unknown): Record<string, unknown> | null {
   }
   try {
     const parsed: unknown = JSON.parse(value)
-    return typeof parsed === "object" &&
-      parsed !== null &&
-      !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null
+    return isRecord(parsed) ? parsed : null
   } catch {
     return null
   }

@@ -29,6 +29,7 @@ import {
   type CellSpec,
 } from "./cells/cell-model"
 import type { SparkOptions } from "./cells/sparkline-shape"
+import { isRecord } from "../display-read"
 
 type ColumnSource = { frame: PreparedFrame; field: PreparedField }
 
@@ -90,11 +91,7 @@ function stringField(name: string, values: unknown[] = []): PreparedField {
 }
 
 function isFrame(value: unknown): value is PreparedFrame {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    Array.isArray((value as PreparedFrame).fields)
-  )
+  return isRecord(value) && Array.isArray(value.fields)
 }
 
 function nestedAt(frame: PreparedFrame, index: number): NestedRows | null {

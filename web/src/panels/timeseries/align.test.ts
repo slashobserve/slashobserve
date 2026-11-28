@@ -78,7 +78,7 @@ describe("alignFrames", () => {
           { name: "time", type: "time", values: [1500, 2000] },
           { name: "value", type: "number", values: [7, 8] },
         ],
-      } as WireFrame,
+      },
     ])
     const aligned = alignFrames(
       prepareFrames({ queries: [] } as unknown as DataPanel, [

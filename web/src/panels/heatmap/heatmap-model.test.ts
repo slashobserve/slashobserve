@@ -40,7 +40,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function series(
@@ -798,7 +798,7 @@ describe("calculated value buckets", () => {
       wide
     )
     expect(model.rows.map((row) => row.from)).toEqual(
-      [1, 10, 100, 1000].map((edge) => expect.closeTo(edge, 6))
+      [1, 10, 100, 1000].map((edge): unknown => expect.closeTo(edge, 6))
     )
     expect(counts).toEqual([1, 1, 0, 1])
     expect(model.cells[1]).toEqual([0, 1, 0])
@@ -826,7 +826,7 @@ describe("calculated value buckets", () => {
       wide
     )
     expect(model.rows.map((row) => row.from)).toEqual(
-      [1, 4, 16, 64].map((edge) => expect.closeTo(edge, 6))
+      [1, 4, 16, 64].map((edge): unknown => expect.closeTo(edge, 6))
     )
   })
 })

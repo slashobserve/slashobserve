@@ -8,7 +8,12 @@ import {
 import { isPanelQuery, type DataPanel } from "@/spec"
 
 import type { FieldConfig, FieldResolver } from "../field-config"
-import { rangePosition, schemeColor, type ColorScheme } from "../color-scheme"
+import {
+  isColorScheme,
+  rangePosition,
+  schemeColor,
+  type ColorScheme,
+} from "../color-scheme"
 import { isNumber } from "../reducers"
 import { thresholdColor } from "../thresholds"
 import { pairedAt } from "../timeseries/paired"
@@ -17,6 +22,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "../transforms"
+import { isRecord } from "../display-read"
 
 type HeatmapMode = "buckets" | "ordinal" | "calculated"
 
@@ -56,8 +62,8 @@ type RowScale = BucketScale | "ordinal"
 type RowsLayout = "auto" | "le" | "ge" | "unknown"
 
 export function bucketSpec(raw: unknown): BucketSpec | null {
-  if (typeof raw !== "object" || raw === null) return null
-  const { mode, value } = raw as { mode?: unknown; value?: unknown }
+  if (!isRecord(raw)) return null
+  const { mode, value } = raw
   if (mode !== "size" && mode !== "count") return null
   return {
     mode,
@@ -240,7 +246,7 @@ export function alignOnTime(frames: PreparedFrame[]): {
   const series = usable.flatMap(({ frame, time }) =>
     frame.fields.flatMap((field): AlignedSeries[] => {
       if (field.type !== "number") return []
-      const values: (number | null)[] = new Array(xs.length).fill(null)
+      const values = new Array<number | null>(xs.length).fill(null)
       time.values.forEach((ms, row) => {
         const position = isNumber(ms) ? index.get(ms) : undefined
         const value = field.values[row]
@@ -355,7 +361,7 @@ function bucketModel(
     byBound.set(
       bound,
       sumInto(
-        byBound.get(bound) ?? new Array(xs.length).fill(null),
+        byBound.get(bound) ?? new Array<number | null>(xs.length).fill(null),
         entry.values
       )
     )
@@ -653,7 +659,7 @@ export function heatmapLook(
   const high = max ?? model.max
   return {
     mode: opacity ? "opacity" : "scheme",
-    scheme: (display.colorScheme as ColorScheme | undefined) ?? "blues",
+    scheme: isColorScheme(display.colorScheme) ? display.colorScheme : "blues",
     steps: numberOf(display.colorSteps) ?? null,
     exponential: display.colorScale === "exponential",
     exponent: numberOf(display.colorExponent) ?? defaultExponent,

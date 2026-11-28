@@ -8,6 +8,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type JoinMode = "outer" | "inner" | "outerTabular"
 export type JoinOptions = { field?: string; mode?: JoinMode }
@@ -137,7 +138,7 @@ function keyedRows(members: Member[], mode: "outer" | "inner"): Joined[] {
         unkeyed.push(joined)
         continue
       }
-      const base = `${typeof value}:${String(value)}`
+      const base = `${typeof value}:${wireText(value)}`
       const occurrence = seen.get(base) ?? 0
       seen.set(base, occurrence + 1)
       const id = `${base}#${occurrence}`
@@ -178,7 +179,7 @@ function tabularRows(members: Members): Joined[] {
     for (let row = 0; row < count; row++) {
       const value = cell(key, row)
       if (value === null) continue
-      const id = `${typeof value}:${String(value)}`
+      const id = `${typeof value}:${wireText(value)}`
       byKey.set(id, [...(byKey.get(id) ?? []), row])
     }
     const matched = new Set<number>()
@@ -187,7 +188,7 @@ function tabularRows(members: Members): Joined[] {
       const matches =
         joined.key === null
           ? undefined
-          : byKey.get(`${typeof joined.key}:${String(joined.key)}`)
+          : byKey.get(`${typeof joined.key}:${wireText(joined.key)}`)
       if (!matches) {
         next.push(joined)
         continue

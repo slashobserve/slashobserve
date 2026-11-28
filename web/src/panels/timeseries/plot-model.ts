@@ -110,7 +110,7 @@ function fillBelowBands(
     if (lower < 0) return []
     return [
       {
-        series: [first + index, first + lower] as [number, number],
+        series: [first + index, first + lower] satisfies [number, number],
         dir: -1 as const,
         fill: {
           color: entry.color,
@@ -147,7 +147,10 @@ export function plotStateFor(
             ? []
             : [
                 {
-                  series: [first + index, first + lower] as [number, number],
+                  series: [first + index, first + lower] satisfies [
+                    number,
+                    number,
+                  ],
                   dir: directions[index] === 1 ? (-1 as const) : (1 as const),
                 },
               ]

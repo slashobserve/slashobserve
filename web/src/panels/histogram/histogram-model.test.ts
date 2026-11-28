@@ -29,7 +29,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function series(
@@ -393,32 +393,45 @@ describe("value axis", () => {
   })
 
   it("widens to a soft maximum", () => {
-    const model = build(frames, { bucketCount: 2 }, {
-      axisSoftMax: 10,
-    } as Partial<DataPanel>)
+    const model = build(
+      frames,
+      { bucketCount: 2 },
+      {
+        axisSoftMax: 10,
+      }
+    )
     expect(valueTicks(model, 10).max).toBe(10)
   })
 
   it("uses powers of ten on a log axis", () => {
     const model = build(
-      [series("a", [...Array(500).fill(1), ...Array(5).fill(9)])],
+      [
+        series("a", [
+          ...Array<number>(500).fill(1),
+          ...Array<number>(5).fill(9),
+        ]),
+      ],
       { bucketCount: 2 },
-      { scale: "log" } as Partial<DataPanel>
+      { scale: "log" }
     )
     expect(valueTicks(model, 10).ticks).toEqual([1, 10, 100, 1000])
   })
 
   it("extends below zero for a negative soft minimum", () => {
-    const model = build(frames, { bucketCount: 2 }, {
-      axisSoftMin: -2,
-    } as Partial<DataPanel>)
+    const model = build(
+      frames,
+      { bucketCount: 2 },
+      {
+        axisSoftMin: -2,
+      }
+    )
     const axis = valueTicks(model, 10)
     expect(axis.min).toBeLessThan(0)
     expect(axis.ticks).toContain(0)
   })
 
   it("moves the axis to the right side", () => {
-    const model = build(frames, {}, { axis: "right" } as Partial<DataPanel>)
+    const model = build(frames, {}, { axis: "right" })
     expect(model.axis.settings.side).toBe("end")
   })
 })
@@ -433,10 +446,14 @@ describe("fill and border", () => {
     )
     expect(overlaid.fillOpacity).toBe(0.7)
     const written = nth(
-      build([series("a", [1, 2])], {}, {
-        fill: 50,
-        lineWidth: 2,
-      } as Partial<DataPanel>).series,
+      build(
+        [series("a", [1, 2])],
+        {},
+        {
+          fill: 50,
+          lineWidth: 2,
+        }
+      ).series,
       0
     )
     expect([written.fillOpacity, written.borderWidth]).toEqual([0.5, 2])

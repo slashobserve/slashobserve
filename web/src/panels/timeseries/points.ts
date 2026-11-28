@@ -33,7 +33,10 @@ export function isolatedIndices(
 export const isolatedPoints: uPlot.Series.Points.Filter = (u, seriesIdx) => {
   const values = u.data[seriesIdx]
   if (values === undefined) return null
-  const [from, to] = u.series[0]?.idxs ?? [0, values.length - 1]
+  const [from, to]: readonly (number | null)[] = u.series[0]?.idxs ?? [
+    0,
+    values.length - 1,
+  ]
   const indices = isolatedIndices(values, from ?? 0, to ?? values.length - 1)
   return indices.length > 0 ? indices : null
 }
@@ -67,9 +70,11 @@ export const squarePoints: uPlot.Series.Points.PathBuilder = (
   const add = (index: number) => {
     const y = ys[index]
     const x = xs[index]
+    const scale = series.scale
     if (y === null || y === undefined || x === undefined) return
+    if (scale === undefined) return
     const px = left + u.valToPos(x, "x", true)
-    const py = top + u.valToPos(y, series.scale!, true)
+    const py = top + u.valToPos(y, scale, true)
     fill.rect(...squareCorners(px, py, side))
   }
   if (filtIdxs) filtIdxs.forEach(add)

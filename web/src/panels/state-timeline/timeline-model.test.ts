@@ -32,7 +32,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function series(
@@ -49,7 +49,7 @@ function series(
       { name: "Time", type: "time", values: times },
       { name: type === "number" ? "Value" : name, type, values },
     ],
-  } as PreparedFrame
+  }
 }
 
 function build(
@@ -150,10 +150,10 @@ describe("timelineModel", () => {
       name: "b",
       labels: {},
       fields: [{ name: "Value", type: "number", values: [1] }],
-    } as PreparedFrame
+    }
     const { rows } = build([series("a", [1]), noTime], {
       overrides: [{ match: { series: "a" }, hidden: true }],
-    } as Partial<DataPanel>)
+    })
     expect(rows).toEqual([])
   })
 
@@ -168,7 +168,7 @@ describe("timelineModel", () => {
         { value: "1", text: "Serving", color: "ok" },
         { value: "0", text: "Idle", color: "warning" },
       ],
-    } as Partial<DataPanel>)
+    })
     expect(
       nth(rows, 0).segments.map(({ text, color }) => [text, color])
     ).toEqual([
@@ -184,7 +184,7 @@ describe("timelineModel", () => {
   it("colors by threshold when there is no mapping", () => {
     const { rows } = build([series("a", [1, 90])], {
       thresholds: [{ color: "ok" }, { value: 50, color: "critical" }],
-    } as Partial<DataPanel>)
+    })
     expect(nth(rows, 0).segments.map(({ color }) => color)).toEqual([
       "var(--threshold-ok)",
       "var(--threshold-critical)",
@@ -195,7 +195,7 @@ describe("timelineModel", () => {
     const { rows } = build([series("a", [10, 20, 30])], {
       colorMode: "scheme",
       colorScheme: "greenYellowRed",
-    } as Partial<DataPanel>)
+    })
     expect(nth(rows, 0).segments.map(({ color }) => color)).toEqual([
       schemeColor("greenYellowRed", 0),
       schemeColor("greenYellowRed", 0.5),
@@ -211,7 +211,7 @@ describe("timelineModel", () => {
       colorScheme: "greenYellowRed",
       min: 0,
       max: 100,
-    } as Partial<DataPanel>)
+    })
     expect(nth(rows, 0).segments.map(({ color }) => color)).toEqual([
       schemeColor("greenYellowRed", 0.25),
       schemeColor("greenYellowRed", 0.5),
@@ -223,7 +223,7 @@ describe("timelineModel", () => {
       colorMode: "scheme",
       colorScheme: "greenYellowRed",
       mappings: [{ value: "5", text: "Maintenance", color: "warning" }],
-    } as Partial<DataPanel>)
+    })
     expect(nth(rows, 0).segments.map(({ color }) => color)).toEqual([
       "var(--threshold-ok)",
       "var(--threshold-warning)",
@@ -232,7 +232,7 @@ describe("timelineModel", () => {
     const text = build([series("b", ["up", "down"], "string")], {
       colorMode: "scheme",
       colorScheme: "greenYellowRed",
-    } as Partial<DataPanel>)
+    })
     expect(nth(text.rows, 0).segments.map(({ color }) => color)).toEqual([
       "var(--series-1)",
       "var(--series-2)",
@@ -242,7 +242,7 @@ describe("timelineModel", () => {
   it("colors status history cells along the scheme too", () => {
     const { rows } = build(
       [series("a", [1, 2])],
-      { colorMode: "scheme", colorScheme: "yellowRed" } as Partial<DataPanel>,
+      { colorMode: "scheme", colorScheme: "yellowRed" },
       {},
       range,
       true
@@ -389,7 +389,7 @@ describe("null joining", () => {
   it("lets a state last across the joined gap in the model", () => {
     const { rows } = build([series("a", [1, null, 1, 2])], {
       spanNulls: true,
-    } as Partial<DataPanel>)
+    })
     expect(
       nth(rows, 0).segments.map(({ from, to, text }) => [from, to, text])
     ).toEqual([
@@ -403,12 +403,12 @@ describe("hideInTooltip", () => {
   it("marks the rows a field hides from the tooltip and keeps their segments", () => {
     const hidden = build([series("a", [1, 2]), series("b", [1, 2])], {
       overrides: [{ match: { series: "b" }, hideInTooltip: true }],
-    } as Partial<DataPanel>)
+    })
     expect(hidden.rows.map((row) => row.hideInTooltip)).toEqual([false, true])
     expect(nth(hidden.rows, 1).segments).toHaveLength(2)
     const panelWide = build([series("a", [1])], {
       hideInTooltip: true,
-    } as Partial<DataPanel>)
+    })
     expect(nth(panelWide.rows, 0).hideInTooltip).toBe(true)
   })
 })
@@ -423,7 +423,7 @@ describe("fill and line width", () => {
     const { rows } = build([series("a", [1])], {
       fill: 40,
       lineWidth: 3,
-    } as Partial<DataPanel>)
+    })
     expect(rows[0]).toMatchObject({ opacity: 0.4, border: 3 })
   })
 
@@ -431,7 +431,7 @@ describe("fill and line width", () => {
     const { rows } = build([series("a", [1]), series("b", [1])], {
       fill: 70,
       overrides: [{ match: { series: "b" }, fill: 20, lineWidth: 0 }],
-    } as unknown as Partial<DataPanel>)
+    })
     expect(rows.map(({ opacity, border }) => [opacity, border])).toEqual([
       [0.7, 0],
       [0.2, 0],
@@ -497,7 +497,7 @@ describe("inserted nulls", () => {
   it("ends a state where the query interval is missed", () => {
     const { rows } = build([series("a", [1, 1, 2], "number", [0, 10, 50])], {
       insertNulls: true,
-    } as Partial<DataPanel>)
+    })
     expect(
       nth(rows, 0).segments.map(({ from, to, text }) => [from, to, text])
     ).toEqual([
@@ -509,7 +509,7 @@ describe("inserted nulls", () => {
   it("uses a written number of milliseconds instead of the interval", () => {
     const { rows } = build([series("a", [1, 1, 2], "number", [0, 10, 50])], {
       insertNulls: 5,
-    } as Partial<DataPanel>)
+    })
     expect(
       nth(rows, 0).segments.map(({ from, to, text }) => [from, to, text])
     ).toEqual([
@@ -523,7 +523,7 @@ describe("inserted nulls", () => {
     const { rows } = build([series("a", [1, 1, 2], "number", [0, 10, 50])], {
       insertNulls: true,
       spanNulls: true,
-    } as Partial<DataPanel>)
+    })
     expect(nth(rows, 0).segments.map(({ from, to }) => [from, to])).toEqual([
       [0, 50],
       [50, 100],

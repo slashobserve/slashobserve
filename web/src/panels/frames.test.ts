@@ -18,7 +18,7 @@ const time: WireFrame["fields"][number] = {
 }
 
 function frame(partial: Partial<WireFrame> & Pick<WireFrame, "fields">) {
-  return { ref: "A", ...partial } as WireFrame
+  return { ref: "A", ...partial }
 }
 
 describe("seriesLabel", () => {

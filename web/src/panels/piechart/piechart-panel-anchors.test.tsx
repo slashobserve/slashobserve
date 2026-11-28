@@ -21,7 +21,7 @@ function status(name: string, value: number): PreparedFrame {
       { name: "Time", type: "time", values: [1] },
       { name: "Value", type: "number", values: [value] },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [status("200", 75), status("500", 25)]

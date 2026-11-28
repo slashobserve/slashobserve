@@ -76,8 +76,9 @@ function withoutLastLabel(anchor: Anchor): Anchor | null {
     const keys = Object.keys(labels ?? {})
     const last = keys.at(-1)
     if (labels === undefined || keys.length < 2 || last === undefined) continue
-    const kept = { ...labels }
-    delete kept[last]
+    const kept = Object.fromEntries(
+      Object.entries(labels).filter(([name]) => name !== last)
+    )
     return { ...anchor, [field]: kept }
   }
   return null

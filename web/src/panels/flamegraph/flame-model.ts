@@ -5,6 +5,7 @@ import {
   type FieldResolver,
 } from "../field-config"
 import type { PreparedField, PreparedFrame } from "../transforms"
+import { wireText } from "../display-read"
 
 type FlameNode = {
   index: number
@@ -112,7 +113,7 @@ export function flameModel(
       return { reason: brokenOrderReason }
     }
     stack.length = depth
-    const text = String(label.values[index] ?? "")
+    const text = wireText(label.values[index] ?? "")
     const total = amount(value.values[index])
     const parent = depth === 0 ? -1 : stack[depth - 1]
     if (parent === undefined) return { reason: brokenOrderReason }

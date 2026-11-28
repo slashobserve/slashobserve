@@ -45,7 +45,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function frame(
@@ -118,7 +118,7 @@ describe("table columns", () => {
         { query: "a", format: "table", legend: "placed" },
         { query: "b", ref: "B", legend: "{{pod}} rate" },
       ],
-    } as Partial<DataPanel>)
+    })
     const wire = [
       frame([time, number([5, 6])], { ref: "A" }),
       frame([time, number([7, 8])], { ref: "B", labels: { pod: "x" } }),
@@ -916,7 +916,7 @@ describe("time cells and zones", () => {
   })
 
   it("draws a time tooltip in the zone too", () => {
-    const withTooltip = panel({ tooltipField: "Seen" } as Partial<DataPanel>)
+    const withTooltip = panel({ tooltipField: "Seen" })
     const fields = createFieldResolver(withTooltip)
     const model = tableModel([rows], fields, "Asia/Kolkata")
     const column = model.columns.find((c) => c.label === "Note")!

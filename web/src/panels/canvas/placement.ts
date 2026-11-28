@@ -1,4 +1,5 @@
 import { zoomView, type View } from "../nodeGraph/zoom"
+import { isRecord } from "../display-read"
 
 export type Box = { left: number; top: number; width: number; height: number }
 export type Size = { width: number; height: number }
@@ -44,10 +45,8 @@ function modeOf(
 }
 
 export function parsePlacement(raw: unknown): Placement | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return null
-  }
-  const fields = raw as Record<string, unknown>
+  if (!isRecord(raw)) return null
+  const fields = raw
   const x = modeOf(horizontalModes, fields.horizontal)
   const y = modeOf(verticalModes, fields.vertical)
   if (x === null || y === null) return null

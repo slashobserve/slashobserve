@@ -5,6 +5,7 @@ import { actionDefaults } from "@/spec"
 
 import { selectedValues } from "../field-config/variable-format"
 import { thresholdColor } from "../thresholds"
+import { isRecord } from "../display-read"
 
 export type ActionContext = {
   dashboardId: string
@@ -72,10 +73,6 @@ const maxFields = 50
 const maxValueBytes = 1000
 const maxInputs = 10
 export const maxInputLength = 1000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 export function disabledReason(context: ActionContext | null): string | null {
   if (context === null) return outsideDashboardReason

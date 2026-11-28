@@ -21,7 +21,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 const rowTimes = [
@@ -40,7 +40,7 @@ function items(
   frames: PreparedFrame[],
   options: Partial<ReduceOptions> = {},
   extra: Partial<DataPanel> = {},
-  zone: string | undefined = undefined
+  zone?: string
 ) {
   const resolver = createFieldResolver(panel(extra))
   return reduceItems(

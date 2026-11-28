@@ -1,5 +1,6 @@
 import { readableText, type Rgb } from "../../contrast"
 import type { FieldConfig } from "../../field-config"
+import { wireText } from "../../display-read"
 
 export type CellType = NonNullable<FieldConfig["cell"]>["type"]
 
@@ -53,7 +54,7 @@ export function fillTextColor(
 
 export function pillLabels(value: unknown): string[] {
   if (value === null || value === undefined) return []
-  const labels = String(value)
+  const labels = wireText(value)
     .split(",")
     .map((label) => label.trim())
     .filter((label) => label !== "")
@@ -74,7 +75,8 @@ function parsedJson(value: unknown): unknown {
   const trimmed = value.trim()
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined
   try {
-    return JSON.parse(trimmed) as unknown
+    const parsed: unknown = JSON.parse(trimmed)
+    return parsed
   } catch {
     return undefined
   }

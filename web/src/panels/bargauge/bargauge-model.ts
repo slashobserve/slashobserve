@@ -15,6 +15,7 @@ import { reduce } from "../reducers"
 import { reduceItems, reduceOptionsOf } from "../reduce-items"
 import type { ThresholdLevel } from "../thresholds"
 import type { PreparedField, PreparedFrame } from "../transforms"
+import { reducerOr } from "../display-read"
 
 export type Orientation = "horizontal" | "vertical"
 
@@ -59,7 +60,7 @@ const lcdMinCells = 4
 const lcdMaxCells = 40
 
 export function reducerOf(display: Record<string, unknown>): Reducer {
-  return display.reduce as Reducer
+  return reducerOr(display.reduce, "lastNotNull")
 }
 
 export function orientationOf(

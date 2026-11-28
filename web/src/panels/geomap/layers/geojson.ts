@@ -3,6 +3,7 @@ import { assetGeojsonUrl, remoteHost } from "@/lib/remote-assets"
 
 import type { Detail, Tip } from "../geo-model"
 import { project, type LonLat, type Point } from "../projection"
+import { isRecord, wireText } from "../../display-read"
 
 export type Position = readonly [number, number, ...number[]]
 
@@ -77,20 +78,8 @@ const fullTurn = 360
 const defaultStrokeOpacity = 0.6
 const defaultFillOpacity = 0.5
 const labelProperties = ["name", "title", "label"]
-const geometryTypes = new Set([
-  "Point",
-  "MultiPoint",
-  "LineString",
-  "MultiLineString",
-  "Polygon",
-  "MultiPolygon",
-])
 const maxRetries = 2
 const placeholderOrigin = "https://app.invalid"
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function isPosition(value: unknown): value is Position {
   return (
@@ -132,16 +121,53 @@ function collect(
     for (const member of value.geometries) {
       collect(member, properties, id, out, depth + 1)
     }
-  } else if (
-    typeof value.type === "string" &&
-    geometryTypes.has(value.type) &&
-    Array.isArray(value.coordinates)
-  ) {
-    out.push({
-      ...(id === undefined ? {} : { id }),
-      properties,
-      geometry: value as Geometry,
-    })
+  } else if (typeof value.type === "string") {
+    const geometry = geometryOf(value.type, value.coordinates)
+    if (geometry === null) return
+    out.push({ ...(id === undefined ? {} : { id }), properties, geometry })
+  }
+}
+
+function positionsOf(value: unknown): Position[] | null {
+  return Array.isArray(value) ? value.filter(isPosition) : null
+}
+
+function eachOf<T>(
+  value: unknown,
+  item: (member: unknown) => T | null
+): T[] | null {
+  if (!Array.isArray(value)) return null
+  const out: T[] = []
+  for (const member of value) {
+    const parsed = item(member)
+    if (parsed === null) return null
+    out.push(parsed)
+  }
+  return out
+}
+
+function geometryOf(type: string, coordinates: unknown): Geometry | null {
+  switch (type) {
+    case "Point":
+      return isPosition(coordinates) ? { type, coordinates } : null
+    case "MultiPoint":
+    case "LineString": {
+      const points = positionsOf(coordinates)
+      return points === null ? null : { type, coordinates: points }
+    }
+    case "MultiLineString":
+    case "Polygon": {
+      const lines = eachOf(coordinates, positionsOf)
+      return lines === null ? null : { type, coordinates: lines }
+    }
+    case "MultiPolygon": {
+      const polygons = eachOf(coordinates, (polygon) =>
+        eachOf(polygon, positionsOf)
+      )
+      return polygons === null ? null : { type, coordinates: polygons }
+    }
+    default:
+      return null
   }
 }
 
@@ -228,9 +254,13 @@ function round(value: number): number {
   return Math.round(value * precision) / precision
 }
 
+function jsonOf(value: unknown): string | undefined {
+  return JSON.stringify(value)
+}
+
 function detailText(value: unknown): string {
   const text =
-    typeof value === "string" ? value : (JSON.stringify(value) ?? String(value))
+    typeof value === "string" ? value : (jsonOf(value) ?? wireText(value))
   return text.length > maxDetailText
     ? `${text.slice(0, maxDetailText)}...`
     : text

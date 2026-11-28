@@ -41,6 +41,8 @@ import {
   type ValueAxisSettings,
   type ValueScale,
 } from "../value-axis"
+import { optionalSortBy, reducerList, wireText } from "../display-read"
+import { got } from "../lookup"
 
 export type Orientation = "horizontal" | "vertical"
 type Stack = FieldConfig["stack"]
@@ -136,17 +138,15 @@ function numberOf(value: unknown): number | undefined {
 
 export function barOptions(display: Record<string, unknown>): BarOptions {
   const merged = displayWithDefaults("barchart", display)
-  const sortBy = merged.legendSortBy
+  const sortBy = optionalSortBy(merged.legendSortBy)
   const legendWidth = numberOf(merged.legendWidth)
   return {
     legend: legendOf(merged),
     ...(merged.legendMode === "list" || merged.legendMode === "table"
       ? { legendMode: merged.legendMode }
       : {}),
-    legendValues: (merged.legendValues ?? []) as Reducer[],
-    ...(typeof sortBy === "string"
-      ? { legendSortBy: sortBy as "name" | Reducer }
-      : {}),
+    legendValues: reducerList(merged.legendValues),
+    ...(sortBy === undefined ? {} : { legendSortBy: sortBy }),
     legendSortDesc: merged.legendSortDesc === true,
     ...(legendWidth === undefined ? {} : { legendWidth }),
     tooltip: tooltipOf(merged),
@@ -294,8 +294,8 @@ function colorsFrom(
   const colors = new Map<number, string>()
   for (const [row, category] of rows) {
     const color = displayValue(finite(source.values[row]), config, {
-      ...(range?.min === undefined ? {} : { fieldMin: range.min }),
-      ...(range?.max === undefined ? {} : { fieldMax: range.max }),
+      ...(range.min === undefined ? {} : { fieldMin: range.min }),
+      ...(range.max === undefined ? {} : { fieldMax: range.max }),
     }).color
     if (color) colors.set(category, color)
   }
@@ -399,21 +399,21 @@ function instantBarSource(
   const seriesLabels = seriesLabelsByFrame(panel, frames, fields)
   let truncated = false
 
-  frames.forEach((frame, frameIndex) => {
+  for (const [frameIndex, frame] of frames.entries()) {
     const text = frame.fields.find((field) => field.type === "string")
     const visible = visibleNumbers(frame, fields)
     const [first] = visible
-    if (!first) return
+    if (!first) continue
     const label =
       text === undefined
         ? (seriesLabels.get(frame) ?? fields.displayName(frame, first))
-        : String(text.values[0] ?? "")
+        : wireText(text.values[0] ?? "")
     const categoryKey = text === undefined ? `#${frameIndex}` : label
     let category = indexByKey.get(categoryKey)
     if (category === undefined) {
       if (categories.length >= maxCategories) {
         truncated = true
-        return
+        continue
       }
       category = categories.length
       indexByKey.set(categoryKey, category)
@@ -444,7 +444,7 @@ function instantBarSource(
         byColor?.get(category) ?? fields.configFor(frame, field).color
       if (color) column.colors?.set(category, thresholdColor(color))
     }
-  })
+  }
 
   return {
     categories,
@@ -482,21 +482,21 @@ export function barSource(
     usable = true
     const rows = new Map<number, number>()
     const spanMs = spanOf(x)
-    x.values.forEach((value, row) => {
-      if (value === null || value === undefined) return
-      const key = String(value)
+    for (const [row, value] of x.values.entries()) {
+      if (value === null || value === undefined) continue
+      const key = wireText(value)
       let index = indexByKey.get(key)
       if (index === undefined) {
         if (categories.length >= maxCategories) {
           truncated = true
-          return
+          continue
         }
         index = categories.length
         indexByKey.set(key, index)
         categories.push(categoryOf(x, value, spanMs, zone))
       }
       rows.set(row, index)
-    })
+    }
     const colors = colorsFrom(frame, colorByField, fields, rows)
     for (const field of frame.fields) {
       if (field.type !== "number" || field === x) continue
@@ -566,7 +566,7 @@ function stackedBars(cells: Cell[][], shown: Map<Cell, DisplayValue>): Bar[][] {
     const outermost = new Map<string, Bar>()
     const bars = row.map((cell): Bar => {
       const { column, value } = cell
-      const display = shown.get(cell) as DisplayValue
+      const display = got(shown, cell, "display value")
       const mode = column.series.stack
       const bar: Bar = {
         value,
@@ -773,9 +773,11 @@ export function barchartModel(
     categories,
     series: columns.map(({ series }) => ({
       ...series,
-      slot: slots.get(
-        series.stack === "none" ? series.key : `stack:${series.stack}`
-      ) as number,
+      slot: got(
+        slots,
+        series.stack === "none" ? series.key : `stack:${series.stack}`,
+        "bar slot"
+      ),
     })),
     slotCount: slots.size,
     bars,
@@ -807,10 +809,15 @@ export function tooltipIndexes(
   const listed = candidates.flatMap((index) => {
     const bar = row[index]
     const series = model.series[index]
-    if (bar === undefined || series === undefined || series.hideInTooltip) {
+    if (
+      bar === undefined ||
+      bar.value === null ||
+      series === undefined ||
+      series.hideInTooltip
+    ) {
       return []
     }
-    return [{ index, value: bar.value as number }]
+    return [{ index, value: bar.value }]
   })
   return tooltipRows(
     listed,

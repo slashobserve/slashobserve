@@ -17,7 +17,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 const time: WireField = { name: "Time", type: "time", values: [1, 2] }

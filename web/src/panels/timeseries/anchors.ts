@@ -257,8 +257,12 @@ function locateSeries(
   const index = nearestIndex(layout, x)
   const y = index < 0 ? null : ys[index]
   if (y !== null && y !== undefined) return pointRect(layout, index, y)
-  const drawn = ys.findIndex((value) => value !== null && value !== undefined)
-  return drawn < 0 ? null : pointRect(layout, drawn, ys[drawn] as number)
+  for (const [drawn, value] of ys.entries()) {
+    if (value !== null) {
+      return pointRect(layout, drawn, value)
+    }
+  }
+  return null
 }
 
 export function locate(

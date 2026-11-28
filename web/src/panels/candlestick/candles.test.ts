@@ -34,7 +34,7 @@ function frame(names: string[]): PreparedFrame {
         values: [1, 2],
       })),
     ],
-  } as PreparedFrame
+  }
 }
 
 const all = ["Open", "HIGH", "low", "Close", "Volume"]

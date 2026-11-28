@@ -6,8 +6,8 @@ import {
   identity,
   selectedValues,
   variableFormats,
-  type VariableFormat,
 } from "./variable-format"
+import { optionalOneOf } from "../display-read"
 
 export type DisplayNameScope = {
   frame: PreparedFrame
@@ -32,7 +32,7 @@ function variableText(written: string, vars: Selections): string | null {
   const name = suffix?.[1] ?? written
   const values = selectedValues(vars, name)
   if (!values) return null
-  const format = suffix?.[2] as VariableFormat | undefined
+  const format = optionalOneOf(suffix?.[2], variableFormats)
   return format ? formatValues(values, format, identity) : values.join(listJoin)
 }
 

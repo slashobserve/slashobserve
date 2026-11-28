@@ -1,4 +1,5 @@
 import type { Rgb } from "../contrast"
+import { flag, oneOf, optionalNumber, optionalOneOf } from "../display-read"
 import type { TooltipSort } from "../timeseries/tooltip-rows"
 
 export type ShowValues = "auto" | "always" | "never"
@@ -35,28 +36,23 @@ export function timelineDisplay(
 ): TimelineDisplay {
   return {
     showValues: showValuesOf(display),
-    rowHeight: display.rowHeight as number | undefined,
-    columnWidth: display.columnWidth as number | undefined,
-    perPage: display.perPage as number | undefined,
-    alignValue:
-      display.alignValue === "center" || display.alignValue === "right"
-        ? display.alignValue
-        : "left",
-    legend: display.legend as TimelineDisplay["legend"],
-    legendMode: display.legendMode as TimelineDisplay["legendMode"],
-    legendWidth: display.legendWidth as number | undefined,
-    tooltip: display.tooltip as TimelineDisplay["tooltip"],
-    tooltipSort: display.tooltipSort as TooltipSort,
-    tooltipHideZeros: display.tooltipHideZeros as boolean,
-    tooltipMaxWidth: display.tooltipMaxWidth as number | undefined,
-    tooltipMaxHeight: display.tooltipMaxHeight as number | undefined,
+    rowHeight: optionalNumber(display.rowHeight),
+    columnWidth: optionalNumber(display.columnWidth),
+    perPage: optionalNumber(display.perPage),
+    alignValue: oneOf(display.alignValue, ["left", "center", "right"], "left"),
+    legend: oneOf(display.legend, ["bottom", "right", "hidden"], "bottom"),
+    legendMode: optionalOneOf(display.legendMode, ["list", "table"]),
+    legendWidth: optionalNumber(display.legendWidth),
+    tooltip: oneOf(display.tooltip, ["single", "all", "hidden"], "single"),
+    tooltipSort: oneOf(display.tooltipSort, ["none", "asc", "desc"], "desc"),
+    tooltipHideZeros: flag(display.tooltipHideZeros),
+    tooltipMaxWidth: optionalNumber(display.tooltipMaxWidth),
+    tooltipMaxHeight: optionalNumber(display.tooltipMaxHeight),
   }
 }
 
 function showValuesOf(display: Record<string, unknown>): ShowValues {
-  return display.showValues === "always" || display.showValues === "never"
-    ? display.showValues
-    : "auto"
+  return oneOf(display.showValues, ["auto", "always", "never"], "auto")
 }
 
 export function labelWidth(innerWidth: number): number {

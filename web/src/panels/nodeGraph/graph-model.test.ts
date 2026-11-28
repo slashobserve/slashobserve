@@ -28,7 +28,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "ch",
     queries: [{ query: "SELECT 1" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function field(

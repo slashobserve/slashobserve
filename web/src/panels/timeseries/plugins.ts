@@ -226,7 +226,10 @@ export function valueLabelsPlugin(
         const ratio = uPlot.pxRatio
         const { left, top, width, height } = u.bbox
         const xs = u.data[0]
-        const [from, to] = u.series[0]?.idxs ?? [0, xs.length - 1]
+        const [from, to]: readonly (number | null)[] = u.series[0]?.idxs ?? [
+          0,
+          xs.length - 1,
+        ]
         const { ctx } = u
         ctx.save()
         ctx.beginPath()
@@ -274,7 +277,8 @@ export function valueLabelsPlugin(
           for (const at of kept) {
             const label = labels[at]
             if (label === undefined) continue
-            const y = top + u.valToPos(label.y, drawn.scale!, true)
+            if (drawn.scale === undefined) continue
+            const y = top + u.valToPos(label.y, drawn.scale, true)
             ctx.fillText(label.text, label.center, y - valueLabelLift * ratio)
           }
         })
@@ -301,7 +305,7 @@ function nearestRow(
 ): Row {
   const spans = rows.map((row): [number, number] => {
     const entry = pairedAt(entries, row.index)
-    const drawn = u.data[first + row.index]?.[idx] as number
+    const drawn = u.data[first + row.index]?.[idx] ?? Number.NaN
     const lower =
       entry.below === null
         ? null
@@ -374,7 +378,10 @@ export function tooltipPlugin(
           u.over.matches(":hover"),
           peerTooltip()
         )
-        if (!tooltip || !anchor) return hide()
+        if (!tooltip || !anchor) {
+          hide()
+          return
+        }
         const { idx, left, top: cursorTop } = anchor
         const rowsMode = anchor.peer ? "all" : mode
 
@@ -384,7 +391,10 @@ export function tooltipPlugin(
           idx,
           (index) => u.series[first + index]?.show === true
         )
-        if (rows.length === 0) return hide()
+        if (rows.length === 0) {
+          hide()
+          return
+        }
         const listed =
           rowsMode === "single"
             ? {
@@ -396,7 +406,10 @@ export function tooltipPlugin(
                 { ...view, stack: stackAt(meta, idx) },
                 maxTooltipRows
               )
-        if (listed.rows.length === 0) return hide()
+        if (listed.rows.length === 0) {
+          hide()
+          return
+        }
         const candidates = listed.rows
         const shown = listed.total
         const texts = formatTogether(
@@ -407,7 +420,10 @@ export function tooltipPlugin(
         )
 
         const time = u.data[0][idx]
-        if (time === undefined) return hide()
+        if (time === undefined) {
+          hide()
+          return
+        }
         const title = document.createElement("div")
         title.className = "ts-tooltip-time"
         title.textContent = heading(time)

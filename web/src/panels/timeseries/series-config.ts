@@ -20,9 +20,23 @@ import {
   type ScaleKind,
 } from "./axis-scale"
 import type { TooltipSort } from "./tooltip-rows"
+import {
+  flag,
+  oneOf,
+  optionalNumber,
+  optionalOneOf,
+  optionalSortBy,
+  reducerList,
+} from "../display-read"
 
 export type DrawStyle = FieldConfig["style"]
 export type AxisKey = FieldConfig["axis"]
+
+const axisKeys = [
+  "left",
+  "right",
+  "hidden",
+] as const satisfies readonly AxisKey[]
 export type Interpolation = FieldConfig["lineInterpolation"]
 
 export type StyledSeries = {
@@ -333,7 +347,7 @@ export function axesInUse(
     }
   })
   if (ghostCount > 0 && !axes.left) axes.left = settingsOf(panel)
-  for (const key of Object.keys(axes) as AxisKey[]) {
+  for (const key of axisKeys) {
     const axis = axes[key]
     if (axis?.percent) {
       axes[key] = {
@@ -463,20 +477,20 @@ export function timeseriesDisplay(
   display: Record<string, unknown>
 ): TimeseriesDisplay {
   return {
-    legend: display.legend as TimeseriesDisplay["legend"],
-    legendValues: display.legendValues as Reducer[],
-    legendMode: display.legendMode as TimeseriesDisplay["legendMode"],
-    legendSortBy: display.legendSortBy as TimeseriesDisplay["legendSortBy"],
-    legendSortDesc: display.legendSortDesc as boolean,
-    legendWidth: display.legendWidth as number | undefined,
-    legendHideZero: display.legendHideZero as boolean,
-    legendHideEmpty: display.legendHideEmpty as boolean,
-    tooltip: display.tooltip as TimeseriesDisplay["tooltip"],
-    tooltipSort: display.tooltipSort as TooltipSort,
-    tooltipHideZeros: display.tooltipHideZeros as boolean,
-    tooltipCumulative: display.tooltipCumulative as boolean,
-    tooltipMaxWidth: display.tooltipMaxWidth as number | undefined,
-    tooltipMaxHeight: display.tooltipMaxHeight as number | undefined,
-    xAxis: display.xAxis as TimeseriesDisplay["xAxis"],
+    legend: oneOf(display.legend, ["bottom", "right", "hidden"], "bottom"),
+    legendValues: reducerList(display.legendValues),
+    legendMode: optionalOneOf(display.legendMode, ["list", "table"]),
+    legendSortBy: optionalSortBy(display.legendSortBy),
+    legendSortDesc: flag(display.legendSortDesc),
+    legendWidth: optionalNumber(display.legendWidth),
+    legendHideZero: flag(display.legendHideZero),
+    legendHideEmpty: flag(display.legendHideEmpty),
+    tooltip: oneOf(display.tooltip, ["single", "all", "hidden"], "single"),
+    tooltipSort: oneOf(display.tooltipSort, ["none", "asc", "desc"], "desc"),
+    tooltipHideZeros: flag(display.tooltipHideZeros),
+    tooltipCumulative: flag(display.tooltipCumulative),
+    tooltipMaxWidth: optionalNumber(display.tooltipMaxWidth),
+    tooltipMaxHeight: optionalNumber(display.tooltipMaxHeight),
+    xAxis: oneOf(display.xAxis, ["shown", "hidden"], "shown"),
   }
 }

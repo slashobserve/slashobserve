@@ -36,10 +36,10 @@ export function configFromData(
     const column = source.fields.find((field) => field.name === mapping.field)
     return column
       ? [
-          [mapping.to, pick(column, mapping.reducer ?? defaultReducer)] as [
-            ConfigTarget,
-            unknown,
-          ],
+          [
+            mapping.to,
+            pick(column, mapping.reducer ?? defaultReducer),
+          ] satisfies [ConfigTarget, unknown],
         ]
       : []
   })

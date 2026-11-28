@@ -12,6 +12,7 @@ import {
   type PendingRequest,
   type RunnableAction,
 } from "./actions"
+import { wireText } from "../display-read"
 
 export type FieldAction = RunnableAction & { override: number | null }
 
@@ -32,7 +33,7 @@ export function fieldActionValue(
 ): ActionValue | null {
   const { value, valueText } = scope
   if (value === undefined && valueText === undefined) return null
-  const raw = value === undefined || value === null ? "" : String(value)
+  const raw = value === undefined || value === null ? "" : wireText(value)
   return {
     raw,
     text: valueText ?? raw,

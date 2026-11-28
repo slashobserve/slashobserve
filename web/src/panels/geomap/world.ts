@@ -2,10 +2,12 @@ import { feature, mesh } from "topojson-client"
 
 import { parseGeojson, type Feature } from "./layers/geojson"
 import { project } from "./projection"
+import { isRecord } from "../display-read"
 
 type MeshArguments = Parameters<typeof mesh>
-type Topology = MeshArguments[0]
-type FeatureArguments = Parameters<typeof feature>
+type Topology = MeshArguments[0] & {
+  objects: Record<string, NonNullable<MeshArguments[1]>>
+}
 
 export type AtlasName = "countries" | "usa-states"
 
@@ -40,7 +42,18 @@ async function loadTopology(name: AtlasName): Promise<Topology> {
     name === "countries"
       ? await import("world-atlas/countries-110m.json")
       : await import("us-atlas/states-10m.json")
-  return atlas as Topology
+  if (!isTopology(atlas))
+    throw new TypeError(`${name} is not a TopoJSON topology`)
+  return atlas
+}
+
+function isTopology(value: unknown): value is Topology {
+  return (
+    isRecord(value) &&
+    value.type === "Topology" &&
+    isRecord(value.objects) &&
+    Array.isArray(value.arcs)
+  )
 }
 
 function topology(name: AtlasName): Promise<Topology> {
@@ -50,8 +63,7 @@ function topology(name: AtlasName): Promise<Topology> {
 
 async function buildOutline(): Promise<string> {
   const atlas = await topology("countries")
-  const countries = atlas.objects.countries as MeshArguments[1]
-  const borders = mesh(atlas, countries)
+  const borders = mesh(atlas, atlas.objects.countries)
   return borders.coordinates.map(linePath).join("")
 }
 
@@ -62,8 +74,10 @@ export function worldOutline(): Promise<string> {
 
 async function buildFeatures(name: AtlasName): Promise<Feature[]> {
   const atlas = await topology(name)
-  const object = atlas.objects[name === "countries" ? "countries" : "states"]
-  const collection = feature(atlas, object as FeatureArguments[1])
+  const collection = feature(
+    atlas,
+    name === "countries" ? "countries" : "states"
+  )
   return parseGeojson(collection).map((entry) => ({
     ...entry,
     properties: { id: entry.id, name: entry.properties.name },

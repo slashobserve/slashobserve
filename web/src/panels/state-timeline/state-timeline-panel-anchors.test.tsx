@@ -32,7 +32,7 @@ function service(name: string, values: number[]): PreparedFrame {
       },
       { name: "Value", type: "number", values },
     ],
-  } as PreparedFrame
+  }
 }
 
 const frames = [service("checkout", [1, 1, 0]), service("search", [1, 0, 0])]

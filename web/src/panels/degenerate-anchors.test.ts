@@ -35,17 +35,16 @@ describe("hit tests on empty or zero-size input", () => {
       series: [],
       bars: [],
     } as unknown as Parameters<typeof barAt>[0]["model"]
-    const layout = (count: number, width: number) =>
-      ({
-        body,
-        origin: { x: 0, y: 0 },
-        layout: {
-          orientation: "vertical",
-          plot: { width, height: 100 },
-          count,
-        } as Layout,
-        model,
-      }) as Parameters<typeof barAt>[0]
+    const layout = (count: number, width: number) => ({
+      body,
+      origin: { x: 0, y: 0 },
+      layout: {
+        orientation: "vertical",
+        plot: { width, height: 100 },
+        count,
+      } as Layout,
+      model,
+    })
     expect(barAt(layout(0, 200), point)).toBeNull()
     expect(barAt(layout(2, 0), { x: 0, y: 10 })).toBeNull()
   })
@@ -159,7 +158,7 @@ describe("hit tests on empty or zero-size input", () => {
     )
     expect(anchor).toEqual({
       kind: "log_line",
-      pos: expect.anything(),
+      pos: expect.anything() as unknown,
       id: "a",
     })
   })

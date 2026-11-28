@@ -9,7 +9,7 @@ export function spanShortGaps(
   times: readonly number[],
   values: readonly Cell[],
   maxGapMs: number
-): Cell[] {
+): readonly Cell[] {
   let out: Cell[] | null = null
   let before = -1
   let runStart = 0
@@ -32,7 +32,7 @@ export function spanShortGaps(
       sawNull = false
     }
   }
-  return out ?? (values as Cell[])
+  return out ?? values
 }
 
 export type QueryIntervals = Pick<PanelDataMeta, "step_ms" | "queries">

@@ -12,9 +12,10 @@ const useSharedViews = create<SharedViews>((state) => ({
   views: {},
   set: (scope, view) =>
     state((current) => {
-      const views = { ...current.views }
-      if (view === null) delete views[scope]
-      else views[scope] = view
+      const views = Object.fromEntries(
+        Object.entries(current.views).filter(([name]) => name !== scope)
+      )
+      if (view !== null) views[scope] = view
       return { views }
     }),
 }))

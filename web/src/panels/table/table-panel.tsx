@@ -106,6 +106,7 @@ import {
   type TableColumn,
   type TableRow as ModelRow,
 } from "./table-model"
+import { wireText } from "../display-read"
 
 const maxRows = 1000
 const expandWidth = 32
@@ -155,7 +156,7 @@ function compareValues(a: unknown, b: unknown): number {
     return b === null || b === undefined ? 0 : 1
   if (b === null || b === undefined) return -1
   if (typeof a === "number" && typeof b === "number") return a - b
-  return collator.compare(String(a), String(b))
+  return collator.compare(wireText(a), wireText(b))
 }
 
 function cellFill(

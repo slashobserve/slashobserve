@@ -429,7 +429,7 @@ describe("merge", () => {
           fields: withConfig.fields.map((f) =>
             f.type === "number" ? { ...f, config } : f
           ),
-        } as WireFrame,
+        },
         frame([time([2]), num("Value", [2])], { labels: { pod: "a" } }),
       ],
       { type: "merge" }

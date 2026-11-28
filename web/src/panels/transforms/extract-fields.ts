@@ -8,6 +8,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type ExtractOptions = Extract<Transform, { type: "extractFields" }>
 type Row = Map<string, unknown>
@@ -29,7 +30,8 @@ function readPath(root: unknown, path: string): unknown {
     if (current === null || typeof current !== "object") return undefined
     const key = step[1] ?? step[0]
     if (!Object.hasOwn(current, key)) return undefined
-    current = (current as Record<string, unknown>)[key]
+    const next: unknown = Reflect.get(current, key)
+    current = next
   }
   return current
 }
@@ -101,7 +103,7 @@ function parserFor(options: ExtractOptions): (text: string) => Row | null {
 
 function plain(value: unknown): string | null {
   if (value === null || value === undefined) return null
-  return typeof value === "object" ? JSON.stringify(value) : String(value)
+  return typeof value === "object" ? JSON.stringify(value) : wireText(value)
 }
 
 function isNumeric(value: unknown): boolean {

@@ -17,8 +17,8 @@ import {
   selectedValues,
   variableFormats,
   type Encode,
-  type VariableFormat,
 } from "./variable-format"
+import { optionalOneOf, wireText } from "../display-read"
 
 export type LinkScope = {
   vars: Selections
@@ -83,7 +83,7 @@ export function rowValue(scope: LinkScope, name: string): string | null {
     )
   if (!field || row.index < 0 || row.index >= field.values.length) return null
   const value = field.values[row.index]
-  return value === null || value === undefined ? "" : String(value)
+  return value === null || value === undefined ? "" : wireText(value)
 }
 
 function selectionOf(scope: LinkScope, name: string): string[] | null {
@@ -100,7 +100,7 @@ function valuesOf(name: string, scope: LinkScope): string[] | null {
   }
   if (name === "__value.raw") {
     if (scope.value === undefined) return null
-    return [scope.value === null ? "" : String(scope.value)]
+    return [scope.value === null ? "" : wireText(scope.value)]
   }
   if (name === traceIdName) {
     const id = validTraceId(scope.value)
@@ -154,7 +154,7 @@ function tokenValue(
   }
   const suffix = formatSuffix.exec(written)
   const name = suffix?.[1] ?? written
-  const format = suffix?.[2] as VariableFormat | undefined
+  const format = optionalOneOf(suffix?.[2], variableFormats)
   if (format === "queryparam") {
     const selected = plainVar.test(name) ? selectionOf(scope, name) : null
     if (!selected) return null

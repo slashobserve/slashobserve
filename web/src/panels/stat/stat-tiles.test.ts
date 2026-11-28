@@ -23,7 +23,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 const time: WireField = {
@@ -74,7 +74,7 @@ describe("statTiles", () => {
     expect(tiles([two]).map((tile) => tile.fieldName)).toEqual(["a", "b"])
     const hidden = tiles([two], {
       overrides: [{ match: { field: "b" }, hidden: true }],
-    } as Partial<DataPanel>)
+    })
     expect(hidden.map((tile) => tile.fieldName)).toEqual(["a"])
   })
 
@@ -89,7 +89,7 @@ describe("statTiles", () => {
     const tile = nth(
       tiles([frame([1])], {
         mappings: [{ value: "1", text: "Up", color: "ok" }],
-      } as Partial<DataPanel>),
+      }),
       0
     )
     expect(tile.text).toBe("Up")
@@ -128,7 +128,7 @@ describe("statTiles", () => {
     const tile = nth(
       tiles([frame([1])], {
         mappings: [{ value: "1", text: "3 pods", color: "ok" }],
-      } as Partial<DataPanel>),
+      }),
       0
     )
     expect([tile.amount, tile.unit]).toEqual(["3 pods", ""])

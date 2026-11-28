@@ -37,7 +37,7 @@ describe("worldOutline", () => {
     })
   })
 
-  it("is built once", async () => {
+  it("is built once", () => {
     expect(worldOutline()).toBe(worldOutline())
   })
 })

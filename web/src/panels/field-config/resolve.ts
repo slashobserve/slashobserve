@@ -93,14 +93,14 @@ export type FieldConfig = {
 }
 
 export type FieldResolver = {
-  configFor(frame: PreparedFrame, field: PreparedField): FieldConfig
-  isSet(
+  configFor: (frame: PreparedFrame, field: PreparedField) => FieldConfig
+  isSet: (
     frame: PreparedFrame,
     field: PreparedField,
     key: keyof FieldConfig
-  ): boolean
-  seriesName(frame: PreparedFrame, field: PreparedField): string
-  displayName(frame: PreparedFrame, field: PreparedField): string
+  ) => boolean
+  seriesName: (frame: PreparedFrame, field: PreparedField) => string
+  displayName: (frame: PreparedFrame, field: PreparedField) => string
 }
 
 const fieldPropKeyFlags: Record<keyof FieldProps, true> = {
@@ -174,7 +174,9 @@ const fieldPropKeyFlags: Record<keyof FieldProps, true> = {
   thresholdsStyle: true,
 }
 
-const fieldPropKeys = Object.keys(fieldPropKeyFlags) as (keyof FieldProps)[]
+const fieldPropKeys = Object.keys(fieldPropKeyFlags).filter(
+  (key): key is keyof FieldProps => Object.hasOwn(fieldPropKeyFlags, key)
+)
 
 export function effectiveColorMode(
   config: Pick<FieldConfig, "colorMode" | "color">
@@ -228,7 +230,7 @@ export function createFieldResolver(
       links: [],
       actions: [],
       actionsOverride: null,
-    } as FieldConfig,
+    },
     panel
   )
   const baseGiven = givenKeys(panel)

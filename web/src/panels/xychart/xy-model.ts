@@ -33,6 +33,7 @@ import {
   type ValueAxisSettings,
   type ValueScale,
 } from "../value-axis"
+import { isRecord, optionalSortBy, reducerList } from "../display-read"
 
 export type XyShow = "points" | "lines" | "points+lines"
 type XyLegend = "bottom" | "right" | "hidden"
@@ -159,7 +160,7 @@ function textOf(value: unknown): string | undefined {
 
 export function xyOptions(display: Record<string, unknown>): XyOptions {
   const merged = displayWithDefaults("xychart", display)
-  const sortBy = merged.legendSortBy
+  const sortBy = optionalSortBy(merged.legendSortBy)
   const legendWidth = numberOf(merged.legendWidth)
   const sizes = [
     numberOf(merged.pointSizeMin) ?? 1,
@@ -180,10 +181,8 @@ export function xyOptions(display: Record<string, unknown>): XyOptions {
     ...(merged.legendMode === "list" || merged.legendMode === "table"
       ? { legendMode: merged.legendMode }
       : {}),
-    legendValues: (merged.legendValues ?? []) as Reducer[],
-    ...(typeof sortBy === "string"
-      ? { legendSortBy: sortBy as "name" | Reducer }
-      : {}),
+    legendValues: reducerList(merged.legendValues),
+    ...(sortBy === undefined ? {} : { legendSortBy: sortBy }),
     legendSortDesc: merged.legendSortDesc === true,
     ...(legendWidth === undefined ? {} : { legendWidth }),
     tooltip:
@@ -206,7 +205,7 @@ function seriesMappings(
   const series = display.series
   if (!Array.isArray(series) || series.length === 0) return autoMapping
   return series.map((entry: unknown) => {
-    const given = (entry ?? {}) as Record<string, unknown>
+    const given = isRecord(entry) ? entry : {}
     return {
       query: textOf(given.query),
       frame: textOf(given.frame),

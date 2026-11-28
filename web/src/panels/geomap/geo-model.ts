@@ -64,6 +64,7 @@ import {
 import { isRegion, regionCorners } from "./regions"
 import { parseWktPoint } from "./wkt"
 import type { AtlasName } from "./world"
+import { wireText } from "../display-read"
 
 export type Detail = { name: string; text: string }
 
@@ -544,7 +545,7 @@ function locate(
         ...point,
         place:
           source.kind === "lookup"
-            ? String(source.field.values[row] ?? "")
+            ? wireText(source.field.values[row] ?? "")
             : null,
         size: isNumber(raw) ? raw : null,
         sizeField,
@@ -625,18 +626,13 @@ function colorOf(
     colorField.values[row],
     fields.configFor(frame, colorField)
   )
-  const fromThreshold =
-    shown.threshold.level !== "base" &&
-    shown.threshold.color !== null &&
-    shown.threshold.color === shown.color
+  const { level, color, label } = shown.threshold
   return {
     color: shown.color ?? fallback,
-    state: fromThreshold
-      ? {
-          level: shown.threshold.level as Exclude<ThresholdLevel, "base">,
-          word: shown.threshold.label,
-        }
-      : null,
+    state:
+      level !== "base" && color !== null && color === shown.color
+        ? { level, word: label }
+        : null,
   }
 }
 

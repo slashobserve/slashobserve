@@ -35,7 +35,7 @@ function panel(): DataPanel {
     datasource: "prom",
     queries: [{ query: "profile" }],
     unit: "ms",
-  } as DataPanel
+  }
 }
 
 function frame(

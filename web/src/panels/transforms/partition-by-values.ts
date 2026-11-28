@@ -8,6 +8,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type PartitionOptions = Extract<Transform, { type: "partitionByValues" }>
 
@@ -16,7 +17,7 @@ export type Group = { values: string[]; first: number; rows: number[] }
 export function groupRows(keys: PreparedField[], count: number): Group[] {
   const groups = new Map<string, Group>()
   for (let row = 0; row < count; row++) {
-    const values = keys.map((key) => String(cell(key, row) ?? ""))
+    const values = keys.map((key) => wireText(cell(key, row) ?? ""))
     const id = JSON.stringify(values)
     const group = groups.get(id) ?? { values, first: row, rows: [] }
     group.rows.push(row)

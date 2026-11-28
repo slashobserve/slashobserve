@@ -41,7 +41,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "prom",
     queries: [{ query: "up" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 type Column = {
@@ -59,7 +59,7 @@ function table(...columns: Column[]): PreparedFrame {
       type: type ?? "number",
       values,
     })),
-  } as PreparedFrame
+  }
 }
 
 function build(
@@ -279,7 +279,7 @@ describe("marker color", () => {
   it("takes a value mapping color without a threshold state", () => {
     const model = build([cities([{ name: "value", values: [1, 1, 1] }])], {
       mappings: [{ value: "1", text: "Up", color: "ok" }],
-    } as Partial<DataPanel>)
+    })
     expect(must(model.markers[0]).color).toBe("var(--threshold-ok)")
     expect(must(model.markers[0]).state).toBeNull()
   })
@@ -306,7 +306,7 @@ describe("tooltip details", () => {
           { name: "value", values: [1, 2, 3] },
         ]),
       ],
-      { unit: "percent" } as Partial<DataPanel>
+      { unit: "percent" }
     )
     const paris = model.markers.find((m) => m.label === "48.850, 2.350")
     expect(paris?.details.map((d) => d.name)).toEqual(["city", "value"])

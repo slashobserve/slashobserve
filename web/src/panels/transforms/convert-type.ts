@@ -8,6 +8,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type ConvertOptions = Extract<Transform, { type: "convertFieldType" }>
 type Conversion = ConvertOptions["conversions"][number]
@@ -24,7 +25,7 @@ function toText(value: unknown, joinWith: string): string | null {
   if (value === null || value === undefined) return null
   if (Array.isArray(value)) return value.join(joinWith)
   if (typeof value === "object") return JSON.stringify(value)
-  return String(value)
+  return wireText(value)
 }
 
 function toTime(value: unknown, dateFormat: string | undefined): number | null {

@@ -73,6 +73,10 @@ export function isReducer(value: unknown): value is Reducer {
   )
 }
 
+export function isAnyReducer(value: unknown): value is AnyReducer {
+  return isReducer(value) || isNonNumber(value)
+}
+
 export const reducerIds: readonly Reducer[] = [
   ...Object.keys(namedLabels),
   ...Array.from({ length: 99 }, (_, index) => `p${index + 1}`),
@@ -268,11 +272,9 @@ export function reduce(
       return differencePercent(firstNumber, lastNumber)
     case "logmin":
       return smallestAboveZero(numbers)
-    default: {
-      const unreachable: never = reducer
-      void unreachable
+    default:
+      reducer satisfies never
       return null
-    }
   }
 }
 

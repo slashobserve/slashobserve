@@ -37,7 +37,7 @@ function panel(extra: Partial<DataPanel> = {}): DataPanel {
     datasource: "ch",
     queries: [{ query: "SELECT 1", format: "logs" }],
     ...extra,
-  } as DataPanel
+  }
 }
 
 function field(
@@ -59,7 +59,7 @@ function model(
   frames: PreparedFrame[],
   display: Partial<LogsDisplay> = {},
   extra: Partial<DataPanel> = {},
-  zone: string | undefined = undefined
+  zone?: string
 ) {
   const p = panel(extra)
   return logsModel(
@@ -573,7 +573,7 @@ describe("detailText", () => {
     f: PreparedFrame,
     name: string,
     extra: Partial<DataPanel> = {},
-    zone: string | undefined = undefined
+    zone?: string
   ) {
     const fields = createFieldResolver(panel(extra))
     const target = f.fields.find((candidate) => candidate.name === name)
@@ -603,7 +603,7 @@ describe("detailText", () => {
     expect(
       detailOf(f, "Size", {
         overrides: [{ match: { field: "Size" }, unit: "bytes" }],
-      } as Partial<DataPanel>)
+      })
     ).toBe("1.5 KiB")
     expect(
       detailOf(f, "Status", {
@@ -613,7 +613,7 @@ describe("detailText", () => {
             mappings: [{ value: "503", text: "Unavailable" }],
           },
         ],
-      } as Partial<DataPanel>)
+      })
     ).toBe("Unavailable")
   })
 
@@ -626,7 +626,7 @@ describe("detailText", () => {
             mappings: [{ value: "1700000000000", text: "then" }],
           },
         ],
-      } as Partial<DataPanel>)
+      })
     ).toBe("then")
   })
 

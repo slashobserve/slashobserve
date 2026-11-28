@@ -3,6 +3,7 @@ import { abbreviateTimeUnits } from "@/lib/units"
 import { displayValue, type FieldResolver } from "../field-config"
 import type { PreparedField, PreparedFrame } from "../transforms"
 import { rowCount } from "../transforms/names"
+import { isRecord, wireText } from "../display-read"
 
 export const maxSpans = 5000
 
@@ -164,16 +165,12 @@ function textOf(value: unknown): string {
 
 function idOf(value: unknown): string | null {
   if (value === null || value === undefined) return null
-  const text = String(value)
+  const text = wireText(value)
   return text === "" ? null : text
 }
 
 function finite(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function parseJson(text: string): unknown {
@@ -248,9 +245,7 @@ function compareKeys(a: SpanAttribute, b: SpanAttribute): number {
 function convertsNanoseconds(field: PreparedField | undefined): boolean {
   return (
     field?.name === nanosecondsColumn &&
-    field.values.every(
-      (value) => value === null || Number.isInteger(value as number)
-    )
+    field.values.every((value) => value === null || Number.isInteger(value))
   )
 }
 
@@ -276,7 +271,7 @@ function rowsOf(frame: PreparedFrame, columns: Columns) {
         error:
           status !== null &&
           status !== undefined &&
-          errorStatuses.has(String(status).toLowerCase()),
+          errorStatuses.has(wireText(status).toLowerCase()),
         statusMessage: textOf(columns.statusMessage?.values[index] ?? ""),
         attributes: columns.attributes
           .flatMap(({ field, source }) => pairsOf(field.values[index], source))
@@ -314,8 +309,7 @@ function treeOrder(rows: SpanRow[]) {
   const visited = new Set<string>()
   const walk = (root: SpanRow) => {
     const stack = [{ row: root, depth: 0 }]
-    while (stack.length > 0) {
-      const item = stack.pop()!
+    for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
       if (visited.has(item.row.id)) continue
       visited.add(item.row.id)
       ordered.push({ ...item, parentId: parentOf(item.row) })

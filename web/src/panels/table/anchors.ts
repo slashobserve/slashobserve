@@ -52,9 +52,12 @@ function rowLabels(
   layout: TableAnchorLayout,
   row: AnchorRow
 ): Record<string, string> {
-  const named = layout.columns.flatMap((column, index) =>
-    column.dimension && row.cells[index] ? [[column, row.cells[index]]] : []
-  ) as [AnchorColumn, string][]
+  const named = layout.columns.flatMap(
+    (column, index): [AnchorColumn, string][] => {
+      const cell = row.cells[index]
+      return column.dimension && cell ? [[column, cell]] : []
+    }
+  )
   const chosen =
     named.length > 0
       ? named

@@ -167,12 +167,8 @@ describe("foldedRows", () => {
     )
     const members = rows.filter((row) => row.kind === "span").slice(2)
     expect(members).toHaveLength(foldPage)
-    expect(nth(members, 0).kind === "span" && nth(members, 0).span.id).toBe(
-      "catalog.index_item-7"
-    )
-    const durations = members.map((row) =>
-      row.kind === "span" ? row.span.duration : -1
-    )
+    expect(nth(members, 0).span.id).toBe("catalog.index_item-7")
+    const durations = members.map((row) => row.span.duration)
     expect(durations).toEqual([...durations].sort((a, b) => b - a))
     const last = nth(rows, rows.length - 1)
     expect(last).toMatchObject({ kind: "more", shown: foldPage })

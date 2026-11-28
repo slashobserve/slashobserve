@@ -114,7 +114,10 @@ export function sparkShape(
   const joinGaps = options.spanNulls !== false
   const segments = runs(values, joinGaps)
   const pointsOf = (indexes: readonly number[]): Point[] =>
-    indexes.map((index) => [xAt(index), yAt(values[index] as number)])
+    indexes.flatMap((index): Point[] => {
+      const value = values[index]
+      return typeof value === "number" ? [[xAt(index), yAt(value)]] : []
+    })
 
   if (options.style === "bars") {
     const width = Math.max(1, (span / values.length) * 0.8)

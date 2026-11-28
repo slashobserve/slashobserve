@@ -19,6 +19,7 @@ import {
   type ValueScale,
   linearScale,
 } from "../value-axis"
+import { optionalSortBy, reducerList } from "../display-read"
 
 const defaultBucketCount = 20
 const maxBuckets = 1000
@@ -101,7 +102,7 @@ export function histogramOptions(
   display: Record<string, unknown>
 ): HistogramOptions {
   const merged = displayWithDefaults("histogram", display)
-  const sortBy = merged.legendSortBy
+  const sortBy = optionalSortBy(merged.legendSortBy)
   const legendWidth = numberOf(merged.legendWidth)
   return {
     stack:
@@ -116,10 +117,8 @@ export function histogramOptions(
     ...(merged.legendMode === "list" || merged.legendMode === "table"
       ? { legendMode: merged.legendMode }
       : {}),
-    legendValues: (merged.legendValues ?? []) as Reducer[],
-    ...(typeof sortBy === "string"
-      ? { legendSortBy: sortBy as "name" | Reducer }
-      : {}),
+    legendValues: reducerList(merged.legendValues),
+    ...(sortBy === undefined ? {} : { legendSortBy: sortBy }),
     legendSortDesc: merged.legendSortDesc === true,
     ...(legendWidth === undefined ? {} : { legendWidth }),
     tooltip:
@@ -344,9 +343,11 @@ export function histogramModel(
   const configDecimals = first?.config.decimals
   const axis = axisOf(entries[0] ?? first, stack)
   const range = extent(allEntries)
+  const noEdges: number[] = []
+  const noBars: HistogramBar[][] = []
   const empty = {
-    edges: [] as number[],
-    bars: [] as HistogramBar[][],
+    edges: noEdges,
+    bars: noBars,
     total: 0,
     unit,
     format: axisFormat([], unit, configDecimals),

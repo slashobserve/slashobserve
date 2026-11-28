@@ -10,6 +10,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "./names"
+import { wireText } from "../display-read"
 
 type MatrixOptions = Extract<Transform, { type: "groupingToMatrix" }>
 
@@ -24,7 +25,7 @@ function pick(
 }
 
 function text(value: unknown): string {
-  return value === null || value === undefined ? "" : String(value)
+  return value === null || value === undefined ? "" : wireText(value)
 }
 
 function matrix(frame: PreparedFrame, options: MatrixOptions): PreparedFrame {

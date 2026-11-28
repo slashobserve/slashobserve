@@ -15,7 +15,7 @@ const frames: PreparedFrame[] = [
       { name: "Time", type: "time", values: [1, 2] },
       { name: "Value", type: "number", values: [3, 4] },
     ],
-  } as PreparedFrame,
+  },
 ]
 
 const elements = [
