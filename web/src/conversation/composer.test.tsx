@@ -19,6 +19,7 @@ import {
   type SentResult,
 } from "./use-composer"
 import { must } from "@/test/must"
+import { anyString } from "@/test/matchers"
 
 const session = vi.hoisted(() => ({ role: "editor" }))
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -184,7 +185,7 @@ describe("Composer in a chat", () => {
     expect(await sentBody(fetch)).toMatchObject({
       prompt: "checkout health",
       kind: "ask",
-      client_id: expect.any(String),
+      client_id: anyString,
     })
     expect(await box()).toHaveValue("")
   })

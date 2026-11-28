@@ -162,10 +162,8 @@ function stubPosts(reply: (request: Request) => Response) {
     "fetch",
     completing(
       vi.fn(async (request: Request) => {
-        posts.push({
-          path: new URL(request.url).pathname,
-          body: await request.clone().json(),
-        })
+        const body = (await request.clone().json()) as Record<string, unknown>
+        posts.push({ path: new URL(request.url).pathname, body })
         return reply(request)
       })
     )

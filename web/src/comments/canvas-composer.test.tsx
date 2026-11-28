@@ -52,7 +52,8 @@ function stubServer() {
       vi.fn(async (request: Request) => {
         const { pathname } = new URL(request.url)
         if (request.method === "POST") {
-          posts.push({ path: pathname, body: await request.clone().json() })
+          const body = (await request.clone().json()) as Record<string, unknown>
+          posts.push({ path: pathname, body })
           return json(
             {
               thread: { id: "t9" },

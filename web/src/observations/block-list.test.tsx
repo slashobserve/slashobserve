@@ -16,7 +16,11 @@ const author = {
   label: "Ada",
 }
 
-function block(id: string, position: number, overrides: Partial<Block> = {}) {
+function block(
+  id: string,
+  position: number,
+  overrides: Partial<Block> = {}
+): Block {
   return {
     id,
     observation_id: "o1",
@@ -34,7 +38,7 @@ function block(id: string, position: number, overrides: Partial<Block> = {}) {
     updated_at: "2026-11-12T10:00:00Z",
     allowed_actions: ["update", "remove"],
     ...overrides,
-  } as Block
+  }
 }
 
 function observation(allowed: string[]): Observation {
@@ -102,7 +106,7 @@ describe("arranging blocks from the keyboard", () => {
             headers: { "Content-Type": "application/json" },
           })
         }
-        const body = await request.clone().json()
+        const body: unknown = await request.clone().json()
         await new Promise<void>((release) => puts.push({ body, release }))
         const order = (body as { blocks: { id: string }[] }).blocks.map(
           (entry) => entry.id

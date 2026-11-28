@@ -30,6 +30,7 @@ import {
   type AskSpot,
 } from "./ask-popover"
 import { must } from "@/test/must"
+import { anyString } from "@/test/matchers"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -469,7 +470,7 @@ describe("AskPopover", () => {
       chat_id: "c1",
       panel_id: "p1",
       anchor: onRow,
-      client_id: expect.any(String),
+      client_id: anyString,
       time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     })
     expect(

@@ -127,7 +127,8 @@ function stubObservation(pinning: Pinning) {
     completing(
       vi.fn(async (input: Request) => {
         const path = new URL(input.url).pathname
-        const body = input.method === "GET" ? undefined : await input.json()
+        const body: unknown =
+          input.method === "GET" ? undefined : await input.json()
         calls.push({ method: input.method, path, body })
         const json =
           input.method === "GET"

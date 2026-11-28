@@ -277,7 +277,7 @@ describe("ObservationPage right dock", { timeout: 20_000 }, () => {
       ).toBeTruthy()
       await user.click(screen.getByRole("button", { name: "Keep editing" }))
       await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-      expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
         "Checkout errors"
       )
     }

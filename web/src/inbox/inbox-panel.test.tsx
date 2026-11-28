@@ -11,6 +11,7 @@ import type { InboxItem } from "./inbox-item"
 import { InboxPanel } from "./inbox-panel"
 import { useInboxPanelStore } from "./inbox-panel-store"
 import { must } from "@/test/must"
+import { matching } from "@/test/matchers"
 
 const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast: toasts }))
@@ -364,7 +365,7 @@ describe("InboxPanel", () => {
       expect(toasts.success).toHaveBeenCalledWith(
         "Marked done",
         expect.objectContaining({
-          action: expect.objectContaining({ label: "Undo" }),
+          action: matching({ label: "Undo" }),
         })
       )
     )

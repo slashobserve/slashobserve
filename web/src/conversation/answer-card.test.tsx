@@ -220,7 +220,7 @@ describe("threadLabel", () => {
       "Why did checkout errors rise?"
     )
     const label = threadLabel("a".repeat(80))
-    expect([...label]).toHaveLength(60)
+    expect(Array.from(label)).toHaveLength(60)
     expect(label.endsWith("…")).toBe(true)
   })
 })

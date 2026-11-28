@@ -9,7 +9,7 @@ import { ToolsList } from "./tools-list"
 import { must } from "@/test/must"
 
 const calls = vi.hoisted(() => ({
-  approve: vi.fn(),
+  approve: vi.fn<(input: { uid: string; tool: MCPTool }) => void>(),
   approveAll: vi.fn(),
   revoke: vi.fn(),
   tools: [] as unknown[],
@@ -97,7 +97,7 @@ describe("ToolsList", () => {
     await user.click(
       screen.getByRole("button", { name: "Approve the new search" })
     )
-    expect(must(calls.approve.mock.calls[0])[0].tool.seen.hash).toBe(
+    expect(must(calls.approve.mock.calls[0])[0].tool.seen?.hash).toBe(
       "b".repeat(64)
     )
   })

@@ -13,7 +13,15 @@ import { liveToastDuration, liveToasterId } from "./live-toasts"
 import { resetLiveToasts, useLiveInboxToasts } from "./use-live-toasts"
 import { must } from "@/test/must"
 
-const toastMock = vi.hoisted(() => vi.fn())
+type ToastOptions = {
+  toasterId: string
+  duration: number
+  action: { label: string; onClick: () => void }
+}
+
+const toastMock = vi.hoisted(() =>
+  vi.fn<(title: string, options: ToastOptions) => void>()
+)
 vi.mock("sonner", () => ({ toast: toastMock }))
 
 const signedIn = vi.hoisted(() => ({ id: "u1" }))

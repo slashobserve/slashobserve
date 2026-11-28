@@ -299,7 +299,7 @@ describe("BlockEditorDock", { timeout: 20_000 }, () => {
         /Someone deleted this block\. Your draft stays here/
       )
     ).toBeTruthy()
-    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe(
       "Checkout errors"
     )
     await user.click(screen.getByRole("button", { name: "Add as a new block" }))

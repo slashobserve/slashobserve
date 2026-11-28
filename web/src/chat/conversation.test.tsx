@@ -109,7 +109,7 @@ function stubServer(
 }
 
 function ChatPage() {
-  const { requestId } = useParams({ strict: false }) as { requestId: string }
+  const requestId = must(useParams({ strict: false }).requestId)
   return <Conversation key={requestId} requestId={requestId} layout="page" />
 }
 
@@ -181,14 +181,14 @@ const finding: Finding = {
   observe_worthy: false,
 }
 
-function answered(patch: Partial<ObserveRequest> = {}) {
+function answered(patch: Partial<ObserveRequest> = {}): ObserveRequest {
   return {
     ...root,
     result_kind: "answer",
     finding,
     shared_thread_id: null,
     ...patch,
-  } as ObserveRequest
+  }
 }
 
 async function openAnswerMenu(
@@ -263,7 +263,7 @@ describe("Conversation", () => {
       ...root,
       dashboard_id: null,
       kind: "build",
-    } as ObserveRequest)
+    })
     const box = await screen.findByRole("textbox", {
       name: "Message the agent",
     })

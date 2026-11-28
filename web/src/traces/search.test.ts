@@ -228,7 +228,7 @@ describe("traceViewDatasource", () => {
 
   it("asks when several could hold the trace", () => {
     expect(traceViewDatasource([tempo, ch], undefined)).toBeUndefined()
-    expect(traceViewDatasource([], undefined)).toBeUndefined()
+    expect(traceViewDatasource<typeof tempo>([], undefined)).toBeUndefined()
   })
 })
 

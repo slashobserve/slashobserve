@@ -8,6 +8,7 @@ import { renderWithProviders } from "@/test/render"
 
 import { Discussion, DiscussionFeed } from "./discussion"
 import { must } from "@/test/must"
+import { anyString } from "@/test/matchers"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -203,8 +204,8 @@ describe("Discussion", () => {
           path: "/api/v1/threads/t1/messages",
           body: {
             body: "Rolling back now",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
           },
         },
       ])
@@ -224,8 +225,8 @@ describe("Discussion", () => {
           body: {
             target,
             body: "First",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
           },
         },
       ])
@@ -303,8 +304,8 @@ describe("Discussion", () => {
           path: "/api/v1/threads/t1/messages",
           body: {
             body: "@observe why did latency rise",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
           },
         },
       ])
@@ -351,8 +352,8 @@ describe("Discussion", () => {
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(must(posts[0]).body).toEqual({
       body: "@[Grace](user:2f1f0d1e-9a3b-4c2d-8e5f-6a7b8c9d0e1f) look",
-      client_id: expect.any(String),
-      time_zone: expect.any(String),
+      client_id: anyString,
+      time_zone: anyString,
     })
   })
 })
@@ -667,8 +668,8 @@ describe("DiscussionFeed on an observation", () => {
           path: "/api/v1/threads/t1/messages",
           body: {
             body: "Yes",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
             reply_to_id: "m1",
           },
         },
@@ -690,8 +691,8 @@ describe("DiscussionFeed on an observation", () => {
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(must(posts[0]).body).toEqual({
       body: "Hi",
-      client_id: expect.any(String),
-      time_zone: expect.any(String),
+      client_id: anyString,
+      time_zone: anyString,
     })
   })
 
@@ -711,8 +712,8 @@ describe("DiscussionFeed on an observation", () => {
           body: {
             target,
             body: "Why",
-            client_id: expect.any(String),
-            time_zone: expect.any(String),
+            client_id: anyString,
+            time_zone: anyString,
             block_id: "b1",
           },
         },
@@ -732,8 +733,8 @@ describe("DiscussionFeed on an observation", () => {
     await waitFor(() => expect(posts).toHaveLength(1))
     expect(must(posts[0]).body).toEqual({
       body: "Hi",
-      client_id: expect.any(String),
-      time_zone: expect.any(String),
+      client_id: anyString,
+      time_zone: anyString,
     })
   })
 })

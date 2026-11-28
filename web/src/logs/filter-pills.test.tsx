@@ -10,6 +10,7 @@ import { FilterPills } from "./filter-pills"
 import { applyPills, decodePills, encodePills, type Pill } from "./pills"
 import type { LogsSearch } from "./search"
 import { LogsWorkspaceContext, type LogsWorkspace } from "./workspace"
+import { matching } from "@/test/matchers"
 
 vi.mock("sonner", () => ({ toast: vi.fn() }))
 
@@ -329,7 +330,7 @@ describe("FilterPills", () => {
     expect(toast).toHaveBeenCalledWith(
       "2 filters cleared; pinned filters kept",
       expect.objectContaining({
-        action: expect.objectContaining({ label: "Undo" }),
+        action: matching({ label: "Undo" }),
       })
     )
   })

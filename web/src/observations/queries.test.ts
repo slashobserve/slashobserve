@@ -236,7 +236,7 @@ describe("observation reads", () => {
     })
     await waitFor(() => expect(result.current.data).toEqual(served))
     expect(calls).toHaveLength(1)
-    expect(await queryClient.fetchQuery(observationQuery("o1"))).toEqual(served)
+    expect(await queryClient.query(observationQuery("o1"))).toEqual(served)
   })
 
   it("asks for a page with the state filter and the cursor", async () => {
@@ -248,7 +248,7 @@ describe("observation reads", () => {
     })
     const queryClient = testQueryClient()
     const options = observationsInfiniteQuery({ state: "resolved" }, 8)
-    const page = await queryClient.fetchInfiniteQuery(options)
+    const page = await queryClient.infiniteQuery(options)
     expect(page.pages[0]?.next_cursor).toBe("c2")
     expect(new URLSearchParams(calls[0]?.search).get("state")).toBe("resolved")
     expect(new URLSearchParams(calls[0]?.search).get("limit")).toBe("8")
@@ -265,7 +265,7 @@ describe("the paged list", () => {
       },
     })
     const queryClient = testQueryClient()
-    const page = await queryClient.fetchQuery(
+    const page = await queryClient.query(
       observationsPageQuery({
         state: "open",
         q: "checkout",
@@ -296,7 +296,7 @@ describe("the paged list", () => {
         body: { observations: [], next_cursor: null, total: 0 },
       },
     })
-    await testQueryClient().fetchQuery(
+    await testQueryClient().query(
       observationsPageQuery({
         sort: "updated",
         order: "desc",

@@ -9,6 +9,7 @@ import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
 import { AddToObservationPanel } from "./add-to-observation-panel"
+import { matching } from "@/test/matchers"
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -179,7 +180,7 @@ describe("AddToObservationPanel", () => {
     expect(toast.success).toHaveBeenCalledWith(
       "Added to Payments down",
       expect.objectContaining({
-        action: expect.objectContaining({ label: "Open" }),
+        action: matching({ label: "Open" }),
       })
     )
   })
