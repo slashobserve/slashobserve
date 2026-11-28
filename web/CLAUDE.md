@@ -15,8 +15,8 @@ The Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`; read it before editing
 - Import `cn` only from `@/lib/utils`, which knows the custom `control` and `card` radii.
   A generated file that imports `cn` from `cn` is rewritten in the same restyle.
 - Workspace pages are built from `PageHeader`, `DataGrid` (`web/src/components/data-grid/`), `StatusLabel` and `RelativeTime` in `web/src/components`.
-- `web/src/routeTree.gen.ts`, `web/src/spec/*.gen.ts` and `web/src/api/schema.gen.ts` are generated; commit them, never edit them.
-  The route tree comes from the Vite plugin on `dev` and `build`, the other two from `make generate`.
+- `web/src/routeTree.gen.ts`, `web/src/spec/*.gen.ts`, `web/src/api/schema.gen.ts` and `web/src/api/schema.zod.gen.ts` are generated; commit them, never edit them.
+  The route tree comes from the Vite plugin on `dev` and `build`, the others from `make generate`.
 - Import the Spec only from `web/src/spec/index.ts`, and keep `web/src/spec` free of app imports so it can become the `@slashobserve/spec` package.
   The server's `spec.Parse` is the one Spec validator on read; `asDashboardSpec` only checks shape.
   Editors validate through `useSpecValidator()` or `await loadSpecValidator()`, never a static import, so the 1.3 MB validator stays out of the initial bundle; only `web/src/spec` tests, editor tests and `scripts/check-spec-fixtures.mjs` import `web/src/spec/validate.ts` directly.
@@ -34,6 +34,10 @@ The Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`; read it before editing
 
 - Server data goes through TanStack Query with keys from `web/src/api/keys.ts` only.
   The typed client is `api` from `web/src/api/client.ts`, and responses are unwrapped with `unwrap`, which throws `ApiError`.
+- API responses are validated by the generated zod schemas (`web/src/api/schema.zod.gen.ts`, loaded lazily through `loadApiSchemas`) in the client's `validateResponses` middleware: a success that does not match its route and status throws `ApiError` `unexpected_response`, which names the route and never the data.
+  Error bodies are parsed with their documented schema and keep their handling.
+- Every other trust boundary parses with zod (`parseJson` and `validItems` in `web/src/lib/parse.ts`): storage, stream payloads, `postMessage` and address parameters, each falling back to the reader's default on a bad value; the Spec stays with its ajv validator.
+- Test fakes of API responses match the document: build them with `fixture` or wrap a stubbed fetch in `completing` (`web/src/test/api-fixtures.ts`), never loosen a schema.
 - Zustand holds UI-only state (theme, unsaved layout edits, the selected panel and the canvas tool).
   Never copy server data into a store: events from `useDashboardEvents` only invalidate query keys.
 - The router uses plain `URLSearchParams` serialization (`web/src/lib/search.ts`).
