@@ -127,7 +127,7 @@ type AppliedMigration struct {
 func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 	var results []*goose.MigrationResult
 	err := d.withMigrationLock(ctx, func() error {
-		if err := d.adoptLegacyHistory(ctx); err != nil {
+		if err := d.refuseOlderRelease(ctx); err != nil {
 			return err
 		}
 		var err error
