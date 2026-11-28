@@ -68,10 +68,12 @@ function json(body: unknown, status = 200): Response {
 function serve(reply: () => Response) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) =>
-      new URL(request.url).pathname === "/api/v1/agents"
-        ? reply()
-        : json({ error: "unexpected", code: "unexpected" }, 500)
+    vi.fn((request: Request) =>
+      Promise.resolve(
+        new URL(request.url).pathname === "/api/v1/agents"
+          ? reply()
+          : json({ error: "unexpected", code: "unexpected" }, 500)
+      )
     )
   )
 }

@@ -28,8 +28,9 @@ export function ModeSelect({ grantId, mode, name }: Props) {
         setMode.mutate(
           { id: grantId, mode: next },
           {
-            onSettled: () =>
-              queryClient.invalidateQueries({ queryKey: agentKeys.all }),
+            onSettled: () => {
+              void queryClient.invalidateQueries({ queryKey: agentKeys.all })
+            },
           }
         )
       }}

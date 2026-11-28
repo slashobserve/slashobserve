@@ -101,7 +101,7 @@ async function renderPublic(
 ) {
   const urls = mockServer(body)
   const queryClient = testQueryClient()
-  const dashboard: PublicDashboard = await queryClient.fetchQuery(
+  const dashboard: PublicDashboard = await queryClient.query(
     publicDashboardQuery(token)
   )
   renderWithProviders(

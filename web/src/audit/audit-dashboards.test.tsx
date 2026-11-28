@@ -86,25 +86,31 @@ function serve(folders: Folder[], searches: unknown[] = []) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         requestedPaths.push(url.pathname)
         const detail = folders.find(
           (item) => url.pathname === `/api/v1/folders/${item.id}`
         )
-        if (detail !== undefined) return json(detail)
+        if (detail !== undefined) return Promise.resolve(json(detail))
         switch (url.pathname) {
           case "/api/v1/folders":
-            return json({ folders })
+            return Promise.resolve(json({ folders }))
           case "/api/v1/dashboards":
             dashboardLists.push(url.searchParams)
-            return json({ dashboards: [], next_cursor: null, total_count: 0 })
+            return Promise.resolve(
+              json({ dashboards: [], next_cursor: null, total_count: 0 })
+            )
           case "/api/v1/observations":
-            return json({ observations: [], next_cursor: null })
+            return Promise.resolve(
+              json({ observations: [], next_cursor: null })
+            )
           case "/api/v1/saved-searches":
-            return json({ saved_searches: searches, next_cursor: null })
+            return Promise.resolve(
+              json({ saved_searches: searches, next_cursor: null })
+            )
         }
-        return new Response("{}", { status: 404 })
+        return Promise.resolve(new Response("{}", { status: 404 }))
       })
     )
   )

@@ -10,9 +10,7 @@ async function createOverview(request: APIRequestContext, tooltip?: "all") {
   const spec = loadSpec("overview")
   spec.title = uniqueTitle("E2E panels")
   if (tooltip) {
-    const rps = (spec.panels as Record<string, unknown>[]).find(
-      (panel) => panel.id === "rps"
-    )
+    const rps = spec.panels.find((panel) => panel.id === "rps")
     rps!.display = { tooltip }
   }
   const { id } = await createDashboard(request, spec)

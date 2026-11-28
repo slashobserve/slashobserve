@@ -14,7 +14,7 @@ import type { User } from "./queries"
 
 const calls = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
-  send: vi.fn(),
+  send: vi.fn<(input: { id: string; action: string }) => Promise<unknown>>(),
 }))
 
 vi.mock("sonner", () => ({ toast: calls.toast }))

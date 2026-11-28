@@ -1,4 +1,5 @@
-import { ApiError, toApiError } from "@/api/errors"
+import { ApiError, toApiError, unwrap } from "@/api/errors"
+import { isRecord } from "@/lib/parse"
 import { byteRangeToIndices } from "@/query-editor/byte-offsets"
 
 export type ByteSpan = { start: number; end: number }
@@ -13,10 +14,11 @@ export class AuditQueryError extends ApiError {
 }
 
 function byteSpanOf(body: unknown): ByteSpan | null {
-  if (typeof body !== "object" || body === null) return null
-  const { start, end } = body as { start?: unknown; end?: unknown }
+  if (!isRecord(body)) return null
+  const { start, end } = body
+  if (typeof start !== "number" || typeof end !== "number") return null
   if (!Number.isInteger(start) || !Number.isInteger(end)) return null
-  return { start: start as number, end: end as number }
+  return { start, end }
 }
 
 export function auditError(response: Response, body: unknown): ApiError {
@@ -34,7 +36,7 @@ export function unwrapAudit<T>(result: {
   if (!result.response.ok || result.error !== undefined) {
     throw auditError(result.response, result.error)
   }
-  return result.data as T
+  return unwrap(result)
 }
 
 export type MarkedSpan = { from: number; to: number }

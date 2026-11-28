@@ -74,8 +74,10 @@ describe("OutboundAccessSection", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async () =>
-          json(domains([{ kind: "webhook", name: "admin-hook" }]))
+        vi.fn(() =>
+          Promise.resolve(
+            json(domains([{ kind: "webhook", name: "admin-hook" }]))
+          )
         )
       )
     )
@@ -97,13 +99,15 @@ describe("OutboundAccessSection", () => {
       vi.stubGlobal(
         "fetch",
         completing(
-          vi.fn(async (request: Request) => {
+          vi.fn((request: Request) => {
             if (request.method === "POST") {
-              return json({ error: refusal, code: "invalid_domain" }, 422)
+              return Promise.resolve(
+                json({ error: refusal, code: "invalid_domain" }, 422)
+              )
             }
             if (request.method === "DELETE")
-              return new Response(null, { status: 204 })
-            return json(domains([]))
+              return Promise.resolve(new Response(null, { status: 204 }))
+            return Promise.resolve(json(domains([])))
           })
         )
       )

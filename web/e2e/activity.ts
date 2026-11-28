@@ -11,22 +11,21 @@ const revisionsApi = /\/api\/v1\/dashboards\/[^/]+\/revisions(\?.*)?$/
 
 const observeRequestApi = /\/api\/v1\/observe\/[^/]+(\?.*)?$/
 
-function readJson<T>(...segments: string[]): T {
+function readJson(...segments: string[]): unknown {
   return JSON.parse(
     readFileSync(join(repoRoot, ...segments), { encoding: "utf8" })
-  ) as T
+  )
 }
 
 export function fixturePrompt(file: string): string {
-  return readJson<{ prompt: string }>("e2e", "fixtures", "llm", file).prompt
+  return (readJson("e2e", "fixtures", "llm", file) as { prompt: string }).prompt
 }
 
 export function agentSpec(): Spec {
-  return readJson<{ spec: Spec }>(
-    "e2e",
-    "fixtures",
-    "api",
-    "dashboard-valid.json"
+  return (
+    readJson("e2e", "fixtures", "api", "dashboard-valid.json") as {
+      spec: Spec
+    }
   ).spec
 }
 

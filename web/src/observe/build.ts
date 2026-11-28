@@ -205,7 +205,7 @@ export function newPanelIds(
 }
 
 export function continueNoteError(raw: string): string | null {
-  return [...raw.trim()].length > maxPromptLength
+  return Array.from(raw.trim()).length > maxPromptLength
     ? `Use at most ${maxPromptLength} characters.`
     : null
 }

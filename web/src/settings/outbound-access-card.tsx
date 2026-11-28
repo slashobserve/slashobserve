@@ -1,4 +1,10 @@
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react"
+import {
+  useId,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type RefObject,
+} from "react"
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 import { LoaderCircleIcon, Trash2Icon } from "lucide-react"
@@ -279,7 +285,7 @@ function AllowDomainForm({
   const draftError = domainDraftError(draft)
   const empty = draft.trim() === ""
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (empty || draftError !== null || allow.isPending) return
     onProblem(null)

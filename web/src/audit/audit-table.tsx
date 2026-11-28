@@ -122,9 +122,12 @@ export function AuditTable({
     <div
       ref={container}
       onClick={(click) => {
-        const id = (click.target as Element)
-          .closest("[data-event-id]")
-          ?.getAttribute("data-event-id")
+        const id =
+          click.target instanceof Element
+            ? click.target
+                .closest("[data-event-id]")
+                ?.getAttribute("data-event-id")
+            : undefined
         if (id != null) onSelect(id)
       }}
     >

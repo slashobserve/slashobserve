@@ -13,6 +13,7 @@ import { grantKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 
 import type { ConnectedAgent, GrantMode, GrantScope } from "./rows"
+import { noCursor } from "@/lib/paging"
 
 type GrantPage = components["schemas"]["ConnectedAgentList"]
 
@@ -32,7 +33,7 @@ function grantsQuery(scope: GrantScope) {
           : api.GET("/grants", request)
       ).then(unwrap)
     },
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     select: (data) => data.pages.flatMap((page) => page.grants),
   })

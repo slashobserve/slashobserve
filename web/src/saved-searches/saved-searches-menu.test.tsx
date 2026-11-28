@@ -48,9 +48,11 @@ function stubServer(items: unknown[]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         requests.push(new URL(request.url))
-        return json({ saved_searches: items, next_cursor: null })
+        return Promise.resolve(
+          json({ saved_searches: items, next_cursor: null })
+        )
       })
     )
   )

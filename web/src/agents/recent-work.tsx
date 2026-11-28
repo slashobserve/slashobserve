@@ -15,6 +15,7 @@ import { dashboardLink, observationLink } from "@/lib/links"
 import type { AgentRef } from "./agent-ref"
 import { costText } from "./stats"
 import { plainTitle } from "@/comments/plain-title"
+import { noCursor } from "@/lib/paging"
 
 type AgentRun = components["schemas"]["AgentRun"]
 
@@ -40,7 +41,7 @@ function runsQuery(agentRef: AgentRef) {
   const id = agentRef.kind === "observe" ? undefined : agentRef.id
   return {
     queryKey: runsKey(agentRef),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     queryFn: ({
       pageParam,
       signal,

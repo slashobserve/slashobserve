@@ -18,7 +18,7 @@ function mount(
 ) {
   const gesture = annotateGesture(() => annotate)
   const u = plot()
-  ;(gesture.hooks!.init as (u: uPlot) => void)(u)
+  ;(gesture.hooks.init as (u: uPlot) => void)(u)
   return { gesture, u, annotate }
 }
 
@@ -74,7 +74,7 @@ describe("annotateGesture", () => {
   it("does nothing when the viewer cannot annotate", () => {
     const gesture = annotateGesture(() => undefined)
     const u = plot()
-    ;(gesture.hooks!.init as (u: uPlot) => void)(u)
+    ;(gesture.hooks.init as (u: uPlot) => void)(u)
     press(
       u,
       { metaKey: true, clientX: 150, clientY: 40 },

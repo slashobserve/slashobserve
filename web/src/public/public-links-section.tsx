@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 
@@ -108,7 +108,7 @@ function CreatePublicLink({ dashboardId, variables, vars }: Props) {
   const [problem, setProblem] = useState<string | null>(null)
   const [createdUrl, setCreatedUrl] = useState<string | null>(null)
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (create.isPending) return
     const chosen = expiryFor(expiry, date)

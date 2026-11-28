@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type SubmitEvent } from "react"
 import { LoaderCircleIcon, UserPlusIcon } from "lucide-react"
 
 import { problemText } from "@/api/errors"
@@ -73,7 +73,7 @@ export function InviteButton() {
     save.reset()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (save.isPending) return
     const found = inviteEmailProblem(email)

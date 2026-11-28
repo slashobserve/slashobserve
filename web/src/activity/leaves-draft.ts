@@ -1,4 +1,9 @@
 import { validateDashboardSearch } from "@/dashboards/search"
+import { isRecord } from "@/lib/parse"
+
+function searchOf(search: unknown): Record<string, unknown> {
+  return isRecord(search) ? search : {}
+}
 
 export type DraftLocation = {
   routeId: string
@@ -16,10 +21,8 @@ export function leavesDraft(
   ) {
     return true
   }
-  const before = validateDashboardSearch(
-    current.search as Record<string, unknown>
-  )
-  const after = validateDashboardSearch(next.search as Record<string, unknown>)
+  const before = validateDashboardSearch(searchOf(current.search))
+  const after = validateDashboardSearch(searchOf(next.search))
   return (
     before.panel !== after.panel ||
     after.edit === undefined ||

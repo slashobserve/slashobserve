@@ -55,11 +55,13 @@ function json(body: unknown, status = 200): Response {
 }
 
 function serve(reply: (url: URL) => Response) {
-  const fetch = vi.fn(async (request: Request) => {
+  const fetch = vi.fn((request: Request) => {
     const url = new URL(request.url)
-    return url.pathname === "/api/v1/agents/runs"
-      ? reply(url)
-      : json({ error: "unexpected", code: "unexpected" }, 500)
+    return Promise.resolve(
+      url.pathname === "/api/v1/agents/runs"
+        ? reply(url)
+        : json({ error: "unexpected", code: "unexpected" }, 500)
+    )
   })
   vi.stubGlobal("fetch", completing(fetch))
   return fetch

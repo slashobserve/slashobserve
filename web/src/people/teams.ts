@@ -28,7 +28,7 @@ export function teamsQuery() {
 export function teamNameProblem(name: string): string | null {
   const trimmed = name.trim()
   if (trimmed === "") return "Enter a name."
-  if ([...trimmed].length > maxTeamNameLength) {
+  if (Array.from(trimmed).length > maxTeamNameLength) {
     return "Team names are at most 100 characters."
   }
   return null

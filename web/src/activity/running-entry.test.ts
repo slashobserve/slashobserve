@@ -50,7 +50,7 @@ describe("RunningEntry", () => {
     })
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => Response.json({ request: run }))
+      vi.fn(() => Promise.resolve(Response.json({ request: run })))
     )
     const queryClient = testQueryClient()
     queryClient.setQueryData(observeKeys.request(run.id), run)

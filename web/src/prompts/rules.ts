@@ -18,7 +18,7 @@ export function normalizePromptName(raw: string): string {
 export function promptNameError(raw: string): string | null {
   const name = normalizePromptName(raw)
   if (name === "") return "Enter a name."
-  if ([...name].length > maxPromptNameLength) {
+  if (Array.from(name).length > maxPromptNameLength) {
     return `Use at most ${maxPromptNameLength} characters.`
   }
   return validName.test(name) ? null : invalidNameText
@@ -29,7 +29,7 @@ export function promptBodyError(raw: string): string | null {
 }
 
 function cutAtWord(text: string, limit: number): string {
-  const characters = [...text]
+  const characters = Array.from(text)
   if (characters.length <= limit) return text
   const cut = characters.slice(0, limit)
   const boundary = characters[limit] === " " ? limit : cut.lastIndexOf(" ")
@@ -47,6 +47,6 @@ export function suggestPromptName(body: string): string {
     edgeSeparators,
     ""
   )
-  const [first = "", ...rest] = [...name]
+  const [first = "", ...rest] = Array.from(name)
   return `${first.toLocaleUpperCase()}${rest.join("")}`
 }

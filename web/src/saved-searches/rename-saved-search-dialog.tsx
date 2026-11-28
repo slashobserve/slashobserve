@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -50,7 +50,7 @@ export function RenameSavedSearchDialog({
     else if (!rename.isPending) close()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     const trimmed = title.trim()
     if (trimmed === "" || rename.isPending) return

@@ -54,22 +54,24 @@ function serve(
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
         requested.push(url)
         switch (url.pathname) {
           case "/api/v1/folders":
-            return json({ folders })
+            return Promise.resolve(json({ folders }))
           case "/api/v1/observations":
-            return json({
-              observations: observations.map((item) => ({
-                ...item,
-                updated_at: "2026-11-06T09:00:00Z",
-              })),
-              next_cursor: null,
-            })
+            return Promise.resolve(
+              json({
+                observations: observations.map((item) => ({
+                  ...item,
+                  updated_at: "2026-11-06T09:00:00Z",
+                })),
+                next_cursor: null,
+              })
+            )
         }
-        return json({}, 404)
+        return Promise.resolve(json({}, 404))
       })
     )
   )
@@ -161,7 +163,10 @@ describe("AuditObservations", () => {
   })
 
   it("offers a retry when the folders do not load", async () => {
-    vi.stubGlobal("fetch", completing(vi.fn(async () => json({}, 500))))
+    vi.stubGlobal(
+      "fetch",
+      completing(vi.fn(() => Promise.resolve(json({}, 500))))
+    )
     renderPage()
 
     expect(

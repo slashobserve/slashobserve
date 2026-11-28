@@ -1,4 +1,10 @@
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react"
+import {
+  useId,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type ReactNode,
+} from "react"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -179,7 +185,7 @@ function NewAnnotation({
   ]
   const pending = create.isPending
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     const now = check(Date.now())
@@ -336,7 +342,7 @@ function EditAnnotation({
     checked.body.tags.join(",") === annotation.tags.join(",")
   const pending = update.isPending
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (!checked.ok || pending) return

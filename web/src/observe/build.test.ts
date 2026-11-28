@@ -380,16 +380,16 @@ async function clientWithRequest(answers: (() => Promise<RequestState>)[]) {
   })
   let calls = 0
   const queryFn = () => must(answers[Math.min(calls++, answers.length - 1)])()
-  await client.fetchQuery({ queryKey: observeKeys.request("r1"), queryFn })
+  await client.query({ queryKey: observeKeys.request("r1"), queryFn })
   return { client, requestCalls: () => calls }
 }
 
-function rejectWith(error: unknown) {
+function rejectWith(error: Error) {
   return () => Promise.reject(error)
 }
 
 describe("readBuild", () => {
-  it.each<[string, unknown]>([
+  it.each<[string, Error]>([
     [
       "a panel the build does not have",
       new ApiError(404, "panel_not_found", "panel not found"),

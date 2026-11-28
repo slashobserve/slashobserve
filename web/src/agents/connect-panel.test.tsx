@@ -61,17 +61,19 @@ function serve(answers: string[][]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const { pathname } = new URL(request.url)
         if (pathname === "/api/v1/instance") {
-          return json({ mcp_url: "https://observe.example/mcp" })
+          return Promise.resolve(
+            json({ mcp_url: "https://observe.example/mcp" })
+          )
         }
         if (pathname === "/api/v1/agents") {
           const index = Math.min(reads, answers.length - 1)
           reads += 1
-          return json(overview(must(answers[index])))
+          return Promise.resolve(json(overview(must(answers[index]))))
         }
-        return json({})
+        return Promise.resolve(json({}))
       })
     )
   )

@@ -4,7 +4,6 @@ import { LoaderCircleIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SidePanel } from "@/shell/side-panel"
 
-import type { ActivityType } from "./event-types"
 import { useCreateWebhook, useUpdateWebhook, type Webhook } from "./queries"
 import { WebhookForm } from "./webhook-form"
 import type { WebhookInput } from "./webhook-problems"
@@ -37,7 +36,7 @@ function inputOf(webhook: Webhook): WebhookInput {
     name: webhook.name,
     url: webhook.url,
     format: webhook.format,
-    events: webhook.event_types as ActivityType[],
+    events: webhook.event_types,
   }
 }
 

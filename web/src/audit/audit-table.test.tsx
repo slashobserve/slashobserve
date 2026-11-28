@@ -30,7 +30,7 @@ afterEach(() => vi.mocked(useBesideDetail).mockReturnValue(false))
 function headers() {
   return screen
     .getAllByRole("columnheader")
-    .map((header) => header.textContent?.trim())
+    .map((header) => header.textContent.trim())
 }
 
 describe("auditColumns", () => {
@@ -56,9 +56,7 @@ describe("auditColumns", () => {
     const target = auditColumns(null, false).find(
       (column) => column.id === "target"
     )
-    expect(target?.cell({ ...event, target_name: null } as AuditEvent)).toBe(
-      null
-    )
+    expect(target?.cell({ ...event, target_name: null })).toBe(null)
   })
 })
 

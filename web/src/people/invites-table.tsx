@@ -96,7 +96,7 @@ function WithdrawButton({ invite }: { invite: Invite }) {
     setWithdrawing(invite.id)
     withdraw.mutateAsync(invite.id).then(
       () => toast.success(`Withdrew the invite for ${invite.email}`),
-      (error) => {
+      (error: unknown) => {
         setWithdrawing((id) => (id === invite.id ? null : id))
         toast.error(problemText(error, inviteProblems))
       }

@@ -75,7 +75,7 @@ const accountNamePattern = /^[a-z0-9][a-z0-9-]{0,62}$/
 export function keyNameError(name: string): string | null {
   const trimmed = name.trim()
   if (trimmed === "") return "Enter a key name."
-  if ([...trimmed].length > 64) return "Use at most 64 characters."
+  if (Array.from(trimmed).length > 64) return "Use at most 64 characters."
   return null
 }
 

@@ -45,7 +45,10 @@ function stubServer(
       vi.fn(async (request: Request) => {
         const { pathname } = new URL(request.url)
         if (request.method === "POST") {
-          posts.push({ path: pathname, body: await request.clone().json() })
+          posts.push({
+            path: pathname,
+            body: (await request.clone().json()) as Record<string, unknown>,
+          })
           await postHeld()
           return json(
             {
@@ -175,8 +178,8 @@ describe("ActivityComposer", () => {
       body: {
         target: "dashboard:dashboard",
         body: "Raise the threshold",
-        client_id: expect.any(String),
-        time_zone: expect.any(String),
+        client_id: expect.any(String) as unknown,
+        time_zone: expect.any(String) as unknown,
         panel_id: "latency",
       },
     })

@@ -13,7 +13,9 @@ import { type AuditEvent, liveRowLimit } from "./stream"
 import { FakeStream, refusedStream } from "./stream-fake"
 import { must } from "@/test/must"
 
-const fetchMock = vi.hoisted(() => vi.fn())
+const fetchMock = vi.hoisted(() =>
+  vi.fn<(request: Request | string, init?: RequestInit) => Promise<Response>>()
+)
 const toastSuccess = vi.hoisted(() => vi.fn())
 
 vi.mock("sonner", () => ({ toast: { success: toastSuccess } }))
@@ -71,7 +73,10 @@ function serve(routes: Routes = {}) {
       )
       switch (url.pathname) {
         case "/api/v1/audit/stream": {
-          streamRequests.push({ url: String(request), init })
+          streamRequests.push({
+            url: typeof request === "string" ? request : request.url,
+            init,
+          })
           if (routes.stream) return Promise.resolve(routes.stream())
           liveStream = new FakeStream()
           return Promise.resolve(liveStream.response)
@@ -553,7 +558,7 @@ describe("AuditLog", () => {
       expect(url.searchParams.get("format")).toBe("csv")
       expect(
         fetchMock.mock.calls.some(([request]) =>
-          String(typeof request === "string" ? request : request.url).includes(
+          (typeof request === "string" ? request : request.url).includes(
             "/audit/export"
           )
         )

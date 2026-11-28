@@ -57,7 +57,7 @@ export function DisconnectButton({
         toast.success(`Disconnected ${agentName(grant.client.name)}`)
         setOpen(false)
       },
-      (error) => {
+      (error: unknown) => {
         if (isGone(error)) {
           setOpen(false)
           return

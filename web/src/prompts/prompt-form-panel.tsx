@@ -3,7 +3,7 @@ import {
   useId,
   useRef,
   useState,
-  type FormEvent,
+  type SubmitEvent,
   type RefObject,
 } from "react"
 import { useQuery } from "@tanstack/react-query"
@@ -213,7 +213,7 @@ function PromptForm({
     (submitted || body.length > 0 ? bodyProblem : null) ??
     (problem?.field === "body" ? problem.text : null)
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     setSubmitted(true)
     if (pending) return
@@ -379,7 +379,9 @@ function PromptForm({
           <RadioGroup
             value={scope}
             disabled={pending}
-            onValueChange={(next) => setScope(next as Scope)}
+            onValueChange={(next: unknown) => {
+              if (next === "private" || next === "shared") setScope(next)
+            }}
           >
             <label className="flex items-center gap-2 text-[13px]">
               <RadioGroupItem value="private" />

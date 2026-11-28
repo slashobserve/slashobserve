@@ -52,7 +52,7 @@ export function DeleteSavedSearchDialog({
         onDeleted()
         onOpenChange(false)
       },
-      (error) => setProblem(loadProblemText(error))
+      (error: unknown) => setProblem(loadProblemText(error))
     )
   }
 

@@ -142,11 +142,12 @@ describe("InvitesTable", () => {
 
   it("withdraws only once the confirm has closed, so an instant reply still moves focus to the neighbour", async () => {
     const { queryClient, all } = listInvites(["zoe", "cy", "bob"])
-    calls.send.mockImplementation(async (id: string) => {
+    calls.send.mockImplementation((id: string) => {
       queryClient.setQueryData(
         invitesQuery().queryKey,
         all.filter((row) => row.id !== id)
       )
+      return Promise.resolve()
     })
     const { user } = renderWithProviders(<InvitesTable />, { queryClient })
     await openWithdraw(user, "zoe")
@@ -186,11 +187,12 @@ describe("InvitesTable", () => {
     "moves focus to the next invite in display order once %s is gone, or the previous one after the last",
     async (_, withdrawn, focused) => {
       const { queryClient, all } = listInvites(["zoe", "ada", "cy", "bob"])
-      calls.send.mockImplementation(async (id: string) => {
+      calls.send.mockImplementation((id: string) => {
         queryClient.setQueryData(
           invitesQuery().queryKey,
           all.filter((row) => row.id !== id)
         )
+        return Promise.resolve()
       })
       const { user } = renderWithProviders(<InvitesTable />, { queryClient })
 

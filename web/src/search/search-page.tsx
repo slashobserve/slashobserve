@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useState, type SubmitEvent } from "react"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import {
@@ -39,9 +39,9 @@ const icons: Record<SearchKind, LucideIcon> = {
   saved_search: BookmarkIcon,
 }
 
-const kindLabels = Object.fromEntries(
-  searchKinds.map(({ kind, label }) => [kind, label])
-) as Record<SearchKind, string>
+function kindLabel(kind: SearchKind): string | undefined {
+  return searchKinds.find((entry) => entry.kind === kind)?.label
+}
 
 const rowClass =
   "flex w-full items-start gap-3 px-4 py-3 text-left no-underline outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -85,7 +85,7 @@ function ResultRow({ result }: { result: SearchResult }) {
           </span>
         ) : null}
         <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-          <span>{kindLabels[result.kind]}</span>
+          <span>{kindLabel(result.kind)}</span>
           {result.folder ? <span>{result.folder.title}</span> : null}
           {result.url === null ? (
             <span>On every dashboard, no page of its own</span>
@@ -114,7 +114,7 @@ function SearchForm({
   onSearch: (q: string) => void
 }) {
   const [text, setText] = useState(q)
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     onSearch(text.trim())
   }

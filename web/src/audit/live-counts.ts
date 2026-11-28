@@ -11,7 +11,8 @@ export function liveFacetValues(
   if (live.length === 0) return [...values]
   const counts = new Map(values.map((entry) => [entry.value, entry.count]))
   for (const event of live) {
-    const value = (event as Record<string, unknown>)[field]
+    const fields: Record<string, unknown> = event
+    const value = fields[field]
     if (typeof value !== "string" || value === "") continue
     counts.set(value, (counts.get(value) ?? 0) + 1)
   }

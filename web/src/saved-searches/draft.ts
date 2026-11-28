@@ -17,7 +17,7 @@ export function defaultTitle(draft: SearchDraft): string {
       .filter((part) => part !== undefined)
       .join(" ")
   const flat = source.replace(/[\p{Cc}\s]+/gu, " ").trim()
-  return [...flat].slice(0, titleCodePoints).join("").trimEnd()
+  return Array.from(flat).slice(0, titleCodePoints).join("").trimEnd()
 }
 
 export function matchesSaved(

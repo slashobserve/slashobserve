@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -79,7 +79,7 @@ export function SaveSearchDialog({
     else if (!save.isPending) close()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (title.trim() === "" || folder === null || save.isPending) return
     setProblem(null)

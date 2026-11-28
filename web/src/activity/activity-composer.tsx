@@ -61,7 +61,7 @@ type Props = {
   onDraftChange: (text: string) => void
   gate: GateInput
   placeholder: string
-  textareaRef?: Ref<HTMLTextAreaElement>
+  textareaRef?: Ref<HTMLTextAreaElement | null>
   notice?: ReactNode
   runningRequestId?: string | undefined
 }
@@ -158,9 +158,11 @@ export function ActivityComposer({
     onSent: () => undefined,
   })
   const { field } = model
-  useImperativeHandle(textareaRef, () => field.current as HTMLTextAreaElement, [
-    field,
-  ])
+  useImperativeHandle<HTMLTextAreaElement | null, HTMLTextAreaElement | null>(
+    textareaRef,
+    () => field.current,
+    [field]
+  )
 
   return (
     <div className="border-t p-3">

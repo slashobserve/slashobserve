@@ -29,7 +29,7 @@ export function webhookProblems(raw: WebhookInput): WebhookProblems {
   const input = trimWebhook(raw)
   const problems: WebhookProblems = {}
   if (input.name === "") problems.name = "Enter a name."
-  else if ([...input.name].length > maxNameCharacters) {
+  else if (Array.from(input.name).length > maxNameCharacters) {
     problems.name = `The name can be at most ${maxNameCharacters} characters.`
   }
   const url = addressProblem(input.url, {

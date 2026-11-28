@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useId, useRef, useState, type SubmitEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { LoaderCircleIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -74,7 +74,7 @@ function NewTeamButton() {
     create.reset()
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (create.isPending) return
     const found = teamNameProblem(name)
@@ -238,17 +238,18 @@ function Members({ team }: { team: Team }) {
             className="narrow:size-9"
             disabled={member.isPending}
             aria-label={`Remove ${personLabel(person)} from ${team.name}`}
-            onClick={() =>
-              member
+            onClick={() => {
+              void member
                 .mutateAsync({ team: team.id, user: person.id, add: false })
                 .then(
                   () =>
                     toast.success(
                       `Removed ${personLabel(person)} from ${team.name}`
                     ),
-                  (error) => toast.error(problemText(error, teamProblems))
+                  (error: unknown) =>
+                    toast.error(problemText(error, teamProblems))
                 )
-            }
+            }}
           >
             <XIcon aria-hidden="true" />
           </Button>
@@ -307,15 +308,15 @@ function DeleteTeamButton({ team }: { team: Team }) {
               disabled={remove.isPending}
               focusableWhenDisabled
               aria-busy={remove.isPending}
-              onClick={() =>
-                remove.mutateAsync(team.id).then(
+              onClick={() => {
+                void remove.mutateAsync(team.id).then(
                   () => {
                     toast.success(`Deleted team ${team.name}`)
                     setOpen(false)
                   },
                   () => {}
                 )
-              }
+              }}
             >
               {remove.isPending ? (
                 <LoaderCircleIcon

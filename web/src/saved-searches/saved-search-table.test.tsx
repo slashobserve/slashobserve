@@ -81,13 +81,16 @@ function serve(searches: SavedSearch[]) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(async (request: Request) => {
+      vi.fn((request: Request) => {
         const url = new URL(request.url)
-        if (url.pathname === "/api/v1/folders") return json({ folders })
+        if (url.pathname === "/api/v1/folders")
+          return Promise.resolve(json({ folders }))
         if (url.pathname === "/api/v1/saved-searches") {
-          return json({ saved_searches: searches, next_cursor: null })
+          return Promise.resolve(
+            json({ saved_searches: searches, next_cursor: null })
+          )
         }
-        return json({})
+        return Promise.resolve(json({}))
       })
     )
   )

@@ -55,7 +55,10 @@ function stubServer(refuse = false) {
         const url = new URL(request.url)
         if (url.pathname === "/api/v1/folders") return json({ folders })
         if (url.pathname === "/api/v1/saved-searches") {
-          const body = JSON.parse(await request.text())
+          const body = JSON.parse(await request.text()) as Record<
+            string,
+            unknown
+          >
           saved.push(body)
           if (refuse) {
             return json(

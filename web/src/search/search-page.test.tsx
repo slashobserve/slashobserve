@@ -35,11 +35,13 @@ function mockSearch(pages: unknown[]) {
   let call = 0
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (request: Request) => {
+    vi.fn((request: Request) => {
       requested.push(new URL(request.url))
-      return pages[Math.min(call++, pages.length - 1)] instanceof Response
-        ? (pages[Math.min(call - 1, pages.length - 1)] as Response)
-        : json(pages[Math.min(call - 1, pages.length - 1)])
+      return Promise.resolve(
+        pages[Math.min(call++, pages.length - 1)] instanceof Response
+          ? (pages[Math.min(call - 1, pages.length - 1)] as Response)
+          : json(pages[Math.min(call - 1, pages.length - 1)])
+      )
     })
   )
   return requested

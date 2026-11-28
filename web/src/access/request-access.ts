@@ -16,7 +16,7 @@ export type RequestOutcome = "sent" | "open" | "can_comment" | "failed"
 
 export function noteProblem(note: string): string | null {
   if (/[\r\n]/.test(note)) return "Keep the note to one line."
-  if ([...note.trim()].length > maxNoteLength) {
+  if (Array.from(note.trim()).length > maxNoteLength) {
     return `Keep the note to ${maxNoteLength} characters.`
   }
   return null

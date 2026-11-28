@@ -3,7 +3,7 @@ import { StatusLabel } from "@/components/status-label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SettingsProblem } from "@/settings/settings-card"
 
-import { eventTypeLabels, type ActivityType } from "./event-types"
+import { eventTypeLabel } from "./event-types"
 import { useDeliveries } from "./queries"
 import { errorText, outcomeTone } from "./status"
 import { webhookProblemText } from "./webhook-problems"
@@ -40,10 +40,7 @@ export function DeliveriesList({ webhookId }: { webhookId: string }) {
           <span className="w-24 text-muted-foreground">
             <RelativeTime iso={attempt.attempted_at} />
           </span>
-          <span className="min-w-32">
-            {eventTypeLabels[attempt.event_type as ActivityType] ??
-              attempt.event_type}
-          </span>
+          <span className="min-w-32">{eventTypeLabel(attempt.event_type)}</span>
           <StatusLabel tone={outcomeTone(attempt.outcome)}>
             {attempt.outcome}
           </StatusLabel>

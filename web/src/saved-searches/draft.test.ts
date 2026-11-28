@@ -61,7 +61,7 @@ describe("defaultTitle", () => {
       datasource_uid: "es",
       query: "\u{1F600}".repeat(90),
     } as SearchDraft
-    expect([...defaultTitle(draft)]).toHaveLength(80)
+    expect(Array.from(defaultTitle(draft))).toHaveLength(80)
   })
 
   it("names a trace search without a query by its service and span", () => {
@@ -217,7 +217,9 @@ describe("tracesDraft", () => {
       search: { service: "checkout" },
       range,
     })
-    expect(JSON.parse(JSON.stringify(draft)).filters).toEqual({
+    expect(
+      (JSON.parse(JSON.stringify(draft)) as { filters: unknown }).filters
+    ).toEqual({
       service: "checkout",
     })
   })

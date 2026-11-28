@@ -54,7 +54,7 @@ export function SavedSearchRowMenu({ saved }: { saved: SavedSearch }) {
         )
         focusPageHeading()
       },
-      (error) => {
+      (error: unknown) => {
         leaveFocusAlone.current = false
         toast.error(`Could not move ${saved.title}. ${loadProblemText(error)}`)
       }

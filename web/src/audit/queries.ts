@@ -5,6 +5,7 @@ import { isRetryable } from "@/api/errors"
 import { auditKeys, type AuditWindowKey } from "@/api/keys"
 
 import { unwrapAudit } from "./query-problem"
+import { noCursor } from "@/lib/paging"
 
 const pageSize = 100
 const histogramBuckets = 60
@@ -40,7 +41,7 @@ export function auditEventsQuery(window: AuditWindowKey) {
           signal,
         })
         .then(unwrapAudit),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     retry: retryOnce,
     refetchOnWindowFocus: false,

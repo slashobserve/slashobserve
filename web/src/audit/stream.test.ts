@@ -78,7 +78,9 @@ describe("streamRefusal", () => {
   test("stops on too many streams, a refused role and a bad query", () => {
     expect(streamRefusal(429, "too_many_streams", "")).toMatchObject({
       kind: "stop",
-      message: expect.stringMatching(/already follow 5 audit streams/),
+      message: expect.stringMatching(
+        /already follow 5 audit streams/
+      ) as unknown,
     })
     expect(streamRefusal(403, "forbidden_role", "")).toEqual({
       kind: "stop",

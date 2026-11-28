@@ -199,7 +199,9 @@ function FolderChoice({
       </legend>
       <RadioGroup
         value={scope}
-        onValueChange={(next) => onScope(next as Scope)}
+        onValueChange={(next: unknown) => {
+          if (next === "all" || next === "some") onScope(next)
+        }}
       >
         <label className="flex items-center gap-2 text-[13px]">
           <RadioGroupItem value="all" />

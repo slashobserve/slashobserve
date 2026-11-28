@@ -27,11 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 import { DeliveriesList } from "./deliveries-list"
-import {
-  eventTypeLabels,
-  eventTypeSummary,
-  type ActivityType,
-} from "./event-types"
+import { eventTypeLabel, eventTypeSummary } from "./event-types"
 import {
   useDeleteWebhook,
   useRotateSecret,
@@ -189,7 +185,7 @@ export function WebhooksCard({
         onSuccess: ({ skipped }) => {
           setConfirming(null)
           toast.success(
-            `Skipped ${eventTypeLabels[skipped.event_type as ActivityType] ?? skipped.event_type} on ${webhook.name}`
+            `Skipped ${eventTypeLabel(skipped.event_type)} on ${webhook.name}`
           )
         },
       })

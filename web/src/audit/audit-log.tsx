@@ -118,9 +118,12 @@ export function AuditLog({
   async function check(next: AuditView, ticket: number) {
     const anchor = stamp()
     const range = auditWindow(next.from, next.to, anchor)
-    if (range.problem !== undefined) return apply(next, anchor)
+    if (range.problem !== undefined) {
+      apply(next, anchor)
+      return
+    }
     const outcome = await queryClient
-      .fetchInfiniteQuery(
+      .infiniteQuery(
         auditEventsQuery({ q: next.q, since: range.since, until: range.until })
       )
       .then(() => null)

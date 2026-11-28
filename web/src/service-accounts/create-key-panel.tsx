@@ -3,7 +3,7 @@ import {
   useId,
   useReducer,
   useRef,
-  type FormEvent,
+  type SubmitEvent,
   type RefObject,
 } from "react"
 import { useQuery } from "@tanstack/react-query"
@@ -132,7 +132,7 @@ export function CreateKeyPanel({ onClose, nameInput, copyButton }: Props) {
   const showAccountNameError =
     accountNameProblem !== null && (submitted || newAccountName.length > 0)
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (pending || locked || loadingAccounts) return
     if (keyNameProblem !== null) {

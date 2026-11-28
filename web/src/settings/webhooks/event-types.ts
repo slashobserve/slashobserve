@@ -104,7 +104,16 @@ const groupLabels: Record<string, string> = {
   datasource: "Datasources",
 }
 
-export const allEventTypes = Object.keys(eventTypeLabels) as ActivityType[]
+function isActivityType(type: string): type is ActivityType {
+  return Object.hasOwn(eventTypeLabels, type)
+}
+
+export const allEventTypes: ActivityType[] =
+  Object.keys(eventTypeLabels).filter(isActivityType)
+
+export function eventTypeLabel(type: string): string {
+  return isActivityType(type) ? eventTypeLabels[type] : type
+}
 
 export type EventTypeGroup = {
   prefix: string
@@ -173,7 +182,7 @@ export function openGroupPrefixes(selected: readonly ActivityType[]): string[] {
 export function eventTypeSummary(types: readonly ActivityType[]): string {
   if (types.length === allEventTypes.length) return "All events"
   if (types.length <= 2) {
-    return types.map((type) => eventTypeLabels[type] ?? type).join(", ")
+    return types.map((type) => eventTypeLabels[type]).join(", ")
   }
   return `${types.length} event types`
 }

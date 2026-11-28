@@ -48,7 +48,11 @@ export function parseAnnotationTime(
   const match = absoluteTime.exec(value)
   const ms = match
     ? inZone(
-        match.slice(1).map((part) => (part === undefined ? 0 : Number(part))),
+        match
+          .slice(1)
+          .map((part: string | undefined) =>
+            part === undefined ? 0 : Number(part)
+          ),
         zone
       )
     : resolveTime(value, now, false, { zone })

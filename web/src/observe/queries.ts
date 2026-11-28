@@ -31,6 +31,7 @@ import type { components, paths } from "@/api/schema.gen"
 import type { StatusTone } from "@/components/status-label"
 import { uniqueById } from "@/lib/unique-by-id"
 import { askZone } from "@/lib/time"
+import { noCursor } from "@/lib/paging"
 
 export type ObserveRequest =
   paths["/observe/{id}"]["get"]["responses"][200]["content"]["application/json"]["request"]
@@ -182,7 +183,7 @@ function myRequestsQuery(filters: ChatListFilters, limit: number) {
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 10_000,
     refetchInterval: (query) =>
@@ -483,7 +484,7 @@ export function useRetryRequest(id: string) {
 export function useContinueRequest(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ note }: { note?: string } = {}) => {
+    mutationFn: ({ note }: { note?: string }) => {
       const trimmed = note?.trim() ?? ""
       return api
         .POST("/observe/{id}/continue", {

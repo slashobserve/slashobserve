@@ -12,12 +12,13 @@ function stubInstance(instance: Record<string, unknown>) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(JSON.stringify(instance), {
             status: 200,
             headers: { "Content-Type": "application/json" },
           })
+        )
       )
     )
   )
