@@ -4,6 +4,8 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js"
+import { ToolError } from "../src/protocol"
+import { checkClaimInput, claimTools } from "./claimSchemas"
 
 export type SeenCall = {
   name: string
@@ -61,6 +63,13 @@ export function startMcpServer(
           authorization,
         }
         calls.push(seen)
+        const refusal = contractRefusal(seen)
+        if (refusal !== undefined) {
+          return {
+            content: [{ type: "text" as const, text: refusal }],
+            isError: true,
+          }
+        }
         const reply = await answer(seen)
         return {
           content: [{ type: "text" as const, text: reply.text }],
@@ -84,4 +93,19 @@ export function startMcpServer(
     calls,
     stop: () => void server.stop(true),
   }
+}
+
+function contractRefusal(call: SeenCall): string | undefined {
+  if (!claimTools.has(call.name)) {
+    return undefined
+  }
+  try {
+    checkClaimInput(call.name, call.args ?? {})
+  } catch (error) {
+    if (error instanceof ToolError) {
+      return JSON.stringify({ code: error.code, message: error.message })
+    }
+    throw error
+  }
+  return undefined
 }

@@ -1218,3 +1218,76 @@ describe("tool list", () => {
     expect(claim.finishes[0]?.outcome).toBe("succeeded")
   })
 })
+
+describe("the hypothesis ledger in usage", () => {
+  type Session = Awaited<ReturnType<SessionFactory>>
+  type Turn = Awaited<ReturnType<Session["next"]>>["turn"]
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    calls: 1,
+  }
+  const ledger = {
+    hypotheses: [
+      {
+        id: "h1",
+        text: "the pool ran out",
+        status: "open" as const,
+        next_check: "read the pool size",
+      },
+    ],
+  }
+  const turns: Turn[] = [
+    {
+      text: "",
+      toolCalls: [
+        { id: "t1", name: "note_hypotheses", input: JSON.stringify(ledger) },
+      ],
+      stop: "tool_use",
+      usage,
+    },
+    { text: "done", toolCalls: [], stop: "end_turn", usage },
+  ]
+  const scripted: SessionFactory = () =>
+    Promise.resolve({
+      next: () =>
+        Promise.resolve({
+          turn: turns.shift() ?? {
+            text: "done",
+            toolCalls: [],
+            stop: "end_turn",
+            usage,
+          },
+          attempts: 1,
+        }),
+      compact: async () => {},
+    })
+
+  test("reaches the server with next_check, as note_hypotheses takes it", async () => {
+    const claim = new FakeClaim()
+    claim.tools.specs = ["note_hypotheses", "save_finding"].map((name) => ({
+      name,
+      description: "",
+      inputSchema: {},
+      readOnly: true,
+    }))
+    await runLoop(
+      claim,
+      claimed("why did checkout fail", {
+        kind: "investigate",
+        agent: { loop: true },
+      }),
+      scripted,
+      new AbortController().signal,
+      idle
+    )
+    const sent = [...claim.reports, ...claim.finishes].flatMap(
+      (body) => body.usage?.hypotheses ?? []
+    )
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent[0]).toEqual(ledger.hypotheses[0])
+    expect(claim.finishes.at(-1)?.failure_code).not.toBe("internal")
+  })
+})

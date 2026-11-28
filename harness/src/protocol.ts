@@ -263,6 +263,19 @@ export const finishAnswer = z.object({
 })
 export type FinishAnswer = z.infer<typeof finishAnswer>
 
+export const hypothesisInput = z.strictObject({
+  id: z.string().min(1).max(16),
+  text: z.string().min(1).max(160),
+  status: z.enum(["open", "supported", "ruled_out"]),
+  closing: z
+    .enum(["cause", "knock_on", "background", "transient", "unrelated"])
+    .optional(),
+  knock_on_of: z.string().max(16).optional(),
+  evidence: z.array(z.string().max(200)).max(3).optional(),
+  next_check: z.string().max(160).optional(),
+})
+export type HypothesisInput = z.infer<typeof hypothesisInput>
+
 export const usage = z.strictObject({
   provider: z.string(),
   model: z.string(),
@@ -283,7 +296,7 @@ export const usage = z.strictObject({
   stalled_turns: count.optional(),
   one_panel_refusals: count.optional(),
   repair_rounds: count.optional(),
-  hypotheses: z.array(z.record(z.string(), z.unknown())).max(6).optional(),
+  hypotheses: z.array(hypothesisInput).max(6).optional(),
   call_limit: count.optional(),
   stage_at_save: z
     .enum(["orient", "hypothesize", "test", "conclude"])

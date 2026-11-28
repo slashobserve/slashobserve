@@ -1,6 +1,7 @@
 import { z } from "zod"
 import { addDiscovery, type Discovery } from "./brief/digest"
 import { byteLength } from "./brief/gofmt"
+import { wireLedger } from "./brief/hypotheses"
 import { type Message, render } from "./brief/render"
 import type { Reason } from "./brief/seed"
 import {
@@ -370,8 +371,15 @@ export class RunState implements Watch {
     if (g.stage_at_save !== undefined) {
       out.stage_at_save = g.stage_at_save
     }
-    if (g.hypotheses !== undefined && g.hypotheses.length <= 6) {
-      out.hypotheses = g.hypotheses
+    if (g.hypotheses !== undefined) {
+      const wire = wireLedger(g.hypotheses)
+      if (wire === undefined) {
+        log("warn", "hypothesis ledger left out of usage", {
+          hypotheses: g.hypotheses.length,
+        })
+      } else {
+        out.hypotheses = wire
+      }
     }
     return out
   }

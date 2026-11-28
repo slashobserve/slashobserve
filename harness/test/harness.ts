@@ -24,6 +24,7 @@ import {
 import type { ClaimedRun } from "../src/run"
 import { createSession } from "../src/session/factory"
 import type { ToolSpec } from "../src/session/types"
+import { checkClaimInput } from "./claimSchemas"
 
 export const fixtureDir = join(import.meta.dir, "fixtures")
 
@@ -126,6 +127,7 @@ export class FakeClaim implements ClaimApi {
 
   getRunBrief(input: BriefInput): Promise<BriefAnswer> {
     this.briefs.push(input)
+    checkClaimInput("get_run_brief", input)
     return Promise.resolve({
       reason: input.reason ?? "",
       build: null,
@@ -135,6 +137,7 @@ export class FakeClaim implements ClaimApi {
 
   reportRun(input: ReportInput): Promise<ReportAnswer> {
     this.reports.push(input)
+    checkClaimInput("report_run", input)
     const failure = this.reportError?.(input, this.reports.length - 1)
     if (failure !== undefined) {
       return Promise.reject(failure)
@@ -148,6 +151,7 @@ export class FakeClaim implements ClaimApi {
 
   finishRun(input: FinishInput): Promise<FinishAnswer> {
     this.finishes.push(input)
+    checkClaimInput("finish_run", input)
     return Promise.resolve({
       state: "succeeded",
       restarted: false,
@@ -157,6 +161,7 @@ export class FakeClaim implements ClaimApi {
 
   releaseRun(input: ReleaseInput): Promise<ReleaseAnswer> {
     this.releases.push(input)
+    checkClaimInput("release_run", input)
     return Promise.resolve({ state: "queued" })
   }
 
