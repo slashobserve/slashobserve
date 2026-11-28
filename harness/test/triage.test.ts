@@ -46,8 +46,8 @@ import { type FakeServer, startMcpServer } from "./mcpServer"
 const fixtures = resolve(import.meta.dir, "fixtures", "triage")
 const updating = process.env["UPDATE_GOLDENS"] === "1"
 
-function fixture<T>(name: string): T {
-  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8")) as T
+function fixture(name: string): unknown {
+  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8"))
 }
 
 function ms(text: string): number {
@@ -72,7 +72,7 @@ type CandidateJSON = {
   id: string
   service: string
   onset: string | null
-  rows: RowJSON[]
+  rows: RowJSON[] | null
   knock_on: string[] | null
   origins: OriginJSON[] | null
   events: EventJSON[] | null
@@ -162,7 +162,7 @@ describe("onset", () => {
     }[]
     medians: { in: number[]; want: number }[]
   }
-  const fx = fixture<Fixture>("onset.json")
+  const fx = fixture("onset.json") as Fixture
   const start = ms(fx.start)
 
   test("finds the onset Go finds", () => {
@@ -200,7 +200,7 @@ describe("cluster and leads", () => {
     }
     want: { candidates: CandidateJSON[]; background: RowJSON[]; leads: Lead[] }
   }
-  for (const c of fixture<Case[]>("cluster.json")) {
+  for (const c of fixture("cluster.json") as Case[]) {
     test(c.name, () => {
       const got = cluster({
         rows: (c.findings.rows ?? []).map(rowOf),
@@ -253,10 +253,12 @@ function reportOf(r: ReportJSON): Report {
 }
 
 describe("render", () => {
-  const cases =
-    fixture<
-      { name: string; report: ReportJSON; budget: number; want: string }[]
-    >("render.json")
+  const cases = fixture("render.json") as {
+    name: string
+    report: ReportJSON
+    budget: number
+    want: string
+  }[]
   for (const c of cases) {
     test(c.name, () => {
       const got = render(reportOf(c.report), c.budget)
@@ -268,18 +270,18 @@ describe("render", () => {
     })
   }
   if (updating) {
-    afterAll(() =>
+    afterAll(() => {
       writeFileSync(
         resolve(fixtures, "render.json"),
         JSON.stringify(cases, null, 2) + "\n"
       )
-    )
+    })
   }
 
   test("clips text on whole runes", () => {
     const got = clipText("é".repeat(100))
     expect(got.endsWith("...")).toBe(true)
-    expect([...got.slice(0, -3)].every((r) => r === "é")).toBe(true)
+    expect(Array.from(got.slice(0, -3)).every((r) => r === "é")).toBe(true)
   })
 })
 
@@ -312,7 +314,7 @@ describe("conclude", () => {
       want: Record<string, number>
     }[]
   }
-  const fx = fixture<Fixture>("conclude.json")
+  const fx = fixture("conclude.json") as Fixture
 
   test("seeds the ledger as Go does", () => {
     for (const c of fx.seed) {
@@ -562,7 +564,7 @@ afterEach(async () => {
 })
 
 describe("sweep", () => {
-  for (const c of fixture<Transcript[]>("sweep.json")) {
+  for (const c of fixture("sweep.json") as Transcript[]) {
     test(c.name, async () => {
       const answers = new Map(
         c.calls.map((call) => [call.tool + " " + canonical(call.input), call])

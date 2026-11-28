@@ -39,7 +39,9 @@ describe("log", () => {
       for (const level of ["debug", "info", "warn", "error"] as const) {
         logger(level, level)
       }
-      expect(lines.map((l) => JSON.parse(l).level)).toEqual([...c.emitted])
+      expect(
+        lines.map((l) => (JSON.parse(l) as { level: string }).level)
+      ).toEqual([...c.emitted])
     }
   })
 

@@ -1,4 +1,5 @@
 import { formatFloat, goQuote } from "../brief/gofmt"
+import { at } from "../narrow"
 import { S } from "./figures"
 import { kinds, type Problem } from "./problems"
 import type { Fact } from "./record"
@@ -18,7 +19,7 @@ export type Citation = { text: string; id: string; options: string[] }
 export function citations(text: string): Citation[] {
   return [...text.matchAll(placeholder())].map((m) => ({
     text: m[0],
-    id: m[1] as string,
+    id: at(m, 1),
     options: (m[2] ?? "")
       .split(":")
       .map((o) => o.replace(/^[\t\n\f\r ]+|[\t\n\f\r ]+$/g, ""))
@@ -44,7 +45,7 @@ export class Ledger {
   render(text: string): { text: string; problems: Problem[] } {
     const problems: Problem[] = []
     const out = text.replace(placeholder(), (match) => {
-      const c = citations(match)[0] as Citation
+      const c = at(citations(match), 0)
       const f = this.fact(c.id)
       if (!f) {
         problems.push({
@@ -57,7 +58,8 @@ export class Ledger {
       const shown = format(f, c.options)
       if ("error" in shown) {
         problems.push({ kind: kinds.fact, text: c.text, fix: shown.error })
-        return (format(f, []) as { text: string }).text
+        const plain = format(f, [])
+        return "text" in plain ? plain.text : ""
       }
       return shown.text
     })
@@ -175,10 +177,15 @@ function convert(r: Rendering, f: Fact, opt: string): string | undefined {
   const scale = Object.hasOwn(durationScales, from)
     ? durationScales[from]
     : undefined
-  if (scale === undefined || (f.kind !== "duration" && f.kind !== "number")) {
+  const to = durationScales[opt]
+  if (
+    scale === undefined ||
+    to === undefined ||
+    (f.kind !== "duration" && f.kind !== "number")
+  ) {
     return `${f.id} is a ${describeKind(f)}, so it cannot be shown in ${opt}`
   }
-  r.value = (r.value * scale) / (durationScales[opt] as number)
+  r.value = (r.value * scale) / to
   r.unit = opt
   r.moved = true
   return undefined

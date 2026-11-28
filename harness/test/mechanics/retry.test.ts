@@ -12,8 +12,9 @@ function recordingEnv(random = 0.5): RetryEnv & { waits: number[] } {
   const waits: number[] = []
   return {
     waits,
-    sleep: async (ms) => {
+    sleep: (ms) => {
       waits.push(ms)
+      return Promise.resolve()
     },
     random: () => random,
     now: () => 0,
@@ -24,15 +25,15 @@ function failing(status: number, failure: CallFailure, retryAfterMs = 0) {
   return new CallError("anthropic", failure, status, false, { retryAfterMs })
 }
 
-function attempts(...errors: unknown[]) {
+function attempts(...errors: Error[]) {
   let calls = 0
-  const attempt = async (): Promise<string> => {
+  const attempt = (): Promise<string> => {
     calls++
     const error = errors[calls - 1]
     if (error !== undefined) {
-      throw error
+      return Promise.reject(error)
     }
-    return "ok"
+    return Promise.resolve("ok")
   }
   return { attempt, calls: () => calls }
 }
@@ -41,7 +42,7 @@ const live = new AbortController().signal
 
 describe("retry retries only retryable failures", () => {
   const idle = new CallError("anthropic", "call_timeout", 0, true)
-  const cases: Array<[string, unknown, number]> = [
+  const cases: Array<[string, Error, number]> = [
     ["rate limited", failing(429, "rate_limited"), 4],
     ["idle timeout", idle, 4],
     ["request timeout status", failing(408, "provider_error"), 4],
@@ -124,10 +125,10 @@ test("retry never retries a cancel", async () => {
   const error = failing(503, "provider_error")
   await expect(
     retry(
-      async () => {
+      () => {
         calls++
         controller.abort()
-        throw error
+        return Promise.reject(error)
       },
       controller.signal,
       { env }
@@ -139,8 +140,8 @@ test("retry never retries a cancel", async () => {
 
 test("retry stops when the wait is interrupted", async () => {
   const env: RetryEnv = {
-    sleep: async () => {
-      throw new Error("interrupted")
+    sleep: () => {
+      return Promise.reject(new Error("interrupted"))
     },
     random: () => 0,
     now: () => 0,

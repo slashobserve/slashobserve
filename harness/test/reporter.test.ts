@@ -31,9 +31,9 @@ describe("Reporter live text", () => {
   ): Promise<string[]> {
     const sent: string[] = []
     const api = {
-      reportRun: async (input: { text?: string }) => {
+      reportRun: (input: { text?: string }) => {
         if (input.text !== undefined) sent.push(input.text)
-        return { state: "running", stop: false }
+        return Promise.resolve({ state: "running", stop: false })
       },
     } as unknown as ClaimApi
     const reporter = new Reporter(
@@ -115,10 +115,10 @@ describe("Reporter usage reports", () => {
 
   test("retries a usage report that timed out twice before failing", async () => {
     let calls = 0
-    const reporter = reporterOver(async () => {
+    const reporter = reporterOver(() => {
       calls += 1
-      if (calls < 3) throw timeout()
-      return { state: "running", stop: false }
+      if (calls < 3) return Promise.reject(timeout())
+      return Promise.resolve({ state: "running", stop: false })
     })
     await reporter.report(usage)
     expect(calls).toBe(3)
@@ -126,9 +126,9 @@ describe("Reporter usage reports", () => {
 
   test("fails after the third timed out usage report", async () => {
     let calls = 0
-    const reporter = reporterOver(async () => {
+    const reporter = reporterOver(() => {
       calls += 1
-      throw timeout()
+      return Promise.reject(timeout())
     })
     await expect(reporter.report(usage)).rejects.toBeInstanceOf(McpError)
     expect(calls).toBe(3)
@@ -140,7 +140,9 @@ describe("Reporter usage reports", () => {
       (_input, signal) => {
         calls += 1
         return new Promise((_resolve, reject) => {
-          signal?.addEventListener("abort", () => reject(timeout()))
+          signal?.addEventListener("abort", () => {
+            reject(timeout())
+          })
         })
       },
       [],
@@ -154,9 +156,9 @@ describe("Reporter usage reports", () => {
 
   test("a text only report keeps its single retry", async () => {
     let calls = 0
-    const reporter = reporterOver(async () => {
+    const reporter = reporterOver(() => {
       calls += 1
-      throw timeout()
+      return Promise.reject(timeout())
     })
     reporter.push("thinking")
     await reporter.flush()
@@ -167,9 +169,9 @@ describe("Reporter usage reports", () => {
   test("not_your_run ends the run at once without a retry", async () => {
     let calls = 0
     const ended: RunEnded[] = []
-    const reporter = reporterOver(async () => {
+    const reporter = reporterOver(() => {
       calls += 1
-      throw new ToolError("not_your_run", "no")
+      return Promise.reject(new ToolError("not_your_run", "no"))
     }, ended)
     await expect(reporter.report(usage)).rejects.toBeInstanceOf(RunEnded)
     expect(calls).toBe(1)
@@ -242,9 +244,9 @@ describe("Reporter lease", () => {
   function unreachableAfterTheFirst(aheadMs = 0) {
     const run = leased({
       aheadMs,
-      answer: async (nth) => {
-        if (nth > 0) throw unreachable()
-        return run.renewal()
+      answer: (nth) => {
+        if (nth > 0) return Promise.reject(unreachable())
+        return Promise.resolve(run.renewal())
       },
     })
     return run
@@ -315,10 +317,10 @@ describe("Reporter lease", () => {
   test("the lease counts from when the report was sent, not from when its answer arrived", async () => {
     const answerDelayMs = 10_000
     const run = leased({
-      answer: async (nth) => {
-        if (nth > 0) throw unreachable()
+      answer: (nth) => {
+        if (nth > 0) return Promise.reject(unreachable())
         run.pass(answerDelayMs)
-        return run.renewal()
+        return Promise.resolve(run.renewal())
       },
     })
     await run.reporter.beat()
@@ -333,9 +335,13 @@ describe("Reporter lease", () => {
   test("without server_time the lease ends when the agent's clock reaches lease_until", async () => {
     const leaseUntil = new Date(serverStart + leaseMs).toISOString()
     const run = leased({
-      answer: async (nth) => {
-        if (nth > 0) throw unreachable()
-        return { state: "running", stop: false, lease_until: leaseUntil }
+      answer: (nth) => {
+        if (nth > 0) return Promise.reject(unreachable())
+        return Promise.resolve({
+          state: "running",
+          stop: false,
+          lease_until: leaseUntil,
+        })
       },
     })
     await run.reporter.beat()
@@ -348,7 +354,7 @@ describe("Reporter lease", () => {
   })
 
   test("an answer that arrives after the lease was lost does not bring it back", async () => {
-    let release = (_answer: unknown): void => {}
+    let release: (answer: unknown) => void = () => {}
     const run = leased({
       answer: (nth) =>
         nth === 1
@@ -369,7 +375,7 @@ describe("Reporter lease", () => {
 
   test("a server that sends no lease_until never loses the lease by the clock", async () => {
     const run = leased({
-      answer: async () => ({ state: "running", stop: false }),
+      answer: () => Promise.resolve({ state: "running", stop: false }),
     })
     await run.reporter.beat()
     run.pass(10 * leaseMs)
@@ -379,7 +385,7 @@ describe("Reporter lease", () => {
 
   test("a stop from the server still sends the buffered text", async () => {
     const run = leased({
-      answer: async () => ({ state: "canceling", stop: true }),
+      answer: () => Promise.resolve({ state: "canceling", stop: true }),
     })
     await run.reporter.beat()
     run.reporter.push("last words")

@@ -17,6 +17,7 @@ import {
   renderTolerance,
   withoutCitations,
 } from "./render"
+import { at } from "../narrow"
 import { parseTime } from "./time"
 import { traceIDProblems } from "./traceids"
 
@@ -25,6 +26,8 @@ const maxTolerance = 0.1
 
 export type Answer = { quantity: string; fact: string }
 
+export function ledgerOf(r: GroundingRecord): Ledger
+export function ledgerOf(r: GroundingRecord | undefined): Ledger | undefined
 export function ledgerOf(r: GroundingRecord | undefined): Ledger | undefined {
   return r ? new Ledger([...r.facts]) : undefined
 }
@@ -80,7 +83,7 @@ function lowerBound(sorted: readonly number[], x: number): number {
   let hi = sorted.length
   while (lo < hi) {
     const mid = (lo + hi) >> 1
-    if ((sorted[mid] as number) < x) {
+    if (at(sorted, mid) < x) {
       lo = mid + 1
     } else {
       hi = mid
@@ -91,7 +94,7 @@ function lowerBound(sorted: readonly number[], x: number): number {
 
 function anyIn(sorted: readonly number[], lo: number, hi: number): boolean {
   const i = lowerBound(sorted, lo)
-  return i < sorted.length && (sorted[i] as number) <= hi
+  return i < sorted.length && at(sorted, i) <= hi
 }
 
 function otherIn(
@@ -102,7 +105,7 @@ function otherIn(
 ): boolean {
   for (
     let i = lowerBound(sorted, lo);
-    i < sorted.length && (sorted[i] as number) <= hi;
+    i < sorted.length && at(sorted, i) <= hi;
     i++
   ) {
     if (sorted[i] !== self) {
@@ -149,7 +152,7 @@ function found(s: SortedReads, f: Figure): boolean {
     return true
   }
   if (f.unit === "%") {
-    const fraction = intervals[1] as Interval
+    const fraction = at(intervals, 1)
     const up = { lo: 1 + fraction.lo, hi: 1 + fraction.hi }
     const down = { lo: 1 - fraction.hi, hi: 1 - fraction.lo }
     return s.reads.some(
@@ -207,7 +210,7 @@ export function sawName(r: GroundingRecord, component: string): boolean {
   if (whole === "") {
     return true
   }
-  const byTokens = [...whole].length >= minNameRunes
+  const byTokens = Array.from(whole).length >= minNameRunes
   for (const name of [...r.discovered, ...r.names, ...r.sourced]) {
     const seen = tokensOf(name)
     if (seen.join("") === whole || (byTokens && containsRun(seen, want))) {
@@ -449,7 +452,7 @@ export function review(
   const ledger = ledgerOf(r)
   const out = new Problems()
   for (const text of textsOf(in_)) {
-    out.add(...(ledger as Ledger).render(text).problems)
+    out.add(...ledger.render(text).problems)
   }
   const answers = in_.answers ?? []
   const markdown = in_.markdown ?? ""

@@ -48,8 +48,8 @@ import { traceIDProblems } from "../src/grounding/traceids"
 
 const fixtures = resolve(import.meta.dir, "fixtures", "grounding")
 
-export function fixture<T>(name: string): T {
-  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8")) as T
+export function fixture(name: string): unknown {
+  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8"))
 }
 
 type Problem = { kind: string; text: string; fix: string }
@@ -63,7 +63,7 @@ type FigureFixture = {
 }
 
 describe("figures", () => {
-  const fx = fixture<FigureFixture>("figures.json")
+  const fx = fixture("figures.json") as FigureFixture
 
   test("takes the figures Go takes", () => {
     for (const c of fx.uncited) {
@@ -134,7 +134,7 @@ type RenderFixture = {
 }
 
 describe("render", () => {
-  const fx = fixture<RenderFixture>("render.json")
+  const fx = fixture("render.json") as RenderFixture
 
   test("renders each placeholder as Go does", () => {
     const ledger = new Ledger(fx.ledger)
@@ -274,7 +274,7 @@ export function play(steps: readonly Step[]): GroundingRecord {
 }
 
 describe("scenarios", () => {
-  const scenarios = fixture<Scenario[]>("scenarios.json")
+  const scenarios = fixture("scenarios.json") as Scenario[]
 
   for (const sc of scenarios) {
     test(sc.name, () => {
@@ -307,7 +307,7 @@ describe("scenarios", () => {
         expect({ name: c.name, got }).toEqual({ name: c.name, got: c.want })
       }
       for (const c of sc.renders ?? []) {
-        expect(ledgerOf(r)?.render(c.text)).toEqual(c.want)
+        expect(ledgerOf(r).render(c.text)).toEqual(c.want)
       }
       if (sc.record) {
         expect(snapshot(r)).toEqual(sc.record)
@@ -342,7 +342,7 @@ type SessionCase = {
 }
 
 describe("sessions", () => {
-  for (const c of fixture<SessionCase[]>("sessions.json")) {
+  for (const c of fixture("sessions.json") as SessionCase[]) {
     test(c.name, () => {
       const r = startGrounding(c.mode)
       for (const call of c.calls) {

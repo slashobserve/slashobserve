@@ -21,7 +21,7 @@ function offer(id: string, extra: Partial<ClaimAnswer> = {}): ClaimAnswer {
 type Step = ClaimAnswer | Error | "wait"
 
 class Script extends FakeClaim {
-  readonly waits: number[] = []
+  readonly waits: (number | undefined)[] = []
   private index = 0
 
   constructor(
@@ -31,22 +31,23 @@ class Script extends FakeClaim {
     super()
   }
 
-  override async claimRun(waitSeconds: number): Promise<ClaimAnswer> {
+  override claimRun(waitSeconds?: number): Promise<ClaimAnswer> {
     this.waits.push(waitSeconds)
     const step = this.steps[this.index++]
     if (step === undefined || step === "wait") {
       this.stop.abort()
-      return { run: null }
+      return Promise.resolve({ run: null })
     }
     if (step instanceof Error) {
-      throw step
+      return Promise.reject(step)
     }
-    return step
+    return Promise.resolve(step)
   }
 }
 
-const instantSleep = (log: number[]) => async (ms: number) => {
+const instantSleep = (log: number[]) => (ms: number) => {
   log.push(ms)
+  return Promise.resolve()
 }
 
 const untilStopped = async (
@@ -55,9 +56,11 @@ const untilStopped = async (
   _factory: unknown,
   signal: AbortSignal
 ): Promise<void> => {
-  await new Promise<void>((resolve) =>
-    signal.addEventListener("abort", () => resolve())
-  )
+  await new Promise<void>((resolve) => {
+    signal.addEventListener("abort", () => {
+      resolve()
+    })
+  })
 }
 
 describe("claim loop", () => {
@@ -189,8 +192,9 @@ describe("claim loop", () => {
     let runs = 0
     await claimLoop(client, 1, factory, stop.signal, {
       sleep: instantSleep([]),
-      run: async () => {
+      run: () => {
         runs++
+        return Promise.resolve()
       },
     })
     expect(runs).toBe(0)
@@ -307,8 +311,8 @@ describe("claim loop", () => {
   test("a failing release does not stop the loop", async () => {
     const stop = new AbortController()
     const client = new Script([offer("a", { model: null }), "wait"], stop)
-    client.releaseRun = async () => {
-      throw new Error("down")
+    client.releaseRun = () => {
+      return Promise.reject(new Error("down"))
     }
     await claimLoop(client, 1, factory, stop.signal, {
       sleep: instantSleep([]),
@@ -322,9 +326,9 @@ describe("claim loop", () => {
     const seen: string[] = []
     await claimLoop(client, 1, factory, stop.signal, {
       sleep: instantSleep([]),
-      run: async (_c, run) => {
+      run: (_c, run) => {
         seen.push(run.run.id)
-        throw new Error("boom")
+        return Promise.reject(new Error("boom"))
       },
     })
     expect(seen).toEqual(["a", "b"])
@@ -336,20 +340,22 @@ describe("claim loop", () => {
     const stopped: string[] = []
     const released: Array<{ run_id: string; afterItsLoop: boolean }> = []
     const signals: Array<AbortSignal | undefined> = []
-    client.releaseRun = async (input, signal?: AbortSignal) => {
+    client.releaseRun = (input, signal?: AbortSignal) => {
       released.push({
         run_id: input.run_id,
         afterItsLoop: stopped.includes(input.run_id),
       })
       signals.push(signal)
-      return { state: "queued" }
+      return Promise.resolve({ state: "queued" })
     }
     await claimLoop(client, 3, factory, stop.signal, {
       sleep: instantSleep([]),
       run: async (_c, run, _f, signal) => {
-        await new Promise<void>((resolve) =>
-          signal.addEventListener("abort", () => resolve())
-        )
+        await new Promise<void>((resolve) => {
+          signal.addEventListener("abort", () => {
+            resolve()
+          })
+        })
         stopped.push(run.run.id)
       },
     })
@@ -373,11 +379,11 @@ describe("claim loop", () => {
   test("a failing shutdown release is logged and its run is counted as still held", async () => {
     const stop = new AbortController()
     const client = new Script([offer("a"), offer("b"), "wait"], stop)
-    client.releaseRun = async (input) => {
+    client.releaseRun = (input) => {
       if (input.run_id === "a") {
-        throw new Error("down")
+        return Promise.reject(new Error("down"))
       }
-      return { state: "queued" }
+      return Promise.resolve({ state: "queued" })
     }
     const handback = { held: 0, released: 0 }
     const lines: string[] = []
@@ -396,7 +402,7 @@ describe("claim loop", () => {
       stderr.mockRestore()
     }
     expect(handback).toEqual({ held: 1, released: 1 })
-    expect(lines.map((line) => JSON.parse(line))).toEqual([
+    expect(lines.map((line): unknown => JSON.parse(line))).toEqual([
       expect.objectContaining({
         level: "warn",
         msg: "release of a run failed",
@@ -435,18 +441,20 @@ describe("claim loop", () => {
     const stop = new AbortController()
     const client = new Script([], stop)
     let claims = 0
-    client.claimRun = async () => {
+    client.claimRun = () => {
       claims++
       if (claims > 3) {
         stop.abort()
       }
-      return claims > 4 ? { run: null } : { ...offer("a"), model: undefined }
+      return Promise.resolve(
+        claims > 4 ? { run: null } : { ...offer("a"), model: undefined }
+      )
     }
     const signals: Array<AbortSignal | undefined> = []
-    client.finishRun = async (input, signal?: AbortSignal) => {
+    client.finishRun = (input, signal?: AbortSignal) => {
       signals.push(signal)
       client.finishes.push(input)
-      return { state: "failed", restarted: false }
+      return Promise.resolve({ state: "failed", restarted: false })
     }
     await claimLoop(client, 1, factory, stop.signal, {
       sleep: instantSleep([]),
@@ -459,23 +467,23 @@ describe("claim loop", () => {
     const stop = new AbortController()
     const client = new Script([offer("a")], stop)
     let aborted = false
-    client.claimRun = (async () => {
+    client.claimRun = () => {
       client.claimRun = async () => {
         await new Promise((resolve) => setTimeout(resolve, 10))
         stop.abort()
         return { run: null }
       }
-      return offer("a")
-    }) as typeof client.claimRun
+      return Promise.resolve(offer("a"))
+    }
     await claimLoop(client, 2, factory, stop.signal, {
       sleep: instantSleep([]),
       run: async (_c, _run, _f, signal) => {
-        await new Promise<void>((resolve) =>
+        await new Promise<void>((resolve) => {
           signal.addEventListener("abort", () => {
             aborted = true
             resolve()
           })
-        )
+        })
       },
     })
     expect(aborted).toBe(true)

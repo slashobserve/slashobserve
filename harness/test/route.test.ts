@@ -25,8 +25,8 @@ const taskTools = resolve(
   "task-tools.json"
 )
 
-function fixture<T>(name: string): T {
-  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8")) as T
+function fixture(name: string): unknown {
+  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8"))
 }
 
 type RouteCases = {
@@ -45,7 +45,7 @@ type TaskToolsCases = {
 }
 
 describe("classify", () => {
-  const cases = fixture<RouteCases>("cases.json")
+  const cases = fixture("cases.json") as RouteCases
 
   test("picks the task type Go picks for each question", () => {
     expect(cases.classify.length).toBeGreaterThan(0)

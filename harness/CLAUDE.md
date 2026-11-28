@@ -36,6 +36,7 @@ The server starts it whenever a model provider is configured; the image ships it
 ## Rules
 
 - Versions are exact and at least 14 days old; `bunfig.toml` enforces both.
+- ESLint runs typescript-eslint `strictTypeChecked`: `src` has no `as` cast and no `!`, a value from outside the process is checked with zod or narrowed (`src/narrow.ts`), and each `eslint-disable` line states the constraint that needs it.
 - Never log settings, keys, prompts, tool inputs, tool results or model text.
   `log()` takes only scalar fields.
 - A claim-protocol change starts in Go and its docs (`docs/use/mcp.md`), then the zod schemas follow.
@@ -47,6 +48,7 @@ Run from `harness/`:
 
 - `bun install --frozen-lockfile`
 - `bun run typecheck`
+- `bun run lint`
 - `bun run format:check`
 - `bun test`
 

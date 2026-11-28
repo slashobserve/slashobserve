@@ -4,7 +4,7 @@ import {
   StreamableHTTPError,
 } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js"
-import { type z, ZodError } from "zod"
+import { z, ZodError } from "zod"
 import {
   type BriefAnswer,
   type BriefInput,
@@ -110,8 +110,13 @@ function parseJson(text: string): unknown {
   }
 }
 
+const requestTimeout: number = ErrorCode.RequestTimeout
+const connectionClosed: number = ErrorCode.ConnectionClosed
+
+const textBlock = z.object({ type: z.literal("text"), text: z.string() })
+
 function isRequestTimeout(error: unknown): boolean {
-  return error instanceof McpError && error.code === ErrorCode.RequestTimeout
+  return error instanceof McpError && error.code === requestTimeout
 }
 
 function isTransportFailure(error: unknown, signal?: AbortSignal): boolean {
@@ -119,10 +124,7 @@ function isTransportFailure(error: unknown, signal?: AbortSignal): boolean {
     return false
   }
   if (error instanceof McpError) {
-    return (
-      error.code === ErrorCode.RequestTimeout ||
-      error.code === ErrorCode.ConnectionClosed
-    )
+    return error.code === requestTimeout || error.code === connectionClosed
   }
   return true
 }
@@ -282,7 +284,10 @@ export class McpClient implements RunTools {
     )
     const blocks = Array.isArray(result.content) ? result.content : []
     const content = blocks
-      .map((block) => (block.type === "text" ? block.text : ""))
+      .map((block) => {
+        const text = textBlock.safeParse(block)
+        return text.success ? text.data.text : ""
+      })
       .join("")
     const meta = runMeta.safeParse(result._meta?.[runMetaKey])
     return {

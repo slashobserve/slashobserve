@@ -23,10 +23,10 @@ describe("retryWithin", () => {
   test("retries a timeout and returns the first success", async () => {
     let calls = 0
     const answer = await retryWithin(
-      async () => {
+      () => {
         calls += 1
-        if (calls < 3) throw timeout()
-        return "ok"
+        if (calls < 3) return Promise.reject(timeout())
+        return Promise.resolve("ok")
       },
       new AbortController().signal,
       policy
@@ -39,9 +39,9 @@ describe("retryWithin", () => {
     let calls = 0
     await expect(
       retryWithin(
-        async () => {
+        () => {
           calls += 1
-          throw timeout()
+          return Promise.reject(timeout())
         },
         new AbortController().signal,
         policy
@@ -58,7 +58,9 @@ describe("retryWithin", () => {
         (signal) => {
           calls += 1
           return new Promise((_resolve, reject) => {
-            signal.addEventListener("abort", () => reject(timeout()))
+            signal.addEventListener("abort", () => {
+              reject(timeout())
+            })
           })
         },
         new AbortController().signal,
@@ -73,9 +75,9 @@ describe("retryWithin", () => {
     let calls = 0
     await expect(
       retryWithin(
-        async () => {
+        () => {
           calls += 1
-          throw new ToolError("run_ended", "the run ended")
+          return Promise.reject(new ToolError("run_ended", "the run ended"))
         },
         new AbortController().signal,
         policy
@@ -87,10 +89,11 @@ describe("retryWithin", () => {
   test("a stale session id is retried", async () => {
     let calls = 0
     const answer = await retryWithin(
-      async () => {
+      () => {
         calls += 1
-        if (calls === 1) throw new StreamableHTTPError(404, "no session")
-        return "ok"
+        if (calls === 1)
+          return Promise.reject(new StreamableHTTPError(404, "no session"))
+        return Promise.resolve("ok")
       },
       new AbortController().signal,
       policy
@@ -103,9 +106,9 @@ describe("retryWithin", () => {
     let calls = 0
     await expect(
       retryWithin(
-        async () => {
+        () => {
           calls += 1
-          throw new ProtocolError("unreadable")
+          return Promise.reject(new ProtocolError("unreadable"))
         },
         new AbortController().signal,
         policy
@@ -118,9 +121,9 @@ describe("retryWithin", () => {
     let conflicts = 0
     await expect(
       retryWithin(
-        async () => {
+        () => {
           conflicts += 1
-          throw new StreamableHTTPError(409, "run_ended")
+          return Promise.reject(new StreamableHTTPError(409, "run_ended"))
         },
         new AbortController().signal,
         policy
@@ -130,10 +133,11 @@ describe("retryWithin", () => {
 
     let failures = 0
     const answer = await retryWithin(
-      async () => {
+      () => {
         failures += 1
-        if (failures === 1) throw new StreamableHTTPError(500, "internal")
-        return "ok"
+        if (failures === 1)
+          return Promise.reject(new StreamableHTTPError(500, "internal"))
+        return Promise.resolve("ok")
       },
       new AbortController().signal,
       policy
@@ -147,10 +151,10 @@ describe("retryWithin", () => {
     let calls = 0
     await expect(
       retryWithin(
-        async () => {
+        () => {
           calls += 1
           controller.abort()
-          throw timeout()
+          return Promise.reject(timeout())
         },
         controller.signal,
         policy
@@ -164,14 +168,16 @@ describe("retryWithin", () => {
     let calls = 0
     const started = Date.now()
     const result = retryWithin(
-      async () => {
+      () => {
         calls += 1
-        throw timeout()
+        return Promise.reject(timeout())
       },
       controller.signal,
       { waitsMs: [10_000, 10_000], budgetMs: 60_000 }
     )
-    setTimeout(() => controller.abort(), 20)
+    setTimeout(() => {
+      controller.abort()
+    }, 20)
     await expect(result).rejects.toBeInstanceOf(McpError)
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(calls).toBe(2)

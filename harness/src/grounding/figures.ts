@@ -49,7 +49,7 @@ export const S = "[\\t\\n\\f\\r ]"
 const notS = "[^\\t\\n\\f\\r ]"
 
 function anyCase(word: string): string {
-  return [...word]
+  return Array.from(word)
     .map((c) =>
       /[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c.replace(".", "\\.")
     )
@@ -248,7 +248,7 @@ function parseNumber(
   }
   const zeros = plain.length - plain.replace(/0+$/, "").length
   if (zeros >= 2 && zeros < plain.length) {
-    return { value, step: Number("1e" + zeros) }
+    return { value, step: Number(`1e${zeros}`) }
   }
   return { value, step: 1 }
 }

@@ -1,3 +1,5 @@
+import { isRecord, oneOf } from "../../narrow"
+
 export type Fault = { kind: string; delayMs: number }
 export type FixtureCall = { name: string; input: string }
 export type Expectation = { isError: boolean | undefined; contains: string }
@@ -49,6 +51,26 @@ function where(path: string): string {
 
 function isObject(value: Json): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function json(value: unknown): Json {
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return value
+  }
+  if (Array.isArray(value)) {
+    return value.map(json)
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, v]) => [key, json(v)])
+    )
+  }
+  throw new SyntaxError("not a JSON value")
 }
 
 function object(
@@ -189,7 +211,7 @@ function decodeFixture(value: Json, file: string): Fixture {
 }
 
 function describeFault(fault: Fault): string | undefined {
-  if (!(faultKinds as readonly string[]).includes(fault.kind)) {
+  if (!oneOf(faultKinds, fault.kind)) {
     return `kind ${JSON.stringify(fault.kind)} is not one of ${faultKinds.join(", ")}`
   }
   if (fault.delayMs < 0) {
@@ -332,9 +354,11 @@ export function parseFixture(file: string, content: string): Fixture {
   }
   let document: Json
   try {
-    document = JSON.parse(content) as Json
+    document = json(JSON.parse(content))
   } catch (error) {
-    return fail(`not valid JSON: ${(error as Error).message}`)
+    return fail(
+      `not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+    )
   }
   let fixture: Fixture
   try {

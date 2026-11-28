@@ -28,7 +28,7 @@ function calls(...names: string[]) {
 describe("executeTurn", () => {
   test("reads run before saves and saves run in order", async () => {
     const tools = new FakeTools()
-    tools.handler = async () => reply()
+    tools.handler = () => Promise.resolve(reply())
     await executeTurn(
       tools,
       calls("create_dashboard", "list_metrics", "update_panels", "lint_query"),
@@ -131,7 +131,8 @@ describe("executeTurn", () => {
 
   test("prunable is set for successful reads only", async () => {
     const tools = new FakeTools()
-    tools.handler = async (call) => reply({ isError: call.name === "bad_read" })
+    tools.handler = (call) =>
+      Promise.resolve(reply({ isError: call.name === "bad_read" }))
     const out = await executeTurn(
       tools,
       calls(
@@ -160,10 +161,12 @@ describe("executeTurn", () => {
 
   test("run metas come back in call order", async () => {
     const tools = new FakeTools()
-    tools.handler = async (call) =>
-      call.name === "a"
-        ? reply({ meta: meta("saved", progress(2)) })
-        : reply({ meta: meta(null, progress(1)) })
+    tools.handler = (call) =>
+      Promise.resolve(
+        call.name === "a"
+          ? reply({ meta: meta("saved", progress(2)) })
+          : reply({ meta: meta(null, progress(1)) })
+      )
     const out = await executeTurn(tools, calls("a", "b"), "t", usage, signal)
     expect(out.metas.map((m) => m.build?.saves)).toEqual([2, 1])
   })
@@ -191,11 +194,11 @@ describe("executeTurn", () => {
 
   test("a failing call becomes an error result and the others still run", async () => {
     const tools = new FakeTools()
-    tools.handler = async (call) => {
+    tools.handler = (call) => {
       if (call.name === "broken") {
-        throw new Error("socket closed")
+        return Promise.reject(new Error("socket closed"))
       }
-      return reply()
+      return Promise.resolve(reply())
     }
     const out = await executeTurn(
       tools,
@@ -216,9 +219,9 @@ describe("executeTurn", () => {
   test("an aborted signal rethrows", async () => {
     const tools = new FakeTools()
     const controller = new AbortController()
-    tools.handler = async () => {
+    tools.handler = () => {
       controller.abort(new Error("stopped"))
-      throw new Error("aborted")
+      return Promise.reject(new Error("aborted"))
     }
     await expect(
       executeTurn(tools, calls("list_metrics"), "t", usage, controller.signal)

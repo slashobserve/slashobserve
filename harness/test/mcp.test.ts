@@ -126,7 +126,9 @@ describe("McpClient", () => {
       5000,
       controller.signal
     )
-    setTimeout(() => controller.abort(), 50)
+    setTimeout(() => {
+      controller.abort()
+    }, 50)
     await expect(pending).rejects.toThrow()
   })
 

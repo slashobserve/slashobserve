@@ -34,12 +34,12 @@ function mockSession(
 ) {
   const queue = [...turns]
   const model = new MockLanguageModelV4({
-    doStream: async () => {
+    doStream: () => {
       const next = queue.shift()
       if (next instanceof Error) {
-        throw next
+        return Promise.reject(next)
       }
-      return modelTurn(next ?? { raw: "stop" })
+      return Promise.resolve(modelTurn(next ?? { raw: "stop" }))
     },
   })
   const env = freshEnv()

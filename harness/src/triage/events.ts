@@ -1,4 +1,5 @@
 import { compareBytes, formatFloat } from "../brief/gofmt"
+import { at } from "../narrow"
 import { logFlagKeys } from "./queries"
 import type { Series, TraceGroup } from "./rates"
 import {
@@ -19,7 +20,7 @@ const cmp = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0)
 function gapOf(points: readonly Point[]): number {
   let gap = 0
   for (let i = 1; i < points.length; i++) {
-    const d = (points[i] as Point).at - (points[i - 1] as Point).at
+    const d = at(points, i).at - at(points, i - 1).at
     if (gap === 0 || d < gap) {
       gap = d
     }
@@ -86,10 +87,9 @@ export function flagFirstSeen(
 ): Event[] {
   const events: Event[] = []
   for (const s of series) {
-    const key = s.labels[logFlagKeys[0] as string] ?? ""
+    const key = s.labels[logFlagKeys[0]] ?? ""
     const variant =
-      (s.labels[logFlagKeys[1] as string] ?? "") ||
-      (s.labels[logFlagKeys[2] as string] ?? "")
+      (s.labels[logFlagKeys[1]] ?? "") || (s.labels[logFlagKeys[2]] ?? "")
     if (key === "") {
       continue
     }

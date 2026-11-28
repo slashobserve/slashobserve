@@ -8,40 +8,16 @@ import {
   unixSeconds,
 } from "./gofmt"
 import { buildSection, seedNote, type Seed } from "./seed"
+import type {
+  Attention,
+  Dashboard,
+  GridPos,
+  Issue,
+  Panel,
+  Unverified,
+} from "./shape"
 
-export type GridPos = { x: number; y: number; w: number; h: number }
-
-export type Panel = {
-  id: string
-  type: string
-  title?: string
-  gridPos: GridPos
-  panels?: Panel[]
-}
-
-export type Dashboard = {
-  title: string
-  time: unknown
-  refresh?: string
-  tags?: string[]
-  links?: unknown[]
-  variables?: { name: string }[]
-  panels: Panel[]
-}
-
-type Issue = { code: string; message: string }
-
-export type Unverified = {
-  panels?: { panel_id: string; issues?: Issue[] | null }[] | null
-  variables?: { name: string; issues?: Issue[] | null }[] | null
-}
-
-export type Attention = {
-  panel_id: string
-  title: string
-  status: string
-  reason: string
-}
+export type { Attention, Dashboard, GridPos, Panel, Unverified }
 
 export type Revision = {
   dashboardID: string
@@ -57,7 +33,7 @@ type Entry = { panel: Panel; row: Panel | null }
 
 function allPanels(d: Dashboard): Entry[] {
   const entries: Entry[] = []
-  for (const p of d.panels ?? []) {
+  for (const p of d.panels) {
     entries.push({ panel: p, row: null })
     for (const child of p.panels ?? []) {
       entries.push({ panel: child, row: p })
@@ -284,7 +260,8 @@ function outline(d: Dashboard, targets: readonly string[]): string {
   for (const id of targets) {
     const e = findPanel(d, id)
     if (e !== undefined) {
-      const { panels: _children, ...alone } = e.panel
+      const alone = { ...e.panel }
+      delete alone.panels
       full.push(alone)
     }
   }

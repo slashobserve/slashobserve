@@ -7,6 +7,7 @@ import {
   formatRFC3339,
   goQuote,
 } from "../brief/gofmt"
+import { at } from "../narrow"
 import { eventLookback } from "./cluster"
 import {
   type Candidate,
@@ -78,7 +79,7 @@ export function clipText(s: string): string {
   }
   const raw = Buffer.from(s, "utf8")
   let cut = maxTextBytes
-  while (cut > 0 && ((raw[cut] as number) & 0xc0) === 0x80) {
+  while (cut > 0 && (at(raw, cut) & 0xc0) === 0x80) {
     cut--
   }
   return raw.subarray(0, cut).toString("utf8") + "..."
@@ -142,11 +143,11 @@ function moveText(r: Row): string {
 function rateLines(rows: readonly Row[]): Line[] {
   const out: Line[] = []
   for (let i = 0; i < rows.length;) {
-    const head = rows[i] as Row
+    const head = at(rows, i)
     const parts = [moveText(head)]
     i++
-    for (; i < rows.length && (rows[i] as Row).signal !== signalRequests; i++) {
-      parts.push(moveText(rows[i] as Row))
+    for (; i < rows.length && at(rows, i).signal !== signalRequests; i++) {
+      parts.push(moveText(at(rows, i)))
     }
     out.push({
       prio: prioRates,

@@ -98,10 +98,12 @@ function investigation(agent: Partial<AgentSettings> = {}) {
   claim.brief = () => ({
     brief: structured("investigate", investigatePrompt, true),
   })
-  claim.tools.handler = async (call) =>
-    call.name === "save_finding"
-      ? reply({ meta: meta("finding") })
-      : reply({ content: '{"result":[]}' })
+  claim.tools.handler = (call) =>
+    Promise.resolve(
+      call.name === "save_finding"
+        ? reply({ meta: meta("finding") })
+        : reply({ content: '{"result":[]}' })
+    )
   const run = claimed(investigatePrompt, {
     kind: "investigate",
     agent: {

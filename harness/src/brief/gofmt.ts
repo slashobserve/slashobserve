@@ -4,8 +4,12 @@ function hex(code: number, width: number): string {
   return code.toString(16).padStart(width, "0")
 }
 
+function stringify(value: unknown): string | undefined {
+  return JSON.stringify(value)
+}
+
 export function goJSON(value: unknown): string {
-  return (JSON.stringify(value) ?? "null").replace(
+  return (stringify(value) ?? "null").replace(
     htmlUnsafe,
     (c) => "\\u" + hex(c.charCodeAt(0), 4)
   )
@@ -146,7 +150,7 @@ export function toLower(s: string): string {
   for (const ch of s) {
     const lower = ch.toLowerCase()
     out +=
-      [...lower].length === 1
+      Array.from(lower).length === 1
         ? lower
         : String.fromCodePoint(lower.codePointAt(0) ?? 0)
   }
@@ -244,7 +248,7 @@ function fmtE(d: Decimal, prec: number, sign: string): string {
   }
   const exp = d.digits === "" ? 0 : d.point - 1
   const abs = Math.abs(exp)
-  return out + "e" + (exp < 0 ? "-" : "+") + (abs < 10 ? "0" : "") + abs
+  return `${out}e${exp < 0 ? "-" : "+"}${abs < 10 ? "0" : ""}${abs}`
 }
 
 function fmtF(d: Decimal, prec: number, sign: string): string {
@@ -378,7 +382,7 @@ export function formatDuration(nanos: number): string {
   for (const [unit, scale] of durationUnits) {
     const whole = Math.floor(n / scale)
     if (whole > 0 || out !== "") {
-      out += whole + unit
+      out += `${whole}${unit}`
       n -= whole * scale
     }
   }

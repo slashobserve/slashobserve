@@ -16,7 +16,9 @@ async function main(): Promise<number> {
   configureLog(env.logLevel)
   const base = new McpClient(mcpUrl(env.serverUrl), env.token)
   const controller = new AbortController()
-  const stop = (): void => controller.abort()
+  const stop = (): void => {
+    controller.abort()
+  }
   process.on("SIGTERM", stop)
   process.on("SIGINT", stop)
   log("info", "harness started", { version, slots: env.slots })

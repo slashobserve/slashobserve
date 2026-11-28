@@ -1,4 +1,5 @@
 import { goJSON } from "../brief/gofmt"
+import { at, jsonString } from "../narrow"
 
 export type Node =
   | { kind: "object"; keys: string[]; vals: Node[] }
@@ -9,6 +10,7 @@ export type Node =
 
 const number = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y
 const stringToken =
+  // eslint-disable-next-line no-control-regex -- a JSON string may not hold the control characters U+0000 to U+001F unescaped
   /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y
 const whitespace = /[ \t\n\r]*/y
 
@@ -61,7 +63,7 @@ class Parser {
         if (!child) {
           return undefined
         }
-        node.keys.push(JSON.parse(key) as string)
+        node.keys.push(jsonString(key))
         node.vals.push(child)
         this.space()
         const next = this.text[this.at++]
@@ -101,7 +103,7 @@ class Parser {
       const raw = this.token(stringToken)
       return raw === undefined
         ? undefined
-        : { kind: "string", text: JSON.parse(raw) as string }
+        : { kind: "string", text: jsonString(raw) }
     }
     for (const literal of ["true", "false", "null"]) {
       if (this.text.startsWith(literal, this.at)) {
@@ -157,7 +159,7 @@ export function encode(n: Node): string {
       return (
         "{" +
         n.keys
-          .map((key, i) => goJSON(key) + ":" + encode(n.vals[i] as Node))
+          .map((key, i) => goJSON(key) + ":" + encode(at(n.vals, i)))
           .join(",") +
         "}"
       )

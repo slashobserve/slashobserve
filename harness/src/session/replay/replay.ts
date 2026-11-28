@@ -2,9 +2,10 @@ import { createHash } from "node:crypto"
 import { readFile, readdir } from "node:fs/promises"
 import { join } from "node:path"
 import { type Logger, log } from "../../log"
+import { isRecord } from "../../narrow"
+import { sleepOrAbort } from "../mechanics/retry"
 import {
   CallError,
-  type Compaction,
   NoFixtureError,
   ReplayError,
   type Session,
@@ -40,7 +41,7 @@ export function promptKeyHash(prompt: string): string {
 }
 
 function osReason(error: unknown): string {
-  const code = (error as { code?: string }).code
+  const code = isRecord(error) ? error["code"] : undefined
   switch (code) {
     case "ENOENT":
       return "no such file or directory"
@@ -162,24 +163,7 @@ export class ReplayProvider {
 }
 
 function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason)
-      return
-    }
-    const onAbort = (): void => {
-      clearTimeout(timer)
-      reject(signal.reason)
-    }
-    const timer = setTimeout(
-      () => {
-        signal.removeEventListener("abort", onAbort)
-        resolve()
-      },
-      Math.min(ms, maxTimerMs)
-    )
-    signal.addEventListener("abort", onAbort, { once: true })
-  })
+  return sleepOrAbort(Math.min(ms, maxTimerMs), signal)
 }
 
 export function estimateOutputTokens(inputs: string[]): number {
@@ -196,7 +180,7 @@ function toolErrorCode(result: ToolResult): string {
   }
   try {
     const body: unknown = JSON.parse(result.content)
-    const code = (body as { code?: unknown } | null)?.code
+    const code = isRecord(body) ? body["code"] : undefined
     return typeof code === "string" && plainToken.test(code) ? code : ""
   } catch {
     return ""
@@ -225,8 +209,9 @@ class ReplaySession implements Session {
     this.logger = logger
   }
 
-  async compact(_c: Compaction): Promise<void> {
+  compact(): Promise<void> {
     this.ended = false
+    return Promise.resolve()
   }
 
   async next(

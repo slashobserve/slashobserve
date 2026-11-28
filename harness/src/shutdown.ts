@@ -13,10 +13,15 @@ export function shutdownOutcome(
   graceMs: number
 ): Promise<ShutdownOutcome> {
   return new Promise((resolve, reject) => {
-    work.then(() => resolve("drained"), reject)
+    work.then(() => {
+      resolve("drained")
+    }, reject)
     stopping.addEventListener(
       "abort",
-      () => setTimeout(() => resolve("forced"), graceMs),
+      () =>
+        setTimeout(() => {
+          resolve("forced")
+        }, graceMs),
       { once: true }
     )
   })

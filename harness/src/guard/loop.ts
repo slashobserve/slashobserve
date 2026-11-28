@@ -1,3 +1,4 @@
+import { at } from "../narrow"
 import { limitGrowth } from "./text"
 import type { Hypothesis, Stage } from "./types"
 
@@ -43,7 +44,7 @@ export function sameLedger(
   return (
     a.length === b.length &&
     a.every((x, i) => {
-      const y = b[i] as Hypothesis
+      const y = at(b, i)
       return (
         x.id === y.id &&
         x.text === y.text &&

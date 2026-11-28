@@ -1,15 +1,9 @@
 import type { RunBrief } from "../protocol"
 import { buildSystem, investigateFor } from "../prompts/run"
 import type { Task } from "../route/route"
-import { anchorNote, type Pointer } from "./anchor"
-import {
-  buildContext,
-  type Attention,
-  type Dashboard,
-  investigateContext,
-  type Revision,
-  type Unverified,
-} from "./context"
+import { anchorNote } from "./anchor"
+import { attentionOf, dashboardOf, pointerOf, unverifiedOf } from "./shape"
+import { buildContext, investigateContext, type Revision } from "./context"
 import { digestText, type Discovery } from "./digest"
 import {
   formatClock,
@@ -85,9 +79,9 @@ function revisionOf(current: NonNullable<RunBrief["current"]>): Revision {
   return {
     dashboardID: current.dashboard_id,
     number: current.number,
-    spec: current.spec as Dashboard,
-    unverified: current.unverified as Unverified,
-    conversion: (current.conversion ?? []) as Attention[],
+    spec: dashboardOf(current.spec),
+    unverified: unverifiedOf(current.unverified),
+    conversion: attentionOf(current.conversion ?? []),
   }
 }
 
@@ -98,8 +92,8 @@ function buildView(
   return {
     dashboardID: current?.dashboardID ?? "",
     number: current?.number ?? 0,
-    spec: build.spec as Dashboard,
-    unverified: build.unverified as Unverified,
+    spec: dashboardOf(build.spec),
+    unverified: unverifiedOf(build.unverified),
     conversion: current?.conversion ?? [],
   }
 }
@@ -154,7 +148,7 @@ export function render(
       context += "\n\n" + factsNote
     }
   }
-  const note = anchorNote(r.pointer as Pointer)
+  const note = anchorNote(pointerOf(r.pointer))
   if (note !== "") {
     context += "\n\n" + note
   }

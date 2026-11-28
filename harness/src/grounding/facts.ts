@@ -9,6 +9,7 @@ import {
   type Range,
   traceID,
 } from "./record"
+import { at as itemAt } from "../narrow"
 import { formatTime, parseTime } from "./time"
 
 const maxFactsOfRead = 120
@@ -180,7 +181,7 @@ class Issuing {
       }
     }
     n.keys.forEach((key, i) => {
-      const child = n.vals[i] as Node
+      const child = itemAt(n.vals, i)
       const under = path === "" ? key : path + "." + key
       if (child.kind === "object") {
         this.visit(child, under, at)
@@ -232,14 +233,14 @@ class Issuing {
     const own = get(n, "labels")
     if (own?.kind === "object") {
       own.keys.forEach((key, i) => {
-        const v = own.vals[i] as Node
+        const v = itemAt(own.vals, i)
         if (v.kind === "string") {
           add(key, v.text)
         }
       })
     }
     n.keys.forEach((key, i) => {
-      const v = n.vals[i] as Node
+      const v = itemAt(n.vals, i)
       if (v.kind !== "string") {
         return
       }
@@ -367,8 +368,9 @@ function withoutLabel(
   if (!labels || !Object.hasOwn(labels, key)) {
     return labels
   }
-  const out = { ...labels }
-  delete out[key]
+  const out = Object.fromEntries(
+    Object.entries(labels).filter(([k]) => k !== key)
+  )
   return Object.keys(out).length === 0 ? undefined : out
 }
 

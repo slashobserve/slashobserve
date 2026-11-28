@@ -8,7 +8,7 @@ const maxLeadRows = 2
 const maxLeadRunes = 160
 
 function clipRunes(s: string, n: number): string {
-  const r = [...s]
+  const r = Array.from(s)
   if (r.length <= n) {
     return s
   }

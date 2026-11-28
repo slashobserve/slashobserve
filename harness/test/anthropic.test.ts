@@ -30,15 +30,15 @@ function session(
 ) {
   const queue = [...turns]
   const model = new MockLanguageModelV4({
-    doStream: async () => {
+    doStream: () => {
       const next = queue.shift()
       if (next === undefined) {
-        throw new Error("the mock model has no more turns")
+        return Promise.reject(new Error("the mock model has no more turns"))
       }
       if (next instanceof Error) {
-        throw next
+        return Promise.reject(next)
       }
-      return modelTurn(next)
+      return Promise.resolve(modelTurn(next))
     },
   })
   const env = options.env ?? freshEnv()
@@ -514,10 +514,7 @@ describe("failures", () => {
       status: 400,
       providerMessage: "",
     })
-    for (const text of [
-      String((failure as Error).message),
-      JSON.stringify(failure),
-    ]) {
+    for (const text of [(failure as Error).message, JSON.stringify(failure)]) {
       expect(text).not.toContain("SECRET")
     }
     expect(model.doStreamCalls).toHaveLength(1)
@@ -550,14 +547,16 @@ describe("failures", () => {
   test("an aborted signal stops the call and gives back its reason", async () => {
     const controller = new AbortController()
     const model = new MockLanguageModelV4({
-      doStream: async ({ abortSignal }) => stalled(abortSignal),
+      doStream: ({ abortSignal }) => Promise.resolve(stalled(abortSignal)),
     })
     const s = createAnthropicSession(settings(), start(), live, {
       model,
       env: freshEnv(),
     })
     const reason = new Error("run ended")
-    setTimeout(() => controller.abort(reason), 30)
+    setTimeout(() => {
+      controller.abort(reason)
+    }, 30)
     const failure = await s
       .next(undefined, io(controller.signal))
       .catch((e: unknown) => e)
@@ -577,8 +576,10 @@ describe("failures", () => {
   test("a stream that goes quiet is cut by the idle watch, retried, and succeeds", async () => {
     let calls = 0
     const model = new MockLanguageModelV4({
-      doStream: async ({ abortSignal }) =>
-        ++calls === 1 ? stalled(abortSignal) : modelTurn(toolTurn("c1")),
+      doStream: ({ abortSignal }) =>
+        Promise.resolve(
+          ++calls === 1 ? stalled(abortSignal) : modelTurn(toolTurn("c1"))
+        ),
     })
     const env = freshEnv()
     const s = createAnthropicSession(
@@ -596,7 +597,7 @@ describe("failures", () => {
 
   test("a call that outlasts the request timeout ends in call_timeout and is not retried", async () => {
     const model = new MockLanguageModelV4({
-      doStream: async ({ abortSignal }) => stalled(abortSignal),
+      doStream: ({ abortSignal }) => Promise.resolve(stalled(abortSignal)),
     })
     const s = createAnthropicSession(
       settings({ request_timeout_seconds: 1 }),

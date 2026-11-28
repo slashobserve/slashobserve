@@ -7,27 +7,9 @@ import {
   unixSeconds,
 } from "./gofmt"
 
-export type Anchor = {
-  kind: string
-  pos?: { x: number; y: number }
-  from?: string
-  to?: string
-  series?: Record<string, string>
-  row?: Record<string, string>
-  column?: string
-  category?: string
-  id?: string
-  quote?: string
-  shown?: string
-  window?: { from: string; to: string }
-}
+import type { Anchor, Pointer } from "./shape"
 
-export type Pointer = {
-  anchor?: Anchor | null
-  block_id?: string | null
-  observation_id?: string | null
-  thread_ask?: boolean
-}
+export type { Anchor, Pointer }
 
 const maxAnchorRunes = 500
 
@@ -65,7 +47,7 @@ function sortedKeys(labels: Record<string, string>): string[] {
 
 function labelPairs(labels: Record<string, string> = {}): string {
   return sortedKeys(labels)
-    .map((k) => k + "=" + labels[k])
+    .map((k) => `${k}=${labels[k] ?? ""}`)
     .join(", ")
 }
 
@@ -214,7 +196,7 @@ export function anchorNote(p: Pointer): string {
     return `The request is about the whole of block ${p.block_id}${ofObservation(p)}.`
   }
   let what = fields(describeAnchor(p.anchor)).join(" ")
-  const runes = [...what]
+  const runes = Array.from(what)
   if (runes.length > maxAnchorRunes) {
     what = runes.slice(0, maxAnchorRunes).join("") + "..."
   }

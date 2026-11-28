@@ -1,14 +1,17 @@
+import { oneOf } from "./narrow"
+
 export type Level = "debug" | "info" | "warn" | "error"
 export type Field = string | number | boolean
 export type Fields = Readonly<Record<string, Field>>
 export type Logger = (level: Level, msg: string, fields?: Fields) => void
 
 const rank: Record<Level, number> = { debug: 0, info: 1, warn: 2, error: 3 }
+const levels: readonly Level[] = ["debug", "info", "warn", "error"]
 const reserved = new Set(["time", "level", "msg", "component", "truncated"])
 
 export function parseLevel(text: string | undefined): Level | undefined {
   const level = text?.trim().toLowerCase()
-  return level !== undefined && level in rank ? (level as Level) : undefined
+  return oneOf(levels, level) ? level : undefined
 }
 
 export function createLogger(

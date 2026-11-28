@@ -2,6 +2,7 @@ import { z } from "zod"
 import { byteLength, toLower, trimSpace } from "../brief/gofmt"
 import type { Hypothesis } from "../brief/hypotheses"
 import type { Task } from "../route/route"
+import { at } from "../narrow"
 import type { Lead } from "./types"
 
 const unclosedLead =
@@ -67,20 +68,20 @@ export function noteTransient(
   transientAt: Readonly<Record<string, number>>,
   dataReads: number
 ): Record<string, number> {
-  const out = { ...transientAt }
+  const out = new Map(Object.entries(transientAt))
   for (const l of leads) {
     const h = next.find((x) => x.id === l.id)
     if (!h || h.closing !== closingTransient) {
-      delete out[l.id]
+      out.delete(l.id)
       continue
     }
     const prior = ledger.find((x) => x.id === l.id)
-    if (Object.hasOwn(out, l.id) && prior && sameHypothesis(prior, h)) {
+    if (out.has(l.id) && prior && sameHypothesis(prior, h)) {
       continue
     }
-    out[l.id] = dataReads
+    out.set(l.id, dataReads)
   }
-  return out
+  return Object.fromEntries(out)
 }
 
 export type Concluded = { noIncident: boolean; names: string[] }
@@ -200,10 +201,13 @@ export function candidateProblems(
       open.push(l)
       continue
     }
+    if (h === undefined) {
+      continue
+    }
     const closed = closedProblem(
       name,
       l,
-      h as Hypothesis,
+      h,
       byService.get(toLower(l.service)) ?? [],
       f
     )
@@ -220,7 +224,7 @@ function clipWithDots(s: string, n: number): string {
   }
   const raw = Buffer.from(s, "utf8")
   let cut = n
-  while (cut > 0 && ((raw[cut] as number) & 0xc0) === 0x80) {
+  while (cut > 0 && (at(raw, cut) & 0xc0) === 0x80) {
     cut--
   }
   return raw.subarray(0, cut).toString("utf8") + "..."

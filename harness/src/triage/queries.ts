@@ -1,4 +1,5 @@
 import { compareBytes, goQuote } from "../brief/gofmt"
+import { at } from "../narrow"
 import { minute, second } from "./types"
 
 export const basisSpanMetrics = "span metrics"
@@ -35,7 +36,7 @@ export const logFlagKeys = [
   "feature_flag_key",
   "feature_flag_result_variant",
   "feature_flag_variant",
-]
+] as const
 
 export type MetricPlan = {
   label: string
@@ -128,7 +129,7 @@ export function pickMetrics(
 }
 
 export function planNames(p: MetricPlan): string {
-  const names = [p.requests.split("{")[0] as string]
+  const names = [at(p.requests.split("{"), 0)]
   if (p.bucket !== "") {
     names.push(p.bucket)
   }

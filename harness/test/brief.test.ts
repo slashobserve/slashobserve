@@ -19,7 +19,7 @@ type Golden = {
   brief: unknown
   reason: Reason
   now: string
-  state: BriefState & {
+  state: Omit<BriefState, "ledger" | "digest"> & {
     ledger: BriefState["ledger"] | null
     digest: Discovery[] | null
   }

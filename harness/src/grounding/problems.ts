@@ -25,7 +25,7 @@ export type Problem = { kind: string; text: string; fix: string }
 export type Unverified = { kind: string; text: string }
 
 export function clip(text: string): string {
-  const runes = [...text]
+  const runes = Array.from(text)
   return runes.length <= maxItemRunes
     ? text
     : runes.slice(0, maxItemRunes).join("")

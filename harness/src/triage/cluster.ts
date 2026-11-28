@@ -1,4 +1,5 @@
 import { compareBytes } from "../brief/gofmt"
+import { at } from "../narrow"
 import {
   type Candidate,
   type Event,
@@ -53,7 +54,7 @@ export function movesOf(rows: readonly Row[]): Move[] {
 function keepFinest(m: Move, r: Row): void {
   const i = m.rows.findIndex((x) => x.signal === r.signal)
   if (i >= 0) {
-    if ((m.rows[i] as Row).rung <= r.rung) {
+    if (at(m.rows, i).rung <= r.rung) {
       return
     }
     m.rows.splice(i, 1)
@@ -88,7 +89,7 @@ function upstreamOf(
     if (i === undefined) {
       continue
     }
-    const up = candidates[i] as Candidate
+    const up = at(candidates, i)
     if (m.onset !== undefined && up.onset !== undefined && m.onset < up.onset) {
       continue
     }
@@ -149,7 +150,7 @@ function backgroundOf(
     }
     const i = out.findIndex((x) => x.service === r.service)
     if (i >= 0) {
-      if ((out[i] as Row).rung > r.rung) {
+      if (at(out, i).rung > r.rung) {
         out[i] = r
       }
       continue
@@ -168,7 +169,7 @@ export function cluster(f: Findings): {
   for (const m of movesOf(f.rows)) {
     const i = upstreamOf(m, candidates, root, f.origins)
     if (i !== undefined) {
-      ;(candidates[i] as Candidate).knockOn.push(m.service)
+      at(candidates, i).knockOn.push(m.service)
       root.set(m.service, i)
       continue
     }

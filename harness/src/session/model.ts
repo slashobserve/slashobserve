@@ -128,7 +128,10 @@ function buildTools(specs: readonly ToolSpec[]): ToolSet {
   for (const spec of specs) {
     tools[spec.name] = tool({
       ...(spec.description === "" ? {} : { description: spec.description }),
-      inputSchema: jsonSchema(parseToolSchema(spec) as JSONSchema7),
+      inputSchema: jsonSchema(
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- parseToolSchema checks an MCP tool's input schema at its top level only, and the provider gets it as the server sent it
+        parseToolSchema(spec) as JSONSchema7
+      ),
     })
   }
   return tools
@@ -236,7 +239,7 @@ export class ModelSession implements Session {
     return { turn, attempts: exchange.attempts }
   }
 
-  async compact(c: Compaction): Promise<void> {
+  compact(c: Compaction): Promise<void> {
     let rest = this.history.slice(1)
     if (endsInPlainAnswer(rest)) {
       rest = rest.slice(0, -1)
@@ -256,6 +259,7 @@ export class ModelSession implements Session {
       }),
     ]
     this.pruner.reset()
+    return Promise.resolve()
   }
 
   private pruned(messages: ModelMessage[]): ModelMessage[] {
@@ -313,7 +317,7 @@ export class ModelSession implements Session {
       providerOptions: adapter.providerOptions(tuning),
       maxRetries: 0,
       abortSignal: signal,
-      includeRawChunks: true,
+      include: { rawChunks: true },
       onError: () => undefined,
     })
 
@@ -327,7 +331,7 @@ export class ModelSession implements Session {
     let failed = false
     let failure: unknown
     try {
-      for await (const part of result.fullStream) {
+      for await (const part of result.stream) {
         watch.touch()
         switch (part.type) {
           case "text-start": {

@@ -1,4 +1,5 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
+import { z } from "zod"
 import { log } from "../log"
 import type { ModelSettings } from "../protocol"
 import { isPlainToken } from "./mechanics/errors"
@@ -39,14 +40,16 @@ function stopReason(
   }
 }
 
+const refusalChunk = z.object({
+  choices: z.tuple(
+    [z.object({ delta: z.object({ refusal: z.string() }) })],
+    z.unknown()
+  ),
+})
+
 function refusalOf(raw: unknown): string {
-  const choices = (raw as { choices?: unknown } | null)?.choices
-  if (!Array.isArray(choices)) {
-    return ""
-  }
-  const refusal = (choices[0] as { delta?: { refusal?: unknown } } | null)
-    ?.delta?.refusal
-  return typeof refusal === "string" ? refusal : ""
+  const parsed = refusalChunk.safeParse(raw)
+  return parsed.success ? parsed.data.choices[0].delta.refusal : ""
 }
 
 function withCompletionTokens(

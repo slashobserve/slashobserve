@@ -13,23 +13,29 @@ export type RetryEnv = {
   now: () => number
 }
 
+function aborted(signal: AbortSignal): Promise<void> {
+  return new Promise(() => {
+    signal.throwIfAborted()
+  })
+}
+
+export function sleepOrAbort(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    signal.throwIfAborted()
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      resolve(aborted(signal))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+}
+
 export const realEnv: RetryEnv = {
-  sleep: (ms, signal) =>
-    new Promise((resolve, reject) => {
-      if (signal.aborted) {
-        reject(signal.reason)
-        return
-      }
-      const onAbort = (): void => {
-        clearTimeout(timer)
-        reject(signal.reason)
-      }
-      const timer = setTimeout(() => {
-        signal.removeEventListener("abort", onAbort)
-        resolve()
-      }, ms)
-      signal.addEventListener("abort", onAbort, { once: true })
-    }),
+  sleep: sleepOrAbort,
   random: Math.random,
   now: Date.now,
 }

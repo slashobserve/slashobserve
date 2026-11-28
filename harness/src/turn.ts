@@ -1,5 +1,6 @@
 import type { Stop } from "./guard"
 import { type RunTools, type ToolReply } from "./mcp"
+import { at, got, isRecord } from "./narrow"
 import { isSave } from "./phase"
 import {
   type CallHints,
@@ -63,9 +64,7 @@ function errorResult(call: ToolCall, code: string, message: string) {
 function parseArguments(input: string): Args | undefined {
   try {
     const value: unknown = JSON.parse(input)
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Args)
-      : undefined
+    return isRecord(value) ? value : undefined
   } catch {
     return undefined
   }
@@ -86,7 +85,7 @@ async function inParallel<T>(
   let next = 0
   const lane = async (): Promise<void> => {
     while (next < items.length) {
-      const item = items[next++] as T
+      const item = at(items, next++)
       await work(item)
     }
   }
@@ -184,7 +183,7 @@ export async function executeTurn(
       reads.map((d) => [d.index, watch.admit(d.call, d.args)])
     )
     await inParallel(reads, maxParallelTools, (d) =>
-      dispatch(d, admitted.get(d.index) as Admitted)
+      dispatch(d, got(admitted, d.index))
     )
     for (const saving of dispatches.filter((d) => isSave(d.call.name))) {
       if (stop !== undefined) {
@@ -202,15 +201,12 @@ export async function executeTurn(
       }
     }
   }
-  for (const [index, call] of calls.entries()) {
-    results[index] ??= errorResult(
-      call,
-      "not_run",
-      "the run stopped before this call ran"
-    )
-  }
   return {
-    results: results as ToolResult[],
+    results: calls.map(
+      (call, index) =>
+        results[index] ??
+        errorResult(call, "not_run", "the run stopped before this call ran")
+    ),
     metas: metaAt.filter((meta) => meta !== undefined),
     stop,
   }

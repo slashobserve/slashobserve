@@ -5,6 +5,7 @@ import { itemAction, kinds, type Problem } from "./problems"
 import { type Fact, type GroundingRecord, queried } from "./record"
 import { citations, type Ledger } from "./render"
 import { knownIDs, ledgerOf, sawName } from "./review"
+import { at } from "../narrow"
 import { parseTime } from "./time"
 
 export const maxCauseFacts = 12
@@ -135,7 +136,7 @@ export function causeSignals(
   if (!in_) {
     return undefined
   }
-  const ledger = ledgerOf(r) as Ledger
+  const ledger = ledgerOf(r)
   const known = knownIDs(r, ledger)
   const ruledOut = in_.ruledOut.some((line) =>
     citations(line).some((c) => ledger.fact(c.id) !== undefined)
@@ -206,7 +207,7 @@ export function causeProblems(r: GroundingRecord, input: unknown): Problem[] {
   if (!in_ || !in_.given || in_.causes.length === 0) {
     return []
   }
-  const ledger = ledgerOf(r) as Ledger
+  const ledger = ledgerOf(r)
   const known = knownIDs(r, ledger)
   return in_.causes.flatMap((c, i) => [
     ...namedProblems(r, c),
@@ -293,12 +294,12 @@ function scored(
 ): ScoredCause[] | undefined {
   const signals = causeSignals(r, input)
   const in_ = causeInputs(input)
-  if (!signals || !in_ || in_.given !== given) {
+  if (!r || !signals || !in_ || in_.given !== given) {
     return undefined
   }
-  const ledger = ledgerOf(r) as Ledger
+  const ledger = ledgerOf(r)
   return in_.causes.map((c, i) => {
-    const s = signals[i] as Signals
+    const s = at(signals, i)
     const value = score(s)
     return {
       signals: s,

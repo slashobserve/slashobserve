@@ -69,7 +69,7 @@ export function progress(
 
 export class FakeTools implements RunTools {
   readonly calls: ToolCallRecord[] = []
-  handler: ToolHandler = async () => reply()
+  handler: ToolHandler = () => Promise.resolve(reply())
   closed = false
   specs: ToolSpec[] = [
     { name: "create_dashboard", description: "", inputSchema: {} },
@@ -78,13 +78,13 @@ export class FakeTools implements RunTools {
   listFailures: Error[] = []
   listCalls = 0
 
-  async listTools(): Promise<ToolSpec[]> {
+  listTools(): Promise<ToolSpec[]> {
     this.listCalls += 1
     const failure = this.listFailures.shift()
     if (failure !== undefined) {
-      throw failure
+      return Promise.reject(failure)
     }
-    return this.specs
+    return Promise.resolve(this.specs)
   }
 
   async callTool(
@@ -100,8 +100,9 @@ export class FakeTools implements RunTools {
     return this.handler(record, this.calls.length - 1)
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
     this.closed = true
+    return Promise.resolve()
   }
 }
 
@@ -119,44 +120,44 @@ export class FakeClaim implements ClaimApi {
   reportError:
     ((input: ReportInput, nth: number) => Error | undefined) | undefined
 
-  async claimRun(_waitSeconds?: number): Promise<ClaimAnswer> {
-    throw new Error("claimRun is not used by the run loop")
+  claimRun(): Promise<ClaimAnswer> {
+    return Promise.reject(new Error("claimRun is not used by the run loop"))
   }
 
-  async getRunBrief(input: BriefInput): Promise<BriefAnswer> {
+  getRunBrief(input: BriefInput): Promise<BriefAnswer> {
     this.briefs.push(input)
-    return {
+    return Promise.resolve({
       reason: input.reason ?? "",
       build: null,
       ...this.brief(input, this.briefs.length - 1),
-    }
+    })
   }
 
-  async reportRun(input: ReportInput): Promise<ReportAnswer> {
+  reportRun(input: ReportInput): Promise<ReportAnswer> {
     this.reports.push(input)
     const failure = this.reportError?.(input, this.reports.length - 1)
     if (failure !== undefined) {
-      throw failure
+      return Promise.reject(failure)
     }
-    return {
+    return Promise.resolve({
       state: "running",
       stop: false,
       ...this.report(input, this.reports.length - 1),
-    }
+    })
   }
 
-  async finishRun(input: FinishInput): Promise<FinishAnswer> {
+  finishRun(input: FinishInput): Promise<FinishAnswer> {
     this.finishes.push(input)
-    return {
+    return Promise.resolve({
       state: "succeeded",
       restarted: false,
       ...this.finish(input, this.finishes.length - 1),
-    }
+    })
   }
 
-  async releaseRun(input: ReleaseInput): Promise<ReleaseAnswer> {
+  releaseRun(input: ReleaseInput): Promise<ReleaseAnswer> {
     this.releases.push(input)
-    return { state: "queued" }
+    return Promise.resolve({ state: "queued" })
   }
 
   openRun(): RunTools {

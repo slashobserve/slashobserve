@@ -1,3 +1,4 @@
+import { at } from "../narrow"
 import type { Point } from "./types"
 
 export type Rule = { factor: number; floor: number; sustain: number }
@@ -41,9 +42,7 @@ export function median(v: readonly number[]): number {
   }
   const s = [...v].sort((a, b) => a - b)
   const mid = s.length >> 1
-  return s.length % 2 === 1
-    ? (s[mid] as number)
-    : ((s[mid - 1] as number) + (s[mid] as number)) / 2
+  return s.length % 2 === 1 ? at(s, mid) : (at(s, mid - 1) + at(s, mid)) / 2
 }
 
 export function onset(
@@ -59,17 +58,17 @@ export function onset(
   const sustain = Math.max(r.sustain, 1)
   let run = 0
   for (let i = 0; i < window.length; i++) {
-    if (!((window[i] as Point).value > limit)) {
+    if (!(at(window, i).value > limit)) {
       run = 0
       continue
     }
     run++
     if (run === sustain) {
-      return (window[i - run + 1] as Point).at
+      return at(window, i - run + 1).at
     }
   }
   if (run >= Math.min(sustain, minTrailingRun)) {
-    return (window[window.length - run] as Point).at
+    return at(window, window.length - run).at
   }
   return undefined
 }

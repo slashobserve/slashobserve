@@ -132,11 +132,11 @@ type Cases = {
   data_reads: { yes: string[]; no: string[] }
 }
 
-function read<T>(name: string): T {
-  return JSON.parse(readFileSync(join(fixtures, name), "utf8")) as T
+function read(name: string): unknown {
+  return JSON.parse(readFileSync(join(fixtures, name), "utf8"))
 }
 
-const cases = read<Cases>("cases.json")
+const cases = read("cases.json") as Cases
 const writeTools = new Set(cases.write_tools)
 const phaseOf = (name: string) => toolPhase(name, !writeTools.has(name))
 
@@ -347,12 +347,15 @@ function runTrace(trace: Trace, reload: boolean) {
 }
 
 for (const file of traceFiles) {
-  const { traces } = read<{ traces: Trace[] }>(`${file}.json`)
+  const { traces } = read(`${file}.json`) as { traces: Trace[] }
   describe(`guard traces: ${file}`, () => {
     for (const trace of traces) {
-      test(trace.name, () => runTrace(trace, false))
-      test(`${trace.name}, reloaded before every step`, () =>
-        runTrace(trace, true))
+      test(trace.name, () => {
+        runTrace(trace, false)
+      })
+      test(`${trace.name}, reloaded before every step`, () => {
+        runTrace(trace, true)
+      })
     }
   })
 }

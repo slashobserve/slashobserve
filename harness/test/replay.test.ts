@@ -180,7 +180,9 @@ describe("delay", () => {
       `{"prompt":"p","turns":[{"fault":{"kind":"delay","delay_ms":60000},"text":"late"}]}`
     )
     const controller = new AbortController()
-    setTimeout(() => controller.abort(new Error("stopped")), 20)
+    setTimeout(() => {
+      controller.abort(new Error("stopped"))
+    }, 20)
     const error = await failureOf(
       session.next(undefined, { ...io, signal: controller.signal })
     )
@@ -525,7 +527,7 @@ describe("loading", () => {
       "a.json": `{`,
     })
     const error = await failureOf(ReplayProvider.load(dir, 0, capture().logger))
-    expect((error as Error).message.split("\n")).toEqual([
+    expect((error as Error).message.split("\n") as unknown[]).toEqual([
       expect.stringMatching(/^replay fixture a\.json: not valid JSON/),
       "replay fixture b.json: turns: turn 0: needs text or tool_calls",
     ])

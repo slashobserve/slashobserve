@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto"
+import { jsonString } from "../narrow"
 
 type Cursor = { text: string; at: number }
 
 function skipSpace(c: Cursor): void {
-  while (c.at < c.text.length && " \t\n\r".includes(c.text[c.at] as string)) {
+  while (c.at < c.text.length && " \t\n\r".includes(c.text.charAt(c.at))) {
     c.at++
   }
 }
@@ -26,7 +27,7 @@ function value(c: Cursor): string {
     while (c.text[c.at] !== "}") {
       skipSpace(c)
       const end = stringEnd(c)
-      const name = JSON.parse(c.text.slice(c.at, end)) as string
+      const name = jsonString(c.text.slice(c.at, end))
       c.at = end
       skipSpace(c)
       c.at++
@@ -56,15 +57,12 @@ function value(c: Cursor): string {
   }
   if (first === '"') {
     const end = stringEnd(c)
-    const decoded = JSON.parse(c.text.slice(c.at, end)) as string
+    const decoded = jsonString(c.text.slice(c.at, end))
     c.at = end
     return JSON.stringify(decoded)
   }
   const start = c.at
-  while (
-    c.at < c.text.length &&
-    !",]} \t\n\r".includes(c.text[c.at] as string)
-  ) {
+  while (c.at < c.text.length && !",]} \t\n\r".includes(c.text.charAt(c.at))) {
     c.at++
   }
   return c.text.slice(start, c.at)

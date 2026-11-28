@@ -1,3 +1,4 @@
+import { isRecord } from "../narrow"
 import * as text from "./text"
 
 const space = "[\\t\\n\\f\\r ]"
@@ -86,9 +87,7 @@ export type Finding = {
 function record(input: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(input)
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {}
+    return isRecord(value) ? value : {}
   } catch {
     return {}
   }

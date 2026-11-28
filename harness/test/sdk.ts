@@ -65,8 +65,9 @@ export function io(
 export function freshEnv(): RetryEnv & { waits: number[] } {
   const env = {
     waits: [] as number[],
-    sleep: async (ms: number) => {
+    sleep: (ms: number) => {
       env.waits.push(ms)
+      return Promise.resolve()
     },
     random: () => 0,
     now: Date.now,
@@ -92,9 +93,9 @@ export function stalled(abortSignal: AbortSignal | undefined): StreamResult {
     stream: new ReadableStream<Part>({
       start(controller) {
         controller.enqueue({ type: "stream-start", warnings: [] })
-        abortSignal?.addEventListener("abort", () =>
+        abortSignal?.addEventListener("abort", () => {
           controller.error(abortSignal.reason)
-        )
+        })
       },
     }),
   }
@@ -177,7 +178,12 @@ export function fakeFetch(
     input: string | URL | Request,
     init?: RequestInit
   ): Promise<Response> => {
-    const url = typeof input === "string" ? input : String(input)
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url
     const raw = init?.body
     const recorded: Recorded = {
       url,

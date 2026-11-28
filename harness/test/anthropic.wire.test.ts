@@ -249,7 +249,7 @@ describe("the request the AI SDK sends matches the Go adapter", () => {
     afterEach(() => {
       for (const [name, value] of saved) {
         if (value === undefined) {
-          delete process.env[name]
+          Reflect.deleteProperty(process.env, name)
         } else {
           process.env[name] = value
         }
@@ -328,7 +328,7 @@ describe("over HTTP", () => {
       providerMessage: "",
     })
     expect(http.requests).toHaveLength(1)
-    const text = JSON.stringify(failure) + String((failure as Error).message)
+    const text = JSON.stringify(failure) + (failure as Error).message
     expect(text).not.toContain("sk-test-secret")
     expect(text).not.toContain("the first user message")
   })

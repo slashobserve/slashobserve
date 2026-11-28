@@ -13,7 +13,7 @@ import systemText from "../../../internal/agent/prompts/system.md" with { type: 
 import exampleModule from "../../../spec/examples/checkout-service-health.json" with { type: "text" }
 import type { Task } from "../route/route"
 
-// The text attribute makes Bun import a string; TypeScript still types the parsed JSON.
+// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the text attribute makes Bun import a string, while TypeScript still types the parsed JSON
 const example = exampleModule as unknown as string
 
 const playbooks: Record<Exclude<Task, "">, string> = {

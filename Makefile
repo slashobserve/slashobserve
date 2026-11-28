@@ -96,6 +96,7 @@ lint-web-format: web-deps
 
 lint-harness: harness-deps
 	cd harness && bun run typecheck
+	cd harness && bun run lint
 	cd harness && bun run format:check
 
 lint-deploy:

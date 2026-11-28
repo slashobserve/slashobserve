@@ -257,13 +257,21 @@ class RunLoop {
         onBuild: (build) => {
           this.build = build
         },
-        onEnd: (ended) => this.cancel.abort(ended),
+        onEnd: (ended) => {
+          this.cancel.abort(ended)
+        },
       },
       outer
     )
-    outer.addEventListener("abort", () => this.cancel.abort(outer.reason), {
-      once: true,
-    })
+    outer.addEventListener(
+      "abort",
+      () => {
+        this.cancel.abort(outer.reason)
+      },
+      {
+        once: true,
+      }
+    )
   }
 
   async run(): Promise<void> {
@@ -379,7 +387,7 @@ class RunLoop {
     let carry: { results: ToolResult[] | undefined } | undefined
     let answer: BriefAnswer | undefined = first
     for (;;) {
-      const end = await this.pass(reason, carry, answer)
+      const end = await this.pass(state, reason, carry, answer)
       answer = undefined
       if (end.kind === "finished") {
         return
@@ -401,6 +409,7 @@ class RunLoop {
   }
 
   private async pass(
+    state: RunState,
     reason: BriefReason | undefined,
     carry: { results: ToolResult[] | undefined } | undefined,
     loaded: BriefAnswer | undefined
@@ -413,7 +422,6 @@ class RunLoop {
       run_id: this.runRef.run_id,
       reason: brief.reason,
     })
-    const state = this.state as RunState
     state.beginSession(brief)
     const text = state.render(brief, new Date())
     let results: ToolResult[] | undefined
@@ -519,7 +527,9 @@ class RunLoop {
       answer = await session.next(results, {
         signal: this.cancel.signal,
         tools: this.specs,
-        onText: (text) => this.reporter.push(text),
+        onText: (text) => {
+          this.reporter.push(text)
+        },
       })
     } catch (error) {
       this.modelMs += Date.now() - started

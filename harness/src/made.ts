@@ -1,3 +1,4 @@
+import { isRecord } from "./narrow"
 import { isSave } from "./phase"
 import type { ToolCall, ToolResult, ToolSpec } from "./session/types"
 
@@ -10,9 +11,7 @@ const noteStart = "\n\n<note>"
 function objectOf(text: string): Record<string, unknown> {
   try {
     const value: unknown = JSON.parse(text)
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {}
+    return isRecord(value) ? value : {}
   } catch {
     return {}
   }

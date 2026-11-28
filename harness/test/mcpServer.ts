@@ -1,4 +1,4 @@
-import { Server } from "@modelcontextprotocol/sdk/server/index.js"
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js"
 import {
   CallToolRequestSchema,
@@ -39,10 +39,10 @@ export function startMcpServer(
       if (authorization !== `Bearer ${token}`) {
         return new Response("unauthorized", { status: 401 })
       }
-      const mcp = new Server(
+      const mcp = new McpServer(
         { name: "fake", version: "0" },
         { capabilities: { tools: {} } }
-      )
+      ).server
       mcp.setRequestHandler(ListToolsRequestSchema, () => ({
         tools: [
           {
@@ -57,7 +57,7 @@ export function startMcpServer(
         const seen: SeenCall = {
           name: call.params.name,
           args: call.params.arguments,
-          meta: call.params._meta as Record<string, unknown> | undefined,
+          meta: call.params._meta,
           authorization,
         }
         calls.push(seen)

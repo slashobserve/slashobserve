@@ -1,3 +1,4 @@
+import { z } from "zod"
 import { addDiscovery, type Discovery } from "./brief/digest"
 import { byteLength } from "./brief/gofmt"
 import { type Message, render } from "./brief/render"
@@ -21,11 +22,12 @@ import {
 } from "./guard"
 import { log } from "./log"
 import type { RunTools, ToolReply } from "./mcp"
+import { isRecord, oneOf } from "./narrow"
 import { isSave, readsData, sweepTools } from "./phase"
 import {
   type AgentSettings,
+  agentState,
   type BriefAnswer,
-  type BriefReason,
   briefReasons,
   maxAgentStateBytes,
   type ReportedStep,
@@ -33,7 +35,7 @@ import {
   type Usage,
 } from "./protocol"
 import type { AgentNotes } from "./reporter"
-import { classify, full, parseTask, type Task, taskName } from "./route/route"
+import { classify, full, type Task, taskName, tasks } from "./route/route"
 import type { ToolCall, ToolSpec } from "./session/types"
 import {
   checkCandidates,
@@ -62,20 +64,50 @@ const noteHypotheses = "note_hypotheses"
 const maxStoredDigestBytes = 8 << 10
 const sweepReadTimeoutMs = defaultLimits.time
 
-type Triage = { block: string; leads: Lead[]; calls: number; duration: number }
+const leadShape = z.object({
+  id: z.string(),
+  service: z.string(),
+  text: z.string(),
+  next: z.string(),
+}) satisfies z.ZodType<Lead>
 
-type Stored = {
-  version: 1
-  task: Task
-  guard: GuardState
-  grounding: GroundingRecord | null
-  triage: Triage | null
-  digest: Discovery[]
-  dataReads: number
-  transientAt: Record<string, number>
-}
+const triageShape = z.object({
+  block: z.string(),
+  leads: z.array(leadShape),
+  calls: z.number(),
+  duration: z.number(),
+})
+
+type Triage = z.infer<typeof triageShape>
+
+const discoveryShape = z.object({
+  datasource: z.string(),
+  of: z.string(),
+  names: z.array(z.string()),
+}) satisfies z.ZodType<Discovery>
+
+const storedShape = z.object({
+  version: z.literal(1),
+  task: z
+    .enum([full, ...tasks])
+    .nullish()
+    .transform((t): Task => t ?? full),
+  guard: z.custom<GuardState>((v) => typeof v === "object" && v !== null),
+  grounding: z
+    .custom<GroundingRecord>(isRecord)
+    .nullish()
+    .transform((g) => g ?? null),
+  triage: triageShape.nullish().transform((t) => t ?? null),
+  digest: z.array(discoveryShape),
+  dataReads: z.number(),
+  transientAt: z.record(z.string(), z.number()),
+})
+
+type Stored = z.infer<typeof storedShape>
 
 type Carried = { triage: Triage | null }
+
+const carriedShape = z.object({ triage: triageShape.nullish() })
 
 export type StartInput = {
   mode: Mode
@@ -87,29 +119,17 @@ export type StartInput = {
 }
 
 function storedOf(raw: unknown): Stored | undefined {
-  const s = raw as Partial<Stored> | null | undefined
-  if (
-    typeof s !== "object" ||
-    s === null ||
-    s.version !== 1 ||
-    typeof s.guard !== "object" ||
-    s.guard === null ||
-    parseTask(String(s.task ?? "")) === undefined
-  ) {
-    return undefined
-  }
-  return s as Stored
+  const parsed = storedShape.safeParse(raw)
+  return parsed.success ? parsed.data : undefined
 }
 
 function carriedOf(raw: unknown): Carried {
-  const c = raw as Partial<Carried> | null | undefined
-  return { triage: c?.triage ?? null }
+  const parsed = carriedShape.safeParse(raw)
+  return { triage: parsed.success ? (parsed.data.triage ?? null) : null }
 }
 
 function reasonOf(raw: string): Reason {
-  return (briefReasons as readonly string[]).includes(raw)
-    ? (raw as BriefReason)
-    : ""
+  return oneOf(briefReasons, raw) ? raw : ""
 }
 
 function timeOf(text: string | null | undefined): number | undefined {
@@ -120,8 +140,7 @@ function timeOf(text: string | null | undefined): number | undefined {
 function keptDigest(entries: Discovery[]): Discovery[] {
   let bytes = 0
   let kept = 0
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const e = entries[i] as Discovery
+  for (const e of entries.toReversed()) {
     bytes += byteLength(e.datasource) + byteLength(e.of)
     for (const name of e.names) {
       bytes += byteLength(name)
@@ -139,9 +158,7 @@ function savedPanels(answer: BriefAnswer): boolean {
 }
 
 function argsOf(value: unknown): Args {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as Args)
-    : {}
+  return isRecord(value) ? value : {}
 }
 
 type CallState = {
@@ -354,7 +371,7 @@ export class RunState implements Watch {
       out.stage_at_save = g.stage_at_save
     }
     if (g.hypotheses !== undefined && g.hypotheses.length <= 6) {
-      out.hypotheses = g.hypotheses as Array<Record<string, unknown>>
+      out.hypotheses = g.hypotheses
     }
     return out
   }
@@ -385,7 +402,7 @@ export class RunState implements Watch {
     const state = this.agentState()
     if (state !== this.sentState) {
       this.sentState = state
-      notes.agent_state = JSON.parse(state) as AgentNotes["agent_state"]
+      notes.agent_state = agentState.parse(JSON.parse(state))
     }
     return notes
   }
@@ -422,27 +439,30 @@ export class RunState implements Watch {
 
   admit(call: ToolCall, args: Args): Admitted {
     const guarded: Call = { name: call.name, input: call.input }
-    const state: CallState = {
-      call: guarded,
-      admission: undefined as unknown as Admission,
-    }
+    let check: SaveCheck | undefined
+    let candidates: CallState["candidates"]
     if (call.name === saveFinding) {
-      state.check = checkSave(this.grounding, args, this.prompt, this.task)
-      if (state.check.sendBack !== "") {
-        guarded.ungrounded = state.check.sendBack
+      check = checkSave(this.grounding, args, this.prompt, this.task)
+      if (check.sendBack !== "") {
+        guarded.ungrounded = check.sendBack
       }
-      state.candidates = checkCandidates(
+      candidates = checkCandidates(
         this.leads(),
         this.guard.state.ledger,
         this.transientAt,
         args
       )
-      if (state.candidates.unclosed !== "") {
-        guarded.unclosed = state.candidates.unclosed
+      if (candidates.unclosed !== "") {
+        guarded.unclosed = candidates.unclosed
       }
     }
     const adm = this.guard.admit(guarded)
-    state.admission = adm
+    const state: CallState = {
+      call: guarded,
+      admission: adm,
+      ...(check === undefined ? {} : { check }),
+      ...(candidates === undefined ? {} : { candidates }),
+    }
     this.calls.set(call.id, state)
     if (adm.verdict === "refuse") {
       this.steps.push({

@@ -1,4 +1,5 @@
 import { compareBytes, formatDuration } from "../brief/gofmt"
+import { aborted, at, last } from "../narrow"
 import { cluster, type Move, movesOf } from "./cluster"
 import {
   burstStarts,
@@ -179,7 +180,7 @@ const budgetFirst = "the sweep's call budget was spent first"
 const timeLimitDuring = "the sweep's time limit ran out during the read"
 
 function finest(m: Move): number {
-  let w = rungs[rungs.length - 1] as number
+  let w = last(rungs)
   for (const r of m.rows) {
     w = Math.min(w, r.rung)
   }
@@ -246,7 +247,7 @@ class Sweep {
         await read(this.abort)
         return true
       } catch (err) {
-        if (this.abort.aborted) {
+        if (aborted(this.abort)) {
           this.skip(step, uid, timeLimitDuring, signals)
         } else {
           const message = err instanceof Error ? err.message : String(err)
@@ -273,7 +274,10 @@ class Sweep {
       for (const signal of serviceSignals(src.type)) {
         tasks.push(
           (async () => {
-            let found = { field: "", names: [] as string[] }
+            let found: { field: string; names: string[] } = {
+              field: "",
+              names: [],
+            }
             if (
               !(await this.call("service map", src.uid, async (abort) => {
                 found = await this.r.services(src.uid, signal, abort)
@@ -460,7 +464,8 @@ class Sweep {
       basis: plan.basis,
       moved: false,
     }
-    const [req, errs] = reads as [(typeof reads)[0], (typeof reads)[0]]
+    const req = at(reads, 0)
+    const errs = at(reads, 1)
     this.addRows(
       metricRows(
         base,
@@ -677,7 +682,7 @@ class Sweep {
 
   async annotations(): Promise<void> {
     const rng = {
-      from: this.input.end - 2 * (rungs[rungs.length - 1] as number),
+      from: this.input.end - 2 * last(rungs),
       to: this.input.end,
     }
     let events: Event[] = []
@@ -691,7 +696,7 @@ class Sweep {
   }
 
   eventRange(): { rng: Window; step: number } {
-    const w = rungs[rungs.length - 1] as number
+    const w = last(rungs)
     return {
       rng: { from: this.input.end - w, to: this.input.end },
       step: Math.trunc(w / eventPoints),
@@ -935,7 +940,9 @@ export async function sweep(
       ? defaultLimits
       : limits
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), lim.time)
+  const timer = setTimeout(() => {
+    controller.abort()
+  }, lim.time)
   try {
     const sw = new Sweep(reader, lim, input, controller.signal)
     await sw.serviceMap()

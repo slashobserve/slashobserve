@@ -1,8 +1,5 @@
+import { isRecord } from "../../narrow"
 import { SessionError, type ToolSpec } from "../types"
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function describe(value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value)

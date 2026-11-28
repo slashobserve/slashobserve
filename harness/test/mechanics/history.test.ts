@@ -31,15 +31,17 @@ function result(callId: string, content: string, isError = false): ToolResult {
 
 describe("checkResults", () => {
   test("accepts one result per pending call, in order", () => {
-    expect(() =>
+    expect(() => {
       checkResults(
         "anthropic",
         false,
         ["c1", "c2"],
         [result("c1", "a"), result("c2", "b")]
       )
-    ).not.toThrow()
-    expect(() => checkResults("openai", false, [], [])).not.toThrow()
+    }).not.toThrow()
+    expect(() => {
+      checkResults("openai", false, [], [])
+    }).not.toThrow()
   })
 
   const rejected: Array<[string, boolean, string[], ToolResult[], string]> = [
@@ -75,12 +77,12 @@ describe("checkResults", () => {
   test.each(rejected)(
     "rejects %s",
     (_name, ended, pending, results, message) => {
-      expect(() => checkResults("anthropic", ended, pending, results)).toThrow(
-        SessionError
-      )
-      expect(() => checkResults("anthropic", ended, pending, results)).toThrow(
-        message
-      )
+      expect(() => {
+        checkResults("anthropic", ended, pending, results)
+      }).toThrow(SessionError)
+      expect(() => {
+        checkResults("anthropic", ended, pending, results)
+      }).toThrow(message)
     }
   )
 })
@@ -220,7 +222,7 @@ describe("pruning and cutting results", () => {
     expect(stubbed[2]).toEqual(
       toolMessage("flag", [calls[0]!], [result("c1", prunedResult)])
     )
-    expect(stubbed[4]).toBe(history[4]!)
+    expect(stubbed[4]).toBe(history[4])
     expect(withStubs(history, 0, pruner, "flag")).toBe(history)
   })
 

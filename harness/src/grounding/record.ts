@@ -6,6 +6,7 @@ import {
   parseFloat,
   trimSpace,
 } from "../brief/gofmt"
+import { at as itemAt, got, isRecord } from "../narrow"
 import { valuesIn } from "./figures"
 import { type Node, parseFirst } from "./node"
 import { minute, parseTime } from "./time"
@@ -97,7 +98,7 @@ export function normalName(s: string): string {
     if (/^[\p{L}\p{Nd}]$/u.test(ch)) {
       const lower = ch.toLowerCase()
       out +=
-        [...lower].length === 1
+        Array.from(lower).length === 1
           ? lower
           : String.fromCodePoint(lower.codePointAt(0) ?? 0)
     }
@@ -181,7 +182,7 @@ function valueOf(n: Node): Value {
   switch (n.kind) {
     case "object": {
       const map = new Map<string, Value>()
-      n.keys.forEach((key, i) => map.set(key, valueOf(n.vals[i] as Node)))
+      n.keys.forEach((key, i) => map.set(key, valueOf(itemAt(n.vals, i))))
       return { kind: "object", map }
     }
     case "array":
@@ -207,7 +208,7 @@ class Reading {
           return
         }
         for (const key of [...v.map.keys()].sort(compareBytes)) {
-          this.walk(v.map.get(key) as Value, childOf(at.key, key))
+          this.walk(got(v.map, key), childOf(at.key, key))
         }
         return
       }
@@ -313,10 +314,10 @@ function cut(s: string): string {
     return s
   }
   const raw = Buffer.from(s, "utf8").subarray(0, maxScannedBytes)
-  let text = raw.toString("utf8")
-  const chars = [...text]
+  const text = raw.toString("utf8")
+  const chars = Array.from(text)
   for (let i = chars.length - 1; i > 0; i--) {
-    if (isSpace(chars[i] as string)) {
+    if (isSpace(itemAt(chars, i))) {
       return chars.slice(0, i).join("")
     }
   }
@@ -352,13 +353,14 @@ export function addRead(
 function keepValues(r: GroundingRecord): void {
   let over = r.reads.reduce((n, read) => n + read.length, 0) - maxValues
   while (over > 0) {
-    const oldest = (r.reads[0] as number[]).length
+    const first = itemAt(r.reads, 0)
+    const oldest = first.length
     if (oldest <= over) {
       r.reads.shift()
       over -= oldest
       continue
     }
-    r.reads[0] = (r.reads[0] as number[]).slice(over)
+    r.reads[0] = first.slice(over)
     over = 0
   }
 }
@@ -444,7 +446,7 @@ const sourceName = /(?:^|[^A-Za-z0-9])([A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9])/gu
 export function sourceNames(text: string): string[] {
   const out: string[] = []
   for (const m of text.matchAll(sourceName)) {
-    const name = m[1] as string
+    const name = itemAt(m, 1)
     if (
       name.length < minNameRunes ||
       name.length > maxNameBytes ||
@@ -469,7 +471,8 @@ export function addSourced(
   }
   let text: unknown
   try {
-    text = (JSON.parse(content) as { text?: unknown } | null)?.text
+    const parsed: unknown = JSON.parse(content)
+    text = isRecord(parsed) ? parsed["text"] : undefined
   } catch {
     return
   }
@@ -500,7 +503,7 @@ function sameLabels(
   )
 }
 
-function same(f: Fact, g: Fact): boolean {
+function same(f: Omit<Fact, "id">, g: Omit<Fact, "id">): boolean {
   return (
     f.of === g.of &&
     f.text === g.text &&
@@ -516,12 +519,12 @@ function same(f: Fact, g: Fact): boolean {
 }
 
 export function addFact(r: GroundingRecord, f: Omit<Fact, "id">): string {
-  const found = r.facts.find((g) => same(g, f as Fact))
+  const found = r.facts.find((g) => same(g, f))
   if (found) {
     return found.id
   }
   r.nextFact++
-  const id = "f" + r.nextFact
+  const id = `f${r.nextFact}`
   r.facts.push({ id, ...f })
   if (r.facts.length > maxFacts) {
     r.facts.splice(0, r.facts.length - maxFacts)

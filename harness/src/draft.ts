@@ -1,5 +1,6 @@
 import { userMessage } from "./brief/render"
 import { log } from "./log"
+import { aborted } from "./narrow"
 import type { DraftApi } from "./mcp"
 import type { DraftFailure, DraftJob, FinishDraftInput } from "./protocol"
 import { failedCallFields } from "./run"
@@ -60,7 +61,7 @@ export async function draftLoop(
         await client.claimDraft(options.waitSeconds ?? draftWaitSeconds, signal)
       ).draft
     } catch (error) {
-      if (signal.aborted) {
+      if (aborted(signal)) {
         break
       }
       log("warn", "claim_draft failed", {
@@ -149,7 +150,9 @@ export async function runDraft(
   signal: AbortSignal
 ): Promise<void> {
   const controller = new AbortController()
-  const stop = (): void => controller.abort()
+  const stop = (): void => {
+    controller.abort()
+  }
   signal.addEventListener("abort", stop, { once: true })
   const deadline = setTimeout(stop, job.timeout_seconds * 1000)
   try {

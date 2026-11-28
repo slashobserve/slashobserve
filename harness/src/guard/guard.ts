@@ -1,3 +1,4 @@
+import { isRecord } from "../narrow"
 import { queryTools, readsData, saveTools } from "../phase"
 import type { AgentSettings, TurnMeta } from "../protocol"
 import * as answer from "./answer"
@@ -231,7 +232,7 @@ export function ledgerOf(input: string): Hypothesis[] {
   } catch {
     return []
   }
-  const items = (parsed as { hypotheses?: unknown } | null)?.hypotheses
+  const items = isRecord(parsed) ? parsed["hypotheses"] : undefined
   if (!Array.isArray(items)) {
     return []
   }
@@ -298,7 +299,7 @@ type SaveOutcome =
 function errorCode(content: string): string {
   try {
     const parsed: unknown = JSON.parse(content)
-    const code = (parsed as { code?: unknown } | null)?.code
+    const code = isRecord(parsed) ? parsed["code"] : undefined
     return typeof code === "string" ? code : ""
   } catch {
     return ""

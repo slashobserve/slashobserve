@@ -10,6 +10,7 @@ import {
   threshold,
   values,
 } from "./onset"
+import { got } from "../narrow"
 import { errorLevels, levelLabel } from "./queries"
 import {
   type Point,
@@ -169,7 +170,7 @@ export function metricRows(
 ): Row[] {
   const rows: Row[] = []
   for (const name of [...req.keys()].sort(compareBytes)) {
-    const points = req.get(name) as Point[]
+    const points = got(req, name)
     rows.push(requestRow(base, name, windowStart, points))
     if (errsRead) {
       const e = errorRow(base, name, windowStart, points, errs.get(name) ?? [])
@@ -328,7 +329,7 @@ export function logRows(
   const rows: Row[] = []
   const seconds = base.rung / 1000
   for (const name of [...lines.keys()].sort(compareBytes)) {
-    const points = lines.get(name) as Point[]
+    const points = got(lines, name)
     const perSecond = points.map((p) => ({
       at: p.at,
       value: p.value / (step / 1000),

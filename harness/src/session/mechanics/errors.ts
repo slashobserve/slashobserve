@@ -1,3 +1,4 @@
+import { isRecord } from "../../narrow"
 import { CallError, type CallDetails } from "../types"
 import { parseRetryAfter } from "./retry"
 import { truncateUtf8 } from "./compact"
@@ -37,10 +38,6 @@ export function scrubMessage(message: string, apiKey: string): string {
     .replace(notPrintable, " ")
     .trim()
   return truncateUtf8(printable, maxProviderMessageBytes)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function parsedBody(error: Record<string, unknown>): unknown {
