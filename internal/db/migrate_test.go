@@ -63,3 +63,16 @@ func TestADatabaseMigratedOnceMigratesAgainAsANoOp(t *testing.T) {
 		t.Fatalf("Migrate = %+v, %v, want nothing to do", applied, err)
 	}
 }
+
+func TestAStrayOlderHistoryTableDoesNotLockOutAMigratedDatabase(t *testing.T) {
+	database := dbtest.New(t)
+	database.Exec(t, `CREATE TABLE goose_db_version (id serial PRIMARY KEY, version_id bigint NOT NULL, is_applied boolean NOT NULL, tstamp timestamp NOT NULL DEFAULT now())`)
+	d, err := openWith(t, db.Config{URL: database.URL()})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	applied, err := d.Migrate(t.Context())
+	if err != nil || len(applied) != 0 {
+		t.Fatalf("Migrate = %+v, %v, want nothing to do", applied, err)
+	}
+}

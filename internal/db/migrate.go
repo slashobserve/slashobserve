@@ -23,10 +23,24 @@ func (d *DB) refuseOlderRelease(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if older {
-		return ErrNotUpgradable
+	if !older {
+		return nil
 	}
-	return nil
+	started, err := d.historyStarted(ctx)
+	if err != nil || started {
+		return err
+	}
+	return ErrNotUpgradable
+}
+
+func (d *DB) historyStarted(ctx context.Context) (bool, error) {
+	exists, err := d.tableExists(ctx, migrationTable)
+	if err != nil || !exists {
+		return false, err
+	}
+	var started bool
+	err = d.sqlDB.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+migrationTable+" WHERE version_id > 0)").Scan(&started)
+	return started, err
 }
 
 // The lock is polled with pg_try_advisory_lock from an idle session, as goose's own is: a waiter blocked inside
