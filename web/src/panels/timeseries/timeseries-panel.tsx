@@ -407,6 +407,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
         : colors.muted
     return {
       scale: scaleOf[key],
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- uPlot declares Side as an ambient const enum, which isolatedModules cannot reference
       side,
       show,
       stroke,
@@ -444,6 +445,7 @@ function createPlot(container: HTMLElement, config: PlotConfig): uPlot {
   }
 
   const valueScale = (settings: AxisSettings): uPlot.Scale => ({
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment -- uPlot declares Distr as an ambient const enum, which isolatedModules cannot reference
     ...(settings.percent
       ? {}
       : scaleDistribution(

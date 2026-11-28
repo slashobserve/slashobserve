@@ -322,6 +322,7 @@ export const components: Components = {
 
 export function renderHtml(html: string): ReactNode {
   const tree = htmlProcessor.runSync(htmlProcessor.parse(html))
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- hast-util-to-jsx-runtime returns the global JSX.Element, which React 19 no longer declares; declaring it narrows the library's component types
   return toJsxRuntime(tree, {
     Fragment,
     jsx,

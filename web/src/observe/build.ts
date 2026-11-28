@@ -71,6 +71,7 @@ function refetchRequest(client: QueryClient, requestId: string) {
 
 function untilAborted(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rejects with the signal's own reason, as fetch does
     const stop = () => reject(signal.reason)
     if (signal.aborted) stop()
     else signal.addEventListener("abort", stop, { once: true })

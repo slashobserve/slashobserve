@@ -312,6 +312,7 @@ export function PanelGrid<T>({
   }, [])
   useEffect(labelGrid, [label, labelGrid])
 
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a React context cannot carry the grid's row type parameter; DetailRow calls it with this grid's rows only
   const renderDetail = details?.render as
     ((row: unknown) => ReactNode) | undefined
 

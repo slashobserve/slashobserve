@@ -17,10 +17,10 @@ import type { WireFrame } from "@/dashboards/queries"
 import type { DatasourceStatus } from "@/datasources/queries"
 import { traceLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
-import type {
-  LogEntry,
-  LogLevelKind,
-  LogsDisplay,
+import {
+  logsDisplay,
+  type LogEntry,
+  type LogLevelKind,
 } from "@/panels/logs/logs-model"
 import {
   LogsView,
@@ -90,6 +90,7 @@ export function ExploreLogs({
     [datasourceUid, display]
   )
   const prepared = usePrepared(panel, frames)
+  const logs = useMemo(() => logsDisplay(prepared.display), [prepared.display])
   const { ref, width } = useElementSize<HTMLDivElement>()
   return (
     <div ref={ref} className="min-w-0" style={{ height }}>
@@ -99,7 +100,7 @@ export function ExploreLogs({
           frames={prepared.frames}
           fields={prepared.fields}
           zone={undefined}
-          display={prepared.display as LogsDisplay}
+          display={logs}
           width={width}
           height={height}
           {...(detailActions === undefined ? {} : { detailActions })}

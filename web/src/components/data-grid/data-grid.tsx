@@ -325,6 +325,7 @@ export function DataGrid<T>({
   )
   const narrowRows = useMemo(
     () =>
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a React context cannot carry the grid's row type parameter; NarrowRow reads it back for this grid's rows only
       ({
         columns,
         onHighlight: highlight,
@@ -358,6 +359,7 @@ export function DataGrid<T>({
           : undefined,
     [narrow, hasDetail, fullWidthRow]
   )
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a React context cannot carry the grid's row type parameter; DetailRow calls it with this grid's rows only
   const renderDetail = detail?.render as
     ((row: unknown) => ReactNode) | undefined
   const layout = gridLayout(rows.length)

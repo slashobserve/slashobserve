@@ -193,6 +193,7 @@ export function unwrap<T>(result: {
   if (!result.response.ok || result.error !== undefined) {
     throw toApiError(result.response, result.error)
   }
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- openapi-fetch types data optional on every result; validateResponses has checked a success body against its route's schema
   return result.data as T
 }
 

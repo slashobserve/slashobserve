@@ -31,6 +31,7 @@ const placedByPosition: ReadonlySet<Anchor["kind"]> = new Set([
 ])
 
 function layoutOf(published: PublishedLayout): never {
+  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- AnchorsModule takes each panel type's own layout as never, and useCanvasSurface loads the module for published.type
   return published.layout as never
 }
 

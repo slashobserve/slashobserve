@@ -66,6 +66,10 @@ const gridImports = {
     "Only @/components/data-grid imports AG Grid; pass columns to DataGrid.",
 }
 
+const typeChecked = ["src/**/*.{ts,tsx}", "e2e/**/*.ts"]
+
+const tests = ["src/**/*.test.{ts,tsx}", "src/test/**", "e2e/**/*.ts"]
+
 const panelTimeImports = {
   name: "@/lib/time",
   importNames: ["formatDateTime", "formatDateTimeMs", "formatTimeValue"],
@@ -124,6 +128,53 @@ export default defineConfig([
         panelTime: false,
       }),
     },
+  },
+  {
+    files: typeChecked,
+    extends: [tseslint.configs.strictTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      "@typescript-eslint/consistent-type-assertions": [
+        "error",
+        { assertionStyle: "never" },
+      ],
+      "@typescript-eslint/no-confusing-void-expression": [
+        "error",
+        { ignoreArrowShorthand: true },
+      ],
+      "@typescript-eslint/restrict-template-expressions": [
+        "error",
+        { allowNumber: true },
+      ],
+      "@typescript-eslint/only-throw-error": [
+        "error",
+        {
+          allow: [
+            {
+              from: "package",
+              package: "@tanstack/router-core",
+              name: ["Redirect", "NotFoundError"],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: tests,
+    rules: {
+      "@typescript-eslint/consistent-type-assertions": "off",
+      "@typescript-eslint/no-non-null-assertion": "off",
+    },
+  },
+  {
+    files: ["src/spec/validate.ts"],
+    extends: [tseslint.configs.disableTypeChecked],
   },
   {
     files: ["src/panels/**/*.{ts,tsx}"],

@@ -10,6 +10,9 @@ The Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`; read it before editing
   Node and pnpm are not used.
 - Every tsconfig is `strict` with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
   Narrow an index read or an optional key instead of casting it; app code adds no `!` and no `as` to get past either flag, and tests take a value that must exist through `must()` (`web/src/panels/must.ts`).
+- ESLint runs typescript-eslint `strictTypeChecked` on `src` and `e2e`, with no type assertion and no `!` outside tests (`as const` is not an assertion).
+  App code narrows instead, with `isRecord`, `isOneOf` and `keysOf` from `@/lib/parse` or zod at a boundary; a cast the types cannot avoid is a one-line `eslint-disable-next-line` that states the constraint.
+  `src/spec/validate.ts` skips the type-aware rules, which overflow the stack on the generated validator, and a component never shares its module name with a `.ts` file, because TypeScript then checks only the `.ts` one.
 - Add shadcn components with `bun x shadcn add <name>` from `web/`; they live in `web/src/components/ui`.
   Restyle every new one to the M6 rule set below before commit: controls `rounded-control` and `h-8`, popups and dialogs `border border-border` with no shadow, ring or backdrop blur, badges never pill-shaped, focus a solid 2px `ring-ring`.
 - Import `cn` only from `@/lib/utils`, which knows the custom `control` and `card` radii.

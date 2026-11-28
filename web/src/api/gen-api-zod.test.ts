@@ -145,6 +145,7 @@ function load(source: string): Generated {
     .replace(/^import .*$/gm, "")
     .replace(/: z\.ZodMiniType<[^\n=]*> =/g, " =")
     .replace(/^export const /gm, "const ")
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the generated module's source in memory, so the generator's output is tested without writing a file
   const run = new Function(
     "z",
     `${body}\nreturn { componentSchemas, responseSchemas }`

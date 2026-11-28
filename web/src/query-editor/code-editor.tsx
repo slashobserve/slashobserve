@@ -47,6 +47,7 @@ const IME_KEY_CODE = 229
 function isPlainEnter(event: KeyboardEvent) {
   return (
     event.key === "Enter" &&
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari reports the Enter that ends an IME composition only as keyCode 229, with isComposing already false
     event.keyCode !== IME_KEY_CODE &&
     !event.shiftKey &&
     !event.ctrlKey &&
