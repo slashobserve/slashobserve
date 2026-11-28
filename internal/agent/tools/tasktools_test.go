@@ -26,7 +26,7 @@ func offeredNames(r *Registry, run Run) []string {
 
 const taskToolsFixture = "../../../spec/examples/agent/route/task-tools.json"
 
-var updateTaskTools = flag.Bool("update", false, "rewrite spec/examples/agent/route/task-tools.json")
+var updateFixtures = flag.Bool("update", false, "rewrite the spec/examples fixtures this package writes")
 
 type taskToolsCase struct {
 	Task    route.Task `json:"task"`
@@ -73,7 +73,7 @@ func currentTaskTools(r *Registry) taskToolsCases {
 
 func TestEachTaskTypeOffersItsOwnTools(t *testing.T) {
 	r := New(Deps{LedgerTool: true})
-	if *updateTaskTools {
+	if *updateFixtures {
 		body, err := json.MarshalIndent(currentTaskTools(r), "", "  ")
 		if err != nil {
 			t.Fatal(err)

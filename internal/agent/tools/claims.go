@@ -65,7 +65,7 @@ const (
 		`"max_save_output_tokens":{"type":"integer","minimum":0},` +
 		`"nudges":{"type":"integer","minimum":0},"save_now_refusals":{"type":"integer","minimum":0},"stalled_turns":{"type":"integer","minimum":0},` +
 		`"one_panel_refusals":{"type":"integer","minimum":0},"repair_rounds":{"type":"integer","minimum":0},` +
-		`"hypotheses":{"type":"array","maxItems":6,"items":{"type":"object"},"description":"Your hypothesis ledger, as note_hypotheses takes it."},` +
+		`"hypotheses":{"type":"array","maxItems":6,"items":` + schemaHypothesis + `,"description":"Your hypothesis ledger, as note_hypotheses takes it."},` +
 		`"call_limit":{"type":"integer","minimum":0},"stage_at_save":{"type":"string","enum":["orient","hypothesize","test","conclude"]}},"additionalProperties":false}`
 
 	schemaGetRunBrief = `{"type":"object","properties":{` +
