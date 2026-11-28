@@ -262,7 +262,7 @@ This state is computed from stored fields on every read; nothing stores it.
 
 ## Dashboard save
 
-`POST /dashboards/{id}/versions` and `PATCH /dashboards/{id}/panels` return the `outcome` of the save, and so do the `update_dashboard` and `update_panels` tools.
+`POST /dashboards/{id}/versions` and `POST /dashboards/{id}/panels` return the `outcome` of the save, and so do the `update_dashboard` and `update_panels` tools.
 This state is computed from stored fields on every read; nothing stores it.
 
 | State | When |

@@ -407,14 +407,14 @@ See [The preflight brief](../concepts/investigate.md#the-preflight-brief).
 
 ### Details of `SLASHOBSERVE_AGENT_FINDING_GROUNDING`
 
-With `enforce`, the server keeps a bounded record of what an investigation read, and checks the finding against it when the agent saves.
+With `enforce`, the built-in agent keeps a bounded record of what an investigation read, and checks the finding against it before it saves.
 The record holds up to 2,000 numbers, rounded to 3 significant figures and kept per read, the names the run saw, the time ranges it queried and the times its results showed.
 A cited fact always passes, a typed figure within 1% of a fact passes and one further from it than 1% but within the tolerance below does not, a trace or span id passes only whole and read, and figures that are not measurements, such as a number from the question, a version, a port, an HTTP status, a window or step duration or a year, are not checked; otherwise a figure in the Markdown or the impact passes when it is within 2% of a number the run read, or within the precision it was written with but never more than 10% away, or when it is the difference, sum, ratio or percentage change of two numbers from the same read; a percentage is compared as a fraction.
 Times, dates, whole numbers of 10 or less with no unit, code spans and links are not checked, a small number with a unit such as `3 s` is, and `ms` and `s` and `K` and `M` are read as units.
 `root_cause.component` passes when it matches a name the run discovered or saw as a label value or a trace's service, as a whole or by whole words, and `onset` passes when it falls inside a time range the run queried or next to a time a result showed, give or take a minute.
 Each entry of `causes` is checked the same way: its component name, its trigger key, its onset, each fact id of its evidence, which must be one the run's results gave, and each trace id, which must be one it read.
 
-With `enforce`, the server also scores each cause from 0 to 1 from what it can check, and that score decides whether the finding states the cause; see [Investigate](../concepts/investigate.md#causes-and-confidence).
+With `enforce`, the built-in agent also scores each cause from 0 to 1 from what it can check, and that score decides whether the finding states the cause; see [Investigate](../concepts/investigate.md#causes-and-confidence).
 With `off`, causes are not scored and every cause is stated.
 
 The measurement and trace reads also number their values as facts (`"facts":{"value":"f3"}` beside the value), and the run keeps the newest 400 facts with their full-precision values, labels, windows and queries; see [Investigate](../concepts/investigate.md#facts).
@@ -426,7 +426,7 @@ The measurement and trace reads also number their values as facts (`"facts":{"va
 
 A send-back is not a rejected save: it does not count toward the 3 rejected saves in a row, and the call that answers it may read past the call limit.
 The check never fails a run.
-It covers every run that can save a finding, an investigation, a question asked on Home and a revision, of the built-in agent and of connected agents, and a run keeps the mode it started with across a restart; `save_finding` also takes `answers`, one fact per quantity the question asks for, and two facts for one quantity are an item of the check.
+It covers every built-in agent run that can save a finding, an investigation, a question asked on Home and a revision, and a run keeps the mode it started with across a restart; a connected agent's findings are not checked; `save_finding` also takes `answers`, one fact per quantity the question asks for, and two facts for one quantity are an item of the check.
 The items are returned as `unverified` on the finding and on the observation's `findings`, and the observation shows one line under its header.
 Changing the setting needs a server restart.
 
