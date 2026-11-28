@@ -527,3 +527,39 @@ describe("a cause the model filled an agent-only field of", () => {
     expect(typeof check.causes?.[0]?.score).toBe("number")
   })
 })
+
+describe("with grounding off", () => {
+  test("a cause keeps none of the model's own scoring", () => {
+    const input = {
+      markdown: "payments ran out of connections",
+      root_cause: { component: "payments", summary: "s", score: 0.9 },
+      causes: [
+        {
+          component: { kind: "service", name: "payments" },
+          mechanism: "the pool ran out",
+          score: 0.99,
+          band: "high",
+          signals: { kinds: ["metrics"] },
+          queries: ["up"],
+        },
+      ],
+    }
+    const check = checkSave(
+      undefined,
+      input,
+      "why did checkout fail",
+      parseTask("") as Task
+    )
+    expect(savedFinding(undefined, input, check)).toEqual({
+      markdown: "payments ran out of connections",
+      root_cause: { component: "payments", summary: "s" },
+      causes: [
+        {
+          component: { kind: "service", name: "payments" },
+          mechanism: "the pool ran out",
+        },
+      ],
+      unverified: [],
+    })
+  })
+})

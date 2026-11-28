@@ -122,6 +122,22 @@ function scoreInto(c: Fields, scored: ScoredCause): void {
   }
 }
 
+const scoredKeys = ["signals", "score", "band", "queries"]
+
+function withoutModelScores(finding: Fields): void {
+  const causes: unknown = finding["causes"]
+  const all = Array.isArray(causes)
+    ? Array.from(causes, (cause: unknown) => cause)
+    : []
+  for (const cause of [finding["root_cause"], ...all]) {
+    if (isFields(cause)) {
+      for (const key of scoredKeys) {
+        Reflect.deleteProperty(cause, key)
+      }
+    }
+  }
+}
+
 export function savedFinding(
   r: GroundingRecord | undefined,
   input: unknown,
@@ -133,6 +149,7 @@ export function savedFinding(
   }
   const out: Fields = structuredClone(input)
   out["unverified"] = [...check.unverified, ...more]
+  withoutModelScores(out)
   if (!r) {
     return out
   }
