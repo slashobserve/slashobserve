@@ -23,7 +23,7 @@ function frame(names: string[], values: unknown[][] = []): WireFrame {
       type: "string",
       values: values[index] ?? [],
     })),
-  } as WireFrame
+  }
 }
 
 describe("traceIdField", () => {

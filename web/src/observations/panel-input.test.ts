@@ -21,7 +21,7 @@ function panel(overrides: Record<string, unknown> = {}): DataPanel {
     gridPos: { x: 4, y: 9, w: 12, h: 6 },
     queries: [{ query: "rate(http_requests_total[5m])" }],
     ...overrides,
-  } as DataPanel
+  }
 }
 
 const service = {

@@ -1,4 +1,3 @@
-import { QueryClient } from "@tanstack/react-query"
 import {
   createMemoryHistory,
   createRootRoute,
@@ -69,7 +68,7 @@ describe("LogsSource", () => {
 })
 
 describe("preloadLogsSource", () => {
-  const client = () => testQueryClient() as QueryClient
+  const client = () => testQueryClient()
 
   it("loads the sources for an Admin on the audit datasource", async () => {
     const fetch = stubFetch()

@@ -45,7 +45,7 @@ function item(over: Partial<InboxItem> = {}): InboxItem {
 }
 
 function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data as InboxItem["data"]
+  return data
 }
 
 describe("itemText", () => {

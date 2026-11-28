@@ -7,7 +7,7 @@ import { DurationScatter } from "./duration-scatter"
 import type { TraceRow } from "./trace-rows"
 
 const rows: TraceRow[] = Array.from({ length: 50 }, (_, index) => ({
-  traceId: `${index.toString(16).padStart(32, "0")}`,
+  traceId: index.toString(16).padStart(32, "0"),
   start: 1_000 + index * 10,
   service: "checkout",
   span: "GET /cart",

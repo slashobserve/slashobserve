@@ -29,7 +29,7 @@ const ada = {
 }
 
 function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data as InboxItem["data"]
+  return data
 }
 
 function item(over: Partial<InboxItem>): InboxItem {

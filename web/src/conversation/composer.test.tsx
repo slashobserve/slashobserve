@@ -4,7 +4,6 @@ import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { datasourceKeys, observeKeys } from "@/api/keys"
-import type { ObserveRequest } from "@/observe/queries"
 import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
@@ -118,7 +117,7 @@ function renderComposer(
       status: "running",
       can_cancel: true,
       cancel_requested_at: null,
-    } as Partial<ObserveRequest> as ObserveRequest)
+    })
   }
   const onSent = vi.fn<(sent: SentResult) => void>()
   const result = renderWithProviders(

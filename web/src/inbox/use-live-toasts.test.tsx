@@ -35,7 +35,7 @@ function setHidden(hidden: boolean) {
 const dashboardId = "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71"
 
 function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data as InboxItem["data"]
+  return data
 }
 
 function mention(seq: number): InboxItem {

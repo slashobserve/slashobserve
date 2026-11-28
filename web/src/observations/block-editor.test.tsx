@@ -369,9 +369,7 @@ describe("editableBlock", () => {
 
   it("opens nothing for a missing block, another kind or a row", () => {
     expect(editableBlock(undefined, page)).toBeNull()
-    expect(
-      editableBlock({ ...panelBlock([]), kind: "text" } as Block, page)
-    ).toBeNull()
+    expect(editableBlock({ ...panelBlock([]), kind: "text" }, page)).toBeNull()
     expect(
       editableBlock(
         { ...panelBlock([]), body: { panel: { type: "row", title: "Group" } } },

@@ -381,9 +381,7 @@ describe("Discussion with a run", () => {
       restricted: false,
       title: "Latency rose",
       markdown: "Latency **doubled** after the deploy.",
-      evidence: [
-        { id: "e1", type: "timeseries", title: "Latency" },
-      ] as unknown as Finding["evidence"],
+      evidence: [{ id: "e1", type: "timeseries", title: "Latency" }],
       from: "2020-11-10T08:00:00Z",
       to: "2020-11-10T09:00:00Z",
       as_of: null,

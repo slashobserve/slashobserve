@@ -19,9 +19,7 @@ function finding(patch: Partial<Finding> = {}): Finding {
     restricted: false,
     title: "Checkout errors rose after the deploy",
     markdown: "The error rate doubled at 10:02.",
-    evidence: [
-      { id: "evidence-1", type: "timeseries", title: "Error rate" },
-    ] as unknown as Finding["evidence"],
+    evidence: [{ id: "evidence-1", type: "timeseries", title: "Error rate" }],
     from: "2026-11-06T10:00:00Z",
     to: "2026-11-06T11:00:00Z",
     as_of: null,

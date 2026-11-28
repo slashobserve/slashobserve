@@ -139,7 +139,7 @@ describe("traceColumnOverrides", () => {
   })
 
   it("keeps a unit or links the panel already sets", () => {
-    const setUnit = panel({ unit: "ms" } as Partial<DataPanel>)
+    const setUnit = panel({ unit: "ms" })
     expect(
       overridesOf(setUnit, [search()], [tempo]).map((o) => o.match)
     ).toEqual([{ field: "TraceId" }])

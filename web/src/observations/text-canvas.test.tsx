@@ -88,7 +88,7 @@ function message(threadId: string): Message {
     can_delete: false,
     block_id: "b1",
     reply_to: null,
-  } as Message
+  }
 }
 
 const otherBlock = {

@@ -106,7 +106,7 @@ function pillOf(filter: unknown): NewPill | null {
   if (meta?.type === "phrases" && Array.isArray(params)) {
     const values = params.map(scalarText)
     return values.length > 0 && values.every((value) => value !== undefined)
-      ? { ...base, kind: "oneOf", values: values as string[] }
+      ? { ...base, kind: "oneOf", values: values }
       : null
   }
   return null

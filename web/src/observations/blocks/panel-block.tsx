@@ -244,7 +244,7 @@ function ReadablePanelBlock({
         datasourceUid)
 
   if (isRowPanel(panel)) return null
-  const layoutPanel = panel as LayoutPanel
+  const layoutPanel = panel
 
   return (
     <BlockFrame

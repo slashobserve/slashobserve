@@ -127,7 +127,7 @@ export function runBlockBody(block: Block): RunBlockBody | null {
   if (typeof runId !== "string" || runId === "") return null
   if (!Array.isArray(cites)) return null
   if (!cites.every((cite) => typeof cite === "string")) return null
-  return { runId, cites: cites as string[] }
+  return { runId, cites: cites }
 }
 
 export function datasourceUidOf(panel: DataPanel): string | undefined {

@@ -107,5 +107,5 @@ function locate(layout: TextLayout, anchor: Anchor): Rect | null {
 
 export const textAnchors: AnchorsModule = {
   hitTest: () => null,
-  locate: locate as NonNullable<AnchorsModule["locate"]>,
+  locate: locate,
 }

@@ -53,7 +53,7 @@ const reasonLabels: Record<InboxReason, string> = {
 }
 
 function field(item: InboxItem, key: string): unknown {
-  return (item.data as Record<string, unknown>)[key]
+  return item.data[key]
 }
 
 function textField(item: InboxItem, key: string): string | null {

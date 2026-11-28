@@ -22,18 +22,16 @@ const body = { width: 400, height: 200 }
 const bar: Rect = { x: 100, y: 40, width: 40, height: 120 }
 
 const module: AnchorsModule = {
-  hitTest: ((layout: { hit: boolean }, point: Point) =>
+  hitTest: (layout: { hit: boolean }, point: Point) =>
     layout.hit
       ? {
           kind: "bar",
           pos: { x: point.x / 400, y: point.y / 200 },
           category: "checkout",
         }
-      : null) as AnchorsModule["hitTest"],
-  locate: ((layout: { bar: Rect | null }, anchor: Anchor) =>
-    anchor.category === "checkout" ? layout.bar : null) as NonNullable<
-    AnchorsModule["locate"]
-  >,
+      : null,
+  locate: (layout: { bar: Rect | null }, anchor: Anchor) =>
+    anchor.category === "checkout" ? layout.bar : null,
 }
 
 function surface(layout: { hit?: boolean; bar?: Rect | null }): CanvasSurface {
@@ -162,7 +160,7 @@ describe("placePin on a time chart", () => {
     hidden: [{ service: "payments" }],
   }
   const onChart: CanvasSurface = {
-    module: timeseries as AnchorsModule,
+    module: timeseries,
     published: { type: "timeseries", layout: chart },
   }
   const iso = (seconds: number) => new Date(seconds * 1000).toISOString()
@@ -260,12 +258,12 @@ describe("dragAnchor", () => {
   const ranged: CanvasSurface = {
     module: {
       ...module,
-      rangeTest: ((_layout: unknown, start: Point, end: Point) => ({
+      rangeTest: (_layout: unknown, start: Point, end: Point) => ({
         kind: "range",
         pos: { x: 0, y: 0 },
         from: String(start.x),
         to: String(end.x),
-      })) as NonNullable<AnchorsModule["rangeTest"]>,
+      }),
     },
     published: { type: "timeseries", layout: {} },
   }
@@ -296,10 +294,10 @@ describe("revealAnchor", () => {
     const revealing: CanvasSurface = {
       module: {
         ...module,
-        reveal: ((_layout: unknown, anchor: Anchor) => {
+        reveal: (_layout: unknown, anchor: Anchor) => {
           asked.push(anchor)
           return true
-        }) as NonNullable<AnchorsModule["reveal"]>,
+        },
       },
       published: { type: "table", layout: {} },
     }

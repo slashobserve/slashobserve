@@ -71,7 +71,7 @@ function message(threadId: string, body: string): Message {
     can_delete: false,
     block_id: null,
     reply_to: null,
-  } as Message
+  }
 }
 
 const agent: Message["actor"] = {

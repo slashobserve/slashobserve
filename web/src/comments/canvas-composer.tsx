@@ -377,7 +377,10 @@ export function CanvasLayer({
       if (element === null || container === null) return
       const target = event.target
       if (!(target instanceof Node) || !container.contains(target)) return
-      if (press === null && onPin(event)) return setHover(null)
+      if (press === null && onPin(event)) {
+        setHover(null)
+        return
+      }
       const anchor =
         dragged(event, element) ?? (inBody(event) ? targetOf(event) : null)
       setHover({

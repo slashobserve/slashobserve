@@ -68,14 +68,10 @@ export function useSourceSwitchSearch(
   if (pageKind === undefined) return {}
   if (pageKind !== kind) return carriedRange(search)
   if (kind === "logs") {
-    return logsSwitchSearch(
-      search as LogsSearch,
-      current?.type ?? "",
-      targetType
-    )
+    return logsSwitchSearch(search, current?.type ?? "", targetType)
   }
-  if (kind === "traces") return tracesSwitchSearch(search as TraceSearch)
-  return metricsSwitchSearch(search as MetricsSearch)
+  if (kind === "traces") return tracesSwitchSearch(search)
+  return metricsSwitchSearch(search)
 }
 
 export function useListedSources(kind: ExploreKind) {

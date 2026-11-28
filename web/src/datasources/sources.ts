@@ -172,9 +172,9 @@ export function exploreLink(
   uid: string,
   search: LogsSearch | TraceSearch | MetricsSearch
 ) {
-  if (kind === "logs") return logsLink(uid, search as LogsSearch)
-  if (kind === "traces") return tracesLink(uid, search as TraceSearch)
-  return metricsLink(uid, search as MetricsSearch)
+  if (kind === "logs") return logsLink(uid, search)
+  if (kind === "traces") return tracesLink(uid, search)
+  return metricsLink(uid, search)
 }
 
 export function logsSwitchSearch(
