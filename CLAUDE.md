@@ -108,7 +108,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 
 - Pin exact versions only, and only versions released at least 14 days earlier.
   `web/bunfig.toml` and `harness/bunfig.toml` enforce both for npm packages; Go dependencies are exact in `go.mod`.
-- `go.mod` has `ignore ./web` so `./...` skips the frontend's `node_modules`; keep it (requires Go 1.25 or newer).
+- `go.mod` has `ignore ./web` and `ignore ./harness` so `./...` skips their `node_modules`, where npm packages ship Go files of their own; keep both (requires Go 1.25 or newer).
 - Dev tools run as `go tool -modfile=tools/<tool>/go.mod <tool>`; bump one with `go get -modfile=tools/<tool>/go.mod -tool <package>@<version>`; never run `go mod tidy` against a tool modfile.
 - `mark3labs/mcp-go` serves `/mcp`, and only `internal/server/mcp` imports it as a server; `internal/inboundmcp` is the one place that imports it as a client outside tests, and the tests of `tools/codeserver` import its client to call the server they start; `tools/codeserver` (the demo's code server, its own binary) imports it as a server too.
 - The model clients are `ai`, `@ai-sdk/anthropic` and `@ai-sdk/openai-compatible`, in the harness only: the server makes no model call, and hands the harness the model turns of query drafts through `claim_draft` and `finish_draft`; only the price table (`internal/llm/pricing`) stays in Go.
