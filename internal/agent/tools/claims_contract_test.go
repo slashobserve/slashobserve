@@ -44,7 +44,7 @@ func TestClaimToolSchemasMatchTheSharedFixtures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	for _, c := range claimContracts {
 		t.Run(c.name, func(t *testing.T) {
 			var want bytes.Buffer
