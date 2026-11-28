@@ -3,7 +3,8 @@ import { assetGeojsonUrl, remoteHost } from "@/lib/remote-assets"
 
 import type { Detail, Tip } from "../geo-model"
 import { project, type LonLat, type Point } from "../projection"
-import { isRecord, wireText } from "../../display-read"
+import { isRecord } from "@/lib/parse"
+import { wireText } from "../../display-read"
 
 export type Position = readonly [number, number, ...number[]]
 

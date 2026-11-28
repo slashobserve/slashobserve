@@ -1,4 +1,4 @@
-import { isOneOf } from "@/conversation/narrow"
+import { isOneOf } from "@/lib/parse"
 
 const rangeOps = [">", ">=", "<", "<="] as const
 

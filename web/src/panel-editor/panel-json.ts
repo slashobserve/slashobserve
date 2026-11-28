@@ -7,6 +7,7 @@ import {
 } from "@/spec"
 
 import { isEditablePanel, type EditablePanel } from "./draft"
+import { isRecord } from "@/lib/parse"
 
 export const missingPanelMessage =
   "This panel is not in the version you are editing."
@@ -81,10 +82,6 @@ export function jsonErrorLine(
   if (!positioned) return undefined
   const before = text.slice(0, Number(positioned[1]))
   return before.split("\n").length
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 type PanelKind = "data" | "text" | "dashlist" | "news"

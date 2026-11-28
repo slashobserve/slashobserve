@@ -6,7 +6,7 @@ import {
   unwrap,
 } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
-import { isRecord } from "@/conversation/narrow"
+import { isRecord } from "@/lib/parse"
 
 type Block = components["schemas"]["ObservationBlock"]
 

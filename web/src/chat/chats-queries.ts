@@ -14,7 +14,7 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { chatKeys, observeKeys, type ChatsFilters } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
-import { noCursor } from "@/conversation/narrow"
+import { noCursor } from "@/lib/paging"
 
 export type Chat = components["schemas"]["Chat"]
 
@@ -49,7 +49,7 @@ function chatsQuery(filters: ChatsFilters, limit: number) {
           signal,
         })
         .then(unwrap),
-    initialPageParam: noCursor(),
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 10_000,
     refetchInterval: (query) =>

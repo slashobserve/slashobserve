@@ -66,7 +66,7 @@ import { problemOf, unreadableKql, type QueryProblem } from "./query-problem"
 import { QueryProblemCard } from "./query-problem-card"
 import { isSearchFamily, queryModeLabel, type LogsSearch } from "./search"
 import { useLogsWorkspace } from "./workspace"
-import { isRecord } from "@/conversation/narrow"
+import { isRecord } from "@/lib/parse"
 
 const askPlaceholder =
   "Ask in plain language, like: errors from checkout in the last hour with a trace id"

@@ -31,7 +31,7 @@ import {
   type SourceProblems,
 } from "./problems"
 import type { MCPSource } from "./queries"
-import { keysOf } from "@/conversation/narrow"
+import { keysOf } from "@/lib/parse"
 
 type Props = {
   formId: string

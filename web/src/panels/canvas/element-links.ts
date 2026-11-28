@@ -2,7 +2,7 @@ import type { Link } from "@/spec"
 
 import { resolveLink, type LinkScope, type ResolvedLink } from "../field-config"
 import type { ActionValue, RunnableAction } from "../actions/actions"
-import { isRecord } from "../display-read"
+import { isRecord } from "@/lib/parse"
 
 export type OneClick = "link" | "action"
 

@@ -2,7 +2,7 @@ import { feature, mesh } from "topojson-client"
 
 import { parseGeojson, type Feature } from "./layers/geojson"
 import { project } from "./projection"
-import { isRecord } from "../display-read"
+import { isRecord } from "@/lib/parse"
 
 type MeshArguments = Parameters<typeof mesh>
 type Topology = MeshArguments[0] & {

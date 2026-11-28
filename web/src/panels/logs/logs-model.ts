@@ -8,7 +8,8 @@ import {
   type PreparedFrame,
 } from "../transforms"
 import { rowCount } from "../transforms/names"
-import { flag, isRecord, oneOf, optionalOneOf, wireText } from "../display-read"
+import { isRecord } from "@/lib/parse"
+import { flag, oneOf, optionalOneOf, wireText } from "../display-read"
 
 export const maxEntries = 1000
 

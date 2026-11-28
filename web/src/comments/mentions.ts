@@ -1,5 +1,5 @@
 import type { components } from "@/api/schema.gen"
-import { isOneOf } from "@/conversation/narrow"
+import { isOneOf } from "@/lib/parse"
 
 type Mention = components["schemas"]["Mention"]
 

@@ -20,7 +20,7 @@ import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
 import { historyTabs, useHistoryPanel } from "./history-store"
 import { ImportHistory } from "./import-history"
 import { canSaveAsPrompt, savePromptButtonId } from "./save-prompt-target"
-import { isOneOf } from "@/conversation/narrow"
+import { isOneOf } from "@/lib/parse"
 
 const pageSize = 20
 const searchDelayMs = 250

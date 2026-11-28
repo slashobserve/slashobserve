@@ -3,7 +3,7 @@ import { isTimeValue } from "@/lib/time"
 import type { NewPill } from "./pills"
 import { withForm } from "./query-form"
 import { decodeRison, RisonError } from "./rison"
-import { isRecord } from "@/conversation/narrow"
+import { isRecord } from "@/lib/parse"
 
 export class DiscoverUrlError extends Error {
   constructor(message: string) {

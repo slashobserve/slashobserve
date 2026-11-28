@@ -22,7 +22,7 @@ import {
   type PreparedField,
   type PreparedFrame,
 } from "../transforms"
-import { isRecord } from "../display-read"
+import { isRecord } from "@/lib/parse"
 
 type HeatmapMode = "buckets" | "ordinal" | "calculated"
 

@@ -3,7 +3,8 @@ import { abbreviateTimeUnits } from "@/lib/units"
 import { displayValue, type FieldResolver } from "../field-config"
 import type { PreparedField, PreparedFrame } from "../transforms"
 import { rowCount } from "../transforms/names"
-import { isRecord, wireText } from "../display-read"
+import { isRecord } from "@/lib/parse"
+import { wireText } from "../display-read"
 
 export const maxSpans = 5000
 

@@ -2,7 +2,7 @@ import type { StatusTone } from "@/components/status-label"
 import { buildStatusText } from "@/observe/build"
 import { requestStatusView, type RequestSummary } from "@/observe/queries"
 import { requestOrigin } from "@/observe/request-origin"
-import { keysOf } from "@/conversation/narrow"
+import { keysOf } from "@/lib/parse"
 
 export function chatState(state: RequestSummary["state"]): {
   word: "Running" | "Stopped" | "Done"

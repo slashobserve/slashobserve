@@ -5,7 +5,7 @@ import { actionDefaults } from "@/spec"
 
 import { selectedValues } from "../field-config/variable-format"
 import { thresholdColor } from "../thresholds"
-import { isRecord } from "../display-read"
+import { isRecord } from "@/lib/parse"
 
 export type ActionContext = {
   dashboardId: string

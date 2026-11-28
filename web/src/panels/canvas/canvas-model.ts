@@ -38,7 +38,8 @@ import {
   type Placement,
   type Size,
 } from "./placement"
-import { isRecord, reducerOr, wireText } from "../display-read"
+import { isRecord } from "@/lib/parse"
+import { reducerOr, wireText } from "../display-read"
 
 const kinds = [
   "text",

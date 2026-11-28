@@ -1,6 +1,7 @@
 import { sameJson } from "@/lib/json"
 import { jsonErrorLine } from "@/panel-editor/panel-json"
 import { dataPanelTypes, type Dashboard, type SpecValidator } from "@/spec"
+import { isRecord } from "@/lib/parse"
 
 export type SpecJsonResult =
   | { kind: "unchanged" }
@@ -18,10 +19,6 @@ const panelKinds = new Set<string>([
 
 export function formatSpec(spec: Dashboard): string {
   return JSON.stringify(spec, null, 2)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function unknownTypes(value: Record<string, unknown>): Map<string, string> {

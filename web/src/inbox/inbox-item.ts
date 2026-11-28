@@ -9,7 +9,7 @@ import {
   proposalPath,
 } from "@/lib/links"
 import { plainTitle } from "@/comments/plain-title"
-import { isRecord } from "@/conversation/narrow"
+import { isRecord } from "@/lib/parse"
 
 export type InboxItem = components["schemas"]["InboxItem"]
 export type InboxReason = NonNullable<InboxItem["reason"]>

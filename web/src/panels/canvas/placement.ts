@@ -1,5 +1,5 @@
 import { zoomView, type View } from "../nodeGraph/zoom"
-import { isRecord } from "../display-read"
+import { isRecord } from "@/lib/parse"
 
 export type Box = { left: number; top: number; width: number; height: number }
 export type Size = { width: number; height: number }

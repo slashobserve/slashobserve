@@ -33,7 +33,8 @@ import {
   type ValueAxisSettings,
   type ValueScale,
 } from "../value-axis"
-import { isRecord, optionalSortBy, reducerList } from "../display-read"
+import { isRecord } from "@/lib/parse"
+import { optionalSortBy, reducerList } from "../display-read"
 
 export type XyShow = "points" | "lines" | "points+lines"
 type XyLegend = "bottom" | "right" | "hidden"

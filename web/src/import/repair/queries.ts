@@ -7,7 +7,7 @@ import {
 import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { repairKeys } from "@/api/keys"
-import { firstCursor } from "@/history/cursor"
+import { noCursor } from "@/lib/paging"
 import type { components } from "@/api/schema.gen"
 
 import { anyActive } from "./repair-state"
@@ -35,7 +35,7 @@ export function repairsQuery(folderId: string | null) {
           signal,
         })
         .then(unwrap),
-    initialPageParam: firstCursor(),
+    initialPageParam: noCursor,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: (query) =>
       anyActive(

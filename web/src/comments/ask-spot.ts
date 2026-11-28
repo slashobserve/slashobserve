@@ -2,7 +2,7 @@ import type { ContextChip } from "@/chat/context-chips"
 import { chipParts, describeAnchor } from "@/conversation/anchor"
 import type { ObserveRequest, RequestSummary } from "@/observe/queries"
 import type { Anchor } from "@/panels/anchors"
-import { isRecord } from "@/conversation/narrow"
+import { isRecord } from "@/lib/parse"
 
 export type PinTurn = Pick<
   RequestSummary,

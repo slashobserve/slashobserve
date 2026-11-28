@@ -29,7 +29,7 @@ import {
   type CellSpec,
 } from "./cells/cell-model"
 import type { SparkOptions } from "./cells/sparkline-shape"
-import { isRecord } from "../display-read"
+import { isRecord } from "@/lib/parse"
 
 type ColumnSource = { frame: PreparedFrame; field: PreparedField }
 

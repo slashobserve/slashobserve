@@ -33,7 +33,7 @@ import {
   useCreateObservation,
   type Observation,
 } from "./queries"
-import { isOneOf } from "@/conversation/narrow"
+import { isOneOf } from "@/lib/parse"
 
 type Props = {
   panel: DataPanel

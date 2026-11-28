@@ -10,6 +10,7 @@ import type { Block } from "@/observations/queries"
 import type { DataPanel, LayoutPanel, Panel, Variable } from "@/spec"
 
 import { blockRange } from "../panel-input"
+import { isRecord } from "@/lib/parse"
 
 export const blockPanelId = "block"
 
@@ -20,10 +21,6 @@ export type PanelBlockBody = {
   to?: string
 }
 export type RunBlockBody = { runId: string; cites: string[] }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function isPanelShape(value: unknown): value is Panel {
   return isRecord(value) && typeof value.type === "string"
