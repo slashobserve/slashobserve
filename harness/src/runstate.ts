@@ -1,3 +1,9 @@
+import {
+  isStoredRecord,
+  packRecord,
+  type StoredRecord,
+  unpackRecord,
+} from "./grounding/stored"
 import { z } from "zod"
 import { addDiscovery, type Discovery } from "./brief/digest"
 import { byteLength } from "./brief/gofmt"
@@ -94,9 +100,9 @@ const storedShape = z.object({
     .transform((t): Task => t ?? full),
   guard: z.custom<GuardState>((v) => typeof v === "object" && v !== null),
   grounding: z
-    .custom<GroundingRecord>(isRecord)
+    .custom<StoredRecord>(isStoredRecord)
     .nullish()
-    .transform((g) => g ?? null),
+    .transform((g) => (g ? unpackRecord(g) : null)),
   triage: triageShape.nullish().transform((t) => t ?? null),
   digest: z.array(discoveryShape),
   dataReads: z.number(),
@@ -419,11 +425,11 @@ export class RunState implements Watch {
   }
 
   private agentState(): string {
-    const stored: Stored = {
+    const stored: z.input<typeof storedShape> = {
       version: 1,
       task: this.task,
       guard: this.guard.snapshot(),
-      grounding: this.grounding ?? null,
+      grounding: this.grounding ? packRecord(this.grounding) : null,
       triage: this.triage,
       digest: this.digest,
       dataReads: this.dataReads,
