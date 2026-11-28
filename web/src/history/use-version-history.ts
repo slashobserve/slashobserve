@@ -10,6 +10,8 @@ import { dashboardKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { latestDashboardQuery } from "@/dashboards/queries"
 
+import { firstCursor } from "./cursor"
+
 export type VersionMeta = components["schemas"]["VersionMeta"]
 
 const pageSize = 50
@@ -17,7 +19,7 @@ const pageSize = 50
 export function useVersionHistory(id: string) {
   return useInfiniteQuery({
     queryKey: dashboardKeys.history(id),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: firstCursor(),
     queryFn: ({ pageParam, signal }) =>
       api
         .GET("/dashboards/{id}/versions", {

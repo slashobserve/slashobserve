@@ -76,28 +76,22 @@ function panelField(op: DiffChange["op"], rest: string[]): string {
 
 function collectTitles(panels: unknown, titles: Map<string, string>) {
   if (!Array.isArray(panels)) return
-  for (const panel of panels) {
+  const list: unknown[] = panels
+  for (const panel of list) {
     if (typeof panel !== "object" || panel === null) continue
-    const {
-      id,
-      title,
-      panels: children,
-    } = panel as {
-      id?: unknown
-      title?: unknown
-      panels?: unknown
-    }
+    const id = "id" in panel ? panel.id : undefined
+    const title = "title" in panel ? panel.title : undefined
     if (typeof id === "string") {
       titles.set(id, typeof title === "string" ? title : id)
     }
-    collectTitles(children, titles)
+    collectTitles("panels" in panel ? panel.panels : undefined, titles)
   }
 }
 
 export function panelTitles(spec: unknown): Map<string, string> {
   const titles = new Map<string, string>()
   if (typeof spec !== "object" || spec === null) return titles
-  collectTitles((spec as { panels?: unknown }).panels, titles)
+  collectTitles("panels" in spec ? spec.panels : undefined, titles)
   return titles
 }
 

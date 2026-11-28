@@ -109,7 +109,7 @@ export function RestoreVersionButton({
           if (next.kind !== "conflict") return
           setKnownLatest(next.latest)
           void queryClient
-            .fetchQuery({
+            .query({
               ...latestDashboardQuery(queryClient, dashboardId),
               staleTime: 0,
             })

@@ -33,8 +33,8 @@ function serve(versions: Record<string, unknown>[], status = 200) {
   vi.stubGlobal(
     "fetch",
     completing(
-      vi.fn(
-        async () =>
+      vi.fn(() =>
+        Promise.resolve(
           new Response(
             JSON.stringify(
               status === 200
@@ -43,6 +43,7 @@ function serve(versions: Record<string, unknown>[], status = 200) {
             ),
             { status, headers: { "Content-Type": "application/json" } }
           )
+        )
       )
     )
   )

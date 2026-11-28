@@ -10,11 +10,18 @@ export type ValueBlock = {
   json?: true
 }
 
+const stringify: (
+  value: unknown,
+  replacer?: null,
+  space?: number
+) => string | undefined = JSON.stringify
+
 function isQueryEntry(value: unknown): value is PanelQuery {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false
   }
-  const { query, ref } = value as { query?: unknown; ref?: unknown }
+  const query = "query" in value ? value.query : undefined
+  const ref = "ref" in value ? value.ref : undefined
   return (
     typeof query === "string" && (ref === undefined || typeof ref === "string")
   )
@@ -56,7 +63,7 @@ function queryChangeBlocks(field: string, value: unknown): ValueBlock[] | null {
 }
 
 function scalar(value: unknown): string {
-  return typeof value === "string" ? value : (JSON.stringify(value) ?? "")
+  return typeof value === "string" ? value : (stringify(value) ?? "")
 }
 
 function queryOptions(entry: PanelQuery): string {
@@ -130,7 +137,8 @@ function isWholePanel(value: unknown): value is WholePanel {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false
   }
-  const { type, gridPos } = value as { type?: unknown; gridPos?: unknown }
+  const type = "type" in value ? value.type : undefined
+  const gridPos = "gridPos" in value ? value.gridPos : undefined
   return (
     typeof type === "string" && typeof gridPos === "object" && gridPos !== null
   )
@@ -153,7 +161,7 @@ function panelBlocks(panel: WholePanel): ValueBlock[] {
 function plainText(value: unknown): string {
   if (typeof value === "string") return value
   if (value === undefined) return ""
-  return JSON.stringify(value, null, 2) ?? ""
+  return stringify(value, null, 2) ?? ""
 }
 
 export function formatValue(
