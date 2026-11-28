@@ -495,3 +495,35 @@ describe("bounds", () => {
     expect(formatFloat(-0, "g", 3)).toBe("-0")
   })
 })
+
+describe("a cause the model filled an agent-only field of", () => {
+  const input = {
+    markdown: "payments ran out of connections",
+    causes: [
+      {
+        component: { kind: "service", name: "payments" },
+        mechanism: "the pool ran out",
+        score: "high",
+        band: "strong",
+        signals: "all of them",
+      },
+    ],
+  }
+
+  test("is still grounded, and its own score is replaced", () => {
+    const r = startGrounding("enforce")
+    const check = checkSave(
+      r,
+      input,
+      "why did checkout fail",
+      parseTask("") as Task
+    )
+    expect(check.sendBack).toContain("payments")
+    expect(check.causes).toHaveLength(1)
+    const saved = savedFinding(r, input, check)
+    expect(saved).toMatchObject({
+      causes: [{ score: check.causes?.[0]?.score }],
+    })
+    expect(typeof check.causes?.[0]?.score).toBe("number")
+  })
+})
