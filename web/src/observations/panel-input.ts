@@ -24,7 +24,8 @@ function collectNames(value: unknown, into: Set<string>) {
 }
 
 function withSelection(variable: Variable, values: string[] | undefined) {
-  if (values === undefined || values.length === 0) return variable
+  const first = values?.[0]
+  if (values === undefined || first === undefined) return variable
   switch (variable.type) {
     case "query":
     case "custom": {
@@ -32,13 +33,13 @@ function withSelection(variable: Variable, values: string[] | undefined) {
       const chosen = all ? [ALL] : values
       return {
         ...variable,
-        default: variable.multi || all ? chosen : chosen[0],
-      } as Variable
+        default: variable.multi || all ? chosen : first,
+      }
     }
     case "textbox":
     case "interval":
     case "datasource":
-      return { ...variable, default: values[0] } as Variable
+      return { ...variable, default: first }
     default:
       return variable
   }

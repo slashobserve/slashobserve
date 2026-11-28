@@ -506,7 +506,7 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
         </p>
       )
     }
-    if (tail.shown && tail.buffer !== undefined) {
+    if (tail.shown) {
       return (
         <TailBody
           key={tail.buffer.startedAt}
@@ -517,12 +517,12 @@ export function ResultsSection({ actions }: { actions: ReactNode }) {
         />
       )
     }
-    if (!tail.shown && results.fetchStatus === "paused" && !results.data) {
+    if (results.fetchStatus === "paused" && !results.data) {
       return (
         <p className="p-3 text-[13px] text-muted-foreground">{offlineText}</p>
       )
     }
-    if (!tail.shown && results.isError && kept === undefined) {
+    if (results.isError && kept === undefined) {
       return (
         <div className="p-4">
           <ExploreFailure

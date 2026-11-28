@@ -260,11 +260,8 @@ function LogsWorkspaceView({
     queryFocus.current = focus
   }, [])
 
-  const tailFrames = liveTail.buffer?.frames
   const shownLines = tailShown
-    ? tailFrames
-      ? rowCount(tailFrames)
-      : 0
+    ? rowCount(liveTail.buffer.frames)
     : results.data
       ? rowCount(results.data.frames)
       : 0

@@ -91,7 +91,7 @@ class Reader {
     this.at++
     let result = ""
     while (this.at < this.text.length) {
-      const character = this.text[this.at]
+      const character = this.text.charAt(this.at)
       if (character === "'") {
         this.at++
         return result

@@ -1,6 +1,8 @@
 import { create } from "zustand"
 
-export type HistoryTab = "chats" | "imports"
+export const historyTabs = ["chats", "imports"] as const
+
+type HistoryTab = (typeof historyTabs)[number]
 
 type HistoryPanelState = {
   open: boolean

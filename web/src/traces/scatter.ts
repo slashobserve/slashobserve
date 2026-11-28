@@ -109,7 +109,7 @@ export function windowTicks(range: TimeWindow, maxTicks: number): number[] {
   if (!(span > 0)) return []
   const step =
     timeSteps.find((candidate) => span / candidate <= maxTicks) ??
-    timeSteps[timeSteps.length - 1]!
+    Math.max(...timeSteps)
   const offset = -new Date(range.start).getTimezoneOffset() * minute
   const ticks: number[] = []
   for (

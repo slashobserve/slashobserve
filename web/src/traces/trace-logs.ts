@@ -7,6 +7,7 @@ import { auditDatasourceUid } from "@/audit/audit-source"
 import { panelRequestLimiter } from "@/dashboards/limiter"
 import type { PanelDataResponse, WireFrame } from "@/dashboards/queries"
 import type { DatasourceStatus } from "@/datasources/queries"
+import { cellText } from "@/logs/plain-table"
 import { logsUrl } from "@/lib/links"
 import { requestZone } from "@/lib/time"
 import { clickhouseLogsTemplate, lokiAllStreams } from "@/logs/context-query"
@@ -231,7 +232,7 @@ export function traceLogLines(frames: readonly WireFrame[]): TraceLogLine[] {
     for (let row = 0; row < rows; row++) {
       lines.push({
         time: rowTime(frame, row),
-        body: String(body?.values[row] ?? ""),
+        body: cellText(body?.values[row]),
       })
     }
   }

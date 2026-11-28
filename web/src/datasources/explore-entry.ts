@@ -38,14 +38,14 @@ export function exploreEntryBeforeLoad(kind: ExploreKind) {
     }
     if (!carriesSearch(rest)) return
     const listed = await context.queryClient
-      .ensureQueryData(datasourcesQuery())
+      .query({ ...datasourcesQuery(), staleTime: "static" })
       .catch(() => undefined)
     const target =
       listed === undefined
         ? undefined
         : defaultSource(
             kind,
-            browsableSources(kind, sourcesOf(kind, listed.datasources)),
+            browsableSources(kind, sourcesOf(kind, listed)),
             recentSources(kind)
           )
     if (target !== undefined) {

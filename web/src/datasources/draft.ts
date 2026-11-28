@@ -270,7 +270,7 @@ export function validate(
     if (name === "" && row.value === "") return
     const key = `headers.${index}`
     if (name === "") problems[key] = "Enter the header name."
-    else if ([...name].length > maxHeaderNameCharacters) {
+    else if (Array.from(name).length > maxHeaderNameCharacters) {
       problems[key] = "The header name is too long."
     } else if (row.value === "") problems[key] = "Enter the header value."
     else if (seen.has(name.toLowerCase())) {

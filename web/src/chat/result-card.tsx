@@ -35,7 +35,12 @@ export function plannedPanels(summary: string | undefined): number | null {
 export function missingPanelsPrompt(prompt: string): string {
   const lead =
     "Add the panels that are still missing from this dashboard. The request was: "
-  return lead + [...prompt].slice(0, maxPromptLength - lead.length).join("")
+  return (
+    lead +
+    Array.from(prompt)
+      .slice(0, maxPromptLength - lead.length)
+      .join("")
+  )
 }
 
 function MissingPanels({

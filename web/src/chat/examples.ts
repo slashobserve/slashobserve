@@ -14,7 +14,7 @@ const maxQuestionExamples = 2
 const maxTitleLength = 40
 
 function clipTitle(title: string): string {
-  const characters = [...title]
+  const characters = Array.from(title)
   return characters.length > maxTitleLength
     ? `${characters.slice(0, maxTitleLength).join("")}...`
     : title

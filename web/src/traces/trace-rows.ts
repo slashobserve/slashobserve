@@ -1,5 +1,6 @@
 import type { WireFrame } from "@/dashboards/queries"
 import { abbreviateTimeUnits, formatValue } from "@/lib/units"
+import { cellText } from "@/logs/plain-table"
 
 export type TraceRow = {
   traceId: string
@@ -31,8 +32,7 @@ function numberAt(values: unknown[] | undefined, row: number): number | null {
 }
 
 function textAt(values: unknown[] | undefined, row: number): string {
-  const value = values?.[row]
-  return value === null || value === undefined ? "" : String(value)
+  return cellText(values?.[row])
 }
 
 export function traceRows(frames: readonly WireFrame[]): TraceRow[] {

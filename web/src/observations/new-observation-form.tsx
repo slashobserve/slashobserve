@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type RefObject } from "react"
+import { useEffect, useState, type SubmitEvent, type RefObject } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
@@ -66,8 +66,11 @@ async function datasourceType(
   queryClient: QueryClient,
   uid: string
 ): Promise<string | undefined> {
-  const listed = await queryClient.ensureQueryData(datasourcesQuery())
-  return listed.datasources.find((one) => one.uid === uid)?.type
+  const listed = await queryClient.query({
+    ...datasourcesQuery(),
+    staleTime: "static",
+  })
+  return listed.find((one) => one.uid === uid)?.type
 }
 
 async function linkBody(
@@ -88,7 +91,7 @@ async function linkBody(
       return { body: traceLinkBody(link, type, now) }
     }
     case "panel": {
-      const envelope = await queryClient.fetchQuery(
+      const envelope = await queryClient.query(
         latestDashboardQuery(queryClient, link.dashboardId)
       )
       return dashboardPanelBody(
@@ -211,7 +214,7 @@ export function NewObservationForm({
   const showError = invalid !== null && (submitted || title.length > 0)
   const errorId = `${formId}-title-error`
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setSubmitted(true)
     if (busy) return

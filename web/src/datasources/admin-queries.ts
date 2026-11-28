@@ -1,3 +1,4 @@
+import * as z from "zod/mini"
 import {
   queryOptions,
   useMutation,
@@ -5,11 +6,14 @@ import {
 } from "@tanstack/react-query"
 
 import { api } from "@/api/client"
-import { ApiError, toApiError } from "@/api/errors"
+import { ApiError, toApiError, unwrap } from "@/api/errors"
 import { datasourceKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { validItems } from "@/lib/parse"
 
 import type { DatasourceDraft } from "./draft"
+
+type FieldProblem = { field: string; message: string }
 
 export type DatasourceUser =
   components["schemas"]["DatasourceInUseError"]["used_by"][number]
@@ -19,7 +23,7 @@ export type HeldItem = NonNullable<
 >[number]
 
 export class DatasourceError extends ApiError {
-  readonly fields: { field: string; message: string }[]
+  readonly fields: FieldProblem[]
   readonly usedBy: DatasourceUser[]
   readonly held: HeldItem[]
   readonly unlisted: number
@@ -27,21 +31,43 @@ export class DatasourceError extends ApiError {
 
   constructor(base: ApiError, body: unknown) {
     super(base.status, base.code, base.message)
-    const record =
-      typeof body === "object" && body !== null
-        ? (body as Record<string, unknown>)
-        : {}
-    this.fields = Array.isArray(record.fields)
-      ? (record.fields as { field: string; message: string }[])
-      : []
-    this.usedBy = Array.isArray(record.used_by)
-      ? (record.used_by as DatasourceUser[])
-      : []
-    this.held = Array.isArray(record.items) ? (record.items as HeldItem[]) : []
-    this.unlisted = typeof record.unlisted === "number" ? record.unlisted : 0
-    this.hidden = typeof record.hidden === "number" ? record.hidden : 0
+    const read = z.parse(errorBody, body)
+    this.fields = read.fields
+    this.usedBy = read.used_by
+    this.held = read.items
+    this.unlisted = read.unlisted
+    this.hidden = read.hidden
   }
 }
+
+const fieldProblem = z.object({ field: z.string(), message: z.string() })
+
+const datasourceUser = z.object({
+  kind: z.enum(["dashboard", "saved_search"]),
+  id: z.string(),
+  title: z.string(),
+})
+
+const heldItem = z.object({
+  kind: z.enum(["dashboard", "observation", "saved_search", "proposal"]),
+  id: z.string(),
+  title: z.string(),
+  folder_id: z.string(),
+  folder_title: z.string(),
+})
+
+const count = z.catch(z.number(), 0)
+
+const errorBody = z.catch(
+  z.object({
+    fields: z.catch(validItems<FieldProblem>(fieldProblem), []),
+    used_by: z.catch(validItems<DatasourceUser>(datasourceUser), []),
+    items: z.catch(validItems<HeldItem>(heldItem), []),
+    unlisted: count,
+    hidden: count,
+  }),
+  { fields: [], used_by: [], items: [], unlisted: 0, hidden: 0 }
+)
 
 function settle<T>(result: {
   data?: T
@@ -54,7 +80,7 @@ function settle<T>(result: {
       result.error
     )
   }
-  return result.data as T
+  return unwrap(result)
 }
 
 export function datasourceConfigQuery(uid: string) {

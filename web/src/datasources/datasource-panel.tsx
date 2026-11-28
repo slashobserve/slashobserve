@@ -208,7 +208,7 @@ function Editor({
     return Object.keys(found).length === 0
   }
 
-  function submit(event: React.FormEvent) {
+  function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || !check()) return
     const draft = draftOf(values, mode)
@@ -272,7 +272,8 @@ function Editor({
     general.length > 0
 
   useEffect(() => {
-    if (hasFeedback) feedback.current?.scrollIntoView?.({ block: "nearest" })
+    const shown: Partial<HTMLDivElement> | null = feedback.current
+    if (hasFeedback) shown?.scrollIntoView?.({ block: "nearest" })
   }, [hasFeedback, outcome, saveError, refusal, general])
 
   return (

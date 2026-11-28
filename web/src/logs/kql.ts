@@ -1,4 +1,8 @@
-export type RangeOp = ">" | ">=" | "<" | "<="
+import { isOneOf } from "@/conversation/narrow"
+
+const rangeOps = [">", ">=", "<", "<="] as const
+
+export type RangeOp = (typeof rangeOps)[number]
 
 export type KqlNode =
   | { kind: "and" | "or"; items: KqlNode[] }
@@ -372,6 +376,10 @@ class Parser {
   }
 
   private rangeQuery(field: Token, op: Token): Parsed {
+    const rangeOp = op.text
+    if (!isOneOf(rangeOps, rangeOp)) {
+      throw new KqlSyntaxError("expected a range operator", op.start, op.end)
+    }
     const value = this.peek()
     if (value.kind !== "word" && value.kind !== "quoted") {
       throw new KqlSyntaxError(
@@ -385,7 +393,7 @@ class Parser {
       node: {
         kind: "range",
         field: field.text,
-        op: op.text as RangeOp,
+        op: rangeOp,
         value: value.text,
         quoted: value.kind === "quoted",
       },

@@ -45,12 +45,13 @@ import {
 } from "./block-data"
 import { useBlockInspect } from "./block-inspect"
 
-const unreadablePanel = {
+const unreadablePanel: LayoutPanel = {
   id: blockPanelId,
   type: "text",
   title: "Panel",
   content: "",
-} as unknown as LayoutPanel
+  gridPos: { x: 0, y: 0, w: 24, h: 8 },
+}
 
 const noAnnotations: never[] = []
 

@@ -2,6 +2,7 @@ import type { StatusTone } from "@/components/status-label"
 import { buildStatusText } from "@/observe/build"
 import { requestStatusView, type RequestSummary } from "@/observe/queries"
 import { requestOrigin } from "@/observe/request-origin"
+import { keysOf } from "@/conversation/narrow"
 
 export function chatState(state: RequestSummary["state"]): {
   word: "Running" | "Stopped" | "Done"
@@ -32,7 +33,7 @@ const everyState = {
 } satisfies Record<RequestSummary["state"], true>
 
 export function statesFor(filter: ChatStateFilter): RequestSummary["state"][] {
-  return (Object.keys(everyState) as RequestSummary["state"][]).filter(
+  return keysOf(everyState).filter(
     (state) => chatState(state).word.toLowerCase() === filter
   )
 }

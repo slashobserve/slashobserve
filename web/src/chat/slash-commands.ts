@@ -14,7 +14,7 @@ function isAvailable(
   name: string,
   available: readonly SlashCommand[]
 ): name is SlashCommand {
-  return (available as readonly string[]).includes(name)
+  return available.some((command) => command === name)
 }
 
 export function takeCommand(

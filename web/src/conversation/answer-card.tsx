@@ -81,7 +81,7 @@ export function evidenceChipText(count: number): string {
 
 export function threadLabel(body: string): string {
   const text = plainTitle(body).replace(/\s+/g, " ").trim()
-  const chars = [...text]
+  const chars = Array.from(text)
   return chars.length > threadLabelLength
     ? `${chars.slice(0, threadLabelLength - 1).join("")}…`
     : text
@@ -284,8 +284,7 @@ function AnswerMenuButton({
 
   async function copy() {
     try {
-      if (!navigator.clipboard?.writeText) throw new Error("unavailable")
-      await navigator.clipboard.writeText(finding.markdown)
+      await writeClipboard(navigator.clipboard, finding.markdown)
       toast.success("Copied the answer")
     } catch {
       toast.error("Could not copy the answer")
@@ -507,4 +506,12 @@ export function AnswerCard({
       ) : null}
     </div>
   )
+}
+
+async function writeClipboard(
+  clipboard: Partial<Clipboard> | undefined,
+  text: string
+): Promise<void> {
+  if (clipboard?.writeText === undefined) throw new Error("unavailable")
+  await clipboard.writeText(text)
 }

@@ -27,12 +27,13 @@ function indexText(root: Node): TextIndex {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   const index: TextIndex = { text: "", at: [] }
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const value = node.nodeValue ?? ""
+    if (!(node instanceof Text)) continue
+    const value = node.data
     for (let offset = 0; offset < value.length; offset += 1) {
       const char = value[offset]
       if (char === undefined || space.test(char)) continue
       index.text += char
-      index.at.push({ node: node as Text, offset })
+      index.at.push({ node, offset })
     }
   }
   return index

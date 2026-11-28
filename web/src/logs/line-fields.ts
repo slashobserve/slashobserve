@@ -24,7 +24,9 @@ export function fieldNames(entries: readonly LogEntry[], max = 200): string[] {
     }
   }
   return [...counts.keys()].sort(
-    (a, b) => counts.get(b)! - counts.get(a)! || (a < b ? -1 : a > b ? 1 : 0)
+    (a, b) =>
+      (counts.get(b) ?? 0) - (counts.get(a) ?? 0) ||
+      (a < b ? -1 : a > b ? 1 : 0)
   )
 }
 

@@ -9,6 +9,7 @@ import {
   proposalPath,
 } from "@/lib/links"
 import { plainTitle } from "@/comments/plain-title"
+import { isRecord } from "@/conversation/narrow"
 
 export type InboxItem = components["schemas"]["InboxItem"]
 export type InboxReason = NonNullable<InboxItem["reason"]>
@@ -72,12 +73,14 @@ type ObjectRef = { kind: TargetKind; id: string }
 
 function objectRef(item: InboxItem): ObjectRef | null {
   const value = field(item, "object")
-  if (typeof value !== "object" || value === null) return null
-  const { kind, id } = value as Record<string, unknown>
+  if (!isRecord(value)) return null
+  const { kind, id } = value
   if (typeof kind !== "string" || typeof id !== "string") return null
+  return isTargetKind(kind) ? { kind, id } : null
+}
+
+function isTargetKind(kind: string): kind is TargetKind {
   return Object.hasOwn(kindWords, kind)
-    ? { kind: kind as TargetKind, id }
-    : null
 }
 
 function titleOf(item: InboxItem): string | null {

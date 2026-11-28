@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent, type Ref } from "react"
+import { useId, useRef, useState, type SubmitEvent, type Ref } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { Checkbox } from "@/components/ui/checkbox"
@@ -192,7 +192,7 @@ export function TraceSearchForm({
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     setChecked(true)
     if (queryReplacesFields) {

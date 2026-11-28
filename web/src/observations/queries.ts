@@ -24,6 +24,7 @@ import { touchesObservation } from "@/live/activity-match"
 import { useActivitySubscription } from "@/live/activity-stream"
 
 import { BlockVersionConflict, unwrapBlockWrite } from "./errors"
+import { noCursor } from "@/conversation/narrow"
 
 export type Observation = components["schemas"]["Observation"]
 export type Block = components["schemas"]["ObservationBlock"]
@@ -141,7 +142,7 @@ export function observationsInfiniteQuery(
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor(),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
   })
 }

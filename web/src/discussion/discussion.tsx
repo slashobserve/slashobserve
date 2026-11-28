@@ -290,12 +290,9 @@ export function DiscussionFeed({
           if (entry.kind === "message") {
             const { message } = entry
             const actions = messageActions?.(message, {
-              reply:
-                !isPending &&
-                !isError &&
-                threadAllowsReply(threads, message.thread_id)
-                  ? () => setReplyingTo(message)
-                  : null,
+              reply: threadAllowsReply(threads, message.thread_id)
+                ? () => setReplyingTo(message)
+                : null,
             })
             const answerThread = threads.find(
               (item) => item.thread.id === message.thread_id

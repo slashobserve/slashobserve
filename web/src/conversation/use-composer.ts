@@ -393,7 +393,10 @@ export function useComposer(input: ComposerInput): ComposerModel {
     const timedOut = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("agent wait")), agentWaitMs)
     })
-    void Promise.race([queryClient.ensureQueryData(agentInfoQuery()), timedOut])
+    void Promise.race([
+      queryClient.query({ ...agentInfoQuery(), staleTime: "static" }),
+      timedOut,
+    ])
       .then(
         () => {
           if (!stillHeld()) return
@@ -528,7 +531,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
       }
       return
     }
-    if ([...wire].length > maxPromptLength) {
+    if (Array.from(wire).length > maxPromptLength) {
       fail({
         text: `Use at most ${maxPromptLength} characters.`,
         invalid: true,

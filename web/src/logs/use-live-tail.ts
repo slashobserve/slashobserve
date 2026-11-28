@@ -147,7 +147,9 @@ export function useLiveTail({
       })
       stream.addEventListener("lines", (message) => {
         if (source !== stream) return
-        const data = (message as MessageEvent<string>).data
+        if (!(message instanceof MessageEvent)) return
+        const data: unknown = message.data
+        if (typeof data !== "string") return
         withApiSchemas(({ componentSchemas }) => {
           if (source !== stream) return
           const event = parseTailEvent("lines", data, componentSchemas.Frame)

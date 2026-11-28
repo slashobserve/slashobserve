@@ -6,6 +6,7 @@ import {
   unwrap,
 } from "@/api/errors"
 import type { components } from "@/api/schema.gen"
+import { isRecord } from "@/conversation/narrow"
 
 type Block = components["schemas"]["ObservationBlock"]
 
@@ -29,13 +30,13 @@ const conflictText =
   "Someone changed this block. The latest is shown; your change was not saved."
 const otherText = "The change could not be saved. Try again."
 
+function isBlockShape(value: unknown): value is Block {
+  return isRecord(value) && typeof value.id === "string"
+}
+
 function currentBlock(body: unknown): Block | undefined {
-  if (typeof body !== "object" || body === null) return undefined
-  const current = (body as { current?: unknown }).current
-  if (typeof current !== "object" || current === null) return undefined
-  return typeof (current as { id?: unknown }).id === "string"
-    ? (current as Block)
-    : undefined
+  if (!isRecord(body)) return undefined
+  return isBlockShape(body.current) ? body.current : undefined
 }
 
 export function unwrapBlockWrite<T>(result: {

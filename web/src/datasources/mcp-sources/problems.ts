@@ -36,7 +36,7 @@ function hasControlOrFormatCharacter(text: string): boolean {
 }
 
 function hasControlCharacter(text: string): boolean {
-  return [...text].some((char) => {
+  return Array.from(text).some((char) => {
     const code = char.charCodeAt(0)
     return code < 0x20 || (code >= 0x7f && code <= 0x9f)
   })
@@ -64,12 +64,12 @@ export function sourceProblems(
     problems.uid =
       "Use up to 40 letters, digits, hyphens or underscores, starting with a letter or digit."
   }
-  if ([...input.name].length > maxNameCharacters) {
+  if (Array.from(input.name).length > maxNameCharacters) {
     problems.name = `The name can be at most ${maxNameCharacters} characters.`
   } else if (hasControlOrFormatCharacter(input.name)) {
     problems.name = "The name must be without control or invisible characters."
   }
-  if ([...input.description].length > maxDescriptionCharacters) {
+  if (Array.from(input.description).length > maxDescriptionCharacters) {
     problems.description = `The description can be at most ${maxDescriptionCharacters} characters.`
   } else if (hasControlOrFormatCharacter(input.description)) {
     problems.description =

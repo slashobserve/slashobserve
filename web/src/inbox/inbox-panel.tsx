@@ -255,7 +255,8 @@ function InboxCard() {
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Escape" || event.defaultPrevented) return
-    if (!asideRef.current?.contains(event.target as Node)) return
+    const target = event.target
+    if (!(target instanceof Node) || !asideRef.current?.contains(target)) return
     event.preventDefault()
     closeToOpener()
   }
@@ -265,9 +266,10 @@ function InboxCard() {
     const rows = Array.from(
       listRef.current?.querySelectorAll<HTMLElement>("[data-inbox-row]") ?? []
     )
-    const row = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-inbox-row]"
-    )
+    const row =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-inbox-row]")
+        : null
     const here = row === null ? -1 : rows.indexOf(row)
     if (here < 0) return
     event.preventDefault()
@@ -343,7 +345,7 @@ function InboxCard() {
           <div className="mt-2 px-1">
             <LoadProblem
               title="Could not load more of the inbox"
-              detail={sentence(query.error?.message ?? "")}
+              detail={sentence(query.error.message)}
               retrying={false}
               onRetry={loadMore}
             />

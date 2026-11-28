@@ -14,6 +14,7 @@ import { api } from "@/api/client"
 import { resendOnceOffline, unwrap } from "@/api/errors"
 import { dashboardKeys, observeKeys, threadKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { noCursor } from "@/conversation/narrow"
 
 export type Thread = components["schemas"]["Thread"]
 export type Message = components["schemas"]["Message"]
@@ -85,7 +86,7 @@ function threadsQuery(target: string) {
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor(),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 30_000,
   })

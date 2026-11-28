@@ -151,7 +151,7 @@ export function useArrange({
   function send(item: Wanted<ArrangeBody>) {
     mutation.mutateAsync(item.body).then(
       () => advance(true),
-      (error) => {
+      (error: unknown) => {
         toast.error(blockWriteProblem(error).text)
         advance(false)
       }

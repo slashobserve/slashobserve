@@ -200,8 +200,12 @@ export function applyDraft(blocks: readonly Block[], draft: Draft): Block[] {
   const known = draft.order.filter((id) => byId.has(id))
   const named = new Set(known)
   const rest = orderOf(blocks).filter((id) => !named.has(id))
-  return [...known, ...rest].map((id, position) => {
-    const block = byId.get(id) as Block
+  const ordered = [...known, ...rest].flatMap((id) => {
+    const block = byId.get(id)
+    return block === undefined ? [] : [block]
+  })
+  return ordered.map((block, position) => {
+    const id = block.id
     const change = draft.changes[id]
     return {
       ...block,

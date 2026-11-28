@@ -95,8 +95,9 @@ function chipsPlugin(chips: readonly Chip[]): Plugin<[], HastRoot> {
           children.push(...split(child, chips, code))
           continue
         }
+        if (child.type === "doctype") continue
         if (child.type === "element") visit(child, code)
-        children.push(child as Child)
+        children.push(child)
       }
       node.children = children
     }

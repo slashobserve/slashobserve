@@ -230,8 +230,8 @@ function ConversationView({
     (first === undefined ? "" : (runWords(first.summary) ?? privateChatText))
   const active = turns.some((turn) => isActiveStatus(turn.summary.status))
   const clipped =
-    [...heading].length > titlePromptLength
-      ? `${[...heading].slice(0, titlePromptLength).join("")}...`
+    Array.from(heading).length > titlePromptLength
+      ? `${Array.from(heading).slice(0, titlePromptLength).join("")}...`
       : heading
   const pageTitle = active
     ? "Observing - SlashObserve"

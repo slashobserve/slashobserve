@@ -17,9 +17,10 @@ import { TopRowActions } from "@/shell/top-row-actions"
 import { groupChats } from "./chat-list"
 import { ChatStatus } from "./chat-status"
 import { ChatRenameForm, ChatRowMenu, chatRowId } from "./chat-row-menu"
-import { useHistoryPanel, type HistoryTab } from "./history-store"
+import { historyTabs, useHistoryPanel } from "./history-store"
 import { ImportHistory } from "./import-history"
 import { canSaveAsPrompt, savePromptButtonId } from "./save-prompt-target"
+import { isOneOf } from "@/conversation/narrow"
 
 const pageSize = 20
 const searchDelayMs = 250
@@ -68,7 +69,9 @@ export function ChatHistory({
         >
           <Tabs
             value={tab}
-            onValueChange={(value) => setTab(value as HistoryTab)}
+            onValueChange={(value) => {
+              if (isOneOf(historyTabs, value)) setTab(value)
+            }}
           >
             <TabsList
               variant="line"

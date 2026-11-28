@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type RefObject } from "react"
+import { useState, type SubmitEvent, type RefObject } from "react"
 import { useQueries } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import {
@@ -289,7 +289,7 @@ export function ChatRenameForm({
     focusRow(rowId)
   }
 
-  function onSubmit(event: FormEvent) {
+  function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (rename.isPending) return
     if (title.trim() === request.title) {

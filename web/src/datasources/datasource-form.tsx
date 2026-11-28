@@ -26,6 +26,7 @@ import {
   type Problems,
   type SavedCredentials,
 } from "./draft"
+import { intoElementRef } from "./element-ref"
 import { SourceKindSelect } from "./source-kind-select"
 
 type Props = {
@@ -112,7 +113,7 @@ function TextField({
     <Field id={id} label={label} hint={hint} error={error}>
       <Input
         id={id}
-        ref={inputRef as RefObject<HTMLInputElement> | undefined}
+        ref={intoElementRef(inputRef)}
         autoComplete="off"
         spellCheck={false}
         disabled={disabled}

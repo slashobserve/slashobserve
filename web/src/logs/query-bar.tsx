@@ -31,7 +31,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import type { PanelDataResponse } from "@/dashboards/queries"
 import { languageReference } from "@/datasources/sources"
 import { matcherInsert } from "@/panel-editor/insert-text"
 import { labelNamesQuery } from "@/panel-editor/queries"
@@ -67,6 +66,7 @@ import { problemOf, unreadableKql, type QueryProblem } from "./query-problem"
 import { QueryProblemCard } from "./query-problem.tsx"
 import { isSearchFamily, queryModeLabel, type LogsSearch } from "./search"
 import { useLogsWorkspace } from "./workspace"
+import { isRecord } from "@/conversation/narrow"
 
 const askPlaceholder =
   "Ask in plain language, like: errors from checkout in the last hour with a trace id"
@@ -233,10 +233,10 @@ function lastGoodRun(
   for (const query of queryClient
     .getQueryCache()
     .findAll({ queryKey: exploreKeys.queries(uid) })) {
-    const data = query.state.data as PanelDataResponse | undefined
-    if (query.state.status !== "success" || data === undefined) continue
+    const rows = rowsOf(query.state.data)
+    if (query.state.status !== "success" || rows === undefined) continue
     if (best === null || query.state.dataUpdatedAt > best.at) {
-      best = { at: query.state.dataUpdatedAt, rows: data.meta.rows }
+      best = { at: query.state.dataUpdatedAt, rows }
     }
   }
   return best
@@ -771,3 +771,8 @@ function UnknownField({
 }
 
 QueryBar.ModeSwitch = ModeSwitch
+
+function rowsOf(data: unknown): number | undefined {
+  if (!isRecord(data) || !isRecord(data.meta)) return undefined
+  return typeof data.meta.rows === "number" ? data.meta.rows : undefined
+}

@@ -56,9 +56,13 @@ export function storedBoxSize(box: CanvasBox): BoxSize | null {
 
 export function storeBoxSize(box: CanvasBox, size: BoxSize | null): void {
   try {
-    const next: Stored = { ...readStored() }
-    if (size === null) delete next[box]
-    else next[box] = size
+    const stored = readStored()
+    const next: Stored =
+      size === null
+        ? Object.fromEntries(
+            Object.entries(stored).filter(([key]) => key !== box)
+          )
+        : { ...stored, [box]: size }
     if (Object.keys(next).length === 0) localStorage.removeItem(boxSizeKey)
     else localStorage.setItem(boxSizeKey, JSON.stringify(next))
   } catch {

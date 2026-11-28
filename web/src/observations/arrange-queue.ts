@@ -33,12 +33,15 @@ export function placements(blocks: readonly Block[]): Placement[] {
 function samePlacements(a: Placement[], b: Placement[]): boolean {
   return (
     a.length === b.length &&
-    a.every(
-      (entry, index) =>
-        entry.id === b[index]?.id &&
-        entry.width === b[index]?.width &&
-        entry.height === b[index]?.height
-    )
+    a.every((entry, index) => {
+      const other = b[index]
+      return (
+        other !== undefined &&
+        entry.id === other.id &&
+        entry.width === other.width &&
+        entry.height === other.height
+      )
+    })
   )
 }
 

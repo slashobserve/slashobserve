@@ -3,7 +3,7 @@ import { maxPromptLength } from "@/prompts/rules"
 const warnFrom = Math.floor(maxPromptLength * 0.9)
 
 export function promptLength(text: string): number {
-  return [...text.trim()].length
+  return Array.from(text.trim()).length
 }
 
 export function promptCounter(
@@ -31,7 +31,7 @@ const longPromptCharacters = 600
 
 export function isLongPrompt(text: string): boolean {
   return (
-    [...text].length > longPromptCharacters ||
+    Array.from(text).length > longPromptCharacters ||
     text.split("\n").length > longPromptLines
   )
 }

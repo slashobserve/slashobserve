@@ -11,7 +11,7 @@ export function parseAskSearch(search: Record<string, unknown>): AskSearch {
   if (prompt === "") return {}
   const dashboard = search.dashboard
   return {
-    prompt: [...prompt].slice(0, maxPromptLength).join(""),
+    prompt: Array.from(prompt).slice(0, maxPromptLength).join(""),
     ...(typeof dashboard === "string" && uuid.test(dashboard)
       ? { dashboard }
       : {}),

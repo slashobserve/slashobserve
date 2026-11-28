@@ -56,12 +56,12 @@ function panelLine(
 }
 
 function eventTitle(event: ActivityEvent): string | null {
-  const { title } = event.data as { title?: unknown }
+  const { title } = event.data
   return typeof title === "string" ? title : null
 }
 
 function eventFromTitle(event: ActivityEvent): string | null {
-  const { from_title } = event.data as { from_title?: unknown }
+  const { from_title } = event.data
   return typeof from_title === "string" ? from_title : null
 }
 
@@ -85,12 +85,12 @@ function startedDetail(title: string, folderTitle: string) {
 }
 
 function eventRevision(event: ActivityEvent): string {
-  const { revision } = event.data as { revision?: unknown }
+  const { revision } = event.data
   return typeof revision === "number" ? ` revision ${revision}` : ""
 }
 
 function eventBlockId(event: ActivityEvent): string | null {
-  const { block_id } = event.data as { block_id?: unknown }
+  const { block_id } = event.data
   return typeof block_id === "string" ? block_id : null
 }
 

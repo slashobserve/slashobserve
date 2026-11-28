@@ -54,7 +54,7 @@ export function RemoveDatasourceButton({
         toast.success(`Removed ${label}`)
         setOpen(false)
       },
-      (error) => {
+      (error: unknown) => {
         if (error instanceof DatasourceError && error.status === 404) {
           setOpen(false)
         }

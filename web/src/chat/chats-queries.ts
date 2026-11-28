@@ -14,6 +14,7 @@ import { api } from "@/api/client"
 import { unwrap } from "@/api/errors"
 import { chatKeys, observeKeys, type ChatsFilters } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { noCursor } from "@/conversation/narrow"
 
 export type Chat = components["schemas"]["Chat"]
 
@@ -48,7 +49,7 @@ function chatsQuery(filters: ChatsFilters, limit: number) {
           signal,
         })
         .then(unwrap),
-    initialPageParam: undefined as string | undefined,
+    initialPageParam: noCursor(),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     staleTime: 10_000,
     refetchInterval: (query) =>
@@ -86,7 +87,7 @@ export async function refreshChat(
   queryClient: QueryClient,
   id: string
 ): Promise<void> {
-  await queryClient.fetchQuery({ ...chatQuery(id), staleTime: 0 })
+  await queryClient.query({ ...chatQuery(id), staleTime: 0 })
 }
 
 export function useChat(id: string | undefined) {

@@ -3,6 +3,7 @@ import { isTimeValue } from "@/lib/time"
 import type { NewPill } from "./pills"
 import { withForm } from "./query-form"
 import { decodeRison, RisonError } from "./rison"
+import { isRecord } from "@/conversation/narrow"
 
 export class DiscoverUrlError extends Error {
   constructor(message: string) {
@@ -29,9 +30,7 @@ export function isDiscoverUrl(text: string): boolean {
 }
 
 function recordOf(value: unknown): JsonObject | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-    ? (value as JsonObject)
-    : undefined
+  return isRecord(value) ? value : undefined
 }
 
 function stateOf(params: URLSearchParams, name: string): JsonObject {
@@ -119,7 +118,7 @@ export function importDiscoverUrl(text: string): DiscoverImport {
   const global = stateOf(params, "_g")
   const app = stateOf(params, "_a")
   const query = stateOf(params, "_q")
-  const filters = [global, app, query].flatMap((state) =>
+  const filters = [global, app, query].flatMap((state): unknown[] =>
     Array.isArray(state.filters) ? state.filters : []
   )
   const pills: NewPill[] = []

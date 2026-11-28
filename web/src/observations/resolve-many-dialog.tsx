@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -39,7 +39,7 @@ function ResolveManyForm({
   const showProblem = problem !== null && summary !== ""
   const problemId = `${ids}-problem`
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (problem !== null || pending) return
     setPending(true)
@@ -67,7 +67,11 @@ function ResolveManyForm({
   }
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      className="flex flex-col gap-4"
+    >
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${ids}-summary`}>Summary</Label>
         <Input
@@ -89,7 +93,7 @@ function ResolveManyForm({
             {showProblem ? problem : null}
           </p>
           <span className="flex-none text-muted-foreground">
-            {[...summary.trim()].length}/{maxSummaryLength}
+            {Array.from(summary.trim()).length}/{maxSummaryLength}
           </span>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SubmitEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import { observationKeys } from "@/api/keys"
@@ -46,7 +46,7 @@ function ResolveForm({
   const showProblem = problem !== null && summary !== ""
   const problemId = `${ids}-problem`
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (problem !== null || resolve.isPending) return
     setServerProblem(null)
@@ -91,7 +91,7 @@ function ResolveForm({
             {showProblem ? problem : null}
           </p>
           <span className="flex-none text-muted-foreground">
-            {[...summary.trim()].length}/{maxSummaryLength}
+            {Array.from(summary.trim()).length}/{maxSummaryLength}
           </span>
         </div>
       </div>

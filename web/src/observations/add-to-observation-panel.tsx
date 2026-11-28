@@ -33,6 +33,7 @@ import {
   useCreateObservation,
   type Observation,
 } from "./queries"
+import { isOneOf } from "@/conversation/narrow"
 
 type Props = {
   panel: DataPanel
@@ -44,7 +45,9 @@ type Props = {
   defaultObservationId?: string | undefined
 }
 
-type Where = "open" | "new"
+const wheres = ["open", "new"] as const
+
+type Where = (typeof wheres)[number]
 
 const maxTitleLength = 200
 const emptyListText = "No open observations. Start a new one."
@@ -275,7 +278,9 @@ export function AddToObservationPanel({
           aria-labelledby={`${ids}-where`}
           value={mode}
           disabled={pending || created !== null}
-          onValueChange={(next) => setWhere(next as Where)}
+          onValueChange={(next) => {
+            if (isOneOf(wheres, next)) setWhere(next)
+          }}
         >
           <label className="flex items-center gap-2 text-[13px]">
             <RadioGroupItem value="open" disabled={noOpen} />
