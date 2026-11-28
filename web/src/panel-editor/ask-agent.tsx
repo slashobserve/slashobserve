@@ -4,7 +4,7 @@ import {
   useRef,
   useState,
   type Dispatch,
-  type FormEvent,
+  type SubmitEvent,
 } from "react"
 import { useQuery } from "@tanstack/react-query"
 
@@ -108,7 +108,7 @@ export function AskAgent({
     }
   }
 
-  function submit(event: FormEvent) {
+  function submit(event: SubmitEvent) {
     event.preventDefault()
     if (!busy) void send(prompt)
   }

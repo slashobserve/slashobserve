@@ -4,10 +4,10 @@ import { StatusIcon } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { sameJson } from "@/lib/json"
-import { queryRef, type PanelQuery } from "@/spec"
+import { isDataPanel, isPanelQuery, queryRef, type DataQuery } from "@/spec"
 
 import { changeSummary, panelChanges } from "./changes"
-import type { EditablePanel } from "./draft"
+import { isEditableShape, type EditablePanel } from "./draft"
 import { lineDiff, type DiffLine } from "./line-diff"
 import { describeSuggestionError, suggestionQuery } from "./queries"
 
@@ -41,19 +41,23 @@ function shortJson(value: unknown): string {
     : text
 }
 
-function queriesOf(panel: Fields): PanelQuery[] {
-  return Array.isArray(panel.queries) ? (panel.queries as PanelQuery[]) : []
+function queriesOf(panel: EditablePanel): DataQuery[] {
+  return isDataPanel(panel) ? panel.queries : []
 }
 
-function byRef(queries: PanelQuery[]): Map<string, PanelQuery> {
+function queryText(query: DataQuery | undefined): string | undefined {
+  return query !== undefined && isPanelQuery(query) ? query.query : undefined
+}
+
+function byRef(queries: DataQuery[]): Map<string, DataQuery> {
   return new Map(queries.map((query, index) => [queryRef(query, index), query]))
 }
 
 function panelDiff(started: EditablePanel, proposed: EditablePanel): PanelDiff {
   const before: Fields = { ...started }
   const after: Fields = { ...proposed }
-  const beforeQueries = byRef(queriesOf(before))
-  const afterQueries = byRef(queriesOf(after))
+  const beforeQueries = byRef(queriesOf(started))
+  const afterQueries = byRef(queriesOf(proposed))
   const refs = [...new Set([...afterQueries.keys(), ...beforeQueries.keys()])]
 
   const queries: QueryDiff[] = []
@@ -61,8 +65,10 @@ function panelDiff(started: EditablePanel, proposed: EditablePanel): PanelDiff {
   for (const ref of refs) {
     const was = beforeQueries.get(ref)
     const now = afterQueries.get(ref)
-    if (was?.query !== now?.query) {
-      queries.push({ ref, lines: lineDiff(was?.query ?? "", now?.query ?? "") })
+    const wasText = queryText(was)
+    const nowText = queryText(now)
+    if (wasText !== nowText) {
+      queries.push({ ref, lines: lineDiff(wasText ?? "", nowText ?? "") })
     }
     if (was === undefined || now === undefined) continue
     const wasFields: Fields = { ...was }
@@ -139,7 +145,7 @@ export function SuggestionCard({
 
   const settled =
     suggestion.status === "succeeded" || suggestion.status === "failed"
-  const proposed = suggestion.panel as EditablePanel | null
+  const proposed = isEditableShape(suggestion.panel) ? suggestion.panel : null
   const usable =
     suggestion.status === "succeeded" &&
     proposed !== null &&

@@ -172,7 +172,7 @@ describe("withoutQuery", () => {
     const only: Problem = {
       ...rejected,
       issues: [issue("/panels/1/queries/0/query")],
-    } as Problem
+    }
     expect(withoutQuery(only, "A")).toBeNull()
   })
 

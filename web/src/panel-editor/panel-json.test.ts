@@ -305,9 +305,10 @@ describe("parsePanelJson", () => {
       validateSpecSchema
     )
     if (result.ok) throw new Error("expected issues")
+    const anyMessage: unknown = expect.any(String)
     expect(result.issues).toContainEqual({
       path: "/panels/1/content",
-      message: expect.any(String),
+      message: anyMessage,
       scope: "dashboard",
     })
   })

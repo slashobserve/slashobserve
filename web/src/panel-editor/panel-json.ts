@@ -6,7 +6,7 @@ import {
   type SpecValidator,
 } from "@/spec"
 
-import type { EditablePanel } from "./draft"
+import { isEditablePanel, type EditablePanel } from "./draft"
 
 export const missingPanelMessage =
   "This panel is not in the version you are editing."
@@ -45,6 +45,32 @@ export function withPanel(
   return copy
 }
 
+function listAt(value: unknown, key: string): unknown[] | undefined {
+  if (!isRecord(value)) return undefined
+  const list = value[key]
+  return Array.isArray(list) ? list : undefined
+}
+
+function withPanelJson(
+  spec: Dashboard,
+  pointer: string,
+  panel: Record<string, unknown>
+): unknown {
+  const copy: unknown = structuredClone(spec)
+  const [, , top, , child] = pointer.split("/")
+  const panels = listAt(copy, "panels")
+  if (panels === undefined) return null
+  if (child === undefined) {
+    panels[Number(top)] = panel
+    return copy
+  }
+  const row = panels[Number(top)]
+  if (row === undefined) throw new Error(`no panel at ${pointer}`)
+  const children = listAt(row, "panels")
+  if (children !== undefined) children[Number(child)] = panel
+  return copy
+}
+
 export function jsonErrorLine(
   message: string,
   text: string
@@ -66,7 +92,7 @@ type PanelKind = "data" | "text" | "dashlist" | "news"
 function kindOf(type: unknown): PanelKind | null {
   if (type === "text" || type === "dashlist" || type === "news") return type
   return typeof type === "string" &&
-    (dataPanelTypes as readonly string[]).includes(type)
+    dataPanelTypes.some((dataType) => dataType === type)
     ? "data"
     : null
 }
@@ -129,7 +155,7 @@ export function parsePanelJson(
   try {
     value = JSON.parse(text)
   } catch (error) {
-    const message = (error as SyntaxError).message
+    const message = error instanceof Error ? error.message : "Invalid JSON"
     const line = jsonErrorLine(message, text)
     return {
       ok: false,
@@ -165,7 +191,7 @@ export function parsePanelJson(
     }
   }
   const entry = findPanel(spec, panelId)
-  const placed = withPanel(spec, panelId, value as unknown as EditablePanel)
+  const placed = entry && withPanelJson(spec, entry.pointer, value)
   if (!entry || !placed) {
     return {
       ok: false,
@@ -177,7 +203,13 @@ export function parsePanelJson(
 
   const result = validate(placed)
   if (result.valid) {
-    return { ok: true, panel: value as unknown as EditablePanel }
+    const panel = findPanel(result.spec, panelId)?.panel
+    if (panel !== undefined && isEditablePanel(panel))
+      return { ok: true, panel }
+    return {
+      ok: false,
+      issues: [{ path: "", message: missingPanelMessage, scope: "dashboard" }],
+    }
   }
   return {
     ok: false,

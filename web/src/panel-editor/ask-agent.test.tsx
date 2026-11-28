@@ -9,12 +9,13 @@ import { AskAgent } from "./ask-agent"
 import type { EditablePanel } from "./draft"
 
 const dashboardId = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
-const draft = {
+const draft: EditablePanel = {
   id: "p1",
   type: "stat",
   title: "Errors",
-  targets: [{ refId: "A", expr: "errors" }],
-} as unknown as EditablePanel
+  gridPos: { x: 0, y: 0, w: 6, h: 4 },
+  queries: [{ query: "errors" }],
+}
 
 type Route = { status: number; body: unknown }
 

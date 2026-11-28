@@ -170,13 +170,13 @@ describe("blockPreviewQuery", () => {
     vi.stubGlobal(
       "fetch",
       completing(
-        vi.fn(async (request: Request) => {
+        vi.fn((request: Request) => {
           requests.push(request.clone())
-          return Response.json({ frames: [] })
+          return Promise.resolve(Response.json({ frames: [] }))
         })
       )
     )
-    await testQueryClient().fetchQuery(
+    await testQueryClient().query(
       blockPreviewQuery({
         observationId: "o1",
         blockId,

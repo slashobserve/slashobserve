@@ -156,7 +156,7 @@ export function QueryRow({
       : queryChanged(baseQuery, query)
         ? "Changed"
         : null
-  const tooLong = [...query.query].length > maxQueryLength
+  const tooLong = Array.from(query.query).length > maxQueryLength
 
   return (
     <div

@@ -418,7 +418,7 @@ describe("panelChanges against the JSON", () => {
         { value: 80, color: "#ff0000" },
       ],
       display: { legend: "bottom", tooltip: "all" },
-    } as Partial<DataPanel>)
+    })
 
   const mutations: ((p: DataPanel) => void)[] = [
     (p) => (p.title = `${p.title} `),

@@ -645,7 +645,7 @@ describe("setType display keys", () => {
           elements: [{ id: "e", type: "text", x: 0, y: 0, w: 1, h: 1 }],
           connections: [],
         },
-      } as Partial<DataPanel>),
+      }),
       { type: "setType", panelType: "stat" }
     )
     const panel = state.panel as DataPanel

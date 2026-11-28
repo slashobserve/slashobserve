@@ -30,6 +30,8 @@ export function parseTags(entry: string): string[] | null {
 
 export function parseNames(entry: string): string[] | null {
   const names = splitList(entry)
-  if (names.some((name) => [...name].length > maxNameLength)) return null
+  if (names.some((name) => Array.from(name).length > maxNameLength)) {
+    return null
+  }
   return [...new Set(names)]
 }

@@ -8,10 +8,6 @@ export const optionSchemas = { ...fieldOptionSchemas, ...panelOptionSchemas }
 
 export type OptionKey = keyof typeof optionSchemas
 
-type OptionSchema = (typeof optionSchemas)[OptionKey]
-
-type FormKind = Exclude<OptionSchema["kind"], "json" | "unit" | "thresholds">
-
 export const ownEditorKeys = [
   "unit",
   "thresholds",
@@ -199,7 +195,7 @@ export function optionGroupsFor(type: DataPanelType): OptionGroup[] {
 }
 
 export function formSchema(key: FormKey) {
-  return optionSchemas[key] as Extract<OptionSchema, { kind: FormKind }>
+  return optionSchemas[key]
 }
 
 export const optionLabels: Record<FormKey, string> = {
