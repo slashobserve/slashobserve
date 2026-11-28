@@ -392,7 +392,7 @@ class RunLoop {
       signal: this.cancel.signal,
     })
     this.state = state
-    if (state.routes()) {
+    if (state.startedWork()) {
       await this.reporter.report(this.usageBody(), state.notes())
     }
     this.specs = state.offer(

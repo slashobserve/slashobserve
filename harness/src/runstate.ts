@@ -383,8 +383,8 @@ export class RunState implements Watch {
     return out
   }
 
-  routes(): boolean {
-    return this.reportTask !== full
+  startedWork(): boolean {
+    return this.reportTask !== full || this.steps.length > 0
   }
 
   closing(): AgentNotes {
