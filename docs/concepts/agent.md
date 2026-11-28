@@ -235,7 +235,7 @@ The call before gets a note to save next.
   After its first accepted save, including an import, six calls apply to each panel.
 - A suggest run, which proposes one panel for the panel editor, gets 12 calls instead of 6, with the note at the 11th.
 - An investigation, which saves a finding, gets the calls of its [task type](investigate.md#task-types) by default, from 12 for `inventory` and `explain` to 30 for `incident` and an unsorted question, with the note one call before.
-  `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` sets one number from 6 to 60 for every investigation instead, on the server and for connected agents alike.
+  `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` sets one number from 6 to 60 for every investigation instead.
 - Reads in the same call as a save always run, and so do the reads of the call right after a rejected save, so the model can look into why a save was rejected.
 - Two turns in a row in which every call was refused end the run with `no_progress`.
 

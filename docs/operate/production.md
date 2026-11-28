@@ -40,6 +40,7 @@ Past a stream limit the server answers `429` (per person) or `503` (per server p
 On the dashboard, activity and audit streams the body's `reason` is `per_caller` or `server_capacity`.
 The audit stream answers `429` for both limits, so read the `reason` there.
 Before the server ends a dashboard, activity or audit stream itself, it sends a last `closed` event whose `reason` says why, for example `lifetime` or `stopping`.
+A dashboard stream ends with `slow_subscriber` when the client read too slowly to keep up with the dashboard's events, which a proxy that buffers the response can cause.
 A stream that ends without `closed` was cut by the client, the network or a proxy.
 
 Also set your proxy to:

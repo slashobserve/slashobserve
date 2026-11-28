@@ -295,7 +295,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | `true` | Gives investigations of the built-in agent a hypothesis ledger, stages, and a call limit that grows with progress. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` | `40`, or `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is higher | The most model calls a growing investigation limit can reach, from `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` (or `6`) to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF` | `on` | Sweeps the datasources before an investigation's first model call and gives the agent the result as a starting point: `on` or `off`. |
-| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and checks a run's finding against what the run read: `off` or `enforce`; `report` is no longer a mode and stops the server at start-up. |
+| `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and has the built-in agent check its finding against what the run read: `off` or `enforce`; any other value stops the server at start-up. |
 | `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` | `256` | Session size that triggers shortening, `32` to `4096` KiB. |
 | `SLASHOBSERVE_LLM_PRICES_FILE` | the built-in table | YAML file of model prices. |
 | `SLASHOBSERVE_LLM_REPLAY_DIR` | unset | Folder of recorded model scripts. Required for `replay`. |
@@ -378,16 +378,16 @@ A longer investigation costs more model calls, so `SLASHOBSERVE_AGENT_RUN_MAX_CO
 ### Details of `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`
 
 With `true`, the built-in agent gets the tool `note_hypotheses` in investigations and in questions asked on a dashboard or an observation, and the prompt of an investigation, a question that opens an observation, gains a short section that tells it to keep a ledger of candidate causes.
-A plain question gets the tool but not the section, and the server does not write a ledger back into its brief.
-The server keeps the latest ledger and writes it back into the agent's brief as a `<hypotheses>` block whenever the conversation is shortened.
+A plain question gets the tool but not the section, and no ledger is written back into its brief.
+The server keeps the latest ledger with the run, and the built-in agent writes it back into its brief as a `<hypotheses>` block whenever the conversation is shortened.
 The finished run returns the last ledger as `usage.hypotheses` to its requester and to Admins.
-An investigation that saves a finding with `root_cause` or `ruled_out` while every hypothesis in its ledger is still open, or it has none, gets that save sent back once with the request to update the ledger first; the second save is accepted as it is, and the run counts the first as a nudge.
+The built-in agent sends back once an investigation's save of a finding with `root_cause` or `ruled_out` while every hypothesis in its ledger is still open, or it has none, with the request to update the ledger first; the second save is accepted as it is, and the run counts the first as a nudge.
 It is on by default.
 With `false`, the tool is not offered, the prompt has no section and the brief has no block, so a run is the same as it was before the setting existed.
-A connected agent in an investigate run, started with a run token, gets the tool and the prompt section as well, through `get_run_brief`; a connected agent outside a run never gets the tool.
+A connected agent in an investigate run, started with a run token, gets the tool as well, but not the prompt section, and none of its saves is sent back; a connected agent outside a run never gets the tool.
 
-The server also works out the built-in agent's stage, tells it after each turn, and lets its call limit grow when the ledger shows progress, up to `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`.
-A connected agent never sees stage lines and keeps the fixed limit.
+The built-in agent also works out its stage, tells the model after each turn, and lets its call limit grow when the ledger shows progress, up to `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`.
+A connected agent never sees stage lines, and the server applies no call limit to it.
 Changing the setting needs a server restart.
 
 ### Details of `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`
@@ -421,7 +421,6 @@ The measurement and trace reads also number their values as facts (`"facts":{"va
 
 - `off` records nothing and checks nothing, so a run is the same as it was before the setting existed.
 - `enforce` is the default.
-- `report` stores the items that did not pass with the finding and changes nothing else.
 - `enforce` sends the finding back once, listing each item with how to fix it, such as "read it, correct it, or remove it"; the second save is accepted, and the items that still did not pass are stored with it.
 
 A send-back is not a rejected save: it does not count toward the 3 rejected saves in a row, and the call that answers it may read past the call limit.

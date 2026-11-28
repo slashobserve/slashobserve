@@ -13,10 +13,6 @@ Register an SSE server by the address of its event stream, which usually ends in
 
 This page covers registering a source, approving its tools and what the agent may do with them.
 
-MCP sources were called context sources before this name.
-An upgrade renames the stored sources and keeps their approved tools.
-What an operator must change by hand: the setting `SLASHOBSERVE_CONTEXT_SOURCES_FILE` is now `SLASHOBSERVE_MCP_SOURCES_FILE`, the top-level key `contextSources` in that file is now `mcpSources`, the API path `/api/v1/context-sources` is now `/api/v1/mcp-sources`, the CLI command `observe context` is now `observe mcp-sources`, and the tools `list_context_sources`, `find_context_tools` and `call_context_tool` are now `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool`.
-
 ## Register a source
 
 1. Sign in as an Admin and open **Datasources**.
@@ -102,11 +98,6 @@ Nobody can approve a refused tool.
 
 Every tool shows whether the server marks it read-only (`readOnlyHint: true`): `read_only` in the API, **Not marked read-only** beside the tool in the web app, and the `READ-ONLY` column of `observe mcp-sources tools`.
 The mark is the server's word, and SlashObserve cannot check it.
-
-Servers before this release also refused a tool that was not marked read-only.
-After an upgrade such a tool stays `refused`, with the old reason, until the source's next discovery, which offers it like any other new tool; nothing is approved by the upgrade.
-Choose **Discover**, or run `observe mcp-sources discover <id>`, to see them; a source with an `approve` list in the provisioning file is discovered again at every start.
-Approved and offered tools keep their state and their pins, and read as marked read-only, because only such tools could be in those states before.
 
 An Admin approves a tool one by one, or approves every `offered` tool the server marks read-only at once with **Approve all read-only** or `observe mcp-sources approve <id> --all-read-only`.
 A tool that is not marked read-only is never approved in bulk: approve it by name, with **Approve** on its row, `observe mcp-sources approve <id> <tool>` or the `approve` list of the provisioning file.
