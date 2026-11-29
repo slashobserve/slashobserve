@@ -48,24 +48,18 @@ Migrations run under a Postgres lock, so starting several servers at once is saf
 With `SLASHOBSERVE_DATABASE_DIRECT_URL` set, migrations and their lock run on that connection.
 [Run more than one server](scaling.md) covers a rolling upgrade.
 
-### Upgrade from 0.1.5
+### Databases from older releases
 
-0.1.6 replaces the migration history of the 0.1.x releases with one baseline migration that creates the whole schema.
-A database from 0.1.5 is upgraded in place and keeps everything: dashboards and their versions, observations, comments, runs, folders, people and the activity log.
+A database from 0.1.5 or an earlier release is not upgraded, because the migration history of the 0.1.x releases was replaced by one baseline migration and nothing converts a database that has the old history.
+The server refuses to start on it with `migration_failed` and the message "this database is from a release before this one and cannot be upgraded; start this release on a new database", and applies nothing.
+Start the server on a new, empty database instead.
+A database made by 0.1.6 starts as before.
 
-1. Take a backup, because the upgrade cannot be undone.
-2. Stop every 0.1.5 server, so none is running while the schema changes.
-   This upgrade is not a rolling one; on Kubernetes, scale the Deployment to 0 first, as [Upgrade and roll back](kubernetes.md#upgrade-and-roll-back) shows.
-3. Start 0.1.6.
-   The server logs `upgrading a 0.1.x database to the migration baseline`, applies the 0.1.x migrations that came after 0.1.5, each logged as `applied 0.1.x migration`, records the baseline as applied and then applies the newer migrations as usual.
+## Supported releases
 
-The upgrade runs under a Postgres lock, so servers started together upgrade the database once.
-Its time grows with the size of the `agent_requests`, `threads`, `webhook_deliveries` and `grafana_connections` tables, which it builds indexes on or checks constraints against without blocking writes.
-If it stops partway, start the server again: it continues from the last step it finished.
-
-A database from a release before 0.1.5 is not upgraded.
-The server refuses to start on it with `migration_failed` and the message "this database is from a release before 0.1.5; upgrade it with 0.1.5 first".
-Run 0.1.5 on it once, then start 0.1.6.
+Before 1.0 only the latest release is supported: fixes go into the next release, never into an older one.
+A release can change the dashboard format, the HTTP API and the settings, and its notes in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md) say what breaks.
+There is no upgrade path from a release before 0.1.6, as [Databases from older releases](#databases-from-older-releases) explains.
 
 ## Go back to an older version
 

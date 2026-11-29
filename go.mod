@@ -4,6 +4,8 @@ go 1.27.4
 
 ignore ./web
 
+ignore ./harness
+
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.51.0
 	github.com/coreos/go-oidc/v3 v3.21.0

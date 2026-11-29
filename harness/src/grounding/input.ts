@@ -79,19 +79,6 @@ const causeSchema = z
     knock_on_of: z.number().int().nullish(),
     evidence: z.object({ facts: texts, trace_ids: texts }).nullish(),
     estimate: text,
-    signals: z
-      .object({
-        kinds: texts,
-        component: flag,
-        onset_read: flag,
-        onset_fact: flag,
-        trigger_read: flag,
-        ruled_out: flag,
-      })
-      .nullish(),
-    score: z.number().nullish(),
-    band: text,
-    queries: texts,
   })
   .nullable()
 

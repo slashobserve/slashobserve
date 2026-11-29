@@ -1,13 +1,19 @@
+import {
+  isStoredRecord,
+  packRecord,
+  type StoredRecord,
+  unpackRecord,
+} from "./grounding/stored"
 import { z } from "zod"
 import { addDiscovery, type Discovery } from "./brief/digest"
 import { byteLength } from "./brief/gofmt"
+import { wireLedger } from "./brief/hypotheses"
 import { type Message, render } from "./brief/render"
 import type { Reason } from "./brief/seed"
 import {
   checkSave,
   type GroundingRecord,
   noteResult,
-  parseMode,
   type SaveCheck,
   savedFinding,
   startGrounding,
@@ -94,9 +100,9 @@ const storedShape = z.object({
     .transform((t): Task => t ?? full),
   guard: z.custom<GuardState>((v) => typeof v === "object" && v !== null),
   grounding: z
-    .custom<GroundingRecord>(isRecord)
+    .custom<StoredRecord>(isStoredRecord)
     .nullish()
-    .transform((g) => g ?? null),
+    .transform((g) => (g ? unpackRecord(g) : null)),
   triage: triageShape.nullish().transform((t) => t ?? null),
   digest: z.array(discoveryShape),
   dataReads: z.number(),
@@ -203,7 +209,7 @@ export class RunState implements Watch {
         name,
         this.specs.find((spec) => spec.name === name)?.readOnly !== false
       )
-    const mode = parseMode(input.agent.grounding) ?? "off"
+    const mode = input.agent.grounding
     if (stored !== undefined) {
       this.task = stored.task
       this.guard = new Guard(stored.guard, phaseOf)
@@ -370,14 +376,21 @@ export class RunState implements Watch {
     if (g.stage_at_save !== undefined) {
       out.stage_at_save = g.stage_at_save
     }
-    if (g.hypotheses !== undefined && g.hypotheses.length <= 6) {
-      out.hypotheses = g.hypotheses
+    if (g.hypotheses !== undefined) {
+      const wire = wireLedger(g.hypotheses)
+      if (wire === undefined) {
+        log("warn", "hypothesis ledger left out of usage", {
+          hypotheses: g.hypotheses.length,
+        })
+      } else {
+        out.hypotheses = wire
+      }
     }
     return out
   }
 
-  routes(): boolean {
-    return this.reportTask !== full
+  startedWork(): boolean {
+    return this.reportTask !== full || this.steps.length > 0
   }
 
   closing(): AgentNotes {
@@ -412,11 +425,11 @@ export class RunState implements Watch {
   }
 
   private agentState(): string {
-    const stored: Stored = {
+    const stored: z.input<typeof storedShape> = {
       version: 1,
       task: this.task,
       guard: this.guard.snapshot(),
-      grounding: this.grounding ?? null,
+      grounding: this.grounding ? packRecord(this.grounding) : null,
       triage: this.triage,
       digest: this.digest,
       dataReads: this.dataReads,

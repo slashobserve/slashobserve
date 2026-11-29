@@ -26,7 +26,7 @@ const (
 
 	descNoteHypotheses = "Write down your working list of candidate causes, with what each read showed. Send the whole list every time, at most 6 hypotheses, in the same call as your next reads. A hypothesis is open, supported or ruled_out; mark one ruled_out or supported only with an evidence line saying what you read and what it showed. Close a triage candidate (c1, c2, ...) with closing: cause (supported), or knock_on with knock_on_of, background, transient or unrelated (ruled_out). The server keeps the latest list and gives it back if your conversation is shortened. It changes nothing and is not a read."
 
-	schemaNoteHypotheses = `{"type":"object","properties":{"hypotheses":{"type":"array","minItems":1,"maxItems":6,"description":"The whole ledger, replacing the last one.","items":{"type":"object","properties":{` +
+	schemaHypothesis = `{"type":"object","properties":{` +
 		`"id":{"type":"string","maxLength":16,"description":"A short id such as h1 or db-pool, kept the same across updates."},` +
 		`"text":{"type":"string","maxLength":160,"description":"One sentence saying what may have failed."},` +
 		`"status":{"type":"string","enum":["open","supported","ruled_out"]},` +
@@ -34,7 +34,9 @@ const (
 		`"knock_on_of":{"type":"string","maxLength":16,"description":"With knock_on: the id of the hypothesis it follows from."},` +
 		`"evidence":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":200},"description":"What you read and what it showed; required for supported and ruled_out."},` +
 		`"next_check":{"type":"string","maxLength":160,"description":"For an open hypothesis: the read that would settle it."}` +
-		`},"required":["id","text","status"],"additionalProperties":false}}},"required":["hypotheses"],"additionalProperties":false}`
+		`},"required":["id","text","status"],"additionalProperties":false}`
+
+	schemaNoteHypotheses = `{"type":"object","properties":{"hypotheses":{"type":"array","minItems":1,"maxItems":6,"description":"The whole ledger, replacing the last one.","items":` + schemaHypothesis + `}},"required":["hypotheses"],"additionalProperties":false}`
 )
 
 var hypothesisID = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)

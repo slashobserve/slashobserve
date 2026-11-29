@@ -1,3 +1,6 @@
+import { z } from "zod"
+import { type HypothesisInput, hypothesisInput } from "../protocol"
+
 export type Hypothesis = {
   id: string
   text: string
@@ -37,4 +40,17 @@ export function hypothesesText(ledger: readonly Hypothesis[]): string {
     }
   }
   return out + hypothesesClosed
+}
+
+const wireLedgerShape = z.array(hypothesisInput).max(6)
+
+export function wireLedger(
+  ledger: readonly Hypothesis[]
+): HypothesisInput[] | undefined {
+  const parsed = wireLedgerShape.safeParse(
+    ledger.map(({ next, ...rest }) =>
+      next === undefined || next === "" ? rest : { ...rest, next_check: next }
+    )
+  )
+  return parsed.success ? parsed.data : undefined
 }

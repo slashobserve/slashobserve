@@ -261,3 +261,21 @@ describe("a harness create run", () => {
     expect(steps.at(-1)).toMatchObject({ phase: "save", status: "error" })
   })
 })
+
+describe("a swept investigation on the full route", () => {
+  test("keeps its triage before the first model call", async () => {
+    const { claim, run } = investigation()
+    claim.brief = () => ({
+      brief: structured("investigate", "look into checkout", true),
+    })
+    const crashed: SessionFactory = () =>
+      Promise.reject(new Error("the process died here"))
+    await runLoop(claim, run, crashed, new AbortController().signal, idle)
+    expect(claim.tools.calls.some((c) => c.hints?.sweep)).toBe(true)
+    expect(claim.reports.some((r) => r.task !== undefined)).toBe(false)
+    const kept = claim.reports.find((r) => r.agent_state !== undefined)
+    const carry = kept?.agent_state?.["carry"]
+    expect(carry).toBeObject()
+    expect(JSON.stringify(carry)).toContain('"leads":[')
+  })
+})

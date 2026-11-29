@@ -442,10 +442,10 @@ const agentToolTextCap = 2000
 
 var agentToolTextAllowances = map[string]int{
 	nameCreateComment: 2100,
-	nameFinishRun:     2700,
+	nameFinishRun:     3800,
 	nameListActivity:  3600,
 	nameQueryInstant:  2300,
-	nameReportRun:     3100,
+	nameReportRun:     4200,
 	nameSaveFinding:   6700,
 	nameStartRun:      2200,
 	nameUpdatePanels:  3700,

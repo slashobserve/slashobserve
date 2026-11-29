@@ -19,6 +19,7 @@ import {
   type OfferedRun,
   type RunSessionOffer,
   type RunMeta,
+  type RunRef,
   type Usage,
   ToolError,
   defaultSessionRenewBytes,
@@ -151,6 +152,8 @@ export function failedCallFields(error: CallError): Fields {
     ["request_id", error.requestId],
     ["retry_after", retryAfterSeconds > 0 ? String(retryAfterSeconds) : ""],
     ["provider_error_message", error.providerMessage],
+    ["provider_error_reason", error.reason],
+    ["provider_error_detail", error.reasonDetail],
   ]
   return {
     provider: error.provider,
@@ -201,7 +204,7 @@ class RunLoop {
   private readonly cancel = new AbortController()
   private readonly reporter: Reporter
   private readonly mode: Mode
-  private readonly runRef: { run_id: string; attempt: number }
+  private readonly runRef: RunRef
   private readonly renewBytes: number
   private specs: ToolSpec[] = []
   private state: RunState | undefined
@@ -243,7 +246,13 @@ class RunLoop {
     this.startRetry = startRetry
     this.finishRetry = finishRetry
     this.mode = modeOf(claimed.run)
-    this.runRef = { run_id: claimed.run.id, attempt: claimed.run.attempt }
+    this.runRef = {
+      run_id: claimed.run.id,
+      attempt: claimed.run.attempt,
+      ...(claimed.run.claim_epoch === undefined
+        ? {}
+        : { claim_epoch: claimed.run.claim_epoch }),
+    }
     this.renewBytes =
       claimed.model.session_renew_bytes > 0
         ? claimed.model.session_renew_bytes
@@ -342,6 +351,7 @@ class RunLoop {
       ...this.counters(),
       failure_code: code,
       error: error instanceof Error ? error.name : "unknown",
+      ...(error instanceof ToolError ? { error_code: error.code } : {}),
     })
     await this.finishQuietly({ outcome: "failed", failure_code: code })
   }
@@ -354,6 +364,9 @@ class RunLoop {
         log("warn", "finish_run failed", {
           run_id: this.runRef.run_id,
           error: finishError instanceof Error ? finishError.name : "unknown",
+          ...(finishError instanceof ToolError
+            ? { error_code: finishError.code }
+            : {}),
         })
       }
     }
@@ -370,7 +383,7 @@ class RunLoop {
       signal: this.cancel.signal,
     })
     this.state = state
-    if (state.routes()) {
+    if (state.startedWork()) {
       await this.reporter.report(this.usageBody(), state.notes())
     }
     this.specs = state.offer(
@@ -474,6 +487,7 @@ class RunLoop {
           userMessage: message,
           buildSaves: this.buildSaves,
           pruning: { keepTurns: pruneKeepTurns, stepBytes: pruneStepBytes },
+          logFields: { run_id: this.claimed.run.id },
         },
         this.cancel.signal
       )

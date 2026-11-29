@@ -9,6 +9,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from "ai"
+import type { Fields } from "../log"
 import { Pruner, tailStart } from "./mechanics/compact"
 import { toCallError, type ErrorContext } from "./mechanics/errors"
 import {
@@ -143,6 +144,7 @@ export class ModelSession implements Session {
   private readonly env: RetryEnv
   private readonly instructions: Instructions | undefined
   private readonly buildSaves: number
+  private readonly logFields: Fields
   private readonly pruner: Pruner
   private history: ModelMessage[]
   private calls = 0
@@ -160,6 +162,7 @@ export class ModelSession implements Session {
     this.env = env
     this.instructions = adapter.instructions(start.system)
     this.buildSaves = start.buildSaves
+    this.logFields = start.logFields
     this.pruner = new Pruner(start.pruning)
     this.history = [userMessage(start.userMessage)]
   }
@@ -277,8 +280,8 @@ export class ModelSession implements Session {
       () => this.streamOnce(sent, tuning, scope),
       scope.call,
       scope.deadline === undefined
-        ? { env: this.env }
-        : { deadline: scope.deadline, env: this.env }
+        ? { env: this.env, logFields: this.logFields }
+        : { deadline: scope.deadline, env: this.env, logFields: this.logFields }
     ).catch((error: unknown) => {
       scope.turn.throwIfAborted()
       throw error
@@ -433,7 +436,9 @@ export class ModelSession implements Session {
       )
     }
     if (finish === undefined || usage === undefined) {
-      throw new CallError(adapter.name, "provider_error")
+      throw new CallError(adapter.name, "provider_error", 0, false, {
+        reason: "no_finish",
+      })
     }
     return {
       text,

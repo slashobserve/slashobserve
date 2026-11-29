@@ -8,14 +8,12 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [0.1.6] - 2026-11-28
 
 This release has breaking changes and replaces the migration history despite its patch number.
-The 0.1.x migrations are replaced by one baseline migration, and a 0.1.5 database is upgraded to it in place, keeping its dashboards and versions, observations, comments, runs, folders, people and activity log.
-Back up Postgres before you upgrade, because the upgrade cannot be undone: going back to 0.1.5 means restoring that backup.
-Stop every 0.1.5 server before you start 0.1.6, or scale the Deployment to 0 on Kubernetes, because the upgrade is not a rolling one.
-The first 0.1.6 server logs `upgrading a 0.1.x database to the migration baseline` and one `applied 0.1.x migration` line per step, and servers started together upgrade the database once.
-Its time grows with the size of the `agent_requests`, `threads`, `webhook_deliveries` and `grafana_connections` tables, and it builds indexes and checks constraints without blocking writes.
-If it stops partway, start the server again and it continues from the last step it finished.
-A database from a release before 0.1.5 is refused with `migration_failed` and "this database is from a release before 0.1.5; upgrade it with 0.1.5 first", so run 0.1.5 on it once before 0.1.6.
-[Upgrade from 0.1.5](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md#upgrade-from-015) has the steps.
+It replaces the 0.1.6 build first published on 2026-11-28, which is withdrawn: its built-in agent failed investigations, and its upgrade of 0.1.5 databases failed on real databases.
+The image tags `0.1.6`, `0.1` and `latest` and the release's binaries now point at this build.
+The 0.1.x migrations are replaced by one baseline migration, and no database from an earlier release is upgraded.
+A database from 0.1.5 or an earlier release is refused with `migration_failed` and "this database is from a release before this one and cannot be upgraded; start this release on a new database", and nothing is applied, so start 0.1.6 on a new, empty database.
+A database made by the withdrawn 0.1.6 build starts as before.
+Before 1.0 only the latest release is supported; [Supported releases](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md#supported-releases) says what that means.
 The Breaking changes below affect the built-in agent's investigation defaults and process name, agents connected over MCP, Grafana connections, datasource edits, and a few removed routes, fields and error codes.
 
 ### Breaking changes
@@ -109,7 +107,7 @@ The Breaking changes below affect the built-in agent's investigation defaults an
 - Agents that take runs can hand one back, keep their own state and fence their writes (#406, #408, #411, #412, #433).
   `release_run` returns a held run to the queue without using up an attempt, and the built-in agent releases its runs when it stops.
   `claim_run` offers `claim_epoch`, which the other claim tools take, and `report_run` answers `server_time` beside `lease_until`; a late write from a claim that was handed back answers `not_your_run`.
-  `report_run` takes `agent_state` (up to 256 KiB, returned by `get_run_brief` and carried to the next attempt), up to 20 `steps` and the counts of the agent's own guards, and `get_run_brief` answers `brief`, the run's context as fields.
+  `report_run` takes `agent_state` (up to 1 MiB, returned by `get_run_brief` and carried to the next attempt), up to 20 `steps` and the counts of the agent's own guards, and `get_run_brief` answers `brief`, the run's context as fields.
   A call's result carries `call` in `_meta["slashobserve.com/run"]` with what the call did that its content does not show.
 - `show_panel` draws a chart in the conversation for an MCP client that supports MCP Apps, from a query or a saved panel; other clients get its text summary (#336).
 - Every data panel opens in Metrics, Logs or Traces from its menu with its query and time range, and an answer's evidence panel has **Open in Explore** (#366, #372).
@@ -138,6 +136,7 @@ The Breaking changes below affect the built-in agent's investigation defaults an
 - Continue carries a stopped revision's build onto a newer dashboard version instead of answering `version_conflict` (#433).
 - A run that saved its version, proposal or answer is never claimed or requeued again, so a crash after a save ends it succeeded instead of running the model again (#433).
 - On `SIGTERM` the server answers 503 on `/readyz` for 5 seconds while it keeps serving, then stops, inside its 15 second budget; keep the chart's `terminationGracePeriodSeconds` at 15 or more (#392).
+- A model call that fails without an HTTP status logs `provider_error_reason`, which says where it failed, and each retried model call logs `llm call retried` with its run, attempt, wait and failure.
 - The built-in agent releases its runs on `SIGTERM` and logs `harness stopped` with `shutdown` `drained` or `forced`, gives a run up when its lease lapses, and the server logs each supervisor move with `agent_state` (#406, #408, #411).
 - The CLI prints the six run states the web app shows and takes its next-step hint from `allowed_actions`; a canceled wait prints `observe canceled` (#423).
 - A question in a chat with no dashboard or observation gets twelve model calls until it saves a first panel, and a failure with nothing built reads "The question could not be answered" (#279).

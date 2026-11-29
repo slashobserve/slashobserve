@@ -20,18 +20,6 @@ export type { GroundingRecord, Mode } from "./record"
 
 const callMCPTool = "call_mcp_tool"
 
-export function parseMode(raw: string | undefined): Mode | undefined {
-  switch (raw) {
-    case undefined:
-    case "":
-    case "enforce":
-      return "enforce"
-    case "off":
-      return "off"
-  }
-  return undefined
-}
-
 export function startGrounding(mode: Mode): GroundingRecord | undefined {
   return newRecord(mode)
 }
@@ -134,6 +122,22 @@ function scoreInto(c: Fields, scored: ScoredCause): void {
   }
 }
 
+const scoredKeys = ["signals", "score", "band", "queries"]
+
+function withoutModelScores(finding: Fields): void {
+  const causes: unknown = finding["causes"]
+  const all = Array.isArray(causes)
+    ? Array.from(causes, (cause: unknown) => cause)
+    : []
+  for (const cause of [finding["root_cause"], ...all]) {
+    if (isFields(cause)) {
+      for (const key of scoredKeys) {
+        Reflect.deleteProperty(cause, key)
+      }
+    }
+  }
+}
+
 export function savedFinding(
   r: GroundingRecord | undefined,
   input: unknown,
@@ -145,6 +149,7 @@ export function savedFinding(
   }
   const out: Fields = structuredClone(input)
   out["unverified"] = [...check.unverified, ...more]
+  withoutModelScores(out)
   if (!r) {
     return out
   }

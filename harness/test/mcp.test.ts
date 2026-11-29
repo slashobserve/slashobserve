@@ -247,13 +247,13 @@ describe("ClaimClient", () => {
     }))
     const claim = new ClaimClient(connect(server))
     const answer = await claim.releaseRun({
-      run_id: "run-1",
+      run_id: "22222222-2222-4222-8222-222222222222",
       attempt: 2,
       claim_epoch: 7,
     })
     expect(server.calls[0]?.name).toBe("release_run")
     expect(server.calls[0]?.args).toEqual({
-      run_id: "run-1",
+      run_id: "22222222-2222-4222-8222-222222222222",
       attempt: 2,
       claim_epoch: 7,
     })
@@ -272,7 +272,10 @@ describe("ClaimClient", () => {
       isError: true,
     }))
     const claim = new ClaimClient(connect(server))
-    const failure = claim.reportRun({ run_id: "r", attempt: 1 })
+    const failure = claim.reportRun({
+      run_id: "22222222-2222-4222-8222-222222222222",
+      attempt: 1,
+    })
     await expect(failure).rejects.toBeInstanceOf(ToolError)
     await expect(failure).rejects.toMatchObject({ code: "not_your_run" })
   })

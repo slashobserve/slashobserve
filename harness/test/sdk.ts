@@ -43,6 +43,7 @@ export function start(overrides: Partial<Start> = {}): Start {
     userMessage: "the first user message",
     buildSaves: 0,
     pruning: { keepTurns: 4, stepBytes: 64 << 10 },
+    logFields: {},
     ...overrides,
   }
 }

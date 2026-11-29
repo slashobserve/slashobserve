@@ -148,7 +148,7 @@ export const agentSettings = z.object({
   save_calls: count.default(0),
   suggest_calls: count.default(0),
   loop: z.boolean().default(false),
-  grounding: z.string().default(""),
+  grounding: z.enum(["off", "enforce"]).default("enforce"),
   brief_sweep: z.boolean().default(false),
   session_renew_bytes: count.default(0),
 })
@@ -263,6 +263,19 @@ export const finishAnswer = z.object({
 })
 export type FinishAnswer = z.infer<typeof finishAnswer>
 
+export const hypothesisInput = z.strictObject({
+  id: z.string().min(1).max(16),
+  text: z.string().min(1).max(160),
+  status: z.enum(["open", "supported", "ruled_out"]),
+  closing: z
+    .enum(["cause", "knock_on", "background", "transient", "unrelated"])
+    .optional(),
+  knock_on_of: z.string().max(16).optional(),
+  evidence: z.array(z.string().max(200)).max(3).optional(),
+  next_check: z.string().max(160).optional(),
+})
+export type HypothesisInput = z.infer<typeof hypothesisInput>
+
 export const usage = z.strictObject({
   provider: z.string(),
   model: z.string(),
@@ -283,7 +296,7 @@ export const usage = z.strictObject({
   stalled_turns: count.optional(),
   one_panel_refusals: count.optional(),
   repair_rounds: count.optional(),
-  hypotheses: z.array(z.record(z.string(), z.unknown())).max(6).optional(),
+  hypotheses: z.array(hypothesisInput).max(6).optional(),
   call_limit: count.optional(),
   stage_at_save: z
     .enum(["orient", "hypothesize", "test", "conclude"])
@@ -291,11 +304,14 @@ export const usage = z.strictObject({
 })
 export type Usage = z.infer<typeof usage>
 
+export const turnUsage = usage.omit({ hypotheses: true })
+export type TurnUsage = z.infer<typeof turnUsage>
+
 export const turnMeta = z.strictObject({
   id: z.string().min(1),
   calls: z.number().int().min(1),
   saves: count,
-  usage: usage.optional(),
+  usage: turnUsage.optional(),
 })
 export type TurnMeta = z.infer<typeof turnMeta>
 
@@ -307,7 +323,9 @@ export type ClaimInput = z.infer<typeof claimInput>
 const runRef = {
   run_id: z.string().min(1),
   attempt: z.number().int().min(1),
+  claim_epoch: z.number().int().min(1).optional(),
 }
+export type RunRef = z.infer<z.ZodObject<typeof runRef>>
 
 export const briefInput = z.strictObject({
   ...runRef,
@@ -315,7 +333,7 @@ export const briefInput = z.strictObject({
 })
 export type BriefInput = z.infer<typeof briefInput>
 
-export const maxAgentStateBytes = 256 << 10
+export const maxAgentStateBytes = 1 << 20
 export const maxReportedSteps = 20
 
 export const stepPhases = [
@@ -349,10 +367,7 @@ export const reportInput = z.strictObject({
 })
 export type ReportInput = z.infer<typeof reportInput>
 
-export const releaseInput = z.strictObject({
-  ...runRef,
-  claim_epoch: z.number().int().min(1).optional(),
-})
+export const releaseInput = z.strictObject(runRef)
 export type ReleaseInput = z.infer<typeof releaseInput>
 
 export const finishInput = z.strictObject({

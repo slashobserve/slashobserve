@@ -69,6 +69,7 @@ const noSignal = new AbortController().signal
 
 function startOf(buildSaves = 0, prompt = "p"): Start {
   return {
+    logFields: {},
     system: "",
     prompt,
     userMessage: "",

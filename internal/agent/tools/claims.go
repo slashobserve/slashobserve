@@ -65,7 +65,7 @@ const (
 		`"max_save_output_tokens":{"type":"integer","minimum":0},` +
 		`"nudges":{"type":"integer","minimum":0},"save_now_refusals":{"type":"integer","minimum":0},"stalled_turns":{"type":"integer","minimum":0},` +
 		`"one_panel_refusals":{"type":"integer","minimum":0},"repair_rounds":{"type":"integer","minimum":0},` +
-		`"hypotheses":{"type":"array","maxItems":6,"items":{"type":"object"},"description":"Your hypothesis ledger, as note_hypotheses takes it."},` +
+		`"hypotheses":{"type":"array","maxItems":6,"items":` + schemaHypothesis + `,"description":"Your hypothesis ledger, as note_hypotheses takes it."},` +
 		`"call_limit":{"type":"integer","minimum":0},"stage_at_save":{"type":"string","enum":["orient","hypothesize","test","conclude"]}},"additionalProperties":false}`
 
 	schemaGetRunBrief = `{"type":"object","properties":{` +
@@ -82,7 +82,7 @@ const (
 		`"note":{"type":"string","maxLength":500,"description":"One line on what you are doing, shown in the run's steps."},` +
 		`"text":{"type":"string","maxLength":4000,"description":"The end of what your model is writing, shown as live text while the run is running and never stored."},` +
 		`"usage":` + schemaRunUsage + `,` +
-		`"agent_state":{"type":"object","properties":{"session":{"description":"For this attempt."},"carry":{"description":"Also for the next attempt."}},"additionalProperties":false,"description":"Your own state, at most 256 KiB, replacing the last; get_run_brief returns it."},` +
+		`"agent_state":{"type":"object","properties":{"session":{"description":"For this attempt."},"carry":{"description":"Also for the next attempt."}},"additionalProperties":false,"description":"Your own state, at most 1 MiB, replacing the last; get_run_brief returns it."},` +
 		`"steps":{"type":"array","maxItems":20,"items":{"type":"object","properties":{` +
 		`"phase":{"type":"string","enum":["discover","lint","query","save","write","ledger","repair","stage"]},` +
 		`"tool":{"type":"string","maxLength":64},"status":{"type":"string","enum":["ok","error"]},` +

@@ -749,6 +749,21 @@ describe("a failed model call is logged", () => {
     ])
   })
 
+  test("a status-0 provider error carries its reason", async () => {
+    const { call } = await driveFailing(
+      new CallError("anthropic", "provider_error", 0, false, {
+        reason: "unknown_finish",
+        reasonDetail: "pause_turn",
+      })
+    )
+    expect(call).toMatchObject({
+      status: 0,
+      failure_code: "provider_error",
+      provider_error_reason: "unknown_finish",
+      provider_error_detail: "pause_turn",
+    })
+  })
+
   test("an idle timeout is marked", async () => {
     const { call } = await driveFailing(
       new CallError("openai", "call_timeout", 0, true)
@@ -1216,5 +1231,162 @@ describe("tool list", () => {
       wide.map((tool) => tool.name),
     ])
     expect(claim.finishes[0]?.outcome).toBe("succeeded")
+  })
+})
+
+describe("the hypothesis ledger in usage", () => {
+  type Session = Awaited<ReturnType<SessionFactory>>
+  type Turn = Awaited<ReturnType<Session["next"]>>["turn"]
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    calls: 1,
+  }
+  const ledger = {
+    hypotheses: [
+      {
+        id: "h1",
+        text: "the pool ran out",
+        status: "open" as const,
+        next_check: "read the pool size",
+      },
+    ],
+  }
+  const turns: Turn[] = [
+    {
+      text: "",
+      toolCalls: [
+        { id: "t1", name: "note_hypotheses", input: JSON.stringify(ledger) },
+      ],
+      stop: "tool_use",
+      usage,
+    },
+    {
+      text: "",
+      toolCalls: [
+        { id: "t2", name: "note_hypotheses", input: JSON.stringify(ledger) },
+      ],
+      stop: "tool_use",
+      usage,
+    },
+    { text: "done", toolCalls: [], stop: "end_turn", usage },
+  ]
+  const scripted: SessionFactory = () =>
+    Promise.resolve({
+      next: () =>
+        Promise.resolve({
+          turn: turns.shift() ?? {
+            text: "done",
+            toolCalls: [],
+            stop: "end_turn",
+            usage,
+          },
+          attempts: 1,
+        }),
+      compact: async () => {},
+    })
+
+  test("reaches the server with next_check, as note_hypotheses takes it", async () => {
+    const claim = new FakeClaim()
+    claim.tools.specs = ["note_hypotheses", "save_finding"].map((name) => ({
+      name,
+      description: "",
+      inputSchema: {},
+      readOnly: true,
+    }))
+    await runLoop(
+      claim,
+      claimed("why did checkout fail", {
+        kind: "investigate",
+        agent: { loop: true },
+      }),
+      scripted,
+      new AbortController().signal,
+      idle
+    )
+    const sent = [...claim.reports, ...claim.finishes].flatMap(
+      (body) => body.usage?.hypotheses ?? []
+    )
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent[0]).toEqual(ledger.hypotheses[0])
+    const turns = claim.tools.calls.flatMap((call) =>
+      call.turn === undefined ? [] : [call.turn]
+    )
+    expect(turns.length).toBeGreaterThan(0)
+    expect(turns.some((turn) => turn.usage !== undefined)).toBe(true)
+    expect(turns.some((turn) => "hypotheses" in (turn.usage ?? {}))).toBe(false)
+    expect(claim.finishes.at(-1)?.failure_code).not.toBe("internal")
+  })
+
+  function investigation(): FakeClaim {
+    const claim = new FakeClaim()
+    claim.tools.specs = ["note_hypotheses", "save_finding"].map((name) => ({
+      name,
+      description: "",
+      inputSchema: {},
+      readOnly: true,
+    }))
+    return claim
+  }
+
+  test("a refused report is logged with the server's code", async () => {
+    const claim = investigation()
+    claim.reportError = () =>
+      new ToolError("invalid_request", 'unknown field "next"')
+    const written: string[] = []
+    configureLog("warn")
+    const spy = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+      written.push(String(chunk))
+      return true
+    })
+    try {
+      await runLoop(
+        claim,
+        claimed("why did checkout fail", {
+          kind: "investigate",
+          agent: { loop: true },
+        }),
+        scripted,
+        new AbortController().signal,
+        idle
+      )
+    } finally {
+      spy.mockRestore()
+      configureLog("error")
+    }
+    const failed = written
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((line) => line["msg"] === "run failed")
+    expect(failed).toMatchObject({
+      error: "ToolError",
+      error_code: "invalid_request",
+    })
+    expect(written.join("")).not.toContain("unknown field")
+    expect(claim.finishes.at(-1)).toMatchObject({
+      outcome: "failed",
+      failure_code: "internal",
+    })
+  })
+
+  test("every brief, report and finish carries the claim epoch", async () => {
+    const claim = investigation()
+    await runLoop(
+      claim,
+      claimed("why did checkout fail", {
+        kind: "investigate",
+        agent: { loop: true },
+        claim_epoch: 7,
+      }),
+      scripted,
+      new AbortController().signal,
+      idle
+    )
+    expect(claim.briefs.length).toBeGreaterThan(0)
+    expect(claim.reports.length).toBeGreaterThan(0)
+    expect(claim.finishes.length).toBeGreaterThan(0)
+    const calls = [...claim.briefs, ...claim.reports, ...claim.finishes]
+    expect(calls.map((call) => call.claim_epoch)).toEqual(calls.map(() => 7))
   })
 })
