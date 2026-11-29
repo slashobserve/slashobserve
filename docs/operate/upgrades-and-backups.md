@@ -55,6 +55,12 @@ The server refuses to start on it with `migration_failed` and the message "this 
 Start the server on a new, empty database instead.
 A database made by 0.1.6 starts as before.
 
+## Supported releases
+
+Before 1.0 only the latest release is supported: fixes go into the next release, never into an older one.
+A release can change the dashboard format, the HTTP API and the settings, and its notes in the [changelog](https://github.com/slashobserve/slashobserve/blob/main/CHANGELOG.md) say what breaks.
+There is no upgrade path from a release before 0.1.6, as [Databases from older releases](#databases-from-older-releases) explains.
+
 ## Go back to an older version
 
 The server runs migrations forward only and never runs a migration's down section.
