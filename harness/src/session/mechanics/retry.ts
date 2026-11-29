@@ -1,4 +1,4 @@
-import { log } from "../../log"
+import { log, type Fields } from "../../log"
 import { CallError } from "../types"
 
 export const maxAttempts = 4
@@ -41,11 +41,15 @@ export const realEnv: RetryEnv = {
   now: Date.now,
 }
 
-export type RetryOptions = { deadline?: number; env?: RetryEnv }
+export type RetryOptions = {
+  deadline?: number
+  env?: RetryEnv
+  logFields?: Fields
+}
 
 export type Retried<T> = { value: T; attempts: number }
 
-export function retryable(error: unknown): boolean {
+export function retryable(error: unknown): error is CallError {
   if (!(error instanceof CallError)) {
     return false
   }
@@ -104,18 +108,13 @@ export async function retry<T>(
         throw error
       }
       log("warn", "llm call retried", {
+        ...options.logFields,
         attempt: n,
-        wait_ms: Math.round(wait),
-        ...(error instanceof CallError
-          ? {
-              provider: error.provider,
-              status: error.status,
-              failure_code: error.failure,
-              ...(error.reason === ""
-                ? {}
-                : { provider_error_reason: error.reason }),
-            }
-          : {}),
+        wait_ms: wait,
+        provider: error.provider,
+        status: error.status,
+        failure_code: error.failure,
+        ...(error.reason === "" ? {} : { provider_error_reason: error.reason }),
       })
       try {
         await env.sleep(wait, signal)

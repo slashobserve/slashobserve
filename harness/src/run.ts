@@ -487,6 +487,7 @@ class RunLoop {
           userMessage: message,
           buildSaves: this.buildSaves,
           pruning: { keepTurns: pruneKeepTurns, stepBytes: pruneStepBytes },
+          logFields: { run_id: this.claimed.run.id },
         },
         this.cancel.signal
       )

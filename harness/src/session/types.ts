@@ -1,3 +1,4 @@
+import type { Fields } from "../log"
 import type { ModelSettings } from "../protocol"
 
 export type ToolSpec = {
@@ -43,6 +44,7 @@ export type Compaction = {
 }
 
 export type Start = {
+  logFields: Fields
   system: string
   prompt: string
   userMessage: string
@@ -71,7 +73,12 @@ export type SessionFactory = (
 
 export type CallFailure = "call_timeout" | "rate_limited" | "provider_error"
 
-export type CallReason = "unknown_finish" | "no_finish" | "no_response"
+export type CallReason =
+  | "unknown_finish"
+  | "no_finish"
+  | "request_failed"
+  | "stream_error"
+  | "stream_aborted"
 
 export type CallDetails = {
   reason?: CallReason

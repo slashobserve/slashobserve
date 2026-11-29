@@ -204,7 +204,7 @@ describe("toCallError", () => {
     })
     expect(err.message).toBe("llm provider error: anthropic request failed")
     expect(err).toMatchObject({
-      reason: "no_response",
+      reason: "request_failed",
       reasonDetail: "TypeError",
     })
   })
@@ -213,9 +213,23 @@ describe("toCallError", () => {
     const error = new Error("x")
     error.name = "bad name with SECRET"
     expect(callError(error)).toMatchObject({
-      reason: "no_response",
+      reason: "request_failed",
       reasonDetail: "",
     })
+  })
+
+  test("an error part of an answered stream is a stream_error with its type", () => {
+    const err = callError({ type: "overloaded_error", message: "SECRET" })
+    expect(err).toMatchObject({
+      failure: "provider_error",
+      status: 0,
+      reason: "stream_error",
+      reasonDetail: "overloaded_error",
+    })
+  })
+
+  test("a stream that aborted with no error is stream_aborted", () => {
+    expect(callError(undefined)).toMatchObject({ reason: "stream_aborted" })
   })
 
   test("an aborted call is a call_timeout", () => {

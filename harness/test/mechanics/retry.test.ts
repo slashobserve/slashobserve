@@ -178,11 +178,14 @@ test("each retry is logged with the failure's reason and no message", async () =
   })
   try {
     const error = new CallError("anthropic", "provider_error", 0, false, {
-      reason: "no_response",
+      reason: "stream_error",
       providerMessage: "SECRET",
     })
     const { attempt } = attempts(error)
-    await retry(attempt, live, { env: recordingEnv() })
+    await retry(attempt, live, {
+      env: recordingEnv(),
+      logFields: { run_id: "r1" },
+    })
   } finally {
     spy.mockRestore()
     configureLog("error")
@@ -190,7 +193,8 @@ test("each retry is logged with the failure's reason and no message", async () =
   expect(written).toHaveLength(1)
   const line = String(written[0])
   expect(line).toContain("llm call retried")
-  expect(line).toContain('"provider_error_reason":"no_response"')
+  expect(line).toContain('"provider_error_reason":"stream_error"')
+  expect(line).toContain('"run_id":"r1"')
   expect(line).toContain('"attempt":1')
   expect(line).not.toContain("SECRET")
 })

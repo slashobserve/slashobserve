@@ -117,6 +117,7 @@ describe("runDraft", () => {
           "values of service_name: checkout\n\n<request>\nerrors from checkout\n</request>",
         buildSaves: 0,
         pruning: { keepTurns: 0, stepBytes: 0 },
+        logFields: { draft_id: job.id },
       },
     ])
     expect(model.sent).toEqual([

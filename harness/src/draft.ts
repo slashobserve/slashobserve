@@ -168,6 +168,7 @@ export async function runDraft(
           userMessage: userMessage(job.context, job.prompt),
           buildSaves: 0,
           pruning: { keepTurns: 0, stepBytes: 0 },
+          logFields: { draft_id: job.id },
         },
         controller.signal
       )

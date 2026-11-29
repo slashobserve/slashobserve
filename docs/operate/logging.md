@@ -86,6 +86,18 @@ The line carries these fields:
 - `failure_code`, one of `call_timeout`, `rate_limited` or `provider_error`.
 - `idle_timeout`, when the call stalled.
 - When the provider sent them, `provider_error_type`, `provider_error_code`, `provider_error_param`, `request_id` and `retry_after`.
+- When `status` is 0, `provider_error_reason`, which says where the call failed, and `provider_error_detail` when there is one:
+
+| `provider_error_reason` | The call | `provider_error_detail` |
+| --- | --- | --- |
+| `request_failed` | failed before or while reading the provider's answer, as on a network error | the error's class, such as `TypeError` |
+| `stream_error` | was answered, and the provider sent an error in the stream | the provider's error type, such as `overloaded_error` |
+| `stream_aborted` | was answered, and the stream ended early with no error | none |
+| `no_finish` | was answered, and the stream ended without a finish reason | none |
+| `unknown_finish` | ended with a finish reason the agent does not know | the provider's finish reason |
+
+Before giving up, the agent retries a `rate_limited` call, a stalled call, a `provider_error` with `status` 0 and the statuses 408, 500, 502, 503, 504 and 529, up to 4 attempts in all.
+Each retry logs one `llm call retried` line at `WARN`, with `run_id` (or `draft_id` for a query draft), `attempt`, `wait_ms`, `provider`, `status`, `failure_code` and, when set, `provider_error_reason`.
 
 The server logs these values only when they are plain tokens.
 The line never holds the prompt, the model's reply, a tool input or result, or the provider's error message, unless you turn the message on.
