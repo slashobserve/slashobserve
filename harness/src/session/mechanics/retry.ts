@@ -1,3 +1,4 @@
+import { log } from "../../log"
 import { CallError } from "../types"
 
 export const maxAttempts = 4
@@ -102,6 +103,20 @@ export async function retry<T>(
       ) {
         throw error
       }
+      log("warn", "llm call retried", {
+        attempt: n,
+        wait_ms: Math.round(wait),
+        ...(error instanceof CallError
+          ? {
+              provider: error.provider,
+              status: error.status,
+              failure_code: error.failure,
+              ...(error.reason === ""
+                ? {}
+                : { provider_error_reason: error.reason }),
+            }
+          : {}),
+      })
       try {
         await env.sleep(wait, signal)
       } catch {

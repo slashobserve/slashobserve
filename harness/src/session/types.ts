@@ -71,7 +71,11 @@ export type SessionFactory = (
 
 export type CallFailure = "call_timeout" | "rate_limited" | "provider_error"
 
+export type CallReason = "unknown_finish" | "no_finish" | "no_response"
+
 export type CallDetails = {
+  reason?: CallReason
+  reasonDetail?: string
   type?: string
   code?: string
   param?: string
@@ -90,6 +94,8 @@ export class CallError extends Error {
   readonly param: string
   readonly requestId: string
   readonly retryAfterMs: number
+  readonly reason: CallReason | ""
+  readonly reasonDetail: string
   declare readonly providerMessage: string
 
   constructor(
@@ -110,6 +116,8 @@ export class CallError extends Error {
     this.param = details.param ?? ""
     this.requestId = details.requestId ?? ""
     this.retryAfterMs = details.retryAfterMs ?? 0
+    this.reason = details.reason ?? ""
+    this.reasonDetail = details.reasonDetail ?? ""
     Object.defineProperty(this, "providerMessage", {
       value: details.providerMessage ?? "",
       enumerable: false,

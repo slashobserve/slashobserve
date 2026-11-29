@@ -152,6 +152,8 @@ export function failedCallFields(error: CallError): Fields {
     ["request_id", error.requestId],
     ["retry_after", retryAfterSeconds > 0 ? String(retryAfterSeconds) : ""],
     ["provider_error_message", error.providerMessage],
+    ["provider_error_reason", error.reason],
+    ["provider_error_detail", error.reasonDetail],
   ]
   return {
     provider: error.provider,

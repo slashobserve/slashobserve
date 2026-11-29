@@ -2,8 +2,9 @@ import { createAnthropic } from "@ai-sdk/anthropic"
 import type { LanguageModel, ModelMessage } from "ai"
 import type { ModelSettings } from "../protocol"
 import { ModelSession, type Adapter, type Finish } from "./model"
+import { unknownFinish } from "./mechanics/errors"
 import type { RetryEnv } from "./mechanics/retry"
-import { CallError, type Session, type Start, type StopReason } from "./types"
+import type { Session, Start, StopReason } from "./types"
 
 export const anthropicName = "anthropic"
 export const anthropicApiRoot = "https://api.anthropic.com"
@@ -34,7 +35,7 @@ function stopReason(finish: Finish): StopReason {
     case "refusal":
       return "refusal"
     default:
-      throw new CallError(anthropicName, "provider_error")
+      throw unknownFinish(anthropicName, finish)
   }
 }
 

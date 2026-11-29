@@ -749,6 +749,21 @@ describe("a failed model call is logged", () => {
     ])
   })
 
+  test("a status-0 provider error carries its reason", async () => {
+    const { call } = await driveFailing(
+      new CallError("anthropic", "provider_error", 0, false, {
+        reason: "unknown_finish",
+        reasonDetail: "pause_turn",
+      })
+    )
+    expect(call).toMatchObject({
+      status: 0,
+      failure_code: "provider_error",
+      provider_error_reason: "unknown_finish",
+      provider_error_detail: "pause_turn",
+    })
+  })
+
   test("an idle timeout is marked", async () => {
     const { call } = await driveFailing(
       new CallError("openai", "call_timeout", 0, true)

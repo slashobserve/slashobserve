@@ -433,7 +433,9 @@ export class ModelSession implements Session {
       )
     }
     if (finish === undefined || usage === undefined) {
-      throw new CallError(adapter.name, "provider_error")
+      throw new CallError(adapter.name, "provider_error", 0, false, {
+        reason: "no_finish",
+      })
     }
     return {
       text,

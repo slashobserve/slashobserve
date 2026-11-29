@@ -4,6 +4,7 @@ import {
   isPlainToken,
   scrubMessage,
   toCallError,
+  unknownFinish,
   type ErrorContext,
 } from "../../src/session/mechanics/errors"
 import { CallError } from "../../src/session/types"
@@ -202,6 +203,19 @@ describe("toCallError", () => {
       idle: false,
     })
     expect(err.message).toBe("llm provider error: anthropic request failed")
+    expect(err).toMatchObject({
+      reason: "no_response",
+      reasonDetail: "TypeError",
+    })
+  })
+
+  test("an error name that is not a plain token is left out", () => {
+    const error = new Error("x")
+    error.name = "bad name with SECRET"
+    expect(callError(error)).toMatchObject({
+      reason: "no_response",
+      reasonDetail: "",
+    })
   })
 
   test("an aborted call is a call_timeout", () => {
@@ -236,4 +250,23 @@ test("isPlainToken accepts the Go token alphabet only", () => {
   expect(isPlainToken("a b")).toBe(false)
   expect(isPlainToken("a".repeat(128))).toBe(true)
   expect(isPlainToken("a".repeat(129))).toBe(false)
+})
+
+describe("unknownFinish", () => {
+  test("keeps the raw finish reason when it is a plain token", () => {
+    expect(
+      unknownFinish("anthropic", { raw: "pause_turn", unified: "other" })
+    ).toMatchObject({
+      failure: "provider_error",
+      status: 0,
+      reason: "unknown_finish",
+      reasonDetail: "pause_turn",
+    })
+  })
+
+  test("drops a raw finish reason that is not a plain token", () => {
+    expect(
+      unknownFinish("anthropic", { raw: "not a token", unified: "other" })
+    ).toMatchObject({ reason: "unknown_finish", reasonDetail: "" })
+  })
 })

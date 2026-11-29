@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
+import { configureLog } from "../../src/log"
 import {
   baseBackoffMs,
   maxRetryAfterMs,
@@ -166,4 +167,30 @@ describe("parseRetryAfter", () => {
   test.each(cases)("%p", (header, want) => {
     expect(parseRetryAfter(header)).toBe(want)
   })
+})
+
+test("each retry is logged with the failure's reason and no message", async () => {
+  const written: string[] = []
+  configureLog("warn")
+  const spy = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    written.push(String(chunk))
+    return true
+  })
+  try {
+    const error = new CallError("anthropic", "provider_error", 0, false, {
+      reason: "no_response",
+      providerMessage: "SECRET",
+    })
+    const { attempt } = attempts(error)
+    await retry(attempt, live, { env: recordingEnv() })
+  } finally {
+    spy.mockRestore()
+    configureLog("error")
+  }
+  expect(written).toHaveLength(1)
+  const line = String(written[0])
+  expect(line).toContain("llm call retried")
+  expect(line).toContain('"provider_error_reason":"no_response"')
+  expect(line).toContain('"attempt":1')
+  expect(line).not.toContain("SECRET")
 })

@@ -1,4 +1,5 @@
 import { isRecord } from "../../narrow"
+import type { Finish } from "../model"
 import { CallError, type CallDetails } from "../types"
 import { parseRetryAfter } from "./retry"
 import { truncateUtf8 } from "./compact"
@@ -124,5 +125,15 @@ export function toCallError(
   if (ctx.call.aborted) {
     return new CallError(ctx.provider, "call_timeout")
   }
-  return new CallError(ctx.provider, "provider_error")
+  return new CallError(ctx.provider, "provider_error", 0, false, {
+    reason: "no_response",
+    reasonDetail: error instanceof Error ? plain(error.name) : "",
+  })
+}
+
+export function unknownFinish(provider: string, finish: Finish): CallError {
+  return new CallError(provider, "provider_error", 0, false, {
+    reason: "unknown_finish",
+    reasonDetail: plain(finish.raw),
+  })
 }
