@@ -118,14 +118,38 @@ describe("ConsentPage", () => {
     expect(screen.getByText(/shows as "Ada Lovelace \(via MCP\)"/)).toBeTruthy()
   })
 
-  it("warns about a local client and only then", async () => {
+  it("marks a client that returns to another host as unverified", async () => {
     const base = pending()
     mockServer({
-      get: json(pending({ client: { ...base.client, local: false } })),
+      get: json(
+        pending({
+          client: {
+            ...base.client,
+            redirect_host: "cc-auth.example.net",
+            local: false,
+          },
+        })
+      ),
     })
     renderPage()
     await screen.findByRole("button", { name: "Approve" })
-    expect(screen.queryByText(/on this computer/)).toBeNull()
+    expect(screen.getByText("Unverified")).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Unverified client. "Claude Code" is only the name it gave, and approving sends your access to cc-auth.example.net, not to this computer. Approve only if you started this connection yourself, from a service you trust at that address.'
+      )
+    ).toBeTruthy()
+    expect(
+      screen.queryByText(/receives this approval on this computer/)
+    ).toBeNull()
+  })
+
+  it("does not mark a local client as unverified", async () => {
+    mockServer({ get: json(pending()) })
+    renderPage()
+    await screen.findByRole("button", { name: "Approve" })
+    expect(screen.queryByText("Unverified")).toBeNull()
+    expect(screen.queryByText(/^Unverified client/)).toBeNull()
   })
 
   it("shows the local warning", async () => {

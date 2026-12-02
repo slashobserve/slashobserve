@@ -29,6 +29,7 @@ The **Connect an agent** button on the [Agents page](agents.md) shows the Claude
 3. Sign in through your identity provider, as for the web app.
    The consent page names the client, shows your name, email and role, shows the host the browser returns to, and asks you to approve or deny.
    When the client runs on your own computer, the page warns that any program on this computer can ask under any name, so approve only a connection you just started.
+   When the browser would return to another host, the page marks the client **Unverified** and names that host, because any service can register under any name, "Claude Code" included.
    Only the browser your agent opened can approve the connection.
    A consent link opened in any other browser, such as one someone sent you, says "This connection was started in another browser" and offers no Approve.
 4. Choose **Approve**.
@@ -68,6 +69,7 @@ Add a `url`-only entry to `.cursor/mcp.json` and sign in when Cursor asks:
 Add the server from the connector settings, entering `<public url>/mcp` as the remote MCP server URL.
 These clients reach the server from Anthropic's servers, so `SLASHOBSERVE_PUBLIC_URL` must be an `https` address that is reachable from the internet.
 A server on `localhost` cannot be added.
+The consent page marks these clients **Unverified** because the browser returns to `claude.ai`, not to your computer: approve when that is the host you started connecting from.
 
 ### What an approved connection can do
 
