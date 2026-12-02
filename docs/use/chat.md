@@ -207,7 +207,7 @@ Anyone else, and anyone who can no longer view the dashboard you are revising, g
 [Who reads a chat](#who-reads-a-chat) lists the other messages a reader can see in its place.
 
 The build page shows the chat beside the build.
-On a screen wider than 1200 px the chat is a pane on the left, which you can widen or narrow by dragging its edge or with the arrow keys on the handle.
+On a screen wider than 1200 px the chat is a pane on the right, which you can widen or narrow by dragging its edge or with the arrow keys on the handle.
 On a smaller screen the chat sits below the build.
 The pane holds the conversation with the status line, **Cancel run**, and, when the agent stops, **Save what was built** and **Continue**.
 Its **Open the chat page** link opens the full chat page at `/c/<request id>`.
