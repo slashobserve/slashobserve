@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { type Logger, log } from "../../log"
 import { isRecord } from "../../narrow"
 import { sleepOrAbort } from "../mechanics/retry"
+import { estimateTokens } from "../mechanics/tokens"
 import {
   CallError,
   NoFixtureError,
@@ -29,7 +30,6 @@ import {
 const name = "replay"
 const promptHashLength = 12
 const fixtureFileSuffix = ".json"
-const bytesPerToken = 3.2
 const maxTimerMs = 2 ** 31 - 1
 const plainToken = /^[A-Za-z0-9_.:-]{1,128}$/
 
@@ -166,14 +166,6 @@ function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
   return sleepOrAbort(Math.min(ms, maxTimerMs), signal)
 }
 
-export function estimateOutputTokens(inputs: string[]): number {
-  let bytes = 0
-  for (const input of inputs) {
-    bytes += Buffer.byteLength(input)
-  }
-  return Math.ceil(bytes / bytesPerToken)
-}
-
 function toolErrorCode(result: ToolResult): string {
   if (!result.isError) {
     return ""
@@ -247,7 +239,7 @@ class ReplaySession implements Session {
       name: call.name,
       input: call.input,
     }))
-    const outputTokens = estimateOutputTokens(toolCalls.map((c) => c.input))
+    const outputTokens = estimateTokens(toolCalls.map((c) => c.input))
     if (this.maxTokens > 0 && outputTokens > this.maxTokens) {
       return answer({
         text: "",

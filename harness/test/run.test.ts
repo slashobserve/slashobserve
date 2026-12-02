@@ -12,7 +12,7 @@ import {
   widened,
 } from "../src/run"
 import { createAnthropicSession } from "../src/session/anthropic"
-import { estimateOutputTokens } from "../src/session/replay/replay"
+import { estimateTokens } from "../src/session/mechanics/tokens"
 import {
   CallError,
   type SessionFactory,
@@ -88,14 +88,14 @@ describe("run loop success", () => {
       provider: "replay",
       model: "replay",
       input_tokens: 0,
-      output_tokens: estimateOutputTokens(inputs),
+      output_tokens: estimateTokens(inputs),
       cache_read_tokens: 0,
       cache_write_tokens: 0,
       model_calls: 1,
       retries: 0,
       compactions: 0,
       renewals: 0,
-      max_save_output_tokens: estimateOutputTokens(inputs),
+      max_save_output_tokens: estimateTokens(inputs),
     })
     expect(claim.finishes[0]?.usage.model_ms).toBeGreaterThanOrEqual(0)
     expect(claim.finishes[0]?.usage).not.toHaveProperty("cost_usd")
@@ -222,7 +222,7 @@ describe("run loop success", () => {
       expect(call.turn?.usage).toMatchObject({
         model_calls: 1,
         failed_calls: 0,
-        output_tokens: estimateOutputTokens(inputs),
+        output_tokens: estimateTokens(inputs),
       })
     }
   })
@@ -707,6 +707,25 @@ describe("a failed model call is logged", () => {
     )
     return { claim, call: lines.find((l) => l.msg === "llm call finished") }
   }
+
+  test("the tokens a failed model call spent count in the run's usage", async () => {
+    const error = new CallError("anthropic", "provider_error")
+    error.spent = {
+      inputTokens: 1200,
+      outputTokens: 30,
+      cacheReadTokens: 400,
+      cacheWriteTokens: 50,
+    }
+    const { claim } = await driveFailing(error)
+    expect(claim.finishes[0]?.usage).toMatchObject({
+      input_tokens: 1200,
+      output_tokens: 30,
+      cache_read_tokens: 400,
+      cache_write_tokens: 50,
+      model_calls: 0,
+      failed_calls: 1,
+    })
+  })
 
   test("the provider error fields are logged under the Go names", async () => {
     const { claim, call } = await driveFailing(

@@ -27,6 +27,44 @@ export type TurnUsage = {
   calls: number
 }
 
+export type Spend = Omit<TurnUsage, "calls">
+
+export const noSpend: Spend = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+}
+
+export function knownSpend(
+  fields: Record<keyof Spend, number | null | undefined>
+): Partial<Spend> {
+  const known: Partial<Spend> = {}
+  if (typeof fields.inputTokens === "number") {
+    known.inputTokens = fields.inputTokens
+  }
+  if (typeof fields.outputTokens === "number") {
+    known.outputTokens = fields.outputTokens
+  }
+  if (typeof fields.cacheReadTokens === "number") {
+    known.cacheReadTokens = fields.cacheReadTokens
+  }
+  if (typeof fields.cacheWriteTokens === "number") {
+    known.cacheWriteTokens = fields.cacheWriteTokens
+  }
+  return known
+}
+
+export function addSpend<T extends Spend>(a: T, b: Spend): T {
+  return {
+    ...a,
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
+    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+  }
+}
+
 export type Turn = {
   text: string
   toolCalls: ToolCall[]
@@ -104,6 +142,7 @@ export class CallError extends Error {
   readonly reason: CallReason | ""
   readonly reasonDetail: string
   declare readonly providerMessage: string
+  spent: Spend = noSpend
 
   constructor(
     provider: string,

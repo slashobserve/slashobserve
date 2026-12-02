@@ -109,6 +109,8 @@ A call that fails with a rate limit, a timeout, a server error or a dropped conn
 Every finished request reports `usage.cost_usd`, an estimate in US dollars of what the attempt that finished it cost.
 It comes from the token counts of the attempt's model calls and the server's price table, so it is not an invoice.
 A request that is retried after a lost lease reports the attempt that finished, not the sum of its attempts.
+A model call that fails or times out still counts: the built-in agent adds the tokens the provider reported before the failure, and when the provider reported none after the response started, an estimate of the input from the size of the request.
+A call the provider refused before answering counts nothing, and neither does a call cut short by canceling the run.
 
 The cost shows in these places:
 

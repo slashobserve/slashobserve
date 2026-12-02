@@ -15,6 +15,7 @@ Session rules (retry in one place, append-only provider history, reasoning parts
 - `src/shutdown.ts` and `main.ts`: keep `process.on` for `SIGTERM` and `SIGINT`, because a second signal on a one-shot listener kills the process before it releases its runs.
 - `src/guard/`: the run guards; one call key for every call (`callKey`, canonical JSON), each finding send-back once per attempt, never re-armed by a restart; Go step texts are kept; scenarios in `test/fixtures/guard/`.
 - `src/session/`: one model session per provider; `replay/` plays `e2e/fixtures/llm/` and reports a bad fixture by file and value path.
+  A failed attempt still costs: its usage is the tokens the provider reported in raw chunks (`usageOf`), else an input estimate (`estimateTokens`) once the response started; a retried turn sums it into `turn.usage`, a failed call carries it as `CallError.spent`, and `run.ts` adds both to the run's totals.
 - `src/route/`: the task classifier and `toolsForTask`, checked against `spec/examples/agent/route/task-tools.json`, which the Go registry test keeps current.
 - `src/prompts/` and `src/brief/`: the run system text and brief, byte-identical to the Go texts (`brief/gofmt.ts` reproduces Go formatting).
   An edit to a text file in `internal/agent/prompts/` updates the goldens in the same commit (`UPDATE_GOLDENS=1 bun test test/prompts.test.ts`, and `test/brief.test.ts` for the brief).

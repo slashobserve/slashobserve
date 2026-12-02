@@ -1,10 +1,17 @@
 import { createAnthropic } from "@ai-sdk/anthropic"
 import type { LanguageModel, ModelMessage } from "ai"
+import { z } from "zod"
 import type { ModelSettings } from "../protocol"
 import { ModelSession, type Adapter, type Finish } from "./model"
 import { unknownFinish } from "./mechanics/errors"
 import type { RetryEnv } from "./mechanics/retry"
-import type { Session, Start, StopReason } from "./types"
+import {
+  knownSpend,
+  type Session,
+  type Spend,
+  type Start,
+  type StopReason,
+} from "./types"
 
 export const anthropicName = "anthropic"
 export const anthropicApiRoot = "https://api.anthropic.com"
@@ -15,6 +22,40 @@ export type SessionDeps = {
   model?: LanguageModel
   fetch?: typeof fetch
   env?: RetryEnv
+}
+
+const tokens = z.number().int().nonnegative()
+
+const reportedUsage = z.object({
+  input_tokens: tokens.nullish(),
+  output_tokens: tokens.nullish(),
+  cache_creation_input_tokens: tokens.nullish(),
+  cache_read_input_tokens: tokens.nullish(),
+})
+
+const usageChunk = z.union([
+  z.object({
+    type: z.literal("message_start"),
+    message: z.object({ usage: reportedUsage }),
+  }),
+  z.object({ type: z.literal("message_delta"), usage: reportedUsage }),
+])
+
+export function anthropicUsageOf(raw: unknown): Partial<Spend> {
+  const parsed = usageChunk.safeParse(raw)
+  if (!parsed.success) {
+    return {}
+  }
+  const usage =
+    parsed.data.type === "message_start"
+      ? parsed.data.message.usage
+      : parsed.data.usage
+  return knownSpend({
+    inputTokens: usage.input_tokens,
+    outputTokens: usage.output_tokens,
+    cacheReadTokens: usage.cache_read_input_tokens,
+    cacheWriteTokens: usage.cache_creation_input_tokens,
+  })
 }
 
 export function anthropicBaseUrl(baseUrl: string): string {
@@ -114,6 +155,7 @@ export function createAnthropicSession(
     }),
     breakpoint: withCacheBreakpoint,
     stopReason: (finish) => stopReason(finish),
+    usageOf: anthropicUsageOf,
     usage: (usage) => ({
       inputTokens:
         usage.inputTokenDetails.noCacheTokens ?? usage.inputTokens ?? 0,

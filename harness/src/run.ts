@@ -39,6 +39,7 @@ import {
   SessionError,
   type Session,
   type SessionFactory,
+  type Spend,
   type ToolCall,
   type ToolResult,
   type ToolSpec,
@@ -519,6 +520,13 @@ class RunLoop {
     }
   }
 
+  private spend(usage: Spend): void {
+    this.inputTokens += usage.inputTokens
+    this.outputTokens += usage.outputTokens
+    this.cacheReadTokens += usage.cacheReadTokens
+    this.cacheWriteTokens += usage.cacheWriteTokens
+  }
+
   private throwIfQuiet(error: unknown): void {
     const reason: unknown = this.cancel.signal.reason
     if (this.cancel.signal.aborted && reason instanceof RunEnded) {
@@ -547,6 +555,9 @@ class RunLoop {
       })
     } catch (error) {
       this.modelMs += Date.now() - started
+      if (error instanceof CallError) {
+        this.spend(error.spent)
+      }
       this.throwIfQuiet(error)
       this.failedCalls++
       if (error instanceof CallError) {
@@ -568,10 +579,7 @@ class RunLoop {
     this.modelCalls++
     this.retries += Math.max(0, answer.attempts - 1)
     const { turn } = answer
-    this.inputTokens += turn.usage.inputTokens
-    this.outputTokens += turn.usage.outputTokens
-    this.cacheReadTokens += turn.usage.cacheReadTokens
-    this.cacheWriteTokens += turn.usage.cacheWriteTokens
+    this.spend(turn.usage)
     if (turn.toolCalls.some((call) => isSave(call.name))) {
       this.maxSaveOutputTokens = Math.max(
         this.maxSaveOutputTokens,

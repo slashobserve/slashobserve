@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { configureLog, createLogger } from "../src/log"
+import { estimateTokens } from "../src/session/mechanics/tokens"
 import {
   ReplayProvider,
-  estimateOutputTokens,
   promptKeyHash,
   replayProvider,
 } from "../src/session/replay/replay"
@@ -208,8 +208,8 @@ describe("output tokens", () => {
   })
 
   test("count utf-8 bytes", () => {
-    expect(estimateOutputTokens(["éééé"])).toBe(3)
-    expect(estimateOutputTokens([])).toBe(0)
+    expect(estimateTokens(["éééé"])).toBe(3)
+    expect(estimateTokens([])).toBe(0)
   })
 
   test("an oversized turn stops at the cap without running calls", async () => {

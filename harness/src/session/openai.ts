@@ -5,7 +5,13 @@ import type { ModelSettings } from "../protocol"
 import { isPlainToken } from "./mechanics/errors"
 import { ModelSession, type Adapter, type Finish } from "./model"
 import type { SessionDeps } from "./anthropic"
-import type { Session, Start, StopReason } from "./types"
+import {
+  knownSpend,
+  type Session,
+  type Spend,
+  type Start,
+  type StopReason,
+} from "./types"
 
 export const openaiName = "openai"
 export const openaiApiRoot = "https://api.openai.com/v1"
@@ -52,6 +58,33 @@ function refusalOf(raw: unknown): string {
   return parsed.success ? parsed.data.choices[0].delta.refusal : ""
 }
 
+const tokens = z.number().int().nonnegative()
+
+const usageChunk = z.object({
+  usage: z.object({
+    prompt_tokens: tokens,
+    completion_tokens: tokens.nullish(),
+    prompt_tokens_details: z
+      .object({ cached_tokens: tokens.nullish() })
+      .nullish(),
+  }),
+})
+
+export function openaiUsageOf(raw: unknown): Partial<Spend> {
+  const parsed = usageChunk.safeParse(raw)
+  if (!parsed.success) {
+    return {}
+  }
+  const { usage } = parsed.data
+  const cached = usage.prompt_tokens_details?.cached_tokens ?? 0
+  return knownSpend({
+    inputTokens: Math.max(0, usage.prompt_tokens - cached),
+    outputTokens: usage.completion_tokens,
+    cacheReadTokens: cached,
+    cacheWriteTokens: undefined,
+  })
+}
+
 function withCompletionTokens(
   body: Record<string, unknown>
 ): Record<string, unknown> {
@@ -94,6 +127,7 @@ export function createOpenAISession(
     breakpoint: (messages) => messages,
     stopReason,
     refusalOf,
+    usageOf: openaiUsageOf,
     usage: (usage) => ({
       inputTokens: Math.max(
         0,
