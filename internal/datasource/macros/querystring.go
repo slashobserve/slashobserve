@@ -2,7 +2,7 @@ package macros
 
 import (
 	"encoding/json"
-	"strconv"
+	"strings"
 
 	"github.com/slashobserve/slashobserve/internal/kql"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -106,9 +106,13 @@ func lucenePosition(raw string) (inPhrase, escaped bool) {
 			case 'u':
 				ch = 0
 				if i+5 <= len(raw) {
-					if n, err := strconv.ParseUint(raw[i+1:i+5], 16, 16); err == nil && (n == '"' || n == '\\') {
-						ch = byte(n)
+					switch strings.ToLower(raw[i+1 : i+5]) {
+					case "0022":
+						ch = '"'
+					case "005c":
+						ch = '\\'
 					}
+					i += 4
 				}
 			default:
 				ch = 0

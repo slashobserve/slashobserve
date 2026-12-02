@@ -186,6 +186,8 @@ func TestSearchQueryStringValuesAreLucene(t *testing.T) {
 		{name: "inside a lucene phrase several values are refused", d: macros.Elasticsearch, query: body(`"msg:\"$m\""`), env: envWith(val("m", "a", "b")), err: true},
 		{name: "a unicode escaped quote opens a phrase", d: macros.Elasticsearch, query: body(`"msg:\u0022$m\u0022"`), env: envWith(val("m", "a b")), want: body(`"msg:\u0022a b\u0022"`)},
 		{name: "after a lucene escape it is refused", d: macros.Elasticsearch, query: body(`"msg:\\$m"`), env: envWith(val("m", "a")), err: true},
+		{name: "after a unicode escaped backslash it is refused", d: macros.Elasticsearch, query: body(`"msg:\$m"`), env: envWith(val("m", "a")), err: true},
+		{name: "a unicode escaped digit run is not read as text", d: macros.Elasticsearch, query: body(`"msg:A$m"`), env: envWith(val("m", "a")), want: body(`"msg:A\"a\""`)},
 		{name: "raw format checks each value", d: macros.Elasticsearch, query: body(`"msg:${m:raw}"`), env: envWith(val("m", "a b")), err: true},
 		{name: "wildcard allValue", d: macros.Elasticsearch, query: body(`"service:$svc"`), env: envWith(datasource.Variable{Name: "svc", Values: []string{"*"}, AllValue: true}), want: body(`"service:*"`)},
 		{name: "macros still expand", d: macros.Elasticsearch, query: body(`"n:$__range_s"`), env: envWith(), want: body(`"n:21600"`)},
