@@ -21,8 +21,9 @@ The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) 
    The status line reads "Working on your request", and the steps list what the agent is doing, such as "Listed 14 metrics on prom".
 4. When the agent saves the first panel of a new dashboard, the page moves to the build page at `/b/<request id>`.
    Each accepted panel appears as soon as it is saved, and the status line reads "Building, 12 of 40 panels".
-5. When the build ends, the chat shows a result card with the title, "N panels from `<datasources>`" and "Saved as version 1".
-   Choose **Open dashboard** to go to it.
+5. When the build ends, the page opens the dashboard with the chat in the Chat tab of its side panel, also when the agent saved an answer along with it.
+   The chat shows a result card with the title, "N panels from `<datasources>`" and "Saved as version 1".
+   On the chat page the same card offers **Open dashboard**.
 
 The dashboard goes to your My Dashboards, where only you see it until you publish it from its Share pane; see [Folders](../teams/folders.md).
 Name a folder in the request and the agent builds the dashboard there when you can create dashboards in that folder.
@@ -188,6 +189,7 @@ The agent builds it panel by panel.
 Every message opens its chat page at `/c/<request id>` first, because the agent decides only while it works whether the message is a question or a dashboard.
 The moment it saves the first panel of a new dashboard, the page moves to the build page at `/b/<request id>`.
 A question never shows the build page.
+A chat page you open yourself while the build runs, from **Open the chat page** or your chats, stays where it is.
 
 Until the first panel is saved, the status line reads "Working on your request" and the steps list what the agent is doing.
 Opening `/b/<request id>` of a request that has not saved a panel yet, from a bookmark or a reload, takes you to its chat page instead of an empty canvas.
@@ -209,8 +211,12 @@ On a screen wider than 1200 px the chat is a pane on the left, which you can wid
 On a smaller screen the chat sits below the build.
 The pane holds the conversation with the status line, **Cancel run**, and, when the agent stops, **Save what was built** and **Continue**.
 Its **Open the chat page** link opens the full chat page at `/c/<request id>`.
+
 The dashboard is saved once, as one version.
-The build page then opens it with the chat in the Chat tab of its side panel.
+The build page then opens it with the chat in the Chat tab of its side panel, and keeps the build on screen until the dashboard opens.
+The same happens when the agent saved an answer along with the dashboard.
+A run that ends with only an answer opens its chat page instead.
+A run that stops or is canceled without saving stays on the build page, where the chat offers **Save what was built**, **Continue** and **Try again**.
 
 On the chat page, a card above the steps shows the same status line with thumbnails of the most recent rows and panels built so far, and an **Open build** link.
 When the agent stops, the card keeps the thumbnails and offers **Save what was built** and **Continue**.

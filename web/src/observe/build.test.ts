@@ -14,13 +14,9 @@ import {
   planChangeText,
   readBuild,
   saveBuildErrorText,
-  savedDashboardId,
-  answeredRequestId,
-  awaitsFirstPanel,
   type BuildProgress,
 } from "./build"
-import type { ObserveRequest } from "./queries"
-import type { OriginFields } from "./request-origin"
+import type { RunFacts } from "./run-page"
 import { must } from "@/test/must"
 
 function progress(overrides: Partial<BuildProgress> = {}): BuildProgress {
@@ -262,94 +258,31 @@ describe("continueErrorText", () => {
   })
 })
 
-type RequestState = Pick<
-  ObserveRequest,
-  "status" | "build_saved_at" | "dashboard_id"
->
+type RequestState = RunFacts
 
 const running: RequestState = {
-  status: "running",
-  build_saved_at: null,
-  dashboard_id: "d1",
+  id: "r1",
+  intent: "ask",
+  base_version: null,
+  comment_id: null,
+  state: "running",
+  result_kind: "none",
+  result_version: null,
+  dashboard_id: null,
+  build: progress(),
 }
+const committing: RequestState = { ...running, build: null }
 const succeeded: RequestState = {
-  status: "succeeded",
-  build_saved_at: null,
+  ...running,
+  intent: "apply",
+  state: "succeeded",
+  result_kind: "version",
+  result_version: 1,
   dashboard_id: "d1",
+  build: null,
 }
 
 const buildNotFound = new ApiError(404, "not_found", "build not found")
-
-describe("savedDashboardId", () => {
-  it.each<[string, RequestState, string | null]>([
-    ["a running build", running, null],
-    ["a finished run", succeeded, "d1"],
-    [
-      "a stopped build saved by the requester",
-      {
-        status: "failed",
-        build_saved_at: "2026-11-06T10:00:00Z",
-        dashboard_id: "d2",
-      },
-      "d2",
-    ],
-    [
-      "a stopped build not saved",
-      { status: "failed", build_saved_at: null, dashboard_id: "d1" },
-      null,
-    ],
-    [
-      "a finished run without a dashboard",
-      { ...succeeded, dashboard_id: null },
-      null,
-    ],
-  ])("%s", (_name, request, expected) => {
-    expect(savedDashboardId(request)).toBe(expected)
-  })
-})
-
-describe("answeredRequestId", () => {
-  const finding = { id: "f1" } as ObserveRequest["finding"]
-  it.each<
-    [string, Pick<ObserveRequest, "id" | "status" | "finding">, string | null]
-  >([
-    ["an answered request", { id: "r1", status: "succeeded", finding }, "r1"],
-    [
-      "a request that built a dashboard",
-      { id: "r1", status: "succeeded", finding: null },
-      null,
-    ],
-    ["a running request", { id: "r1", status: "running", finding: null }, null],
-    ["a failed request", { id: "r1", status: "failed", finding: null }, null],
-  ])("%s", (_name, request, expected) => {
-    expect(answeredRequestId(request)).toBe(expected)
-  })
-})
-
-describe("awaitsFirstPanel", () => {
-  type Waiting = OriginFields &
-    Pick<ObserveRequest, "status" | "build" | "dashboard_id">
-  const waiting: Waiting = {
-    status: "running",
-    intent: "ask",
-    base_version: null,
-    comment_id: null,
-    dashboard_id: null,
-    build: null,
-  }
-  it("is true until the run has saved a first panel", () => {
-    expect(awaitsFirstPanel(waiting)).toBe(true)
-    expect(awaitsFirstPanel({ ...waiting, status: "queued" })).toBe(true)
-  })
-  it.each<[string, Partial<Waiting>]>([
-    ["a build exists", { build: progress() }],
-    ["the run ended", { status: "failed" }],
-    ["it revises a dashboard", { dashboard_id: "d1" }],
-    ["it is not a new-dashboard request", { kind: "investigate" }],
-  ])("is false when %s", (_name, overrides) => {
-    expect(awaitsFirstPanel({ ...waiting, ...overrides })).toBe(false)
-  })
-})
 
 describe("buildGone", () => {
   it.each<[string, unknown, boolean]>([
@@ -422,6 +355,24 @@ describe("readBuild", () => {
       )
     ).rejects.toBe(buildNotFound)
     expect(requestCalls()).toBe(2)
+  })
+
+  it("waits instead of failing when the run already took its build to save it", async () => {
+    const { client, requestCalls } = await clientWithRequest([
+      () => Promise.resolve(running),
+      () => Promise.resolve(committing),
+    ])
+    const controller = new AbortController()
+    const read = readBuild(
+      client,
+      "r1",
+      controller.signal,
+      rejectWith(buildNotFound)
+    )
+    await vi.waitFor(() => expect(requestCalls()).toBe(2))
+    const aborted = new Error("left the page")
+    controller.abort(aborted)
+    await expect(read).rejects.toBe(aborted)
   })
 
   it("keeps the last build while the request refetch is pending and after the build became a version", async () => {
