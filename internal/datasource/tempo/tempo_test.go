@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -245,7 +246,7 @@ func TestSearchReportsPartialAndTruncated(t *testing.T) {
 			if meta.Partial != tc.partial || meta.Truncated != tc.truncated || meta.RowsTotal != 0 {
 				t.Fatalf("meta = %+v, want partial %v and truncated %v", meta, tc.partial, tc.truncated)
 			}
-			if !tc.partial && !tc.truncated && meta != (datasource.FrameMeta{Hint: tempo.SearchDurationHint}) {
+			if !tc.partial && !tc.truncated && !reflect.DeepEqual(meta, datasource.FrameMeta{Hint: tempo.SearchDurationHint}) {
 				t.Fatalf("meta = %+v, want only the duration hint", meta)
 			}
 		})
@@ -501,7 +502,7 @@ func TestSearchReportsJobsAndInspectedBytes(t *testing.T) {
 		t.Fatalf("frames = %+v, %v; want one frame with meta", frames, err)
 	}
 	want := datasource.FrameMeta{Partial: true, JobsDone: 1, JobsTotal: 6, InspectedBytes: 324888, Hint: tempo.SearchDurationHint}
-	if got := *frames[0].Meta; got != want {
+	if got := *frames[0].Meta; !reflect.DeepEqual(got, want) {
 		t.Fatalf("meta = %+v, want %+v", got, want)
 	}
 	complete := strings.Replace(body, `"completedJobs":1`, `"completedJobs":6`, 1)
@@ -511,7 +512,7 @@ func TestSearchReportsJobsAndInspectedBytes(t *testing.T) {
 		t.Fatalf("frames = %+v, %v; want one frame with meta", frames, err)
 	}
 	want = datasource.FrameMeta{JobsDone: 6, JobsTotal: 6, InspectedBytes: 324888, Hint: tempo.SearchDurationHint}
-	if got := *frames[0].Meta; got != want {
+	if got := *frames[0].Meta; !reflect.DeepEqual(got, want) {
 		t.Fatalf("meta = %+v, want every job done and not partial", got)
 	}
 }

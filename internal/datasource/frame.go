@@ -2,6 +2,7 @@ package datasource
 
 import (
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -29,15 +30,16 @@ type Frame struct {
 }
 
 type FrameMeta struct {
-	Truncated      bool   `json:"truncated,omitempty"`
-	Partial        bool   `json:"partial,omitempty"`
-	Warning        string `json:"warning,omitempty"`
-	Hint           string `json:"hint,omitempty"`
-	RowsTotal      int    `json:"rows_total,omitempty"`
-	JobsDone       int64  `json:"jobs_done,omitempty"`
-	JobsTotal      int64  `json:"jobs_total,omitempty"`
-	InspectedBytes int64  `json:"inspected_bytes,omitempty"`
-	Bytes          int64  `json:"bytes,omitempty"`
+	Truncated        bool     `json:"truncated,omitempty"`
+	Partial          bool     `json:"partial,omitempty"`
+	Warning          string   `json:"warning,omitempty"`
+	Hint             string   `json:"hint,omitempty"`
+	UnappliedFilters []string `json:"unapplied_filters,omitempty"`
+	RowsTotal        int      `json:"rows_total,omitempty"`
+	JobsDone         int64    `json:"jobs_done,omitempty"`
+	JobsTotal        int64    `json:"jobs_total,omitempty"`
+	InspectedBytes   int64    `json:"inspected_bytes,omitempty"`
+	Bytes            int64    `json:"bytes,omitempty"`
 }
 
 const maxWarningBytes = 1024
@@ -54,6 +56,31 @@ func MarkPartial(frames []Frame, warnings ...string) []Frame {
 	meta.Warning = joinWarnings(meta.Warning, warnings...)
 	frames[0].Meta = &meta
 	return frames
+}
+
+func MarkUnapplied(frames []Frame, keys []string) []Frame {
+	if len(keys) == 0 {
+		return frames
+	}
+	if len(frames) == 0 {
+		frames = []Frame{{Fields: []Field{}}}
+	}
+	meta := FrameMeta{}
+	if frames[0].Meta != nil {
+		meta = *frames[0].Meta
+	}
+	meta.UnappliedFilters = joinKeys(meta.UnappliedFilters, keys)
+	frames[0].Meta = &meta
+	return frames
+}
+
+func joinKeys(have, more []string) []string {
+	for _, k := range more {
+		if !slices.Contains(have, k) {
+			have = append(have, k)
+		}
+	}
+	return have
 }
 
 func joinWarnings(have string, more ...string) string {
@@ -78,6 +105,7 @@ func MergeMeta(frames []Frame) FrameMeta {
 		merged.Truncated = merged.Truncated || f.Meta.Truncated
 		merged.Partial = merged.Partial || f.Meta.Partial
 		merged.Warning = joinWarnings(merged.Warning, f.Meta.Warning)
+		merged.UnappliedFilters = joinKeys(merged.UnappliedFilters, f.Meta.UnappliedFilters)
 		if merged.Hint == "" {
 			merged.Hint = f.Meta.Hint
 		}

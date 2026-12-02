@@ -126,6 +126,19 @@ func TestLinesMarksTruncationOnlyWhenMoreRowsExist(t *testing.T) {
 	}
 }
 
+func TestLinesNameTheFiltersNoTableTook(t *testing.T) {
+	conn := &fakeConn{columns: logColumns, rows: logLines(1)}
+	req := linesRequest("WITH l AS (SELECT now64(9) AS Timestamp, 'x' AS Body) SELECT Timestamp, Body FROM l WHERE $__timeFilter(Timestamp)", datasource.Backward, 10)
+	req.Query.Filters = []datasource.AdhocFilter{{Key: "service", Op: "=", Value: "cart"}}
+	frames, err := linesDatasource(conn).Lines(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := datasource.MergeMeta(frames).UnappliedFilters; !reflect.DeepEqual(got, []string{"service"}) {
+		t.Fatalf("unapplied = %q, want [service]", got)
+	}
+}
+
 func TestLinesRefusesAQueryWithoutTimestamp(t *testing.T) {
 	conn := &fakeConn{columns: stringColumns("Body"), rows: [][]any{{"line"}}}
 	_, err := linesDatasource(conn).Lines(context.Background(), linesRequest("SELECT Body FROM otel_logs", datasource.Forward, 10))

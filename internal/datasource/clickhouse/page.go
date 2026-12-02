@@ -24,7 +24,7 @@ func (d *Datasource) QueryPage(ctx context.Context, req datasource.PageRequest) 
 		frames []datasource.Frame
 		info   datasource.PageInfo
 	)
-	err := d.readLines(ctx, req.Query, req.Range, pageMode(req), func(ctx context.Context, inner string, lim datasource.Limits, extra ch.Settings, timed bool) error {
+	unapplied, err := d.readLines(ctx, req.Query, req.Range, pageMode(req), func(ctx context.Context, inner string, lim datasource.Limits, extra ch.Settings, timed bool) error {
 		lim.MaxRows = min(req.PageSize, lim.MaxRows)
 		if req.Sort != nil {
 			if err := d.requireSortColumn(ctx, inner, lim, extra, req.Sort.Column); err != nil {
@@ -59,7 +59,10 @@ func (d *Datasource) QueryPage(ctx context.Context, req datasource.PageRequest) 
 		info.Plain = !timed
 		return nil
 	})
-	return frames, info, err
+	if err != nil {
+		return nil, datasource.PageInfo{}, err
+	}
+	return datasource.MarkUnapplied(frames, unapplied), info, nil
 }
 
 func pageMode(req datasource.PageRequest) readMode {

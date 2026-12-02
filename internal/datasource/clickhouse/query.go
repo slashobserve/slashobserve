@@ -21,31 +21,35 @@ func (d *Datasource) QueryRange(ctx context.Context, q datasource.Query, r datas
 	if step < time.Second {
 		return nil, datasource.Errorf(datasource.ErrInvalidQuery, "step must be at least 1s")
 	}
-	rs, lim, err := d.run(ctx, q, r, step, d.limits.Tighten(q.Limits))
+	rs, lim, unapplied, err := d.run(ctx, q, r, step, d.limits.Tighten(q.Limits))
 	if err != nil {
 		return nil, err
 	}
 	if q.Format == "table" || q.Format == "logs" {
-		return rawFrames(rs, lim)
+		return rawFrames(rs, lim, unapplied)
 	}
 	frames := rs.seriesFrames()
 	if len(frames) > lim.MaxSeries {
 		return nil, datasource.Errorf(datasource.ErrLimitExceeded, "result exceeds %d series", lim.MaxSeries)
 	}
-	return checkPoints(frames, lim)
-}
-
-func (d *Datasource) QueryInstant(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
-	rs, lim, err := d.run(ctx, q, r, max(instantInterval(r), q.MinInterval), d.limits.Tighten(q.Limits))
+	frames, err = checkPoints(frames, lim)
 	if err != nil {
 		return nil, err
 	}
-	return rawFrames(rs, lim)
+	return datasource.MarkUnapplied(frames, unapplied), nil
+}
+
+func (d *Datasource) QueryInstant(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+	rs, lim, unapplied, err := d.run(ctx, q, r, max(instantInterval(r), q.MinInterval), d.limits.Tighten(q.Limits))
+	if err != nil {
+		return nil, err
+	}
+	return rawFrames(rs, lim, unapplied)
 }
 
 func (d *Datasource) VariableValues(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]string, error) {
 	lim := d.limits.Tighten(q.Limits).Tighten(datasource.Limits{MaxRows: variableMaxRows})
-	rs, _, err := d.run(ctx, q, r, instantInterval(r), lim)
+	rs, _, _, err := d.run(ctx, q, r, instantInterval(r), lim)
 	if err != nil {
 		return nil, err
 	}
@@ -79,12 +83,12 @@ func checkPoints(frames []datasource.Frame, lim datasource.Limits) ([]datasource
 	return frames, nil
 }
 
-func rawFrames(rs *resultSet, lim datasource.Limits) ([]datasource.Frame, error) {
+func rawFrames(rs *resultSet, lim datasource.Limits, unapplied []string) ([]datasource.Frame, error) {
 	frame := rs.tableFrame()
 	if frame.Rows() > lim.MaxPoints {
 		return nil, datasource.Errorf(datasource.ErrLimitExceeded, "result exceeds %d points", lim.MaxPoints)
 	}
-	return []datasource.Frame{frame}, nil
+	return datasource.MarkUnapplied([]datasource.Frame{frame}, unapplied), nil
 }
 
 func cutFrame(rs *resultSet, n int) datasource.Frame {
@@ -101,24 +105,24 @@ func instantInterval(r datasource.TimeRange) time.Duration {
 	return max(time.Second, r.To.Sub(r.From)/1000)
 }
 
-func (d *Datasource) run(ctx context.Context, q datasource.Query, r datasource.TimeRange, interval time.Duration, lim datasource.Limits) (*resultSet, datasource.Limits, error) {
+func (d *Datasource) run(ctx context.Context, q datasource.Query, r datasource.TimeRange, interval time.Duration, lim datasource.Limits) (*resultSet, datasource.Limits, []string, error) {
 	if err := r.Validate(); err != nil {
-		return nil, lim, err
+		return nil, lim, nil, err
 	}
 	if err := d.readOnly(ctx); err != nil {
-		return nil, lim, err
+		return nil, lim, nil, err
 	}
 	exp, err := macros.Expand(macros.ClickHouse, q.Text, macros.Env{Range: r, Interval: interval, Variables: q.Variables, Dashboard: q.Dashboard, User: q.User})
 	if err != nil {
-		return nil, lim, err
+		return nil, lim, nil, err
 	}
 	text, err := d.guard(exp.Text)
 	if err != nil {
-		return nil, lim, err
+		return nil, lim, nil, err
 	}
 	if q.Explore {
 		if err := requireRange(q.Text, false); err != nil {
-			return nil, lim, err
+			return nil, lim, nil, err
 		}
 	}
 	q.Expanded(text)
@@ -126,15 +130,15 @@ func (d *Datasource) run(ctx context.Context, q datasource.Query, r datasource.T
 	timeout := effectiveTimeout(ctx, lim.Timeout)
 	ctx, cancel := context.WithTimeout(ctx, lim.Timeout)
 	defer cancel()
-	extra, err := d.tableFilters(ctx, text, q.Filters)
+	extra, unapplied, err := d.tableFilters(ctx, text, q.Filters)
 	if err != nil {
-		return nil, lim, err
+		return nil, lim, nil, err
 	}
 	rs, err := d.fetchWith(ctx, text, lim, nil, extra)
 	if err != nil {
-		return nil, lim, mapError(ctx, inPersonsText(err, q.Text, exp), timeout)
+		return nil, lim, nil, mapError(ctx, inPersonsText(err, q.Text, exp), timeout)
 	}
-	return rs, lim, nil
+	return rs, lim, unapplied, nil
 }
 
 func (d *Datasource) fetch(ctx context.Context, text string, lim datasource.Limits, params ch.Parameters) (*resultSet, error) {

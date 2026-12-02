@@ -58,13 +58,14 @@ import { conversationActionsFor } from "./panel-actions"
 import {
   panelBodySize,
   PanelChrome,
-  showsStaleRow,
+  showsNoticeRow,
   type PanelState,
 } from "./panel-chrome"
 import { panelDatasourceUids } from "./panel-datasources"
 import type { PanelLayoutActions } from "./panel-layout-actions"
 import { PanelMenu, type BlockMenuHost } from "./panel-menu"
-import { failedWithoutData, failureOf, staleNoticeOf } from "./panel-stale"
+import { panelNotice } from "./panel-notice"
+import { failedWithoutData, failureOf } from "./panel-stale"
 import { PanelToolbar } from "./panel-toolbar"
 import {
   panelDataKey,
@@ -411,13 +412,18 @@ export const PanelContainer = memo(function PanelContainer({
   else if (blockedBy !== undefined) state = "error"
   else if (failedWithoutData(query)) state = "error"
 
-  const stale = staleNoticeOf(query, dataPanel?.timezone, timezone)
-  const staleRow = showsStaleRow(state, stale)
+  const notice = panelNotice(
+    query,
+    query.data?.meta.unapplied_filters,
+    dataPanel?.timezone,
+    timezone
+  )
+  const noticeRow = showsNoticeRow(state, notice)
   const bodyWidth = wholeBody.width
   const bodyHeight = panelBodySize(
     Math.floor(width),
     Math.floor(height),
-    staleRow
+    noticeRow
   ).height
   const body = useMemo(
     () => ({ width: bodyWidth, height: bodyHeight }),
@@ -555,7 +561,7 @@ export const PanelContainer = memo(function PanelContainer({
         state={state}
         error={query.data ? query.error : (blockedError ?? failureOf(query))}
         refreshing={query.isFetching && query.data !== undefined}
-        staleNotice={stale}
+        notice={notice}
         onRetry={() => (blockedError ? onRetryBlocked() : void query.refetch())}
         dragHandle={editable}
         arrangeable={arrangeable}

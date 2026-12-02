@@ -36,9 +36,9 @@ export type PanelState = "loading" | "ready" | "empty" | "error" | "unsupported"
 
 const panelHeaderHeight = 39
 const panelBorderWidth = 1
-export const staleRowHeight = 24
+export const noticeRowHeight = 24
 
-export function panelBodySize(width: number, height: number, stale = false) {
+export function panelBodySize(width: number, height: number, notice = false) {
   return {
     width: Math.max(0, width - 2 * panelBorderWidth),
     height: Math.max(
@@ -46,12 +46,12 @@ export function panelBodySize(width: number, height: number, stale = false) {
       height -
         panelHeaderHeight -
         2 * panelBorderWidth -
-        (stale ? staleRowHeight : 0)
+        (notice ? noticeRowHeight : 0)
     ),
   }
 }
 
-export function showsStaleRow(state: PanelState, notice: string | undefined) {
+export function showsNoticeRow(state: PanelState, notice: string | undefined) {
   return notice !== undefined && (state === "ready" || state === "empty")
 }
 
@@ -87,7 +87,7 @@ type Props = {
   state: PanelState
   error?: unknown
   refreshing?: boolean | undefined
-  staleNotice?: string | undefined
+  notice?: string | undefined
   onRetry?: (() => void) | undefined
   badge?: ReactNode | undefined
   links?: ResolvedLink[] | undefined
@@ -110,7 +110,7 @@ export function PanelChrome({
   state,
   error,
   refreshing = false,
-  staleNotice,
+  notice,
   onRetry,
   badge,
   links = [],
@@ -135,7 +135,7 @@ export function PanelChrome({
   const titleHidden = isDataPanel(panel) && panel.titleHidden === true
   const transparent = "transparent" in panel && panel.transparent
   const selectable = onSelect !== undefined && !titleHidden
-  const showsStale = showsStaleRow(state, staleNotice)
+  const showsNotice = showsNoticeRow(state, notice)
   return (
     <article
       aria-labelledby={titleId}
@@ -299,18 +299,18 @@ export function PanelChrome({
         ) : null}
         {state === "ready" ? children : null}
       </div>
-      {showsStale ? (
+      {showsNotice ? (
         <p
           role="status"
-          title={staleNotice}
-          style={{ height: staleRowHeight }}
+          title={notice}
+          style={{ height: noticeRowHeight }}
           className="flex shrink-0 items-center gap-1.5 border-t px-3 text-xs text-muted-foreground"
         >
           <TriangleAlertIcon
             aria-hidden="true"
             className="size-3 shrink-0 text-threshold-warning"
           />
-          <span className="truncate">{staleNotice}</span>
+          <span className="truncate">{notice}</span>
         </p>
       ) : null}
     </article>

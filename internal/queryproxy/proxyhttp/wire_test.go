@@ -2,6 +2,7 @@ package proxyhttp
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,5 +51,27 @@ func TestJoinFramesAllocatesExactlyWhatItHolds(t *testing.T) {
 	}
 	if empty := joinFrames(nil); string(empty) != "[]" || cap(empty) != len(empty) {
 		t.Fatalf("empty join = %q cap %d", empty, cap(empty))
+	}
+}
+
+func TestDataBodyNamesTheFiltersNoQueryApplied(t *testing.T) {
+	tests := []struct {
+		name   string
+		frames []datasource.Frame
+		want   []string
+	}{
+		{"every filter applied", []datasource.Frame{{}}, nil},
+		{"filters left out by two queries", []datasource.Frame{
+			{Meta: &datasource.FrameMeta{UnappliedFilters: []string{"service"}}},
+			{Meta: &datasource.FrameMeta{UnappliedFilters: []string{"service", "host"}}},
+		}, []string{"service", "host"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := dataBody(dataEntry{meta: resultMetaOf(queryproxy.KindRange, tt.frames)}, false, time.Time{}, "")
+			if !slices.Equal(body.Meta.Unapplied, tt.want) {
+				t.Fatalf("unapplied_filters = %q, want %q", body.Meta.Unapplied, tt.want)
+			}
+		})
 	}
 }

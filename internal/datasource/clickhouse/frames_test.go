@@ -20,17 +20,19 @@ func logRows(n int) *resultSet {
 
 func TestRawFramesNeverMarkACompleteResultTruncated(t *testing.T) {
 	cases := []struct {
-		name string
-		rows int
-		want *datasource.FrameMeta
+		name      string
+		rows      int
+		unapplied []string
+		want      *datasource.FrameMeta
 	}{
-		{"exactly the row limit", 3, nil},
-		{"fewer rows than the limit", 2, nil},
-		{"no rows", 0, nil},
+		{"exactly the row limit", 3, nil, nil},
+		{"fewer rows than the limit", 2, nil, nil},
+		{"no rows", 0, nil, nil},
+		{"unapplied filters are named", 3, []string{"service"}, &datasource.FrameMeta{UnappliedFilters: []string{"service"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			frames, err := rawFrames(logRows(tc.rows), datasource.Limits{MaxRows: 3, MaxPoints: 100})
+			frames, err := rawFrames(logRows(tc.rows), datasource.Limits{MaxRows: 3, MaxPoints: 100}, tc.unapplied)
 			if err != nil {
 				t.Fatal(err)
 			}
