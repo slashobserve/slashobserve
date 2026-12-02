@@ -7,6 +7,35 @@ It is not part of the server image and CI never calls a model from it.
 The first benchmark is o11y-bench.
 Each benchmark gets one module under `slashobserve_bench/`; `o11y.py` is the o11y-bench one, `orca.py` the ORCA-bench one and `sregym.py` the SREGym one, and the last two have their own sections below.
 
+## Layout
+
+It is a Python project run with `uv`, with exact pins in `uv.lock` and the standard library first.
+The modules of `slashobserve_bench/`:
+
+| Module | What it holds |
+| --- | --- |
+| `agent.py` | The Harbor agent for o11y-bench. |
+| `adapter.py` | The plumbing the three adapters share: run options and the spend ledger, running a request to its end, the MCP sources file and the causes reader. |
+| `api.py` | The HTTP client for the SlashObserve API and the wait for a run's end. |
+| `server.py` | Starts the throwaway server and Postgres containers. |
+| `atif.py` | Maps a run to an ATIF trajectory. |
+| `loop_options.py` | The loop settings every adapter sends, and the record of exactly what was sent, `server default` for what was not; see [Server defaults](#server-defaults). |
+| `ledger.py` | The job spend cap. |
+| `replay.py` | Copies and rekeys the replay fixtures for a task. |
+| `o11y.py` | The o11y-bench module. |
+| `grafana.py` | Reads the task's Grafana and imports its dashboards. |
+| `grafana_merge.py` | Pure logic: finds the panels and variables a run changed and places Grafana parts into the fetched dashboard JSON. |
+| `grafana_summary.py` | Describes what a save changed in a dashboard. |
+| `grafana_write.py`, `model_call.py` | The one extra model call that writes those parts back to Grafana. |
+| `results.py` | Writes one file per measured run into `results/` from a Harbor job folder, with each attempt's task type, call limit and stage read from its `run.json`. |
+| `answer_checks.py` | Flags saved answers that break a grading rule, with no model; see [Check saved answers without a model](#check-saved-answers-without-a-model). |
+| `orca.py` | The ORCA-bench module, pure logic: the report writer, time handling, datasources, the ten-task subset, and the run arguments and MCP sources file of the code server. |
+| `orca_agent.py` | The ORCA-bench Harbor agent, run in its own Harbor 0.20.0 environment under `orca/`. |
+| `sregym.py` | The SREGym adapter, a host process SREGym launches as a registered agent. |
+
+The tests under `tests/` and `orca/tests/` are pure logic: they never use Docker, Kubernetes, the network or a model.
+Nothing here copies code from the AGPL-3.0 o11y-bench, or any benchmark's prompts, problems or rubrics.
+
 ## What one trial does
 
 Harbor starts the task, and `slashobserve_bench.agent:SlashObserveAgent` does the rest on the host:
