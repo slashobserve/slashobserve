@@ -18,6 +18,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/ratelimit"
 )
 
 var ErrPrincipalGone = errors.New("principal no longer exists")
@@ -47,6 +48,7 @@ type Service struct {
 	secureCookies bool
 	sessionCookie string
 	loginCookie   string
+	loginLimit    *ratelimit.Window
 
 	providerMu   sync.Mutex
 	discovery    singleflight.Group
@@ -76,6 +78,7 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 		secureCookies: cfg.PublicURL.Scheme == "https",
 		sessionCookie: "so_session",
 		loginCookie:   "so_login",
+		loginLimit:    ratelimit.New(loginsPerAddressPerMinute, time.Minute, nil),
 	}
 	if s.secureCookies {
 		s.sessionCookie = "__Host-" + s.sessionCookie

@@ -148,7 +148,11 @@ A caller whose requests spread over N servers can have up to N times a per-serve
 | Queries running against one datasource | `maxConcurrentQueries`, default 32 | Fleet-wide |
 | Queries running on one server, all datasources | 32 | Per server |
 | OAuth registrations, authorizations, token requests and revocations | 30, 120, 1200 and 120 per minute | Fleet-wide |
+| OAuth registrations from one client address | 10 per hour | Per server |
+| OAuth authorizations, token requests and revocations from one client address | 20, 300 and 30 per minute | Per server |
 | OAuth token requests of one client | 120 per minute | Per server |
+| Browser sign-ins started from one client address | 30 per minute | Per server |
+| Browser sign-ins waiting for the identity provider | 10000 | Fleet-wide |
 | MCP requests in flight | 8 per person or service account, 32 per server | Per server |
 | Dashboard event streams | 20 per person, 1000 per server | Per server |
 | Activity streams | 5 per person, 500 per server | Per server |
@@ -165,6 +169,8 @@ Details of why a limit has its scope:
 
 - Datasource queries are fleet-wide because the datasource is shared, so each server gets its share, rounded up.
 - OAuth limits that count every client are fleet-wide because they cap a total over every client.
+- Limits per client address are per server because they cap one caller, so that one source cannot use up a fleet-wide total.
+  An IPv6 client address counts by its /64 network.
 - Query drafts started are fleet-wide because Postgres counts them, so the model spend stays capped however many servers there are.
 - Query drafts in flight are per server because a draft waits in the memory of the server that received it, and that server's agent process makes its model calls.
 - New dashboard requests and investigations are fleet-wide because Postgres counts them.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -27,12 +28,14 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/ratelimit"
 )
 
 const (
-	loginStateTTL   = 10 * time.Minute
-	maxLoginStates  = 10000
-	maxReturnToSize = 2048
+	loginStateTTL             = 10 * time.Minute
+	maxLoginStates            = 10000
+	loginsPerAddressPerMinute = 30
+	maxReturnToSize           = 2048
 
 	maxDisplayNameRunes = 256
 	maxEmailBytes       = 254
@@ -94,6 +97,11 @@ func (s *Service) login(c *gin.Context) {
 		return
 	}
 
+	if !s.loginLimit.Allow(loginAddress(c)) {
+		refuseLogin(c, "too_many_sign_ins")
+		return
+	}
+
 	returnTo := safeReturnTo(c.Query("return_to"))
 	state, stateHash, nonce, verifier, err := newLoginSecrets()
 	if err != nil {
@@ -129,6 +137,14 @@ func (s *Service) login(c *gin.Context) {
 	s.setCookie(c, s.loginCookie, state, int(loginStateTTL.Seconds()))
 	authURL := s.oauthConfig(provider).AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
 	c.Redirect(http.StatusFound, authURL)
+}
+
+func loginAddress(c *gin.Context) string {
+	addr, err := netip.ParseAddr(c.ClientIP())
+	if err != nil {
+		return ratelimit.ClientKey(netip.Addr{})
+	}
+	return ratelimit.ClientKey(addr)
 }
 
 func newLoginSecrets() (state string, stateHash []byte, nonce, verifier string, err error) {

@@ -27,8 +27,8 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		refusePage(w, http.StatusMethodNotAllowed, "use GET")
 		return
 	}
-	if !s.authorizeLimit.allow("") {
-		w.Header().Set("Retry-After", strconv.Itoa(s.authorizeLimit.retryAfterSeconds()))
+	if refused := s.authorizeLimit.Allow(clientAddress(r)); refused != nil {
+		w.Header().Set("Retry-After", strconv.Itoa(refused.RetryAfterSeconds()))
 		refusePage(w, http.StatusTooManyRequests, "too many connection attempts, wait a minute")
 		return
 	}

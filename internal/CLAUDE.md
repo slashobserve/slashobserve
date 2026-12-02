@@ -15,6 +15,8 @@ This lists only the packages whose purpose the name does not make obvious.
 - `logpatterns`: the pure token masking and line clustering the log patterns endpoint runs when a datasource has no pattern index.
 - `db`: pgx pool, goose `migrations/`, sqlc `queries/`, generated `dbsqlc/`.
   `dbtest` gives each test its own migrated database from one Postgres testcontainer per test binary (`dbtest.Main` in `TestMain`, `dbtest.New(t)`; skipped under `-short`).
+- `ratelimit`: the fixed-window counter of the in-process request limits (`Window`, at most 10000 keys a window, a key past that only meets the total), `Gate`, which checks a caller's own limit before the total so one caller never spends the total, and `ClientKey`, which counts an IPv6 address by its /64.
+  An unauthenticated endpoint (`auth` login, the `mcpauth` OAuth endpoints) keys its limit on the client address as resolved through `SLASHOBSERVE_TRUSTED_PROXIES`: gin's `ClientIP`, or the audit scope's `IP` behind a `server.Options.Mounts` handler.
 - `fleet`: each server's heartbeat into `server_instances` (10 s, stale after 30 s, times from Postgres only) and `Share(total)`, the one rule for dividing a fleet-wide total among live servers.
 - `tctest`: retry for testcontainers starts that fail on testcontainers-go reaper (ryuk) start errors; every container start in tests goes through it.
 - `folders`: folders, permissions and the one place that decides who sees and changes a dashboard.

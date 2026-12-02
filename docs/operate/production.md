@@ -52,7 +52,8 @@ Also set your proxy to:
 ## Record the real client address
 
 Set `SLASHOBSERVE_TRUSTED_PROXIES` to the addresses or CIDR ranges your proxy connects from.
-The audit trail then records the person's address and not the proxy's.
+The audit trail then records the person's address and not the proxy's, and the limits per client address on sign-in and on connecting agents count each person's address.
+Unset behind a proxy, every request shares the proxy's address and those limits apply to everyone together.
 
 ```sh
 SLASHOBSERVE_TRUSTED_PROXIES=10.0.4.0/28,10.0.9.12

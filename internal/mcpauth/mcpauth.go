@@ -6,9 +6,11 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -16,6 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
+	"github.com/slashobserve/slashobserve/internal/ratelimit"
 )
 
 type People interface {
@@ -42,11 +45,11 @@ type Server struct {
 	routes   []route
 	mux      *http.ServeMux
 
-	registerLimit  *limiter
-	authorizeLimit *limiter
-	tokenLimit     *limiter
-	tokenClient    *limiter
-	revokeLimit    *limiter
+	registerLimit  ratelimit.Gate
+	authorizeLimit ratelimit.Gate
+	tokenLimit     ratelimit.Gate
+	tokenClient    *ratelimit.Window
+	revokeLimit    ratelimit.Gate
 }
 
 func New(cfg Config, database *db.DB, people People) *Server {
@@ -61,11 +64,11 @@ func New(cfg Config, database *db.DB, people People) *Server {
 		issuer:         strings.TrimSuffix(cfg.PublicURL.String(), "/"),
 		resource:       cfg.PublicURL.JoinPath("mcp").String(),
 		mux:            http.NewServeMux(),
-		registerLimit:  newLimiter(registerPerMinute, limitWindow, cfg.Share),
-		authorizeLimit: newLimiter(authorizePerMinute, limitWindow, cfg.Share),
-		tokenLimit:     newLimiter(tokenPerMinute, limitWindow, cfg.Share),
-		tokenClient:    newLimiter(tokenPerClientPerMinute, limitWindow, nil),
-		revokeLimit:    newLimiter(revokePerMinute, limitWindow, cfg.Share),
+		registerLimit:  gate(registerPerAddressPerHour, registerAddressWindow, registerPerMinute, cfg.Share),
+		authorizeLimit: gate(authorizePerAddressPerMinute, limitWindow, authorizePerMinute, cfg.Share),
+		tokenLimit:     gate(tokenPerAddressPerMinute, limitWindow, tokenPerMinute, cfg.Share),
+		tokenClient:    ratelimit.New(tokenPerClientPerMinute, limitWindow, nil),
+		revokeLimit:    gate(revokePerAddressPerMinute, limitWindow, revokePerMinute, cfg.Share),
 	}
 	resourceMetadata := s.protectedResourceMetadata()
 	s.routes = []route{
@@ -81,6 +84,22 @@ func New(cfg Config, database *db.DB, people People) *Server {
 		s.mux.HandleFunc(r.path, r.handler)
 	}
 	return s
+}
+
+func gate(perAddress int, addressWindow time.Duration, total int, share func(int) int) ratelimit.Gate {
+	return ratelimit.Gate{PerClient: ratelimit.New(perAddress, addressWindow, nil), Total: ratelimit.New(total, limitWindow, share)}
+}
+
+// The audit scope holds the client address as resolved through SLASHOBSERVE_TRUSTED_PROXIES.
+func clientAddress(r *http.Request) string {
+	if sc, ok := audit.ScopeOf(r.Context()); ok && sc.IP.IsValid() {
+		return ratelimit.ClientKey(sc.IP)
+	}
+	addr, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return ratelimit.ClientKey(netip.Addr{})
+	}
+	return ratelimit.ClientKey(addr.Addr())
 }
 
 func (s *Server) Paths() []string {
@@ -167,8 +186,8 @@ func (s *Server) preflightOrMethod(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
-func tooManyRequests(w http.ResponseWriter, l *limiter) {
-	w.Header().Set("Retry-After", strconv.Itoa(l.retryAfterSeconds()))
+func tooManyRequests(w http.ResponseWriter, l *ratelimit.Window) {
+	w.Header().Set("Retry-After", strconv.Itoa(l.RetryAfterSeconds()))
 	writeOAuthError(w, &oauthError{http.StatusTooManyRequests, "temporarily_unavailable", "too many requests"})
 }
 

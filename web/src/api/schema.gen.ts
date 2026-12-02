@@ -9371,7 +9371,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Redirect to the identity provider, or to `/login?error=<code>` when sign-in cannot start, with `unavailable` when discovery fails and `sign_in_off` when the server has no identity provider configured. */
+            /** @description Redirect to the identity provider, or to `/login?error=<code>` when sign-in cannot start, with `unavailable` when discovery fails or too many sign-ins are pending, `too_many_sign_ins` when the client address started too many sign-ins in the last minute, and `sign_in_off` when the server has no identity provider configured. */
             302: {
                 headers: {
                     Location: string;
