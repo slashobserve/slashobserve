@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,7 +53,11 @@ func run(m *testing.M) int {
 			ContainerRequest: testcontainers.ContainerRequest{
 				Image:        jaegerImage,
 				ExposedPorts: []string{"16686/tcp", "4318/tcp"},
-				WaitingFor:   wait.ForHTTP("/api/v3/services").WithPort("16686/tcp").WithStartupTimeout(2 * time.Minute),
+				WaitingFor: wait.ForAll(
+					wait.ForHTTP("/api/v3/services").WithPort("16686/tcp"),
+					wait.ForHTTP("/v1/traces").WithPort("4318/tcp").WithMethod(http.MethodPost).
+						WithHeaders(map[string]string{"Content-Type": "application/json"}).WithBody(strings.NewReader("{}")),
+				).WithDeadline(2 * time.Minute),
 			},
 			Started: true,
 		})
