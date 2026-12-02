@@ -1,0 +1,18 @@
+# Run session
+
+Every call of a run token session, and a claimer's `report_run`, `finish_run` and `get_run_brief`, go through `runsession`.
+It holds the run's lifecycle (build, settle, usage, the single `Finish`) and none of the agent's guards; the harness owns guards, grounding, the sweep and routing.
+
+- State lives in `run_sessions`, so a restart or another replica resumes it; rows of runs that ended outside the session go only by cascade delete.
+- `with` takes the per-run in-process lock (`runLocks`) before an `inFlight` slot, so a busy run waits without holding a slot or a pool connection.
+  The `FOR UPDATE` row lock stays the guard across replicas.
+- `with` releases the lock and the slot before it records steps.
+- `State.classifySave` (`outcome.go`) is the one decision of how a save settles the run.
+- `Hints` (`_meta["slashobserve.com/call"]`) are honored only for a run assigned to the built-in agent (`internal/server/mcp/run.go`).
+- `agent_state` from `report_run` is stored as `State.Agent`, returned only by `get_run_brief`, never logged or read by a route.
+- Reported `steps` are cleaned with `claims.CleanText` and recorded through `NoteAgent`.
+- `NoteUsage` runs under its own `usageNoteTimeout`, below the harness's report timeout; when it expires the report still renews the lease.
+- The cost is computed once here from the configured model and `llm/pricing`; `overCostLimit` on each usage report ends the attempt as `budget_exhausted` with its build kept.
+- The ledger is replaced whole by each `note_hypotheses` and capped at `tools.MaxLedgerBytes` before it is stored.
+- `dashboards.ErrBuildLost` is a lease loss: drop the attempt's work and write nothing more.
+- A shutdown release keeps the steps (the most recent `MaxSteps` per attempt).

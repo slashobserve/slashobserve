@@ -1,0 +1,31 @@
+# Query proxy
+
+`queryproxy` runs panel queries for save validation and the proxy; `queryproxy/proxyhttp` holds the handlers (a subpackage because it reads versions through `dashboards`).
+
+## Slots and caches
+
+- `queryproxy.Slots` is the one gate on datasource calls: `maxConcurrentQueries` (default 32, fleet-wide) divided by `fleet.Membership.Share`, then 32 per process; both runners share one `Slots`, and every `AcquireUpstream` names its datasource.
+- Divide a limit with `Share` only when it caps a total over every caller of a shared resource without backpressure; per-caller and per-process limits stay per process.
+- The caches are shared by everyone, so a version that reads `${__user.*}` is cached per principal.
+- The runner that validates saves stays uncached.
+- In `proxyhttp` each handler file registers its routes with `registerRoutes` in its own `init`.
+
+## Queries outside a saved Spec
+
+The proxy accepts no query text (403 `query_not_in_spec`) except these seven, all under `DraftLimits`.
+
+1. `POST /datasources/{uid}/preview` (and `observations/{id}/blocks/preview`, `observation.go`): a draft panel patched into a saved version, from a signed-in user with Comment; never cached or coalesced; a bearer key gets 403 `user_session_required`.
+2. `GET /observe/{id}/build/...` (`build.go`): the requester's stored build, or an Admin's read through `ViewBuild`; never cached; refuses a bearer key.
+3. `POST /datasources/{uid}/query` (`explore.go`): one query, no variables, never cached; keys allowed from Viewer up.
+   Its siblings `traces/{trace_id}` and `trace-stats` stay under `datasource.TraceSpanBudget` with one upstream slot.
+4. `GET /findings/{id}/panels/{panel_id}/data` (`finding.go`): only a query checked when the finding was saved, under the finding's access; refuses a bearer key.
+5. `GET /public/{token}/...` (`public.go`): no session, latest version only, slots keyed `public:<link id>`; a free variable value is accepted only when `public.EffectiveSelections` finds it among the computed options, and a version reading `${__user.*}` answers 404.
+   `GET /public/{token}` empties every `query` and drops `tags` and `links`.
+6. `POST /datasources/{uid}/trace-logs` (`tracelogs.go`): the adapter builds the query from hex-checked ids, so no query text crosses the API.
+7. `show_panel`'s ad hoc chart (`proxyhttp.PanelData`, no route), capped at `MaxAppDataBytes`; a saved panel uses `ResolvePanelWindow` (`TestPanelWindowMatchesTheDashboardRoute`).
+
+## Log reads
+
+- `log-facets` (`facets.go`), `log-context` (`context.go`) and `log-patterns` (`patterns.go`) are direct datasource calls under `DraftLimits` with one upstream slot per call.
+- `log-patterns` and the `log_patterns` tool share `Runner.LogPatterns`, which falls back to clustering sampled lines with `logpatterns` when no pattern source answers.
+- `tailhttp` re-reads `datasource.DefaultTailLag` before its cursor and drops rows already sent, so a line is sent once and a late one still arrives.
