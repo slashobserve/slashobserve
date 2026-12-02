@@ -654,6 +654,28 @@ func TestUnknownAndRepeatedParametersAreBadRequests(t *testing.T) {
 	}
 }
 
+func TestBrowserZoneReachesTheDatasourceAndKeysTheCache(t *testing.T) {
+	hn := newHarness(t)
+	hn.specs.known[specKey{id: hn.id, version: 1}].Timezone = spec.TimezoneBrowser
+	kolkata := hn.dataPath("p_ts", window+"&var-job=api&tz=Asia/Kolkata")
+
+	if body := decodeData(t, hn.get(kolkata, "")); body.Meta.Cached {
+		t.Fatal("the first response claims to be cached")
+	}
+	if got := hn.ds.lastQuery().TimeZone; got != "Asia/Kolkata" {
+		t.Fatalf("datasource time zone = %q, want Asia/Kolkata", got)
+	}
+	if body := decodeData(t, hn.get(hn.dataPath("p_ts", window+"&var-job=api&tz=UTC"), "")); body.Meta.Cached {
+		t.Fatal("another browser zone was served from the cache")
+	}
+	if got := hn.ds.lastQuery().TimeZone; got != "" {
+		t.Fatalf("datasource time zone = %q, want none for UTC", got)
+	}
+	if body := decodeData(t, hn.get(kolkata, "")); !body.Meta.Cached {
+		t.Fatal("the repeated zone was not cached")
+	}
+}
+
 func TestRangePanelDataIsAlignedAndCachedWithItsOriginalExecutionTime(t *testing.T) {
 	hn := newHarness(t)
 	path := hn.dataPath("p_ts", window+"&var-job=api")

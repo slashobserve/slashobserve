@@ -41,6 +41,12 @@ func TestDataKeyDiffersOnEveryInput(t *testing.T) {
 	started.rng.From = started.rng.From.Add(-time.Second)
 	slower := baseAlignment()
 	slower.step = 30 * time.Second
+	zoned := baseAlignment()
+	kolkata, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zoned.zone = kolkata
 
 	variants := map[string]cacheKey{
 		"dashboard":      key(idB, 1, "p", queryproxy.KindRange, baseAlignment(), base, ""),
@@ -50,6 +56,7 @@ func TestDataKeyDiffersOnEveryInput(t *testing.T) {
 		"to":             key(idA, 1, "p", queryproxy.KindRange, moved, base, ""),
 		"from":           key(idA, 1, "p", queryproxy.KindRange, started, base, ""),
 		"step":           key(idA, 1, "p", queryproxy.KindRange, slower, base, ""),
+		"zone":           key(idA, 1, "p", queryproxy.KindRange, zoned, base, ""),
 		"variable name":  key(idA, 1, "p", queryproxy.KindRange, baseAlignment(), map[string]queryproxy.Selection{"node": sel(false, "a")}, ""),
 		"variable value": key(idA, 1, "p", queryproxy.KindRange, baseAlignment(), map[string]queryproxy.Selection{"pod": sel(false, "b")}, ""),
 		"extra variable": key(idA, 1, "p", queryproxy.KindRange, baseAlignment(), map[string]queryproxy.Selection{"pod": sel(false, "a"), "x": sel(false, "1")}, ""),

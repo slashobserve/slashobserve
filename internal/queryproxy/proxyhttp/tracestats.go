@@ -87,7 +87,7 @@ func (h *Handler) traceStats(c *gin.Context) {
 		h.exploreFail(c, uid, err)
 		return
 	}
-	al := align(rng, queryproxy.KindRange, req.buckets())
+	al := align(rng, queryproxy.KindRange, req.buckets(), time.UTC)
 	ctx, cancel := context.WithTimeout(c.Request.Context(), queryproxy.DraftLimits.Timeout+queryproxy.DraftGrace)
 	defer cancel()
 	principal, _ := auth.FromContext(ctx)

@@ -14,7 +14,7 @@ func at(offset time.Duration) time.Time {
 
 func TestAlignInstantFloorsToFiveSecondsAndKeepsDuration(t *testing.T) {
 	rng := datasource.TimeRange{From: at(3 * time.Second), To: at(30*time.Minute + 7500*time.Millisecond)}
-	al := align(rng, queryproxy.KindInstant, 1000)
+	al := align(rng, queryproxy.KindInstant, 1000, time.UTC)
 
 	if want := at(30*time.Minute + 5*time.Second); !al.rng.To.Equal(want) {
 		t.Fatalf("to = %v, want %v", al.rng.To, want)
@@ -29,7 +29,7 @@ func TestAlignInstantFloorsToFiveSecondsAndKeepsDuration(t *testing.T) {
 
 func TestAlignRangeFloorsToMultiplesOfTheStep(t *testing.T) {
 	rng := datasource.TimeRange{From: at(-6*time.Hour + 1234*time.Millisecond), To: at(777 * time.Millisecond)}
-	al := align(rng, queryproxy.KindRange, 1000)
+	al := align(rng, queryproxy.KindRange, 1000, time.UTC)
 
 	if al.step != 22*time.Second {
 		t.Fatalf("step = %v, want 22s (21.6s rounded up to whole seconds)", al.step)
@@ -49,7 +49,7 @@ func TestAlignRangeFloorsToMultiplesOfTheStep(t *testing.T) {
 
 func TestAlignRangeCollapsedToOneStepWidensToNextStep(t *testing.T) {
 	rng := datasource.TimeRange{From: at(200 * time.Millisecond), To: at(900 * time.Millisecond)}
-	al := align(rng, queryproxy.KindRange, 1000)
+	al := align(rng, queryproxy.KindRange, 1000, time.UTC)
 
 	if al.step != time.Second || !al.rng.From.Equal(at(0)) || !al.rng.To.Equal(at(time.Second)) {
 		t.Fatalf("got step %v range %v, want one 1s step from the floored start", al.step, al.rng)
@@ -61,7 +61,7 @@ func TestAlignRangeCollapsedToOneStepWidensToNextStep(t *testing.T) {
 
 func TestAlignShortRangeExtendsBackToMinimumPoints(t *testing.T) {
 	rng := datasource.TimeRange{From: at(100 * time.Second), To: at(115 * time.Second)}
-	al := align(rng, queryproxy.KindRange, 10)
+	al := align(rng, queryproxy.KindRange, 10, time.UTC)
 
 	if al.step != 2*time.Second {
 		t.Fatalf("step = %v, want 2s", al.step)
@@ -76,7 +76,7 @@ func TestAlignShortRangeExtendsBackToMinimumPoints(t *testing.T) {
 
 func TestAlignNeverExceedsTheMaximumPoints(t *testing.T) {
 	rng := datasource.TimeRange{From: at(-400 * 24 * time.Hour), To: at(333 * time.Millisecond)}
-	al := align(rng, queryproxy.KindRange, maxMaxDataPoints)
+	al := align(rng, queryproxy.KindRange, maxMaxDataPoints, time.UTC)
 	if al.maxDataPoints > maxMaxDataPoints {
 		t.Fatalf("points = %d, want at most %d", al.maxDataPoints, maxMaxDataPoints)
 	}
@@ -95,7 +95,7 @@ func TestAlignStepMatchesRunnerStepOnTheAlignedRange(t *testing.T) {
 				if maxPoints == 0 {
 					maxPoints = defaultMaxDataPoints
 				}
-				al := align(rng, queryproxy.KindRange, maxPoints)
+				al := align(rng, queryproxy.KindRange, maxPoints, time.UTC)
 
 				if got := queryproxy.StepFor(al.rng, al.maxDataPoints); got != al.step {
 					t.Fatalf("span %v points %d: runner step %v, handler step %v for %v", span, maxPoints, got, al.step, al.rng)
@@ -108,5 +108,28 @@ func TestAlignStepMatchesRunnerStepOnTheAlignedRange(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestAlignRangeFloorsADayStepToMidnightInTheZone(t *testing.T) {
+	kolkata, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := time.Date(2026, 10, 18, 15, 20, 0, 0, kolkata)
+	rng := datasource.TimeRange{From: to.Add(-30 * 24 * time.Hour), To: to}
+	al := align(rng, queryproxy.KindRange, 30, kolkata)
+
+	if al.step != 24*time.Hour {
+		t.Fatalf("step = %v, want 24h", al.step)
+	}
+	if want := time.Date(2026, 10, 18, 0, 0, 0, 0, kolkata); !al.rng.To.Equal(want) {
+		t.Fatalf("to = %v, want %v", al.rng.To, want)
+	}
+	if utc := align(rng, queryproxy.KindRange, 30, time.UTC); !utc.rng.To.Equal(time.Date(2026, 10, 18, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("UTC to = %v", utc.rng.To)
+	}
+	if al.zone != kolkata {
+		t.Fatalf("zone = %v", al.zone)
 	}
 }

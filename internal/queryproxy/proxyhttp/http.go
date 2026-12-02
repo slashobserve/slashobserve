@@ -374,6 +374,7 @@ func dataRequest(d *spec.Dashboard, panelID string, al alignment, selections map
 		MaxDataPoints: al.maxDataPoints,
 		Exemplars:     true,
 		User:          user,
+		Zone:          al.zone,
 	}
 }
 
@@ -610,7 +611,7 @@ func (h *Handler) serveValues(c *gin.Context, p params, v loadedVersion, name st
 }
 
 func valuesRange(rng datasource.TimeRange) datasource.TimeRange {
-	return align(rng, queryproxy.KindRange, defaultMaxDataPoints).rng
+	return align(rng, queryproxy.KindRange, defaultMaxDataPoints, time.UTC).rng
 }
 
 func (h *Handler) variableOptions(ctx context.Context, v loadedVersion, cached *cachedVersion, name string, rng datasource.TimeRange, selections map[string]queryproxy.Selection) (entry valuesEntry, hit bool, err error) {

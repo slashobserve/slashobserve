@@ -241,7 +241,7 @@ What a query returns depends on its kind and form:
   A role column is left out when no field plays that role, and `Fields` holds the remaining fields of the document as JSON.
   `TimeNs` is exact on a `date_nanos` time field, and on a `date` field it is the milliseconds the index stores, times one million.
 - A range query in KQL or Lucene counts documents over time: one series named `count`, with one point per step.
-  On a dashboard whose `timezone` names a zone the buckets follow that zone, so a daily step starts at local midnight.
+  The buckets follow the dashboard's `timezone`, or the viewer's browser zone when it is `browser`, so a daily step starts at local midnight.
 - A Query DSL body with `aggs` runs with `size` forced to 0, and its result is folded into series or a table, whatever the kind.
   A body without `aggs` returns lines like an instant query, with `size` capped at the line limit.
 

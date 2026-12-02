@@ -61,7 +61,7 @@ datasources-uid-query:
                 type: string
                 minLength: 1
                 maxLength: 64
-                description: The browser's IANA time zone, used to resolve relative times such as `now/d`.
+                description: The browser's IANA time zone, used to resolve relative times such as `now/d`, to align a range query's step to its wall clock, and as the zone of Elasticsearch and OpenSearch date histograms.
               max_data_points:
                 type: integer
                 minimum: 10
