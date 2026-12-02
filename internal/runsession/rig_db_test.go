@@ -2,7 +2,9 @@ package runsession
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/url"
 	"os"
@@ -102,6 +104,8 @@ type store struct {
 	commitOrigin   origin.Origin
 	rebases        int
 	discards       int
+
+	sessionLockedAtRebase bool
 }
 
 func (s *store) parse() *spec.Dashboard {
@@ -188,10 +192,15 @@ func (s *store) DiscardBuild(context.Context, pgtype.UUID, int) error {
 	return nil
 }
 
-func (s *store) RebaseBuild(context.Context, auth.Principal, pgtype.UUID, int) (int, bool, error) {
+func (s *store) RebaseBuild(ctx context.Context, _ auth.Principal, requestID pgtype.UUID, _ int) (int, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rebases++
+	var one int
+	err := s.d.SQLDB(s.t).QueryRowContext(ctx, "SELECT 1 FROM run_sessions WHERE agent_request_id = $1 FOR UPDATE NOWAIT", requestID.String()).Scan(&one)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.sessionLockedAtRebase = true
+	}
 	if s.build == nil || !s.rebaseOK {
 		return 0, false, nil
 	}

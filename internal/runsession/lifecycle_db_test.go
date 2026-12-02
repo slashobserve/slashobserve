@@ -49,6 +49,47 @@ func TestAConflictRebasesAndCommitsTheBuildWhenItsPanelsAreUntouched(t *testing.
 	}
 }
 
+func TestARebaseRunsBetweenSessionTransactions(t *testing.T) {
+	r := newRig(t)
+	req := r.revise()
+	r.startBuild(req, "a")
+	r.store.bump()
+	r.store.rebaseOK = true
+	if _, err := r.svc.Brief(context.Background(), req, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.store.bump()
+	answer := r.call(req, "update_panels", `{"panel":"b"}`, nil, versionConflict(3))
+
+	finishing := newRig(t)
+	stale := finishing.revise()
+	finishing.startBuild(stale, "a")
+	finishing.store.bump()
+	finishing.store.rebaseOK = true
+	out, err := finishing.svc.Finish(context.Background(), stale, tools.RunFinish{Outcome: "succeeded", Commit: true})
+
+	if settledOf(answer) != "saved" || err != nil || out.State != "succeeded" {
+		t.Fatalf("settled %q, finish %+v, err %v", settledOf(answer), out, err)
+	}
+	for _, rig := range []*rig{r, finishing} {
+		if rig.store.sessionLockedAtRebase {
+			t.Fatal("a rebase ran while the session transaction held the session row")
+		}
+		rebased := 0
+		for _, message := range rig.steps.messages() {
+			if strings.HasPrefix(message, "Rebased onto version") {
+				rebased++
+			}
+		}
+		if rebased != rig.store.rebases {
+			t.Fatalf("steps = %q, want one rebase step per rebase (%d)", rig.steps.messages(), rig.store.rebases)
+		}
+	}
+	if r.store.rebases != 2 || finishing.store.rebases != 1 {
+		t.Fatalf("rebases %d and %d, want 2 and 1", r.store.rebases, finishing.store.rebases)
+	}
+}
+
 func slicesContain(items []string, want string) bool {
 	for _, item := range items {
 		if item == want {

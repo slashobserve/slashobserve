@@ -182,14 +182,32 @@ func (sess *session) refreshBuild(ctx context.Context) {
 }
 
 func (sess *session) rebase(ctx context.Context) (bool, error) {
-	onto, rebased, err := sess.s.builds.RebaseBuild(ctx, sess.req.RequestedBy, sess.id, sess.req.ClaimEpoch)
-	if err != nil {
-		return false, sess.failed(ctx, "could not rebase the build", err)
+	done := sess.rebased
+	if done == nil || done.used {
+		if sess.mayRebase {
+			return false, errRebaseOutside
+		}
+		return false, nil
 	}
-	if rebased {
-		sess.record(revisions.Step{At: time.Now(), Phase: tools.PhaseSave, Tool: stopTool, Status: "ok", Message: fmt.Sprintf("Rebased onto version %d", onto)})
+	done.used = true
+	if done.err != nil {
+		return false, sess.failed(ctx, "could not rebase the build", done.err)
 	}
-	return rebased, nil
+	if done.rebased {
+		sess.recordRebase(done.onto)
+	}
+	return done.rebased, nil
+}
+
+func (sess *session) noteUnusedRebase() {
+	if done := sess.rebased; done != nil && !done.used && done.err == nil && done.rebased {
+		done.used = true
+		sess.recordRebase(done.onto)
+	}
+}
+
+func (sess *session) recordRebase(onto int) {
+	sess.record(revisions.Step{At: time.Now(), Phase: tools.PhaseSave, Tool: stopTool, Status: "ok", Message: fmt.Sprintf("Rebased onto version %d", onto)})
 }
 
 func (sess *session) rebaseAndCommit(ctx context.Context) (commit dashboards.Commit, committed bool, err error) {

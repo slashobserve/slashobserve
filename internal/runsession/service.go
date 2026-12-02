@@ -27,10 +27,14 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
-const maxRestarts = 1
+const (
+	maxRestarts = 1
+	maxRebases  = 3
+)
 
 var (
 	errRunNotRunning = errors.New("the run is not running at this attempt")
+	errRebaseOutside = errors.New("the build needs a rebase outside the session transaction")
 )
 
 type slots chan struct{}
@@ -124,6 +128,16 @@ type session struct {
 	endedRow dbsqlc.AgentRequest
 	access   datasource.Access
 	writes   tools.RunWrites
+
+	rebased   *rebaseResult
+	mayRebase bool
+}
+
+type rebaseResult struct {
+	onto    int
+	rebased bool
+	err     error
+	used    bool
 }
 
 func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx context.Context, sess *session) error) error {
@@ -147,20 +161,29 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 		return err
 	}
 	access := tools.RunAccess(req, writes)
+	runCtx := datasource.WithAccess(ctx, access)
 	var steps []revisions.Step
-	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		ctx := datasource.WithAccess(ctx, access)
-		sess, err := s.open(ctx, q, req, id)
-		if err != nil {
-			return err
+	var done *rebaseResult
+	for rebases := 0; ; rebases++ {
+		err = s.db.InTx(runCtx, func(q *dbsqlc.Queries) error {
+			sess, err := s.open(runCtx, q, req, id)
+			if err != nil {
+				return err
+			}
+			sess.access, sess.writes = access, writes
+			sess.rebased, sess.mayRebase = done, rebases < maxRebases
+			if err := fn(runCtx, sess); err != nil {
+				return err
+			}
+			sess.noteUnusedRebase()
+			steps = sess.steps
+			return sess.store(runCtx)
+		})
+		if !errors.Is(err, errRebaseOutside) {
+			break
 		}
-		sess.access, sess.writes = access, writes
-		if err := fn(ctx, sess); err != nil {
-			return err
-		}
-		steps = sess.steps
-		return sess.store(ctx)
-	})
+		done = s.rebaseOutside(runCtx, req, id)
+	}
 	if err != nil {
 		return err
 	}
@@ -170,6 +193,12 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 		s.steps.RecordStep(context.WithoutCancel(ctx), req, step)
 	}
 	return nil
+}
+
+// RebaseBuild runs datasource queries, so it runs between session transactions: an open one holds the session's row lock and holds back the snapshot horizon that activity readers wait on.
+func (s *Service) rebaseOutside(ctx context.Context, req revisions.Request, id pgtype.UUID) *rebaseResult {
+	onto, rebased, err := s.builds.RebaseBuild(ctx, req.RequestedBy, id, req.ClaimEpoch)
+	return &rebaseResult{onto: onto, rebased: rebased, err: err}
 }
 
 func (s *Service) open(ctx context.Context, q *dbsqlc.Queries, req revisions.Request, id pgtype.UUID) (*session, error) {
