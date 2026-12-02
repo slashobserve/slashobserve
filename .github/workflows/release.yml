@@ -51,7 +51,7 @@ jobs:
             repository: ghcr.io/slashobserve/slashobserve
             context: .
             title: SlashObserve
-            description: Agentic Grafana replacement - describe a dashboard in plain language and get a live one.
+            description: An open-source observability workspace where a team and its agents work questions together and keep what they learn.
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
