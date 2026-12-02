@@ -198,7 +198,7 @@ console.log(["fetch", "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval"
 
   test("caps memory", async () => {
     const run = await runCode(
-      "const a: string[] = []\nwhile (true) a.push('x'.repeat(1024) + a.length)",
+      "const a: ArrayBuffer[] = []\nwhile (true) a.push(new ArrayBuffer(1 << 20))",
       [],
       echo,
       signal,
