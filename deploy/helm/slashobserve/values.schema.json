@@ -260,6 +260,23 @@
       "type": "object",
       "description": "Container resources in Kubernetes form. The defaults request 250m CPU and 256Mi memory and limit memory to 1Gi, for the server and its slashobserve-harness child together; there is no CPU limit. Your values merge into the defaults key by key, so set a key to null to drop a default."
     },
+    "podDisruptionBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Create a PodDisruptionBudget when replicaCount is 2 or more; never with one replica, where it would only hold a node drain back."
+        },
+        "maxUnavailable": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "string", "pattern": "^[1-9][0-9]*%$" }
+          ],
+          "description": "Pods a voluntary disruption, such as a node drain, may take down at once, as a number or a percentage. Pods that are not ready can always be evicted."
+        }
+      }
+    },
     "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Pod node selector." },
     "tolerations": { "type": "array", "items": { "type": "object" }, "description": "Pod tolerations." },
     "affinity": { "type": "object", "description": "Pod affinity." }

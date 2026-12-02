@@ -289,6 +289,11 @@ Replicas share Postgres and behave as one server for jobs, events, agent runs, w
 Two servers behind PgBouncer are checked before each release that changes them.
 See [Run more than one server](scaling.md) for what to set, the limits each server keeps, and how to check the servers share the work.
 
+With `replicaCount` at 2 or more, the chart also creates a PodDisruptionBudget that lets a node drain or another voluntary disruption take down one pod at a time.
+A pod that is not ready can always be evicted, so a failing pod never holds a drain back.
+Set `podDisruptionBudget.maxUnavailable` to allow more, as a number or a percentage, or `podDisruptionBudget.enabled: false` to create none.
+With one replica the chart creates none, because it would only delay the drain.
+
 ## Try it on kind
 
 Run `make helm-kind` in a checkout to try the chart locally.
@@ -334,7 +339,7 @@ Details of each Secret:
 | `replicaCount` | The Deployment's replica count. Default 1. |
 | `terminationGracePeriodSeconds` | Seconds Kubernetes waits after `SIGTERM` before it kills the pod. Default 30; keep it at 15 or more, see [Shutdown and leases](upgrades-and-backups.md#shutdown-and-leases). |
 
-The chart also has `imagePullSecrets`, `service.type` and `service.port` (default `ClusterIP` and 8080), `serviceAccount.create` and `serviceAccount.name`, `podAnnotations`, `resources`, `nodeSelector`, `tolerations` and `affinity`.
+The chart also has `imagePullSecrets`, `service.type` and `service.port` (default `ClusterIP` and 8080), `serviceAccount.create` and `serviceAccount.name`, `podAnnotations`, `resources`, `podDisruptionBudget`, `nodeSelector`, `tolerations` and `affinity`.
 
 ### Pod defaults
 

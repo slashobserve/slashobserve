@@ -90,6 +90,9 @@ resources:
     memory: 256Mi
   limits:
     memory: 1Gi
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
 nodeSelector: {}
 tolerations: []
 affinity: {}
