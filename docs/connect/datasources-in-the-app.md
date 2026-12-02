@@ -252,8 +252,9 @@ These limits apply to credentials, and a value over a limit or with a control ch
 
 The address must pass the outbound allowlist, like a Grafana connection's.
 It must be an `http` or `https` URL with a host and no user info, or `host:port` for ClickHouse.
-The server refuses a link-local, unspecified or multicast IP address.
+The server refuses a link-local, cloud metadata, unspecified or multicast IP address.
 It never connects to a link-local, cloud metadata or unspecified address, even when a name resolves to one.
+The cloud metadata addresses are every link-local address (which covers `169.254.169.254`), `100.100.100.200` (Alibaba Cloud), `192.0.0.192` (Oracle Cloud), `168.63.129.16` (Azure WireServer), `fd00:ec2::254` and `fd00:ec2::23` (AWS) and `fd20:ce::254` (Google Cloud).
 
 #### Details of the allowlist rules
 

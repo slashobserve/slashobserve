@@ -144,6 +144,7 @@ mcpSources:
 - `audience` is `everyone` (the default) or `admins`.
 - `allowPrivate: true` lets the source be an `http` address on any port that resolves to a private network, such as another container on the same Compose network.
   It follows the same rule as a [Grafana connection](../use/switch-from-grafana.md#who-can-connect-and-why-private-hosts-are-allowed): the host must still be a domain name with a dot, never an IP address or `localhost`, and it must still be on the outbound allowlist.
+  The server still never connects to a link-local or cloud metadata address for it.
   Only this file can set it.
   The API, the CLI and the web app never accept it, and an `http` address without it is refused with `422 invalid_mcp_source`.
   A source with it shows `private: true` in the API and the web app, and every audit event of the source carries `private: true`.

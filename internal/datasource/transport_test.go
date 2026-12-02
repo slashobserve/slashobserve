@@ -62,16 +62,30 @@ func TestNewHTTPTransportKeepsConnectionsOfConcurrentCalls(t *testing.T) {
 	}
 }
 
-func TestTransportNeverDialsALinkLocalOrMetadataAddress(t *testing.T) {
-	transport := NewHTTPTransport()
-	for _, address := range []string{"169.254.169.254:80", "[fe80::1]:80", "[::ffff:169.254.169.254]:80", "0.0.0.0:80"} {
-		conn, err := transport.DialContext(t.Context(), "tcp", address)
-		if conn != nil {
-			_ = conn.Close()
+func TestRefuseMetadataRefusesEveryLinkLocalOrMetadataAddress(t *testing.T) {
+	for _, address := range []string{
+		"169.254.169.254:80", "[fe80::1]:80", "[::ffff:169.254.169.254]:80", "0.0.0.0:80", "[::]:80",
+		"100.100.100.200:80", "192.0.0.192:80", "168.63.129.16:80", "[fd00:ec2::254]:80", "[fd00:ec2::23]:80", "[fd20:ce::254]:80",
+		"not-an-address",
+	} {
+		if err := refuseMetadata("tcp", address, nil); !errors.Is(err, ErrMetadataAddress) {
+			t.Errorf("refuseMetadata(%q) = %v, want ErrMetadataAddress", address, err)
 		}
-		if !errors.Is(err, ErrLinkLocalAddress) {
-			t.Errorf("dial %s = %v, want ErrLinkLocalAddress", address, err)
+	}
+	for _, address := range []string{"127.0.0.1:80", "10.0.0.1:80", "100.100.100.201:80", "[fd00:ec2::253]:80", "[fd00::1]:80"} {
+		if err := refuseMetadata("tcp", address, nil); err != nil {
+			t.Errorf("refuseMetadata(%q) = %v, want nil", address, err)
 		}
+	}
+}
+
+func TestTransportNeverDialsAMetadataAddress(t *testing.T) {
+	conn, err := NewHTTPTransport().DialContext(t.Context(), "tcp", "169.254.169.254:80")
+	if conn != nil {
+		_ = conn.Close()
+	}
+	if !errors.Is(err, ErrMetadataAddress) {
+		t.Errorf("dial = %v, want ErrMetadataAddress", err)
 	}
 }
 

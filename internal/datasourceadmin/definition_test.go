@@ -55,3 +55,25 @@ func TestSecretNamesListWhatIsSetWithoutTheValues(t *testing.T) {
 		t.Fatal("empty secrets reported as set")
 	}
 }
+
+func TestEndpointRefusesALinkLocalOrCloudMetadataAddress(t *testing.T) {
+	for _, def := range []Definition{
+		{Type: TypePrometheus, Address: "http://169.254.169.254/latest"},
+		{Type: TypePrometheus, Address: "http://100.100.100.200/"},
+		{Type: TypePrometheus, Address: "http://[fd00:ec2::254]/"},
+		{Type: TypePrometheus, Address: "http://[::ffff:192.0.0.192]/"},
+		{Type: TypeClickHouse, Address: "168.63.129.16:9000"},
+	} {
+		if _, problem := endpointOf(def); problem == nil || problem.Field != "address" {
+			t.Errorf("endpointOf(%s) = %v, want an address problem", def.Address, problem)
+		}
+	}
+	for _, def := range []Definition{
+		{Type: TypePrometheus, Address: "http://10.0.0.5:9090"},
+		{Type: TypeClickHouse, Address: "clickhouse:9000"},
+	} {
+		if _, problem := endpointOf(def); problem != nil {
+			t.Errorf("endpointOf(%s) = %v, want none", def.Address, problem)
+		}
+	}
+}

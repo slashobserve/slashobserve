@@ -118,12 +118,13 @@ type job struct {
 }
 
 func New(allow Allowlist, opts Options) *Client {
-	guarded := dialer(true, "")
-	return newClient(allow, opts, guarded, dialer(false, ""), guarded, nil)
+	guarded := dialer(refuseBlocked, "")
+	return newClient(allow, opts, guarded, dialer(refuseMetadata, ""), guarded, nil)
 }
 
 func NewDialingTo(allow Allowlist, opts Options, address string, roots *x509.CertPool) *Client {
-	return newClient(allow, opts, dialer(true, address), dialer(false, address), dialer(false, address), roots)
+	open := dialer(refuseMetadata, address)
+	return newClient(allow, opts, dialer(refuseBlocked, address), open, open, roots)
 }
 
 func newClient(allow Allowlist, opts Options, guarded, open, calls dialFunc, roots *x509.CertPool) *Client {

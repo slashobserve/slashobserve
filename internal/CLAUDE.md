@@ -39,6 +39,7 @@ Only packages whose purpose the name does not make obvious.
 - `egress`: the only fetcher of user-supplied URLs; never fetch one with your own `http.Client`.
   `egress/allowlist/` holds the outbound domain table and the `SLASHOBSERVE_OUTBOUND_DOMAINS` lock.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
+  `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, the private one and `datasource.NewDialer` included.
 - `sealed`: the only place a stored secret is sealed or opened (`SLASHOBSERVE_SECRET_KEY`, one HKDF purpose per kind, the owning row's id as additional data).
 - `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`.
 - `drafts`: the in-memory queue whose model turns the harness answers through `claim_draft` and `finish_draft`; no listening harness answers `agent_unavailable` before anything is read.
