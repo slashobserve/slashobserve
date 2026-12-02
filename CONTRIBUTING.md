@@ -27,7 +27,7 @@ Docker runs the database-backed tests through testcontainers, and the demo.
 The demo is for local use only; see the [quick start](docs/get-started/quick-start.md).
 
 [CLAUDE.md](CLAUDE.md) describes the layout, every command and the conventions that apply across the repository.
-The conventions for each area are in [internal/CLAUDE.md](internal/CLAUDE.md), [web/CLAUDE.md](web/CLAUDE.md) and [e2e/CLAUDE.md](e2e/CLAUDE.md).
+The conventions for each area are in [internal/CLAUDE.md](internal/CLAUDE.md), [web/CLAUDE.md](web/CLAUDE.md), [harness/CLAUDE.md](harness/CLAUDE.md) and [e2e/CLAUDE.md](e2e/CLAUDE.md).
 
 ## Check your change
 

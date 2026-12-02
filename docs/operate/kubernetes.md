@@ -293,7 +293,9 @@ See [Run more than one server](scaling.md) for what to set, the limits each serv
 
 Run `make helm-kind` in a checkout to try the chart locally.
 It creates the local kind cluster `slashobserve-helm`, builds the server image from your checkout and deploys a throwaway Postgres and Prometheus from `deploy/helm/kind`.
-It then installs the chart with generated Secrets, checks it, and upgrades and rolls it back.
+It then installs the chart with generated Secrets, which it never prints, and upgrades and rolls it back.
+After the install it checks that `/readyz` answers, that `/metrics` serves the server's metrics, that Prometheus scrapes the server and that the internals dashboard is provisioned, and after the upgrade and the rollback it checks `/readyz` again.
+It needs only Docker and Go: kind and Helm run as pinned Go tools, and `kubectl` runs inside the cluster's node.
 `make helm-kind-down` deletes that cluster.
 
 ## Reference
