@@ -57,6 +57,20 @@ sha256sum --check --ignore-missing checksums.txt
 On macOS, use `shasum -a 256 --check --ignore-missing checksums.txt`.
 Unpack the archive and put `observe` on your `PATH`.
 
+The checksums prove the archive matches `checksums.txt`, not who published it.
+Releases after 0.1.6 also publish `checksums.txt.sigstore.json`, a keyless [cosign](https://docs.sigstore.dev/cosign/) signature of `checksums.txt` made by the release workflow.
+Download it next to `checksums.txt` and check it with cosign 3 or newer before you check the archive:
+
+```sh
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v<version> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Each archive has an SPDX software bill of materials next to it on the releases page, named after the archive with `.sbom.json` added, and `checksums.txt` lists those files too.
+[Verify the image](../get-started/install.md#verify-the-image) checks the server image.
+
 To build it yourself, which needs only Go, run `make cli`; it writes `bin/observe`.
 This page writes `observe`; with a binary you built, run `bin/observe`.
 
