@@ -4033,7 +4033,7 @@ components:
           description: How many series the panel's data holds after the cap; present only when the cap dropped some.
         series_total:
           type: integer
-          description: How many series the panel's queries returned before the cap of 50 per query kept the highest peaks; present only when the cap dropped some, and then note says so.
+          description: How many series the panel's queries returned before the cap of 50 per panel, shared evenly among its queries, kept the series with the largest absolute peaks; present only when the cap dropped some, and then note says so.
         warning:
           type: string
           description: The datasource's own text for why the answer is partial, such as a Prometheus warning that a store did not answer; present only when it gave one.

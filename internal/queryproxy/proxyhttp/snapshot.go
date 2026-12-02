@@ -36,7 +36,7 @@ func (h *Handler) Freeze(ctx context.Context, by auth.Principal, d *spec.Dashboa
 		return observations.Frozen{}, err
 	}
 	kind := queryproxy.PanelKind(found.Panel)
-	al := align(rng, kind, defaultMaxDataPoints)
+	al := align(rng, kind, defaultMaxDataPoints, opts.Location)
 	user := queryproxy.UserFor(by)
 	selections, err := h.runner.Defaults(ctx, d, al.rng, nil, user)
 	if err != nil {

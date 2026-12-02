@@ -1,6 +1,7 @@
 package queryproxy
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -78,5 +79,50 @@ func TestCapSeriesKeepsFramesThatAreNotSeries(t *testing.T) {
 	kept, _, total := CapSeries([]datasource.Frame{table, routeFrame("/a", 1.0), routeFrame("/b", 2.0)}, 1)
 	if len(kept) != 2 || total != 2 || kept[0].Fields[0].Name != "route" || kept[1].Labels["route"] != "/b" {
 		t.Fatalf("kept = %+v total=%d", kept, total)
+	}
+}
+
+func TestShareSeriesSplitsTheLimitAmongQueries(t *testing.T) {
+	for _, tc := range []struct {
+		counts []int
+		limit  int
+		want   []int
+	}{
+		{counts: []int{10, 20}, limit: 50, want: []int{10, 20}},
+		{counts: []int{40, 40, 40}, limit: 50, want: []int{17, 17, 16}},
+		{counts: []int{3, 100, 30, 0}, limit: 50, want: []int{3, 24, 23, 0}},
+		{counts: []int{2, 100, 8}, limit: 50, want: []int{2, 40, 8}},
+		{counts: []int{5, 5, 5}, limit: 2, want: []int{1, 1, 0}},
+		{counts: nil, limit: 50, want: []int{}},
+	} {
+		got := ShareSeries(tc.counts, tc.limit)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("ShareSeries(%v, %d) = %v, want %v", tc.counts, tc.limit, got, tc.want)
+		}
+	}
+}
+
+func TestCapSeriesRanksByThePeakAbsoluteValue(t *testing.T) {
+	frames := []datasource.Frame{
+		routeFrame("/up", 5.0, 6.0),
+		routeFrame("/down", -3.0, -90.0),
+		routeFrame("/flat", 0.0, nil),
+		routeFrame("/tie", -6.0, 1.0),
+	}
+	kept, _, _ := CapSeries(frames, 2)
+	if got := routeNames(kept); len(got) != 2 || got[0] != "/up" || got[1] != "/down" {
+		t.Fatalf("kept = %v", got)
+	}
+	kept, _, _ = CapSeries(frames, 3)
+	if got := routeNames(kept); len(got) != 3 || got[0] != "/up" || got[1] != "/down" || got[2] != "/tie" {
+		t.Fatalf("kept = %v", got)
+	}
+}
+
+func TestCapSeriesKeepsTiesInTheirOriginalOrder(t *testing.T) {
+	frames := []datasource.Frame{routeFrame("/a", -4.0), routeFrame("/b", 4.0), routeFrame("/c", 4.0)}
+	kept, _, _ := CapSeries(frames, 2)
+	if got := routeNames(kept); len(got) != 2 || got[0] != "/a" || got[1] != "/b" {
+		t.Fatalf("kept = %v", got)
 	}
 }

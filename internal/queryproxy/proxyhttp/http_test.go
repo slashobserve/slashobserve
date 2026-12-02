@@ -654,6 +654,28 @@ func TestUnknownAndRepeatedParametersAreBadRequests(t *testing.T) {
 	}
 }
 
+func TestBrowserZoneReachesTheDatasourceAndKeysTheCache(t *testing.T) {
+	hn := newHarness(t)
+	hn.specs.known[specKey{id: hn.id, version: 1}].Timezone = spec.TimezoneBrowser
+	kolkata := hn.dataPath("p_ts", window+"&var-job=api&tz=Asia/Kolkata")
+
+	if body := decodeData(t, hn.get(kolkata, "")); body.Meta.Cached {
+		t.Fatal("the first response claims to be cached")
+	}
+	if got := hn.ds.lastQuery().TimeZone; got != "Asia/Kolkata" {
+		t.Fatalf("datasource time zone = %q, want Asia/Kolkata", got)
+	}
+	if body := decodeData(t, hn.get(hn.dataPath("p_ts", window+"&var-job=api&tz=UTC"), "")); body.Meta.Cached {
+		t.Fatal("another browser zone was served from the cache")
+	}
+	if got := hn.ds.lastQuery().TimeZone; got != "" {
+		t.Fatalf("datasource time zone = %q, want none for UTC", got)
+	}
+	if body := decodeData(t, hn.get(kolkata, "")); !body.Meta.Cached {
+		t.Fatal("the repeated zone was not cached")
+	}
+}
+
 func TestRangePanelDataIsAlignedAndCachedWithItsOriginalExecutionTime(t *testing.T) {
 	hn := newHarness(t)
 	path := hn.dataPath("p_ts", window+"&var-job=api")
@@ -2220,6 +2242,36 @@ func TestTimeSeriesPanelDataKeepsTheHighestSeriesAndSaysSo(t *testing.T) {
 	}
 	if body.Meta.Note != queryproxy.SeriesCapNote(queryproxy.MaxPanelSeries, total) {
 		t.Fatalf("note = %q", body.Meta.Note)
+	}
+}
+
+func TestTimeSeriesPanelDataSharesTheSeriesCapAmongItsQueries(t *testing.T) {
+	hn := newHarness(t)
+	hn.addPanels(multiQueryPanel("p_multi", spec.Query{Query: "first"}, spec.Query{Query: "second"}, spec.Query{Query: "third"}))
+	hn.ds.onRange = func(context.Context, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
+		frames := make([]datasource.Frame, 40)
+		for i := range frames {
+			frames[i] = datasource.Frame{Labels: map[string]string{"route": strconv.Itoa(i)}, Fields: []datasource.Field{
+				{Name: "Time", Type: datasource.FieldTime, Values: []any{time.UnixMilli(1760000000000)}},
+				{Name: "Value", Type: datasource.FieldNumber, Values: []any{float64(i)}},
+			}}
+		}
+		return frames, nil
+	}
+	body := decodeData(t, hn.get(hn.dataPath("p_multi", window+"&var-job=api"), ""))
+	perRef := map[string]int{}
+	var order []string
+	for _, ref := range frameRefs(t, body) {
+		if perRef[ref] == 0 {
+			order = append(order, ref)
+		}
+		perRef[ref]++
+	}
+	if len(order) != 3 || perRef[order[0]] != 17 || perRef[order[1]] != 17 || perRef[order[2]] != 16 {
+		t.Fatalf("series per query = %v in order %v", perRef, order)
+	}
+	if body.Meta.SeriesShown != queryproxy.MaxPanelSeries || body.Meta.SeriesTotal != 120 || !body.Meta.Partial {
+		t.Fatalf("meta = %+v", body.Meta)
 	}
 }
 

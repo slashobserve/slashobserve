@@ -167,6 +167,7 @@ func dataKey(id pgtype.UUID, version int, panelID string, kind queryproxy.Kind, 
 	k.number(al.rng.From.UnixMilli())
 	k.number(al.rng.To.UnixMilli())
 	k.number(al.step.Milliseconds())
+	k.text(al.zone.String())
 	k.selections(selections)
 	k.text(principal)
 	return k.sum()

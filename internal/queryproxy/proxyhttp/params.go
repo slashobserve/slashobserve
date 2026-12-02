@@ -190,15 +190,16 @@ type alignment struct {
 	rng           datasource.TimeRange
 	step          time.Duration
 	maxDataPoints int
+	zone          *time.Location
 }
 
-func align(rng datasource.TimeRange, kind queryproxy.Kind, maxDataPoints int) alignment {
+func align(rng datasource.TimeRange, kind queryproxy.Kind, maxDataPoints int, zone *time.Location) alignment {
 	if kind == queryproxy.KindInstant {
 		to := queryproxy.Floor(rng.To, instantResolution)
-		return alignment{rng: datasource.TimeRange{From: to.Add(-rng.To.Sub(rng.From)), To: to}}
+		return alignment{rng: datasource.TimeRange{From: to.Add(-rng.To.Sub(rng.From)), To: to}, zone: zone}
 	}
 	step := queryproxy.StepFor(rng, maxDataPoints)
-	from, to := queryproxy.Floor(rng.From, step), queryproxy.Floor(rng.To, step)
+	from, to := queryproxy.FloorIn(rng.From, step, zone), queryproxy.FloorIn(rng.To, step, zone)
 	if !to.After(from) {
 		to = from.Add(step)
 	}
@@ -206,7 +207,7 @@ func align(rng datasource.TimeRange, kind queryproxy.Kind, maxDataPoints int) al
 	if points < minMaxDataPoints && step > time.Second {
 		from, points = to.Add(-minMaxDataPoints*step), minMaxDataPoints
 	}
-	return alignment{rng: datasource.TimeRange{From: from, To: to}, step: step, maxDataPoints: points}
+	return alignment{rng: datasource.TimeRange{From: from, To: to}, step: step, maxDataPoints: points, zone: zone}
 }
 
 func (p params) panelWindow(d *spec.Dashboard, panel *spec.Panel, now time.Time) (alignment, error) {
@@ -221,7 +222,7 @@ func (p params) panelWindow(d *spec.Dashboard, panel *spec.Panel, now time.Time)
 	if panel.MaxDataPoints > 0 {
 		maxDataPoints = min(maxDataPoints, panel.MaxDataPoints)
 	}
-	return align(rng, queryproxy.PanelKind(panel), maxDataPoints), nil
+	return align(rng, queryproxy.PanelKind(panel), maxDataPoints, opts.Location), nil
 }
 
 func panelTimeRange(panel *spec.Panel, rng datasource.TimeRange, now time.Time, opts spec.TimeOptions) (datasource.TimeRange, error) {
