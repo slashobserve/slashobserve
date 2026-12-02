@@ -365,6 +365,8 @@ A selection reaches the query in one of these formats:
 | `sqlstring` | `'a','b'`, with SQL escaping. |
 | `raw` | The value itself. It allows one value and refuses several. |
 
+On Elasticsearch and OpenSearch, `singlequote` and `sqlstring` are refused outside quotes and in the `query` string of a `query_string`, because KQL and Lucene have no single-quoted strings.
+
 When a reference gives no format, the server picks one from where the variable sits and which datasource runs the query:
 
 | Datasource | Where the variable sits | Default format |

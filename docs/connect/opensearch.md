@@ -293,6 +293,7 @@ Inside a quoted string, such as a Query DSL value, a variable is escaped for JSO
 Outside quotes, a variable with several values expands to a parenthesised list of quoted values joined with `OR`, which KQL and Lucene both read as an operator.
 The `query` string of a `query_string` in a Query DSL body is Lucene, so a variable there expands as it does outside quotes in the `lucene:` form, escaped for JSON: `"query": "service:$service"` becomes `"query": "service:(\"a\" OR \"b\")"`.
 Inside a Lucene phrase in that string, such as `\"$service\"`, it takes one value, escaped for the phrase and then for JSON.
+The `singlequote` and `sqlstring` formats are refused outside quotes and in that `query` string, because KQL and Lucene have no single-quoted strings.
 
 ### Aggregations
 

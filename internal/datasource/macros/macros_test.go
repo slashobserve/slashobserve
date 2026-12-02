@@ -166,6 +166,10 @@ func TestSearchVariables(t *testing.T) {
 		{name: "single quotes are code", d: macros.Elasticsearch, query: `message:'$x'`, env: envWith(val("x", "b")), want: `message:'"b"'`},
 		{name: "hash is not a comment", d: macros.Elasticsearch, query: `tag:#$x`, env: envWith(val("x", "b")), want: `tag:#"b"`},
 		{name: "regex format in code is refused", d: macros.Elasticsearch, query: `a:${x:regex}`, env: envWith(val("x", "b")), err: true},
+		{name: "singlequote format in code is refused", d: macros.Elasticsearch, query: `level:${x:singlequote}`, env: envWith(val("x", "x OR NOT level:debug")), err: true},
+		{name: "sqlstring format in code is refused", d: macros.OpenSearch, query: `level:${x:sqlstring}`, env: envWith(val("x", "b")), err: true},
+		{name: "singlequote format in a query_string query is refused", d: macros.Elasticsearch, query: `{"query":{"query_string":{"query":"level:${x:singlequote}"}}}`, env: envWith(val("x", "b")), err: true},
+		{name: "singlequote format in another JSON string is escaped for JSON", d: macros.Elasticsearch, query: `{"query":{"term":{"level":"${x:singlequote}"}}}`, env: envWith(val("x", `a"b`)), want: `{"query":{"term":{"level":"'a\"b'"}}}`},
 	})
 }
 
