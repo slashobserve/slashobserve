@@ -26,7 +26,17 @@ function issuePaths(error: z.core.$ZodError): string[] {
   })
 }
 
-async function readJson(
+export function onlyUnknownMembers(
+  issues: readonly z.core.$ZodIssue[]
+): boolean {
+  return issues.every(
+    (issue) =>
+      issue.code === "unrecognized_keys" ||
+      (issue.code === "invalid_union" && issue.errors.some(onlyUnknownMembers))
+  )
+}
+
+async function readJsonCopy(
   response: Response
 ): Promise<{ value: unknown } | null> {
   try {
@@ -35,6 +45,49 @@ async function readJson(
   } catch {
     return null
   }
+}
+
+async function readJson(
+  response: Response
+): Promise<{ bytes: ArrayBuffer; value: unknown } | null> {
+  try {
+    const bytes = await response.arrayBuffer()
+    const text = new TextDecoder().decode(bytes)
+    return text === "" ? null : { bytes, value: JSON.parse(text) }
+  } catch {
+    return null
+  }
+}
+
+// openapi-fetch reads text() and parses it again unless Content-Length is set, so the body's length is always set.
+class ParsedResponse extends Response {
+  readonly #value: unknown
+
+  constructor(bytes: ArrayBuffer, from: Response, value: unknown) {
+    const headers = new Headers(from.headers)
+    headers.set("Content-Length", String(bytes.byteLength))
+    super(bytes, { status: from.status, statusText: from.statusText, headers })
+    this.#value = value
+  }
+
+  override json(): Promise<unknown> {
+    return Promise.resolve(this.#value)
+  }
+}
+
+function successProblems(
+  route: string,
+  status: number,
+  schema: z.ZodMiniType | undefined,
+  value: unknown
+): string[] {
+  if (schema === undefined) return ["status not documented"]
+  const result = z.safeParse(schema, value)
+  if (result.success) return []
+  const problems = issuePaths(result.error)
+  if (!onlyUnknownMembers(result.error.issues)) return problems
+  report(route, status, problems)
+  return []
 }
 
 export const validateResponses: Middleware = {
@@ -49,22 +102,21 @@ export const validateResponses: Middleware = {
         ? statuses[response.status]
         : undefined
     if (schema === null) return
-    const body = await readJson(response)
     if (!response.ok) {
+      const body = await readJsonCopy(response)
       if (body === null) return
       const result = z.safeParse(schema ?? error, body.value)
       if (!result.success)
         report(route, response.status, issuePaths(result.error))
       return
     }
-    let problems: string[] = []
-    if (schema === undefined) problems = ["status not documented"]
-    else if (body === null) problems = ["body is not JSON"]
-    else {
-      const result = z.safeParse(schema, body.value)
-      if (!result.success) problems = issuePaths(result.error)
-    }
-    if (problems.length === 0) return
+    const body = await readJson(response)
+    const problems =
+      body === null
+        ? ["body is not JSON"]
+        : successProblems(route, response.status, schema, body.value)
+    if (body !== null && problems.length === 0)
+      return new ParsedResponse(body.bytes, response, body.value)
     report(route, response.status, problems)
     throw new ApiError(
       response.status,

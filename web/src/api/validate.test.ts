@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
+import * as z from "zod/mini"
 
 import { api } from "./client"
 import { ApiError, problemText, unwrap } from "./errors"
+import { onlyUnknownMembers } from "./validate"
 
 const baseUrl = "http://localhost/api/v1"
 
@@ -55,11 +57,47 @@ describe("response validation", () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain("secret-value")
   })
 
-  test("refuses a member the document does not declare", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {})
+  test("passes a member the document does not declare and reports it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     reply(200, { authenticated: false, extra: 1 })
+    const result = await api.GET("/auth/session", { baseUrl })
+    expect(unwrap(result)).toEqual({ authenticated: false, extra: 1 })
+    expect(JSON.stringify(warn.mock.calls)).toContain("unrecognized_keys extra")
+  })
+
+  test("passes an undeclared member inside one member of a union", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const body = { tables: [{ name: "logs", rows: 3 }], truncated: false }
+    reply(200, body)
+    const result = await api.GET("/datasources/{uid}/schema", {
+      baseUrl,
+      params: { path: { uid: "ch" } },
+    })
+    expect(unwrap(result)).toEqual(body)
+  })
+
+  test("refuses a wrong member even beside an undeclared one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    reply(200, { authenticated: "yes", extra: 1 })
     const error = await failure(api.GET("/auth/session", { baseUrl }))
     expect(error.code).toBe("unexpected_response")
+  })
+
+  test("parses a success body once, with or without a length", async () => {
+    const text = JSON.stringify({ authenticated: false })
+    for (const length of [undefined, String(text.length)]) {
+      const headers = new Headers({ "Content-Type": "application/json" })
+      if (length !== undefined) headers.set("Content-Length", length)
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(text, { status: 200, headers }))
+      )
+      const parse = vi.spyOn(JSON, "parse")
+      const result = await api.GET("/auth/session", { baseUrl })
+      expect(unwrap(result)).toEqual({ authenticated: false })
+      expect(parse.mock.calls.filter(([arg]) => arg === text)).toHaveLength(1)
+      parse.mockRestore()
+    }
   })
 
   test("refuses a success status the operation does not document", async () => {
@@ -139,6 +177,44 @@ describe("response validation", () => {
     )
     expect(problemText(error, { codes: { unexpected_response: "Own" } })).toBe(
       "Own"
+    )
+  })
+})
+
+function issues(schema: z.ZodMiniType, value: unknown) {
+  const result = z.safeParse(schema, value)
+  if (result.success) throw new Error("expected a failure")
+  return result.error.issues
+}
+
+const tables = z.strictObject({ tables: z.array(z.string()) })
+const columns = z.strictObject({
+  table: z.string(),
+  columns: z.array(z.string()),
+})
+
+describe("onlyUnknownMembers", () => {
+  test("accepts undeclared members at any depth", () => {
+    const nested = z.strictObject({ inner: z.array(tables) })
+    const value = { inner: [{ tables: [], added: 1 }], top: true }
+    expect(onlyUnknownMembers(issues(nested, value))).toBe(true)
+  })
+
+  test("accepts a union when one member fails only on undeclared members", () => {
+    const either = z.union([columns, tables])
+    expect(onlyUnknownMembers(issues(either, { tables: [], added: 1 }))).toBe(
+      true
+    )
+  })
+
+  test("refuses any other problem", () => {
+    const either = z.union([columns, tables])
+    expect(onlyUnknownMembers(issues(tables, { tables: "x", added: 1 }))).toBe(
+      false
+    )
+    expect(onlyUnknownMembers(issues(tables, {}))).toBe(false)
+    expect(onlyUnknownMembers(issues(either, { tables: [1], added: 1 }))).toBe(
+      false
     )
   })
 })

@@ -25,6 +25,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 
 - Server data goes through TanStack Query with keys only from `src/api/keys.ts`, the client `api` (`src/api/client.ts`) and `unwrap`.
 - Responses are checked against the generated zod schemas in `validateResponses`; a mismatch throws `ApiError` `unexpected_response`, which names the route and never the data.
+  A member the document does not declare is only reported in development and passed through, so a tab left open across a server upgrade that adds a field keeps working; fixtures stay strict.
+  The middleware parses a success body once and hands openapi-fetch that value.
 - Every other boundary (storage, stream payloads, `postMessage`, address parameters) parses with zod through `parseJson` or `validItems` (`src/lib/parse.ts`) and falls back to the reader's default.
 - Test fakes match the API document: build them with `fixture` or `completing` (`src/test/api-fixtures.ts`), never loosen a schema.
 - Zustand holds UI-only state; never copy server data into a store, and events only invalidate query keys.
