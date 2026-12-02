@@ -29,7 +29,7 @@ import { scrollWithin, visibleBand } from "../list-anchors"
 import { thresholdIcons } from "../thresholds"
 import type { PanelRenderer } from "../types"
 import type { LogAnchorLayout } from "./anchors"
-import { logWindow, rowOffsets } from "./log-window"
+import { keptHeights, logWindow, rowOffsets } from "./log-window"
 import {
   detailText,
   formatLogTime,
@@ -586,12 +586,16 @@ function siblingRowButton(
   return rowButton(next)
 }
 
-function useRowHeights(enabled: boolean) {
+function useRowHeights(enabled: boolean, live: ReadonlySet<string>) {
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(
     () => new Map()
   )
   const observerRef = useRef<ResizeObserver | null>(null)
   const observed = useRef(new Set<Element>())
+  const liveRef = useRef(live)
+  useEffect(() => {
+    liveRef.current = live
+  }, [live])
   useEffect(() => {
     if (!enabled) return
     const pending = new Map<string, number>()
@@ -607,13 +611,7 @@ function useRowHeights(enabled: boolean) {
         frame = 0
         const batch = new Map(pending)
         pending.clear()
-        setHeights((current) => {
-          let changed = false
-          for (const [key, height] of batch) {
-            if (current.get(key) !== height) changed = true
-          }
-          return changed ? new Map([...current, ...batch]) : current
-        })
+        setHeights((current) => keptHeights(current, batch, liveRef.current))
       })
     })
     const elements = observed.current
@@ -818,9 +816,10 @@ export function LogsView({
   )
   const [scrollTop, setScrollTop] = useState(0)
   const viewport = useViewportHeight(scrollElement)
-  const { heights, observeRows } = useRowHeights(windowed)
-  const listRef = useRef<HTMLUListElement>(null)
   const keys = useMemo(() => entries.map((entry) => entry.key), [entries])
+  const liveKeys = useMemo(() => new Set(keys), [keys])
+  const { heights, observeRows } = useRowHeights(windowed, liveKeys)
+  const listRef = useRef<HTMLUListElement>(null)
   const offsets = useMemo(
     () => (windowed ? rowOffsets(keys, heights) : []),
     [windowed, keys, heights]
