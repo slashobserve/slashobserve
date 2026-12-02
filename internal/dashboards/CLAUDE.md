@@ -1,0 +1,31 @@
+# Dashboards and builds
+
+## Saves
+
+- A save validates with `spec.Parse`, then runs every panel query through `internal/queryproxy` outside any transaction.
+- A `Partial` save runs only what `ChangedSince` finds changed against the stored parent, never what the caller claims, unless `needsFullCheck` sees a `time` change or a `$__dashboard` title change.
+- `Merge` merges a stale save with `spec.Merge3` onto the latest version, checks it with the latest as parent, and tries three times in all; HTTP enables it only for `"merge": "auto"`.
+- `freezeResized` (`responsive.go`) sets `responsive: false` on a panel whose `w` or `h` changed; creates, imports, duplicates and restores never freeze.
+- `CarryUnverified` (`unverified.go`) is the only rule for `dashboard_versions.unverified`, and `CarryUnchanged` is its partial-check sibling.
+  `panelUnchanged` and `variableUnchanged` define a change; a title or `gridPos` edit is not one.
+- An unchanged panel that started failing stays verified until a full save runs.
+- Each unverified item carries a `reason` (`unverified_reason.go`), and an item both carried and newly accepted keeps `carried`.
+- Restore and duplicate copy the source's `unverified` list and run no query.
+
+## Builds
+
+- `agent_request_builds` holds one build per request with its progress fields, so nothing parses the Spec to show progress.
+- Fence every build write on the claim epoch (`status = 'running' AND claim_epoch = @claim_epoch`).
+- Every build save with a parent is a partial check, and placement moves change only `gridPos`, so they run no query.
+- `CommitBuild` writes the version and deletes the build in one transaction and runs no query.
+- When `mustPropose` holds and the requester can comment, `CommitBuild` proposes the build instead (`Commit.Proposal`); the proposal belongs to the run (`proposals.run_id`), so a retry folds into it.
+- `commitBuild` is the one funnel of every commit path; only a create build passes through `closeLines` (`closelines.go`).
+- `RebaseBuild` (`build.go`) rebases only when `spec.Merge3` has no conflicts, checks changed panels, and moves the base with the epoch-fenced `RebaseAgentRequestBuild`.
+  After a commit conflict a clean rebase retries `CommitBuild` once; otherwise the build is discarded and the run restarts once from the latest version.
+- A newer version on a stopped revision's save answers 409 `version_conflict`; nothing rebases it.
+- An Admin reads another person's build only through `ViewBuild`, which keeps the dashboard-visible check (`TestAnAdminDoesNotReadTheBuildOfADashboardInSomeonesPersonalFolder`).
+
+## Deletes
+
+- A delete cascades versions, threads, agent requests and the import record.
+- The `delete_dashboard_findings` `BEFORE DELETE` trigger removes chat-only answers first, because the run cascade's `delete_unsaved_findings` would otherwise update a sibling run the same cascade is deleting.

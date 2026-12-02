@@ -1,0 +1,24 @@
+# Panels
+
+- `PanelBody` prepares frames (`prepareFrames`), resolves field config, merges display defaults and lazy-loads the renderer.
+- Each type has `src/panels/<type>/manifest.ts` and is switched on only there; `src/panels/index.test.ts` checks the manifests against the schema.
+- Panel states are `data-state` on the panel `article` and threshold states `data-threshold`; tests read both.
+- One source per decision, never a second copy:
+  - field features: `createFieldResolver`, `displayValue` and `effectiveColorMode` (`field-config/`);
+  - display defaults: `displayWithDefaults` and the accessors in `src/spec/defaults.ts`, never a renderer's own fallback;
+  - reducers: `reducers.ts`; variable formats: `field-config/variable-format.ts`; dates: `src/lib/date-format.ts`; name patterns: `compileNamePattern`;
+  - units: `parseUnit` (`src/lib/units.ts`) and `unitGroups` (`src/lib/unit-catalog.ts`); shared decimals: `commonDecimals`;
+  - legends and tooltips: `effectiveLegendMode`, `legendOrder` and `tooltipRows`;
+  - the panel editor draft: `draftReducer`, `panelChanges`, `rebasePanel` and `parsePanelJson`.
+- Every drawn time goes through `zonedDateTime`, `zonedDateTimeMs`, `zonedTimeValue`, `timeLabel` or `timeTicks` with the `zone` from `displayZone`; the zone changes only what is drawn, never the data request.
+- A display key whose absent value must keep the old look has no entry in `spec/schema/defaults.json`.
+- Gradients are always drawn flat; `pkg/grafana` relies on this to treat `gradientMode` and `fillGradient` as cosmetic.
+- Transforms are pure, never mutate their input frames and never throw; each is one file under `transforms/`, one `case` in `applyTransform` and one `transformSpecs` entry in `pkg/grafana/transforms.go`.
+- `prepareFrames` stays synchronous; `useGazetteers` loads what lookups need first.
+- `shapeNulls` (`timeseries/gaps.ts`) runs before the chart, so tooltip rows stay indexed like the plotted x values.
+- A threshold color always comes with an icon and a word, and a stat's `colorMode: value` never colors the digits or the word (WCAG 1.4.3).
+- A manifest's `minHeight` applies only when the grid stacks into one column (`stackedHeight`).
+- Canvas panels render Spec elements only, and `canvasModel` is the one reader of `display` and the only way a color reaches CSS (hex and semantic tokens, nothing else).
+- Remote images, map tiles and GeoJSON load only through `/api/v1/assets/*` (`RemoteImage`), because the CSP allows no remote images.
+- A click on an action never sends anything: `actions/` is the one runner, and `ActionDialog` always shows the `confirm` text with the method and host only, never path, query, headers or body.
+- Chart colors come only from the `--series-1..8` and `--threshold-*` tokens and the `schemeColor` ramps (`color-scheme.ts`); `resolveColor` substitutes every `var(--x)` before a canvas or contrast check, and only a field's configured `color` is drawn as given.
