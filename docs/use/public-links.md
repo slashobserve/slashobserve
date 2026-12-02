@@ -228,3 +228,6 @@ Details of `admins_only_folder`:
   The answer then also has a `datasource` field.
 
 A free link also answers 400 `selection_not_allowed` on a public route when a request carries a value that is not one of the variable's options.
+
+A public route that fails answers the same status and code as the signed-in route, with a fixed message for that code.
+It never passes on a datasource's own error text, because that text can name tables, columns or parts of the queries the link hides.

@@ -66,6 +66,7 @@ What the server limits on a public link:
 - The routes under `/api/v1/public/` take no query text.
   They return the latest version's Spec with every query's text, the dashboard's tags and its links left out.
 - They run only that dashboard's saved queries, under the proxy's limits, with 8 requests in flight per link.
+- Their errors carry a code and a fixed message for that code, never a datasource's own error text.
 - A free link accepts a variable value only when it is one of the options the server lists for it.
 - Links are refused for dashboards in My Dashboards and for dashboards whose queries read the viewer's identity.
 - Revoking deletes the link at once, and the server answers every public route with `Cache-Control: no-store`.

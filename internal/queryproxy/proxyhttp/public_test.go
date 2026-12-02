@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -14,6 +15,8 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/public"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/queryproxy/expr"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -215,5 +218,49 @@ func TestWithoutExecutedKeepsTheCachedEntryIntact(t *testing.T) {
 	}
 	if entry.queries[0].Executed == "" || entry.queries[1].Executed == "" {
 		t.Fatal("the shared cache entry was changed")
+	}
+}
+
+func TestPublicFailuresAnswerAFixedMessagePerCode(t *testing.T) {
+	hn := newHarness(t)
+	hn.addPanels(multiQueryPanel("p_bad", spec.Query{Query: "bad"}))
+	hn.ds.failText = map[string]error{"bad": datasource.Errorf(datasource.ErrInvalidQuery, "unknown column secret_col in table secret_tbl")}
+	router := hn.publicRouter(fakePublicLinks{"tok": hn.publicLink(public.ModeFrozen, 1, nil)})
+
+	rec := publicGet(router, "/api/v1/public/tok/panels/p_bad/data?"+window)
+	expectError(t, rec, http.StatusUnprocessableEntity, "query_invalid")
+	body := decodeError(t, rec)
+	if body.Error != publicFailureMessage("query_invalid") || strings.Contains(rec.Body.String(), "secret") {
+		t.Fatalf("public body %s", rec.Body.String())
+	}
+	if body.Ref == "" {
+		t.Fatalf("the failing query's ref was dropped: %s", rec.Body.String())
+	}
+
+	signedIn := hn.get(hn.dataPath("p_bad", window), "")
+	expectError(t, signedIn, http.StatusUnprocessableEntity, "query_invalid")
+	if !strings.Contains(decodeError(t, signedIn).Error, "secret_col") {
+		t.Fatalf("the signed-in route lost the datasource's message: %s", signedIn.Body.String())
+	}
+}
+
+func TestEveryClassifiedCodeHasAPublicMessage(t *testing.T) {
+	errs := []error{
+		context.Canceled, context.DeadlineExceeded, errInternal, errTooLarge,
+		queryproxy.ErrInvalidRequest, queryproxy.ErrPanelNotFound, queryproxy.ErrUnknownDatasource,
+		queryproxy.ErrUnknownVariable, queryproxy.ErrVariableEmpty, queryproxy.ErrUpstreamBusy,
+		datasource.ErrRangeInFuture, datasource.ErrRangeTooLong, datasource.ErrInvalidQuery, datasource.ErrForbiddenQuery,
+		datasource.ErrLimitExceeded, datasource.ErrTimeout, datasource.ErrUnavailable, datasource.ErrNotFound,
+		expr.ErrExpression,
+	}
+	codes := []spec.IssueCode{queryproxy.CodeNotFound, queryproxy.CodeLimitExceeded}
+	for _, err := range errs {
+		_, code, _ := queryproxy.Classify(err)
+		codes = append(codes, spec.IssueCode(code))
+	}
+	for _, code := range codes {
+		if _, ok := publicFailureMessages[code]; !ok {
+			t.Errorf("%q has no public message", code)
+		}
 	}
 }

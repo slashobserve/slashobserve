@@ -56,6 +56,34 @@ func (h *Handler) VariableOptions(ctx context.Context, dashboardID pgtype.UUID, 
 	return entry.values, err
 }
 
+const publicFailuresKey = "proxyhttp.public_failures"
+
+var publicFailureMessages = map[spec.IssueCode]string{
+	queryproxy.CodeQueryInvalid:      "a query of this panel is not valid",
+	queryproxy.CodeQueryForbidden:    "a query of this panel is not allowed",
+	queryproxy.CodeExpressionFailed:  "an expression of this panel failed",
+	queryproxy.CodeLimitExceeded:     "the result is over the query limits",
+	queryproxy.CodeQueryTimeout:      "a query timed out",
+	queryproxy.CodeDatasourceDown:    "a datasource is unavailable",
+	queryproxy.CodeNotFound:          "not found",
+	queryproxy.CodePanelNotFound:     "panel not found",
+	queryproxy.CodeUnknownDatasource: "a datasource of this panel is not available",
+	queryproxy.CodeVariableEmpty:     "a variable has no values",
+	queryproxy.CodeInvalidRequest:    "the request is not valid",
+	queryproxy.CodeTimeRangeFuture:   "the time range is in the future",
+	queryproxy.CodeTimeRangeTooLong:  "the time range is too long",
+	queryproxy.CodeTooManyRequests:   "too many requests; try again shortly",
+	queryproxy.CodeCanceled:          "request canceled",
+	queryproxy.CodeInternal:          "internal error",
+}
+
+func publicFailureMessage(code string) string {
+	if message, ok := publicFailureMessages[spec.IssueCode(code)]; ok {
+		return message
+	}
+	return "the request failed"
+}
+
 func publicSlot(link public.Resolved) string {
 	return "public:" + link.LinkID.String()
 }
@@ -92,6 +120,7 @@ func (d *PublicData) values(c *gin.Context) {
 }
 
 func (d *PublicData) open(c *gin.Context, allowMaxDataPoints bool) (link public.Resolved, v loadedVersion, p params, release func(), ok bool) {
+	c.Set(publicFailuresKey, true)
 	c.Request = c.Request.WithContext(datasource.WithAccess(c.Request.Context(), datasource.Access{}))
 	ctx := c.Request.Context()
 	query, ok := d.h.readQuery(c)

@@ -744,11 +744,11 @@ func (h *Handler) fail(c *gin.Context, err error) {
 		return
 	}
 	if errors.Is(err, dashboards.ErrNotFound) {
-		abortError(c, http.StatusNotFound, string(queryproxy.CodeNotFound), err.Error())
+		abortFailure(c, http.StatusNotFound, string(queryproxy.CodeNotFound), err.Error())
 		return
 	}
 	if errors.Is(err, errTooLarge) {
-		abortError(c, http.StatusUnprocessableEntity, string(queryproxy.CodeLimitExceeded), errTooLarge.Error())
+		abortFailure(c, http.StatusUnprocessableEntity, string(queryproxy.CodeLimitExceeded), errTooLarge.Error())
 		return
 	}
 	status, code, message := queryproxy.Classify(err)
@@ -758,10 +758,21 @@ func (h *Handler) fail(c *gin.Context, err error) {
 	}
 	var qe *queryproxy.QueryError
 	if errors.As(err, &qe) {
-		abortJSON(c, status, gin.H{"error": message, "code": code, "ref": qe.Ref})
+		abortJSON(c, status, gin.H{"error": failureMessage(c, code, message), "code": code, "ref": qe.Ref})
 		return
 	}
-	abortError(c, status, code, message)
+	abortFailure(c, status, code, message)
+}
+
+func abortFailure(c *gin.Context, status int, code, message string) {
+	abortError(c, status, code, failureMessage(c, code, message))
+}
+
+func failureMessage(c *gin.Context, code, message string) string {
+	if c.GetBool(publicFailuresKey) {
+		return publicFailureMessage(code)
+	}
+	return message
 }
 
 func (h *Handler) tooLarge(c *gin.Context, size int) bool {
