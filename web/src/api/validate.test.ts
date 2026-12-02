@@ -83,6 +83,23 @@ describe("response validation", () => {
     expect(error.code).toBe("unexpected_response")
   })
 
+  test("parses a success body once, with or without a length", async () => {
+    const text = JSON.stringify({ authenticated: false })
+    for (const length of [undefined, String(text.length)]) {
+      const headers = new Headers({ "Content-Type": "application/json" })
+      if (length !== undefined) headers.set("Content-Length", length)
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(new Response(text, { status: 200, headers }))
+      )
+      const parse = vi.spyOn(JSON, "parse")
+      const result = await api.GET("/auth/session", { baseUrl })
+      expect(unwrap(result)).toEqual({ authenticated: false })
+      expect(parse.mock.calls.filter(([arg]) => arg === text)).toHaveLength(1)
+      parse.mockRestore()
+    }
+  })
+
   test("refuses a success status the operation does not document", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {})
     reply(200, { id: "x" })
