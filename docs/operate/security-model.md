@@ -68,6 +68,7 @@ What the server limits on a public link:
 - They run only that dashboard's saved queries, under the proxy's limits, with 8 requests in flight per link.
 - Their errors carry a code and a fixed message for that code, never a datasource's own error text.
 - A free link accepts a variable value only when it is one of the options the server lists for it.
+- Datasource variables keep the datasource stored with the link, or the dashboard's default, on every link, so a viewer never points the queries at another datasource.
 - Links are refused for dashboards in My Dashboards and for dashboards whose queries read the viewer's identity.
 - Revoking deletes the link at once, and the server answers every public route with `Cache-Control: no-store`.
 - A public link cannot be embedded in another site, because framing stays refused.

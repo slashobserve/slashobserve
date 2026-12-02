@@ -225,8 +225,7 @@ func (s *Service) checkSelections(ctx context.Context, dashboardID pgtype.UUID, 
 		}
 		return values, nil
 	}
-	_, err := EffectiveSelections(ModeFree, d, in.Selections, in.Selections, options)
-	return err
+	return CheckStored(d, in.Selections, options)
 }
 
 func storedSelections(selections map[string][]string) ([]byte, error) {

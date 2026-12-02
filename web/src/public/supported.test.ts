@@ -36,7 +36,7 @@ describe("viewerMayChoose", () => {
     ["free", "query", true],
     ["free", "custom", true],
     ["free", "interval", true],
-    ["free", "datasource", true],
+    ["free", "datasource", false],
     ["free", "textbox", false],
     ["free", "adhoc", false],
     ["free", "groupby", false],
