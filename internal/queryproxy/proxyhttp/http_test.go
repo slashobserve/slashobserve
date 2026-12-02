@@ -2223,6 +2223,36 @@ func TestTimeSeriesPanelDataKeepsTheHighestSeriesAndSaysSo(t *testing.T) {
 	}
 }
 
+func TestTimeSeriesPanelDataSharesTheSeriesCapAmongItsQueries(t *testing.T) {
+	hn := newHarness(t)
+	hn.addPanels(multiQueryPanel("p_multi", spec.Query{Query: "first"}, spec.Query{Query: "second"}, spec.Query{Query: "third"}))
+	hn.ds.onRange = func(context.Context, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
+		frames := make([]datasource.Frame, 40)
+		for i := range frames {
+			frames[i] = datasource.Frame{Labels: map[string]string{"route": strconv.Itoa(i)}, Fields: []datasource.Field{
+				{Name: "Time", Type: datasource.FieldTime, Values: []any{time.UnixMilli(1760000000000)}},
+				{Name: "Value", Type: datasource.FieldNumber, Values: []any{float64(i)}},
+			}}
+		}
+		return frames, nil
+	}
+	body := decodeData(t, hn.get(hn.dataPath("p_multi", window+"&var-job=api"), ""))
+	perRef := map[string]int{}
+	var order []string
+	for _, ref := range frameRefs(t, body) {
+		if perRef[ref] == 0 {
+			order = append(order, ref)
+		}
+		perRef[ref]++
+	}
+	if len(order) != 3 || perRef[order[0]] != 17 || perRef[order[1]] != 17 || perRef[order[2]] != 16 {
+		t.Fatalf("series per query = %v in order %v", perRef, order)
+	}
+	if body.Meta.SeriesShown != queryproxy.MaxPanelSeries || body.Meta.SeriesTotal != 120 || !body.Meta.Partial {
+		t.Fatalf("meta = %+v", body.Meta)
+	}
+}
+
 func TestTablePanelDataIsNotCappedBySeries(t *testing.T) {
 	hn := newHarness(t)
 	total := queryproxy.MaxPanelSeries + 30
