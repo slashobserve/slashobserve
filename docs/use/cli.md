@@ -29,6 +29,8 @@ Later sections group the commands by what you do with them, and [Reference](#ref
 
 The script needs `curl` or `wget`.
 It downloads the archive for your platform from the [releases page](https://github.com/slashobserve/slashobserve/releases), checks its SHA-256 against `checksums.txt`, and refuses to install on a mismatch.
+With `curl` or GNU `wget`, it downloads over HTTPS only, with TLS 1.2 or newer, and does not follow a redirect to plain HTTP.
+When `cosign` is on your `PATH`, it also checks the release's signature of `checksums.txt` and refuses to install when that check fails; a release without a signature installs with a warning.
 It installs into `/usr/local/bin` when you can write there and into `~/.local/bin` otherwise, and it never uses `sudo`.
 It warns on standard error when the directory is not on your `PATH`.
 
@@ -41,6 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/slashobserve/slashobserve/main/inst
 ```
 
 `OBSERVE_RELEASES_URL` points the script at another release location, which the installer's own tests use.
+It must be an `https://` address, or a `file://` path when `curl` is installed.
 The script fails when `HOME` is unset, `OBSERVE_INSTALL_DIR` is not set and `/usr/local/bin` is not writable.
 
 ### Install by hand or build from source
@@ -56,6 +59,20 @@ sha256sum --check --ignore-missing checksums.txt
 
 On macOS, use `shasum -a 256 --check --ignore-missing checksums.txt`.
 Unpack the archive and put `observe` on your `PATH`.
+
+The checksums prove the archive matches `checksums.txt`, not who published it.
+Releases after 0.1.6 also publish `checksums.txt.sigstore.json`, a keyless [cosign](https://docs.sigstore.dev/cosign/) signature of `checksums.txt` made by the release workflow.
+Download it next to `checksums.txt` and check it with cosign 3 or newer before you check the archive:
+
+```sh
+cosign verify-blob checksums.txt \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v<version> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Each archive has an SPDX software bill of materials next to it on the releases page, named after the archive with `.sbom.json` added, and `checksums.txt` lists those files too.
+[Verify the image](../get-started/install.md#verify-the-image) checks the server image.
 
 To build it yourself, which needs only Go, run `make cli`; it writes `bin/observe`.
 This page writes `observe`; with a binary you built, run `bin/observe`.
