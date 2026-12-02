@@ -1,4 +1,4 @@
--- name: UpsertAgentRequestBuild :one
+-- name: InsertAgentRequestBuild :one
 INSERT INTO agent_request_builds (
   agent_request_id, dashboard_id, base_version, folder_id, spec, unverified, planned_panels, summary, panels
 )
@@ -8,15 +8,29 @@ WHERE EXISTS (
   SELECT 1 FROM agent_requests r
   WHERE r.id = @agent_request_id::uuid AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer
 )
-ON CONFLICT (agent_request_id) DO UPDATE
-SET spec = EXCLUDED.spec,
-  unverified = EXCLUDED.unverified,
-  planned_panels = EXCLUDED.planned_panels,
-  summary = EXCLUDED.summary,
-  panels = EXCLUDED.panels,
-  saves = agent_request_builds.saves + 1,
-  updated_at = clock_timestamp()
+ON CONFLICT (agent_request_id) DO NOTHING
 RETURNING *;
+
+-- name: UpdateAgentRequestBuild :one
+UPDATE agent_request_builds b
+SET spec = @spec::jsonb,
+  unverified = sqlc.narg('unverified')::jsonb,
+  planned_panels = @planned_panels::integer,
+  summary = @summary::text,
+  panels = @panels::integer,
+  saves = b.saves + 1,
+  updated_at = clock_timestamp()
+FROM agent_requests r
+WHERE b.agent_request_id = @agent_request_id::uuid
+  AND b.saves = @expected_saves::integer AND b.base_version IS NOT DISTINCT FROM sqlc.narg('expected_base_version')::integer
+  AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer
+RETURNING b.saves, b.folder_id, b.updated_at;
+
+-- name: AgentRequestBuildHeld :one
+SELECT EXISTS (
+  SELECT 1 FROM agent_requests r
+  WHERE r.id = @agent_request_id::uuid AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer
+)::boolean;
 
 -- name: RebaseAgentRequestBuild :execrows
 UPDATE agent_request_builds b
@@ -27,6 +41,7 @@ SET base_version = @base_version::integer,
   updated_at = clock_timestamp()
 FROM agent_requests r
 WHERE b.agent_request_id = @agent_request_id::uuid
+  AND b.saves = @expected_saves::integer AND b.base_version = @expected_base_version::integer
   AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer;
 
 -- name: GetAgentRequestBuild :one

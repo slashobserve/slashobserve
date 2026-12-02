@@ -52,7 +52,7 @@ func TestCancelFinishesARunningRequestWhoseLeaseExpired(t *testing.T) {
 		t.Fatal(err)
 	}
 	claimed, _ := claimOne(t, svc)
-	if _, err := d.Queries().UpsertAgentRequestBuild(reading(context.Background()), dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(reading(context.Background()), dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: row.ID, Spec: []byte(`{}`), ClaimEpoch: claimed.ClaimEpoch,
 	}); err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestContinueStartsWhenTheDashboardMovedOnAndTakesTheStaleBuild(t *testing.T
 	rev := submit(t, svc, dash, "add a panel")
 	id := mustUUID(t, rev.ID)
 	claimed, _ := claimOne(t, svc)
-	if _, err := d.Queries().UpsertAgentRequestBuild(ctx, dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: id, DashboardID: dash, BaseVersion: pgtype.Int4{Int32: 1, Valid: true}, Spec: []byte(`{}`), Panels: 1, ClaimEpoch: claimed.ClaimEpoch,
 	}); err != nil {
 		t.Fatal(err)

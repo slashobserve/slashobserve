@@ -217,7 +217,7 @@ func TestAReleasedClaimWritesNothingOnceTheRunIsClaimedAgain(t *testing.T) {
 	revisions.NewSteps(d.DB, quietLogger()).RecordStep(ctx, first.Request, revisions.Step{
 		At: time.Now(), Phase: "query", Tool: "query_range", Status: "ok", Message: "from the released claim",
 	})
-	if _, err := d.Queries().UpsertAgentRequestBuild(ctx, dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: first.Row.ID, Spec: []byte(`{}`), ClaimEpoch: first.Row.ClaimEpoch,
 	}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("build save by the released claim = %v, want no row written", err)

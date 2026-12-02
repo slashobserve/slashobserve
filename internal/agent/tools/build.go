@@ -31,6 +31,8 @@ const (
 	maxLayoutPanels = 24
 	maxLayoutGaps   = 8
 
+	buildSaveTries = 3
+
 	noBuildYet            = "this run builds a new dashboard and has no build yet: call create_dashboard first with the title, time, variables and the first panel; an existing dashboard is changed from its own chat, so if the request asks for that, end with save_finding saying the change is asked for on that dashboard's own chat, and pass its id as ask_on_dashboard_id when exactly one dashboard is meant"
 	agentOnlyBuildFields  = "finish, planned_panels and row apply only to the built-in agent's builds"
 	importInBuildRun      = "this run is building a dashboard; continue with update_panels"
@@ -43,6 +45,9 @@ const (
 	newRowNeedsItsPanel   = "a new row in update_dashboard needs its first panel and nothing else; add rows with update_panels"
 	allPanelsBuiltMessage = "Every planned panel is built. Set finish: true on a final save, or answer with one short sentence and no tool call."
 	loweredPlanFormat     = "You lowered planned_panels from %d to %d. Keep it at the number of panels the request needs; if the request needs more than you have built, raise it and add the next panel, else set finish: true."
+	buildChangedMessage   = "another save changed the build while this one ran; read the build again with get_panels and send this change again"
+
+	codeBuildChanged = "build_changed"
 )
 
 type buildFields struct {
@@ -108,6 +113,7 @@ type buildSave struct {
 	changes       panelChanges
 	panelIDs      map[string]string
 	before        *spec.Dashboard
+	expected      dashboards.BuildRevision
 }
 
 func inBuildRun(run Run, scoped bool) bool {
@@ -145,23 +151,41 @@ func (r *Registry) storedBuild(ctx context.Context, run Run) (dashboards.Build, 
 	return r.deps.Dashboards.Build(ctx, id)
 }
 
-func (r *Registry) buildBase(ctx context.Context, run Run) (base *spec.Dashboard, plannedBefore int, err error) {
+type buildRead struct {
+	spec          *spec.Dashboard
+	plannedBefore int
+	revision      dashboards.BuildRevision
+}
+
+func (r *Registry) buildBase(ctx context.Context, run Run) (buildRead, error) {
 	build, found, err := r.storedBuild(ctx, run)
 	if err != nil {
-		return nil, 0, err
+		return buildRead{}, err
 	}
 	if found {
-		return build.Spec, build.PlannedPanels, nil
+		return buildRead{spec: build.Spec, plannedBefore: build.PlannedPanels, revision: build.Revision()}, nil
 	}
 	if run.Mode != ModeRevise {
-		return nil, 0, nil
+		return buildRead{}, nil
 	}
 	id, err := validateRun(run)
 	if err != nil {
-		return nil, 0, err
+		return buildRead{}, err
 	}
-	base, err = r.deps.Dashboards.VersionSpec(ctx, id, run.ParentVersion)
-	return base, 0, err
+	base, err := r.deps.Dashboards.VersionSpec(ctx, id, run.ParentVersion)
+	return buildRead{spec: base}, err
+}
+
+func savingBuild(save func() (Result, error)) (Result, error) {
+	for try := 1; ; try++ {
+		res, err := save()
+		if !errors.Is(err, dashboards.ErrBuildChanged) {
+			return res, err
+		}
+		if try == buildSaveTries {
+			return failure("Save rejected: "+codeBuildChanged, errorBody{Code: codeBuildChanged, Message: buildChangedMessage}), nil
+		}
+	}
 }
 
 func (r *Registry) saveToBuild(ctx context.Context, in buildSave) (Result, error) {
@@ -173,11 +197,15 @@ func (r *Registry) saveToBuild(ctx context.Context, in buildSave) (Result, error
 		Spec:          in.raw,
 		Summary:       in.summary,
 		PlannedPanels: in.planned,
+		Expected:      &in.expected,
 	}
 	if in.dashboardID.Valid {
 		save.BaseVersion = in.run.ParentVersion
 	}
 	build, err := r.deps.Dashboards.SaveBuild(ctx, in.principal, save)
+	if errors.Is(err, dashboards.ErrBuildChanged) {
+		return Result{}, err
+	}
 	var invalidSpec *dashboards.InvalidSpecError
 	if errors.As(err, &invalidSpec) {
 		if ids := panelIDsFor(in); len(ids) > 0 {
@@ -516,15 +544,19 @@ func (r *Registry) hasBuild(ctx context.Context, run Run) (bool, error) {
 }
 
 func (r *Registry) buildCreate(ctx context.Context, principal auth.Principal, run Run, in createInput, folderID pgtype.UUID) (Result, error) {
+	return savingBuild(func() (Result, error) { return r.buildCreateOnce(ctx, principal, run, in, folderID) })
+}
+
+func (r *Registry) buildCreateOnce(ctx context.Context, principal auth.Principal, run Run, in createInput, folderID pgtype.UUID) (Result, error) {
 	requestID, err := buildRequestID(run)
 	if err != nil {
 		return Result{}, err
 	}
-	prev, plannedBefore, err := r.buildBase(ctx, run)
+	prev, err := r.buildBase(ctx, run)
 	if err != nil {
 		return saveFailure(ctx, err)
 	}
-	if prev != nil {
+	if prev.spec != nil {
 		return invalid("%s", hasBuildAlready), nil
 	}
 	raw, res, err := placeFirstPanel(in.Spec, in.Row)
@@ -532,9 +564,9 @@ func (r *Registry) buildCreate(ctx context.Context, principal auth.Principal, ru
 		return res, err
 	}
 	save := buildSave{
-		principal: principal, run: run, requestID: requestID, plannedBefore: plannedBefore, folderID: folderID,
+		principal: principal, run: run, requestID: requestID, plannedBefore: prev.plannedBefore, folderID: folderID,
 		raw: raw, summary: summaryOr(in.Summary, defaultCreateSummary),
-		planned: in.PlannedPanels, finish: in.Finish,
+		planned: in.PlannedPanels, finish: in.Finish, expected: prev.revision,
 	}
 	if parsed, err := spec.Parse(raw); err == nil {
 		save.changes = changesOf(nil, parsed)
@@ -591,14 +623,19 @@ func onlyChildOfRow(row *newPanel) (*newPanel, *rowRef, bool) {
 }
 
 func (r *Registry) buildUpdate(ctx context.Context, principal auth.Principal, run Run, target saveTarget, in saveInput) (Result, error) {
+	return savingBuild(func() (Result, error) { return r.buildUpdateOnce(ctx, principal, run, target, in) })
+}
+
+func (r *Registry) buildUpdateOnce(ctx context.Context, principal auth.Principal, run Run, target saveTarget, in saveInput) (Result, error) {
 	requestID, err := buildRequestID(run)
 	if err != nil {
 		return Result{}, err
 	}
-	base, plannedBefore, err := r.buildBase(ctx, run)
+	read, err := r.buildBase(ctx, run)
 	if err != nil {
 		return saveFailure(ctx, err)
 	}
+	base := read.spec
 	if base == nil {
 		return invalid("%s", noBuildYet), nil
 	}
@@ -610,9 +647,9 @@ func (r *Registry) buildUpdate(ctx context.Context, principal auth.Principal, ru
 		return res, nil
 	}
 	save := buildSave{
-		principal: principal, run: run, requestID: requestID, dashboardID: target.id, plannedBefore: plannedBefore,
+		principal: principal, run: run, requestID: requestID, dashboardID: target.id, plannedBefore: read.plannedBefore,
 		raw: raw, summary: summaryOr(in.Summary, defaultUpdateSummary),
-		planned: in.PlannedPanels, finish: in.Finish, before: base,
+		planned: in.PlannedPanels, finish: in.Finish, before: base, expected: read.revision,
 	}
 	if parsed != nil {
 		if issues := importOnlyIssues(parsed, base); len(issues) > 0 {
@@ -758,14 +795,19 @@ func splitRow(row map[string]json.RawMessage) (*rowRef, []map[string]json.RawMes
 }
 
 func (r *Registry) buildPatch(ctx context.Context, principal auth.Principal, run Run, target saveTarget, in updatePanelsInput) (Result, error) {
+	return savingBuild(func() (Result, error) { return r.buildPatchOnce(ctx, principal, run, target, in) })
+}
+
+func (r *Registry) buildPatchOnce(ctx context.Context, principal auth.Principal, run Run, target saveTarget, in updatePanelsInput) (Result, error) {
 	requestID, err := buildRequestID(run)
 	if err != nil {
 		return Result{}, err
 	}
-	base, plannedBefore, err := r.buildBase(ctx, run)
+	read, err := r.buildBase(ctx, run)
 	if err != nil {
 		return saveFailure(ctx, err)
 	}
+	base := read.spec
 	if base == nil {
 		return invalid("%s", noBuildYet), nil
 	}
@@ -787,8 +829,8 @@ func (r *Registry) buildPatch(ctx context.Context, principal auth.Principal, run
 	}
 	return r.saveToBuild(ctx, buildSave{
 		principal: principal, run: run, requestID: requestID, dashboardID: target.id,
-		raw: raw, summary: in.Summary, planned: in.PlannedPanels, plannedBefore: plannedBefore, finish: in.Finish,
-		changes: changes, panelIDs: dashboards.PanelIDs(merged), before: base,
+		raw: raw, summary: in.Summary, planned: in.PlannedPanels, plannedBefore: read.plannedBefore, finish: in.Finish,
+		changes: changes, panelIDs: dashboards.PanelIDs(merged), before: base, expected: read.revision,
 	})
 }
 

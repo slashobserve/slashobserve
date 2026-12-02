@@ -240,7 +240,7 @@ func TestContinueOnADashboardChatKeepsItsEarlierTurns(t *testing.T) {
 	if !found || claimed.ID != second.ID {
 		t.Fatalf("claim = %+v, found %v; want the second turn", claimed, found)
 	}
-	if _, err := d.Queries().UpsertAgentRequestBuild(ctx, dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: second.ID, DashboardID: dash, BaseVersion: pgtype.Int4{Int32: 1, Valid: true}, Spec: []byte(`{}`), Panels: 2, ClaimEpoch: claimed.ClaimEpoch,
 	}); err != nil {
 		t.Fatal(err)

@@ -16,6 +16,8 @@
 
 - `agent_request_builds` holds one build per request with its progress fields, so nothing parses the Spec to show progress.
 - Fence every build write on the claim epoch (`status = 'running' AND claim_epoch = @claim_epoch`).
+- A build save or rebase also compares the build it read (`BuildRevision`: `saves` and `base_version`, or no build) in SQL, so a write that lost a race answers `ErrBuildChanged` and never overwrites; `AgentRequestBuildHeld` tells it from `ErrBuildLost`.
+  `BuildSave.Expected` is the build the caller derived its Spec from, the agent tools re-read and re-apply up to three times (`savingBuild`), and `RebaseBuild` re-reads up to three times.
 - Every build save with a parent is a partial check, and placement moves change only `gridPos`, so they run no query.
 - `CommitBuild` writes the version and deletes the build in one transaction and runs no query.
 - When `mustPropose` holds and the requester can comment, `CommitBuild` proposes the build instead (`Commit.Proposal`); the proposal belongs to the run (`proposals.run_id`), so a retry folds into it.

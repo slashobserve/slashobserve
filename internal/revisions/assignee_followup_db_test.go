@@ -147,7 +147,7 @@ func TestContinueKeepsTheAssigneeAndRefusesOneThatCannotTakeRuns(t *testing.T) {
 			if !found {
 				t.Fatal("the assignee did not claim its run")
 			}
-			if _, err := d.Queries().UpsertAgentRequestBuild(ctx, dbsqlc.UpsertAgentRequestBuildParams{
+			if _, err := d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
 				AgentRequestID: id, DashboardID: dash, BaseVersion: pgtype.Int4{Int32: 1, Valid: true}, Spec: []byte(`{}`), Panels: 1, ClaimEpoch: claimed.Row.ClaimEpoch,
 			}); err != nil {
 				t.Fatal(err)
