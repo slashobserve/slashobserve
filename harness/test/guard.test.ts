@@ -159,6 +159,7 @@ const serverAgent: AgentSettings = {
   grounding: "off",
   brief_sweep: false,
   session_renew_bytes: 0,
+  code_mode: false,
 }
 
 function callOf(c: TraceCall): Call {

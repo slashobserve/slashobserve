@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strings"
@@ -74,10 +75,16 @@ func TestModelSettingsCarryTheConfiguredModelAndAFreshCopyEachCall(t *testing.T)
 func TestAgentSettingsCarryTheConfigAndTheGuardDefaults(t *testing.T) {
 	got := agentSettingsOf(config.Agent{
 		InvestigationCalls: 20, InvestigationCallsMax: 50, InvestigationLoop: true, FindingGrounding: "enforce",
-		InvestigationBrief: true, SessionRenewBytes: 65536,
+		InvestigationBrief: true, SessionRenewBytes: 65536, CodeMode: true,
 	})
-	if got.InvestigationCalls != 20 || got.InvestigationCallsMax != 50 || !got.Loop || got.Grounding != "enforce" || !got.BriefSweep || got.SessionRenewBytes != 65536 {
+	if got.InvestigationCalls != 20 || got.InvestigationCallsMax != 50 || !got.Loop || got.Grounding != "enforce" || !got.BriefSweep || got.SessionRenewBytes != 65536 || !got.CodeMode {
 		t.Fatalf("settings = %+v", got)
+	}
+	if encoded, err := json.Marshal(got); err != nil || !strings.Contains(string(encoded), `"code_mode":true`) {
+		t.Errorf("the offer sends %s, %v", encoded, err)
+	}
+	if agentSettingsOf(config.Agent{}).CodeMode {
+		t.Error("code mode is on without the setting")
 	}
 	if got.DefaultCalls != 30 || got.ChatCalls != 12 || got.SaveCalls != 6 || got.SuggestCalls != 12 {
 		t.Fatalf("call limits = %+v", got)

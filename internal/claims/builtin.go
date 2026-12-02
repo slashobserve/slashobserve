@@ -35,6 +35,7 @@ type AgentSettings struct {
 	Grounding             string         `json:"grounding"`
 	BriefSweep            bool           `json:"brief_sweep"`
 	SessionRenewBytes     int            `json:"session_renew_bytes"`
+	CodeMode              bool           `json:"code_mode"`
 }
 
 func (s *Service) agentFor(c Claimer) *AgentSettings {

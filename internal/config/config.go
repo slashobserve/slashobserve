@@ -166,6 +166,7 @@ const (
 	envAgentFindingGrounding   = "SLASHOBSERVE_AGENT_FINDING_GROUNDING"
 	envAgentInvestigationBrief = "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF"
 	envAgentRunMaxCostUSD      = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
+	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
 	envProvisionDir = "SLASHOBSERVE_PROVISION_DIR"
 	envMetrics      = "SLASHOBSERVE_METRICS"
@@ -179,7 +180,7 @@ var serverEnvNames = []string{
 	envAdminEmails, envOIDCGroupRoles,
 	envLLMProvider, envLLMModel, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
-	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief,
+	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
 	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile,
 }
 
@@ -215,6 +216,7 @@ type Agent struct {
 	FindingGrounding      string
 	MaxRunCostUSD         float64
 	InvestigationBrief    bool
+	CodeMode              bool
 }
 
 type Config struct {
@@ -743,6 +745,9 @@ func loadAgent(lookup func(string) (string, bool), cfg *Config) []error {
 	}
 	cfg.Agent.FindingGrounding = mode
 	if cfg.Agent.InvestigationBrief, err = loadOnOff(lookup, envAgentInvestigationBrief, true); err != nil {
+		errs = append(errs, err)
+	}
+	if cfg.Agent.CodeMode, err = loadBool(lookup, envAgentCodeMode, false); err != nil {
 		errs = append(errs, err)
 	}
 	if err := loadRunMaxCost(lookup, cfg); err != nil {
