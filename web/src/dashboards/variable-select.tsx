@@ -81,7 +81,10 @@ export function VariableSelect({ variable, state, onChange }: Props) {
               {(selected: string[]) => (
                 <>
                   {selected.map((value) => (
-                    <ComboboxChip key={value}>
+                    <ComboboxChip
+                      key={value}
+                      removeLabel={`Remove ${optionLabel(value)}`}
+                    >
                       {optionLabel(value)}
                     </ComboboxChip>
                   ))}
