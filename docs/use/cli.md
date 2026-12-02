@@ -29,6 +29,8 @@ Later sections group the commands by what you do with them, and [Reference](#ref
 
 The script needs `curl` or `wget`.
 It downloads the archive for your platform from the [releases page](https://github.com/slashobserve/slashobserve/releases), checks its SHA-256 against `checksums.txt`, and refuses to install on a mismatch.
+With `curl` or GNU `wget`, it downloads over HTTPS only, with TLS 1.2 or newer, and does not follow a redirect to plain HTTP.
+When `cosign` is on your `PATH`, it also checks the release's signature of `checksums.txt` and refuses to install when that check fails; a release without a signature installs with a warning.
 It installs into `/usr/local/bin` when you can write there and into `~/.local/bin` otherwise, and it never uses `sudo`.
 It warns on standard error when the directory is not on your `PATH`.
 
@@ -41,6 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/slashobserve/slashobserve/main/inst
 ```
 
 `OBSERVE_RELEASES_URL` points the script at another release location, which the installer's own tests use.
+It must be an `https://` address, or a `file://` path when `curl` is installed.
 The script fails when `HOME` is unset, `OBSERVE_INSTALL_DIR` is not set and `/usr/local/bin` is not writable.
 
 ### Install by hand or build from source

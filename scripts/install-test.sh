@@ -170,6 +170,66 @@ out="$(env FAKE_UNAME_S=Linux FAKE_UNAME_M=x86_64 PATH="$fakebin:$PATH" OBSERVE_
 expect "an archive missing from checksums.txt fails" 1 "$rc"
 [[ ! -e "$dest/observe" ]] || fail "an archive missing from checksums.txt installed a binary"
 
+for bad in "http://releases.example.com" "ftp://releases.example.com" "releases.example.com" "HTTPS://releases.example.com"; do
+  dest="$work/badurl"
+  run_install Linux x86_64 OBSERVE_INSTALL_DIR="$dest" OBSERVE_RELEASES_URL="$bad"
+  expect "releases URL '$bad' is rejected" 1 "$rc"
+  expect_contains "releases URL '$bad' says https is required" "must be an https:// address" "$out"
+  [[ ! -e "$dest/observe" ]] || fail "releases URL '$bad' installed a binary"
+done
+
+curlspy="$work/curlspy"
+mkdir -p "$curlspy"
+cat >"$curlspy/curl" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"$CURL_LOG"
+exit 22
+SH
+chmod 755 "$curlspy/curl"
+dest="$work/https-flags"
+run_install Linux x86_64 OBSERVE_INSTALL_DIR="$dest" PATH="$curlspy:$fakebin:$PATH" CURL_LOG="$work/curl.log" \
+  OBSERVE_RELEASES_URL="https://releases.invalid/r/"
+expect "a failed https download fails" 1 "$rc"
+expect_contains "https downloads allow only https and TLS 1.2 or newer" \
+  "--proto =https --tlsv1.2 -fsSL --retry 3 -o" "$(cat "$work/curl.log")"
+expect_contains "the releases URL loses its trailing slash" \
+  "https://releases.invalid/r/latest/download/checksums.txt" "$(cat "$work/curl.log")"
+
+cosignbin="$work/cosignbin"
+mkdir -p "$cosignbin"
+cat >"$cosignbin/cosign" <<'SH'
+#!/bin/sh
+printf '%s\n' "$@" >"$COSIGN_LOG"
+exit "${COSIGN_RC:-0}"
+SH
+chmod 755 "$cosignbin/cosign"
+signed="$work/signed"
+cp -R "$releases" "$signed"
+echo '{}' >"$signed/download/v0.1.0/checksums.txt.sigstore.json"
+signer="https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v0.1.0"
+
+dest="$work/cosign-ok"
+run_install Linux x86_64 OBSERVE_INSTALL_DIR="$dest" PATH="$cosignbin:$fakebin:$PATH" COSIGN_LOG="$work/cosign-ok.log" \
+  OBSERVE_RELEASES_URL="file://$signed"
+expect "a verified signature installs" "fake-0.1.0-linux_amd64" "$(installed_version "$dest")"
+cosign_args="$(cat "$work/cosign-ok.log" 2>/dev/null || true)"
+expect_contains "cosign verifies the checksums" "verify-blob" "$cosign_args"
+expect_contains "cosign checks the release workflow at the tag" "$signer" "$cosign_args"
+expect_contains "cosign checks the GitHub issuer" "https://token.actions.githubusercontent.com" "$cosign_args"
+
+dest="$work/cosign-bad"
+run_install Linux x86_64 OBSERVE_INSTALL_DIR="$dest" PATH="$cosignbin:$fakebin:$PATH" COSIGN_LOG="$work/cosign-bad.log" COSIGN_RC=1 \
+  OBSERVE_RELEASES_URL="file://$signed" OBSERVE_VERSION=0.1.0
+expect "a signature that does not verify fails" 1 "$rc"
+expect_contains "a signature that does not verify says so" "could not verify the signature" "$out"
+[[ ! -e "$dest/observe" ]] || fail "a signature that does not verify installed a binary"
+
+dest="$work/cosign-unsigned"
+run_install Linux x86_64 OBSERVE_INSTALL_DIR="$dest" PATH="$cosignbin:$fakebin:$PATH" COSIGN_LOG="$work/cosign-unsigned.log"
+expect "an unsigned release still installs" "fake-0.1.0-linux_amd64" "$(installed_version "$dest")"
+expect_contains "an unsigned release warns" "skipping the cosign check" "$out"
+[[ ! -e "$work/cosign-unsigned.log" ]] || fail "cosign ran without a signature"
+
 linked_bin() {
   local dir="$1" tool path
   shift
