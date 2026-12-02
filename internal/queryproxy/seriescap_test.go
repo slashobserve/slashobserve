@@ -101,3 +101,28 @@ func TestShareSeriesSplitsTheLimitAmongQueries(t *testing.T) {
 		}
 	}
 }
+
+func TestCapSeriesRanksByThePeakAbsoluteValue(t *testing.T) {
+	frames := []datasource.Frame{
+		routeFrame("/up", 5.0, 6.0),
+		routeFrame("/down", -3.0, -90.0),
+		routeFrame("/flat", 0.0, nil),
+		routeFrame("/tie", -6.0, 1.0),
+	}
+	kept, _, _ := CapSeries(frames, 2)
+	if got := routeNames(kept); len(got) != 2 || got[0] != "/up" || got[1] != "/down" {
+		t.Fatalf("kept = %v", got)
+	}
+	kept, _, _ = CapSeries(frames, 3)
+	if got := routeNames(kept); len(got) != 3 || got[0] != "/up" || got[1] != "/down" || got[2] != "/tie" {
+		t.Fatalf("kept = %v", got)
+	}
+}
+
+func TestCapSeriesKeepsTiesInTheirOriginalOrder(t *testing.T) {
+	frames := []datasource.Frame{routeFrame("/a", -4.0), routeFrame("/b", 4.0), routeFrame("/c", 4.0)}
+	kept, _, _ := CapSeries(frames, 2)
+	if got := routeNames(kept); len(got) != 2 || got[0] != "/a" || got[1] != "/b" {
+		t.Fatalf("kept = %v", got)
+	}
+}

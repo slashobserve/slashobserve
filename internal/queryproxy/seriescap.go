@@ -109,8 +109,8 @@ func ShareSeries(counts []int, limit int) []int {
 func peak(field datasource.Field) float64 {
 	best := math.Inf(-1)
 	for _, v := range field.Values {
-		if n, ok := v.(float64); ok && n > best {
-			best = n
+		if n, ok := v.(float64); ok && math.Abs(n) > best {
+			best = math.Abs(n)
 		}
 	}
 	return best
