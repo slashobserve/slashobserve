@@ -219,6 +219,49 @@ describe("ConsentPage", () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
+  it("refuses without Approve in a browser that did not start the connection", async () => {
+    mockServer({
+      get: json(
+        {
+          error: "This connection was started in another browser.",
+          code: "browser_mismatch",
+        },
+        403
+      ),
+    })
+    renderPage()
+    expect(
+      await screen.findByRole("heading", {
+        name: "This connection was started in another browser",
+      })
+    ).toBeTruthy()
+    expect(screen.getByText(/do not connect it/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Deny" })).toBeNull()
+  })
+
+  it("turns into the refusal when the answer comes from another browser", async () => {
+    mockServer({
+      get: json(pending()),
+      approve: json(
+        {
+          error: "This connection was started in another browser.",
+          code: "browser_mismatch",
+        },
+        403
+      ),
+    })
+    const { user } = renderPage()
+    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    expect(
+      await screen.findByRole("heading", {
+        name: "This connection was started in another browser",
+      })
+    ).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
   it("keeps the request answerable when the person has too many agents", async () => {
     mockServer({
       get: json(pending()),

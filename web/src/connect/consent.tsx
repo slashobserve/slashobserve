@@ -28,6 +28,10 @@ function isGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
 }
 
+function isOtherBrowser(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "browser_mismatch"
+}
+
 export function ConsentPage({ requestId }: { requestId: string }) {
   const request = useConnectionRequest(requestId)
   const answer = useAnswerConnection(requestId)
@@ -47,7 +51,9 @@ export function ConsentPage({ requestId }: { requestId: string }) {
   return (
     <main className="flex flex-1 flex-col items-center justify-center p-6">
       <div className="w-full max-w-[480px] rounded-card border bg-background p-6">
-        {isGone(request.error) || isGone(answer.error) ? (
+        {isOtherBrowser(request.error) || isOtherBrowser(answer.error) ? (
+          <OtherBrowser />
+        ) : isGone(request.error) || isGone(answer.error) ? (
           <Gone />
         ) : request.isError ? (
           <LoadProblem
@@ -82,6 +88,21 @@ function Gone() {
       <p className="text-sm text-muted-foreground">
         This request expired or was already answered. Start connecting again
         from your agent.
+      </p>
+    </div>
+  )
+}
+
+function OtherBrowser() {
+  return (
+    <div className="flex flex-col gap-2">
+      <h1 className="text-lg font-semibold tracking-tight">
+        This connection was started in another browser
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        Only the browser your agent opened can approve a connection. If someone
+        sent you this link, do not connect it. To connect your own agent, start
+        connecting from it and approve in the browser it opens.
       </p>
     </div>
   )

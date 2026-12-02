@@ -584,6 +584,7 @@ type OauthRequest struct {
 	CodeChallenge string
 	Resource      string
 	ExpiresAt     pgtype.Timestamptz
+	BrowserHash   []byte
 }
 
 type OauthToken struct {

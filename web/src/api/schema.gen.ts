@@ -4156,7 +4156,7 @@ export interface paths {
         };
         /**
          * Read a pending request from an MCP client to act as the signed-in person.
-         * @description The consent page reads this to show what the person approves. A request lives 10 minutes and is answered once. `client.name` is the name the client registered under and is not verified; `redirect_host` is where the browser returns after the answer, and `local` is true when that is this computer. `replaces_grant` is true when the person already connected this client. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
+         * @description The consent page reads this to show what the person approves. A request lives 10 minutes and is answered once. `client.name` is the name the client registered under and is not verified; `redirect_host` is where the browser returns after the answer, and `local` is true when that is this computer. `replaces_grant` is true when the person already connected this client. Only the browser that opened `/oauth/authorize` may read the request: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
          */
         get: operations["getConnectionRequest"];
         put?: never;
@@ -4180,7 +4180,7 @@ export interface paths {
         put?: never;
         /**
          * Approve an MCP client so it acts as the signed-in person.
-         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with a one-time `code` (valid 60 seconds), the client's `state` and the issuer; the browser follows it. A person has at most 20 connected agents: approving a 21st client answers 409 `too_many_grants` and keeps the request, while approving a client the person already connected replaces that connection. Only signed-in people may call it, and a cookie session passes the cross-origin check: a service-account key gets 403 `forbidden`.
+         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with a one-time `code` (valid 60 seconds), the client's `state` and the issuer; the browser follows it. A person has at most 20 connected agents: approving a 21st client answers 409 `too_many_grants` and keeps the request, while approving a client the person already connected replaces that connection. Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it, and a cookie session passes the cross-origin check: a service-account key gets 403 `forbidden`.
          */
         post: operations["approveConnectionRequest"];
         delete?: never;
@@ -4202,7 +4202,7 @@ export interface paths {
         put?: never;
         /**
          * Deny an MCP client's request to act as the signed-in person.
-         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with `error=access_denied`, the client's `state` and the issuer. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
+         * @description Answers once and consumes the request. `redirect_to` is the client's redirect URI with `error=access_denied`, the client's `state` and the issuer. Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`. Only signed-in people may call it: a service-account key gets 403 `forbidden`.
          */
         post: operations["denyConnectionRequest"];
         delete?: never;
@@ -19925,7 +19925,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The caller is not a signed-in person (`forbidden`), or this browser did not start the connection (`browser_mismatch`); the request stays pending. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
@@ -19953,7 +19961,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The caller is not a signed-in person (`forbidden`), or this browser did not start the connection (`browser_mismatch`); the request stays pending. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             /** @description The person already has 20 connected agents (`too_many_grants`). The request stays pending. */
             409: {
@@ -19990,7 +20006,15 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
+            /** @description The caller is not a signed-in person (`forbidden`), or this browser did not start the connection (`browser_mismatch`); the request stays pending. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };

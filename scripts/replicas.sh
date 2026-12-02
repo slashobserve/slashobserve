@@ -808,7 +808,7 @@ check_c13() {
   verifier="$(openssl rand -base64 48 | tr '+/' '-_' | tr -d '=\n')"
   challenge="$(pkce_challenge "$verifier")"
   state="$(openssl rand -hex 8)"
-  authorize="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --get \
+  authorize="$(curl -sS -b "$jar" -c "$jar" -o /dev/null -w '%{http_code} %{redirect_url}' --get \
     --data-urlencode response_type=code --data-urlencode "client_id=$client" \
     --data-urlencode redirect_uri=http://127.0.0.1:9/callback --data-urlencode "state=$state" \
     --data-urlencode "code_challenge=$challenge" --data-urlencode code_challenge_method=S256 \

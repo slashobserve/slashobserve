@@ -29,6 +29,8 @@ The **Connect an agent** button on the [Agents page](agents.md) shows the Claude
 3. Sign in through your identity provider, as for the web app.
    The consent page names the client, shows your name, email and role, shows the host the browser returns to, and asks you to approve or deny.
    When the client runs on your own computer, the page warns that any program on this computer can ask under any name, so approve only a connection you just started.
+   Only the browser your agent opened can approve the connection.
+   A consent link opened in any other browser, such as one someone sent you, says "This connection was started in another browser" and offers no Approve.
 4. Choose **Approve**.
    Claude Code now lists the server's tools.
 

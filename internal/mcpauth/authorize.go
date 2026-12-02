@@ -52,13 +52,19 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		s.redirectError(w, redirectURI, params.state, bad)
 		return
 	}
+	browserValue, browserHash, err := s.browser.issue(r)
+	if err != nil {
+		s.refused(ctx, audit.ActionOAuthAuthorize, audit.OutcomeFailed, "server_error", target, nil)
+		s.redirectFailure(w, r, redirectURI, params.state, err)
+		return
+	}
 	if err := s.db.Queries().DeleteExpiredOAuthRequests(ctx); err != nil {
 		s.refused(ctx, audit.ActionOAuthAuthorize, audit.OutcomeFailed, "server_error", target, nil)
 		s.redirectFailure(w, r, redirectURI, params.state, err)
 		return
 	}
 	var id pgtype.UUID
-	err := s.db.InTx(ctx, func(tx *dbsqlc.Queries) error {
+	err = s.db.InTx(ctx, func(tx *dbsqlc.Queries) error {
 		var err error
 		id, err = tx.CreateOAuthRequest(ctx, dbsqlc.CreateOAuthRequestParams{
 			ClientID:       client.ID,
@@ -68,6 +74,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 			Resource:       s.resource,
 			ExpiresAt:      pgtype.Timestamptz{Time: time.Now().Add(requestTTL), Valid: true},
 			MaxOutstanding: maxPendingRequests,
+			BrowserHash:    browserHash,
 		})
 		if err != nil {
 			return err
@@ -86,6 +93,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noStore(w)
+	http.SetCookie(w, s.browser.cookie(browserValue))
 	w.Header().Set("Location", "/connect/"+id.String())
 	w.WriteHeader(http.StatusFound)
 }

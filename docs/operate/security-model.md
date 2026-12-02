@@ -218,6 +218,9 @@ Each client then acts as the person who approved it.
   Dynamic client registration is open, and a registered redirect URI must be `https` or `http` on `localhost`, `127.0.0.1` or `[::1]`, with no fragment.
   A redirect must match a registered one exactly, except that a loopback address may use any port.
   An unknown client or an unregistered redirect never receives a redirect.
+- **A connection request belongs to the browser that started it.**
+  `/oauth/authorize` sets a 10 minute HttpOnly, SameSite=Lax cookie, `__Host-` prefixed under an https public URL, and stores only its SHA-256 hash with the request.
+  The consent page reads and answers the request only with that cookie, and any other browser gets `403 browser_mismatch`, so a consent link sent to someone else cannot be approved by them.
 - **PKCE with S256 is required.**
   Codes last 60 seconds and work once, and a code used twice disconnects the connection it produced.
   Clients are public, so no client secret exists.
