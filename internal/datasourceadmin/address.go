@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/slashobserve/slashobserve/internal/config"
+	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 )
 
@@ -42,8 +43,8 @@ func endpointOf(def Definition) (endpoint, *config.FieldError) {
 func checkHost(host string) (endpoint, *config.FieldError) {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if addr, err := netip.ParseAddr(strings.SplitN(host, "%", 2)[0]); err == nil {
-		if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() || addr.IsMulticast() {
-			return endpoint{}, &config.FieldError{Field: "address", Message: "must not be a link-local, unspecified or multicast address"}
+		if egress.MetadataOrLinkLocal(addr) || addr.IsMulticast() {
+			return endpoint{}, &config.FieldError{Field: "address", Message: "must not be a link-local, cloud metadata, unspecified or multicast address"}
 		}
 	}
 	return endpoint{host: host}, nil

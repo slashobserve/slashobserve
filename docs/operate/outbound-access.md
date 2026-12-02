@@ -61,6 +61,7 @@ Every fetch follows these rules, whatever the domain:
 The server checks the address it connects to, so a name that resolves to a private, loopback, link-local or cloud metadata address is refused.
 The one exception is a [Grafana connection](../use/switch-from-grafana.md) an Admin configures.
 Its address may be `http` on any port and may resolve to a private address, and it still has to be on the allowlist.
+It still never connects to a link-local or cloud metadata address.
 
 ## Webhooks
 
@@ -79,6 +80,7 @@ A [MCP source](mcp-sources.md) is an MCP server an Admin registers for the agent
 The server connects to it under the same address rules, except that any port is allowed, and it never follows a redirect.
 Saving a source adds its domain to the list, and a fixed list refuses a source whose domain is not on it with `403 outbound_domain_not_allowed`.
 A source that the [MCP sources file](mcp-sources.md#provision-sources-from-a-file) marks `allowPrivate` is the one exception to the `https` and public address rules, as a Grafana connection is: it may be `http` and resolve to a private address, and its domain must still be on the list.
+It still never connects to a link-local or cloud metadata address.
 
 ## Domains added for a connection, datasource or MCP source
 

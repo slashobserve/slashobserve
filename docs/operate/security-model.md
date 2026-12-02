@@ -157,6 +157,7 @@ The server queries ClickHouse only as a read-only user.
 - **Two exceptions to public addresses.**
   A Grafana connection an Admin configures may use `http` and a private address, because the Grafana being migrated usually runs inside the same network.
   A datasource an Admin adds in the app may use `http` and a private address, and an IP address or a single-label host while the allowlist is unlocked, because the stores it queries usually run inside the same network.
+  Neither, nor an MCP source the MCP sources file marks `allowPrivate`, ever connects to a link-local or cloud metadata address.
 - **Datasource addresses are re-checked.**
   The server checks the allowlist for these datasources every 10 seconds and at start.
   A datasource whose domain is removed, or whose IP address is no longer allowed once `SLASHOBSERVE_OUTBOUND_DOMAINS` locks the list, turns Unavailable.

@@ -32,8 +32,8 @@ var blockedPrefixes = []netip.Prefix{
 
 func blocked(addr netip.Addr) bool {
 	addr = addr.Unmap()
-	if addr.IsLoopback() || addr.IsPrivate() || addr.IsUnspecified() || addr.IsMulticast() ||
-		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsInterfaceLocalMulticast() {
+	if addr.IsLoopback() || addr.IsPrivate() || addr.IsMulticast() || addr.IsInterfaceLocalMulticast() ||
+		MetadataOrLinkLocal(addr) {
 		return true
 	}
 	for _, prefix := range blockedPrefixes {
@@ -44,19 +44,25 @@ func blocked(addr netip.Addr) bool {
 	return false
 }
 
-func refuseBlocked(network, address string, _ syscall.RawConn) error {
-	ap, err := netip.ParseAddrPort(address)
-	if err != nil || blocked(ap.Addr()) {
-		return ErrBlockedAddress
+type dialControl func(network, address string, c syscall.RawConn) error
+
+func refusing(refused func(netip.Addr) bool) dialControl {
+	return func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || refused(ap.Addr()) {
+			return ErrBlockedAddress
+		}
+		return nil
 	}
-	return nil
 }
 
-func dialer(guarded bool, target string) dialFunc {
-	d := &net.Dialer{Timeout: 5 * time.Second}
-	if guarded {
-		d.Control = refuseBlocked
-	}
+var (
+	refuseBlocked  = refusing(blocked)
+	refuseMetadata = refusing(MetadataOrLinkLocal)
+)
+
+func dialer(control dialControl, target string) dialFunc {
+	d := &net.Dialer{Timeout: 5 * time.Second, Control: control}
 	if target == "" {
 		return d.DialContext
 	}
