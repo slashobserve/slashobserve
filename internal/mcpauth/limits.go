@@ -23,12 +23,17 @@ const (
 )
 
 const (
-	registerPerMinute       = 30
-	authorizePerMinute      = 120
-	tokenPerClientPerMinute = 120
-	tokenPerMinute          = 1200
-	revokePerMinute         = 120
-	limitWindow             = time.Minute
+	registerPerMinute            = 30
+	authorizePerMinute           = 120
+	tokenPerClientPerMinute      = 120
+	tokenPerMinute               = 1200
+	revokePerMinute              = 120
+	limitWindow                  = time.Minute
+	registerPerAddressPerHour    = 10
+	registerAddressWindow        = time.Hour
+	authorizePerAddressPerMinute = 20
+	tokenPerAddressPerMinute     = 300
+	revokePerAddressPerMinute    = 30
 )
 
 const (

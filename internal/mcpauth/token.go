@@ -46,8 +46,8 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, errClientAuthentication)
 		return
 	}
-	if !s.tokenLimit.allow("") {
-		tooManyRequests(w, s.tokenLimit)
+	if refused := s.tokenLimit.Allow(clientAddress(r)); refused != nil {
+		tooManyRequests(w, refused)
 		return
 	}
 	values, bad := readForm(w, r)
@@ -68,7 +68,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		writeOAuthError(w, invalidRequest("client_id is required"))
 		return
 	}
-	if !s.tokenClient.allow(form.clientID) {
+	if !s.tokenClient.Allow(form.clientID) {
 		tooManyRequests(w, s.tokenClient)
 		return
 	}

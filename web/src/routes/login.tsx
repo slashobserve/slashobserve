@@ -17,6 +17,8 @@ const errorMessages: Record<string, string> = {
   account_deactivated:
     "This account was deactivated by an Admin. Ask an Admin to reactivate it.",
   unavailable: "The identity provider is unavailable. Try again shortly.",
+  too_many_sign_ins:
+    "Too many sign-in attempts from your network. Wait a minute and try again.",
   session_unavailable: "SlashObserve is unavailable. Try again shortly.",
   sign_in_off:
     "Browser sign-in is not set up on this server. Use a service-account key, or ask the operator to configure an identity provider.",

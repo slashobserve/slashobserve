@@ -67,6 +67,7 @@ Unset, everything uses `SLASHOBSERVE_DATABASE_URL`.
 The value is a comma-separated list of addresses and CIDR ranges, such as `10.0.0.0/8, 2001:db8::/32`.
 List the reverse proxies or load balancers in front of the server.
 The server records the client address as `client_ip` on audit events; see [Put TLS in front](../operate/production.md#put-tls-in-front).
+The rate limits per client address on browser sign-in and on the OAuth endpoints of connected agents read the same address; see [Per server and fleet-wide limits](../operate/scaling.md#per-server-and-fleet-wide-limits).
 
 - Unset, the client address is the address the connection came from, and forwarding headers are ignored.
 - Set, the server reads `X-Forwarded-For` only when the connection comes from a listed address.

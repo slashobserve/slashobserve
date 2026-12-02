@@ -2,6 +2,7 @@ package mcpauth
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,7 +10,12 @@ import (
 )
 
 func (r *rig) postRegistration(body string) *httptest.ResponseRecorder {
+	return r.postRegistrationFrom("192.0.2.1:1234", body)
+}
+
+func (r *rig) postRegistrationFrom(remoteAddr, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/oauth/register", strings.NewReader(body))
+	req.RemoteAddr = remoteAddr
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	r.server.ServeHTTP(rec, req)
@@ -109,15 +115,25 @@ func TestRegistrationCapsClientsNoGrantUses(t *testing.T) {
 	}
 }
 
-func TestRegistrationIsRateLimited(t *testing.T) {
+func TestRegistrationIsRateLimitedPerAddressAndInAll(t *testing.T) {
 	r := newRig(t)
-	for range registerPerMinute {
-		if rec := r.postRegistration(`{"redirect_uris":["http://localhost/cb"]}`); rec.Code != http.StatusCreated {
+	const body = `{"redirect_uris":["http://localhost/cb"]}`
+	for range registerPerAddressPerHour {
+		if rec := r.postRegistrationFrom("198.51.100.1:1234", body); rec.Code != http.StatusCreated {
 			t.Fatalf("register = %d: %s", rec.Code, rec.Body.String())
 		}
 	}
-	rec := r.postRegistration(`{"redirect_uris":["http://localhost/cb"]}`)
+	rec := r.postRegistrationFrom("198.51.100.1:1234", body)
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
-		t.Fatalf("31st register = %d %v", rec.Code, rec.Header())
+		t.Fatalf("register past the address limit = %d %v", rec.Code, rec.Header())
+	}
+	for i := registerPerAddressPerHour; i < registerPerMinute; i++ {
+		if rec := r.postRegistrationFrom(fmt.Sprintf("198.51.100.%d:1234", 2+i), body); rec.Code != http.StatusCreated {
+			t.Fatalf("register %d from its own address = %d: %s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	rec = r.postRegistrationFrom("198.51.100.250:1234", body)
+	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("register past the overall limit = %d %v", rec.Code, rec.Header())
 	}
 }
