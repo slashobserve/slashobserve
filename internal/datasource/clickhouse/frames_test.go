@@ -2,6 +2,7 @@ package clickhouse
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -17,15 +18,15 @@ func logRows(n int) *resultSet {
 	return rs
 }
 
-func TestRawFramesMarkTruncationAtTheRowLimit(t *testing.T) {
+func TestRawFramesNeverMarkACompleteResultTruncated(t *testing.T) {
 	cases := []struct {
-		name      string
-		rows      int
-		truncated bool
+		name string
+		rows int
+		want *datasource.FrameMeta
 	}{
-		{"exactly the row limit", 3, true},
-		{"fewer rows than the limit", 2, false},
-		{"no rows", 0, false},
+		{"exactly the row limit", 3, nil},
+		{"fewer rows than the limit", 2, nil},
+		{"no rows", 0, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -36,23 +37,35 @@ func TestRawFramesMarkTruncationAtTheRowLimit(t *testing.T) {
 			if len(frames) != 1 || frames[0].Rows() != tc.rows {
 				t.Fatalf("frames = %+v, want one frame of %d rows", frames, tc.rows)
 			}
-			if got := frames[0].Meta != nil && frames[0].Meta.Truncated; got != tc.truncated {
-				t.Fatalf("truncated = %v, want %v (meta %+v)", got, tc.truncated, frames[0].Meta)
+			if !reflect.DeepEqual(frames[0].Meta, tc.want) {
+				t.Fatalf("meta = %+v, want %+v", frames[0].Meta, tc.want)
 			}
 		})
 	}
 }
 
-func TestSeriesFramesMarkTruncationOnTheFirstFrameOnly(t *testing.T) {
-	rs := &resultSet{columns: []column{{name: "Time", typ: datasource.FieldTime}, {name: "service", typ: datasource.FieldString}, {name: "count", typ: datasource.FieldNumber}}}
-	at := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
-	rs.rows = [][]any{{at, "a", int64(1)}, {at, "b", int64(2)}}
-	frames := markTruncated(rs.seriesFrames(), rs, datasource.Limits{MaxRows: 2})
-	if len(frames) != 2 {
-		t.Fatalf("got %d frames, want 2", len(frames))
+func TestCutFrameMarksTruncationOnlyPastTheLimit(t *testing.T) {
+	cases := []struct {
+		name      string
+		rows      int
+		wantRows  int
+		truncated bool
+	}{
+		{"one row past the limit is cut", 4, 3, true},
+		{"exactly the limit is complete", 3, 3, false},
+		{"fewer rows than the limit", 2, 2, false},
+		{"no rows", 0, 0, false},
 	}
-	if frames[0].Meta == nil || !frames[0].Meta.Truncated || frames[1].Meta != nil {
-		t.Fatalf("metas = %+v, %+v: want truncated on the first frame only", frames[0].Meta, frames[1].Meta)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			frame := cutFrame(logRows(tc.rows), 3)
+			if frame.Rows() != tc.wantRows {
+				t.Fatalf("rows = %d, want %d", frame.Rows(), tc.wantRows)
+			}
+			if got := frame.Meta != nil && frame.Meta.Truncated; got != tc.truncated {
+				t.Fatalf("truncated = %v, want %v (meta %+v)", got, tc.truncated, frame.Meta)
+			}
+		})
 	}
 }
 

@@ -43,6 +43,7 @@ func lineSort(timeField, order string) []any {
 }
 
 func (d *Datasource) lineFrames(ctx context.Context, body map[string]any, m *Mapping, size int) ([]datasource.Frame, error) {
+	body["track_total_hits"] = size + 1
 	raw, err := d.search(ctx, body)
 	if err != nil {
 		return nil, err
@@ -55,6 +56,6 @@ func (d *Datasource) lineFrames(ctx context.Context, body map[string]any, m *Map
 	if err != nil {
 		return nil, err
 	}
-	frame.Meta = &datasource.FrameMeta{Truncated: len(resp.Hits.Hits) == size, Partial: resp.partial()}
+	frame.Meta = &datasource.FrameMeta{Truncated: cut(resp, size), Partial: resp.partial()}
 	return []datasource.Frame{frame}, nil
 }

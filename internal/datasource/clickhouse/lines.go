@@ -22,12 +22,13 @@ var _ datasource.LineSource = (*Datasource)(nil)
 func (d *Datasource) Lines(ctx context.Context, req datasource.LinesRequest) ([]datasource.Frame, error) {
 	var frames []datasource.Frame
 	err := d.readLines(ctx, req.Query, req.Range, readTimeLines, func(ctx context.Context, inner string, lim datasource.Limits, extra ch.Settings, _ bool) error {
-		lim.MaxRows = min(max(req.Limit, 1), lim.MaxRows)
-		rs, err := d.fetchWith(ctx, linesQuery(inner, req.Direction), lim, linesParameters(req.Range, lim.MaxRows, 0), extra)
+		n := min(max(req.Limit, 1), lim.MaxRows)
+		lim.MaxRows = n + 1
+		rs, err := d.fetchWith(ctx, linesQuery(inner, req.Direction), lim, linesParameters(req.Range, n+1, 0), extra)
 		if err != nil {
 			return err
 		}
-		frames = markTruncated([]datasource.Frame{rs.tableFrame()}, rs, lim)
+		frames = []datasource.Frame{cutFrame(rs, n)}
 		return nil
 	})
 	return frames, err

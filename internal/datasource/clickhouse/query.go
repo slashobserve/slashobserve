@@ -32,7 +32,7 @@ func (d *Datasource) QueryRange(ctx context.Context, q datasource.Query, r datas
 	if len(frames) > lim.MaxSeries {
 		return nil, datasource.Errorf(datasource.ErrLimitExceeded, "result exceeds %d series", lim.MaxSeries)
 	}
-	return checkPoints(markTruncated(frames, rs, lim), lim)
+	return checkPoints(frames, lim)
 }
 
 func (d *Datasource) QueryInstant(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
@@ -84,19 +84,17 @@ func rawFrames(rs *resultSet, lim datasource.Limits) ([]datasource.Frame, error)
 	if frame.Rows() > lim.MaxPoints {
 		return nil, datasource.Errorf(datasource.ErrLimitExceeded, "result exceeds %d points", lim.MaxPoints)
 	}
-	return markTruncated([]datasource.Frame{frame}, rs, lim), nil
+	return []datasource.Frame{frame}, nil
 }
 
-func markTruncated(frames []datasource.Frame, rs *resultSet, lim datasource.Limits) []datasource.Frame {
-	if lim.MaxRows > 0 && len(rs.rows) == lim.MaxRows && len(frames) > 0 {
-		meta := datasource.FrameMeta{}
-		if frames[0].Meta != nil {
-			meta = *frames[0].Meta
-		}
-		meta.Truncated = true
-		frames[0].Meta = &meta
+func cutFrame(rs *resultSet, n int) datasource.Frame {
+	if len(rs.rows) <= n {
+		return rs.tableFrame()
 	}
-	return frames
+	rs.rows = rs.rows[:n]
+	frame := rs.tableFrame()
+	frame.Meta = &datasource.FrameMeta{Truncated: true}
+	return frame
 }
 
 func instantInterval(r datasource.TimeRange) time.Duration {

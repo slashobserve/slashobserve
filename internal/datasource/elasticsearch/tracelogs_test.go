@@ -21,7 +21,7 @@ func traceRequest(span, service string, limit int) datasource.TraceLogsRequest {
 }
 
 func traceFilter(terms ...string) string {
-	return `{"size": 50, "track_total_hits": false, "timeout": "30000ms", "sort": ` + defaultSort + `,
+	return `{"size": 50, "track_total_hits": 51, "timeout": "30000ms", "sort": ` + defaultSort + `,
 		"query": {"bool": {"filter": [` + rangeFilter + `, ` + strings.Join(terms, ", ") + `]}}}`
 }
 
@@ -62,11 +62,22 @@ func TestTraceLogsUsesTheConfiguredRoles(t *testing.T) {
 	}
 }
 
-func TestTraceLogsMarksTruncationAtTheLimit(t *testing.T) {
-	_, ds := searchServer(t, hitsOf(2))
-	frames, err := ds.TraceLogs(context.Background(), traceRequest("", "", 2))
-	if err != nil || frames[0].Meta == nil || !frames[0].Meta.Truncated {
-		t.Fatalf("frames = %v, err = %v", frames, err)
+func TestTraceLogsMarksTruncationOnlyWhenMoreLinesMatch(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reply string
+		want  bool
+	}{
+		{"every match fits", hitsOf(2), false},
+		{"more matches than the limit", hitsMatching(2, 3), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ds := searchServer(t, tc.reply)
+			frames, err := ds.TraceLogs(context.Background(), traceRequest("", "", 2))
+			if err != nil || frames[0].Meta == nil || frames[0].Meta.Truncated != tc.want {
+				t.Fatalf("frames = %v, err = %v, want truncated %v", frames, err, tc.want)
+			}
+		})
 	}
 }
 
