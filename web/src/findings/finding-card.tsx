@@ -57,7 +57,7 @@ export function FindingCard({
         <Suspense
           fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
         >
-          <FindingMarkdown markdown={finding.markdown} />
+          <FindingMarkdown markdown={finding.markdown} agent />
         </Suspense>
       </div>
       {panels.length > 0 ? (

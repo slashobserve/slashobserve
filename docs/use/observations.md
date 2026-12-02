@@ -173,6 +173,8 @@ A block that does not fit the rest of a row starts the next one.
 **Delete block** on a block an agent wrote asks "Delete this block?" first, because the block cannot be brought back.
 That covers every run block and any block added by the built-in agent or over MCP.
 
+A text block that a run, an MCP client or a service-account key added shows each image as a link to its address and leaves out any HTML, also after a person edits it.
+
 **Edit** on a text block opens its Markdown, and **Save** or `⌘Enter` keeps the change.
 If someone changed the block first, the editor says so and **Use their version** replaces your text with theirs.
 Text that is empty is refused; delete the block instead.
