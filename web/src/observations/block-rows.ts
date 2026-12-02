@@ -294,6 +294,14 @@ export function holdsAgentOutput(block: Block): boolean {
   )
 }
 
+export function agentWroteText(block: Block): boolean {
+  return (
+    holdsAgentOutput(block) ||
+    block.run_id !== null ||
+    block.created_by.kind === "service_account"
+  )
+}
+
 export function nextBlockId(
   blocks: readonly Block[],
   removedId: string

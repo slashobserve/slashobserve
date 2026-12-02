@@ -111,6 +111,8 @@ A page's Content-Security-Policy allows only the server's own origin, so panels 
 - `GET /api/v1/assets/geojson?url=<file address>` for a panel that draws a GeoJSON layer.
 - The image route also loads each tile of a geomap panel.
 
+Markdown that an agent wrote never calls the image route: a finding, a chat answer and a text block that a run, an MCP client or a service-account key added show each image as a link to its address instead.
+
 Only signed-in people can call these routes, not service-account keys, and the address must be an https address on an allowed domain.
 A site that redirects to a content network needs that network's domain on the allowlist too, because each redirect hop is checked.
 
