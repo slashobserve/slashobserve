@@ -237,7 +237,7 @@ Details of `make lint`, whose parts run alone as `make lint-go`, `make lint-web`
 - `lint-harness` runs the `harness/` typecheck, ESLint and Prettier check.
 - `lint-deploy` runs `scripts/docs-lint.sh` and `scripts/helm-check.sh`, which lints and renders the Helm chart and fails when a render holds a Secret.
 
-`make audit` runs `govulncheck`, then `bun audit --prod` and `bun audit --audit-level=high` for the web and `harness/` lockfiles; the web check skips the advisories listed in `WEB_AUDIT_IGNORE` in the `Makefile`.
+`make audit` runs `govulncheck`, then `bun audit --prod` and `bun audit --audit-level=high` for the web and `harness/` lockfiles; the web check skips the advisories listed in `WEB_AUDIT_IGNORE` and the `harness/` checks those in `HARNESS_AUDIT_IGNORE`, both in the `Makefile`.
 
 Details of `make test-scripts`:
 
