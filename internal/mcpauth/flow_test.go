@@ -446,8 +446,8 @@ func TestAuthorizeUsesTheOnlyRegisteredRedirectWhenAbsent(t *testing.T) {
 func TestAuthorizeCapsPendingRequests(t *testing.T) {
 	r := newRig(t)
 	clientID := r.registerClient(t, "claude-code")
-	r.db.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at)
-SELECT $1, 'http://localhost/cb', $2, 'r', now() + interval '5 minutes' FROM generate_series(1, $3::int)`, clientID, challenge, maxPendingRequests)
+	r.db.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash)
+SELECT $1, 'http://localhost/cb', $2, 'r', now() + interval '5 minutes', sha256(g::text::bytea) FROM generate_series(1, $3::int) AS g`, clientID, challenge, maxPendingRequests)
 	rec := r.authorize(authorizeQuery(clientID, callback))
 	location, err := url.Parse(rec.Header().Get("Location"))
 	if rec.Code != http.StatusFound || err != nil || location.Query().Get("error") != "temporarily_unavailable" {
