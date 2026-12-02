@@ -11,8 +11,8 @@ RETURNING id, name, redirect_uris, registered_at;
 SELECT id, name, redirect_uris, registered_at FROM oauth_clients WHERE id = $1;
 
 -- name: CreateOAuthRequest :one
-INSERT INTO oauth_requests (client_id, redirect_uri, state, code_challenge, resource, expires_at)
-SELECT @client_id::text, @redirect_uri::text, sqlc.narg('state')::text, @code_challenge::text, @resource::text, @expires_at::timestamptz
+INSERT INTO oauth_requests (client_id, redirect_uri, state, code_challenge, resource, expires_at, browser_hash)
+SELECT @client_id::text, @redirect_uri::text, sqlc.narg('state')::text, @code_challenge::text, @resource::text, @expires_at::timestamptz, @browser_hash::bytea
 WHERE (SELECT count(*) FROM oauth_requests) < @max_outstanding::bigint
 RETURNING id;
 
@@ -20,14 +20,14 @@ RETURNING id;
 DELETE FROM oauth_requests WHERE expires_at <= now();
 
 -- name: GetOAuthRequest :one
-SELECT r.id, r.client_id, r.redirect_uri, r.expires_at, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
+SELECT r.id, r.client_id, r.redirect_uri, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
 FROM oauth_requests r
 JOIN oauth_clients c ON c.id = r.client_id
 WHERE r.id = $1 AND r.expires_at > now();
 
 -- name: ConsumeOAuthRequest :one
 DELETE FROM oauth_requests
-WHERE id = $1 AND expires_at > now()
+WHERE id = @id AND expires_at > now() AND browser_hash = @browser_hash
 RETURNING client_id, redirect_uri, state, code_challenge, resource;
 
 -- name: LockOAuthUser :exec

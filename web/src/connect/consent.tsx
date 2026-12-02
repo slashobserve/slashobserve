@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router"
 import { ApiError, sentence, loadProblemText } from "@/api/errors"
 import { LoadProblem } from "@/components/load-problem"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { roleLabels } from "@/lib/roles"
@@ -12,6 +13,7 @@ import {
   clientText,
   clientTextAtStart,
   labelText,
+  remoteWarning,
   returnUrl,
 } from "./consent-text"
 import {
@@ -26,6 +28,10 @@ const unopenableText =
 
 function isGone(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404
+}
+
+function isOtherBrowser(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "browser_mismatch"
 }
 
 export function ConsentPage({ requestId }: { requestId: string }) {
@@ -47,7 +53,9 @@ export function ConsentPage({ requestId }: { requestId: string }) {
   return (
     <main className="flex flex-1 flex-col items-center justify-center p-6">
       <div className="w-full max-w-[480px] rounded-card border bg-background p-6">
-        {isGone(request.error) || isGone(answer.error) ? (
+        {isOtherBrowser(request.error) || isOtherBrowser(answer.error) ? (
+          <OtherBrowser />
+        ) : isGone(request.error) || isGone(answer.error) ? (
           <Gone />
         ) : request.isError ? (
           <LoadProblem
@@ -82,6 +90,21 @@ function Gone() {
       <p className="text-sm text-muted-foreground">
         This request expired or was already answered. Start connecting again
         from your agent.
+      </p>
+    </div>
+  )
+}
+
+function OtherBrowser() {
+  return (
+    <div className="flex flex-col gap-2">
+      <h1 className="text-lg font-semibold tracking-tight">
+        This connection was started in another browser
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        Only the browser your agent opened can approve a connection. If someone
+        sent you this link, do not connect it. To connect your own agent, start
+        connecting from it and approve in the browser it opens.
       </p>
     </div>
   )
@@ -122,9 +145,12 @@ function Consent({
   const start = clientTextAtStart(client.name)
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold tracking-tight wrap-anywhere">
-        {`Connect ${clientText(client.name)} to SlashObserve`}
-      </h1>
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="text-lg font-semibold tracking-tight wrap-anywhere">
+          {`Connect ${clientText(client.name)} to SlashObserve`}
+        </h1>
+        {client.local ? null : <Badge variant="destructive">Unverified</Badge>}
+      </div>
       <div className="flex flex-col gap-2 text-sm wrap-anywhere">
         <p>
           {`${start} will act as you, ${person.name} (${person.email}), with your role (${roleLabels[person.role]}) and your folder access. It can read and change everything you can, and what it changes shows as "${labelText(person.name, client.name)}".`}
@@ -138,7 +164,13 @@ function Consent({
             {`${start} receives this approval on this computer. Approve only if you just started connecting it yourself: any program on this computer can ask under any name.`}
           </AlertDescription>
         </Alert>
-      ) : null}
+      ) : (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {remoteWarning(client.name, client.redirect_host)}
+          </AlertDescription>
+        </Alert>
+      )}
       {request.replaces_grant ? (
         <p className="text-sm">
           You connected this client before. Approving replaces that connection.

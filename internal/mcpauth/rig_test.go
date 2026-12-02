@@ -60,6 +60,31 @@ type rig struct {
 	people *auth.Service
 	engine *gin.Engine
 	logs   *syncBuffer
+
+	mu      sync.Mutex
+	browser *http.Cookie
+}
+
+func (r *rig) browserCookie() *http.Cookie {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.browser
+}
+
+func (r *rig) keepBrowserCookie(rec *httptest.ResponseRecorder) {
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == r.server.browser.name {
+			r.mu.Lock()
+			r.browser = c
+			r.mu.Unlock()
+		}
+	}
+}
+
+func (r *rig) inBrowser(req *http.Request) {
+	if c := r.browserCookie(); c != nil {
+		req.Header.Add("Cookie", c.Name+"="+c.Value)
+	}
 }
 
 func newRig(t *testing.T) *rig {
@@ -102,6 +127,7 @@ func (r *rig) oauth(method, path string, form url.Values) *httptest.ResponseReco
 func (r *rig) api(by auth.Principal, method, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, "/api/v1"+path, nil)
 	req.Header.Set("X-Test-Principal", by.ID)
+	r.inBrowser(req)
 	rec := httptest.NewRecorder()
 	r.engine.ServeHTTP(rec, req)
 	return rec
@@ -111,6 +137,7 @@ func (r *rig) apiJSON(by auth.Principal, method, path, body string) *httptest.Re
 	req := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 	req.Header.Set("X-Test-Principal", by.ID)
 	req.Header.Set("Content-Type", "application/json")
+	r.inBrowser(req)
 	rec := httptest.NewRecorder()
 	r.engine.ServeHTTP(rec, req)
 	return rec
@@ -155,8 +182,10 @@ func authorizeQuery(clientID, redirect string) url.Values {
 
 func (r *rig) authorize(query url.Values) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil)
+	r.inBrowser(req)
 	rec := httptest.NewRecorder()
 	r.server.ServeHTTP(rec, req)
+	r.keepBrowserCookie(rec)
 	return rec
 }
 

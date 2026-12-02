@@ -44,6 +44,7 @@ type Server struct {
 	resource string
 	routes   []route
 	mux      *http.ServeMux
+	browser  browserBinding
 
 	registerLimit  ratelimit.Gate
 	authorizeLimit ratelimit.Gate
@@ -64,6 +65,7 @@ func New(cfg Config, database *db.DB, people People) *Server {
 		issuer:         strings.TrimSuffix(cfg.PublicURL.String(), "/"),
 		resource:       cfg.PublicURL.JoinPath("mcp").String(),
 		mux:            http.NewServeMux(),
+		browser:        newBrowserBinding(cfg.PublicURL),
 		registerLimit:  gate(registerPerAddressPerHour, registerAddressWindow, registerPerMinute, cfg.Share),
 		authorizeLimit: gate(authorizePerAddressPerMinute, limitWindow, authorizePerMinute, cfg.Share),
 		tokenLimit:     gate(tokenPerAddressPerMinute, limitWindow, tokenPerMinute, cfg.Share),

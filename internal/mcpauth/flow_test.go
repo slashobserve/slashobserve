@@ -11,7 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/grantmode"
+	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 )
 
 func TestFlowIssuesTokensThatAuthenticateAsThePerson(t *testing.T) {
@@ -444,8 +446,8 @@ func TestAuthorizeUsesTheOnlyRegisteredRedirectWhenAbsent(t *testing.T) {
 func TestAuthorizeCapsPendingRequests(t *testing.T) {
 	r := newRig(t)
 	clientID := r.registerClient(t, "claude-code")
-	r.db.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at)
-SELECT $1, 'http://localhost/cb', $2, 'r', now() + interval '5 minutes' FROM generate_series(1, $3::int)`, clientID, challenge, maxPendingRequests)
+	r.db.Exec(t, `INSERT INTO oauth_requests (client_id, redirect_uri, code_challenge, resource, expires_at, browser_hash)
+SELECT $1, 'http://localhost/cb', $2, 'r', now() + interval '5 minutes', sha256(g::text::bytea) FROM generate_series(1, $3::int) AS g`, clientID, challenge, maxPendingRequests)
 	rec := r.authorize(authorizeQuery(clientID, callback))
 	location, err := url.Parse(rec.Header().Get("Location"))
 	if rec.Code != http.StatusFound || err != nil || location.Query().Get("error") != "temporarily_unavailable" {
@@ -757,4 +759,69 @@ func TestConcurrentRefreshesOfOneTokenIssueOnce(t *testing.T) {
 	if reason := r.revokedReason(t, ada.ID, clientID); reason != "" {
 		t.Fatalf("concurrent refreshes revoked the grant as %q", reason)
 	}
+}
+
+func (r *rig) apiFrom(by auth.Principal, method, path, cookie string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/api/v1"+path, nil)
+	req.Header.Set("X-Test-Principal", by.ID)
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
+	rec := httptest.NewRecorder()
+	r.engine.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAuthorizeBindsTheRequestToTheStartingBrowser(t *testing.T) {
+	r := newRig(t)
+	clientID := r.registerClient(t, "claude-code")
+	first := r.pendingRequest(t, clientID, callback)
+	cookie := r.browserCookie()
+	if cookie == nil || cookie.Name != "so_connect" || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != int(requestTTL.Seconds()) {
+		t.Fatalf("authorize set browser cookie %+v", cookie)
+	}
+	second := r.pendingRequest(t, clientID, callback)
+	if again := r.browserCookie(); again.Value != cookie.Value {
+		t.Fatal("a second connection from the same browser replaced the browser cookie")
+	}
+	var stored int
+	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM oauth_requests WHERE browser_hash = $1`, hashOf(cookie.Value)).Scan(&stored); err != nil || stored != 2 {
+		t.Fatalf("%d requests store the cookie's hash, err %v", stored, err)
+	}
+	r.approve(t, ada, first)
+	r.approve(t, ada, second)
+}
+
+func TestConsentRefusesABrowserThatDidNotStartTheConnection(t *testing.T) {
+	r := newRig(t)
+	id := r.pendingRequest(t, r.registerClient(t, "claude-code"), callback)
+	other, _, err := opaquetoken.New(browserPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, cookie := range map[string]string{
+		"no cookie":      "",
+		"another value":  r.server.browser.name + "=" + other,
+		"malformed":      r.server.browser.name + "=x",
+		"another cookie": "so_session=" + r.browserCookie().Value,
+	} {
+		for _, call := range []struct{ method, path string }{
+			{http.MethodGet, "/oauth/requests/" + id},
+			{http.MethodPost, "/oauth/requests/" + id + "/approve"},
+			{http.MethodPost, "/oauth/requests/" + id + "/deny"},
+		} {
+			rec := r.apiFrom(bob, call.method, call.path, cookie)
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"code":"browser_mismatch"`) {
+				t.Errorf("%s: %s %s = %d: %s", name, call.method, call.path, rec.Code, rec.Body.String())
+			}
+		}
+	}
+	var codes int
+	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM oauth_codes`).Scan(&codes); err != nil || codes != 0 {
+		t.Fatalf("%d codes after refused approvals, err %v", codes, err)
+	}
+	if rec := r.api(ada, http.MethodGet, "/oauth/requests/"+id); rec.Code != http.StatusOK {
+		t.Fatalf("the refused calls consumed the request: %d", rec.Code)
+	}
+	r.approve(t, ada, id)
 }

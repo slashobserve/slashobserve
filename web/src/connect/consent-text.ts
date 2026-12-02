@@ -10,6 +10,12 @@ export function labelText(personName: string, clientName: string | null) {
   return `${personName} (via ${clientName ?? "MCP"})`
 }
 
+export function remoteWarning(name: string | null, host: string): string {
+  const given =
+    name === null ? "It gave no name" : `"${name}" is only the name it gave`
+  return `Unverified client. ${given}, and approving sends your access to ${host}, not to this computer. Approve only if you started this connection yourself, from a service you trust at that address.`
+}
+
 export function returnUrl(raw: string): string | null {
   let url: URL
   try {

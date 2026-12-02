@@ -13,9 +13,14 @@ import (
 
 const consumeOAuthRequest = `-- name: ConsumeOAuthRequest :one
 DELETE FROM oauth_requests
-WHERE id = $1 AND expires_at > now()
+WHERE id = $1 AND expires_at > now() AND browser_hash = $2
 RETURNING client_id, redirect_uri, state, code_challenge, resource
 `
+
+type ConsumeOAuthRequestParams struct {
+	ID          pgtype.UUID
+	BrowserHash []byte
+}
 
 type ConsumeOAuthRequestRow struct {
 	ClientID      string
@@ -25,8 +30,8 @@ type ConsumeOAuthRequestRow struct {
 	Resource      string
 }
 
-func (q *Queries) ConsumeOAuthRequest(ctx context.Context, id pgtype.UUID) (ConsumeOAuthRequestRow, error) {
-	row := q.db.QueryRow(ctx, consumeOAuthRequest, id)
+func (q *Queries) ConsumeOAuthRequest(ctx context.Context, arg ConsumeOAuthRequestParams) (ConsumeOAuthRequestRow, error) {
+	row := q.db.QueryRow(ctx, consumeOAuthRequest, arg.ID, arg.BrowserHash)
 	var i ConsumeOAuthRequestRow
 	err := row.Scan(
 		&i.ClientID,
@@ -143,9 +148,9 @@ func (q *Queries) CreateOAuthGrant(ctx context.Context, arg CreateOAuthGrantPara
 }
 
 const createOAuthRequest = `-- name: CreateOAuthRequest :one
-INSERT INTO oauth_requests (client_id, redirect_uri, state, code_challenge, resource, expires_at)
-SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::timestamptz
-WHERE (SELECT count(*) FROM oauth_requests) < $7::bigint
+INSERT INTO oauth_requests (client_id, redirect_uri, state, code_challenge, resource, expires_at, browser_hash)
+SELECT $1::text, $2::text, $3::text, $4::text, $5::text, $6::timestamptz, $7::bytea
+WHERE (SELECT count(*) FROM oauth_requests) < $8::bigint
 RETURNING id
 `
 
@@ -156,6 +161,7 @@ type CreateOAuthRequestParams struct {
 	CodeChallenge  string
 	Resource       string
 	ExpiresAt      pgtype.Timestamptz
+	BrowserHash    []byte
 	MaxOutstanding int64
 }
 
@@ -167,6 +173,7 @@ func (q *Queries) CreateOAuthRequest(ctx context.Context, arg CreateOAuthRequest
 		arg.CodeChallenge,
 		arg.Resource,
 		arg.ExpiresAt,
+		arg.BrowserHash,
 		arg.MaxOutstanding,
 	)
 	var id pgtype.UUID
@@ -374,7 +381,7 @@ func (q *Queries) GetOAuthRefresh(ctx context.Context, tokenHash []byte) (GetOAu
 }
 
 const getOAuthRequest = `-- name: GetOAuthRequest :one
-SELECT r.id, r.client_id, r.redirect_uri, r.expires_at, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
+SELECT r.id, r.client_id, r.redirect_uri, r.expires_at, r.browser_hash, c.name AS client_name, c.registered_at AS client_registered_at, c.redirect_uris AS client_redirect_uris
 FROM oauth_requests r
 JOIN oauth_clients c ON c.id = r.client_id
 WHERE r.id = $1 AND r.expires_at > now()
@@ -385,6 +392,7 @@ type GetOAuthRequestRow struct {
 	ClientID           string
 	RedirectUri        string
 	ExpiresAt          pgtype.Timestamptz
+	BrowserHash        []byte
 	ClientName         pgtype.Text
 	ClientRegisteredAt pgtype.Timestamptz
 	ClientRedirectUris []string
@@ -398,6 +406,7 @@ func (q *Queries) GetOAuthRequest(ctx context.Context, id pgtype.UUID) (GetOAuth
 		&i.ClientID,
 		&i.RedirectUri,
 		&i.ExpiresAt,
+		&i.BrowserHash,
 		&i.ClientName,
 		&i.ClientRegisteredAt,
 		&i.ClientRedirectUris,

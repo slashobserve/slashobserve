@@ -424,16 +424,7 @@ func (s *Service) me(c *gin.Context) {
 }
 
 func (s *Service) setCookie(c *gin.Context, name, value string, maxAge int) {
-	//nolint:gosec // Secure is off only when the configured public URL is plain http (local development)
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name:     name,
-		Value:    value,
-		Path:     "/",
-		MaxAge:   maxAge,
-		HttpOnly: true,
-		Secure:   s.secureCookies,
-		SameSite: http.SameSiteLaxMode,
-	})
+	http.SetCookie(c.Writer, BrowserCookie(name, value, maxAge, s.secureCookies))
 }
 
 func (s *Service) ClearSessionCookie(c *gin.Context) {

@@ -15,6 +15,7 @@ oauth-requests-id:
       A request lives 10 minutes and is answered once.
       `client.name` is the name the client registered under and is not verified; `redirect_host` is where the browser returns after the answer, and `local` is true when that is this computer.
       `replaces_grant` is true when the person already connected this client.
+      Only the browser that opened `/oauth/authorize` may read the request: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`.
       Only signed-in people may call it: a service-account key gets 403 `forbidden`.
     responses:
       "200":
@@ -68,7 +69,11 @@ oauth-requests-id:
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
-        $ref: "../openapi.yaml#/components/responses/Forbidden"
+        description: The caller is not a signed-in person (`forbidden`), or this browser did not start the connection (`browser_mismatch`); the request stays pending.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
@@ -89,6 +94,7 @@ oauth-requests-id-approve:
       Answers once and consumes the request.
       `redirect_to` is the client's redirect URI with a one-time `code` (valid 60 seconds), the client's `state` and the issuer; the browser follows it.
       A person has at most 20 connected agents: approving a 21st client answers 409 `too_many_grants` and keeps the request, while approving a client the person already connected replaces that connection.
+      Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`.
       Only signed-in people may call it, and a cookie session passes the cross-origin check: a service-account key gets 403 `forbidden`.
     responses:
       "200":
@@ -105,7 +111,11 @@ oauth-requests-id-approve:
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
-        $ref: "../openapi.yaml#/components/responses/Forbidden"
+        description: The caller is not a signed-in person (`forbidden`), or this browser did not start the connection (`browser_mismatch`); the request stays pending.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
@@ -131,6 +141,7 @@ oauth-requests-id-deny:
     description: >-
       Answers once and consumes the request.
       `redirect_to` is the client's redirect URI with `error=access_denied`, the client's `state` and the issuer.
+      Only the browser that opened `/oauth/authorize` may answer it: authorize sets a short-lived HttpOnly cookie there, and any other browser gets 403 `browser_mismatch`.
       Only signed-in people may call it: a service-account key gets 403 `forbidden`.
     responses:
       "200":
@@ -147,7 +158,11 @@ oauth-requests-id-deny:
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
       "403":
-        $ref: "../openapi.yaml#/components/responses/Forbidden"
+        description: The caller is not a signed-in person (`forbidden`), or this browser did not start the connection (`browser_mismatch`); the request stays pending.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":

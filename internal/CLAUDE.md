@@ -58,6 +58,7 @@ Only packages whose purpose the name does not make obvious.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.
 - `mcpauth`: the OAuth 2.1 server for MCP clients and `Authenticate`, the only reader of OAuth access tokens; `auth` never imports it.
   `oauth_grant_live(g)` is the one SQL rule of a live grant; only revoke statements test `revoked_at IS NULL` alone.
+  A connection request is bound to the browser that started it: `/oauth/authorize` sets the `so_connect` cookie (`browserBinding`, reused while the browser holds one), the request stores only its SHA-256, and the consent routes answer any other browser 403 `browser_mismatch` and neither show nor consume it.
 - `stars`: starred dashboards; keys get 403 `user_session_required`.
 - `public`: public links, `EffectiveSelections` and the stored RCA view, which never touches the live observation.
   Creating, listing and revoking a link needs Manage on the folder and `public.Service` decides: a personal folder answers 409 `personal_folder`, a version reading `${__user.*}` 422 `user_scoped`.

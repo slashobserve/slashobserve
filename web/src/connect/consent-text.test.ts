@@ -4,6 +4,7 @@ import {
   clientText,
   clientTextAtStart,
   labelText,
+  remoteWarning,
   returnUrl,
 } from "./consent-text"
 
@@ -25,6 +26,20 @@ describe("labelText", () => {
       "Ada Lovelace (via Claude Code)"
     )
     expect(labelText("Ada Lovelace", null)).toBe("Ada Lovelace (via MCP)")
+  })
+})
+
+describe("remoteWarning", () => {
+  it("calls the client unverified and names where the access goes", () => {
+    expect(remoteWarning("Claude Code", "cc-auth.example.net")).toBe(
+      'Unverified client. "Claude Code" is only the name it gave, and approving sends your access to cc-auth.example.net, not to this computer. Approve only if you started this connection yourself, from a service you trust at that address.'
+    )
+  })
+
+  it("says when the client gave no name", () => {
+    expect(remoteWarning(null, "claude.ai")).toMatch(
+      /^Unverified client\. It gave no name, and approving sends your access to claude\.ai,/
+    )
   })
 })
 

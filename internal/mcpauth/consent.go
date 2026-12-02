@@ -72,24 +72,38 @@ func requestID(c *gin.Context) (pgtype.UUID, bool) {
 	return id, true
 }
 
-func (s *Server) getRequest(c *gin.Context) {
+func (s *Server) boundRequest(c *gin.Context, action string) (dbsqlc.GetOAuthRequestRow, []byte, bool) {
 	id, ok := requestID(c)
 	if !ok {
-		return
+		return dbsqlc.GetOAuthRequestRow{}, nil, false
 	}
+	row, err := s.db.Queries().GetOAuthRequest(c.Request.Context(), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpapi.AbortError(c, http.StatusNotFound, "not_found", "connection request not found")
+		return dbsqlc.GetOAuthRequestRow{}, nil, false
+	}
+	if err != nil {
+		s.abortInternal(c, action, err)
+		return dbsqlc.GetOAuthRequestRow{}, nil, false
+	}
+	browser := s.browser.hash(c.Request)
+	if !sameBrowser(row.BrowserHash, browser) {
+		s.logger.WarnContext(c.Request.Context(), "oauth request opened in another browser", slog.String("user_id", httpapi.Caller(c).ID), slog.String("client_id", row.ClientID))
+		httpapi.AbortError(c, http.StatusForbidden, "browser_mismatch", otherBrowserMessage)
+		return dbsqlc.GetOAuthRequestRow{}, nil, false
+	}
+	return row, browser, true
+}
+
+func (s *Server) getRequest(c *gin.Context) {
 	caller := httpapi.Caller(c)
 	userID, err := db.ParseUUID(caller.ID)
 	if err != nil {
 		s.abortInternal(c, "read connection request", err)
 		return
 	}
-	row, err := s.db.Queries().GetOAuthRequest(c.Request.Context(), id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpapi.AbortError(c, http.StatusNotFound, "not_found", "connection request not found")
-		return
-	}
-	if err != nil {
-		s.abortInternal(c, "read connection request", err)
+	row, _, ok := s.boundRequest(c, "read connection request")
+	if !ok {
 		return
 	}
 	replaces, err := s.db.Queries().HasLiveOAuthGrant(c.Request.Context(), dbsqlc.HasLiveOAuthGrantParams{ClientID: row.ClientID, UserID: userID})
@@ -98,7 +112,7 @@ func (s *Server) getRequest(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, requestJSON{
-		ID: id.String(),
+		ID: row.ID.String(),
 		Client: clientJSON{
 			ID:           row.ClientID,
 			Name:         displayName(row.ClientName),
@@ -121,19 +135,19 @@ func displayName(stored pgtype.Text) *string {
 }
 
 func (s *Server) approveRequest(c *gin.Context) {
-	id, ok := requestID(c)
-	if !ok {
-		return
-	}
 	caller := httpapi.Caller(c)
 	userID, err := db.ParseUUID(caller.ID)
 	if err != nil {
 		s.abortInternal(c, "approve connection request", err)
 		return
 	}
+	pending, browser, ok := s.boundRequest(c, "approve connection request")
+	if !ok {
+		return
+	}
 	var redirectTo, clientID string
 	err = s.db.InTx(c.Request.Context(), func(q *dbsqlc.Queries) error {
-		req, err := q.ConsumeOAuthRequest(c.Request.Context(), id)
+		req, err := q.ConsumeOAuthRequest(c.Request.Context(), dbsqlc.ConsumeOAuthRequestParams{ID: pending.ID, BrowserHash: browser})
 		if err != nil {
 			return err
 		}
@@ -189,11 +203,11 @@ func (s *Server) approveRequest(c *gin.Context) {
 }
 
 func (s *Server) denyRequest(c *gin.Context) {
-	id, ok := requestID(c)
+	pending, browser, ok := s.boundRequest(c, "deny connection request")
 	if !ok {
 		return
 	}
-	req, err := s.db.Queries().ConsumeOAuthRequest(c.Request.Context(), id)
+	req, err := s.db.Queries().ConsumeOAuthRequest(c.Request.Context(), dbsqlc.ConsumeOAuthRequestParams{ID: pending.ID, BrowserHash: browser})
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpapi.AbortError(c, http.StatusNotFound, "not_found", "connection request not found")
 		return

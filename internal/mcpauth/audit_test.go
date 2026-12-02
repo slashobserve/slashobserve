@@ -56,7 +56,11 @@ func (r *auditedRig) register(body string) *httptest.ResponseRecorder {
 }
 
 func (r *auditedRig) authorizeAt(query url.Values) *httptest.ResponseRecorder {
-	return r.serve(httptest.NewRequest(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil))
+	req := httptest.NewRequest(http.MethodGet, "/oauth/authorize?"+query.Encode(), nil)
+	r.inBrowser(req)
+	rec := r.serve(req)
+	r.keepBrowserCookie(rec)
+	return rec
 }
 
 type oauthEvent struct {

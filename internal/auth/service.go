@@ -68,6 +68,7 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 	if err := csrf.AddTrustedOrigin(cfg.PublicURL.Scheme + "://" + cfg.PublicURL.Host); err != nil {
 		return nil, fmt.Errorf("trust public origin: %w", err)
 	}
+	secure := SecureCookies(cfg.PublicURL)
 	s := &Service{
 		cfg:           cfg,
 		queries:       queries,
@@ -75,14 +76,10 @@ func New(cfg Config, queries *dbsqlc.Queries, logger *slog.Logger) (*Service, er
 		logger:        logger,
 		client:        newBackChannelClient(issuer, cfg.InternalURL),
 		csrf:          csrf,
-		secureCookies: cfg.PublicURL.Scheme == "https",
-		sessionCookie: "so_session",
-		loginCookie:   "so_login",
+		secureCookies: secure,
+		sessionCookie: CookieName("so_session", secure),
+		loginCookie:   CookieName("so_login", secure),
 		loginLimit:    ratelimit.New(loginsPerAddressPerMinute, time.Minute, nil),
-	}
-	if s.secureCookies {
-		s.sessionCookie = "__Host-" + s.sessionCookie
-		s.loginCookie = "__Host-" + s.loginCookie
 	}
 	return s, nil
 }
