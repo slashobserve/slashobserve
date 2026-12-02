@@ -79,7 +79,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Pin GitHub Actions to a commit SHA with the version in a comment, and Docker images by tag and digest.
 - Bump together:
   - Go: `go.mod` `go` line, `golang` image in `Dockerfile` and `tools/codeserver/Dockerfile`.
-  - Bun: `packageManager` in `web/` and `harness/package.json`, `@types/bun` in `harness/`, `oven/bun` in `Dockerfile`.
+  - Bun: `packageManager` in `web/` and `harness/package.json`, `@types/bun` in `harness/` (the same version as Bun), `oven/bun` in `Dockerfile`.
   - Postgres: `deploy/compose/compose.yaml`, `internal/db/dbtest`, `deploy/helm/kind/postgres.yaml`, `benchmarks/slashobserve_bench/server.py`.
   - Prometheus, ClickHouse, Loki, Tempo, Elasticsearch, OpenSearch: `deploy/compose/compose.yaml` and the `internal/datasource/` integration tests; Prometheus also `deploy/helm/kind/prometheus.yaml`.
   - Jaeger: `deploy/compose/compose.yaml` only; its integration test stays on 2.21.0, the oldest supported.
