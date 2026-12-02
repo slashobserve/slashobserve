@@ -125,7 +125,7 @@ Receivers should deduplicate on the event id.
 The request goes out through the same dialer as the datasources, so the endpoint is an operator choice and is not held to the [outbound domain list](outbound-access.md).
 
 - It does not follow redirects.
-- A direct connection to a link-local address, such as a cloud metadata address, is refused.
+- A direct connection to a link-local or cloud metadata address is refused.
 - It honours `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` like the datasources do, so a collector behind a proxy can be reached.
   When a proxy is used, the server connects only to the proxy, and the proxy decides which addresses it will reach.
 

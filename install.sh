@@ -2,6 +2,8 @@
 set -eu
 
 RELEASES_PAGE="https://github.com/slashobserve/slashobserve/releases"
+SIGNER="https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags"
+SIGNER_ISSUER="https://token.actions.githubusercontent.com"
 
 say() {
   printf '%s\n' "$*"
@@ -53,11 +55,49 @@ pick_downloader() {
   fi
 }
 
-download() {
+releases_url() {
+  case "$1" in
+    https://*) ;;
+    file://*) [ "$downloader" = curl ] || fail "OBSERVE_RELEASES_URL with file:// needs curl" ;;
+    *) fail "OBSERVE_RELEASES_URL must be an https:// address; got '$1'" ;;
+  esac
+  printf '%s\n' "${1%/}"
+}
+
+fetch() {
   case "$downloader" in
-    curl) curl -fsSL --retry 3 -o "$2" "$1" </dev/null ;;
-    wget) wget -q -O "$2" "$1" </dev/null ;;
-  esac || fail "download failed: $1"
+    curl)
+      case "$1" in
+        file://*) curl --proto '=file' -fsSL -o "$2" "$1" </dev/null ;;
+        *) curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$2" "$1" </dev/null ;;
+      esac
+      ;;
+    wget)
+      if wget --version 2>/dev/null | grep -q 'GNU Wget'; then
+        wget --https-only --secure-protocol=TLSv1_2 -q -O "$2" "$1" </dev/null
+      else
+        wget -q -O "$2" "$1" </dev/null
+      fi
+      ;;
+  esac
+}
+
+download() {
+  fetch "$1" "$2" || fail "download failed: $1"
+}
+
+verify_signature() {
+  command -v cosign >/dev/null 2>&1 || return 0
+  if ! fetch "$base/download/v$version/checksums.txt.sigstore.json" "$tmp/checksums.txt.sigstore.json"; then
+    warn "release v$version has no checksums.txt.sigstore.json; skipping the cosign check"
+    return 0
+  fi
+  cosign verify-blob \
+    --bundle "$tmp/checksums.txt.sigstore.json" \
+    --certificate-identity "$SIGNER/v$version" \
+    --certificate-oidc-issuer "$SIGNER_ISSUER" \
+    "$tmp/checksums.txt" </dev/null >"$tmp/cosign.log" 2>&1 ||
+    fail "cosign could not verify the signature of checksums.txt for v$version; not installing"
 }
 
 sha256_of() {
@@ -103,7 +143,7 @@ main() {
   os="$(detect_os)"
   arch="$(detect_arch)"
   downloader="$(pick_downloader)"
-  base="${OBSERVE_RELEASES_URL:-$RELEASES_PAGE}"
+  base="$(releases_url "${OBSERVE_RELEASES_URL:-$RELEASES_PAGE}")"
 
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
@@ -117,6 +157,8 @@ main() {
     version="$(version_from_checksums "$tmp/checksums.txt" "$os" "$arch")"
     [ -n "$version" ] || fail "cannot find the latest release for ${os}_$arch in $RELEASES_PAGE"
   fi
+
+  verify_signature
 
   archive="observe_${version}_${os}_$arch.tar.gz"
   want="$(expected_checksum "$tmp/checksums.txt" "$archive")"

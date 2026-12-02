@@ -94,7 +94,7 @@ func TestCallTripperRefusesAnAddressWithoutADomainName(t *testing.T) {
 func TestCallTripperNeverDialsAnAddressThatIsNotPublic(t *testing.T) {
 	up, _ := newUpstream(t, newAllow(t, "feed.test"), mcpLikeMux())
 	loopback := up.server.Listener.Addr().String()
-	c := newClient(newAllow(t, "feed.test"), Options{}, dialer(true, loopback), dialer(false, loopback), dialer(true, loopback), nil)
+	c := newClient(newAllow(t, "feed.test"), Options{}, dialer(refuseBlocked, loopback), dialer(refuseMetadata, loopback), dialer(refuseBlocked, loopback), nil)
 	client := &http.Client{Transport: c.CallTripper()}
 	err := postEmpty(client, "https://feed.test/mcp")
 	if !errors.Is(err, ErrBlockedAddress) {
@@ -130,7 +130,7 @@ func privateClient(t *testing.T) (*Client, func() int64) {
 	}))
 	t.Cleanup(server.Close)
 	loopback := server.Listener.Addr().String()
-	c := newClient(newAllow(t, "feed.test"), Options{UserAgent: "TestAgent/1"}, dialer(true, loopback), dialer(false, loopback), dialer(true, loopback), nil)
+	c := newClient(newAllow(t, "feed.test"), Options{UserAgent: "TestAgent/1"}, dialer(refuseBlocked, loopback), dialer(refuseMetadata, loopback), dialer(refuseBlocked, loopback), nil)
 	t.Cleanup(c.privateCalls.CloseIdleConnections)
 	return c, hits.Load
 }

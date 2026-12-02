@@ -31,7 +31,7 @@ const (
 )
 
 func SeriesCapNote(shown, total int) string {
-	return fmt.Sprintf("showing the %d of %d series with the highest peaks; narrow the query or add a filter to see the rest", shown, total)
+	return fmt.Sprintf("showing the %d of %d series with the largest peaks, positive or negative; narrow the query or add a filter to see the rest", shown, total)
 }
 
 func LimitNote(truncated, partial, hasNext, canPage bool) string {

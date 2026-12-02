@@ -65,11 +65,52 @@ func CapSeries(frames []datasource.Frame, limit int) (kept []datasource.Frame, s
 	return kept, limit, len(units)
 }
 
+func ShareSeries(counts []int, limit int) []int {
+	shares := make([]int, len(counts))
+	var open []int
+	for i, n := range counts {
+		if n > 0 {
+			open = append(open, i)
+		}
+	}
+	left := limit
+	for len(open) > 0 && left > 0 {
+		even := left / len(open)
+		if even == 0 {
+			for _, i := range open[:left] {
+				shares[i]++
+			}
+			break
+		}
+		rest := open[:0]
+		for _, i := range open {
+			if counts[i] <= even {
+				left -= counts[i]
+				shares[i] = counts[i]
+				continue
+			}
+			rest = append(rest, i)
+		}
+		if len(rest) == len(open) {
+			for _, i := range rest {
+				shares[i] += even
+			}
+			left -= even * len(rest)
+			for _, i := range rest[:left] {
+				shares[i]++
+			}
+			break
+		}
+		open = rest
+	}
+	return shares
+}
+
 func peak(field datasource.Field) float64 {
 	best := math.Inf(-1)
 	for _, v := range field.Values {
-		if n, ok := v.(float64); ok && n > best {
-			best = n
+		if n, ok := v.(float64); ok && math.Abs(n) > best {
+			best = math.Abs(n)
 		}
 	}
 	return best

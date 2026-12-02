@@ -105,7 +105,7 @@ func (h *Handler) preview(c *gin.Context) {
 	if draft.MaxDataPoints > 0 {
 		maxDataPoints = min(maxDataPoints, draft.MaxDataPoints)
 	}
-	al := align(rng, queryproxy.PanelKind(draft), maxDataPoints)
+	al := align(rng, queryproxy.PanelKind(draft), maxDataPoints, opts.Location)
 	ctx, cancel := context.WithTimeout(ctx, queryproxy.DraftLimits.Timeout+queryproxy.DraftGrace)
 	defer cancel()
 	user := queryproxy.UserFor(principal)
@@ -126,6 +126,7 @@ func (h *Handler) preview(c *gin.Context) {
 		Limits:        queryproxy.DraftLimits,
 		Exemplars:     true,
 		User:          user,
+		Zone:          al.zone,
 	})
 	if err != nil {
 		h.previewFail(c, uid, err)

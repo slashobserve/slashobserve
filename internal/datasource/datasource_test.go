@@ -2,6 +2,7 @@ package datasource_test
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -54,10 +55,11 @@ func TestMergeMeta(t *testing.T) {
 		{name: "nil metas", frames: []datasource.Frame{frame(nil), frame(nil)}},
 		{name: "one truncated", frames: []datasource.Frame{frame(nil), frame(&datasource.FrameMeta{Truncated: true}), frame(nil)}, want: datasource.FrameMeta{Truncated: true}},
 		{name: "rows total from the second frame", frames: []datasource.Frame{frame(&datasource.FrameMeta{Partial: true}), frame(&datasource.FrameMeta{RowsTotal: 42}), frame(&datasource.FrameMeta{RowsTotal: 7})}, want: datasource.FrameMeta{Partial: true, RowsTotal: 42}},
+		{name: "unapplied filters joined once in order", frames: []datasource.Frame{frame(&datasource.FrameMeta{UnappliedFilters: []string{"a", "b"}}), frame(nil), frame(&datasource.FrameMeta{UnappliedFilters: []string{"b", "c"}})}, want: datasource.FrameMeta{UnappliedFilters: []string{"a", "b", "c"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := datasource.MergeMeta(tt.frames); got != tt.want {
+			if got := datasource.MergeMeta(tt.frames); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("MergeMeta = %+v, want %+v", got, tt.want)
 			}
 		})

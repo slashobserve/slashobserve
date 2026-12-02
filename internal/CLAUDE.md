@@ -33,12 +33,15 @@ Only packages whose purpose the name does not make obvious.
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
+- `ratelimit`: the in-process fixed-window limits (`Window`, at most 10000 keys a window), `Gate` (a caller's own limit before the total, so one caller never spends the total) and `ClientKey` (an IPv6 address counts by its /64).
+  An unauthenticated endpoint keys its limit on the client address resolved through `SLASHOBSERVE_TRUSTED_PROXIES`: gin's `ClientIP`, or the audit scope's `IP` behind a `server.Options.Mounts` handler.
 - `fleet`: each server's heartbeat (times from Postgres only) and `Share(total)`, the one rule for dividing a fleet-wide total among live servers.
 - `tctest`: every testcontainer start in tests goes through its ryuk retry.
 - `forbidden`: the `forbidden_role` code and its 403 texts, a leaf package for the CLI.
 - `egress`: the only fetcher of user-supplied URLs; never fetch one with your own `http.Client`.
   `egress/allowlist/` holds the outbound domain table and the `SLASHOBSERVE_OUTBOUND_DOMAINS` lock.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
+  `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, the private one and `datasource.NewDialer` included.
 - `sealed`: the only place a stored secret is sealed or opened (`SLASHOBSERVE_SECRET_KEY`, one HKDF purpose per kind, the owning row's id as additional data).
 - `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`.
 - `drafts`: the in-memory queue whose model turns the harness answers through `claim_draft` and `finish_draft`; no listening harness answers `agent_unavailable` before anything is read.

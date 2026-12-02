@@ -5,7 +5,7 @@ import type { LayoutPanel } from "@/spec"
 import { renderWithProviders } from "@/test/render"
 
 import { panelDragCancel } from "./edit/panel-move-handle"
-import { PanelChrome, panelBodySize, staleRowHeight } from "./panel-chrome"
+import { PanelChrome, panelBodySize, noticeRowHeight } from "./panel-chrome"
 
 const panel: LayoutPanel = {
   id: "p1",
@@ -22,7 +22,7 @@ describe("PanelChrome", () => {
       <PanelChrome
         panel={panel}
         state="ready"
-        staleNotice="Showing data from 09:05; the last refresh failed: upstream timed out"
+        notice="Showing data from 09:05; the last refresh failed: upstream timed out"
       />
     )
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -32,7 +32,7 @@ describe("PanelChrome", () => {
 
   it("puts the old-data line in its own row below the panel body", () => {
     renderWithProviders(
-      <PanelChrome panel={panel} state="ready" staleNotice="Showing data">
+      <PanelChrome panel={panel} state="ready" notice="Showing data">
         <div>chart</div>
       </PanelChrome>
     )
@@ -44,7 +44,7 @@ describe("PanelChrome", () => {
   it("takes the row's height off the body the chart is sized to", () => {
     expect(
       panelBodySize(400, 300).height - panelBodySize(400, 300, true).height
-    ).toBe(staleRowHeight)
+    ).toBe(noticeRowHeight)
     expect(panelBodySize(400, 300, true).width).toBe(
       panelBodySize(400, 300).width
     )
@@ -52,7 +52,7 @@ describe("PanelChrome", () => {
 
   it("keeps the old-data line off a panel that shows an error instead", () => {
     renderWithProviders(
-      <PanelChrome panel={panel} state="error" staleNotice="Showing data" />
+      <PanelChrome panel={panel} state="error" notice="Showing data" />
     )
     expect(screen.queryByText("Showing data")).not.toBeInTheDocument()
   })

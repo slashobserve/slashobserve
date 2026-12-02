@@ -2,6 +2,7 @@ package egress
 
 import (
 	"errors"
+	"net/http"
 	"net/netip"
 	"testing"
 )
@@ -40,6 +41,8 @@ func TestBlockedAddresses(t *testing.T) {
 		{"2001:db8::1", true},
 		{"2002::1", true},
 		{"fec0::1", true},
+		{"168.63.129.16", true},
+		{"::ffff:168.63.129.16", true},
 		{"93.184.216.34", false},
 		{"2606:2800:220:1::1", false},
 		{"1.1.1.1", false},
@@ -67,6 +70,40 @@ func TestRefuseBlockedChecksTheDialedAddress(t *testing.T) {
 	for _, c := range cases {
 		if err := refuseBlocked("tcp", c.address, nil); !errors.Is(err, c.wantErr) {
 			t.Errorf("refuseBlocked(%q) = %v, want %v", c.address, err, c.wantErr)
+		}
+	}
+}
+
+func TestRefuseMetadataAllowsPrivateAddressesButNoMetadataAddress(t *testing.T) {
+	refused := []string{"169.254.169.254", "169.254.170.2", "fe80::1", "ff02::1", "0.0.0.0", "::", "::ffff:169.254.169.254"}
+	for _, addr := range metadataAddresses {
+		refused = append(refused, addr.String(), netip.AddrFrom16(addr.As16()).String())
+	}
+	for _, addr := range refused {
+		address := netip.AddrPortFrom(netip.MustParseAddr(addr), 80).String()
+		if err := refuseMetadata("tcp", address, nil); !errors.Is(err, ErrBlockedAddress) {
+			t.Errorf("refuseMetadata(%q) = %v, want ErrBlockedAddress", address, err)
+		}
+		if err := refuseBlocked("tcp", address, nil); !errors.Is(err, ErrBlockedAddress) {
+			t.Errorf("refuseBlocked(%q) = %v, want ErrBlockedAddress", address, err)
+		}
+	}
+	for _, address := range []string{"127.0.0.1:80", "10.0.0.1:80", "172.17.0.2:80", "192.168.1.1:80", "[fd00::1]:80", "[fd00:ec2::253]:80", "93.184.216.34:80"} {
+		if err := refuseMetadata("tcp", address, nil); err != nil {
+			t.Errorf("refuseMetadata(%q) = %v, want nil", address, err)
+		}
+	}
+}
+
+func TestTheDialerOfPrivateAddressesNeverDialsAMetadataAddress(t *testing.T) {
+	c := New(newAllow(t, "feed.test"), Options{})
+	for _, transport := range []*http.Transport{c.private, c.privateCalls} {
+		conn, err := transport.DialContext(t.Context(), "tcp", "169.254.169.254:80")
+		if conn != nil {
+			_ = conn.Close()
+		}
+		if !errors.Is(err, ErrBlockedAddress) {
+			t.Errorf("dial = %v, want ErrBlockedAddress", err)
 		}
 	}
 }

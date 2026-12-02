@@ -2,7 +2,6 @@ package clickhouse
 
 import (
 	"context"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -31,15 +30,11 @@ func (d *Datasource) qualify(ref string) tableName {
 
 func (t tableName) key() string { return t.database + "." + t.table }
 
-func (d *Datasource) tableFilters(ctx context.Context, text string, filters []datasource.AdhocFilter) (ch.Settings, error) {
+func (d *Datasource) tableFilters(ctx context.Context, text string, filters []datasource.AdhocFilter) (ch.Settings, []string, error) {
 	if len(filters) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	refs := macros.ClickHouseTables(text)
-	if len(refs) == 0 {
-		slog.DebugContext(ctx, "clickhouse ad hoc filters skipped", slog.String("reason", "no table recognised"))
-		return nil, nil
-	}
 	var tables []tableColumns
 	seen := map[tableName]bool{}
 	for _, ref := range refs {
@@ -50,7 +45,7 @@ func (d *Datasource) tableFilters(ctx context.Context, text string, filters []da
 		seen[name] = true
 		columns, err := d.columnsOf(ctx, name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		tables = append(tables, tableColumns{name, columns})
 	}
@@ -62,61 +57,82 @@ type tableColumns struct {
 	columns []string
 }
 
-func tableFilterSettings(tables []tableColumns, filters []datasource.AdhocFilter) (ch.Settings, error) {
+func tableFilterSettings(tables []tableColumns, filters []datasource.AdhocFilter) (ch.Settings, []string, error) {
 	var entries []string
+	applied := map[datasource.AdhocFilter]bool{}
 	for _, t := range tables {
-		applicable := scopesFor(t.name, t.columns, filters)
-		if len(applicable) == 0 {
+		scopes := scopesFor(t.name, t.columns, filters, applied)
+		if len(scopes) == 0 {
 			continue
 		}
-		condition, ok := macros.ClickHouseAdhocScopes(applicable)
+		condition, ok := macros.ClickHouseAdhocScopes(scopes)
 		if !ok {
-			return nil, datasource.Errorf(datasource.ErrInvalidQuery, "invalid ad hoc filter")
+			return nil, nil, datasource.Errorf(datasource.ErrInvalidQuery, "invalid ad hoc filter")
 		}
 		entries = append(entries, settingLiteral(t.name.key())+": "+settingLiteral(condition))
 	}
+	unapplied := unappliedKeys(filters, applied)
 	if len(entries) == 0 {
-		return nil, nil
+		return nil, unapplied, nil
 	}
-	return ch.Settings{"additional_table_filters": "{" + strings.Join(entries, ", ") + "}"}, nil
+	return ch.Settings{"additional_table_filters": "{" + strings.Join(entries, ", ") + "}"}, unapplied, nil
+}
+
+func unappliedKeys(filters []datasource.AdhocFilter, applied map[datasource.AdhocFilter]bool) []string {
+	var keys []string
+	for _, f := range filters {
+		if !applied[f] && !slices.Contains(keys, f.Key) {
+			keys = append(keys, f.Key)
+		}
+	}
+	return keys
 }
 
 func settingLiteral(s string) string { return "'" + settingLiteralEscaper.Replace(s) + "'" }
 
-func scopesFor(name tableName, columns []string, filters []datasource.AdhocFilter) []datasource.AdhocGroups {
+func scopesFor(name tableName, columns []string, filters []datasource.AdhocFilter, applied map[datasource.AdhocFilter]bool) []datasource.AdhocGroups {
 	var out []datasource.AdhocGroups
 	for _, scope := range datasource.AdhocScopes(filters) {
-		if groups, ok := groupsFor(name, columns, scope); ok {
-			out = append(out, groups)
+		groups, used, ok := groupsFor(name, columns, scope)
+		if !ok {
+			continue
+		}
+		out = append(out, groups)
+		for _, f := range used {
+			applied[f] = true
 		}
 	}
 	return out
 }
 
-func groupsFor(name tableName, columns []string, scope datasource.AdhocGroups) (datasource.AdhocGroups, bool) {
-	var groups datasource.AdhocGroups
+func groupsFor(name tableName, columns []string, scope datasource.AdhocGroups) (datasource.AdhocGroups, []datasource.AdhocFilter, bool) {
+	var (
+		groups datasource.AdhocGroups
+		used   []datasource.AdhocFilter
+	)
 	for _, group := range scope {
-		applicable := filtersFor(name, columns, group)
+		applicable, originals := filtersFor(name, columns, group)
 		if len(applicable) == 0 {
-			return nil, false
+			return nil, nil, false
 		}
 		groups = append(groups, applicable)
+		used = append(used, originals...)
 	}
-	return groups, true
+	return groups, used, true
 }
 
-func filtersFor(name tableName, columns []string, filters []datasource.AdhocFilter) []datasource.AdhocFilter {
-	var out []datasource.AdhocFilter
+func filtersFor(name tableName, columns []string, filters []datasource.AdhocFilter) (applicable, originals []datasource.AdhocFilter) {
 	for _, f := range filters {
 		for _, prefix := range []string{"", name.table + ".", name.key() + "."} {
 			if column, ok := strings.CutPrefix(f.Key, prefix); ok && slices.Contains(columns, column) {
+				originals = append(originals, f)
 				f.Key = column
-				out = append(out, f)
+				applicable = append(applicable, f)
 				break
 			}
 		}
 	}
-	return out
+	return applicable, originals
 }
 
 func (d *Datasource) columnsOf(ctx context.Context, name tableName) ([]string, error) {

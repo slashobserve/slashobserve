@@ -71,6 +71,7 @@ The token is never returned by the API, never logged, and only ever sent to the 
 
 Other outbound fetches, such as news feeds and images, reach only `https` on port 443 and refuse private addresses; see [Outbound access](../operate/outbound-access.md).
 A Grafana connection is the one exception: its URL may be `http` or `https` on any port, and its host may resolve to a private or loopback address, because Grafana usually runs inside the same network as SlashObserve.
+It never connects to a link-local or cloud metadata address.
 This is safe to allow only because the person adding the URL is an Admin, who already controls the server's datasources and settings.
 
 The host must still be a domain name, not an IP address, and it must be on the outbound allowlist.

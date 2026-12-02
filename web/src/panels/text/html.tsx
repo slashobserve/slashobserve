@@ -1,5 +1,6 @@
 import {
   Fragment,
+  type ComponentProps,
   type CSSProperties,
   type ElementType,
   type ReactNode,
@@ -261,29 +262,36 @@ function dimension(value: unknown): number | string | undefined {
   return /^\d+%$/.test(value) ? value : undefined
 }
 
+export function MarkdownLink({
+  href,
+  title,
+  style,
+  children,
+}: ComponentProps<"a">) {
+  if (!href) return <span style={style}>{children}</span>
+  const external = isExternal(href)
+  return (
+    <a
+      href={href}
+      title={title}
+      style={style}
+      rel="noopener noreferrer"
+      target={external ? "_blank" : undefined}
+      className="underline underline-offset-2"
+    >
+      {children}
+      {external ? (
+        <ExternalLinkIcon
+          aria-hidden="true"
+          className="ml-0.5 inline size-3 align-baseline"
+        />
+      ) : null}
+    </a>
+  )
+}
+
 export const components: Components = {
-  a({ href, title, style, children }) {
-    if (!href) return <span style={style}>{children}</span>
-    const external = isExternal(href)
-    return (
-      <a
-        href={href}
-        title={title}
-        style={style}
-        rel="noopener noreferrer"
-        target={external ? "_blank" : undefined}
-        className="underline underline-offset-2"
-      >
-        {children}
-        {external ? (
-          <ExternalLinkIcon
-            aria-hidden="true"
-            className="ml-0.5 inline size-3 align-baseline"
-          />
-        ) : null}
-      </a>
-    )
-  },
+  a: MarkdownLink,
   img({ src, alt, width, height }) {
     if (typeof src !== "string") return <>{alt}</>
     const size: CSSProperties = {

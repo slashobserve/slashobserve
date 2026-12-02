@@ -25,6 +25,7 @@ Work through these settings before you give people access.
 - **Sign-in.**
   Only accounts from your OIDC provider, and only in the allowed email domains, get a session.
   The server stores sessions and keys only as SHA-256 hashes, and they are random tokens.
+  One client address can start 30 browser sign-ins a minute on each server, and is sent back to the login page with the error `too_many_sign_ins` past that, so it cannot fill the 10000 sign-ins that may wait for the identity provider at once.
 - **Cookies.**
   Session cookies are `HttpOnly` and `SameSite=Lax`.
   The server refuses a cross-origin write made with a cookie.
@@ -157,6 +158,7 @@ The server queries ClickHouse only as a read-only user.
 - **Two exceptions to public addresses.**
   A Grafana connection an Admin configures may use `http` and a private address, because the Grafana being migrated usually runs inside the same network.
   A datasource an Admin adds in the app may use `http` and a private address, and an IP address or a single-label host while the allowlist is unlocked, because the stores it queries usually run inside the same network.
+  Neither, nor an MCP source the MCP sources file marks `allowPrivate`, ever connects to a link-local or cloud metadata address.
 - **Datasource addresses are re-checked.**
   The server checks the allowlist for these datasources every 10 seconds and at start.
   A datasource whose domain is removed, or whose IP address is no longer allowed once `SLASHOBSERVE_OUTBOUND_DOMAINS` locks the list, turns Unavailable.
@@ -241,9 +243,11 @@ Each client then acts as the person who approved it.
   The server freezes it when the client registers, shows it on the approval page with the host the browser returns to, and never uses it in an access decision.
   A client can claim any name, and can only mislabel writes made as the person who approved it.
 - **Abuse limits.**
-  Registration, authorization, token and revocation requests are rate limited.
+  Registration, authorization, token and revocation requests are rate limited per client address and in total.
   The database caps unused clients at 1000, pending approvals at 10000 and connected agents per person at 20.
-  The registration, authorization, token and revocation rate limits are totals divided among the live servers; the per-client token limit is per server.
+  The totals are divided among the live servers; the per-address limits and the per-client token limit are per server.
+  One address can register 10 clients an hour on each server, and a client that never connected is removed after 24 hours.
+  See [Per server and fleet-wide limits](scaling.md#per-server-and-fleet-wide-limits) for the numbers.
 
 ### Cut someone off
 

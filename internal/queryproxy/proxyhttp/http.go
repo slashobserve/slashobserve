@@ -121,6 +121,7 @@ type dataMeta struct {
 	SeriesTotal    int             `json:"series_total,omitempty"`
 	Warning        string          `json:"warning,omitempty"`
 	Hint           string          `json:"hint,omitempty"`
+	Unapplied      []string        `json:"unapplied_filters,omitempty"`
 	Note           string          `json:"note,omitempty"`
 	Rows           int             `json:"rows"`
 	RowsTotal      int             `json:"rows_total,omitempty"`
@@ -155,6 +156,7 @@ type resultMeta struct {
 	seriesShown    int
 	seriesTotal    int
 	hint           string
+	unapplied      []string
 	rows           int
 	rowsTotal      int
 	oldest         time.Time
@@ -173,6 +175,7 @@ func resultMetaOf(kind queryproxy.Kind, frames []datasource.Frame) resultMeta {
 		partial:        merged.Partial,
 		warning:        merged.Warning,
 		hint:           merged.Hint,
+		unapplied:      merged.UnappliedFilters,
 		rowsTotal:      merged.RowsTotal,
 		jobsDone:       merged.JobsDone,
 		jobsTotal:      merged.JobsTotal,
@@ -374,6 +377,7 @@ func dataRequest(d *spec.Dashboard, panelID string, al alignment, selections map
 		MaxDataPoints: al.maxDataPoints,
 		Exemplars:     true,
 		User:          user,
+		Zone:          al.zone,
 	}
 }
 
@@ -419,19 +423,19 @@ func (h *Handler) renderRun(ctx context.Context, req queryproxy.Request) (entry 
 		}
 	}()
 	found, _ := req.Dashboard.FindDataPanel(req.PanelID)
-	parts := make([][]byte, len(found.Panel.Queries))
-	exemplarParts := make([][]byte, len(found.Panel.Queries))
+	n := len(found.Panel.Queries)
+	parts, exemplarParts := make([][]byte, n), make([][]byte, n)
+	admitted, shown := make([]queryproxy.QueryResult, n), make([]int, n)
 	var (
 		mu          sync.Mutex
 		total       int
-		seriesShown int
 		seriesTotal int
 	)
 	capsSeries := queryproxy.CapsSeries(found.Panel.Type)
 	req.Admit = func(index int, q queryproxy.QueryResult) error {
-		var shown, all int
+		var kept, all int
 		if capsSeries {
-			q.Frames, shown, all = queryproxy.CapSeries(q.Frames, queryproxy.MaxPanelSeries)
+			q.Frames, kept, all = queryproxy.CapSeries(q.Frames, queryproxy.MaxPanelSeries)
 		}
 		part, err := queryproxy.MarshalFrames([]queryproxy.QueryResult{q})
 		if err != nil {
@@ -448,7 +452,7 @@ func (h *Handler) renderRun(ctx context.Context, req queryproxy.Request) (entry 
 		mu.Lock()
 		defer mu.Unlock()
 		parts[index], exemplarParts[index] = part, exemplars
-		seriesShown, seriesTotal = seriesShown+shown, seriesTotal+all
+		admitted[index], shown[index], seriesTotal = q, kept, seriesTotal+all
 		if total += len(part) + len(exemplars); total > maxResponseBytes {
 			return &queryproxy.AbortError{Err: errTooLarge}
 		}
@@ -460,6 +464,19 @@ func (h *Handler) renderRun(ctx context.Context, req queryproxy.Request) (entry 
 		return dataEntry{}, queryproxy.Result{}, err
 	}
 	elapsed := time.Since(started)
+	seriesShown := 0
+	for i, share := range queryproxy.ShareSeries(shown, queryproxy.MaxPanelSeries) {
+		seriesShown += share
+		if share == shown[i] {
+			continue
+		}
+		q := admitted[i]
+		q.Frames, _, _ = queryproxy.CapSeries(q.Frames, share)
+		if parts[i], err = queryproxy.MarshalFrames([]queryproxy.QueryResult{q}); err != nil {
+			h.logger.ErrorContext(ctx, "convert panel frames", append([]any{slog.String("panel_id", req.PanelID)}, failureAttrs(err)...)...)
+			return dataEntry{}, queryproxy.Result{}, errInternal
+		}
+	}
 	queries := make([]queryMeta, len(res.Queries))
 	asked := false
 	for i, q := range res.Queries {
@@ -528,6 +545,7 @@ func dataBody(e dataEntry, cached bool, executedAt time.Time, sourcePanel string
 			SeriesTotal:    e.meta.seriesTotal,
 			Warning:        e.meta.warning,
 			Hint:           e.meta.hint,
+			Unapplied:      e.meta.unapplied,
 			Note:           e.meta.note(e.canPage),
 			Rows:           e.meta.rows,
 			RowsTotal:      e.meta.rowsTotal,
@@ -597,7 +615,7 @@ func (h *Handler) serveValues(c *gin.Context, p params, v loadedVersion, name st
 }
 
 func valuesRange(rng datasource.TimeRange) datasource.TimeRange {
-	return align(rng, queryproxy.KindRange, defaultMaxDataPoints).rng
+	return align(rng, queryproxy.KindRange, defaultMaxDataPoints, time.UTC).rng
 }
 
 func (h *Handler) variableOptions(ctx context.Context, v loadedVersion, cached *cachedVersion, name string, rng datasource.TimeRange, selections map[string]queryproxy.Selection) (entry valuesEntry, hit bool, err error) {

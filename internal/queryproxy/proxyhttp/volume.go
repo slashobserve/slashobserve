@@ -166,7 +166,7 @@ func (h *Handler) volumeWindow(c *gin.Context, uid string, req volumeRequest, d 
 }
 
 func volumeAlignment(rng datasource.TimeRange, buckets int) volumeWindowAlignment {
-	al := align(rng, queryproxy.KindRange, buckets)
+	al := align(rng, queryproxy.KindRange, buckets, time.UTC)
 	if rng.To.After(al.rng.To) {
 		al.rng.To = al.rng.To.Add(al.step)
 		al.maxDataPoints++

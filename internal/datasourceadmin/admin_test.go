@@ -83,6 +83,7 @@ func TestCreateNamesTheFieldsThatAreWrong(t *testing.T) {
 		{"bad scheme", prometheus("p", "ftp://prom:9090"), "address"},
 		{"login in the address", prometheus("p", "http://bob:pw@prom:9090"), "address"},
 		{"link-local", prometheus("p", "http://169.254.169.254/latest"), "address"},
+		{"cloud metadata", prometheus("p", "http://100.100.100.200/latest"), "address"},
 		{"unspecified", prometheus("p", "http://0.0.0.0:9090"), "address"},
 		{"multicast", prometheus("p", "http://224.0.0.1:9090"), "address"},
 		{"bad uid", prometheus("has space", "http://prom:9090"), "uid"},

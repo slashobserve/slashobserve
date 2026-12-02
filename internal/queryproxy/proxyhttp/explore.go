@@ -72,7 +72,7 @@ func (h *Handler) explore(c *gin.Context) {
 		h.exploreFail(c, uid, err)
 		return
 	}
-	rng, _, err := p.timeRange(d, time.Now())
+	rng, opts, err := p.timeRange(d, time.Now())
 	if err != nil {
 		h.exploreFail(c, uid, err)
 		return
@@ -81,9 +81,9 @@ func (h *Handler) explore(c *gin.Context) {
 		h.explorePage(c, inst, rng, req)
 		return
 	}
-	al := alignment{rng: rng}
+	al := alignment{rng: rng, zone: opts.Location}
 	if kind == queryproxy.KindRange {
-		al = align(rng, kind, p.maxDataPoints)
+		al = align(rng, kind, p.maxDataPoints, opts.Location)
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), queryproxy.DraftLimits.Timeout+queryproxy.DraftGrace)
 	defer cancel()
@@ -97,6 +97,7 @@ func (h *Handler) explore(c *gin.Context) {
 		Limits:        req.limits(),
 		Explore:       true,
 		User:          queryproxy.UserFor(principal),
+		Zone:          al.zone,
 	})
 	if err != nil {
 		h.exploreFail(c, uid, err)

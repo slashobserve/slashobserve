@@ -13,9 +13,9 @@ import (
 
 const (
 	ascSort  = `[{"@timestamp":{"order":"asc","numeric_type":"date_nanos","unmapped_type":"date"}},{"_doc":"asc"}]`
-	linesAsc = `{"size": 3, "track_total_hits": false, "timeout": "30000ms", "sort": ` + ascSort + `,
+	linesAsc = `{"size": 3, "track_total_hits": 4, "timeout": "30000ms", "sort": ` + ascSort + `,
 		"query": {"bool": {"filter": [` + rangeFilter + `, {"match": {"service.name": "checkout"}}]}}}`
-	linesDesc = `{"size": 3, "track_total_hits": false, "timeout": "30000ms", "sort": ` + defaultSort + `,
+	linesDesc = `{"size": 3, "track_total_hits": 4, "timeout": "30000ms", "sort": ` + defaultSort + `,
 		"query": {"bool": {"filter": [` + rangeFilter + `, {"match": {"service.name": "checkout"}}]}}}`
 )
 
@@ -65,18 +65,20 @@ func TestLinesCapsTheLimitAtTheLogLineLimit(t *testing.T) {
 	}
 }
 
-func TestLinesMarksTruncationAtTheLimit(t *testing.T) {
+func TestLinesMarksTruncationOnlyWhenMoreLinesMatch(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		hits  int
+		total int
 		limit int
 		want  bool
 	}{
-		{"fewer lines than the limit", 2, 3, false},
-		{"as many lines as the limit", 3, 3, true},
+		{"fewer lines than the limit", 2, 2, 3, false},
+		{"as many lines as the limit and every match", 3, 3, 3, false},
+		{"more matches than the limit", 3, 4, 3, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, ds := searchServer(t, hitsOf(tc.hits))
+			_, ds := searchServer(t, hitsMatching(tc.hits, tc.total))
 			frames, err := ds.Lines(context.Background(), linesRequest(datasource.Forward, tc.limit, ""))
 			if err != nil || len(frames) != 1 {
 				t.Fatalf("frames = %v, err = %v", frames, err)

@@ -7,21 +7,19 @@ import (
 	"net/netip"
 	"syscall"
 	"time"
+
+	"github.com/slashobserve/slashobserve/internal/egress"
 )
 
 // net/http keeps 2 idle connections per host; every call beyond that closes its socket, and the closed sockets fill the ephemeral port range.
 const idleConnsPerHost = 1024
 
-var ErrLinkLocalAddress = errors.New("the address is link-local")
+var ErrMetadataAddress = errors.New("the address is link-local or a cloud metadata address")
 
-func refuseLinkLocal(_, address string, _ syscall.RawConn) error {
+func refuseMetadata(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
-	if err != nil {
-		return ErrLinkLocalAddress
-	}
-	addr := ap.Addr().Unmap()
-	if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() {
-		return ErrLinkLocalAddress
+	if err != nil || egress.MetadataOrLinkLocal(ap.Addr()) {
+		return ErrMetadataAddress
 	}
 	return nil
 }
@@ -35,5 +33,5 @@ func NewHTTPTransport() *http.Transport {
 }
 
 func NewDialer() *net.Dialer {
-	return &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: refuseLinkLocal}
+	return &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: refuseMetadata}
 }

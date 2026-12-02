@@ -385,6 +385,9 @@ func escapeForContext(d Dialect, ref spec.Reference, c ctx, format, text string,
 		}
 		return text, nil
 	case "singlequote", "sqlstring":
+		if d == Elasticsearch {
+			return "", refErrorf(ref, "format %q is not allowed in code for variable %s, because KQL and Lucene have no single-quoted strings; use the default format", format, refLabel(ref))
+		}
 		return text, nil
 	case "regex":
 		return "", refErrorf(ref, "format \"regex\" is not allowed in code for variable %s", refLabel(ref))

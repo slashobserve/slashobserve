@@ -76,6 +76,32 @@ Pin the full version.
 A new server applies database migrations when it starts, so the version you run should change only when you decide to upgrade.
 See [Upgrades and backups](../operate/upgrades-and-backups.md) before you do.
 
+## Verify the image
+
+Releases after 0.1.6 sign the image with [cosign](https://docs.sigstore.dev/cosign/) in keyless mode.
+The release workflow signs the image's digest with its GitHub identity, and the signature is recorded in the public Sigstore transparency log.
+Check a release tag before you deploy it, with cosign 3 or newer:
+
+```sh
+cosign verify ghcr.io/slashobserve/slashobserve:<version> \
+  --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v<version> \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+A tag that was not signed by that workflow at that release fails the check.
+Deploy by the digest the check prints, `ghcr.io/slashobserve/slashobserve@sha256:<digest>`, so the image cannot change after you checked it.
+
+The image also carries an SPDX software bill of materials and a build provenance attestation for each platform.
+The signature covers both, because they are part of the signed image index.
+Read them with Docker Buildx:
+
+```sh
+docker buildx imagetools inspect ghcr.io/slashobserve/slashobserve:<version> --format '{{ json .SBOM }}'
+docker buildx imagetools inspect ghcr.io/slashobserve/slashobserve:<version> --format '{{ json .Provenance }}'
+```
+
+To verify the `observe` CLI, see [Install by hand or build from source](../use/cli.md#install-by-hand-or-build-from-source).
+
 ## Run your own build
 
 1. Run `docker build -t slashobserve-server:local .` from the repository root.

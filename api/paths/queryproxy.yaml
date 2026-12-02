@@ -34,7 +34,7 @@ dashboards-id-versions-version-panels-panel-id-data:
       its labels join every Prometheus aggregation of a query on its datasource that does not name the variable, and a value that is not a label name is a 400.
       `from` and `to` accept a Spec time expression such as `now-6h`, an RFC 3339 time or epoch milliseconds,
       default to the version's `time`, and may span at most 400 days.
-      A range panel aligns `from` and `to` down to a multiple of the step, and an instant panel aligns `to` down to 5 seconds;
+      A range panel aligns `from` and `to` down to a multiple of the step on the wall clock of the dashboard's time zone, so a 1 day step starts at midnight there, and an instant panel aligns `to` down to 5 seconds;
       the aligned range comes back in `meta`.
       Every query runs as a range query unless it sets `instant` or the panel is a table or logs panel.
       A panel's `timeFrom` replaces the range with the last N units up to now, and `timeShift` moves the range back; `meta.from` and `meta.to` report the range that ran.
@@ -60,7 +60,8 @@ dashboards-id-versions-version-panels-panel-id-data:
         in: query
         description: >-
           The browser's IANA time zone, such as `Asia/Kolkata`.
-          Relative times resolve in it when the dashboard's `timezone` is `browser`, and it is ignored otherwise.
+          When the dashboard's `timezone` is `browser`, relative times resolve in it, the range aligns to its wall clock, and Elasticsearch and OpenSearch date histograms bucket in it; it is ignored otherwise, and without it a `browser` dashboard uses UTC.
+          Responses are cached per zone.
           An unknown zone is a 400 `invalid_request`.
         schema:
           type: string

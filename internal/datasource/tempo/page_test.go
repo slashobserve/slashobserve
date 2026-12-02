@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -47,7 +48,7 @@ func TestTraceSearchPageSendsLimitPlusOne(t *testing.T) {
 	if info.Page != 1 || info.PageSize != 50 || info.HasNext || info.Next != nil || info.Total != 2 || info.TotalRelation != datasource.TotalExact {
 		t.Fatalf("info = %+v, want page 1 of exactly 2 traces", info)
 	}
-	if len(frames) != 1 || frames[0].Rows() != 2 || frames[0].Meta == nil || *frames[0].Meta != (datasource.FrameMeta{Hint: tempo.SearchDurationHint}) {
+	if len(frames) != 1 || frames[0].Rows() != 2 || frames[0].Meta == nil || !reflect.DeepEqual(*frames[0].Meta, datasource.FrameMeta{Hint: tempo.SearchDurationHint}) {
 		t.Fatalf("frames = %+v, want one frame of 2 traces with only the duration hint", frames)
 	}
 }

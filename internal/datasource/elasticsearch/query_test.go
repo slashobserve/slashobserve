@@ -41,11 +41,15 @@ func assertJSONEqual(t *testing.T, got, want string) {
 }
 
 func hitsOf(n int) string {
+	return hitsMatching(n, n)
+}
+
+func hitsMatching(n, total int) string {
 	hits := make([]string, n)
 	for i := range hits {
 		hits[i] = fmt.Sprintf(`{"_index":"logs-shop-2026.11","_id":"id%d","_source":{"@timestamp":"2026-11-06T11:59:59.%09dZ","message":"line %d"}}`, i, i, i)
 	}
-	return `{"timed_out":false,"_shards":{"failed":0},"hits":{"total":{"value":` + fmt.Sprint(n) + `,"relation":"eq"},"hits":[` + strings.Join(hits, ",") + `]}}`
+	return `{"timed_out":false,"_shards":{"failed":0},"hits":{"total":{"value":` + fmt.Sprint(total) + `,"relation":"eq"},"hits":[` + strings.Join(hits, ",") + `]}}`
 }
 
 const (
@@ -206,7 +210,9 @@ func TestQueryInstantMeta(t *testing.T) {
 		want  datasource.FrameMeta
 	}{
 		{"fewer rows than the limit", hitsOf(3), 1000, datasource.FrameMeta{RowsTotal: 3}},
-		{"rows equal the limit", hitsOf(1000), 1000, datasource.FrameMeta{Truncated: true, RowsTotal: 1000}},
+		{"rows equal the limit and every match", hitsOf(1000), 1000, datasource.FrameMeta{RowsTotal: 1000}},
+		{"more matches than the limit", hitsMatching(1000, 1001), 1000, datasource.FrameMeta{Truncated: true, RowsTotal: 1001}},
+		{"more matches than counted", strings.Replace(hitsMatching(1000, 10000), `"eq"`, `"gte"`, 1), 1000, datasource.FrameMeta{Truncated: true}},
 		{"timed out", strings.Replace(hitsOf(2), `"timed_out":false`, `"timed_out":true`, 1), 1000, datasource.FrameMeta{Partial: true, RowsTotal: 2}},
 		{"failed shards", strings.Replace(hitsOf(2), `"failed":0`, `"failed":2`, 1), 1000, datasource.FrameMeta{Partial: true, RowsTotal: 2}},
 		{"capped total", strings.Replace(strings.Replace(hitsOf(2), `"eq"`, `"gte"`, 1), `"value":2`, `"value":10000`, 1), 1000, datasource.FrameMeta{}},
@@ -217,7 +223,31 @@ func TestQueryInstantMeta(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if frames[0].Meta == nil || *frames[0].Meta != tc.want {
+			if frames[0].Meta == nil || !reflect.DeepEqual(*frames[0].Meta, tc.want) {
+				t.Fatalf("meta = %+v, want %+v", frames[0].Meta, tc.want)
+			}
+		})
+	}
+}
+
+func TestQueryInstantMarksABodyCutOnlyByItsOwnSizeAboveZero(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		text  string
+		reply string
+		want  datasource.FrameMeta
+	}{
+		{"size zero", `{"size": 0, "query": {"match_all": {}}}`, hitsMatching(0, 50), datasource.FrameMeta{RowsTotal: 50}},
+		{"a size below the matches", `{"size": 5, "query": {"match_all": {}}}`, hitsMatching(5, 50), datasource.FrameMeta{Truncated: true, RowsTotal: 50}},
+		{"a size above the matches", `{"size": 60, "query": {"match_all": {}}}`, hitsMatching(50, 50), datasource.FrameMeta{RowsTotal: 50}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, ds := searchServer(t, tc.reply)
+			frames, err := ds.QueryInstant(context.Background(), datasource.Query{Text: tc.text, Limits: datasource.Limits{MaxRows: 1000}}, queryRange)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if frames[0].Meta == nil || !reflect.DeepEqual(*frames[0].Meta, tc.want) {
 				t.Fatalf("meta = %+v, want %+v", frames[0].Meta, tc.want)
 			}
 		})
@@ -335,12 +365,12 @@ func TestQueryRangeOnADSLWithoutAggregationsReturnsLines(t *testing.T) {
 func TestQueryExpandsMacrosInEveryForm(t *testing.T) {
 	f, ds := searchServer(t, `{"hits":{"hits":[]},"aggregations":{"h":{"buckets":[]}}}`)
 	vars := []datasource.Variable{{Name: "svc", Values: []string{"checkout", `pay"ment`}}}
-	dsl := `{"aggs": {"h": {"date_histogram": {"field": "@timestamp", "fixed_interval": "$__interval"}}}, "query": {"query_string": {"query": "service.name:${svc:pipe}"}}}`
+	dsl := `{"aggs": {"h": {"date_histogram": {"field": "@timestamp", "fixed_interval": "$__interval"}}}, "query": {"query_string": {"query": "service.name:$svc"}}}`
 	if _, err := ds.QueryRange(context.Background(), datasource.Query{Text: dsl, Variables: vars}, queryRange, 5*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	body := f.last(t).body
-	if !strings.Contains(body, `"fixed_interval":"300s"`) || !strings.Contains(body, `service.name:checkout|pay\"ment`) {
+	if !strings.Contains(body, `"fixed_interval":"300s"`) || !strings.Contains(body, `service.name:(\"checkout\" OR \"pay\\\"ment\")`) {
 		t.Fatalf("macros not expanded: %s", body)
 	}
 }

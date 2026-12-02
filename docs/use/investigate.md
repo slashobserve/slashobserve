@@ -181,6 +181,7 @@ A Viewer does not see them.
 ### What a finding is
 
 A finding is the agent's answer, written as Markdown of at most 400 words.
+An image in it shows as a link to its address, and the server never fetches it.
 It carries up to four evidence panels, each a panel whose query the server ran and checked before the finding was saved.
 It covers one window of time, shown under the answer with when it was found.
 

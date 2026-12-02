@@ -7,6 +7,6 @@ export function seriesCapLabel(
   if (shown === undefined || total === undefined || total <= shown) return null
   return {
     text: `Top ${shown} of ${total} series`,
-    title: `Showing the ${shown} series with the highest peaks of ${total}. Narrow the query or add a filter to see the rest.`,
+    title: `Showing the ${shown} series with the largest peaks, positive or negative, of ${total}. Narrow the query or add a filter to see the rest.`,
   }
 }

@@ -176,6 +176,7 @@ Rounding a `from` goes to the start of the period and rounding a `to` goes to it
 Days, weeks, months, years and every rounding are calendar steps in the dashboard's `timezone`, so `now/d` starts at midnight in that zone and a day that changes the clock lasts 23 or 25 hours.
 Seconds, minutes and hours are exact durations.
 With `browser`, the web app sends the browser's zone to the server; without a zone, and with `utc`, times resolve in UTC.
+A range query's step is aligned on the wall clock of the same zone, so a 1 day step starts at midnight there and an hourly step in `Asia/Kolkata` starts on the hour of Indian time.
 `nowDelay` moves `now` back before anything else, for both ends of the range.
 
 ## Panels and layout

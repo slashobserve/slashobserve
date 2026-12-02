@@ -54,6 +54,7 @@ type Request struct {
 	Exemplars     bool
 	Explore       bool
 	User          datasource.QueryUser
+	Zone          *time.Location
 	Admit         func(index int, q QueryResult) error // an *AbortError stops the other queries and fails the request with its Err
 
 	skip []bool
@@ -247,8 +248,22 @@ func Floor(t time.Time, unit time.Duration) time.Time {
 	return time.UnixMilli(ms - ((ms%u)+u)%u).UTC()
 }
 
-func alignToStep(r datasource.TimeRange, step time.Duration) datasource.TimeRange {
-	from, to := Floor(r.From, step), Floor(r.To, step)
+func FloorIn(t time.Time, unit time.Duration, loc *time.Location) time.Time {
+	if loc == nil || loc == time.UTC {
+		return Floor(t, unit)
+	}
+	_, offset := t.In(loc).Zone()
+	shift := time.Duration(offset) * time.Second
+	wall := Floor(t.Add(shift), unit)
+	floored := time.Date(wall.Year(), wall.Month(), wall.Day(), wall.Hour(), wall.Minute(), wall.Second(), wall.Nanosecond(), loc).UTC()
+	if floored.After(t) {
+		return wall.Add(-shift)
+	}
+	return floored
+}
+
+func alignToStep(r datasource.TimeRange, step time.Duration, loc *time.Location) datasource.TimeRange {
+	from, to := FloorIn(r.From, step, loc), FloorIn(r.To, step, loc)
 	if !to.After(from) {
 		to = from.Add(step)
 	}
@@ -565,6 +580,26 @@ func namedTimeZone(d *spec.Dashboard) string {
 	return d.Timezone
 }
 
+func queryTimeZone(req Request) string {
+	switch req.Zone {
+	case nil:
+		return namedTimeZone(req.Dashboard)
+	case time.UTC:
+		return ""
+	}
+	return req.Zone.String()
+}
+
+func requestLocation(req Request) *time.Location {
+	if req.Zone != nil {
+		return req.Zone
+	}
+	if loc, err := spec.LoadZone(namedTimeZone(req.Dashboard)); err == nil {
+		return loc
+	}
+	return time.UTC
+}
+
 func (r *Runner) prepare(ctx context.Context, req Request, st *varState, panel *spec.Panel, j int, baseStep time.Duration) (*preparedQuery, error) {
 	q := panel.Queries[j]
 	inst, err := r.selectedDatasource(ctx, req.Dashboard, panel.QueryDatasource(j), req.Range, req.Selections, req.User, st)
@@ -576,7 +611,7 @@ func (r *Runner) prepare(ctx context.Context, req Request, st *varState, panel *
 	if err != nil {
 		return nil, err
 	}
-	dq := datasource.Query{Text: q.Query, Format: q.Format, Variables: vars, Limits: req.Limits, Dashboard: req.Dashboard.Title, User: req.User, TimeZone: namedTimeZone(req.Dashboard), Explore: req.Explore}
+	dq := datasource.Query{Text: q.Query, Format: q.Format, Variables: vars, Limits: req.Limits, Dashboard: req.Dashboard.Title, User: req.User, TimeZone: queryTimeZone(req), Explore: req.Explore}
 	if applies := implicitScope(inst.Datasource.Type(), use); applies != nil {
 		if dq.Filters, err = r.implicitFilters(ctx, st, req.Dashboard, req.Selections, inst.UID, applies); err != nil {
 			return nil, err
@@ -597,7 +632,7 @@ func (r *Runner) prepare(ctx context.Context, req Request, st *varState, panel *
 		pq.step = QueryStep(baseStep, cmp.Or(minimum, minStepOf(inst.Datasource)), q.IntervalFactor)
 		rng := req.Range
 		if pq.step > baseStep {
-			rng = alignToStep(rng, pq.step)
+			rng = alignToStep(rng, pq.step, requestLocation(req))
 		}
 		pq.from = rng.From
 		pq.rng = rng

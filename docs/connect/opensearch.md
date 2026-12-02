@@ -279,11 +279,11 @@ What a query returns depends on its kind and form:
   A role column is left out when no field plays that role, and `Fields` holds the remaining fields of the document as JSON.
   `TimeNs` is exact on a `date_nanos` time field, and on a `date` field it is the milliseconds the index stores, times one million.
 - A range query in KQL or Lucene counts documents over time: one series named `count`, with one point per step.
-  On a dashboard whose `timezone` names a zone the buckets follow that zone, so a daily step starts at local midnight.
+  The buckets follow the dashboard's `timezone`, or the viewer's browser zone when it is `browser`, so a daily step starts at local midnight.
 - A Query DSL body with `aggs` runs with `size` forced to 0, and its result is folded into series or a table, whatever the kind.
   A body without `aggs` returns lines like an instant query, with `size` capped at the line limit.
 
-Lines are capped at 5,000 and at the query's row limit, whichever is lower, and `meta.truncated` says the cap was reached.
+Lines are capped at 5,000 and at the query's row limit, whichever is lower, and `meta.truncated` says more documents matched than the cap let through.
 `meta.rows_total` is the number of matching documents when OpenSearch counted them exactly, which it does up to 10,000, and is left out beyond that.
 `meta.partial` says the cluster timed out or a shard failed.
 A range query is refused when its step would make more than 11,000 buckets or more points than the point limit.
@@ -291,6 +291,9 @@ A range query is refused when its step would make more than 11,000 buckets or mo
 `$__from` and `$__to` expand to epoch milliseconds, `$__interval` to the step in seconds such as `300s`, and `$__range` as on Loki.
 Inside a quoted string, such as a Query DSL value, a variable is escaped for JSON, and a variable with several values needs a format such as `${var:pipe}`.
 Outside quotes, a variable with several values expands to a parenthesised list of quoted values joined with `OR`, which KQL and Lucene both read as an operator.
+The `query` string of a `query_string` in a Query DSL body is Lucene, so a variable there expands as it does outside quotes in the `lucene:` form, escaped for JSON: `"query": "service:$service"` becomes `"query": "service:(\"a\" OR \"b\")"`.
+Inside a Lucene phrase in that string, such as `\"$service\"`, it takes one value, escaped for the phrase and then for JSON.
+The `singlequote` and `sqlstring` formats are refused outside quotes and in that `query` string, because KQL and Lucene have no single-quoted strings.
 
 ### Aggregations
 

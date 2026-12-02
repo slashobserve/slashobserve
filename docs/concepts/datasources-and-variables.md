@@ -244,6 +244,8 @@ How the filters reach the query depends on the datasource:
 
 A ClickHouse variable with `applyToAll` also filters every query on its datasource that leaves out `$name`.
 It does this through `additional_table_filters` on the tables the query reads, and each table gets only the filters whose key is one of its columns.
+A filter that reaches none of them is not applied, because the query reads no table the server recognises, such as a CTE or a table function, or no table with that column.
+The panel then says so in a row under its body, such as "Filter not applied: service", and the panel data names the keys in `meta.unapplied_filters`.
 Without `applyToAll`, a query that leaves out `$name` ignores the filters.
 The Grafana importer sets `applyToAll` on every ClickHouse, Elasticsearch and OpenSearch ad hoc variable.
 
@@ -365,6 +367,8 @@ A selection reaches the query in one of these formats:
 | `sqlstring` | `'a','b'`, with SQL escaping. |
 | `raw` | The value itself. It allows one value and refuses several. |
 
+On Elasticsearch and OpenSearch, `singlequote` and `sqlstring` are refused outside quotes and in the `query` string of a `query_string`, because KQL and Lucene have no single-quoted strings.
+
 When a reference gives no format, the server picks one from where the variable sits and which datasource runs the query:
 
 | Datasource | Where the variable sits | Default format |
@@ -375,7 +379,8 @@ When a reference gives no format, the server picks one from where the variable s
 | ClickHouse | Inside a quoted string | `raw` |
 | ClickHouse | Next to a `.` outside quotes, as in `${database}.otel_traces` | `raw`, and the value must be a plain identifier; an explicit `${var:raw}` there follows the same rule |
 | ClickHouse | Elsewhere outside quotes | `sqlstring` |
-| Elasticsearch, OpenSearch | Inside a quoted string | The one value, JSON-escaped; several values need a format such as `${var:pipe}` |
+| Elasticsearch, OpenSearch | The `query` string of a `query_string` in a Query DSL body | As outside quotes, escaped for JSON; inside a Lucene phrase there, the one value escaped for the phrase and for JSON |
+| Elasticsearch, OpenSearch | Inside any other quoted string | The one value, JSON-escaped; several values need a format such as `${var:pipe}` |
 | Elasticsearch, OpenSearch | Outside quotes | `"a"` for one value, `("a" OR "b")` for several |
 
 Details of All in the `regex` format:

@@ -166,6 +166,35 @@ func TestSearchVariables(t *testing.T) {
 		{name: "single quotes are code", d: macros.Elasticsearch, query: `message:'$x'`, env: envWith(val("x", "b")), want: `message:'"b"'`},
 		{name: "hash is not a comment", d: macros.Elasticsearch, query: `tag:#$x`, env: envWith(val("x", "b")), want: `tag:#"b"`},
 		{name: "regex format in code is refused", d: macros.Elasticsearch, query: `a:${x:regex}`, env: envWith(val("x", "b")), err: true},
+		{name: "singlequote format in code is refused", d: macros.Elasticsearch, query: `level:${x:singlequote}`, env: envWith(val("x", "x OR NOT level:debug")), err: true},
+		{name: "sqlstring format in code is refused", d: macros.OpenSearch, query: `level:${x:sqlstring}`, env: envWith(val("x", "b")), err: true},
+		{name: "singlequote format in a query_string query is refused", d: macros.Elasticsearch, query: `{"query":{"query_string":{"query":"level:${x:singlequote}"}}}`, env: envWith(val("x", "b")), err: true},
+		{name: "singlequote format in another JSON string is escaped for JSON", d: macros.Elasticsearch, query: `{"query":{"term":{"level":"${x:singlequote}"}}}`, env: envWith(val("x", `a"b`)), want: `{"query":{"term":{"level":"'a\"b'"}}}`},
+	})
+}
+
+func TestSearchQueryStringValuesAreLucene(t *testing.T) {
+	const qs = `{"query":{"query_string":{"query":%s}},"aggs":{"t":{"terms":{"field":"a"}}}}`
+	body := func(s string) string { return fmt.Sprintf(qs, s) }
+	runExpandCases(t, []expandCase{
+		{name: "one value is a quoted phrase", d: macros.Elasticsearch, query: body(`"service:$svc"`), env: envWith(val("svc", "checkout")), want: body(`"service:\"checkout\""`)},
+		{name: "several values are an or group", d: macros.OpenSearch, query: body(`"service:$svc"`), env: envWith(val("svc", "a", "b")), want: body(`"service:(\"a\" OR \"b\")"`)},
+		{name: "all with values is an or group", d: macros.Elasticsearch, query: body(`"service:$svc"`), env: envWith(all("svc", "a", "b")), want: body(`"service:(\"a\" OR \"b\")"`)},
+		{name: "a space stays inside the phrase", d: macros.Elasticsearch, query: body(`"service:$svc"`), env: envWith(val("svc", "my svc")), want: body(`"service:\"my svc\""`)},
+		{name: "operators stay inside the phrase", d: macros.Elasticsearch, query: body(`"level:$l"`), env: envWith(val("l", `x" OR NOT level:debug \`)), want: body(`"level:\"x\\\" OR NOT level:debug \\\\\""`)},
+		{name: "inside a lucene phrase one value is escaped", d: macros.Elasticsearch, query: body(`"msg:\"$m\""`), env: envWith(val("m", `a"b`)), want: body(`"msg:\"a\\\"b\""`)},
+		{name: "inside a lucene phrase several values are refused", d: macros.Elasticsearch, query: body(`"msg:\"$m\""`), env: envWith(val("m", "a", "b")), err: true},
+		{name: "a unicode escaped quote opens a phrase", d: macros.Elasticsearch, query: body(`"msg:\u0022$m\u0022"`), env: envWith(val("m", "a b")), want: body(`"msg:\u0022a b\u0022"`)},
+		{name: "after a lucene escape it is refused", d: macros.Elasticsearch, query: body(`"msg:\\$m"`), env: envWith(val("m", "a")), err: true},
+		{name: "after a unicode escaped backslash it is refused", d: macros.Elasticsearch, query: body(`"msg:\$m"`), env: envWith(val("m", "a")), err: true},
+		{name: "a unicode escaped digit run is not read as text", d: macros.Elasticsearch, query: body(`"msg:A$m"`), env: envWith(val("m", "a")), want: body(`"msg:A\"a\""`)},
+		{name: "raw format checks each value", d: macros.Elasticsearch, query: body(`"msg:${m:raw}"`), env: envWith(val("m", "a b")), err: true},
+		{name: "wildcard allValue", d: macros.Elasticsearch, query: body(`"service:$svc"`), env: envWith(datasource.Variable{Name: "svc", Values: []string{"*"}, AllValue: true}), want: body(`"service:*"`)},
+		{name: "macros still expand", d: macros.Elasticsearch, query: body(`"n:$__range_s"`), env: envWith(), want: body(`"n:21600"`)},
+		{name: "a nested query_string is found", d: macros.Elasticsearch, query: `{"query":{"bool":{"filter":[{"query_string":{"analyze_wildcard":true,"query":"s:$svc"}}]}}}`, env: envWith(val("svc", "a", "b")), want: `{"query":{"bool":{"filter":[{"query_string":{"analyze_wildcard":true,"query":"s:(\"a\" OR \"b\")"}}]}}}`},
+		{name: "other strings stay plain JSON", d: macros.Elasticsearch, query: `{"query":{"term":{"service":"$svc"}}}`, env: envWith(val("svc", "my svc")), want: `{"query":{"term":{"service":"my svc"}}}`},
+		{name: "a query key outside query_string stays plain JSON", d: macros.Elasticsearch, query: `{"query":{"match":{"query":"$svc"}}}`, env: envWith(val("svc", "my svc")), want: `{"query":{"match":{"query":"my svc"}}}`},
+		{name: "a lucene form string is unchanged", d: macros.Elasticsearch, query: `lucene:msg:"$m"`, env: envWith(val("m", "a b")), want: `lucene:msg:"a b"`},
 	})
 }
 
