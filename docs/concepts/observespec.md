@@ -838,7 +838,7 @@ Eight more steps reshape frames by their labels and layout:
 Seven more steps group rows and compute new data:
 
 - `groupBy` (one row per distinct combination of the `by` fields, with `aggregate` entries of a `field` and its `reducers`, each giving a `<field> (<reducer>)` column; only those fields are kept; a reducer here may be any reducer, so `allIsNull` and `allIsZero` give a true or false column and `allValues` and `uniqueValues` a text column).
-- `groupToNestedTable` (the same `by` and `aggregate`, with the rows of each group in a nested table that opens from the row, and `hideHeaders` to drop its header).
+- `groupToNestedTable` (the same `by` and `aggregate`, with the rows of each group in a nested table that opens from the row and scrolls inside itself past ten rows, and `hideHeaders` to drop its header).
 - `groupingToMatrix` (a matrix of the `row` field by the `column` field holding the `value` field, the first three fields unless named, and `empty` of `empty`, `zero`, `true` or `false` for cells without data).
 - `heatmap` (counts the samples of the time series into the cells of a time column and a value row, with `xBuckets` and `yBuckets` of a `mode` of `size` or `count` and a `value`, `yScale` of `linear`, `log`, `symlog` or `ordinal` (each distinct value is its own row, in order of first appearance) with `yLogBase` of 2 or 10, `xScale` of `linear`, `log` or `symlog` with `xLogBase` of 2 or 10, and one output row per non-empty cell with `xMin`, `yMin`, `yMax` and `count`; `keepOriginalData` puts the original frames before it).
 - `histogram` (counts every number field into `bucketCount` or `bucketSize` buckets shifted by `bucketOffset`, or all of them together with `combine`).
