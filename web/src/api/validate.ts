@@ -26,6 +26,16 @@ function issuePaths(error: z.core.$ZodError): string[] {
   })
 }
 
+export function onlyUnknownMembers(
+  issues: readonly z.core.$ZodIssue[]
+): boolean {
+  return issues.every(
+    (issue) =>
+      issue.code === "unrecognized_keys" ||
+      (issue.code === "invalid_union" && issue.errors.some(onlyUnknownMembers))
+  )
+}
+
 async function readJson(
   response: Response
 ): Promise<{ value: unknown } | null> {
@@ -62,7 +72,13 @@ export const validateResponses: Middleware = {
     else if (body === null) problems = ["body is not JSON"]
     else {
       const result = z.safeParse(schema, body.value)
-      if (!result.success) problems = issuePaths(result.error)
+      if (!result.success) {
+        problems = issuePaths(result.error)
+        if (onlyUnknownMembers(result.error.issues)) {
+          report(route, response.status, problems)
+          problems = []
+        }
+      }
     }
     if (problems.length === 0) return
     report(route, response.status, problems)

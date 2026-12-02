@@ -48,6 +48,9 @@ Migrations run under a Postgres lock, so starting several servers at once is saf
 With `SLASHOBSERVE_DATABASE_DIRECT_URL` set, migrations and their lock run on that connection.
 [Run more than one server](scaling.md) covers a rolling upgrade.
 
+A browser tab opened before the upgrade keeps working when the new server only adds fields to its responses, because the app ignores fields it does not know.
+Reload it to get the new version of the app.
+
 ### Databases from older releases
 
 A database from 0.1.5 or an earlier release is not upgraded, because the migration history of the 0.1.x releases was replaced by one baseline migration and nothing converts a database that has the old history.

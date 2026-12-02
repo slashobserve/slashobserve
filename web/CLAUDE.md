@@ -38,6 +38,7 @@ The Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`; read it before editing
 - Server data goes through TanStack Query with keys from `web/src/api/keys.ts` only.
   The typed client is `api` from `web/src/api/client.ts`, and responses are unwrapped with `unwrap`, which throws `ApiError`.
 - API responses are validated by the generated zod schemas (`web/src/api/schema.zod.gen.ts`, loaded lazily through `loadApiSchemas`) in the client's `validateResponses` middleware: a success that does not match its route and status throws `ApiError` `unexpected_response`, which names the route and never the data.
+  A member the document does not declare is only reported in development and passed through, so a tab left open across a server upgrade that adds a field keeps working; fixtures stay strict.
   Error bodies are parsed with their documented schema and keep their handling.
 - Every other trust boundary parses with zod (`parseJson` and `validItems` in `web/src/lib/parse.ts`): storage, stream payloads, `postMessage` and address parameters, each falling back to the reader's default on a bad value; the Spec stays with its ajv validator.
 - Test fakes of API responses match the document: build them with `fixture` or wrap a stubbed fetch in `completing` (`web/src/test/api-fixtures.ts`), never loosen a schema.
