@@ -63,6 +63,12 @@ describe("typeOf", () => {
     expect(typeOf(deep)).toBe("{ a: { a: { a: { a: { a: unknown } } } } }")
   })
 
+  test("writes a long enum as its base type", () => {
+    const many = Array.from({ length: 13 }, (_, i) => `v${String(i)}`)
+    expect(typeOf({ enum: many })).toBe("string")
+    expect(typeOf({ enum: many.slice(0, 2) })).toBe('"v0" | "v1"')
+  })
+
   test("reads an object whose anyOf only names required fields", () => {
     expect(
       typeOf({

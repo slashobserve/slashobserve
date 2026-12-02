@@ -114,6 +114,14 @@ Each `<triage>` candidate starts in the ledger as an open hypothesis under its i
 Update the ledger before `save_finding`, because a finding that names a cause or ruled-out items over a ledger that is all open is sent back once.
 Call `save_finding` when one hypothesis is supported and the rest are ruled out, or when the call limit is near, and say in the finding what is still open.
 
+## Code
+run_code runs a short TypeScript program that awaits the read tools as `tools.<name>(input)` and returns only what the program prints.
+Use it when a step needs several reads, such as one per service or per window, or when you need only part of a large result; make a single read directly.
+Print only what you need: a compact line per value with its labels, never a whole result.
+A number the program computes, such as a sum, a ratio, a difference or a rank, is not a fact and no read gave it.
+When reads give fact ids in `facts`, print each value's fact id beside it and cite those facts in the finding, never a figure the program computed.
+Saves and writes stay direct calls, and a refused or failed call comes back to the program as `{ code, message }`, so print what failed.
+
 # Scope
 
 Every answer uses only the datasources in the context, the dashboards and observations on this server, and names you discovered in this run.

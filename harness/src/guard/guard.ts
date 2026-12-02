@@ -63,6 +63,8 @@ type TurnState = {
   reads: number
   readsInFlight: number
   keys: Record<string, { position: number; refused: boolean }>
+  hasSave: boolean
+  codeCalls: number
 }
 
 export type GuardState = {
@@ -135,7 +137,7 @@ function freshWindow(): Window {
   }
 }
 
-function freshTurn(readGuard: text.GuardName | ""): TurnState {
+function freshTurn(readGuard: text.GuardName | "", hasSave = false): TurnState {
   return {
     position: 0,
     readGuard,
@@ -150,6 +152,8 @@ function freshTurn(readGuard: text.GuardName | ""): TurnState {
     reads: 0,
     readsInFlight: 0,
     keys: {},
+    hasSave,
+    codeCalls: 0,
   }
 }
 
@@ -418,7 +422,19 @@ export class Guard {
 
   beginTurn(turn: Pick<TurnMeta, "saves">): void {
     this.state.window.calls++
-    this.state.turn = freshTurn(this.readRefusal(turn.saves > 0))
+    const hasSave = turn.saves > 0
+    this.state.turn = freshTurn(this.readRefusal(hasSave), hasSave)
+  }
+
+  countCodeCall(): void {
+    const s = this.state
+    if (s.turn.codeCalls++ === 0) {
+      return
+    }
+    s.window.calls++
+    if (s.turn.readGuard === "") {
+      s.turn.readGuard = this.readRefusal(s.turn.hasSave)
+    }
   }
 
   admit(call: Call): Admission {

@@ -30,6 +30,7 @@ const traceFiles = [
   "ledger",
   "loop",
   "churn",
+  "code",
 ]
 
 type TraceCall = {
@@ -76,7 +77,9 @@ type TraceStep = {
     stage_step?: string
     stop?: TraceStop
   }
+  code_call?: boolean
   check?: {
+    window_calls?: number
     limit?: number
     stage?: string
     writes?: number
@@ -302,8 +305,14 @@ function runTrace(trace: Trace, reload: boolean) {
         [end.nudge, end.stageLine].filter((n) => n !== "")
       )
       checkStop(at, end.stop, want.stop)
+    } else if (step.code_call !== undefined) {
+      guard.countCodeCall()
     } else if (step.check !== undefined) {
       const want = step.check
+      if (want.window_calls !== undefined)
+        expect(guard.state.window.calls, `${at} window calls`).toBe(
+          want.window_calls
+        )
       if (want.limit !== undefined)
         expect(guard.limit(), `${at} limit`).toBe(want.limit)
       if (want.stage !== undefined)

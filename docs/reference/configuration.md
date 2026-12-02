@@ -414,6 +414,7 @@ It runs a short TypeScript program that calls the run's read tools as functions,
 Every call the program makes passes the same guards, grounding record, server step and query limits as a call the model makes, and saves and writes are never callable from a program.
 A connected agent never gets the tool, and the server's tool list does not change.
 It is off by default, any value other than `true` or `false` stops the server at start-up, and changing it needs a server restart.
+See [Code Mode](../concepts/investigate.md#code-mode).
 
 ### Details of `SLASHOBSERVE_AGENT_FINDING_GROUNDING`
 

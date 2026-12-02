@@ -1,3 +1,4 @@
+import { runCodeCall, runCodeTool } from "./code/mode"
 import type { Stop } from "./guard"
 import { type RunTools, type ToolReply } from "./mcp"
 import { at, got, isRecord } from "./narrow"
@@ -28,7 +29,11 @@ export type Admitted =
   | { refused: true; content: string }
   | { refused: false; args: Args; hints?: CallHints | undefined }
 
-export type Settled = { content: string; stop?: Stop | undefined }
+export type Settled = {
+  content: string
+  notes?: readonly string[] | undefined
+  stop?: Stop | undefined
+}
 
 export interface Watch {
   beginTurn(saves: number): void
@@ -40,6 +45,7 @@ export interface Watch {
     reply: ToolReply
   ): Settled
   failed(call: ToolCall, admitted: Admitted): void
+  codeCall(): void
   endTurn(): { notes: string[]; stop?: Stop | undefined }
 }
 
@@ -48,6 +54,7 @@ export const unwatched: Watch = {
   admit: (_call, args) => ({ refused: false, args }),
   settle: (_call, _args, _admitted, reply) => ({ content: reply.content }),
   failed: () => {},
+  codeCall: () => {},
   endTurn: () => ({ notes: [] }),
 }
 
@@ -107,10 +114,12 @@ export async function executeTurn(
   turnId: string,
   usage: Usage,
   signal: AbortSignal,
-  watch: Watch = unwatched
+  watch: Watch = unwatched,
+  code?: ReadonlySet<string>
 ): Promise<Executed> {
   const results: Array<ToolResult | undefined> = calls.map(() => undefined)
   const metaAt: Array<RunMeta | undefined> = calls.map(() => undefined)
+  const codeMetas: RunMeta[] = []
   const dispatches: Dispatch[] = []
   for (const [index, call] of calls.entries()) {
     const args = parseArguments(call.input)
@@ -176,22 +185,67 @@ export async function executeTurn(
     metaAt[index] = reply.meta
     results[index] = {
       callId: call.id,
-      content: settled.content,
+      content: withNotes(settled.content, settled.notes ?? []),
       isError: reply.isError,
       prunable: !save && !reply.isError,
     }
     last = index
   }
 
+  const runsCode = (d: Dispatch) =>
+    code !== undefined && d.call.name === runCodeTool
+
+  const dispatchCode = async (
+    { index, call, args }: Dispatch,
+    callable: ReadonlySet<string>
+  ): Promise<void> => {
+    try {
+      const ran = await runCodeCall(call, args, {
+        tools,
+        callable,
+        turn,
+        timeoutMs: toolTimeoutMs,
+        signal,
+        watch,
+      })
+      stop ??= ran.stop
+      codeMetas.push(...ran.metas)
+      results[index] = {
+        callId: call.id,
+        content: ran.content,
+        isError: ran.isError,
+        prunable: !ran.isError,
+      }
+    } catch (error) {
+      if (signal.aborted) {
+        throw error
+      }
+      results[index] = errorResult(
+        call,
+        "tool_unavailable",
+        "the code did not complete"
+      )
+    }
+    last = index
+  }
+
   if (turn.calls > 0) {
     watch.beginTurn(turn.saves)
-    const reads = dispatches.filter((d) => !isSave(d.call.name))
+    const reads = dispatches.filter((d) => !isSave(d.call.name) && !runsCode(d))
     const admitted = new Map(
       reads.map((d) => [d.index, watch.admit(d.call, d.args)])
     )
     await inParallel(reads, maxParallelTools, (d) =>
       dispatch(d, got(admitted, d.index))
     )
+    if (code !== undefined) {
+      for (const coded of dispatches.filter(runsCode)) {
+        if (stop !== undefined) {
+          break
+        }
+        await dispatchCode(coded, code)
+      }
+    }
     for (const saving of dispatches.filter((d) => isSave(d.call.name))) {
       if (stop !== undefined) {
         break
@@ -214,7 +268,7 @@ export async function executeTurn(
         results[index] ??
         errorResult(call, "not_run", "the run stopped before this call ran")
     ),
-    metas: metaAt.filter((meta) => meta !== undefined),
+    metas: [...metaAt.filter((meta) => meta !== undefined), ...codeMetas],
     stop,
   }
 }

@@ -528,6 +528,7 @@ Those are an Admin's counts: inside a run each tool needs the same role as over 
 - Writes are offered in every run except a suggestion, whose only result is one proposed panel in the editor.
 - An investigation never gets the Spec writers `create_dashboard`, `update_dashboard`, `update_panels` and `import_grafana_dashboard`.
 - `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool` are offered in an investigation and in a question asked in a chat, never when a dashboard is built or revised or a panel is suggested.
+- With `SLASHOBSERVE_AGENT_CODE_MODE` on, the built-in agent adds its own `run_code` in the same runs; it is not a server tool, so these counts do not change (see [Code Mode](investigate.md#code-mode)).
   A question asked from the home page starts as a new-dashboard run, so it offers 96 tools: the 93 and these three.
 - An investigation, and a question asked about a dashboard or an observation, offers only the tools of its [task type](investigate.md#task-types) when one is decided, and the full list otherwise.
   `list_more_tools` is offered only then, and calling it offers every investigation tool for the rest of the run.

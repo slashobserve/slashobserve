@@ -247,6 +247,9 @@ export class McpClient implements RunTools {
           ...(tool.annotations?.readOnlyHint === undefined
             ? {}
             : { readOnly: tool.annotations.readOnlyHint }),
+          ...(tool.outputSchema === undefined
+            ? {}
+            : { outputSchema: tool.outputSchema }),
         })
       }
       cursor = page.nextCursor

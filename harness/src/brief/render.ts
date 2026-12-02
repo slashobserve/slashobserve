@@ -19,6 +19,7 @@ export type BriefState = {
   task: Task
   loop: boolean
   facts: boolean
+  code: boolean
   ledger: readonly Hypothesis[]
   triage: string
   digest: readonly Discovery[]
@@ -115,7 +116,12 @@ export function render(
   let context: string
   if (r.mode === "investigate") {
     system = investigateFor(
-      { task: state.task, facts: state.facts, ledger: state.loop },
+      {
+        task: state.task,
+        facts: state.facts,
+        ledger: state.loop,
+        code: state.code,
+      },
       brief.guide.text
     )
     context = investigateContext({

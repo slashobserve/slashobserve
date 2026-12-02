@@ -262,6 +262,104 @@ describe("a harness create run", () => {
   })
 })
 
+describe("a harness investigation in Code Mode", () => {
+  test("reads through the program into the grounding record, and a computed figure stays unbacked", async () => {
+    const { claim, run } = investigation({
+      brief_sweep: false,
+      code_mode: true,
+    })
+    claim.tools.specs = [
+      ...specs,
+      {
+        name: "measure_window",
+        description: "",
+        inputSchema: {},
+        readOnly: true,
+      },
+    ]
+    claim.tools.handler = (call) =>
+      Promise.resolve(
+        call.name === "save_finding"
+          ? reply({ meta: meta("finding") })
+          : reply({
+              content: JSON.stringify({
+                values: [{ value: 0.5234, seconds_after_from: 60 }],
+              }),
+            })
+      )
+    const usage = {
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      calls: 1,
+    }
+    const program = `const r = await tools.measure_window({ query: "q" })
+const v = r.values[0]
+console.log(v.value, v.facts.value, (v.value * 3.7).toFixed(2))`
+    const seen: { system: string; tools: string[][]; results: ToolResult[][] } =
+      { system: "", tools: [], results: [] }
+    let turn = 0
+    const scripted: SessionFactory = (_settings, start) => {
+      seen.system = start.system
+      return Promise.resolve({
+        next: (results, io) => {
+          seen.tools.push(io.tools.map((t) => t.name))
+          seen.results.push(results ?? [])
+          turn++
+          const calls =
+            turn === 1
+              ? [
+                  {
+                    id: "c1",
+                    name: "run_code",
+                    input: JSON.stringify({ code: program }),
+                  },
+                ]
+              : [
+                  {
+                    id: `s${String(turn)}`,
+                    name: "save_finding",
+                    input: JSON.stringify({
+                      title: "Checkout latency",
+                      markdown:
+                        "Checkout p95 latency is {{f1}}, and 1.94 s under load.",
+                    }),
+                  },
+                ]
+          return Promise.resolve({
+            turn: { text: "", toolCalls: calls, stop: "tool_use", usage },
+            attempts: 1,
+          })
+        },
+        compact: async () => {},
+      })
+    }
+    await runLoop(claim, run, scripted, new AbortController().signal, idle)
+
+    expect(seen.system).toContain(
+      "## Code\nrun_code runs a short TypeScript program"
+    )
+    expect(seen.tools[0]).toContain("run_code")
+    const reads = claim.tools.calls.filter((c) => c.name === "measure_window")
+    expect(reads).toHaveLength(1)
+    expect(reads[0]?.turn?.calls).toBe(1)
+    const content = seen.results[1]?.[0]?.content ?? ""
+    const ran = JSON.parse(content.split("\n\n<note>")[0] ?? "") as {
+      output: string
+      calls: string[]
+    }
+    expect(ran.output).toBe("0.5234 f1 1.94\n")
+    expect(ran.calls).toEqual(["measure_window ok"])
+    const saves = claim.tools.calls.filter((c) => c.name === "save_finding")
+    expect(saves.length).toBeGreaterThan(0)
+    expect(saves.at(-1)?.args["unverified"]).toEqual([
+      { kind: "figure", text: "1.94 s" },
+    ])
+    expect(claim.finishes[0]?.outcome).toBe("succeeded")
+  })
+})
+
 describe("a swept investigation on the full route", () => {
   test("keeps its triage before the first model call", async () => {
     const { claim, run } = investigation()

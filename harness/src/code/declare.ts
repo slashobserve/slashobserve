@@ -1,6 +1,7 @@
 import { isRecord } from "../narrow"
 
 const maxDepth = 4
+const maxEnum = 12
 const identifier = /^[A-Za-z_$][\w$]*$/
 
 export type Declared = {
@@ -37,6 +38,18 @@ function typed(schema: Record<string, unknown>): boolean {
 function literal(value: unknown): string {
   const text = JSON.stringify(value)
   return typeof text === "string" ? text : "unknown"
+}
+
+function kindOf(value: unknown): string {
+  switch (typeof value) {
+    case "string":
+      return "string"
+    case "number":
+      return "number"
+    case "boolean":
+      return "boolean"
+  }
+  return "unknown"
 }
 
 function objectType(schema: Record<string, unknown>, depth: number): string {
@@ -89,6 +102,9 @@ export function typeOf(schema: unknown, depth = 0): string {
     return literal(schema["const"])
   }
   const values = schema["enum"]
+  if (Array.isArray(values) && values.length > maxEnum) {
+    return union(values.map(kindOf))
+  }
   if (Array.isArray(values) && values.length > 0) {
     return union(values.map(literal))
   }
