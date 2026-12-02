@@ -55,6 +55,22 @@ func (s *store) snapshot(ctx context.Context, id pgtype.UUID) (dbsqlc.Snapshot, 
 	return row, nil
 }
 
+func (s *store) snapshotBlocks(ctx context.Context, snapshotID pgtype.UUID) ([]dbsqlc.ObservationBlock, error) {
+	rows, err := s.db.Queries().BlocksOfSnapshot(ctx, snapshotID)
+	if err != nil {
+		return nil, fmt.Errorf("list snapshot blocks: %w", err)
+	}
+	return rows, nil
+}
+
+func (s *store) snapshotInRCA(ctx context.Context, observationID, snapshotID pgtype.UUID) (bool, error) {
+	referenced, err := s.db.Queries().SnapshotInRCA(ctx, dbsqlc.SnapshotInRCAParams{ObservationID: observationID, SnapshotID: snapshotID})
+	if err != nil {
+		return false, fmt.Errorf("check snapshot in rca: %w", err)
+	}
+	return referenced, nil
+}
+
 func (s *store) blocks(ctx context.Context, observationID pgtype.UUID) ([]dbsqlc.ObservationBlock, error) {
 	rows, err := s.db.Queries().BlocksOfObservation(ctx, observationID)
 	if err != nil {

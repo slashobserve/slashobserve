@@ -3104,7 +3104,7 @@ export interface paths {
         };
         /**
          * Read the frozen data of a snapshot block.
-         * @description Anyone who can view the observation's folder may read it. `data` is exactly what the panel data route returned when the snapshot was taken, and `query` the frozen panel's queries, which stay inside the workspace.
+         * @description Anyone who can view the observation's folder may read it while they can see one of its blocks, so a requested snapshot block is read only by its author, editors and Admins, like the block itself; a snapshot a published RCA revision holds stays readable by anyone who can view the observation, and one no block or revision holds only by editors. Any other caller gets 404 `not_found`, the answer of an unknown id. `data` is exactly what the panel data route returned when the snapshot was taken, and `query` the frozen panel's queries, which stay inside the workspace.
          */
         get: operations["getSnapshot"];
         put?: never;

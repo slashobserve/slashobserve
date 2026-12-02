@@ -25,6 +25,14 @@ ORDER BY r.revision DESC;
 -- name: RCASnapshot :one
 SELECT s.* FROM snapshots s WHERE s.id = @snapshot_id AND s.observation_id = @observation_id;
 
+-- name: SnapshotInRCA :one
+SELECT EXISTS (
+  SELECT 1
+  FROM observation_rcas r
+  CROSS JOIN LATERAL jsonb_array_elements(r.content -> 'blocks') AS item
+  WHERE r.observation_id = @observation_id AND item ->> 'snapshot_id' = (@snapshot_id::uuid)::text
+) AS referenced;
+
 -- name: RCAHasUserScopedSnapshot :one
 SELECT EXISTS (
   SELECT 1

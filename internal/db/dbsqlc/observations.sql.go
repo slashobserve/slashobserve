@@ -114,6 +114,49 @@ func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.
 	return items, nil
 }
 
+const blocksOfSnapshot = `-- name: BlocksOfSnapshot :many
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height FROM observation_blocks WHERE snapshot_id = $1
+`
+
+func (q *Queries) BlocksOfSnapshot(ctx context.Context, snapshotID pgtype.UUID) ([]ObservationBlock, error) {
+	rows, err := q.db.Query(ctx, blocksOfSnapshot, snapshotID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ObservationBlock
+	for rows.Next() {
+		var i ObservationBlock
+		if err := rows.Scan(
+			&i.ID,
+			&i.ObservationID,
+			&i.Kind,
+			&i.State,
+			&i.Position,
+			&i.Width,
+			&i.Version,
+			&i.Body,
+			&i.SnapshotID,
+			&i.RunID,
+			&i.CreatedByKind,
+			&i.CreatedByID,
+			&i.CreatedByName,
+			&i.Origin,
+			&i.OriginClient,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Height,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countBlocks = `-- name: CountBlocks :one
 SELECT count(*)::integer AS total, (count(*) FILTER (WHERE kind IN ('panel', 'snapshot')))::integer AS panels
 FROM observation_blocks

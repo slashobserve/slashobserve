@@ -279,3 +279,24 @@ func (q *Queries) RCASnapshot(ctx context.Context, arg RCASnapshotParams) (Snaps
 	)
 	return i, err
 }
+
+const snapshotInRCA = `-- name: SnapshotInRCA :one
+SELECT EXISTS (
+  SELECT 1
+  FROM observation_rcas r
+  CROSS JOIN LATERAL jsonb_array_elements(r.content -> 'blocks') AS item
+  WHERE r.observation_id = $1 AND item ->> 'snapshot_id' = ($2::uuid)::text
+) AS referenced
+`
+
+type SnapshotInRCAParams struct {
+	ObservationID pgtype.UUID
+	SnapshotID    pgtype.UUID
+}
+
+func (q *Queries) SnapshotInRCA(ctx context.Context, arg SnapshotInRCAParams) (bool, error) {
+	row := q.db.QueryRow(ctx, snapshotInRCA, arg.ObservationID, arg.SnapshotID)
+	var referenced bool
+	err := row.Scan(&referenced)
+	return referenced, err
+}

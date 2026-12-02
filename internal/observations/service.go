@@ -600,8 +600,29 @@ func (s *Service) Snapshot(ctx context.Context, by auth.Principal, id pgtype.UUI
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if _, _, _, err := s.open(ctx, by, row.ObservationID); err != nil {
+	_, _, abilities, err := s.open(ctx, by, row.ObservationID)
+	if err != nil {
 		return Snapshot{}, err
 	}
+	blocks, err := s.store.snapshotBlocks(ctx, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	shown, err := snapshotShown(abilities, actor.Of(by, origin.Origin{}, ""), blocks, func() (bool, error) {
+		return s.store.snapshotInRCA(ctx, row.ObservationID, id)
+	})
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if !shown {
+		return Snapshot{}, ErrNotFound
+	}
 	return snapshotOf(row), nil
+}
+
+func snapshotShown(abilities folders.Abilities, viewer actor.Actor, blocks []dbsqlc.ObservationBlock, inRCA func() (bool, error)) (bool, error) {
+	if abilities.Edit || slices.ContainsFunc(blocks, func(b dbsqlc.ObservationBlock) bool { return visibleTo(b, abilities, viewer) }) {
+		return true, nil
+	}
+	return inRCA()
 }
