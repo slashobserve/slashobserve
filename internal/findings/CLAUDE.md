@@ -1,0 +1,10 @@
+# Findings
+
+A finding is an adapter over an observation (see the root guide's product rules).
+
+- A save in a run with an observation writes the conclusion through `observations.Service.WriteConclusion` in the finding's own transaction, so a failure leaves neither.
+- A save in a run without one is a chat-only answer: `observation_id` is NULL, and no observation or `finding.created` event exists.
+- `SaveAsObservation` is the only way such an answer becomes an observation; it locks the row, is idempotent, and only the requester may call it.
+- `kept_at` says the answer is saved in its observation; `HideFrom` on a withdraw unsets only an observation that is not kept.
+- Never write `findings.folder_id`; placement and access come from the observation (`observations.Service.Placement`).
+- An unsaved answer on a dashboard is read only while the reader can still view that dashboard (the `ViewBuild` rule).
