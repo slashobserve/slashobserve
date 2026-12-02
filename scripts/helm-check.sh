@@ -130,6 +130,22 @@ run helm template t "$CHART" -f "$work/required.yaml" -f "$work/scaling.yaml" >"
 grep -q '^  replicas: 2$' "$work/scaling.out" || die "the scaling doc's values do not render replicas: 2"
 grep -q 'SLASHOBSERVE_DATABASE_DIRECT_URL' "$work/scaling.out" || die "the scaling doc's values do not set SLASHOBSERVE_DATABASE_DIRECT_URL"
 
+grep -q '^kind: PodDisruptionBudget$' "$work/scaling.out" || die "the scaling doc's values render no PodDisruptionBudget"
+grep -q '^  maxUnavailable: 1$' "$work/scaling.out" || die "the PodDisruptionBudget does not allow one pod down"
+grep -q '^  unhealthyPodEvictionPolicy: AlwaysAllow$' "$work/scaling.out" || die "the PodDisruptionBudget can hold back the eviction of a pod that is not ready"
+! grep -q '^kind: PodDisruptionBudget$' "$work/required.out" || die "one replica renders a PodDisruptionBudget"
+run helm template t "$CHART" -f "$work/required.yaml" -f "$work/scaling.yaml" --set podDisruptionBudget.enabled=false >"$work/no-pdb.out"
+! grep -q '^kind: PodDisruptionBudget$' "$work/no-pdb.out" || die "podDisruptionBudget.enabled=false still renders a PodDisruptionBudget"
+run helm template t "$CHART" -f "$work/required.yaml" -f "$work/scaling.yaml" --set podDisruptionBudget.maxUnavailable=50% >"$work/pdb-percent.out"
+grep -q '^  maxUnavailable: 50%$' "$work/pdb-percent.out" || die "a percentage maxUnavailable does not render"
+
+grep -A6 '^          resources:$' "$work/required.out" >"$work/resources.out"
+grep -q 'cpu: 250m' "$work/resources.out" || die "the default render requests no CPU"
+grep -q 'memory: 256Mi' "$work/resources.out" || die "the default render requests no memory"
+grep -q 'memory: 1Gi' "$work/resources.out" || die "the default render has no memory limit"
+[[ "$(grep -c 'cpu:' "$work/resources.out")" == 1 ]] || die "the default render sets a CPU limit"
+grep -A6 '^          resources:$' "$work/scaling.out" | grep -q 'cpu: "1"' || die "the scaling doc's CPU request does not replace the default"
+
 cat >"$work/sign-in-off.yaml" <<'EOF2'
 publicURL: https://slashobserve.example.com
 database:
@@ -155,6 +171,7 @@ refused() {
 refused "only some OIDC settings" "missing oidc.clientID" --set oidc.clientID=
 refused "blank allowed email domains" "auth.allowedEmailDomains is required" --set-json 'auth.allowedEmailDomains=[" "]'
 refused "no allowed email domains" "auth.allowedEmailDomains is required" --set-json 'auth.allowedEmailDomains=[]'
+refused "a zero maxUnavailable" "maxUnavailable" --set podDisruptionBudget.maxUnavailable=0
 if out="$(helm template t "$CHART" -f "$work/sign-in-off.yaml" --set-json 'serviceAccounts.existingSecret=""' 2>&1)"; then
   die "the chart renders with neither sign-in nor service-account keys"
 fi

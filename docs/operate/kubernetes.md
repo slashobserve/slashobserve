@@ -289,6 +289,11 @@ Replicas share Postgres and behave as one server for jobs, events, agent runs, w
 Two servers behind PgBouncer are checked before each release that changes them.
 See [Run more than one server](scaling.md) for what to set, the limits each server keeps, and how to check the servers share the work.
 
+With `replicaCount` at 2 or more, the chart also creates a PodDisruptionBudget that lets a node drain or another voluntary disruption take down one pod at a time.
+A pod that is not ready can always be evicted, so a failing pod never holds a drain back.
+Set `podDisruptionBudget.maxUnavailable` to allow more, as a number or a percentage, or `podDisruptionBudget.enabled: false` to create none.
+With one replica the chart creates none, because it would only delay the drain.
+
 ## Try it on kind
 
 Run `make helm-kind` in a checkout to try the chart locally.
@@ -336,7 +341,7 @@ Details of each Secret:
 | `replicaCount` | The Deployment's replica count. Default 1. |
 | `terminationGracePeriodSeconds` | Seconds Kubernetes waits after `SIGTERM` before it kills the pod. Default 30; keep it at 15 or more, see [Shutdown and leases](upgrades-and-backups.md#shutdown-and-leases). |
 
-The chart also has `imagePullSecrets`, `service.type` and `service.port` (default `ClusterIP` and 8080), `serviceAccount.create` and `serviceAccount.name`, `podAnnotations`, `resources`, `nodeSelector`, `tolerations` and `affinity`.
+The chart also has `imagePullSecrets`, `service.type` and `service.port` (default `ClusterIP` and 8080), `serviceAccount.create` and `serviceAccount.name`, `podAnnotations`, `resources`, `podDisruptionBudget`, `nodeSelector`, `tolerations` and `affinity`.
 
 ### Pod defaults
 
@@ -344,4 +349,9 @@ The chart also has `imagePullSecrets`, `service.type` and `service.port` (defaul
 - The liveness probe requests `/healthz` and the readiness probe `/readyz`.
 - On `SIGTERM` the readiness probe starts failing at once and the server waits 5 seconds before it stops accepting requests, so the Service takes the pod out of rotation first and a rolling update drops no new connection.
 - A startup probe on `/readyz` allows 5 minutes before the liveness probe starts, so a long migration at boot is not mistaken for a hung server.
-- Set `resources` to fit your load; the demo stack limits the server to 512 MiB of memory.
+- The container requests 250m of CPU and 256 MiB of memory, and its memory is limited to 1 GiB.
+  The numbers cover the server and its `slashobserve-harness` child together: the compose stacks and the load test run the server in 512 MB, and the limit leaves room for large query results and long agent runs.
+  There is no CPU limit, because throttling would slow live streams and probes while the node has CPU to spare.
+- Set `resources` to fit your load; the [load test](scaling.md#measure-your-own-hardware) reports the peak CPU and memory of each server.
+  Your values merge into the defaults key by key, so a request you leave out keeps its default; set a key to `null` to remove a default, for example `resources.limits.memory: null`.
+  Keep each request at or below its limit, or Kubernetes refuses the pod.
