@@ -256,7 +256,10 @@
       }
     },
     "podAnnotations": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Extra pod annotations." },
-    "resources": { "type": "object", "description": "Container resources in Kubernetes form." },
+    "resources": {
+      "type": "object",
+      "description": "Container resources in Kubernetes form. The defaults request 250m CPU and 256Mi memory and limit memory to 1Gi, for the server and its slashobserve-harness child together; there is no CPU limit. Your values merge into the defaults key by key, so set a key to null to drop a default."
+    },
     "nodeSelector": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Pod node selector." },
     "tolerations": { "type": "array", "items": { "type": "object" }, "description": "Pod tolerations." },
     "affinity": { "type": "object", "description": "Pod affinity." }

@@ -130,6 +130,13 @@ run helm template t "$CHART" -f "$work/required.yaml" -f "$work/scaling.yaml" >"
 grep -q '^  replicas: 2$' "$work/scaling.out" || die "the scaling doc's values do not render replicas: 2"
 grep -q 'SLASHOBSERVE_DATABASE_DIRECT_URL' "$work/scaling.out" || die "the scaling doc's values do not set SLASHOBSERVE_DATABASE_DIRECT_URL"
 
+grep -A6 '^          resources:$' "$work/required.out" >"$work/resources.out"
+grep -q 'cpu: 250m' "$work/resources.out" || die "the default render requests no CPU"
+grep -q 'memory: 256Mi' "$work/resources.out" || die "the default render requests no memory"
+grep -q 'memory: 1Gi' "$work/resources.out" || die "the default render has no memory limit"
+[[ "$(grep -c 'cpu:' "$work/resources.out")" == 1 ]] || die "the default render sets a CPU limit"
+grep -A6 '^          resources:$' "$work/scaling.out" | grep -q 'cpu: "1"' || die "the scaling doc's CPU request does not replace the default"
+
 cat >"$work/sign-in-off.yaml" <<'EOF2'
 publicURL: https://slashobserve.example.com
 database:

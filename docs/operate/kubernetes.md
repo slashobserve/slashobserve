@@ -342,4 +342,9 @@ The chart also has `imagePullSecrets`, `service.type` and `service.port` (defaul
 - The liveness probe requests `/healthz` and the readiness probe `/readyz`.
 - On `SIGTERM` the readiness probe starts failing at once and the server waits 5 seconds before it stops accepting requests, so the Service takes the pod out of rotation first and a rolling update drops no new connection.
 - A startup probe on `/readyz` allows 5 minutes before the liveness probe starts, so a long migration at boot is not mistaken for a hung server.
-- Set `resources` to fit your load; the demo stack limits the server to 512 MiB of memory.
+- The container requests 250m of CPU and 256 MiB of memory, and its memory is limited to 1 GiB.
+  The numbers cover the server and its `slashobserve-harness` child together: the compose stacks and the load test run the server in 512 MB, and the limit leaves room for large query results and long agent runs.
+  There is no CPU limit, because throttling would slow live streams and probes while the node has CPU to spare.
+- Set `resources` to fit your load; the [load test](scaling.md#measure-your-own-hardware) reports the peak CPU and memory of each server.
+  Your values merge into the defaults key by key, so a request you leave out keeps its default; set a key to `null` to remove a default, for example `resources.limits.memory: null`.
+  Keep each request at or below its limit, or Kubernetes refuses the pod.
