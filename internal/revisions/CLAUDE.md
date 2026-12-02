@@ -8,7 +8,8 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock.
 - `Service.admit` is the one place a claimed run is checked.
-- `Service.sweep` runs in the claim transaction and in the `agent_requests_sweep` job; it expires outside runs unheld for `UnclaimedFor` as `agent_unavailable`.
+- `Service.sweep` runs in the `agent_requests_sweep` job and in a claim's transaction at most once every `ClaimSweepEvery` (5 s) on each server (`sweepGate`), so claim polls do not each sweep under the fleet-wide claim lock; it expires outside runs unheld for `UnclaimedFor` as `agent_unavailable`.
+  The claim query itself skips exhausted, canceling and committed runs, so a skipped sweep only delays settling them; an outside run just past `UnclaimedFor` may still go to its own assignee's claim in that window.
 - `queue_position` is computed on read, never stored.
 - An observe request has no dashboard until it finishes; look up a saved version by request id only.
 

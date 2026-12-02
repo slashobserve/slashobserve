@@ -261,6 +261,29 @@ func TestSweepExpiresOnlyOldRunsOfOutsideAgents(t *testing.T) {
 	}
 }
 
+func TestAClaimSweepsTheQueueAtMostOnceAnIntervalAndTheSweepJobStillSettles(t *testing.T) {
+	d := dbtest.New(t)
+	svc := newTestService(d.DB, succeedWith(2), quietLogger(), revisions.WithClaimSweepEvery(time.Hour))
+	rev := submit(t, svc, seedDashboard(t, d, 1), "every attempt dies")
+	if _, found := claimOne(t, svc); !found {
+		t.Fatal("the first claim found nothing")
+	}
+	d.Exec(t, "UPDATE agent_requests SET attempts = 99, lease_until = clock_timestamp() - interval '1 second' WHERE id = $1", mustUUID(t, rev.ID))
+
+	if _, found := claimOne(t, svc); found {
+		t.Fatal("an exhausted run was claimed again")
+	}
+	if row := storedRun(t, svc, rev.ID); row.State != string(revisions.StateRunning) {
+		t.Fatalf("run state %s after a claim within the interval, want running until the next sweep", row.State)
+	}
+	if err := svc.Sweep(reading(context.Background())); err != nil {
+		t.Fatal(err)
+	}
+	if row := storedRun(t, svc, rev.ID); row.State != string(revisions.StateFailed) {
+		t.Fatalf("run state %s after the sweep job, want failed", row.State)
+	}
+}
+
 func TestSweepExpiresAnOutsideRunWhoseLeaseLapsedLongAgo(t *testing.T) {
 	svc, d := newService(t, succeedWith(2))
 	rev := submit(t, svc, seedDashboard(t, d, 1), "the agent never came back")

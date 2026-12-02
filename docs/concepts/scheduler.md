@@ -135,6 +135,7 @@ Details of `agent_requests_sweep`:
 - It expires requests that no agent claimed within 10 minutes.
 - It retries thread replies that did not post in the last 24 hours.
 - It deletes expired build records.
+- A claim of an agent request also runs it first, at most once every 5 seconds on each server.
 
 Details of `audit_partitions`:
 

@@ -48,10 +48,11 @@ type Service struct {
 	access       *folders.Access
 	leaseTTL     time.Duration
 	reads        *audit.Repeats
+	claimSweep   *sweepGate
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats()}
+	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -949,12 +950,15 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 	}
 	var claimed claimResult
 	found := false
+	undoSweep, sweep := s.claimSweep.take(time.Now())
 	err = s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		if err := q.LockAgentRequestClaims(ctx); err != nil {
 			return fmt.Errorf("lock agent request claims: %w", err)
 		}
-		if err := s.sweep(ctx, q, savepoint); err != nil {
-			return err
+		if sweep {
+			if err := s.sweep(ctx, q, savepoint); err != nil {
+				return err
+			}
 		}
 		row, err := q.ClaimAgentRequest(ctx, dbsqlc.ClaimAgentRequestParams{FromStates: RunMachine.From(ActionClaim), LeaseSeconds: s.leaseTTL.Seconds(), MaxAttempts: MaxAttempts,
 			AssignedKind: string(c.Kind), AssignedID: assignedID, ClaimedBy: c.Key(),
@@ -974,6 +978,9 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 		claimed, found = claimResult{request: request, firstClaim: row.FirstClaim}, true
 		return recordRun(ctx, q, request, ActionClaim)
 	})
+	if err != nil && sweep {
+		undoSweep()
+	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode && pgErr.ConstraintName == runningDashboardIndex {
 		s.logger.WarnContext(ctx, "agent request claim hit the one-running-request-per-dashboard index; nothing claimed", logattrs.Failure("agent_request_claim_conflict", err)...)
