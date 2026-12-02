@@ -125,6 +125,7 @@ function ServiceCombobox({
           maxLength={maxNameLength}
           disabled={disabled}
           showClear
+          clearLabel={`Clear ${traceFilterLabels.service.toLowerCase()}`}
           className="w-full"
         />
         <ComboboxContent>

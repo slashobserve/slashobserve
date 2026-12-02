@@ -23,6 +23,16 @@ const rowHeights = ["sm", "md", "lg"] as const
 const freeColumnFloor = 64
 export const headerPx = 32
 export const footerRowPx = 25
+export const nestedRowPx = 25
+const nestedVisibleRows = 10
+
+export function nestedGridHeight(
+  rowCount: number,
+  headers: boolean
+): number | null {
+  if (rowCount <= nestedVisibleRows) return null
+  return (nestedVisibleRows + (headers ? 1 : 0)) * nestedRowPx
+}
 const controlsPx = 40
 const rowPx: Record<RowHeight, number> = { sm: 25, md: 33, lg: 41 }
 const minPageSize = 1

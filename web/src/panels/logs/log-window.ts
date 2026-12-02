@@ -16,6 +16,23 @@ export function rowOffsets(
   return offsets
 }
 
+export function keptHeights(
+  current: ReadonlyMap<string, number>,
+  measured: ReadonlyMap<string, number>,
+  live: ReadonlySet<string>
+): ReadonlyMap<string, number> {
+  const stale = [...current.keys()].some((key) => !live.has(key))
+  const changed = [...measured].some(
+    ([key, height]) => live.has(key) && current.get(key) !== height
+  )
+  if (!stale && !changed) return current
+  const next = new Map<string, number>()
+  for (const [key, height] of [...current, ...measured]) {
+    if (live.has(key)) next.set(key, height)
+  }
+  return next
+}
+
 function rowAt(offsets: readonly number[], offset: number): number {
   let low = 0
   let high = offsets.length - 1

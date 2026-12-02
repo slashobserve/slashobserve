@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest"
 
 import { windowRows } from "../traces/trace-model"
-import { estimatedRowHeight, logWindow, rowOffsets } from "./log-window"
+import {
+  estimatedRowHeight,
+  keptHeights,
+  logWindow,
+  rowOffsets,
+} from "./log-window"
 
 const keys = (count: number) =>
   Array.from({ length: count }, (_, i) => `row-${i}`)
@@ -67,5 +72,34 @@ describe("logWindow", () => {
     expect(
       logWindow({ offsets: [0], scrollTop: 0, viewport: 400, overscan: 10 })
     ).toEqual({ start: 0, end: 0, before: 0, after: 0 })
+  })
+})
+
+describe("keptHeights", () => {
+  const live = new Set(["b", "c"])
+
+  it("drops the heights of rows that left the list", () => {
+    const next = keptHeights(
+      new Map([
+        ["a", 30],
+        ["b", 40],
+      ]),
+      new Map([["c", 50]]),
+      live
+    )
+    expect([...next]).toEqual([
+      ["b", 40],
+      ["c", 50],
+    ])
+  })
+
+  it("ignores a measurement of a row that is no longer listed", () => {
+    const next = keptHeights(new Map(), new Map([["a", 30]]), live)
+    expect(next.size).toBe(0)
+  })
+
+  it("returns the same map when nothing changed", () => {
+    const current = new Map([["b", 40]])
+    expect(keptHeights(current, new Map([["b", 40]]), live)).toBe(current)
   })
 })

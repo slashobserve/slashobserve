@@ -76,6 +76,8 @@ import {
   frozenCount,
   headerPx,
   initialSort,
+  nestedGridHeight,
+  nestedRowPx,
   pageRows,
   pageSizeFor,
   rowHeightOf,
@@ -111,7 +113,6 @@ import { wireText } from "../display-read"
 const maxRows = 1000
 const expandWidth = 32
 const expandColumnId = "expand"
-const nestedRowPx = 25
 
 const typeIcons = {
   number: HashIcon,
@@ -434,7 +435,8 @@ function NestedTable({
       })),
     [model.columns, fields]
   )
-  return (
+  const capped = nestedGridHeight(rows.length, nested.headers)
+  const grid = (
     <PanelGrid
       label={label}
       rows={rows}
@@ -442,9 +444,10 @@ function NestedTable({
       rowId={rowKey}
       rowHeight={nestedRowPx}
       headerHeight={nested.headers ? nestedRowPx : 0}
-      height="rows"
+      height={capped === null ? "rows" : "fill"}
     />
   )
+  return capped === null ? grid : <div style={{ height: capped }}>{grid}</div>
 }
 
 function ExpandButton({

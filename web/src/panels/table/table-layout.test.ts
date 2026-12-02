@@ -4,6 +4,7 @@ import {
   alignOf,
   columnWidths,
   frozenCount,
+  nestedGridHeight,
   pageRows,
   pageSizeFor,
   rowHeightOf,
@@ -197,5 +198,16 @@ describe("typeWord", () => {
     expect(typeWord("string")).toBe("text")
     expect(typeWord("bool")).toBe("boolean")
     expect(typeWord("number")).toBe("number")
+  })
+})
+
+describe("nestedGridHeight", () => {
+  it("leaves a short nested table at its rows' height", () => {
+    expect(nestedGridHeight(10, true)).toBeNull()
+  })
+
+  it("caps a long nested table at ten rows and its header", () => {
+    expect(nestedGridHeight(11, true)).toBe(275)
+    expect(nestedGridHeight(1000, false)).toBe(250)
   })
 })

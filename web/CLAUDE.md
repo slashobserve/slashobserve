@@ -43,6 +43,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - `deliveryGate` (`src/conversation/delivery.ts`) is the one rule for when a composer may send to an agent, and `planSend` (`send-plan.ts`) the one rule for what a send does.
 - Shell pages read activity only through `useActivitySubscription` on the shell's one stream (`src/live/activity-stream.tsx`), never an EventSource of their own.
 - Keep long-lived streams per page few, because HTTP/1.1 allows 6 connections per origin.
+  A shell page has the shell's activity stream and at most one stream of its own (the logs live tail or the audit log's follow); a dashboard has only its own event stream.
+  The shell stream closes while the tab is hidden, the dashboard stream and the live tail after 15 seconds hidden, and the audit follow stays open until it is switched off.
 - Pins change only through `usePinMutation`.
 - `src/shortcuts/chords.ts` is the one list of key bindings, and `docs/use/keyboard-shortcuts.md` mirrors it.
 
