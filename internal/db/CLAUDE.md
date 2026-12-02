@@ -1,0 +1,26 @@
+# Database
+
+## Migrations
+
+- `00001_baseline.sql` is the squashed schema; every change is a new numbered file after it.
+- `Migrate` refuses a database that still has `goose_db_version` with `ErrNotUpgradable` before applying anything.
+- `Migrate` holds its advisory lock polled with `pg_try_advisory_lock`, because a waiter blocked in `pg_advisory_lock` holds a snapshot that a `CREATE INDEX CONCURRENTLY` would wait for.
+- `Open` refuses a direct URL that reaches another database (`ErrDirectURLMismatch`).
+- The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
+
+## Spec-derived SQL functions
+
+- `dashboard_versions.datasource_uids` is generated from `observespec_datasource_uids(spec)`.
+  When the Spec moves datasources, replace the function in a new migration that then runs `UPDATE dashboard_versions SET spec = spec`.
+- `observespec_search_text` and `observespec_search_code` follow the Spec shape the same way, and `message_search_text` follows the mention syntax of `threads`.
+- Full-text search uses the GIN expression indexes over the `*_search_vector` functions; a query uses an index only when it calls the same function on the same columns.
+- A function an index expression reaches calls only built-ins or declares `SET search_path FROM CURRENT`, because index maintenance and `pg_restore` run with a `pg_catalog`-only path.
+- Changing one is a new migration with `CREATE OR REPLACE FUNCTION` and a `REINDEX INDEX` of every index that reaches it.
+- The five per-kind search functions declare `COST 1000`, or the planner evaluates them on every version before joining to the latest.
+- `search_vector` joins its six parts with a one-lexeme gap, so a phrase never matches across two parts.
+
+## Folders in SQL
+
+- `dashboards.folder_id` defaults to General through `general_folder_id()`.
+- The `users_personal_folder` trigger makes each person's personal folder, and `users_personal_folder_contents` with `ON DELETE CASCADE` removes its contents with the user.
+- Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together.
