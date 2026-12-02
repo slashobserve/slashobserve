@@ -96,16 +96,18 @@ func TestWholeMillisecondsWidensTheMacroRangeAroundTheBounds(t *testing.T) {
 	}
 }
 
-func TestLinesMarksTruncationAtTheLimit(t *testing.T) {
+func TestLinesMarksTruncationOnlyWhenMoreRowsExist(t *testing.T) {
 	cases := []struct {
 		name      string
 		limit     int
 		rows      int
+		wantRows  int
 		truncated bool
 	}{
-		{"rows equal the limit", 3, 3, true},
-		{"fewer rows", 3, 2, false},
-		{"limit below one is one", 0, 1, true},
+		{"one row past the limit", 3, 4, 3, true},
+		{"rows equal the limit", 3, 3, 3, false},
+		{"fewer rows", 3, 2, 2, false},
+		{"limit below one is one", 0, 2, 1, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -114,10 +116,26 @@ func TestLinesMarksTruncationAtTheLimit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if frames[0].Rows() != tc.wantRows {
+				t.Fatalf("rows = %d, want %d", frames[0].Rows(), tc.wantRows)
+			}
 			if got := frames[0].Meta != nil && frames[0].Meta.Truncated; got != tc.truncated {
 				t.Fatalf("truncated = %v, want %v", got, tc.truncated)
 			}
 		})
+	}
+}
+
+func TestLinesNameTheFiltersNoTableTook(t *testing.T) {
+	conn := &fakeConn{columns: logColumns, rows: logLines(1)}
+	req := linesRequest("WITH l AS (SELECT now64(9) AS Timestamp, 'x' AS Body) SELECT Timestamp, Body FROM l WHERE $__timeFilter(Timestamp)", datasource.Backward, 10)
+	req.Query.Filters = []datasource.AdhocFilter{{Key: "service", Op: "=", Value: "cart"}}
+	frames, err := linesDatasource(conn).Lines(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := datasource.MergeMeta(frames).UnappliedFilters; !reflect.DeepEqual(got, []string{"service"}) {
+		t.Fatalf("unapplied = %q, want [service]", got)
 	}
 }
 

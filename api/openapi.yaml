@@ -4042,6 +4042,13 @@ components:
           description: >-
             One plain sentence that says why a search returned no rows when the datasource can tell, present only on an empty Elasticsearch or OpenSearch result whose KQL query asks for a keyword value that no document has in the range:
             it names the value and the values the field does have, and says when one differs only by letter case, because keyword values are case sensitive.
+        unapplied_filters:
+          type: array
+          items:
+            type: string
+          description: >-
+            The keys of the dashboard's ad hoc filters that no query applied, so the data is not filtered by them; present only when there is one.
+            Only ClickHouse leaves a filter out, when a variable with `applyToAll` reaches a query that reads no table the server recognises, such as a CTE or a table function, or no table with a column of that key.
         note:
           type: string
           description: >-

@@ -121,6 +121,7 @@ type dataMeta struct {
 	SeriesTotal    int             `json:"series_total,omitempty"`
 	Warning        string          `json:"warning,omitempty"`
 	Hint           string          `json:"hint,omitempty"`
+	Unapplied      []string        `json:"unapplied_filters,omitempty"`
 	Note           string          `json:"note,omitempty"`
 	Rows           int             `json:"rows"`
 	RowsTotal      int             `json:"rows_total,omitempty"`
@@ -155,6 +156,7 @@ type resultMeta struct {
 	seriesShown    int
 	seriesTotal    int
 	hint           string
+	unapplied      []string
 	rows           int
 	rowsTotal      int
 	oldest         time.Time
@@ -173,6 +175,7 @@ func resultMetaOf(kind queryproxy.Kind, frames []datasource.Frame) resultMeta {
 		partial:        merged.Partial,
 		warning:        merged.Warning,
 		hint:           merged.Hint,
+		unapplied:      merged.UnappliedFilters,
 		rowsTotal:      merged.RowsTotal,
 		jobsDone:       merged.JobsDone,
 		jobsTotal:      merged.JobsTotal,
@@ -528,6 +531,7 @@ func dataBody(e dataEntry, cached bool, executedAt time.Time, sourcePanel string
 			SeriesTotal:    e.meta.seriesTotal,
 			Warning:        e.meta.warning,
 			Hint:           e.meta.hint,
+			Unapplied:      e.meta.unapplied,
 			Note:           e.meta.note(e.canPage),
 			Rows:           e.meta.rows,
 			RowsTotal:      e.meta.rowsTotal,

@@ -1,6 +1,9 @@
 package datasource
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestMergeMetaSumsCounts(t *testing.T) {
 	frames := []Frame{
@@ -10,10 +13,10 @@ func TestMergeMetaSumsCounts(t *testing.T) {
 	}
 	got := MergeMeta(frames)
 	want := FrameMeta{Truncated: true, Partial: true, RowsTotal: 10, JobsDone: 3, JobsTotal: 9, InspectedBytes: 150, Bytes: 15}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("merged = %+v, want %+v", got, want)
 	}
-	if got := MergeMeta(nil); got != (FrameMeta{}) {
+	if got := MergeMeta(nil); !reflect.DeepEqual(got, FrameMeta{}) {
 		t.Fatalf("merged nothing = %+v, want zero", got)
 	}
 }
@@ -24,6 +27,26 @@ func TestMarkPartialGivesAnEmptyResultAFrameToCarryTheFlag(t *testing.T) {
 	got := MergeMeta(frames)
 	if len(frames) != 1 || len(frames[0].Fields) != 0 || !got.Partial || got.Warning != "store a is down" {
 		t.Fatalf("frames = %+v, merged = %+v", frames, got)
+	}
+}
+
+func TestMarkUnapplied(t *testing.T) {
+	tests := []struct {
+		name   string
+		frames []Frame
+		keys   []string
+		want   []Frame
+	}{
+		{"no keys leaves the frames alone", []Frame{{Name: "a"}}, nil, []Frame{{Name: "a"}}},
+		{"no frames gets one to carry the keys", nil, []string{"service"}, []Frame{{Fields: []Field{}, Meta: &FrameMeta{UnappliedFilters: []string{"service"}}}}},
+		{"keys go on the first frame and keep its meta", []Frame{{Name: "a", Meta: &FrameMeta{Truncated: true, UnappliedFilters: []string{"host"}}}, {Name: "b"}}, []string{"service", "host"}, []Frame{{Name: "a", Meta: &FrameMeta{Truncated: true, UnappliedFilters: []string{"host", "service"}}}, {Name: "b"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := MarkUnapplied(tt.frames, tt.keys); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("frames = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
 

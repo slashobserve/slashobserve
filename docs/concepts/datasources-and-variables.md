@@ -244,6 +244,8 @@ How the filters reach the query depends on the datasource:
 
 A ClickHouse variable with `applyToAll` also filters every query on its datasource that leaves out `$name`.
 It does this through `additional_table_filters` on the tables the query reads, and each table gets only the filters whose key is one of its columns.
+A filter that reaches none of them is not applied, because the query reads no table the server recognises, such as a CTE or a table function, or no table with that column.
+The panel then says so in a row under its body, such as "Filter not applied: service", and the panel data names the keys in `meta.unapplied_filters`.
 Without `applyToAll`, a query that leaves out `$name` ignores the filters.
 The Grafana importer sets `applyToAll` on every ClickHouse, Elasticsearch and OpenSearch ad hoc variable.
 

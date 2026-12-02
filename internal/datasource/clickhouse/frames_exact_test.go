@@ -55,20 +55,6 @@ func TestSeriesFramesWarnWhenAValueIsRounded(t *testing.T) {
 	}
 }
 
-func TestTruncationKeepsTheRoundingWarning(t *testing.T) {
-	at := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
-	rs := &resultSet{
-		columns: []column{{name: "Time", typ: datasource.FieldTime}, {name: "count", typ: datasource.FieldNumber}},
-		rows:    [][]any{{at, int64(9007199254740993)}},
-	}
-
-	frames := markTruncated(rs.seriesFrames(), rs, datasource.Limits{MaxRows: 1})
-
-	if meta := frames[0].Meta; meta == nil || !meta.Truncated || meta.Warning != roundedValueWarning {
-		t.Fatalf("meta = %+v", meta)
-	}
-}
-
 type textDecimal struct {
 	text  string
 	float float64

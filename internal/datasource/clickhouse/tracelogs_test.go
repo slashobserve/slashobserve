@@ -28,7 +28,7 @@ func TestTraceLogsQueryBindsEveryValueAsAParameter(t *testing.T) {
 				"from":  "2026-11-06 06:29:00.500000000",
 				"to":    "2026-11-06 06:31:00.500000000",
 				"trace": "0af7651916cd43dd8448eb211c80319c",
-				"n":     "500",
+				"n":     "501",
 			},
 		},
 		{
@@ -40,7 +40,7 @@ func TestTraceLogsQueryBindsEveryValueAsAParameter(t *testing.T) {
 				"to":    "2026-11-06 06:31:00.500000000",
 				"trace": "0af7651916cd43dd8448eb211c80319c",
 				"span":  "b7ad6b7169203331",
-				"n":     "7",
+				"n":     "8",
 			},
 		},
 	}

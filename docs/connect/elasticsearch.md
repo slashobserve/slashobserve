@@ -245,7 +245,7 @@ What a query returns depends on its kind and form:
 - A Query DSL body with `aggs` runs with `size` forced to 0, and its result is folded into series or a table, whatever the kind.
   A body without `aggs` returns lines like an instant query, with `size` capped at the line limit.
 
-Lines are capped at 5,000 and at the query's row limit, whichever is lower, and `meta.truncated` says the cap was reached.
+Lines are capped at 5,000 and at the query's row limit, whichever is lower, and `meta.truncated` says more documents matched than the cap let through.
 `meta.rows_total` is the number of matching documents when Elasticsearch counted them exactly, which it does up to 10,000, and is left out beyond that.
 `meta.partial` says the cluster timed out or a shard failed.
 A range query is refused when its step would make more than 11,000 buckets or more points than the point limit.

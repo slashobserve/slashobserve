@@ -467,6 +467,10 @@ type searchResponse struct {
 
 func (r searchResponse) partial() bool { return r.TimedOut || r.Shards.Failed > 0 }
 
+func cut(resp searchResponse, size int) bool {
+	return size > 0 && len(resp.Hits.Hits) == size && resp.Hits.Total.Value > int64(size)
+}
+
 func parseSearch(raw []byte) (searchResponse, error) {
 	var resp searchResponse
 	if err := json.Unmarshal(raw, &resp); err != nil {
@@ -495,7 +499,7 @@ func (d *Datasource) resultFrames(raw []byte, body map[string]any, prep prepared
 		return nil, err
 	}
 	frame.Meta = &datasource.FrameMeta{
-		Truncated: len(resp.Hits.Hits) == body["size"].(int),
+		Truncated: cut(resp, body["size"].(int)),
 		Partial:   resp.partial(),
 	}
 	if resp.Hits.Total.Relation == "eq" {

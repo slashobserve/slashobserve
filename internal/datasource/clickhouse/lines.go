@@ -21,16 +21,20 @@ var _ datasource.LineSource = (*Datasource)(nil)
 
 func (d *Datasource) Lines(ctx context.Context, req datasource.LinesRequest) ([]datasource.Frame, error) {
 	var frames []datasource.Frame
-	err := d.readLines(ctx, req.Query, req.Range, readTimeLines, func(ctx context.Context, inner string, lim datasource.Limits, extra ch.Settings, _ bool) error {
-		lim.MaxRows = min(max(req.Limit, 1), lim.MaxRows)
-		rs, err := d.fetchWith(ctx, linesQuery(inner, req.Direction), lim, linesParameters(req.Range, lim.MaxRows, 0), extra)
+	unapplied, err := d.readLines(ctx, req.Query, req.Range, readTimeLines, func(ctx context.Context, inner string, lim datasource.Limits, extra ch.Settings, _ bool) error {
+		n := min(max(req.Limit, 1), lim.MaxRows)
+		lim.MaxRows = n + 1
+		rs, err := d.fetchWith(ctx, linesQuery(inner, req.Direction), lim, linesParameters(req.Range, n+1, 0), extra)
 		if err != nil {
 			return err
 		}
-		frames = markTruncated([]datasource.Frame{rs.tableFrame()}, rs, lim)
+		frames = []datasource.Frame{cutFrame(rs, n)}
 		return nil
 	})
-	return frames, err
+	if err != nil {
+		return nil, err
+	}
+	return datasource.MarkUnapplied(frames, unapplied), nil
 }
 
 type linesReader func(ctx context.Context, inner string, lim datasource.Limits, extra ch.Settings, timed bool) error
@@ -43,52 +47,52 @@ const (
 	readAsWritten
 )
 
-func (d *Datasource) readLines(ctx context.Context, q datasource.Query, r datasource.TimeRange, mode readMode, read linesReader) error {
+func (d *Datasource) readLines(ctx context.Context, q datasource.Query, r datasource.TimeRange, mode readMode, read linesReader) ([]string, error) {
 	if err := r.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := d.readOnly(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	lim := d.limits.Tighten(q.Limits)
 	exp, err := macros.Expand(macros.ClickHouse, q.Text, macros.Env{Range: wholeMilliseconds(r), Interval: instantInterval(r), Variables: q.Variables, Dashboard: q.Dashboard, User: q.User})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	text, err := d.guard(exp.Text)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	inner, ordered, err := splitOrdering(text)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	lim.Timeout = d.clampTimeout(lim.Timeout)
 	timeout := effectiveTimeout(ctx, lim.Timeout)
 	ctx, cancel := context.WithTimeout(ctx, lim.Timeout)
 	defer cancel()
-	extra, err := d.tableFilters(ctx, text, q.Filters)
+	extra, unapplied, err := d.tableFilters(ctx, text, q.Filters)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	timed, err := d.selectsTimestamp(ctx, inner, lim, extra)
 	if err != nil {
-		return mapError(ctx, inPersonsText(d.parsedAlone(ctx, err, inner, lim, extra), q.Text, exp), timeout)
+		return nil, mapError(ctx, inPersonsText(d.parsedAlone(ctx, err, inner, lim, extra), q.Text, exp), timeout)
 	}
 	timed = timed && mode != readAsWritten
 	if !timed && mode == readTimeLines {
-		return datasource.Errorf(datasource.ErrInvalidQuery, "%s", linesNeedTimestamp)
+		return nil, datasource.Errorf(datasource.ErrInvalidQuery, "%s", linesNeedTimestamp)
 	}
 	if !timed {
 		if err := requireRange(q.Text, false); err != nil {
-			return err
+			return nil, err
 		}
 		inner = plainSource(text, ordered)
 	}
 	if err := read(ctx, inner, lim, extra, timed); err != nil {
-		return mapError(ctx, inPersonsText(d.parsedAlone(ctx, err, inner, lim, extra), q.Text, exp), timeout)
+		return nil, mapError(ctx, inPersonsText(d.parsedAlone(ctx, err, inner, lim, extra), q.Text, exp), timeout)
 	}
-	return nil
+	return unapplied, nil
 }
 
 func (d *Datasource) parsedAlone(ctx context.Context, err error, inner string, lim datasource.Limits, extra ch.Settings) error {

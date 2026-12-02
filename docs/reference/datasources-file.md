@@ -207,6 +207,7 @@ Those are 15 seconds, 200 series, 100,000 points and 1,000 rows, or the datasour
 How a result counts against the limits:
 
 - For ClickHouse table results (the `table` and `logs` formats, and instant queries) each row counts as one point, so the row limit bounds them.
+  A ClickHouse query that returns more rows than the row limit fails with a limit error instead of being cut, so its result is never marked truncated.
 - A Loki log query reads at most the row limit or 5,000 lines, and each line counts as one point.
 - A Tempo or Jaeger query returns at most the row limit of spans or traces.
 
