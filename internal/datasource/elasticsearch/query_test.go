@@ -365,12 +365,12 @@ func TestQueryRangeOnADSLWithoutAggregationsReturnsLines(t *testing.T) {
 func TestQueryExpandsMacrosInEveryForm(t *testing.T) {
 	f, ds := searchServer(t, `{"hits":{"hits":[]},"aggregations":{"h":{"buckets":[]}}}`)
 	vars := []datasource.Variable{{Name: "svc", Values: []string{"checkout", `pay"ment`}}}
-	dsl := `{"aggs": {"h": {"date_histogram": {"field": "@timestamp", "fixed_interval": "$__interval"}}}, "query": {"query_string": {"query": "service.name:${svc:pipe}"}}}`
+	dsl := `{"aggs": {"h": {"date_histogram": {"field": "@timestamp", "fixed_interval": "$__interval"}}}, "query": {"query_string": {"query": "service.name:$svc"}}}`
 	if _, err := ds.QueryRange(context.Background(), datasource.Query{Text: dsl, Variables: vars}, queryRange, 5*time.Minute); err != nil {
 		t.Fatal(err)
 	}
 	body := f.last(t).body
-	if !strings.Contains(body, `"fixed_interval":"300s"`) || !strings.Contains(body, `service.name:checkout|pay\"ment`) {
+	if !strings.Contains(body, `"fixed_interval":"300s"`) || !strings.Contains(body, `service.name:(\"checkout\" OR \"pay\\\"ment\")`) {
 		t.Fatalf("macros not expanded: %s", body)
 	}
 }

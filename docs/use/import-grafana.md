@@ -447,6 +447,7 @@ A raw document query is reported, because it shows `_source` and SlashObserve sh
 
 Every other query imports as a Query DSL body.
 It holds a `query_string` of the Lucene query, with the bucket aggregations nested in their order around the metrics, keyed by their Grafana ids.
+A variable in that Lucene query expands as it does in the `lucene:` form, so `service:$service` with two values selected reads `service:("a" OR "b")`.
 The bucket aggregations import as follows:
 
 - date histograms with `$__interval` or the fixed interval, and `$__from` and `$__to` as extended bounds;

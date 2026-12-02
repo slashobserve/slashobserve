@@ -173,7 +173,13 @@ func substitute(d Dialect, dsType spec.DatasourceType, query string, refs []spec
 		if c.kind == ctxComment {
 			continue
 		}
-		out, err := expandRef(d, dsType, query, ref, c, env)
+		var out string
+		var err error
+		if c.lucene {
+			out, err = expandInQueryString(d, dsType, query, ref, lx.regions[c.region].start, env)
+		} else {
+			out, err = expandRef(d, dsType, query, ref, c, env)
+		}
 		if err != nil {
 			return Expansion{}, err
 		}

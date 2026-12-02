@@ -31,6 +31,7 @@ type ctx struct {
 	matcher matcherKind
 	region  int
 	tagLen  int
+	lucene  bool
 }
 
 type region struct {
@@ -93,6 +94,9 @@ func newLexer(d Dialect, query string, refs []spec.Reference) (lexer, error) {
 	}
 	if len(query) > codeStart {
 		add(codeStart, len(query), ctx{kind: ctxCode})
+	}
+	if d == Elasticsearch {
+		markQueryStrings(query, l.regions, refs)
 	}
 	for i := range l.regions {
 		if d == PromQL && l.regions[i].ctx.kind == ctxString {
