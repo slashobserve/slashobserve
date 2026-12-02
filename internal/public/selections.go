@@ -27,34 +27,54 @@ func (m Mode) valid() bool {
 }
 
 func EffectiveSelections(mode Mode, d *spec.Dashboard, stored, requested map[string][]string, options OptionsFunc) (map[string][]string, error) {
+	out := storedOf(d, stored)
+	if mode != ModeFree {
+		return out, nil
+	}
+	if err := choose(d, out, requested, viewerMayChoose, options); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func CheckStored(d *spec.Dashboard, stored map[string][]string, options OptionsFunc) error {
+	return choose(d, storedOf(d, stored), stored, hasOptions, options)
+}
+
+func storedOf(d *spec.Dashboard, stored map[string][]string) map[string][]string {
 	out := make(map[string][]string, len(d.Variables))
 	for _, v := range d.Variables {
 		if values, ok := stored[v.Name]; ok {
 			out[v.Name] = slices.Clone(values)
 		}
 	}
-	if mode != ModeFree {
-		return out, nil
-	}
+	return out
+}
+
+func choose(d *spec.Dashboard, out, requested map[string][]string, may func(spec.VariableType) bool, options OptionsFunc) error {
 	for i, v := range d.Variables {
 		values, ok := requested[v.Name]
-		if !ok || !viewerMayChoose(v.Type) {
+		if !ok || !may(v.Type) {
 			continue
 		}
 		if err := checkChoice(v, values, func() ([]string, error) { return options(v.Name, earlierOf(d, i, out)) }); err != nil {
-			return nil, err
+			return err
 		}
 		out[v.Name] = slices.Clone(values)
 	}
-	return out, nil
+	return nil
 }
 
 func viewerMayChoose(t spec.VariableType) bool {
 	switch t {
-	case spec.QueryVariable, spec.CustomVariable, spec.IntervalVariable, spec.DatasourceVariable:
+	case spec.QueryVariable, spec.CustomVariable, spec.IntervalVariable:
 		return true
 	}
 	return false
+}
+
+func hasOptions(t spec.VariableType) bool {
+	return viewerMayChoose(t) || t == spec.DatasourceVariable
 }
 
 func checkChoice(v spec.Variable, values []string, options func() ([]string, error)) error {

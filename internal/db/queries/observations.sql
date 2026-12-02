@@ -135,3 +135,6 @@ RETURNING *;
 
 -- name: SnapshotByID :one
 SELECT * FROM snapshots WHERE id = @id;
+
+-- name: BlocksOfSnapshot :many
+SELECT * FROM observation_blocks WHERE snapshot_id = @snapshot_id;

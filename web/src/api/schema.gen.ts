@@ -3104,7 +3104,7 @@ export interface paths {
         };
         /**
          * Read the frozen data of a snapshot block.
-         * @description Anyone who can view the observation's folder may read it. `data` is exactly what the panel data route returned when the snapshot was taken, and `query` the frozen panel's queries, which stay inside the workspace.
+         * @description Anyone who can view the observation's folder may read it while they can see one of its blocks, so a requested snapshot block is read only by its author, editors and Admins, like the block itself; a snapshot a published RCA revision holds stays readable by anyone who can view the observation, and one no block or revision holds only by editors. Any other caller gets 404 `not_found`, the answer of an unknown id. `data` is exactly what the panel data route returned when the snapshot was taken, and `query` the frozen panel's queries, which stay inside the workspace.
          */
         get: operations["getSnapshot"];
         put?: never;
@@ -3935,7 +3935,7 @@ export interface paths {
         put?: never;
         /**
          * Create a public link that opens the dashboard read-only without sign-in.
-         * @description Needs Manage on the dashboard's folder, because the link widens access beyond the folder's permission list; service-account keys with that level may call it too. The link always shows the dashboard's latest version. The response carries the token and the link's URL once; the server keeps only the token's SHA-256 and a 12 character prefix, so a lost token cannot be shown again. `frozen` variables always use `selections`; `free` variables let the viewer choose values of query, custom, interval and datasource variables among the options the server computes, starting from `selections`. A `free` link's `selections` are checked against the options the server computes for each variable when the link is created, so a value that is not an option is refused with 422 `selection_not_allowed` instead of producing a link whose panels all fail; a `frozen` link keeps whatever it is given. A dashboard has at most 20 unexpired links; an expired link no longer counts. An optional `label` of up to 80 characters says what the link is for; a longer one or one with a control character is refused with 400 `invalid_request`.
+         * @description Needs Manage on the dashboard's folder, because the link widens access beyond the folder's permission list; service-account keys with that level may call it too. The link always shows the dashboard's latest version. The response carries the token and the link's URL once; the server keeps only the token's SHA-256 and a 12 character prefix, so a lost token cannot be shown again. `frozen` variables always use `selections`; `free` variables let the viewer choose values of query, custom and interval variables among the options the server computes, starting from `selections`, while datasource variables always use `selections` or the dashboard's default. A `free` link's `selections` are checked against the options the server computes for each variable when the link is created, so a value that is not an option is refused with 422 `selection_not_allowed` instead of producing a link whose panels all fail; a `frozen` link keeps whatever it is given. A dashboard has at most 20 unexpired links; an expired link no longer counts. An optional `label` of up to 80 characters says what the link is for; a longer one or one with a control character is refused with 400 `invalid_request`.
          */
         post: operations["createPublicLink"];
         delete?: never;
@@ -4003,7 +4003,7 @@ export interface paths {
         };
         /**
          * Run the saved queries of one panel of a public link's dashboard.
-         * @description Needs no session or key: the token in the path is the only credential. Behaves like the panel data of a dashboard version, for the link's latest version, with the same parameters, query-text refusal, limits and cache. A `frozen` link ignores every `var-<name>` parameter and uses its stored selections. A `free` link accepts a value for a query, custom, interval or datasource variable only when it is one of the options the server lists for it under the choices of the variables before it, `$__all` when the variable includes All, and answers 400 `selection_not_allowed` otherwise; textbox, adhoc, group by and constant variables always use the stored selections or the dashboard's defaults. Each link may have at most 8 requests in flight.
+         * @description Needs no session or key: the token in the path is the only credential. Behaves like the panel data of a dashboard version, for the link's latest version, with the same parameters, query-text refusal, limits and cache. A `frozen` link ignores every `var-<name>` parameter and uses its stored selections. A `free` link accepts a value for a query, custom or interval variable only when it is one of the options the server lists for it under the choices of the variables before it, `$__all` when the variable includes All, and answers 400 `selection_not_allowed` otherwise; datasource, textbox, adhoc, group by and constant variables always use the stored selections or the dashboard's defaults, and a value given for one is ignored. Each link may have at most 8 requests in flight. An error keeps the code panel data would answer, but its `error` is a fixed text per code, never the datasource's own message, which can name tables, columns or parts of the hidden queries.
          */
         get: operations["getPublicPanelData"];
         put?: never;
@@ -4027,7 +4027,7 @@ export interface paths {
         };
         /**
          * List the values of one variable of a public link's dashboard.
-         * @description Needs no session or key: the token in the path is the only credential. Behaves like the variable values of a dashboard version, for the link's latest version. The `var-<name>` selections of earlier variables follow the link's rule, as for panel data, and a selection for the listed variable or a later one is ignored.
+         * @description Needs no session or key: the token in the path is the only credential. Behaves like the variable values of a dashboard version, for the link's latest version. The `var-<name>` selections of earlier variables follow the link's rule, as for panel data, and a selection for the listed variable or a later one is ignored. An error keeps its code and answers a fixed text per code, as for panel data.
          */
         get: operations["getPublicVariableValues"];
         put?: never;

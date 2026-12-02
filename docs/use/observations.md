@@ -751,6 +751,7 @@ An observation lives in one folder and follows that folder's access, as a dashbo
 A requested block is not part of the page's settled content until someone who can edit keeps it.
 Until then only its author, editors and admins see it.
 Viewers and other commenters read the page without it, in the app, over the API, in MCP and in the CLI.
+The data of a requested snapshot block follows the same rule, and anyone else reading it by id gets 404 `not_found`.
 An editor keeps a requested block or discards it, and the one who asked for it may discard it too.
 
 An observation in My Dashboards is private to its owner.

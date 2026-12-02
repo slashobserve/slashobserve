@@ -12,7 +12,6 @@ const viewerChoiceTypes: ReadonlySet<Variable["type"]> = new Set([
   "query",
   "custom",
   "interval",
-  "datasource",
 ])
 
 export function availableOnPublicLink(panelType: string): boolean {

@@ -49,8 +49,9 @@ Create a new link and revoke the old one.
 Each link is **Frozen** or **Free**.
 
 - A frozen link always uses the selections stored with it, whatever the address says.
-- A free link lets the viewer choose values of query, custom, interval and datasource variables.
+- A free link lets the viewer choose values of query, custom and interval variables.
   The viewer can choose only among the options the server lists for that variable, so nobody can type in a label value the dashboard does not offer.
+- Datasource variables are always frozen, on a free link too: they keep the datasource stored with the link, or the dashboard's default when none is stored, so a viewer cannot point the dashboard's queries at another datasource.
 - Textbox, adhoc, group by and constant variables keep the stored selections or the dashboard's defaults.
 - When you create a free link, the server checks its stored selections against those options.
   A value that is not an option is refused, instead of making every panel fail for the viewer.
@@ -228,3 +229,6 @@ Details of `admins_only_folder`:
   The answer then also has a `datasource` field.
 
 A free link also answers 400 `selection_not_allowed` on a public route when a request carries a value that is not one of the variable's options.
+
+A public route that fails answers the same status and code as the signed-in route, with a fixed message for that code.
+It never passes on a datasource's own error text, because that text can name tables, columns or parts of the queries the link hides.

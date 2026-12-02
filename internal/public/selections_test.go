@@ -88,8 +88,8 @@ func TestEffectiveSelectionsFree(t *testing.T) {
 		{"an interval option", map[string][]string{"step": {"5m"}}, map[string][]string{"env": {"prod"}, "step": {"5m"}, "note": {"stored note"}, "by": {"job"}}, false},
 		{"auto interval", map[string][]string{"step": {"$__auto"}}, map[string][]string{"env": {"prod"}, "step": {"$__auto"}, "note": {"stored note"}, "by": {"job"}}, false},
 		{"an interval outside the options", map[string][]string{"step": {"1s"}}, nil, true},
-		{"a datasource option", map[string][]string{"ds": {"prom2"}}, map[string][]string{"env": {"prod"}, "ds": {"prom2"}, "note": {"stored note"}, "by": {"job"}}, false},
-		{"a datasource outside the options", map[string][]string{"ds": {"other"}}, nil, true},
+		{"a datasource option keeps the stored or default datasource", map[string][]string{"ds": {"prom2"}}, stored, false},
+		{"a datasource outside the options is ignored too", map[string][]string{"ds": {"other"}}, stored, false},
 		{"textbox, adhoc, group by and constant keep the stored or default", map[string][]string{"note": {"x"}, "filters": {"job|=|api"}, "by": {"pod"}, "fixed": {"y"}}, stored, false},
 		{"an unknown variable is ignored", map[string][]string{"nope": {"x"}}, stored, false},
 	}
@@ -136,5 +136,43 @@ func TestEffectiveSelectionsPassesOptionErrorsThrough(t *testing.T) {
 	_, err := EffectiveSelections(ModeFree, selectionsDashboard(), nil, map[string][]string{"region": {"eu"}}, calls.options)
 	if err == nil || errors.Is(err, ErrSelectionNotAllowed) {
 		t.Fatalf("err = %v, want the options error", err)
+	}
+}
+
+func TestEffectiveSelectionsFreeKeepsTheStoredDatasource(t *testing.T) {
+	calls := &optionCalls{}
+	stored := map[string][]string{"ds": {"prom"}}
+	got, err := EffectiveSelections(ModeFree, selectionsDashboard(), stored, map[string][]string{"ds": {"prom2"}, "env": {"staging"}}, calls.options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string][]string{"ds": {"prom"}, "env": {"staging"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	if _, asked := calls.earlier["ds"]; asked {
+		t.Fatal("the datasource options were computed for a viewer's choice")
+	}
+}
+
+func TestCheckStoredChecksEveryVariableWithOptions(t *testing.T) {
+	cases := []struct {
+		name    string
+		stored  map[string][]string
+		refused bool
+	}{
+		{"a datasource option", map[string][]string{"ds": {"prom2"}}, false},
+		{"a datasource outside the options", map[string][]string{"ds": {"other"}}, true},
+		{"a custom option", map[string][]string{"env": {"staging"}}, false},
+		{"a query value outside the options", map[string][]string{"pod": {"secret-pod"}}, true},
+		{"a textbox value", map[string][]string{"note": {"anything"}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := &optionCalls{}
+			err := CheckStored(selectionsDashboard(), tc.stored, calls.options)
+			if tc.refused != errors.Is(err, ErrSelectionNotAllowed) || (!tc.refused && err != nil) {
+				t.Fatalf("err = %v, refused %t", err, tc.refused)
+			}
+		})
 	}
 }
