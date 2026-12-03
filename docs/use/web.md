@@ -278,6 +278,7 @@ The pane has three tabs:
 
 - **Data** shows the panel's results after its transforms as a table of up to 500 rows, with **Download CSV** and **Save as PNG**.
   The CSV starts a text cell that begins with `=`, `+`, `-` or `@` with a single quote, so a spreadsheet does not run it as a formula; numbers are written as they are.
+  A NaN or infinite value is written `NaN`, `+Inf` or `-Inf`, and a cell that is exactly `+Inf` or `-Inf` gets no quote.
 - **Query** shows the time range and step the server ran, and for each query its datasource, step, saved text, the text as run and the variables it uses with their selected values.
   The text as run is the query after variables and macros are expanded.
   It shows when it differs from the saved text and never on a public link.

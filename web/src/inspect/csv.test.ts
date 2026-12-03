@@ -89,6 +89,28 @@ describe("framesToCsv", () => {
     ])
   })
 
+  it("writes NaN and infinite numbers as NaN, +Inf and -Inf without a formula prefix", () => {
+    const frame: PreparedFrame = {
+      ref: "A",
+      fields: [
+        {
+          name: "text",
+          type: "string",
+          values: ["-Inf", "+Inf", "-Inf+1", "+Infinity"],
+        },
+        { name: "n", type: "number", values: [NaN, Infinity, -Infinity, 2] },
+      ],
+    }
+    expect(rows(framesToCsv([frame]))).toEqual([
+      "text,n",
+      "-Inf,NaN",
+      "+Inf,+Inf",
+      "'-Inf+1,-Inf",
+      "'+Infinity,2",
+      "",
+    ])
+  })
+
   it("joins frames on time when every frame has unique times", () => {
     const csv = framesToCsv([
       series("A", 'up{pod="a"}', [t1, t2], [1, 2]),
