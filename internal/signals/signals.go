@@ -9,6 +9,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/ttlcache"
 )
 
 const (
@@ -45,7 +46,8 @@ type Deps struct {
 }
 
 type Service struct {
-	deps Deps
+	deps   Deps
+	caches readingCaches
 
 	mu       sync.Mutex
 	inFlight map[string]int
@@ -59,7 +61,12 @@ func New(deps Deps) *Service {
 		deps.Now = time.Now
 	}
 	return &Service{
-		deps:     deps,
+		deps: deps,
+		caches: readingCaches{
+			read:    ttlcache.New[readingKey, Reading](ChangedTTL, readingsMaxCost),
+			failed:  ttlcache.New[readingKey, error](failedTTL, readingsMaxCost),
+			flights: ttlcache.NewGroup[Reading](readingDeadline, deps.Logger),
+		},
 		inFlight: map[string]int{},
 	}
 }
@@ -101,6 +108,8 @@ const (
 	CodeCredentials = "credentials"
 	CodeRefused     = "refused"
 	CodeFailed      = "failed"
+	CodeNoSpanData  = "no_span_data"
+	CodeUnsupported = "unsupported"
 )
 
 var unavailableTexts = []struct {

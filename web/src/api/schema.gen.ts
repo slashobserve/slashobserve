@@ -2268,6 +2268,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/signals/changed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the biggest moves per service in a window against the window before it.
+         * @description The chat's start page reads it to show what changed, such as "payments, errors per minute, up 6x", "checkout, p95 latency, up 1.8x" or "frontend, requests per second, down 30%". The server reads OpenTelemetry server spans from every datasource the caller can query that holds them, and compares the window that ends now with the window of the same length before it. On Prometheus it reads the span metrics of the OpenTelemetry Collector (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket`, or the other names the connector and the older processor write, with the labels `service_name`, `span_kind` and `status_code`): one query lists which are present, then one query each for calls, errors and p95 latency over both windows, and one range query for the error rate across the current window. On ClickHouse it reads `otel_traces` with one query for both windows and one for the error rate across the current window. Other datasource types are listed under `unavailable` as `unsupported`, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on. Every query is built by the server, never from the caller, and runs under the server's limits (15 seconds, 400 series, 6000 rows and 100000 points), holding one of the shared upstream slots, for at most 200 services per datasource. No model is called; the same readings always give the same moves. Each measure has a floor so noise is not reported: requests per second moves when the busier window holds at least 60 calls and the change, with 10 calls added to both sides, is at least 1.25 times either way; errors per minute when the busier window holds at least 10 errors and the change, with 5 errors added to both sides, is at least 2 times; p95 latency when both windows hold at least 50 calls and the change is at least 1.5 times. Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus before ClickHouse. An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered. Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken. `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400. Viewers and above may call it, service-account keys included.
+         */
+        get: operations["listChangedSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/revisions": {
         parameters: {
             query?: never;
@@ -5215,6 +5235,67 @@ export interface components {
                 /** @description The label, attribute, column or field that holds the service; empty when the source has none. */
                 field: string;
                 /** @description `true` when the source listed more than 200 services and only the first 200 were merged. */
+                truncated: boolean;
+            }[];
+            unavailable: components["schemas"]["SignalUnavailable"][];
+        };
+        SignalMove: {
+            service: string;
+            /**
+             * @description What moved; `errors_per_minute` counts server spans with an error status.
+             * @enum {string}
+             */
+            measure: "errors_per_minute" | "p95_latency_ms" | "requests_per_second";
+            /**
+             * @description The measure in words, as the chat shows it.
+             * @enum {string}
+             */
+            label: "errors per minute" | "p95 latency" | "requests per second";
+            /** @description The uid of the datasource the move was read from. */
+            datasource: string;
+            /** @description The measure over the earlier window, in its unit (per minute, milliseconds or per second), rounded to 3 decimals. */
+            previous: number;
+            /** @description The measure over the current window, in the same unit. */
+            current: number;
+            /** @description `current` divided by `previous`; null when `previous` is 0. */
+            factor: number | null;
+            /** @enum {string} */
+            direction: "up" | "down";
+            /** @description The move in words: `up 6x` or `up 1.8x` from 1.5 times up, `up 30%` below that, `down 30%`, `down to 0` when the measure stopped, and `new` when it was 0 before. */
+            change: string;
+            /**
+             * Format: date-time
+             * @description On an error rise only, about when it started; absent when the range read did not answer or found no clear start.
+             */
+            since?: string;
+        };
+        SignalChanges: {
+            window_seconds: number;
+            /** @description How long each datasource's reading is kept before it is read again. */
+            refresh_seconds: number;
+            moves: components["schemas"]["SignalMove"][];
+            /** @description Every datasource the moves were read from, Prometheus first, then ClickHouse, each by uid. */
+            read: {
+                datasource: string;
+                /** @enum {string} */
+                type: "prometheus" | "clickhouse";
+                /** @description The span metric (its calls counter) or the table the reading came from, such as `traces_span_metrics_calls_total` or `otel_traces`. */
+                source: string;
+                /**
+                 * Format: date-time
+                 * @description The start of the current window; the earlier window ends here.
+                 */
+                from: string;
+                /**
+                 * Format: date-time
+                 * @description The end of the current window.
+                 */
+                to: string;
+                /** Format: date-time */
+                read_at: string;
+                /** @description The services the reading holds, after `service` narrowed it. */
+                services: number;
+                /** @description `true` when the datasource held more than 200 services and only the busiest were read. */
                 truncated: boolean;
             }[];
             unavailable: components["schemas"]["SignalUnavailable"][];
@@ -15415,6 +15496,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignalServices"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listChangedSignals: {
+        parameters: {
+            query?: {
+                /** @description The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, aligned to the minute. */
+                window?: string;
+                /** @description How many moves to return. */
+                limit?: number;
+                /** @description Rank only these services; repeat it for each, at most 50. */
+                service?: string[];
+                /** @description Read only these datasources, by uid; repeat it for each, at most 50. */
+                datasource?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The biggest moves, and which datasources they were read from. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalChanges"];
                 };
             };
             400: components["responses"]["BadRequest"];

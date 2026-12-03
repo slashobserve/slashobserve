@@ -46,3 +46,72 @@ signals-services:
         $ref: "../openapi.yaml#/components/responses/TooManyRequests"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+signals-changed:
+  get:
+    operationId: listChangedSignals
+    x-audit: { none: "server-built reads for the chat's start page; carries no query from the caller" }
+    summary: List the biggest moves per service in a window against the window before it.
+    description: >-
+      The chat's start page reads it to show what changed, such as "payments, errors per minute, up 6x", "checkout, p95 latency, up 1.8x" or "frontend, requests per second, down 30%".
+      The server reads OpenTelemetry server spans from every datasource the caller can query that holds them, and compares the window that ends now with the window of the same length before it.
+      On Prometheus it reads the span metrics of the OpenTelemetry Collector (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket`, or the other names the connector and the older processor write, with the labels `service_name`, `span_kind` and `status_code`): one query lists which are present, then one query each for calls, errors and p95 latency over both windows, and one range query for the error rate across the current window.
+      On ClickHouse it reads `otel_traces` with one query for both windows and one for the error rate across the current window.
+      Other datasource types are listed under `unavailable` as `unsupported`, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on.
+      Every query is built by the server, never from the caller, and runs under the server's limits (15 seconds, 400 series, 6000 rows and 100000 points), holding one of the shared upstream slots, for at most 200 services per datasource.
+      No model is called; the same readings always give the same moves.
+      Each measure has a floor so noise is not reported: requests per second moves when the busier window holds at least 60 calls and the change, with 10 calls added to both sides, is at least 1.25 times either way; errors per minute when the busier window holds at least 10 errors and the change, with 5 errors added to both sides, is at least 2 times; p95 latency when both windows hold at least 50 calls and the change is at least 1.5 times.
+      Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus before ClickHouse.
+      An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered.
+      Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken.
+      `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read.
+      A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
+      Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400.
+      Viewers and above may call it, service-account keys included.
+    parameters:
+      - name: window
+        in: query
+        description: The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, aligned to the minute.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 16
+          default: 1h
+      - name: limit
+        in: query
+        description: How many moves to return.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+      - name: service
+        in: query
+        description: Rank only these services; repeat it for each, at most 50.
+        schema:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+      - name: datasource
+        in: query
+        description: Read only these datasources, by uid; repeat it for each, at most 50.
+        schema:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+    responses:
+      "200":
+        description: The biggest moves, and which datasources they were read from.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SignalChanges"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

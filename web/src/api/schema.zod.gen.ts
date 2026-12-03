@@ -61,6 +61,8 @@ const schemaDatasourceStatus = z.strictObject({ uid: z.string(), type: z.string(
 const schemaDatasourceList = z.strictObject({ datasources: z.array(schemaDatasourceStatus) })
 const schemaSignalUnavailable = z.strictObject({ datasource: z.string(), signal: z.exactOptional(z.enum(["logs","traces","metrics"])), code: z.enum(["busy","timeout","unavailable","credentials","refused","failed","no_span_data","unsupported"]), message: z.string() })
 const schemaSignalServices = z.strictObject({ window_seconds: z.number(), services: z.array(z.strictObject({ name: z.string(), signals: z.array(z.enum(["logs","traces","metrics"])), sources: z.array(z.strictObject({ datasource: z.string(), signal: z.enum(["logs","traces","metrics"]) })) })), truncated: z.boolean(), read: z.array(z.strictObject({ datasource: z.string(), type: z.string(), signal: z.enum(["logs","traces","metrics"]), field: z.string(), truncated: z.boolean() })), unavailable: z.array(schemaSignalUnavailable) })
+const schemaSignalMove = z.strictObject({ service: z.string(), measure: z.enum(["errors_per_minute","p95_latency_ms","requests_per_second"]), label: z.enum(["errors per minute","p95 latency","requests per second"]), datasource: z.string(), previous: z.number(), current: z.number(), factor: z.nullable(z.number()), direction: z.enum(["up","down"]), change: z.string(), since: z.exactOptional(z.string()) })
+const schemaSignalChanges = z.strictObject({ window_seconds: z.number(), refresh_seconds: z.number(), moves: z.array(schemaSignalMove), read: z.array(z.strictObject({ datasource: z.string(), type: z.enum(["prometheus","clickhouse"]), source: z.string(), from: z.string(), to: z.string(), read_at: z.string(), services: z.number(), truncated: z.boolean() })), unavailable: z.array(schemaSignalUnavailable) })
 const schemaDatasourceLimits = z.strictObject({ timeout: z.exactOptional(z.string()), max_series: z.exactOptional(z.number()), max_points: z.exactOptional(z.number()), max_rows: z.exactOptional(z.number()), max_concurrent_queries: z.exactOptional(z.number()) })
 const schemaDatasourceFieldRoles = z.strictObject({ message: z.exactOptional(z.string()), level: z.exactOptional(z.string()), service: z.exactOptional(z.string()), trace_id: z.exactOptional(z.string()), span_id: z.exactOptional(z.string()) })
 const schemaDatasourceSecrets = z.strictObject({ password: z.exactOptional(z.string()), bearer_token: z.exactOptional(z.string()), api_key: z.exactOptional(z.string()), headers: z.exactOptional(z.record(z.string(), z.string())) })
@@ -373,6 +375,8 @@ export const componentSchemas = {
   DatasourceList: schemaDatasourceList,
   SignalUnavailable: schemaSignalUnavailable,
   SignalServices: schemaSignalServices,
+  SignalMove: schemaSignalMove,
+  SignalChanges: schemaSignalChanges,
   DatasourceLimits: schemaDatasourceLimits,
   DatasourceFieldRoles: schemaDatasourceFieldRoles,
   DatasourceSecrets: schemaDatasourceSecrets,
@@ -730,6 +734,7 @@ export const responseSchemas = {
   "/datasources/{uid}/labels/{name}/values": { get: { 200: z.strictObject({ datasource: z.string(), label: z.string(), values: z.array(z.string()), truncated: z.boolean() }), 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
   "/datasources/{uid}/services": { get: { 200: z.strictObject({ datasource: z.string(), signal: z.enum(["logs","traces","metrics"]), field: z.string(), window_seconds: z.number(), services: z.array(z.string()), truncated: z.boolean() }), 400: schemaError, 401: schemaError, 404: schemaError, 422: schemaError, 429: schemaError, 500: schemaError, 502: schemaError, 504: schemaError } },
   "/signals/services": { get: { 200: schemaSignalServices, 400: schemaError, 401: schemaError, 429: schemaError, 500: schemaError } },
+  "/signals/changed": { get: { 200: schemaSignalChanges, 400: schemaError, 401: schemaError, 429: schemaError, 500: schemaError } },
   "/dashboards/{id}/revisions": { get: { 200: z.strictObject({ revisions: z.array(schemaRevision), next_cursor: z.nullable(z.string()) }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/dashboards/{id}/revisions/{revision_id}": { get: { 200: schemaRevisionEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/dashboards/{id}/suggestions": { post: { 202: schemaSuggestionEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: z.union([schemaError, schemaValidationError]), 429: schemaError, 500: schemaError, 503: schemaError } },

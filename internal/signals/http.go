@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -32,6 +33,7 @@ func NewHandler(s *Service, logger *slog.Logger) *Handler {
 
 func (h *Handler) Register(api auth.Routes) {
 	api.GET("/signals/services", auth.RoleViewer, h.services)
+	api.GET("/signals/changed", auth.RoleViewer, h.changed)
 }
 
 type sourceReadJSON struct {
@@ -111,6 +113,8 @@ func unavailableOut(list []Unavailable) []unavailableJSON {
 	return out
 }
 
+const maxScopeNames = 50
+
 func seconds(d time.Duration) int { return int(d / time.Second) }
 
 func (h *Handler) admit(c *gin.Context) (release func(), ok bool) {
@@ -155,3 +159,114 @@ func readQuery(c *gin.Context, allowed map[string]bool) (url.Values, bool) {
 	}
 	return query, true
 }
+
+type moveJSON struct {
+	Service    string   `json:"service"`
+	Measure    Measure  `json:"measure"`
+	Label      string   `json:"label"`
+	Datasource string   `json:"datasource"`
+	Previous   float64  `json:"previous"`
+	Current    float64  `json:"current"`
+	Factor     *float64 `json:"factor"`
+	Direction  string   `json:"direction"`
+	Change     string   `json:"change"`
+	Since      *string  `json:"since,omitempty"`
+}
+
+type readJSON struct {
+	Datasource string `json:"datasource"`
+	Type       string `json:"type"`
+	Source     string `json:"source"`
+	From       string `json:"from"`
+	To         string `json:"to"`
+	ReadAt     string `json:"read_at"`
+	Services   int    `json:"services"`
+	Truncated  bool   `json:"truncated"`
+}
+
+type changedJSON struct {
+	WindowSeconds  int               `json:"window_seconds"`
+	RefreshSeconds int               `json:"refresh_seconds"`
+	Moves          []moveJSON        `json:"moves"`
+	Read           []readJSON        `json:"read"`
+	Unavailable    []unavailableJSON `json:"unavailable"`
+}
+
+var scopeParams = map[string]bool{"window": false, "limit": false, "service": true, "datasource": true}
+
+func (h *Handler) changed(c *gin.Context) {
+	query, ok := readQuery(c, scopeParams)
+	if !ok {
+		return
+	}
+	req, err := changedRequest(query)
+	if err != nil {
+		h.fail(c, "read changed signals", err)
+		return
+	}
+	release, ok := h.admit(c)
+	if !ok {
+		return
+	}
+	defer release()
+	out, err := h.service.Changed(c.Request.Context(), req)
+	if err != nil {
+		h.fail(c, "read changed signals", err)
+		return
+	}
+	c.JSON(http.StatusOK, changedOut(out))
+}
+
+func changedRequest(query url.Values) (ChangedRequest, error) {
+	req := ChangedRequest{Window: query.Get("window"), Services: query["service"], Datasources: query["datasource"]}
+	if text := query.Get("limit"); text != "" {
+		limit, err := strconv.Atoi(text)
+		if err != nil || limit < 1 {
+			return req, invalidf("limit must be between 1 and " + strconv.Itoa(MaxMoves))
+		}
+		req.Limit = limit
+	}
+	if len(req.Services) > maxScopeNames || len(req.Datasources) > maxScopeNames {
+		return req, invalidf("service and datasource may each be given at most " + strconv.Itoa(maxScopeNames) + " times")
+	}
+	return req, nil
+}
+
+func changedOut(out ChangedAnswer) changedJSON {
+	body := changedJSON{
+		WindowSeconds:  seconds(out.Window),
+		RefreshSeconds: seconds(ChangedTTL),
+		Moves:          make([]moveJSON, len(out.Moves)),
+		Read:           make([]readJSON, len(out.Read)),
+		Unavailable:    unavailableOut(out.Unavailable),
+	}
+	for i, m := range out.Moves {
+		body.Moves[i] = moveOut(m)
+	}
+	for i, r := range out.Read {
+		body.Read[i] = readJSON{
+			Datasource: r.Datasource, Type: r.Type, Source: r.Source,
+			From: httpapi.FormatTime(r.Mid), To: httpapi.FormatTime(r.To), ReadAt: httpapi.FormatTime(r.ReadAt),
+			Services: len(r.Services), Truncated: r.Truncated,
+		}
+	}
+	return body
+}
+
+func moveOut(m Move) moveJSON {
+	out := moveJSON{
+		Service: m.Service, Measure: m.Measure, Label: m.Measure.Label(), Datasource: m.Datasource,
+		Previous: rounded(m.Previous), Current: rounded(m.Current), Direction: m.Direction, Change: m.Change(),
+	}
+	if !m.New {
+		factor := rounded(m.Factor)
+		out.Factor = &factor
+	}
+	if m.Since != nil {
+		since := httpapi.FormatTime(*m.Since)
+		out.Since = &since
+	}
+	return out
+}
+
+func rounded(v float64) float64 { return math.Round(v*1000) / 1000 }
