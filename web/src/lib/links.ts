@@ -60,10 +60,18 @@ export function observationPath(observationId: string): string {
   return path("o", observationId)
 }
 
-export function askLink(prompt: string, dashboard?: string) {
+export function askLink(
+  prompt: string,
+  dashboard?: string,
+  kind?: "investigate" | "revise"
+) {
   return {
     to: "/ask",
-    search: dashboard === undefined ? { prompt } : { prompt, dashboard },
+    search: {
+      prompt,
+      ...(dashboard === undefined ? {} : { dashboard }),
+      ...(kind === undefined ? {} : { kind }),
+    },
   } as const
 }
 

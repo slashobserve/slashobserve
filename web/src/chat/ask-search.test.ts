@@ -35,6 +35,23 @@ describe("parseAskSearch", () => {
     ).toEqual({ prompt: "add a row" })
   })
 
+  test("keeps the kind to pick, and Revise only with a dashboard", () => {
+    const id = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
+    expect(
+      parseAskSearch({ prompt: "add a row", dashboard: id, kind: "revise" })
+    ).toEqual({ prompt: "add a row", dashboard: id, kind: "revise" })
+    expect(parseAskSearch({ prompt: "add a row", kind: "revise" })).toEqual({
+      prompt: "add a row",
+    })
+    expect(parseAskSearch({ prompt: "why", kind: "investigate" })).toEqual({
+      prompt: "why",
+      kind: "investigate",
+    })
+    expect(parseAskSearch({ prompt: "why", kind: "build" })).toEqual({
+      prompt: "why",
+    })
+  })
+
   test("ignores a dashboard with no prompt", () => {
     expect(
       parseAskSearch({ dashboard: "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11" })

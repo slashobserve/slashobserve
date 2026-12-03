@@ -18,11 +18,11 @@ export const Route = createFileRoute("/_authed/_shell/_chat/ask")({
 
 function Ask() {
   useDocumentTitle("Ask - SlashObserve")
-  const { prompt, dashboard } = Route.useSearch()
+  const { prompt, dashboard, kind } = Route.useSearch()
   return (
     <>
       <AskBenchHeader />
-      <ChatHome initialPrompt={prompt} dashboardId={dashboard} />
+      <ChatHome initialPrompt={prompt} dashboardId={dashboard} kind={kind} />
     </>
   )
 }

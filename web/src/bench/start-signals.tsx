@@ -60,7 +60,7 @@ function useStartFromHome(scope: ScopeDraft) {
   }
 
   function fill(prompt: string, dashboardId: string) {
-    void navigate(askLink(prompt, dashboardId))
+    void navigate(askLink(prompt, dashboardId, "revise"))
   }
 
   function chooseExample(example: Example) {

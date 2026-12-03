@@ -20,6 +20,7 @@ import { askLink } from "@/lib/links"
 import { SavedPrompts } from "@/prompts/saved-prompts"
 import { dashboardTitlesQuery } from "@/shell/palette-queries"
 
+import type { AskKind } from "./ask-search"
 import { useOpenSentTurn } from "./open-sent"
 import { RecentChats } from "./recent-chats"
 import { useExamples } from "./use-examples"
@@ -27,6 +28,7 @@ import { useExamples } from "./use-examples"
 type Props = {
   initialPrompt?: string | undefined
   dashboardId?: string | undefined
+  kind?: AskKind | undefined
   notice?: ReactNode
   railCovered?: boolean
   onUncoverRail?: () => void
@@ -35,12 +37,14 @@ type Props = {
 
 function HomeComposer({
   initialPrompt,
+  kind,
   about,
   scope,
   disabled,
   onRemoveDashboard,
 }: {
   initialPrompt?: string | undefined
+  kind: AskKind | undefined
   about: { id: string; title: string } | undefined
   scope: ScopeDraft
   disabled: boolean
@@ -54,6 +58,7 @@ function HomeComposer({
     scope: turnScopeOf(scope),
     gate: ungated,
     initialText: initialPrompt,
+    defaultKind: kind,
     onSent: useOpenSentTurn(),
   })
   return (
@@ -85,6 +90,7 @@ function HomeComposer({
 export function ChatHome({
   initialPrompt,
   dashboardId,
+  kind,
   notice,
   railCovered = false,
   onUncoverRail,
@@ -170,8 +176,9 @@ export function ChatHome({
           </p>
         )}
         <HomeComposer
-          key={initialPrompt ?? ""}
+          key={`${kind ?? ""}:${initialPrompt ?? ""}`}
           initialPrompt={initialPrompt}
+          kind={kind}
           about={about}
           scope={scope}
           disabled={resolving}
