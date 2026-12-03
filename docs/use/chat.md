@@ -1247,7 +1247,7 @@ The rail is a side panel headed by up to four tabs and a close button, and opens
 
 - **Evidence** shows the panels of one answer, the latest with evidence unless you pick another.
   When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.
-  The panel you picked is tinted, with an accent edge on its left, and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  The panel you picked comes first, tinted, with an accent edge on its left, and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
   The caption names the panel once, so the chart under it has no title of its own.
   A table shows five rows, as in "5 of 11 rows · 0.2s", until you choose **Show all 11**.
   Every other panel folds to its caption, with a sparkline for a time series; choose it to open it.

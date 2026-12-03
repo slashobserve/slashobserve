@@ -261,7 +261,7 @@ function SavedEvidence({
   const steps = run.detail?.steps ?? []
   const expanded =
     items.find((item) => item.id === picked)?.id ?? items[0]?.id ?? null
-  const shown = layout === "sheet" ? pickedFirst(items, expanded) : items
+  const shown = pickedFirst(items, expanded)
   return (
     <RunEvidenceContext value={value}>
       <ol
