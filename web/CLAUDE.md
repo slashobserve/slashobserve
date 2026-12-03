@@ -67,7 +67,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 ## Design
 
 - Tokens live only in `src/index.css`, in light and dark; `--chrome` is for the sidebar and app edge only.
-- Radii are `rounded-chip` (chips, tags), `rounded-control` (controls) and `rounded-card` (cards, panels).
+- Radii are `rounded-chip` (chips, tags), `rounded-control` (controls) and `rounded-card` (cards, panels), squircles through the one `corner-shape` rule in `src/index.css`; `rounded-full` stays round.
 - `narrow` and the phone `matchMedia` queries use the one 900 px breakpoint.
 - The theme is `localStorage` `slashobserve-theme`, applied before first paint by `public/theme-init.js`.
 - Dropdowns are the Base UI `Select` (`src/components/ui/select.tsx`), or `Combobox` for long lists; a browser spec clicks the `combobox` then the `option`, never `selectOption`.

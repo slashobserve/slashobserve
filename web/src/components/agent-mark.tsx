@@ -12,7 +12,7 @@ export function AgentMark(props: Props) {
       <span
         aria-hidden="true"
         className={cn(
-          "grid size-[26px] flex-none place-items-center rounded-[7px] bg-primary text-primary-foreground",
+          "grid size-[26px] flex-none place-items-center rounded-tile bg-primary text-primary-foreground",
           className
         )}
       >

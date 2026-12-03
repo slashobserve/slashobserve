@@ -151,9 +151,11 @@ typography:
     fontWeight: 400
     lineHeight: 1.5
 rounded:
-  xs: 4px
-  sm: 6px
-  md: 10px
+  xs: 6px
+  sm: 10px
+  tile: 11px
+  item: 12px
+  md: 16px
   full: 9999px
 spacing:
   xs: 4px
@@ -714,14 +716,21 @@ Emphasis uses a stronger border: a selected panel or the active composer takes a
 
 ## Shapes
 
-| Token  | Value | Use                                                                   |
-| ------ | ----- | --------------------------------------------------------------------- |
-| `xs`   | 4px   | Chips, tags, keyboard hints, mentions, the active segment of a toggle |
-| `sm`   | 6px   | Buttons, inputs, navigation items                                     |
-| `md`   | 10px  | Cards, panels, composers, menus                                       |
-| `full` | round | People and agent avatars, counts, switches, status dots               |
+| Token  | Value | CSS               | Use                                                                   |
+| ------ | ----- | ----------------- | --------------------------------------------------------------------- |
+| `xs`   | 6px   | `rounded-chip`    | Chips, tags, keyboard hints, mentions, the active segment of a toggle |
+| `sm`   | 10px  | `rounded-control` | Buttons, inputs, navigation items                                     |
+| `tile` | 11px  | `rounded-tile`    | The Observe Agent mark tile                                           |
+| `item` | 12px  | `rounded-md`      | Items inside a menu or list                                           |
+| `md`   | 16px  | `rounded-card`    | Cards, panels, composers, menus, dialogs                              |
+| `full` | round | `rounded-full`    | People and agent avatars, counts, switches, status dots               |
 
-Round means an author (a person or an agent) or a count. A 6px corner means a control. Do not mix them.
+Every corner but `full` is a squircle: continuous curvature (`corner-shape: squircle`), so the curve starts gently instead of meeting the edge at a point.
+`src/index.css` applies it to every element with a `rounded-*` class except `rounded-full`, so a component takes it from its radius class and never sets it by hand.
+A browser without `corner-shape` draws the same radius as a plain round corner.
+Corners a panel draws from its Spec, such as a canvas element's radius, keep the round shape the Spec asks for.
+
+Round means an author (a person or an agent) or a count. A 10px squircle means a control. Do not mix them.
 A dashed 1.5px border means "suggested, not saved yet". A solid border means saved.
 
 ## Motion

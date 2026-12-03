@@ -94,13 +94,14 @@
   --color-syntax-keyword: var(--syntax-keyword);
   --ease-out: var(--ease-out);
   --ease-panel: var(--ease-panel);
-  --radius-chip: 4px;
-  --radius-control: 6px;
-  --radius-card: 10px;
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-chip: 6px;
+  --radius-control: 10px;
+  --radius-tile: 11px;
+  --radius-card: 16px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: var(--radius-card);
+  --radius-xl: 18px;
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
@@ -130,7 +131,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 1rem;
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #19a472;
@@ -296,6 +297,15 @@
 @layer base {
   * {
     @apply border-border outline-ring;
+  }
+  [class*="rounded"]:not(
+    .rounded-full,
+    .rounded-\[inherit\],
+    [class*="rounded-[50%"]
+  ),
+  [data-sonner-toast],
+  .react-grid-placeholder {
+    corner-shape: squircle;
   }
   body {
     @apply bg-background text-foreground;

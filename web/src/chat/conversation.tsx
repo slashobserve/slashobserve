@@ -53,7 +53,7 @@ function TurnSkeleton() {
     <div aria-busy="true" className="flex flex-col gap-[18px]">
       <Skeleton className="h-11 w-2/3 self-end rounded-xl" />
       <div className="flex gap-3">
-        <Skeleton className="size-[26px] flex-none rounded-[7px]" />
+        <Skeleton className="size-[26px] flex-none rounded-tile" />
         <Skeleton className="h-[172px] flex-1 rounded-card" />
       </div>
     </div>
