@@ -26,6 +26,7 @@ Every run in the chat uses it, so you set it once instead of writing it into eac
   A note under the bar then reads "Replaying as of 14 Nov 09:00 IST" with **Back to now**.
 
 On the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
+On the chat page the bar stays pinned under the top bar while the turns scroll.
 In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees it as text.
 On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources · checkout +2", that opens when you tap it.
 [The scope of a chat](#the-scope-of-a-chat) has the details.
@@ -252,13 +253,18 @@ Retrying it asks the same private question again in the same chat.
 
 ## Ask a follow-up
 
-Once the first dashboard exists, the box under the conversation reads "Ask about `<title>`", with the note "The dashboard changes only when you choose Revise the dashboard on an answer."
-A follow-up there, and **Ask again**, are questions about the dashboard: they get an answer and save no version.
+Once the first dashboard exists, the box under the conversation reads "Ask about `<title>`".
+A follow-up there with **Ask** picked, and **Ask again**, are questions about the dashboard: they get an answer and save no version.
 In a chat about an observation, a follow-up and **Ask again** ask about that observation the same way.
 
-Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up, or describe a dashboard to build".
+Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up about the same scope" in a chat with a scope, and "Ask a follow-up, or describe a dashboard to build" without one.
+After an investigation's finding it reads "Ask about this finding", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
 The follow-up continues the same chat, below the earlier turns.
-In a chat with no dashboard, while the latest turn still runs, the box is disabled and the note under it reads "Wait for the answer, or cancel the run, then ask a follow-up."
+Above the box, **Ask**, **Investigate** and **Revise** pick the kind of the next run; [Run kind](#run-kind) has the details.
+
+While the latest turn still runs, the box reads "Ask a follow-up when this run ends", shows a stop button, and its footer reads "Run in progress. Ask a follow-up when it ends, or stop it." in a chat with no dashboard, where the box is disabled.
+In a chat about a dashboard the box stays open: it reads "Queue a follow-up", the footer reads "Run in progress. You can queue a follow-up; it starts when this run ends.", and the server starts your message once the run ends, because the turns of one chat run one at a time.
+
 An empty follow-up says "Describe the change you want first." on a dashboard and "Ask a question or describe a dashboard first." without one.
 A message that got no answer, because the connection dropped or the server failed, is safe to send again, edited or not: the box sends it with the same message id, so the server never starts a second run for it.
 When you edited it and the first message had in fact arrived, the box keeps your edit, shows the first message in the conversation and says "Your first message was sent. Send again to post this edit."
@@ -286,7 +292,7 @@ A chat page you open yourself while the build runs, from **Open the chat page** 
 
 Until the first panel is saved, the status line reads "Working on your request" and the steps list what the agent is doing.
 Opening `/b/<request id>` of a request that has not saved a panel yet, from a bookmark or a reload, takes you to its chat page instead of an empty canvas.
-While the agent keeps the message box disabled, the note under it says to wait for the answer or cancel the run.
+While the agent keeps the message box disabled, its footer says to ask a follow-up when the run ends, or stop it.
 
 While the agent works, the Working row shows what it is writing: one short sentence before a group of tool calls, saying what it is about to do and why.
 The running entry in a dashboard's activity pane shows the same text.
@@ -681,10 +687,10 @@ Type the command and a space, and it takes effect.
 
 - The footer reads "Observe Agent · Only you" and the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
   The model comes from the server's configuration and cannot be picked in the chat box.
-- While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", sits next to the send button and cancels it; see [Cancel a run](#cancel-a-run).
+- While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
-- On the Ask page and in a chat the footer also holds the **Import from Grafana** link; on a phone it is left out.
+- On the Ask page the footer also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
 - Without a model the box is replaced by "No model is connected to this server."
   On the Ask page the note holds the **Import from Grafana** link, and Home's **Ask Observe Agent** tab does not show it.
 - Under the example prompts, the Ask page at `/ask` lists your saved prompts and those shared with everyone.

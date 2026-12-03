@@ -745,4 +745,34 @@ describe("Conversation", () => {
       screen.queryByRole("group", { name: "Suggested follow-ups" })
     ).toBeNull()
   })
+
+  it("keeps the box closed while a run in a chat about nothing works, with Stop and the reason", async () => {
+    const running = {
+      ...root,
+      kind: "build",
+      dashboard_id: null,
+      status: "running",
+      state: "running",
+      can_cancel: true,
+      build: null,
+    } as ObserveRequest
+    stubServer(chatAbout({}), undefined, [running])
+    renderConversation(running)
+    const box = await screen.findByRole("textbox", {
+      name: "Message the agent",
+    })
+    expect(box).toBeDisabled()
+    expect(box).toHaveAttribute(
+      "placeholder",
+      "Ask a follow-up when this run ends"
+    )
+    expect(
+      screen.getByText(
+        "Run in progress. Ask a follow-up when it ends, or stop it."
+      )
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Stop the run" })
+    ).toBeInTheDocument()
+  })
 })
