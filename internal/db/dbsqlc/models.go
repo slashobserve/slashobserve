@@ -235,6 +235,20 @@ type Chat struct {
 	Scope         []byte
 }
 
+type ChatQueuedTurn struct {
+	ChatID          pgtype.UUID
+	Prompt          string
+	Kind            string
+	ClientID        pgtype.UUID
+	RequestedByName string
+	Origin          pgtype.Text
+	DueAt           pgtype.Timestamptz
+	StartingUntil   pgtype.Timestamptz
+	StartAttempts   int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type Dashboard struct {
 	ID                     pgtype.UUID
 	Title                  string

@@ -52,10 +52,11 @@ type Service struct {
 
 	datasourceReadable DatasourceReadable
 	dailyMaxCostUSD    float64
+	queuedKick         chan pgtype.UUID
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}}
+	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}, queuedKick: make(chan pgtype.UUID, queuedTurnKickBuffer)}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -1187,6 +1188,9 @@ func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint 
 		return err
 	}
 	s.runEnded(ctx, savepoint, row)
+	if err := savepoint(func(q *dbsqlc.Queries) error { return s.queuedTurnDue(ctx, q, row) }); err != nil {
+		s.logger.WarnContext(ctx, "mark the queued turn of an ended agent request's chat", logattrs.Failure("queued_turn_due_failed", err, slog.String("agent_request_id", row.ID.String()))...)
+	}
 	return nil
 }
 

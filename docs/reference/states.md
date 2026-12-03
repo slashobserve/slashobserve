@@ -165,6 +165,16 @@ This state is computed from stored fields on every read; nothing stores it.
 | `committed` | The run's build became the version in `result_version`; a run still `running` or `canceling` reads it from the moment that version is saved. |
 | `proposed` | The run's build became a proposal; a run still `running` or `canceling` reads it from the moment that proposal is opened. |
 
+## Queued chat turn
+
+`GET /chats/{id}` returns the `queued_turn.state` of the one question a chat's owner queued with `PUT /chats/{id}/queued-turn` while a turn was queued or running.
+This state is computed from stored fields on every read; nothing stores it.
+
+| State | When |
+| --- | --- |
+| `waiting` | The chat's owner queued the question while a turn was queued or running; they can still replace or remove it. |
+| `starting` | Every turn of the chat ended, so the server is starting the question as the chat's next turn; it can no longer be changed, and it leaves the chat as a new turn, or as a failed turn when the checks of a new turn refuse it. |
+
 ## Thread reply
 
 A run asked in a comment thread owes that thread one reply when it ends; `GET /observe/{id}` returns its `reply.state`.

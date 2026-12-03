@@ -569,6 +569,8 @@ func run() error {
 	defer stopClaims()
 	stopLiveText := startBackground(ctx, "live text listener", liveText.Run, logger)
 	defer stopLiveText()
+	stopQueuedTurns := startBackground(ctx, "queued chat turns", revisionsService.RunQueuedTurns, logger)
+	defer stopQueuedTurns()
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
 	defer stopAgentRuntime()

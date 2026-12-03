@@ -2488,6 +2488,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{id}/queued-turn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Queue, or replace, the one question a chat starts as its next turn once its running turn ends.
+         * @description While a turn of the chat is queued or running, its owner can hold one more question on the server; a second call replaces its `prompt` and `kind`. The chat's dashboard or observation and its scope are the turn's, as for a turn sent with `chat_id`. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts the question as the chat's next turn, as the owner, with every check `POST /observe` makes when it starts: access, write scope, the caps and the daily spend limit at its first claim. Starting it survives a server restart and runs once across servers. A check that refuses it ends it as a failed turn of the chat instead, never silently: `requester_forbidden` when the owner lost access, `requester_gone` when the owner was removed, `too_many_requests` at a cap, `agent_unavailable` without a configured LLM provider, `invalid_task` when the chat cannot take that question any more, and `internal` when it could not start after three tries. Once every turn ended the question is `starting` and can no longer change: a call then answers 409 `queued_turn_starting`. A chat with no queued or running turn answers 409 `no_active_turn`, because the question can be sent as a turn at once. Archiving the chat removes it. Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`). Each call is recorded in the audit trail as `chat.queue_turn`.
+         */
+        put: operations["queueChatTurn"];
+        post?: never;
+        /**
+         * Remove the question a chat would start as its next turn.
+         * @description Only the chat's owner may remove it, while it is `waiting`; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. A chat with no queued question answers 404 `not_found`, and one whose question is already starting 409 `queued_turn_starting`. Each removal is recorded in the audit trail as `chat.unqueue_turn`.
+         */
+        delete: operations["removeQueuedChatTurn"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chats/{id}/scope": {
         parameters: {
             query?: never;
@@ -7479,7 +7505,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */
@@ -7760,6 +7786,40 @@ export interface components {
             read_only: boolean;
             /** @description The scope every run of the chat uses unless a request gives its own, set by `PUT /chats/{id}/scope` or taken from the first request of the chat; null when the chat has none, so its runs use the live clock, every datasource the requester can read and no service focus. */
             scope: components["schemas"]["Scope"] | null;
+            /** @description The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none. */
+            queued_turn: components["schemas"]["QueuedTurn"] | null;
+        };
+        /** @description A question held on the server for a chat with a queued or running turn, at most one per chat. When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead. */
+        QueuedTurn: {
+            /** @description The trimmed question, 1 to 4000 characters. */
+            prompt: string;
+            /**
+             * @description What the turn may do, as `kind` on `POST /observe`.
+             * @enum {string}
+             */
+            kind: "ask" | "revise" | "investigate";
+            /**
+             * @description `waiting` while a turn of the chat is queued or running, when the owner can still replace or remove it; `starting` once every turn ended and the server is starting it, when it can no longer change.
+             * @enum {string}
+             */
+            state: "waiting" | "starting";
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the owner last replaced it.
+             */
+            updated_at: string;
+        };
+        QueueTurnInput: {
+            /** @description The question; the prompt rules of `POST /observe` apply. */
+            prompt: string;
+            /**
+             * @description What the turn may do; `revise` needs a chat about a dashboard.
+             * @default ask
+             * @enum {string}
+             */
+            kind: "ask" | "revise" | "investigate";
         };
         ChatList: {
             chats: components["schemas"]["Chat"][];
@@ -16632,6 +16692,81 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    queueChatTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueueTurnInput"];
+            };
+        };
+        responses: {
+            /** @description The chat with its `queued_turn`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The chat has no queued or running turn (`no_active_turn`), or its queued question is already starting (`queued_turn_starting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    removeQueuedChatTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued question is removed; nothing is returned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The queued question is already starting (`queued_turn_starting`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             500: components["responses"]["Internal"];
         };
     };

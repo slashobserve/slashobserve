@@ -68,6 +68,13 @@ It saves the answer into an observation with `create_observation` and `add_block
 In the chat, an investigation's turn shows its steps like a build, with the status "Investigating" while it runs.
 When it ends, the turn shows the answer: the conclusion, the evidence panels, and when and over which window it was found.
 
+While a turn of the chat runs, you can queue your next question, and the chat shows it as "Queued" with **Edit** and **Remove**.
+The server holds it, so it still starts when you close the tab or the server restarts.
+When the running turn ends, whether it answered, failed, was canceled or concluded, the server sends the queued question as the chat's next turn, with the same checks as a question you send yourself.
+If a check refuses it, for example because you lost access to the dashboard, it shows as a failed turn with the reason instead of disappearing.
+A chat holds one queued question; queuing another replaces it, and once it is starting it can no longer change.
+Only you queue in your chats: a connected agent or the CLI sends the next turn with the chat's id instead, and it runs after the one before it.
+
 On a dashboard, your running investigations show in the activity pane as running entries.
 Each finding about the dashboard appears there as "Agent found" with the same card and an **Open observation** link.
 

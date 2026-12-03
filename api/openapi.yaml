@@ -232,6 +232,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats"
   /chats/{id}:
     $ref: "./paths/chats.yaml#/chats-id"
+  /chats/{id}/queued-turn:
+    $ref: "./paths/chats.yaml#/chats-id-queued-turn"
   /chats/{id}/scope:
     $ref: "./paths/chats.yaml#/chats-id-scope"
   /observe/{id}:
@@ -5804,7 +5806,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit`, `daily_spend_unread` or `too_many_requests`; `too_many_requests` means a question its owner queued in a chat (`PUT /chats/{id}/queued-turn`) reached a cap of `POST /observe` when it started, so it ended at once with no steps. Clients must tolerate codes they do not know."
         steps:
           type: array
           maxItems: 2000
@@ -6185,7 +6187,7 @@ components:
     Chat:
       type: object
       additionalProperties: false
-      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope]
+      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope, queued_turn]
       properties:
         id:
           type: string
@@ -6243,6 +6245,52 @@ components:
           allOf:
             - $ref: "#/components/schemas/Scope"
           description: The scope every run of the chat uses unless a request gives its own, set by `PUT /chats/{id}/scope` or taken from the first request of the chat; null when the chat has none, so its runs use the live clock, every datasource the requester can read and no service focus.
+        queued_turn:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/QueuedTurn"
+          description: The question the owner queued with `PUT /chats/{id}/queued-turn` to start once every turn of the chat has ended; null when there is none.
+    QueuedTurn:
+      type: object
+      additionalProperties: false
+      required: [prompt, kind, state, created_at, updated_at]
+      description: >-
+        A question held on the server for a chat with a queued or running turn, at most one per chat.
+        When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts it as the chat's next turn, as the owner, with the checks `POST /observe` makes, and the chat then shows it as a turn instead.
+      properties:
+        prompt:
+          type: string
+          description: The trimmed question, 1 to 4000 characters.
+        kind:
+          type: string
+          enum: [ask, revise, investigate]
+          description: What the turn may do, as `kind` on `POST /observe`.
+        state:
+          type: string
+          enum: [waiting, starting]
+          description: >-
+            `waiting` while a turn of the chat is queued or running, when the owner can still replace or remove it;
+            `starting` once every turn ended and the server is starting it, when it can no longer change.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When the owner last replaced it.
+    QueueTurnInput:
+      type: object
+      additionalProperties: false
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+          description: The question; the prompt rules of `POST /observe` apply.
+        kind:
+          type: string
+          enum: [ask, revise, investigate]
+          default: ask
+          description: What the turn may do; `revise` needs a chat about a dashboard.
     ChatList:
       type: object
       additionalProperties: false

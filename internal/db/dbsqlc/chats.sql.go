@@ -12,7 +12,11 @@ import (
 )
 
 const archiveChat = `-- name: ArchiveChat :one
-WITH archived AS (
+WITH unqueued AS (
+  DELETE FROM chat_queued_turns q
+  USING chats c
+  WHERE q.chat_id = c.id AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3
+), archived AS (
   UPDATE chats SET archived_at = coalesce(archived_at, clock_timestamp())
   WHERE chats.id = $1 AND owner_kind = $2 AND owner_id = $3
   RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
