@@ -484,7 +484,7 @@ function ConversationView({
               "w-full bg-background pt-2",
               pane
                 ? "flex-none pb-1"
-                : "sticky -bottom-7 max-w-[820px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
+                : "sticky -bottom-7 -mb-7 max-w-[820px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
             )}
           >
             {suggestsFollowUps ? (
