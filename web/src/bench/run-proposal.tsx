@@ -33,6 +33,7 @@ import {
   panelCountParts,
   proposalPreview,
   proposalView,
+  queryCheckText,
   removalText,
   specDiffHeader,
   versionStepText,
@@ -198,12 +199,20 @@ function SpecDiff({
     () => groupChanges(proposal.diff, titles),
     [proposal.diff, titles]
   )
+  const check = queryCheckText(proposal.query_check)
+  const checkLine =
+    check === null ? null : (
+      <p className="text-xs text-muted-foreground">{check}</p>
+    )
   if (groups.length === 0) {
     return (
-      <p className="text-[13px] text-muted-foreground">
-        The proposal leaves the Spec of version {proposal.base_version} as it
-        is.
-      </p>
+      <div className="flex flex-col gap-2">
+        <p className="text-[13px] text-muted-foreground">
+          The proposal leaves the Spec of version {proposal.base_version} as it
+          is.
+        </p>
+        {checkLine}
+      </div>
     )
   }
   return (
@@ -219,6 +228,7 @@ function SpecDiff({
       ) : (
         <DiffGroupList groups={groups} titles={titles} />
       )}
+      {checkLine}
     </div>
   )
 }

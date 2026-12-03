@@ -119,7 +119,7 @@ export function proposalView(
     case "open":
       if (proposal.waiting_for?.kind === "editors") {
         return {
-          status: `Waiting for ${waitingName(proposal)}`,
+          status: waitingStatus(proposal) ?? "",
           tone: "warning",
           note:
             proposal.author.id === viewerId
@@ -133,6 +133,22 @@ export function proposalView(
         note: "Nothing changes until you apply.",
       }
   }
+}
+
+export function waitingStatus(
+  proposal: Pick<Proposal, "state" | "waiting_for">
+): string | null {
+  if (proposal.state !== "open" || proposal.waiting_for?.kind !== "editors") {
+    return null
+  }
+  return `Waiting for ${waitingName(proposal)}`
+}
+
+export function queryCheckText(
+  check: Proposal["query_check"] | undefined
+): string | null {
+  if (check == null || check.checked_panels === 0) return null
+  return `Every new query ran once before the proposal was made: ${check.panels_with_data} of ${check.checked_panels} returned data.`
 }
 
 export function waitsForEditors(

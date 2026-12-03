@@ -192,6 +192,7 @@ The dashboard changes only when you choose **Revise the dashboard** on an answer
    A tile notes what changed, read from the change itself, such as "Threshold 20 added", "Renamed from “Errors”" or "Queries changed".
    A removal is spelled out in an amber box, such as "This removes the panel “Error spans” and its 2 comments. They stay in version 7."
    **Spec diff** shows what the proposal changes in the dashboard's Spec, field by field, against the version it builds on, in the [evidence rail](#the-evidence-rail) where the page has one and in the turn otherwise.
+   Under the diff, a line such as "Every new query ran once before the proposal was made: 2 of 2 returned data." counts the added or changed data panels whose queries returned data, from the proposal's `query_check`.
    The difference is the server's, as on the proposal page.
 5. Choose **Apply as version N** to save it as the next version, **Discard** to drop it, or **Edit the request** to send a changed prompt as a new run.
    "Nothing changes until you apply." stands beside the buttons: nothing is applied until you choose **Apply**.
@@ -207,7 +208,7 @@ On a [starter dashboard](activity.md#audit-folder) the answer keeps its suggeste
 On an answer about a dashboard, the evidence chip and **Revise the dashboard** work as in a [comment thread](review.md#ask-the-agent-from-a-comment).
 
 You need Comment on the dashboard's folder, which Commenters, Editors and Admins have by default.
-With Comment but not Edit, the proposal waits for someone with Edit: the turn reads "Waiting for Priya", naming the editor who saved the latest version, or "Waiting for an editor", and the proposal goes to their Inbox.
+With Comment but not Edit, the proposal waits for someone with Edit: the turn's state reads "Waiting for Priya" with a clock, naming the editor who saved the latest version, or "Waiting for an editor", and the proposal goes to their Inbox.
 The card says why, as in "You can comment on Payments but not edit it, so the proposal went to Priya, its editor, and to their Inbox.", with **Open proposal** and **Withdraw**.
 It does not need to have been your dashboard.
 See [Roles](../teams/roles.md).
@@ -1230,7 +1231,7 @@ The rail is a side panel titled **Evidence** with up to four tabs:
 - **Ledger**, on an investigation, lists the hypotheses H1, H2 and on, under "Ruled-out rows stay: what it is not is part of the answer."
   Each is Testing, Open, Supported, Confirmed or Ruled out, struck through, with the evidence lines the agent wrote and a chip for each panel of the answer that decided it; a chip moves to that panel.
   While the run works it follows the live ledger, which only you and Admins see, as the server returns it; for anyone else it lists the hypotheses the saved answer names, each Confirmed or Ruled out.
-- **Spec diff**, while a revise's proposal is ready, shows what it changes in the dashboard's Spec, field by field, under a line such as "ObserveSpec · checkout-overview · v7 → v8"; **Spec diff** on the proposal opens this tab.
+- **Spec diff**, while a revise's proposal is ready, shows what it changes in the dashboard's Spec, field by field, under a line such as "ObserveSpec · checkout-overview · v7 → v8"; **Spec diff** on a proposal opens this tab with that proposal's diff, so with two ready proposals in a chat each opens its own.
 - **Pinned** lists the evidence of this chat that was put on a dashboard or an observation, newest first; see [Pinned evidence](#pinned-evidence).
 
 Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".

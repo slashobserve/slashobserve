@@ -38,6 +38,19 @@ export function railRun<T extends RailRun>(
   )
 }
 
+export function railDiff<T extends { requestId: string }>(
+  diffs: readonly T[],
+  pickedRun: string | null,
+  shownRun: string | null
+): T | null {
+  return (
+    diffs.find((diff) => diff.requestId === pickedRun) ??
+    diffs.find((diff) => diff.requestId === shownRun) ??
+    diffs.at(-1) ??
+    null
+  )
+}
+
 export function pickedFirst<T extends { id: string }>(
   items: readonly T[],
   picked: string | null

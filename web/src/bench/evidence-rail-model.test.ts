@@ -8,6 +8,7 @@ import {
   firstQueryText,
   pickedFirst,
   railContentWidth,
+  railDiff,
   railDocks,
   railFigureId,
   railRun,
@@ -232,6 +233,21 @@ describe("pickedFirst", () => {
   it("keeps the order when nothing known is picked", () => {
     expect(pickedFirst(items, null)).toBe(items)
     expect(pickedFirst(items, "e9")).toBe(items)
+  })
+})
+
+describe("railDiff", () => {
+  const diffs = [{ requestId: "p1" }, { requestId: "p2" }]
+
+  it("shows the diff of the run the rail was opened for", () => {
+    expect(railDiff(diffs, "p1", null)?.requestId).toBe("p1")
+    expect(railDiff(diffs, "p1", "a")?.requestId).toBe("p1")
+  })
+
+  it("falls back to the shown run's diff, then the latest", () => {
+    expect(railDiff(diffs, "a", "p1")?.requestId).toBe("p1")
+    expect(railDiff(diffs, null, null)?.requestId).toBe("p2")
+    expect(railDiff([], "p1", null)).toBeNull()
   })
 })
 

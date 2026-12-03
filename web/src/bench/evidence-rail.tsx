@@ -55,6 +55,7 @@ import {
   evidenceRead,
   ledgerRows,
   liveRunId,
+  railDiff,
   railDocks,
   railFigureId,
   railRun,
@@ -724,8 +725,7 @@ export function EvidenceRail({
     liveView !== null && pickedRun === liveView.id
       ? liveView
       : railRun(finished, pickedRun)
-  const diff =
-    diffs.find((entry) => entry.requestId === run?.id) ?? diffs.at(-1) ?? null
+  const diff = railDiff(diffs, pickedRun, run?.id ?? null)
   const chatPins = useChatPinsValue(turns)
   const hasContent = run !== null || diff !== null
   const offered = enabled && docks && hasContent

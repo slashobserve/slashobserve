@@ -560,7 +560,9 @@ export function RequestTurn({
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <RunKindChip kind={kind} />
-          {shownState(kind, state) ? <RunStateChip state={state} /> : null}
+          {shownState(kind, state) ? (
+            <RunStateChip state={state} proposalId={request.proposal_id} />
+          ) : null}
         </div>
         <div className="ml-auto flex flex-none items-center gap-1">
           {active && controls !== null ? (
