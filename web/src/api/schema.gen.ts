@@ -2596,8 +2596,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Ask a running investigation to stop exploring and save its finding now.
-         * @description Sets `conclude_requested_at` on the request; the request keeps running. The agent learns it from its next lease renewal (within about 5 seconds), where `report_run` answers `conclude: true`: the built-in agent then refuses every further read, moves to the `conclude` stage, tells the model once to save its finding with the evidence it already read, and records the step `Asked to conclude: saving the finding now`. The run ends as any run does: `succeeded` with the finding, or failed with a failure code when the model saves no finding after that. Nothing is canceled and no evidence is lost; a connected agent that ignores the flag runs on until its own end. Only the principal that made the request may call it, and only on a `running` investigation, which lists `conclude` in its `allowed_actions` until the request is made. Someone else gets 403 `forbidden` on a revision they can see, and 404 on a new-dashboard request. Asking again while the run is still running answers 200 with the request. A request that is not running, is canceling, or is not an investigation answers 409 `not_concludable` with its `state`, the `allowed_actions` the caller has and, for a running request that is not an investigation, the `reason` `not_investigation`.
+         * Ask an investigation to stop exploring and save its finding now.
+         * @description Sets `conclude_requested_at` on the request; the request keeps running. The agent learns it from its next lease renewal (within about 5 seconds), where `report_run` answers `conclude: true`: the built-in agent then refuses every further read, moves to the `conclude` stage, tells the model once to save its finding with the evidence it already read, and records the step `Asked to conclude: saving the finding now`. The run ends as any run does: `succeeded` with the finding, or failed with a failure code when the model saves no finding after that. Nothing is canceled and no evidence is lost; a connected agent that ignores the flag runs on until its own end. An investigation that is `failed` with `call_ceiling`, `model_call_limit` or `budget_exhausted`, and that nothing continues or retries yet, concludes in a new request instead, as `POST /observe/{id}/continue` would continue it: the new investigation records `continues_id`, files into the same observation, starts from the stopped run's agent state and hypothesis ledger with 5 more model calls, and has `conclude_requested_at` set from the start, so the agent reads nothing more and only saves its finding. That call answers 201 with the new request and its `Location`, and counts against the same caps as a continue. Only the principal that made the request may call it, on a `running` investigation, which lists `conclude` in its `allowed_actions` until the request is made, or on an investigation stopped at its call budget, which lists `conclude` beside `continue`. Someone else gets 403 `forbidden` on a revision they can see, and 404 on a new-dashboard request. Asking again while the run is still running answers 200 with the request. A request that is canceling, finished any other way, or not an investigation answers 409 `not_concludable` with its `state`, the `allowed_actions` the caller has and a `reason` when the state alone does not say why: `not_investigation`, `failure_code` for an investigation that failed with another code, or `continued` and `retried` when another request already took over. Without a configured LLM provider a stopped investigation answers 503 `agent_unavailable`.
          */
         post: operations["concludeObserveRequest"];
         delete?: never;
@@ -7524,7 +7524,7 @@ export interface components {
             cancel_requested_at: string | null;
             /**
              * Format: date-time
-             * @description When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`); null when they did not. The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
+             * @description When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`), or when an investigation concluding one stopped at its call budget was queued; null when they did not. The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
              */
             conclude_requested_at: string | null;
             /** @description Who asked to cancel the request; the email is never set. */
@@ -16827,9 +16827,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The request, with `conclude_requested_at` set. */
+            /** @description The running request, with `conclude_requested_at` set. */
             200: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequestEnvelope"];
+                };
+            };
+            /** @description The queued request that concludes a stopped investigation. */
+            201: {
+                headers: {
+                    Location: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16840,16 +16850,34 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The request cannot be asked to conclude (`not_concludable`, with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`). */
+            /** @description The request cannot be asked to conclude (`not_concludable`, with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`), or a stopped investigation's agent is gone (`assignee_unavailable`). */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunRefusal"];
+                    "application/json": components["schemas"]["RunRefusal"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Concluding a stopped investigation would pass a cap (`too_many_requests` for the caller, `agent_busy` for the instance). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["Internal"];
+            /** @description No LLM provider is configured (`agent_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     continueObserveRequest: {

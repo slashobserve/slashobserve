@@ -144,6 +144,11 @@ It then says "The agent ended without writing a finding." and "Ask a narrower qu
 A run that finished but saved nothing reads "The run finished without a finding."
 The other failures read as they do for a build; see [Read a turn](chat.md#read-a-turn).
 
+An investigation that stopped at its limit of model calls or its cost limit can still conclude with what it has.
+Concluding starts a new request that keeps everything the stopped run read, files into the same observation and gets 5 more model calls only to save its finding: it reads nothing more.
+From a terminal, `observe conclude <request-id>` does the same, and `observe continue <request-id>` gives it more calls to keep investigating instead.
+Only the person who started the investigation can conclude or continue it, and a connected agent cannot do it for them.
+
 ## Investigate a past incident
 
 An Admin can run an investigation as of a past time, to replay an incident that is over or to check a finding against what was known then.

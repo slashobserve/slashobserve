@@ -343,6 +343,7 @@ type InvestigateParams struct {
 	ContinuesID      pgtype.UUID
 	ContinueNote     string
 	ExtraCalls       int
+	Conclude         bool
 
 	Assignee        Assignee
 	Trigger         string
@@ -436,6 +437,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ContinuesID:  p.ContinuesID,
 		ContinueNote: pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""},
 		ExtraCalls:   httpapi.Int32(p.ExtraCalls),
+		Conclude:     p.Conclude,
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue investigate request")

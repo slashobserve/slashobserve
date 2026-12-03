@@ -431,7 +431,8 @@ A revision, a suggestion, a comment or an ask in a thread is refused with `canno
 `observe conclude <request-id>` asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.
 It prints the request, which keeps running and usually ends within seconds, and `observe status <request-id> --wait` follows it to its finding.
 Nothing is canceled and nothing it read is lost.
-A request that is not a running investigation is refused with `cannot be asked to conclude`.
+An investigation that failed at its call budget (`call_ceiling`, `model_call_limit` or `budget_exhausted`) concludes in a new request instead: it keeps what the stopped one read, gets 5 more model calls to save its finding and reads nothing more, and `conclude` prints that new request.
+Any other request, or one that was already continued or retried, is refused with `cannot be asked to conclude`.
 
 `observe resume <request-id>` picks up an investigation of yours that failed on a model provider error (`rate_limited`, `provider_error` or `call_timeout`).
 The new request keeps what the failed one read and its budget, and writes into the same observation.

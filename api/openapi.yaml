@@ -5880,7 +5880,7 @@ components:
           format: date-time
           nullable: true
           description: >-
-            When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`); null when they did not.
+            When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`), or when an investigation concluding one stopped at its call budget was queued; null when they did not.
             The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
         canceled_by:
           nullable: true

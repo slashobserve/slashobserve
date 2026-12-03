@@ -125,6 +125,18 @@ func TestContinueAndRerunRefuseAnInvestigation(t *testing.T) {
 	}
 }
 
+func TestConcludeRunRefusesAStoppedInvestigationButAsksARunningOne(t *testing.T) {
+	runs, controls := &fakeRuns{raw: json.RawMessage(`{"id":"` + runID + `","investigation":true,"state":"failed"}`)}, newControls(t)
+	res := callControl(t, runs, controls, nameConcludeRun, `{"id":"`+runID+`"}`)
+	if code := errorCode(t, res); code != threads.RefusalPersonStarts || controls.called != "" {
+		t.Fatalf("code %q, service called %q", code, controls.called)
+	}
+	runs, controls = &fakeRuns{raw: json.RawMessage(`{"id":"` + runID + `","investigation":true,"state":"running"}`)}, newControls(t)
+	if res := callControl(t, runs, controls, nameConcludeRun, `{"id":"`+runID+`"}`); res.IsError || controls.called != "conclude" {
+		t.Fatalf("result %+v, called %q", res.Content, controls.called)
+	}
+}
+
 func TestContinueRunPassesTheTrimmedNoteAndNoExtraCalls(t *testing.T) {
 	runs, controls := &fakeRuns{raw: json.RawMessage(`{"id":"` + runID + `","investigation":false}`)}, newControls(t)
 	res := callControl(t, runs, controls, nameContinueRun, `{"id":"`+runID+`","note":"  keep the latency row "}`)

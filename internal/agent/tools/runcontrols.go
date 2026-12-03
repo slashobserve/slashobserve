@@ -25,7 +25,7 @@ const (
 	maxScopeTimeBytes = 64
 	maxScopeNameBytes = 800
 
-	descConcludeRun = "Ask a running investigation of the built-in agent that you started to stop exploring and save its finding now, with the evidence it already read. The run keeps running and ends as any run does, usually within seconds; nothing is canceled and nothing it read is lost. Safe to repeat while it runs. A run that is not a running investigation answers not_concludable with its state, allowed_actions and a reason. Only the person or key that started the run may: anyone else gets forbidden on a run they can see on a dashboard and not_found on any other."
+	descConcludeRun = "Ask a running investigation of the built-in agent that you started to stop exploring and save its finding now, with the evidence it already read. The run keeps running and ends as any run does, usually within seconds; nothing is canceled and nothing it read is lost. Safe to repeat while it runs. A run that is not a running investigation answers not_concludable with its state, allowed_actions and a reason. Concluding an investigation that already stopped starts a new run, and an investigation is a person's decision, so that answers investigation_person_only. Only the person or key that started the run may: anyone else gets forbidden on a run they can see on a dashboard and not_found on any other."
 
 	descContinueRun = "Continue a stopped dashboard run of the built-in agent that you started: a new run takes over the panels it saved, with its own model-call budget, queues at once and is returned; follow it with get_run. A run can be continued when it failed with its panels unsaved and nothing continues or retries it yet; otherwise not_continuable with its state, allowed_actions and a reason. note is an instruction for the new run. A second call answers not_continuable, so it is safe to repeat. An investigation is a person's decision, so continuing one answers investigation_person_only."
 
@@ -99,6 +99,9 @@ func (r *Registry) concludeRun(ctx context.Context, input json.RawMessage) (Resu
 		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
+	if res, refused, err := r.refuseAStoppedInvestigation(ctx, id, principal); refused || err != nil {
+		return res, err
+	}
 	row, err := r.deps.RunControls.Conclude(ctx, id, principal)
 	if err != nil {
 		return runFailure(ctx, err)
@@ -233,6 +236,22 @@ func (r *Registry) refuseAnInvestigation(ctx context.Context, id pgtype.UUID, by
 	}
 	if json.Unmarshal(current, &shape) == nil && shape.Investigation {
 		return toolError(threads.RefusalPersonStarts, "an investigation is a person's decision; ask the person to "+verb+" it in the web app or the CLI"), true, nil
+	}
+	return Result{}, false, nil
+}
+
+func (r *Registry) refuseAStoppedInvestigation(ctx context.Context, id pgtype.UUID, by auth.Principal) (Result, bool, error) {
+	current, err := r.deps.Runs.Run(ctx, id, by, 0)
+	if err != nil {
+		res, err := runFailure(ctx, err)
+		return res, true, err
+	}
+	var shape struct {
+		Investigation bool   `json:"investigation"`
+		State         string `json:"state"`
+	}
+	if json.Unmarshal(current, &shape) == nil && shape.Investigation && shape.State == string(revisions.StateFailed) {
+		return toolError(threads.RefusalPersonStarts, "concluding an investigation that stopped starts a new run, and an investigation is a person's decision; ask the person to conclude it in the web app or the CLI"), true, nil
 	}
 	return Result{}, false, nil
 }

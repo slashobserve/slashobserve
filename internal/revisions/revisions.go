@@ -40,6 +40,7 @@ const (
 	MaxStepMessageRunes              = 200
 	MaxStepQueryRunes                = 2000
 	MaxExtraCalls                    = 20
+	ConcludeExtraCalls               = 5
 	BuildRetentionDays               = 7
 	UnclaimedFor                     = 10 * time.Minute
 	ReplyRetryFor                    = 24 * time.Hour

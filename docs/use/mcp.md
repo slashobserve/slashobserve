@@ -1834,6 +1834,8 @@ Asks a running investigation you started to stop exploring and save its finding 
 - Nothing is canceled and nothing the run read is lost; a connected agent that ignores the request runs on until its own end.
 - Asking again while the run is still running answers the run.
 - A run that is not a running investigation answers `not_concludable` with its `state`, the `allowed_actions` you have and a `reason`.
+- Concluding an investigation that already stopped at its call budget starts a new run, and an investigation is a person's decision, so it answers `investigation_person_only` for one.
+  A person concludes it with `observe conclude` or in the web app.
 - Only the person or key that started the run may: anyone else gets `forbidden` on a run they can see on a dashboard and `not_found` on any other.
 
 #### `list_chats`

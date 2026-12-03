@@ -813,7 +813,7 @@ INSERT INTO agent_requests (
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   retries_id, assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
   chat_id, anchor, block_id, client_id, subject_observation_id, investigation, scope, rerun_of,
-  continues_id, continue_note, extra_calls
+  continues_id, continue_note, extra_calls, conclude_requested_at
 ) VALUES (
   coalesce($1::uuid, gen_random_uuid()), $2::uuid, 'ask', 'investigate', $3, $4::text,
   $5::timestamptz, $6::timestamptz,
@@ -823,7 +823,8 @@ INSERT INTO agent_requests (
   $17::uuid, $18::text, $19::text, $20::timestamptz,
   $21::uuid, $22::jsonb, $23::uuid, $24::uuid,
   $25::uuid, $26::boolean, $27::jsonb, $28::uuid,
-  $29::uuid, $30::text, $31::integer
+  $29::uuid, $30::text, $31::integer,
+  CASE WHEN $32::boolean THEN clock_timestamp() END
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
@@ -861,6 +862,7 @@ type EnqueueInvestigateRequestParams struct {
 	ContinuesID          pgtype.UUID
 	ContinueNote         pgtype.Text
 	ExtraCalls           int32
+	Conclude             bool
 }
 
 func (q *Queries) EnqueueInvestigateRequest(ctx context.Context, arg EnqueueInvestigateRequestParams) (AgentRequest, error) {
@@ -896,6 +898,7 @@ func (q *Queries) EnqueueInvestigateRequest(ctx context.Context, arg EnqueueInve
 		arg.ContinuesID,
 		arg.ContinueNote,
 		arg.ExtraCalls,
+		arg.Conclude,
 	)
 	var i AgentRequest
 	err := row.Scan(
