@@ -177,6 +177,8 @@ type Deps struct {
 	Activity       *activity.Store
 	Audit          *trail.Reader
 	Runs           RunDesk
+	RunControls    RunControls
+	SharePreview   revisions.SharePreviewer
 	Claims         ClaimService
 	RunSessions    RunSessions
 	LiveText       LiveText

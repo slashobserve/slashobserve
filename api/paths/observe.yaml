@@ -677,6 +677,8 @@ observe-id-share-preview:
   get:
     operationId: previewObserveRequestAnswerShare
     x-audit: { none: "read of the requester's own answer; nothing leaves private until the share", target: { kind: run, id: path.id } }
+    x-surfaces:
+      mcp: [preview_share_answer]
     summary: Show what sharing the answer of a private question would make readable.
     description: >-
       Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private.
@@ -781,6 +783,8 @@ observe-id-conclude:
   post:
     operationId: concludeObserveRequest
     x-audit: { action: run.conclude, target: { kind: run, id: path.id } }
+    x-surfaces:
+      mcp: [conclude_run]
     summary: Ask a running investigation to stop exploring and save its finding now.
     description: >-
       Sets `conclude_requested_at` on the request; the request keeps running.
@@ -826,6 +830,7 @@ observe-id-continue:
     operationId: continueObserveRequest
     x-audit: { action: run.continue, target: { kind: run, id: path.id } }
     x-surfaces:
+      mcp: [continue_run]
       cli: [observe continue]
     summary: Continue a stopped agent request in a new request that takes over its build.
     description: >-
@@ -979,6 +984,8 @@ observe-id-rerun:
   post:
     operationId: rerunObserveRequest
     x-audit: { action: run.rerun, target: { kind: run, id: path.id } }
+    x-surfaces:
+      mcp: [rerun_run]
     summary: Ask a finished question again in another window, at another time or in another time zone.
     description: >-
       Starts a new request in the same chat with the same prompt and kind as the finished request, reading another window, at another `as_of` or with another time zone, so the person can compare the answers.

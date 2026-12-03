@@ -27,6 +27,7 @@ const (
 	viaApply            = "observe dashboards apply saves a spec file as a new dashboard or a new version through provision/apply, which is keyed by the file path, so a retried write does not duplicate"
 	presenceReport      = "an open dashboard page reports itself every 20 seconds, for people only; agents and the CLI read who is looking with list_dashboard_viewers and observe dashboards viewers"
 	auditFileExport     = "an audit export is a file of up to a million rows for a person to keep; an MCP answer holds at most 16 KiB, so agents page the same events with search_audit_events"
+	personInvestigates  = "an investigation is a person's decision: no MCP tool starts, retries, re-runs, continues or resumes one, and only an investigation resumes; people resume one in the web app or the CLI"
 	notBuilt            = "no tool or command yet"
 )
 
@@ -48,8 +49,8 @@ var exceptions = map[string]exception{
 	"authCallback":        {MCP: browserSignIn, CLI: browserSignIn},
 	"authLogout":          {MCP: browserSignIn, CLI: browserSignIn},
 	"authSession":         {MCP: browserSignIn, CLI: browserSignIn},
-	"setChatScope":        {MCP: notBuilt, CLI: notBuilt},
-	"rerunObserveRequest": {MCP: notBuilt, CLI: notBuilt},
+	"setChatScope":        {CLI: notBuilt},
+	"rerunObserveRequest": {CLI: notBuilt},
 	"getMe":               {MCP: notBuilt},
 	"getInstance":         {MCP: notBuilt},
 
@@ -70,7 +71,7 @@ var exceptions = map[string]exception{
 
 	"listFindings":                     {MCP: notBuilt, CLI: notBuilt},
 	"getFinding":                       {MCP: notBuilt, CLI: notBuilt},
-	"previewObserveRequestAnswerShare": {MCP: notBuilt, CLI: notBuilt},
+	"previewObserveRequestAnswerShare": {CLI: notBuilt},
 	"saveFindingAsDashboard":           {MCP: notBuilt, CLI: notBuilt},
 	"getFindingPanelData":              {MCP: personOnly, CLI: personOnly},
 
@@ -132,9 +133,8 @@ var exceptions = map[string]exception{
 
 	"getAgent":                {MCP: notBuilt},
 	"saveObserveRequestBuild": {MCP: notBuilt, CLI: notBuilt},
-	"continueObserveRequest":  {MCP: notBuilt},
-	"concludeObserveRequest":  {MCP: notBuilt, CLI: notBuilt},
-	"resumeObserveRequest":    {MCP: notBuilt, CLI: notBuilt},
+	"concludeObserveRequest":  {CLI: notBuilt},
+	"resumeObserveRequest":    {MCP: personInvestigates, CLI: notBuilt},
 	"getBuildPanelData":       {MCP: personOnly, CLI: personOnly},
 	"getBuildVariableValues":  {MCP: personOnly, CLI: personOnly},
 
