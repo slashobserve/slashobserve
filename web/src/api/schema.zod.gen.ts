@@ -61,7 +61,8 @@ const schemaDatasourceStatus = z.strictObject({ uid: z.string(), type: z.string(
 const schemaDatasourceList = z.strictObject({ datasources: z.array(schemaDatasourceStatus) })
 const schemaSignalUnavailable = z.strictObject({ datasource: z.string(), signal: z.exactOptional(z.enum(["logs","traces","metrics"])), code: z.enum(["busy","timeout","unavailable","credentials","refused","failed","no_span_data","unsupported"]), message: z.string() })
 const schemaSignalServices = z.strictObject({ window_seconds: z.number(), services: z.array(z.strictObject({ name: z.string(), signals: z.array(z.enum(["logs","traces","metrics"])), sources: z.array(z.strictObject({ datasource: z.string(), signal: z.enum(["logs","traces","metrics"]) })) })), truncated: z.boolean(), read: z.array(z.strictObject({ datasource: z.string(), type: z.string(), signal: z.enum(["logs","traces","metrics"]), field: z.string(), truncated: z.boolean() })), unavailable: z.array(schemaSignalUnavailable) })
-const schemaSignalMove = z.strictObject({ service: z.string(), measure: z.enum(["errors_per_minute","p95_latency_ms","requests_per_second"]), label: z.enum(["errors per minute","p95 latency","requests per second"]), datasource: z.string(), previous: z.number(), current: z.number(), factor: z.nullable(z.number()), direction: z.enum(["up","down"]), change: z.string(), since: z.exactOptional(z.string()) })
+const schemaSignalPoint = z.strictObject({ at: z.string(), value: z.number() })
+const schemaSignalMove = z.strictObject({ service: z.string(), measure: z.enum(["errors_per_minute","p95_latency_ms","requests_per_second"]), label: z.enum(["errors per minute","p95 latency","requests per second"]), datasource: z.string(), previous: z.number(), current: z.number(), factor: z.nullable(z.number()), direction: z.enum(["up","down"]), change: z.string(), since: z.exactOptional(z.string()), points: z.exactOptional(z.array(schemaSignalPoint)) })
 const schemaSignalChanges = z.strictObject({ window_seconds: z.number(), refresh_seconds: z.number(), moves: z.array(schemaSignalMove), read: z.array(z.strictObject({ datasource: z.string(), type: z.enum(["prometheus","clickhouse","tempo","elasticsearch","opensearch"]), source: z.string(), from: z.string(), to: z.string(), read_at: z.string(), services: z.number(), truncated: z.boolean() })), unavailable: z.array(schemaSignalUnavailable) })
 const schemaSuggestedQuestions = z.strictObject({ window_seconds: z.number(), suggestions: z.array(z.strictObject({ kind: z.enum(["ask","investigate","revise"]), text: z.string(), basis: z.enum(["changed","services","start"]), service: z.exactOptional(z.string()), dashboard: z.exactOptional(z.strictObject({ id: z.string(), title: z.string() })), at: z.exactOptional(z.string()) })) })
 const schemaDatasourceLimits = z.strictObject({ timeout: z.exactOptional(z.string()), max_series: z.exactOptional(z.number()), max_points: z.exactOptional(z.number()), max_rows: z.exactOptional(z.number()), max_concurrent_queries: z.exactOptional(z.number()) })
@@ -395,6 +396,7 @@ export const componentSchemas = {
   DatasourceList: schemaDatasourceList,
   SignalUnavailable: schemaSignalUnavailable,
   SignalServices: schemaSignalServices,
+  SignalPoint: schemaSignalPoint,
   SignalMove: schemaSignalMove,
   SignalChanges: schemaSignalChanges,
   SuggestedQuestions: schemaSuggestedQuestions,

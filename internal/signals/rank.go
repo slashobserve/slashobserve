@@ -73,8 +73,19 @@ type Move struct {
 	New        bool
 	Direction  string
 	Since      *time.Time
+	Points     []Step
 
 	score float64
+}
+
+const MaxMovePoints = onsetSteps
+
+func movePoints(steps []Step) []Step {
+	points := slices.SortedStableFunc(slices.Values(steps), func(a, b Step) int { return a.At.Compare(b.At) })
+	if len(points) > MaxMovePoints {
+		points = points[len(points)-MaxMovePoints:]
+	}
+	return points
 }
 
 func (m Move) Change() string { return changeText(m.Direction, m.Factor, m.New) }
@@ -149,6 +160,7 @@ func errorMove(s ServiceReading, minutes float64) (Move, bool) {
 		m.score = scored(cur, prev, errorSmoothing, minErrorFactor)
 	}
 	m = m.withFactor()
+	m.Points = movePoints(s.ErrorSteps)
 	if m.score > 0 && m.Direction == DirectionUp {
 		if at, ok := Onset(s.ErrorSteps, m.Previous, m.Current); ok {
 			m.Since = &at

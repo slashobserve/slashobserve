@@ -5446,6 +5446,17 @@ export interface components {
              * @description On an error rise only, about when it started; absent when the range read did not answer or found no clear start.
              */
             since?: string;
+            /** @description On an `errors_per_minute` move only, the errors per minute at each step of the current window, oldest first, at most 30, for a sparkline; absent for the other measures and when the range read did not answer. A step that saw no span may be left out, so steps can skip. */
+            points?: components["schemas"]["SignalPoint"][];
+        };
+        SignalPoint: {
+            /**
+             * Format: date-time
+             * @description The start of the step.
+             */
+            at: string;
+            /** @description The measure over the step, in the move's unit, rounded to 3 decimals. */
+            value: number;
         };
         SignalChanges: {
             window_seconds: number;
