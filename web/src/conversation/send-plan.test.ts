@@ -38,6 +38,34 @@ describe("planSend into a chat", () => {
     })
   })
 
+  it("carries the Home scope only on the first turn of a chat", () => {
+    const scope = {
+      from: "now-6h",
+      to: "now",
+      timeZone: "Asia/Kolkata",
+      datasourceUids: ["prom"],
+      services: ["checkout"],
+    }
+    expect(planSend(newChat, null, privately, { ...draft, scope })).toEqual({
+      via: "chat.turn",
+      input: { prompt: "why", clientId: "k1", kind: "ask", ...scope },
+      opens: "chat",
+    })
+    expect(
+      planSend(newChat, null, privately, {
+        ...draft,
+        scope,
+        command: "investigate",
+      })
+    ).toMatchObject({ input: { kind: "investigate", ...scope } })
+    expect(
+      planSend(openChat, null, privately, { ...draft, scope })
+    ).toMatchObject({ input: { chatId: "c1", kind: "ask" } })
+    expect(
+      planSend(openChat, null, privately, { ...draft, scope })
+    ).not.toHaveProperty("input.services")
+  })
+
   it("continues an open chat in place", () => {
     expect(planSend(openChat, null, privately, draft)).toEqual({
       via: "chat.turn",

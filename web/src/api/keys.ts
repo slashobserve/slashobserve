@@ -517,3 +517,18 @@ export const auditKeys = {
   fields: () => ["audit", "fields"] as const,
   event: (id: string) => ["audit", "event", id] as const,
 }
+
+export type SignalParams = {
+  window?: string
+  services?: string[]
+  datasources?: string[]
+  tz?: string
+}
+
+export const signalKeys = {
+  services: (window: string | undefined) =>
+    ["signals", "services", window ?? ""] as const,
+  changed: (params: SignalParams) => ["signals", "changed", params] as const,
+  suggestions: (params: SignalParams) =>
+    ["signals", "suggestions", params] as const,
+}

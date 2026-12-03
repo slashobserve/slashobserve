@@ -11,6 +11,25 @@ For a first run, follow [Your first dashboard](../get-started/first-dashboard.md
 
 The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) and over HTTP (`POST /api/v1/observe`); [Use the chat from the CLI, MCP or HTTP](#use-the-chat-from-the-cli-mcp-or-http) shows each.
 
+## Set the scope
+
+A bar above the box holds the chat's scope: the window, the time zone, the datasources with their health, and the services.
+Every run in the chat uses it, so you set it once instead of writing it into each question.
+
+- The window opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
+- Each datasource in scope shows its name and health, such as "prom, healthy", "ch, slow" or "loki, unreachable", with "3 of 5 healthy" after them.
+  "slow" means its last check took 2 seconds or more, and hovering a datasource shows how long that check took.
+  Choose datasources from the list to limit the agent to them; none chosen means every datasource you can read.
+- **Services** lists the services your datasources saw in the window, read from [Signals for the scope](#signals-for-the-scope), and shows the choice briefly, such as "checkout +2".
+  The agent focuses on them and may still read others when the question needs them.
+- An Admin also sees **As of now**, which replays a past moment: enter a time and every run reads data up to it.
+  A note under the bar then reads "Replaying as of 14 Nov 09:00 IST" with **Back to now**.
+
+On Home the scope is part of your first question and becomes the new chat's scope.
+In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees it as text.
+On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources · checkout +2", that opens when you tap it.
+[The scope of a chat](#the-scope-of-a-chat) has the details.
+
 ## Ask for a dashboard
 
 1. On Home, open **Ask Observe Agent**, or open `/ask`.
@@ -569,6 +588,7 @@ Type the command and a space, and it turns into a chip above the box.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
 - `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
+  On Home the box offers `/investigate` to every role, Viewers included, and the investigation stays private until you choose **Create observation**.
 - In a chat about a dashboard, a second chip names that dashboard.
 
 #### Footer, chips and examples

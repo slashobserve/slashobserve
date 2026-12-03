@@ -1,5 +1,10 @@
+import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouteContext } from "@tanstack/react-router"
+
+import { ScopeBar } from "@/bench/scope-bar"
+import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
+import { agentZone } from "@/lib/time"
 
 import { Button } from "@/components/ui/button"
 import { Composer } from "@/conversation/composer"
@@ -25,17 +30,20 @@ type Props = {
 function HomeComposer({
   initialPrompt,
   about,
+  scope,
   disabled,
   onRemoveDashboard,
 }: {
   initialPrompt?: string | undefined
   about: { id: string; title: string } | undefined
+  scope: ScopeDraft
   disabled: boolean
   onRemoveDashboard: () => void
 }) {
   const model = useComposer({
     subject: about === undefined ? null : { kind: "dashboard", id: about.id },
     place: { kind: "chat", chatId: null },
+    scope: turnScopeOf(scope),
     gate: ungated,
     initialText: initialPrompt,
     onSent: useOpenSentTurn(),
@@ -65,6 +73,8 @@ function HomeComposer({
 }
 
 export function ChatHome({ initialPrompt, dashboardId }: Props) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const [scope, setScope] = useState(() => draftOf(null, agentZone(undefined)))
   const { examples, agentReady, agentOff } = useExamples()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
@@ -104,11 +114,18 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
         What do you want to see?
       </h1>
       {agentOff ? <DashboardsSection /> : null}
-      <div className="w-full max-w-[720px] min-[1800px]:max-w-[960px]">
+      <div className="flex w-full max-w-[720px] flex-col gap-2 min-[1800px]:max-w-[960px]">
+        <ScopeBar
+          value={scope}
+          onChange={setScope}
+          editable
+          admin={principal.role === "admin"}
+        />
         <HomeComposer
           key={initialPrompt ?? ""}
           initialPrompt={initialPrompt}
           about={about}
+          scope={scope}
           disabled={resolving}
           onRemoveDashboard={() =>
             void navigate({ ...askLink(initialPrompt ?? ""), replace: true })

@@ -26,6 +26,8 @@ import { useComposer } from "@/conversation/use-composer"
 
 import { ExampleChips } from "@/home/task-card"
 
+import { ChatScope } from "@/bench/chat-scope"
+
 import { AskAgainButton, useAskInChat } from "./ask-again"
 import { useChat } from "./chats-queries"
 import { useOpenSent } from "./open-sent"
@@ -196,8 +198,11 @@ type ViewProps = {
   historyBusy: boolean
   readOnly: boolean
   panel: ChatPanel | null
+  scope: Scope | null | undefined
   onSent: (request: ObserveRequest) => void
 }
+
+type Scope = NonNullable<ReturnType<typeof useChat>["data"]>["chat"]["scope"]
 
 function ConversationView({
   requestId,
@@ -212,6 +217,7 @@ function ConversationView({
   historyBusy,
   readOnly,
   panel,
+  scope,
   onSent,
 }: ViewProps) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -286,6 +292,11 @@ function ConversationView({
         <>
           <PageTitle title={pageTitle} />
           <PageHeading heading={heading} />
+          {chatId === null || scope === undefined ? null : (
+            <div className="w-full max-w-[760px] pt-2">
+              <ChatScope chatId={chatId} scope={scope} editable={!readOnly} />
+            </div>
+          )}
         </>
       )}
       <div
@@ -531,6 +542,7 @@ export function Conversation({
       retryHistory={() => void revisions.refetch()}
       historyBusy={revisions.isFetching}
       panel={panel}
+      scope={chat.data?.chat.scope}
       onSent={(request) => {
         setSent((previous) => [...previous, request])
         onSent?.(request)
