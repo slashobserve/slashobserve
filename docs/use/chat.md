@@ -431,11 +431,13 @@ The run itself goes on server-side either way.
 
 ### When a run fails
 
-A failed request shows "The dashboard could not be built" (or "The dashboard could not be updated" for a follow-up).
-Below it you see what the failure means, the reason the server stored, and what to do next.
+A failed request says in one sentence where it failed, such as "The model returned an error at step 5 (rate limited by the provider).", then what to do next, with its action beside it.
+A failed build or follow-up starts with "The dashboard could not be built." or "The dashboard could not be updated."
+**Details** opens the reason the server stored and the failure code.
 The advice to save or continue a build shows only while a build is left to save or continue.
 Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` and `model_call_limit` "Ask an admin about the limit, or try again."
-A run you stopped shows "You stopped this run" instead.
+An investigation that can resume or continue says "Evidence so far is kept." in place of the advice.
+A run you stopped shows "You stopped this run." instead.
 
 | Code | What it means | What to do |
 | --- | --- | --- |
@@ -455,14 +457,15 @@ A run you stopped shows "You stopped this run" instead.
 | `no_finding` | The agent ended without writing a finding. | Ask a narrower question, with the service and the time range. |
 | `budget_exhausted` | The run reached the server's cost limit. | Save what was built or continue it, or ask an admin about the limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
-| `call_ceiling` | The investigation used every model call up to its ceiling before it concluded. Its evidence and hypotheses are kept. | Continue it with more calls, or ask a narrower question. |
-| `daily_spend_limit` | The workspace reached its daily spend limit for the agent, so the run did not start. | Try again after midnight UTC, or ask an admin to raise the limit. |
+| `call_ceiling` | Stopped at the 30-call ceiling in Test. H1 is still open; 4 pieces of evidence are kept. | Continue it with more calls, or ask a narrower question. |
+| `daily_spend_limit` | The workspace reached its daily agent spend limit. An admin can raise it in Settings. | Try again after midnight UTC, or ask an admin to raise the limit. |
 | `daily_spend_unread` | The server could not read today's agent spend, so the run did not start. | Try again. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
-For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit.
+For `call_ceiling`, the sentence names the ceiling, the stage and the open hypotheses, and counts the evidence lines of the ledger, each when the run has it; with none it reads "Its evidence and hypotheses are kept."
+For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
 A code not in the table shows the server's reason alone.
 
 An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
@@ -748,7 +751,7 @@ A run has no cap on model calls and no time limit by default.
 It stops after three rejected saves in a row, when it stops making progress, or when the person who asked cancels it.
 Reading past the limit of model calls without a save, or repeating a save, are examples of no progress.
 An administrator can set a time limit, a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`) and a limit of model calls (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`), and a run stops when it reaches any of them.
-When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with "The question could not be answered" when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
+When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with one sentence saying where it stopped when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
 
 When the agent answers a question after its reads were refused at its limit of model calls, the answer ends with a line saying reading stopped early and the counts may be partial.
 The limit is twelve calls for a message in a chat with no dashboard or observation until it saves its first panel, and for an investigation or a question about a dashboard or an observation it depends on the kind of question, from twelve to thirty, unless `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` (6 to 60) sets one number for all of those.
