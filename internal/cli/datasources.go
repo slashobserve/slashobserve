@@ -183,7 +183,10 @@ func (a *app) runDatasourcesRecheck(cmd *cobra.Command, args []string) error {
 }
 
 func datasourceHealth(ds datasourceEntry) string {
-	if ds.Healthy {
+	switch {
+	case ds.Healthy && ds.Slow:
+		return "healthy, slow"
+	case ds.Healthy:
 		return "healthy"
 	}
 	health := "unhealthy"

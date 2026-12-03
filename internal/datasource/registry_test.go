@@ -775,8 +775,54 @@ func TestACallerThatLeavesGetsAnUncheckedStatus(t *testing.T) {
 	ctx, cancel := context.WithCancel(everything(t))
 	cancel()
 	got := registry.Health(ctx)[0]
-	if got.HealthState != datasource.HealthUnchecked || got.FailureKind != "" || got.Healthy {
+	if got.HealthState != datasource.HealthUnchecked || got.FailureKind != "" || got.Healthy || got.LatencyMs != nil || got.Slow {
 		t.Fatalf("status = %+v", got)
+	}
+}
+
+type clockedHealth struct {
+	failingHealth
+	clock *fakeClock
+	took  time.Duration
+}
+
+func (c *clockedHealth) CheckHealth(context.Context) error {
+	c.clock.advance(c.took)
+	return c.err
+}
+
+func TestACheckRecordsItsLatencyAndMarksASlowHealthyDatasource(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		took     time.Duration
+		err      error
+		wantMs   int64
+		wantSlow bool
+	}{
+		{name: "fast", took: 120 * time.Millisecond, wantMs: 120},
+		{name: "just under the threshold", took: datasource.SlowCheck - time.Millisecond, wantMs: datasource.SlowCheck.Milliseconds() - 1},
+		{name: "at the threshold", took: datasource.SlowCheck, wantMs: datasource.SlowCheck.Milliseconds(), wantSlow: true},
+		{name: "a slow failure is failing, not slow", took: 4 * time.Second, err: datasource.Errorf(datasource.ErrTimeout, "timed out"), wantMs: 4000},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ds := &clockedHealth{failingHealth: failingHealth{err: tt.err}, took: tt.took}
+			registry, clock := registryWithClock(t, ds)
+			ds.clock = clock
+			got := registry.Health(everything(t))[0]
+			if got.LatencyMs == nil || *got.LatencyMs != tt.wantMs {
+				t.Fatalf("latency_ms = %v, want %d", got.LatencyMs, tt.wantMs)
+			}
+			if got.Slow != tt.wantSlow {
+				t.Errorf("slow = %v, want %v", got.Slow, tt.wantSlow)
+			}
+			raw, err := json.Marshal(got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if present := strings.Contains(string(raw), `"slow"`); present != tt.wantSlow {
+				t.Errorf("JSON %s: slow present = %v, want %v", raw, present, tt.wantSlow)
+			}
+		})
 	}
 }
 

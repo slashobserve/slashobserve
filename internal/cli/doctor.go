@@ -70,6 +70,7 @@ type datasourceEntry struct {
 	Type           string  `json:"type"`
 	Name           string  `json:"name"`
 	Healthy        bool    `json:"healthy"`
+	Slow           bool    `json:"slow"`
 	Message        *string `json:"message"`
 	Detail         *string `json:"detail"`
 	Source         string  `json:"source"`

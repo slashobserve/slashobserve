@@ -210,6 +210,12 @@ paths:
     $ref: "./paths/names.yaml#/datasources-uid-labels-name-values"
   /datasources/{uid}/services:
     $ref: "./paths/names.yaml#/datasources-uid-services"
+  /signals/services:
+    $ref: "./paths/signals.yaml#/signals-services"
+  /signals/changed:
+    $ref: "./paths/signals.yaml#/signals-changed"
+  /signals/suggestions:
+    $ref: "./paths/signals.yaml#/signals-suggestions"
   /dashboards/{id}/revisions:
     $ref: "./paths/revisions.yaml#/dashboards-id-revisions"
   /dashboards/{id}/revisions/{revision_id}:
@@ -1744,6 +1750,17 @@ components:
           type: string
           format: date-time
           description: When the server last checked the datasource; checks are cached for 10 seconds, and `POST /datasources/{uid}/recheck` runs a new one.
+        latency_ms:
+          type: integer
+          minimum: 0
+          description: >-
+            How long the last check that answered took, in milliseconds, whether it passed or failed.
+            Absent when no check answered (`unchecked`), and after a query answered for a datasource whose last check failed.
+        slow:
+          type: boolean
+          description: >-
+            `true` when the datasource is `healthy` but its last check took 2 seconds or more, so its queries are likely to be slow too.
+            Absent otherwise; a failing datasource is never `slow`.
         dashboard_count:
           type: integer
           minimum: 0
@@ -1757,6 +1774,233 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DatasourceStatus"
+    SignalUnavailable:
+      type: object
+      additionalProperties: false
+      required: [datasource, code, message]
+      properties:
+        datasource:
+          type: string
+        signal:
+          type: string
+          enum: [logs, traces, metrics]
+          description: The signal that was asked for; absent when the whole datasource was left out.
+        code:
+          type: string
+          enum: [busy, timeout, unavailable, credentials, refused, failed, no_span_data, unsupported]
+          description: >-
+            Why the source gave nothing.
+            `busy`: the server's shared upstream slots stayed busy.
+            `timeout`: the datasource did not answer in time.
+            `unavailable`: the datasource is not answering.
+            `credentials`: the datasource refused the credentials.
+            `refused`: the datasource refused the read or it hit a datasource limit.
+            `failed`: any other failure.
+            `no_span_data`: the datasource answered but holds no span metrics or spans to compare.
+            `unsupported`: the datasource's type is not read for this answer.
+        message:
+          type: string
+          description: A fixed sentence for the code; never the datasource's own error text.
+    SignalServices:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, services, truncated, read, unavailable]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 60
+        services:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, signals, sources]
+            properties:
+              name:
+                type: string
+              signals:
+                type: array
+                description: The signals the service was seen in, `metrics` first, then `traces`, then `logs`.
+                items:
+                  type: string
+                  enum: [logs, traces, metrics]
+              sources:
+                type: array
+                description: Every datasource and signal the service was seen in, sorted by uid.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [datasource, signal]
+                  properties:
+                    datasource:
+                      type: string
+                    signal:
+                      type: string
+                      enum: [logs, traces, metrics]
+        truncated:
+          type: boolean
+        read:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [datasource, type, signal, field, truncated]
+            properties:
+              datasource:
+                type: string
+              type:
+                type: string
+              signal:
+                type: string
+                enum: [logs, traces, metrics]
+              field:
+                type: string
+                description: The label, attribute, column or field that holds the service; empty when the source has none.
+              truncated:
+                type: boolean
+                description: "`true` when the source listed more than 200 services and only the first 200 were merged."
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalUnavailable"
+    SignalMove:
+      type: object
+      additionalProperties: false
+      required: [service, measure, label, datasource, previous, current, factor, direction, change]
+      properties:
+        service:
+          type: string
+        measure:
+          type: string
+          enum: [errors_per_minute, p95_latency_ms, requests_per_second]
+          description: What moved; `errors_per_minute` counts server spans with an error status.
+        label:
+          type: string
+          enum: [errors per minute, p95 latency, requests per second]
+          description: The measure in words, as the chat shows it.
+        datasource:
+          type: string
+          description: The uid of the datasource the move was read from.
+        previous:
+          type: number
+          description: The measure over the earlier window, in its unit (per minute, milliseconds or per second), rounded to 3 decimals.
+        current:
+          type: number
+          description: The measure over the current window, in the same unit.
+        factor:
+          type: number
+          nullable: true
+          description: "`current` divided by `previous`; null when `previous` is 0."
+        direction:
+          type: string
+          enum: [up, down]
+        change:
+          type: string
+          description: >-
+            The move in words: `up 6x` or `up 1.8x` from 1.5 times up, `up 30%` below that, `down 30%`, `down to 0` when the measure stopped, and `new` when it was 0 before.
+        since:
+          type: string
+          format: date-time
+          description: On an error rise only, about when it started; absent when the range read did not answer or found no clear start.
+    SignalChanges:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, refresh_seconds, moves, read, unavailable]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 300
+        refresh_seconds:
+          type: integer
+          description: How long each datasource's reading is kept before it is read again.
+        moves:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/SignalMove"
+        read:
+          type: array
+          description: Every datasource the moves were read from, Prometheus first, then ClickHouse, each by uid.
+          items:
+            type: object
+            additionalProperties: false
+            required: [datasource, type, source, from, to, read_at, services, truncated]
+            properties:
+              datasource:
+                type: string
+              type:
+                type: string
+                enum: [prometheus, clickhouse]
+              source:
+                type: string
+                description: The span metric (its calls counter) or the table the reading came from, such as `traces_span_metrics_calls_total` or `otel_traces`.
+              from:
+                type: string
+                format: date-time
+                description: The start of the current window; the earlier window ends here.
+              to:
+                type: string
+                format: date-time
+                description: The end of the current window.
+              read_at:
+                type: string
+                format: date-time
+              services:
+                type: integer
+                minimum: 0
+                description: The services the reading holds, after `service` narrowed it.
+              truncated:
+                type: boolean
+                description: "`true` when the datasource held more than 200 services and only the busiest were read."
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalUnavailable"
+    SuggestedQuestions:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, suggestions]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 300
+        suggestions:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, text, basis]
+            properties:
+              kind:
+                type: string
+                enum: [ask, investigate, revise]
+                description: The run kind to start the question as; a `revise` carries `dashboard`.
+              text:
+                type: string
+                description: The question or request, template text with names filled in, shown as plain text.
+              basis:
+                type: string
+                enum: [changed, services, start]
+              service:
+                type: string
+                description: The service the suggestion is about; absent on a question about every service.
+              dashboard:
+                type: object
+                additionalProperties: false
+                required: [id, title]
+                description: On a `revise`, the dashboard to change, one the caller can comment on.
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+              at:
+                type: string
+                format: date-time
+                description: On an `investigate` of an error rise, about when it started; the text writes it in `tz`.
     DatasourceLimits:
       type: object
       additionalProperties: false

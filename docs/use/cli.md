@@ -1727,6 +1727,7 @@ For a request whose `FOLDER` is General, the command adds a note on standard err
 It also prints its source (`file` or `app`), the dashboards that use it, and when it was last checked.
 An `AUDIENCE` column shows who can query it, `everyone` or `admins`, and only an Admin key sees it.
 An unhealthy datasource shows the failure and, when the server knows it, the cause.
+A healthy datasource whose last check took 2 seconds or more shows `healthy, slow`.
 With none, it prints `No datasources yet` on standard error.
 
 `observe datasources recheck <uid>` skips the server's 10 second health cache and prints the new status.

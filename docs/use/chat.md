@@ -661,6 +661,57 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 - `GET /chats` lists your chats, `GET /chats/{id}` reads one with every turn, and `DELETE /chats/{id}` archives it with its turns.
 - A chat is pinned with `PATCH /observe/{id}` on its first request, which MCP `pin_run` and `unpin_run` call.
 
+### Signals for the scope
+
+The chat reads what your datasources hold before you ask, so its scope can name services and its start page can suggest questions.
+These reads run no model and only read datasources you can query; a datasource only Admins can query is read only for an Admin.
+
+#### Services across datasources
+
+`GET /api/v1/signals/services` lists the services every datasource you can read has seen over a window (`window`, 1 minute to 6 hours, default 1 hour), merged by name.
+Each service names the signals it was seen in (`metrics`, `traces`, `logs`) and the datasources that hold it, and the services seen in the most signals come first.
+It asks each source the way `GET /datasources/{uid}/services` does and shares that route's cache of about a minute, so asking again within a minute reads nothing new.
+A source that does not answer within 8 seconds, or fails, is listed under `unavailable` with a fixed `code` and `message`, and the other sources still answer.
+At most 500 services come back, and `truncated` says when there were more.
+`signal` reads only logs, traces or metrics.
+You may have 2 of these reads in flight at once; a third answers 429.
+
+#### What changed
+
+`GET /api/v1/signals/changed` lists the biggest moves per service in a window (`window`, 5 minutes to 24 hours, default 1 hour) against the window of the same length before it, such as `payments`, errors per minute, `up 6x`.
+It reads OpenTelemetry server spans: the Collector's span metrics in Prometheus (`traces_span_metrics_calls_total` and its duration histogram, with the `service_name`, `span_kind` and `status_code` labels), and the `otel_traces` table in ClickHouse.
+Each move is one of three measures, and each has a floor so noise is not reported:
+
+| Measure | Reported when |
+| --- | --- |
+| Errors per minute | The busier window holds at least 10 error spans, and the change is at least 2 times. |
+| p95 latency | Both windows hold at least 50 calls, and the change is at least 1.5 times. |
+| Requests per second | The busier window holds at least 60 calls, and the change is at least 1.25 times. |
+
+Error and request counts are smoothed by a few on both sides before they are compared, so 1 error against none is not a move.
+Moves are ranked by the size of the change, and an error rise carries `since`, about when it started.
+`change` says the move in words: `up 6x`, `up 30%`, `down 30%`, `down to 0` or `new`.
+
+The server builds every query itself, under a 15 second timeout and fixed series and row limits, and calls no model, so the same data always gives the same moves.
+Each datasource's reading is kept for 5 minutes, so the start page reads Prometheus and ClickHouse at most once every 5 minutes per window.
+`read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type it does not read (`unsupported`), a datasource with no span metrics or spans (`no_span_data`), or one that failed or took longer than 20 seconds.
+`service` and `datasource`, each repeatable, narrow the answer to the bench's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
+
+#### Suggested questions
+
+`GET /api/v1/signals/suggestions` returns a few questions for a scope, each with the run kind to start it as: `ask`, `investigate` or `revise`.
+They are built from what changed and the services found, with fixed wording and only names, times and dashboard titles filled in; no model writes them.
+In order, and up to `limit` (1 to 8, default 4):
+
+1. An Investigate for the biggest error rise, such as "Why did payments errors rise at 20:41?".
+2. An Ask for the biggest p95 latency rise, such as "Which checkout routes are slowest right now?".
+3. A Revise that adds a panel for what moved to a dashboard whose title names the service, such as "Add a p95 latency panel to Checkout overview", only on a dashboard you can comment on.
+4. An Ask for the biggest traffic move, such as "Why are frontend requests per second down 30% against the hour before?".
+5. Questions about the scope's first service and about errors across services, and "Which services are reporting right now?" when you can read any datasource.
+
+`tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
+`window`, `service` and `datasource` take the bench's scope, as for what changed.
+
 ### In the dashboard's Chat tab
 
 A dashboard's side panel has a **Chat** tab next to **Activity**, which shows your own chats about that dashboard.
