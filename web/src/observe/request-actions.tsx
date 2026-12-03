@@ -9,6 +9,8 @@ import { Textarea } from "@/components/ui/textarea"
 
 import { problemText } from "@/api/errors"
 import { RerunForm } from "@/bench/rerun-form"
+import type { RerunWindow } from "@/bench/step-model"
+import { agentZone } from "@/lib/time"
 
 import { cancelErrorText, continueErrorText, continueNoteError } from "./build"
 import {
@@ -131,7 +133,7 @@ export function ResumeButton({
           onSuccess: onResumed,
           onError: (error) =>
             toast.error(
-              runControlErrorText(error, "The investigation could not resume.")
+              runControlErrorText(error, "The run could not resume.")
             ),
         })
       }
@@ -191,6 +193,52 @@ export function RerunControl({
   )
 }
 
+export function StepRerunButton({
+  request,
+  label,
+  window,
+  quiet = false,
+  onRerun,
+}: {
+  request: Pick<ObserveRequest, "id" | "allowed_actions" | "scope">
+  label: string
+  window: RerunWindow
+  quiet?: boolean
+  onRerun: (next: ObserveRequest) => void
+}) {
+  const rerun = useRerunRequest(request.id)
+  if (!request.allowed_actions.includes("rerun")) return null
+  return (
+    <Button
+      type="button"
+      variant={quiet ? "ghost" : "outline"}
+      size="sm"
+      disabled={rerun.isPending}
+      aria-busy={rerun.isPending}
+      onClick={() =>
+        rerun.mutate(
+          {
+            from: window.from,
+            to: window.to,
+            timeZone: request.scope?.time_zone ?? agentZone(undefined),
+          },
+          {
+            onSuccess: onRerun,
+            onError: (error) =>
+              toast.error(
+                problemText(error, {
+                  fallback: "The question could not be asked again.",
+                })
+              ),
+          }
+        )
+      }
+    >
+      {label}
+    </Button>
+  )
+}
+
 function useCancelRun(id: string) {
   const cancel = useCancelRequest(id)
   function run() {
@@ -218,6 +266,29 @@ export function CancelRequestButton({
       onClick={cancel.run}
     >
       {canceling ? "Canceling" : "Cancel run"}
+    </Button>
+  )
+}
+
+export function RunStopButton({
+  request,
+}: {
+  request: Pick<ObserveRequest, "id" | "can_cancel" | "state">
+}) {
+  const cancel = useCancelRun(request.id)
+  if (!request.can_cancel) return null
+  const stopping = request.state === "canceling" || cancel.pending
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={stopping}
+      aria-busy={cancel.pending}
+      onClick={cancel.run}
+    >
+      <SquareIcon aria-hidden="true" />
+      {stopping ? "Stopping" : "Stop"}
     </Button>
   )
 }

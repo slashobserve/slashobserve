@@ -631,8 +631,8 @@ describe("Conversation", () => {
     await waitFor(() =>
       expect(document.title).toBe("Asked in a private chat - SlashObserve")
     )
-    await user.click(await screen.findByText(/^Ran 1 step/))
-    expect(screen.getByText("list_metrics")).toBeVisible()
+    await user.click(await screen.findByRole("button", { name: "Steps" }))
+    expect(screen.getByText("list metrics")).toBeVisible()
     expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull()
     expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull()
     expect(screen.queryByRole("textbox")).toBeNull()
