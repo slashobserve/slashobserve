@@ -11,10 +11,11 @@ func TestABlockAnAgentEditsKeepsRenderingAsAgentText(t *testing.T) {
 	r := newRig(t)
 	o := r.create(t, editor, r.shared)
 	b := r.addText(t, editor, o, "a person's text")
+	half := observations.WidthHalf
 	if b.AgentText {
 		t.Fatal("a person's new block is agent text")
 	}
-	moved, err := r.service.UpdateBlock(origin.With(reading(t.Context()), origin.Origin{Kind: origin.MCP, Client: "client"}), editor, mustUUID(t, b.ID), observations.BlockChange{Version: b.Version, Height: observations.HeightChange{Set: true, Pixels: new(300)}})
+	moved, err := r.service.UpdateBlock(origin.With(reading(t.Context()), origin.Origin{Kind: origin.MCP, Client: "client"}), editor, mustUUID(t, b.ID), observations.BlockChange{Version: b.Version, Width: &half})
 	if err != nil {
 		t.Fatalf("an MCP client resizes the block: %v", err)
 	}
