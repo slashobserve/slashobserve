@@ -9,6 +9,8 @@ import type { Failure } from "./errors"
 import type { Source } from "./queries"
 
 type Props = {
+  admin: boolean
+  fetching: boolean
   source: Source | null
   hint: string
   dragging: boolean
@@ -30,6 +32,8 @@ function FileTile() {
 }
 
 export function SourceCard({
+  admin,
+  fetching,
   source,
   hint,
   dragging,
@@ -50,6 +54,7 @@ export function SourceCard({
     event.target.value = ""
     if (file) onFile(file)
   }
+  const pasteLabel = admin ? "Paste JSON or a link" : "Paste JSON"
   const closePaste = () => {
     setPasteOver(null)
     setDraft("")
@@ -63,8 +68,12 @@ export function SourceCard({
           autoFocus
           rows={12}
           value={draft}
-          aria-label="Grafana dashboard JSON"
-          placeholder='{ "title": ... }'
+          aria-label={
+            admin ? "Grafana dashboard link or JSON" : "Grafana dashboard JSON"
+          }
+          placeholder={
+            admin ? "Paste a dashboard link or its JSON" : '{ "title": ... }'
+          }
           className="field-sizing-fixed max-h-80 overflow-auto font-mono text-xs"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -115,7 +124,7 @@ export function SourceCard({
             className="font-normal"
             onClick={() => setPasteOver(sourceId)}
           >
-            Paste JSON
+            {pasteLabel}
           </Button>
           <Button variant="outline" className="font-normal" onClick={choose}>
             Choose another file
@@ -142,7 +151,7 @@ export function SourceCard({
             className="font-normal"
             onClick={() => setPasteOver(sourceId)}
           >
-            Paste JSON
+            {pasteLabel}
           </Button>
         </div>
       </div>
@@ -173,6 +182,11 @@ export function SourceCard({
         onChange={onChosen}
       />
       {body}
+      {fetching ? (
+        <p role="status" className="px-3.5 pb-3.5 text-[13px]">
+          Fetching the dashboard from Grafana...
+        </p>
+      ) : null}
       {error ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 pb-3.5">
           <p role="alert" className="flex items-start gap-2 text-[13px]">

@@ -513,7 +513,7 @@ The button is missing on an older version and while a layout or panel is being e
 
 | Address | Opens |
 | --- | --- |
-| `/` | [Home](home.md): ask Observe Agent, start an observation or import a dashboard. |
+| `/` | [Home](home.md): ask Observe Agent about a scope, start an observation, and see what needs you. |
 | `/inbox` | Home with the [Inbox](inbox.md) panel open. |
 | `/ask` | The chat: ask the Observe Agent for a dashboard. |
 | `/chats` | Your chats with the Observe Agent. |
@@ -546,7 +546,7 @@ The button is missing on an older version and while a layout or panel is being e
 
 #### Details of query strings
 
-- `/`: `tab=observe` or `tab=import` opens that tab.
+- `/`: `tab=observe` opens the **New observation** panel, and `tab=import` opens Import from Grafana at `/import`.
 - `/inbox`: `view` and `filter` open the Inbox panel on that view and filter, and `item` scrolls to that item and highlights it.
 - `/o/<observation id>`: `rca=1` opens the Publish as RCA panel, and `thread=<thread id>` opens the discussion with that thread marked.
 - `/proposals/<proposal id>`: `thread=<thread id>` marks that thread in the discussion.

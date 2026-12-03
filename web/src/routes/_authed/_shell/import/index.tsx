@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react"
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, useRouteContext } from "@tanstack/react-router"
 
 import { useDocumentTitle } from "@/lib/document-title"
-import { clearHandedImport, peekHandedImport } from "@/import/handoff"
 import { ImportPage } from "@/import/import-page"
+import { roleAtLeast } from "@/lib/roles"
 
 export const Route = createFileRoute("/_authed/_shell/import/")({
   staticData: {
@@ -14,7 +13,6 @@ export const Route = createFileRoute("/_authed/_shell/import/")({
 
 function ImportRoute() {
   useDocumentTitle("Import from Grafana - SlashObserve")
-  const [initial] = useState(peekHandedImport)
-  useEffect(() => clearHandedImport(), [])
-  return <ImportPage initial={initial} />
+  const { principal } = useRouteContext({ from: "/_authed" })
+  return <ImportPage admin={roleAtLeast(principal.role, "admin")} />
 }

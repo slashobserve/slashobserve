@@ -32,7 +32,7 @@ import { ungated } from "@/conversation/delivery"
 import type { Opens, Subject } from "@/conversation/send-plan"
 import { useComposer } from "@/conversation/use-composer"
 
-import { ExampleChips } from "@/home/task-card"
+import { ExampleChips } from "./example-chips"
 
 import { ChatScope } from "@/bench/chat-scope"
 import { draftOf } from "@/bench/scope"
