@@ -67,7 +67,7 @@ export function signalWindowOf(
   return relativeWindow.exec(draft.from)?.[1]
 }
 
-export function windowText(
+function windowText(
   draft: Pick<ScopeDraft, "from" | "to" | "timeZone">
 ): string {
   return describeRange(draft.from, draft.to, undefined, draft.timeZone)

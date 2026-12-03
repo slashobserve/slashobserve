@@ -37,7 +37,7 @@ import {
   type RunKind,
   type RunStateView,
 } from "./run-record"
-import { openRailTab } from "./run-rail"
+import { useRailStore } from "./rail-store"
 
 type AgentStep = components["schemas"]["AgentStep"]
 type AgentUsage = components["schemas"]["AgentUsage"]
@@ -350,7 +350,7 @@ export function LeadingHypothesisBlock({
           variant="ghost"
           size="sm"
           className="ml-auto"
-          onClick={() => openRailTab("ledger", runId)}
+          onClick={() => useRailStore.getState().openTab("ledger", runId)}
         >
           Open the ledger
         </Button>
@@ -375,7 +375,7 @@ export function RailButtons({
           type="button"
           variant="outline"
           className="h-11"
-          onClick={() => openRailTab("ledger", runId)}
+          onClick={() => useRailStore.getState().openTab("ledger", runId)}
         >
           Ledger {ledger}
         </Button>
@@ -384,7 +384,7 @@ export function RailButtons({
         type="button"
         variant="outline"
         className="h-11"
-        onClick={() => openRailTab("evidence", runId)}
+        onClick={() => useRailStore.getState().openTab("evidence", runId)}
       >
         Evidence {evidence}
       </Button>
