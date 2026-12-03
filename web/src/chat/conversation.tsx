@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, sentence } from "@/api/errors"
 import { ScrollPane } from "@/components/scroll-pane"
@@ -43,7 +43,7 @@ import { useChat } from "./chats-queries"
 import { collapsesTurn } from "./collapsed-model"
 import { CollapsedRun } from "./collapsed-run"
 import { useOpenSent } from "./open-sent"
-import { useChatScroll } from "./chat-scroll"
+import { useChatScroll, usePinnedPadding } from "./chat-scroll"
 import { RequestNotFound } from "./request-not-found"
 import { RequestTurn, type TurnSummary } from "./request-turn"
 import { offersFollowUps } from "./turn-model"
@@ -241,6 +241,19 @@ type ViewProps = {
 
 type Scope = NonNullable<ReturnType<typeof useChat>["data"]>["chat"]["scope"]
 
+function PinnedScope({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null)
+  usePinnedPadding(bar)
+  return (
+    <div
+      ref={bar}
+      className="sticky -top-3.5 z-10 -mx-6 self-stretch bg-background narrow:-mx-4"
+    >
+      {children}
+    </div>
+  )
+}
+
 function ConversationView({
   requestId,
   layout,
@@ -344,9 +357,9 @@ function ConversationView({
           <PageTitle title={pageTitle} />
           <PageHeading heading={heading} />
           {chatId === null || scope === undefined ? null : (
-            <div className="sticky -top-3.5 z-10 w-full max-w-[760px] bg-background pt-2 pb-2">
+            <PinnedScope>
               <ChatScope chatId={chatId} scope={scope} editable={!readOnly} />
-            </div>
+            </PinnedScope>
           )}
         </>
       )}

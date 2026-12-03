@@ -27,9 +27,10 @@ Every run in the chat uses it, so you set it once instead of writing it into eac
   The agent focuses on them and may still read others when the question needs them.
 - For an Admin the window pill also holds **Replay as of a time**, which replays a past moment: enter a time and every run reads data up to it.
   The window pill then reads "As of 14 Nov 09:00 08:00 to 09:00 IST", an amber **As of** pill follows the others, and a banner under them reads "Replaying as of 14 Nov 09:00 IST. Every query reads data up to that moment; nothing after it exists for this chat." with **Back to now**.
+  On the chat page the banner spans the whole width of the page.
 
 On Home and the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
-On the chat page the bar stays pinned under the top bar while the turns scroll.
+On the chat page the bar stays pinned under the top bar while the turns scroll, and a turn the page scrolls to, from a link or a step, stops below it.
 In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees the pills as text.
 On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "checkout +2", and each opens the same choices.
 [The scope of a chat](#the-scope-of-a-chat) has the details.

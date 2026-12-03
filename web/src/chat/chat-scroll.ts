@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 
 const stickThreshold = 80
 
@@ -46,7 +46,9 @@ export function useChatScroll(
     if (section === undefined) {
       parent.scrollTop = parent.scrollHeight
     } else {
-      const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0
+      const margin =
+        (parseFloat(getComputedStyle(section).scrollMarginTop) || 0) +
+        (parseFloat(getComputedStyle(parent).scrollPaddingTop) || 0)
       parent.scrollTop +=
         section.getBoundingClientRect().top -
         parent.getBoundingClientRect().top -
@@ -80,4 +82,24 @@ export function useChatScroll(
     const parent = scroller.current
     if (parent !== null) parent.scrollTop = parent.scrollHeight
   }
+}
+
+export function usePinnedPadding(bar: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const element = bar.current
+    if (element === null) return
+    const parent = scrollParent(element)
+    if (parent === null) return
+    const pad = () => {
+      const top = parseFloat(getComputedStyle(element).top) || 0
+      parent.style.scrollPaddingTop = `${Math.max(0, element.offsetHeight + top)}px`
+    }
+    pad()
+    const observer = new ResizeObserver(pad)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      parent.style.scrollPaddingTop = ""
+    }
+  }, [bar])
 }

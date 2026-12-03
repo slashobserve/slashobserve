@@ -7,7 +7,7 @@ import { agentZone } from "@/lib/time"
 
 import { useSetChatScope } from "./queries"
 import { draftOf, scopeInputOf } from "./scope"
-import { ScopeBar } from "./scope-bar"
+import { ReplayBanner, ScopeBar } from "./scope-bar"
 
 export function ChatScope({
   chatId,
@@ -34,20 +34,28 @@ export function ChatScope({
         saved.timeZone
       )
     : saved
+  const bar = {
+    value: shown,
+    editable,
+    pending: save.isPending,
+    onChange: (next: typeof shown) =>
+      save.mutate(scopeInputOf(next), {
+        onError: (error) =>
+          toast.error(`Could not change the scope. ${loadProblemText(error)}`),
+      }),
+  }
   return (
-    <ScopeBar
-      value={shown}
-      editable={editable}
-      pending={save.isPending}
-      admin={principal.role === "admin"}
-      onChange={(next) =>
-        save.mutate(scopeInputOf(next), {
-          onError: (error) =>
-            toast.error(
-              `Could not change the scope. ${loadProblemText(error)}`
-            ),
-        })
-      }
-    />
+    <>
+      <div className="px-6 pt-2 pb-2 narrow:px-4">
+        <div className="mx-auto w-full max-w-[760px]">
+          <ScopeBar
+            {...bar}
+            admin={principal.role === "admin"}
+            banner={false}
+          />
+        </div>
+      </div>
+      <ReplayBanner {...bar} className="rounded-none px-6 py-2.5 narrow:px-4" />
+    </>
   )
 }

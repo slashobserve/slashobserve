@@ -576,12 +576,21 @@ function AsOfPill(props: PillProps) {
   )
 }
 
-function ReplayBanner({ value, onChange, editable, pending }: Props) {
+export function ReplayBanner({
+  value,
+  onChange,
+  editable,
+  pending,
+  className,
+}: Omit<Props, "admin"> & { className?: string }) {
   if (value.asOf === null) return null
   return (
     <div
       role="note"
-      className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-control bg-status-warning-container px-3 py-2 text-[13px] text-status-warning"
+      className={cn(
+        "flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-control bg-status-warning-container px-3 py-2 text-[13px] text-status-warning",
+        className
+      )}
     >
       <ClockIcon aria-hidden="true" className="size-3.5 flex-none" />
       <span className="min-w-0 flex-1">
@@ -602,7 +611,10 @@ function ReplayBanner({ value, onChange, editable, pending }: Props) {
   )
 }
 
-export function ScopeBar(props: Props) {
+export function ScopeBar({
+  banner = true,
+  ...props
+}: Props & { banner?: boolean }) {
   const narrow = useNarrow()
   const datasources = useDatasources()
   const empty = datasources.data !== undefined && datasources.data.length === 0
@@ -625,7 +637,7 @@ export function ScopeBar(props: Props) {
           {narrow ? null : <AsOfPill {...pills} />}
           <HealthAlert value={props.value} />
         </div>
-        <ReplayBanner {...props} />
+        {banner ? <ReplayBanner {...props} /> : null}
       </section>
       {empty && props.editable ? <BenchSetup /> : null}
     </>
