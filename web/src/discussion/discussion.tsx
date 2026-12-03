@@ -11,6 +11,7 @@ import {
 } from "@/activity/timeline-list"
 import { sentence } from "@/api/errors"
 import { threadKeys } from "@/api/keys"
+import { AuthorStack } from "@/components/author-mark"
 import { LoadProblem } from "@/components/load-problem"
 import { ScrollPane } from "@/components/scroll-pane"
 import { Button } from "@/components/ui/button"
@@ -34,6 +35,11 @@ import {
   shownAnswer,
 } from "@/conversation/run-answer"
 import { subjectOf } from "@/conversation/send-plan"
+import { SharedAskCaption } from "@/conversation/thread-answer"
+import {
+  participantsLabel,
+  threadParticipantsOf,
+} from "@/conversation/thread-participants"
 import { askedAgentName, unansweredRun } from "@/conversation/thread-state"
 import { useComposer } from "@/conversation/use-composer"
 import { markOf } from "@/lib/author"
@@ -321,6 +327,7 @@ export function DiscussionFeed({
                     {quotedText(message.reply_to.excerpt)}
                   </p>
                 )}
+                <SharedAskCaption run={message.run ?? null} />
                 <MessageText
                   message={message}
                   people={people}
@@ -424,7 +431,7 @@ export function DiscussionFeed({
           model={model}
           layout="docked"
           label="Message"
-          placeholder={placeholder ?? "Message, or type @ to ask an agent"}
+          placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
           hint={hint}
           leading={
             blocks === undefined ? undefined : (
@@ -456,6 +463,23 @@ export function DiscussionFeed({
   )
 }
 
+export function DiscussionParticipants({ target }: { target: string }) {
+  const { threads } = useThreads(target)
+  const participants = useMemo(
+    () =>
+      threadParticipantsOf(
+        threads.flatMap((entry) =>
+          entry.messages.map((message) => message.actor)
+        )
+      ),
+    [threads]
+  )
+  if (participants.length === 0) return null
+  return (
+    <AuthorStack marks={participants} label={participantsLabel(participants)} />
+  )
+}
+
 export function Discussion({ className, ...feed }: DiscussionProps) {
   return (
     <aside
@@ -467,6 +491,7 @@ export function Discussion({ className, ...feed }: DiscussionProps) {
     >
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5">
         <h2 className="text-[13px] font-semibold">Discussion</h2>
+        <DiscussionParticipants target={feed.target} />
       </header>
       <DiscussionFeed {...feed} />
     </aside>

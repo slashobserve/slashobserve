@@ -1,26 +1,22 @@
-import { useId, useState, type SubmitEvent } from "react"
+import { ClockIcon } from "lucide-react"
+import { useId, useState, type ReactNode, type SubmitEvent } from "react"
 
 import { problemText } from "@/api/errors"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   TimeRangeControl,
   type TimeRangeValue,
 } from "@/dashboards/time-range-picker"
-import { isOneOf } from "@/lib/parse"
 import { agentZone } from "@/lib/time"
 import type { ObserveRequest, RerunInput } from "@/observe/queries"
 
-import { readAsOf } from "./scope"
+import { asOfText, readAsOf } from "./scope"
 import { ZoneControl } from "./scope-bar"
 import { sameWindowDayBefore } from "./versions"
 
-const windowChoices = ["hour", "day-before", "six-hours", "custom"] as const
-type WindowChoice = (typeof windowChoices)[number]
-
-const clockChoices = ["live", "replay"] as const
+type WindowChoice = "hour" | "day-before" | "six-hours" | "custom"
 
 const rerunProblems = {
   codes: {
@@ -29,6 +25,31 @@ const rerunProblems = {
     assignee_unavailable: "The agent that answered it cannot take it again.",
   },
   fallback: "The question could not be run again.",
+}
+
+function Chip({
+  pressed,
+  disabled,
+  onClick,
+  children,
+}: {
+  pressed: boolean
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className="inline-flex h-[22px] items-center gap-1.5 rounded-chip border bg-background px-1.5 text-xs whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:border-transparent aria-pressed:bg-primary-container aria-pressed:text-on-primary-container narrow:h-8"
+    >
+      <ClockIcon aria-hidden="true" className="size-3" />
+      {children}
+    </button>
+  )
 }
 
 export function RerunForm({
@@ -56,11 +77,12 @@ export function RerunForm({
   const [zone, setZone] = useState(
     request.scope?.time_zone ?? agentZone(undefined)
   )
-  const [clock, setClock] = useState<(typeof clockChoices)[number]>(
-    request.as_of === null ? "live" : "replay"
-  )
-  const [asOfText, setAsOfText] = useState("")
+  const [replay, setReplay] = useState(request.as_of !== null)
+  const [asOfInput, setAsOfInput] = useState("")
   const [asOfProblem, setAsOfProblem] = useState<string | null>(null)
+  const typed = asOfInput.trim() === "" ? null : readAsOf(asOfInput, zone)
+  const shownAsOf =
+    typed !== null && "value" in typed ? typed.value : request.as_of
 
   function window(): TimeRangeValue {
     switch (choice) {
@@ -79,12 +101,16 @@ export function RerunForm({
     event.preventDefault()
     let asOf: string | null | undefined
     if (admin) {
-      if (clock === "live") {
+      if (!replay) {
         asOf = null
-      } else if (asOfText.trim() === "") {
+      } else if (asOfInput.trim() === "") {
+        if (request.as_of === null) {
+          setAsOfProblem("Enter a date and time, like 2026-11-14 09:00.")
+          return
+        }
         asOf = undefined
       } else {
-        const read = readAsOf(asOfText, zone)
+        const read = readAsOf(asOfInput, zone)
         if ("problem" in read) {
           setAsOfProblem(read.problem)
           return
@@ -101,95 +127,95 @@ export function RerunForm({
 
   return (
     <form
-      aria-label="Re-run the same question"
+      aria-labelledby={`${ids}-title`}
       onSubmit={submit}
-      className="flex flex-col gap-3 rounded-card border px-3.5 py-3 text-[13px]"
+      className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3 text-[13px]"
     >
-      <p id={`${ids}-window`} className="font-medium">
+      <p id={`${ids}-title`} className="font-medium">
         Re-run the same question
       </p>
-      <RadioGroup
-        aria-labelledby={`${ids}-window`}
-        value={choice}
-        disabled={pending}
-        onValueChange={(next) => {
-          if (isOneOf(windowChoices, next)) setChoice(next)
-        }}
+      <div
+        role="group"
+        aria-labelledby={`${ids}-title`}
+        className="flex flex-wrap gap-1.5"
       >
-        <label className="flex items-center gap-2">
-          <RadioGroupItem value="hour" />
-          Last 1 hour
-        </label>
-        <label className="flex items-center gap-2">
-          <RadioGroupItem value="day-before" disabled={dayBefore === null} />
-          Same window the day before
-        </label>
-        <label className="flex items-center gap-2">
-          <RadioGroupItem value="six-hours" />
-          Last 6 hours
-        </label>
-        <label className="flex flex-wrap items-center gap-2">
-          <RadioGroupItem value="custom" />
-          Custom
-          {choice === "custom" ? (
-            <TimeRangeControl value={custom} zone={zone} onChange={setCustom} />
-          ) : null}
-        </label>
-      </RadioGroup>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground">Time zone</span>
-        <ZoneControl value={zone} disabled={pending} onChange={setZone} />
-      </div>
-      {admin ? (
-        <div className="flex flex-col gap-1.5">
-          <p id={`${ids}-clock`} className="text-muted-foreground">
-            Clock, for Admins
-          </p>
-          <RadioGroup
-            aria-labelledby={`${ids}-clock`}
-            value={clock}
+        <Chip
+          pressed={choice === "hour"}
+          disabled={pending}
+          onClick={() => setChoice("hour")}
+        >
+          Last 1h
+        </Chip>
+        <Chip
+          pressed={choice === "day-before"}
+          disabled={pending || dayBefore === null}
+          onClick={() => setChoice("day-before")}
+        >
+          Same window yesterday
+        </Chip>
+        <Chip
+          pressed={choice === "six-hours"}
+          disabled={pending}
+          onClick={() => setChoice("six-hours")}
+        >
+          Last 6h
+        </Chip>
+        <Chip
+          pressed={choice === "custom"}
+          disabled={pending}
+          onClick={() => setChoice("custom")}
+        >
+          Custom…
+        </Chip>
+        {admin ? (
+          <Chip
+            pressed={replay}
             disabled={pending}
-            onValueChange={(next) => {
-              if (isOneOf(clockChoices, next)) setClock(next)
+            onClick={() => {
+              setReplay(!replay)
+              setAsOfProblem(null)
             }}
           >
-            <label className="flex items-center gap-2">
-              <RadioGroupItem value="live" />
-              Live
-            </label>
-            <label className="flex items-center gap-2">
-              <RadioGroupItem value="replay" />
-              As of a past time
-            </label>
-          </RadioGroup>
-          {clock === "replay" ? (
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`${ids}-as-of`} className="text-[13px]">
-                As of, in {zone}
-                {request.as_of === null ? "" : "; empty keeps the original's"}
-              </Label>
-              <Input
-                id={`${ids}-as-of`}
-                value={asOfText}
-                placeholder="2026-11-14 09:00"
-                aria-invalid={asOfProblem !== null || undefined}
-                onChange={(event) => {
-                  setAsOfText(event.target.value)
-                  setAsOfProblem(null)
-                }}
-              />
-              {asOfProblem === null ? null : (
-                <p role="alert" className="text-xs text-destructive">
-                  {asOfProblem}
-                </p>
-              )}
-            </div>
-          ) : null}
+            {shownAsOf === null
+              ? "As of… (admins)"
+              : `As of ${asOfText(shownAsOf, zone)} (admins)`}
+          </Chip>
+        ) : null}
+      </div>
+      {choice === "custom" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <TimeRangeControl value={custom} zone={zone} onChange={setCustom} />
+          <span className="text-muted-foreground">Time zone</span>
+          <ZoneControl value={zone} disabled={pending} onChange={setZone} />
+        </div>
+      ) : null}
+      {admin && replay ? (
+        <div className="flex flex-col gap-1">
+          <Label htmlFor={`${ids}-as-of`} className="text-[13px]">
+            As of, in {zone}
+            {request.as_of === null ? "" : "; empty keeps the original's"}
+          </Label>
+          <Input
+            id={`${ids}-as-of`}
+            value={asOfInput}
+            placeholder="2026-11-14 09:00"
+            className="max-w-64"
+            aria-invalid={asOfProblem !== null || undefined}
+            onChange={(event) => {
+              setAsOfInput(event.target.value)
+              setAsOfProblem(null)
+            }}
+          />
+          {asOfProblem === null ? null : (
+            <p role="alert" className="text-xs text-destructive">
+              {asOfProblem}
+            </p>
+          )}
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        A re-run joins this chat as a new version of the question. Compare marks
-        the claims whose numbers moved.
+        A re-run stacks on this card as a version. Compare marks the claims
+        whose numbers moved.
       </p>
       {problem === null || problem === undefined ? null : (
         <p role="alert" className="text-xs text-destructive">

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { failureAdminLink, failureText, stepRefusalText } from "./failure-text"
+import {
+  failureAdminLink,
+  failureSentence,
+  failureText,
+  stepRefusalText,
+  type FailureFacts,
+} from "./failure-text"
 
 describe("failureText", () => {
   it("explains a known code and what to do next", () => {
@@ -89,7 +95,7 @@ describe("the bench failures", () => {
 
   it("explains the daily spend limit", () => {
     expect(failureText("daily_spend_limit")?.meaning).toMatch(
-      /daily spend limit/
+      /daily agent spend limit/
     )
   })
 
@@ -133,5 +139,101 @@ describe("the bench failures", () => {
     expect(failureAdminLink("daily_spend_limit", false)).toBeNull()
     expect(failureAdminLink("daily_spend_unread", true)).toBeNull()
     expect(failureAdminLink(null, true)).toBeNull()
+  })
+})
+
+const facts: FailureFacts = {
+  code: "rate_limited",
+  steps: null,
+  lastStepFailed: false,
+  keepsEvidence: false,
+  buildLeft: false,
+  admin: false,
+  ceiling: null,
+}
+
+describe("failureSentence", () => {
+  it("says at which step the model failed", () => {
+    expect(failureSentence({ ...facts, steps: 4 })).toEqual({
+      where:
+        "The model returned an error at step 5 (rate limited by the provider).",
+      next: "Wait a minute, then try again.",
+    })
+    expect(
+      failureSentence({ ...facts, steps: 4, lastStepFailed: true })?.where
+    ).toBe(
+      "The model returned an error at step 4 (rate limited by the provider)."
+    )
+    expect(failureSentence(facts)?.where).toBe(
+      "The model provider is limiting requests from this server."
+    )
+  })
+
+  it("says the evidence is kept when the run can go on from it", () => {
+    expect(
+      failureSentence({
+        ...facts,
+        code: "provider_error",
+        steps: 3,
+        keepsEvidence: true,
+      })
+    ).toEqual({
+      where:
+        "The model returned an error at step 4 (the provider answered with an error).",
+      next: "Evidence so far is kept.",
+    })
+  })
+
+  it("names the last step before the agent stopped", () => {
+    expect(
+      failureSentence({ ...facts, code: "no_progress", steps: 12 })?.where
+    ).toBe("The agent stopped making progress after step 12.")
+    expect(
+      failureSentence({ ...facts, code: "requester_forbidden", steps: 12 })
+        ?.where
+    ).toBe("You no longer have access to this dashboard.")
+  })
+
+  it("names the ceiling, the stage, the open hypotheses and the evidence kept", () => {
+    expect(
+      failureSentence({
+        ...facts,
+        code: "call_ceiling",
+        ceiling: { calls: 30, stage: "test", open: ["H1"], evidence: 4 },
+      })
+    ).toEqual({
+      where:
+        "Stopped at the 30-call ceiling in Test. H1 is still open; 4 pieces of evidence are kept.",
+      next: "",
+    })
+    expect(
+      failureSentence({
+        ...facts,
+        code: "call_ceiling",
+        ceiling: { calls: 30, stage: null, open: ["H1", "H3"], evidence: 1 },
+      })?.where
+    ).toBe(
+      "Stopped at the 30-call ceiling. H1 and H3 are still open; 1 piece of evidence is kept."
+    )
+    expect(failureSentence({ ...facts, code: "call_ceiling" })?.where).toBe(
+      "Stopped at its call ceiling. Its evidence and hypotheses are kept."
+    )
+  })
+
+  it("sends an Admin to Settings for the daily spend limit", () => {
+    expect(
+      failureSentence({ ...facts, code: "daily_spend_limit", admin: true })
+        ?.where
+    ).toBe(
+      "The workspace reached its daily agent spend limit. An admin can raise it in Settings."
+    )
+    expect(
+      failureSentence({ ...facts, code: "daily_spend_limit" })?.where
+    ).toMatch(/or try again after midnight UTC\.$/)
+  })
+
+  it("leaves an unknown code to the server's sentence", () => {
+    expect(failureSentence({ ...facts, code: "something_new" })).toBeNull()
+    expect(failureSentence({ ...facts, code: null })).toBeNull()
   })
 })

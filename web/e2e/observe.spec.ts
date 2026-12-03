@@ -62,8 +62,8 @@ test("creates a dashboard from a prompt", async ({ page }) => {
   await page.goto("/ask")
   await expect(
     page
-      .getByRole("region", { name: "Recent chats" })
-      .getByRole("button", { name: new RegExp(redPrompt) })
+      .getByRole("region", { name: "Your recent chats" })
+      .getByRole("link", { name: new RegExp(redPrompt) })
       .first()
   ).toBeVisible()
 })
@@ -242,12 +242,12 @@ test("follows up in the same chat", async ({ page }) => {
     .click()
   expect((await revisionCreated).status()).toBe(202)
   const proposal = page.getByRole("region", { name: "Proposal" })
-  await expect(proposal.getByText("Proposal ready")).toBeVisible({
-    timeout: 90_000,
+  const apply = proposal.getByRole("button", {
+    name: "Apply as version 2",
+    exact: true,
   })
-  await proposal
-    .getByRole("button", { name: "Apply as version 2", exact: true })
-    .click()
+  await expect(apply).toBeVisible({ timeout: 90_000 })
+  await apply.click()
   await expect(proposal.getByText("Applied as version 2")).toBeVisible()
   await expect(page).toHaveURL(conversationUrl)
   await expect(promptBar).toHaveAttribute(

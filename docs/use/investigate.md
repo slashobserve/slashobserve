@@ -68,6 +68,13 @@ It saves the answer into an observation with `create_observation` and `add_block
 In the chat, an investigation's turn shows its steps like a build, with the status "Investigating" while it runs.
 When it ends, the turn shows the answer: the conclusion, the evidence panels, and when and over which window it was found.
 
+While a turn of the chat runs, you can queue your next question, and the chat shows it as "Queued" with **Edit** and **Remove**.
+The server holds it, so it still starts when you close the tab or the server restarts.
+When the running turn ends, whether it answered, failed, was canceled or concluded, the server sends the queued question as the chat's next turn, with the same checks as a question you send yourself.
+If a check refuses it, for example because you lost access to the dashboard, it shows as a failed turn with the reason instead of disappearing.
+A chat holds one queued question; queuing another replaces it, and once it is starting it can no longer change.
+Only you queue in your chats: a connected agent or the CLI sends the next turn with the chat's id instead, and it runs after the one before it.
+
 On a dashboard, your running investigations show in the activity pane as running entries.
 Each finding about the dashboard appears there as "Agent found" with the same card and an **Open observation** link.
 
@@ -137,12 +144,16 @@ The server attaches the chat to the new dashboard when it makes it, whichever wa
 
 ## When there is no finding
 
-When the agent ends without saving a finding, the turn reads "The question could not be answered".
-It then says "The agent ended without writing a finding." and "Ask a narrower question, with the service and the time range."
-**Try again** asks the same question again.
+When the agent ends without saving a finding, the turn says in one sentence where the run stopped and offers one action, such as **Try again**, which asks the same question again.
+**Details** opens what the server recorded about the failure, such as its failure code.
+A narrower question, naming the service and the time range, usually helps.
 
-A run that finished but saved nothing reads "The run finished without a finding."
-The other failures read as they do for a build; see [Read a turn](chat.md#read-a-turn).
+Other failures read the same way as they do for a build; see [Read a turn](chat.md#read-a-turn).
+
+An investigation that stopped at its limit of model calls or its cost limit can still conclude with what it has.
+Concluding starts a new request that keeps everything the stopped run read, files into the same observation and gets 5 more model calls only to save its finding: it reads nothing more.
+From a terminal, `observe conclude <request-id>` does the same, and `observe continue <request-id>` gives it more calls to keep investigating instead.
+Only the person who started the investigation can conclude or continue it, and a connected agent cannot do it for them.
 
 ## Investigate a past incident
 

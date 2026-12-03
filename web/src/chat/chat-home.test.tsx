@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react"
+import { screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { dashboardKeys, datasourceKeys, observeKeys } from "@/api/keys"
@@ -90,7 +90,7 @@ describe("ChatHome", () => {
     render()
     expect(
       await screen.findByRole("button", {
-        name: "Add a latency row to Payments",
+        name: "Revise Add a latency row to Payments",
       })
     ).toBeInTheDocument()
     expect(screen.queryByText(/Someone else's board/)).not.toBeInTheDocument()
@@ -103,7 +103,7 @@ describe("ChatHome", () => {
     ])
     expect(
       await screen.findByRole("button", {
-        name: "Add a latency row to Payments",
+        name: "Revise Add a latency row to Payments",
       })
     ).toBeInTheDocument()
   })
@@ -112,7 +112,7 @@ describe("ChatHome", () => {
     const { user } = render()
     await user.click(
       await screen.findByRole("button", {
-        name: "Add a latency row to Payments",
+        name: "Revise Add a latency row to Payments",
       })
     )
     expect(navigate).toHaveBeenCalledWith({
@@ -266,15 +266,19 @@ describe("ChatHome", () => {
     const suggested = await screen.findByRole("group", {
       name: "Suggested questions",
     })
-    expect(suggested).toHaveTextContent(
-      "Investigate Why did payments errors rise at 20:41?"
-    )
+    expect(
+      within(suggested).getByRole("button", {
+        name: "Investigate Why did payments errors rise at 20:41?",
+      })
+    ).toBeInTheDocument()
     expect(
       screen.queryByRole("group", { name: "Example prompts" })
     ).not.toBeInTheDocument()
-    expect(
-      screen.getByRole("region", { name: "What changed" })
-    ).toHaveTextContent("paymentserrors per minute up 6x")
+    const changed = screen.getByRole("region", { name: "What changed" })
+    expect(changed).toHaveTextContent(
+      "The biggest moves in the last 1h, against the hour before."
+    )
+    expect(changed).toHaveTextContent(/payments errors per minute\s*up 6x/)
     await user.click(
       screen.getByRole("button", {
         name: "Investigate: Why is payments errors per minute up 6x?",
@@ -293,6 +297,18 @@ describe("ChatHome", () => {
       from: "now-1h",
       to: "now",
     })
+  })
+
+  it("says every answer uses the scope and words the box from it", async () => {
+    render()
+    expect(
+      await screen.findByText(
+        "Every answer here is for the scope above. Change it once, every run uses it."
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByRole("textbox", { name: "Message the agent" })
+    ).toHaveAttribute("placeholder", "Ask about the last 1h")
   })
 
   it("points to setup and sends nothing while no datasource is listed", async () => {

@@ -152,12 +152,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 
         const turns = page.getByRole("region", { name: /^Request / })
         const proposal = turns.last().getByRole("region", { name: "Proposal" })
-        await expect(proposal.getByText("Proposal ready")).toBeVisible({
-          timeout: agentTimeout,
+        const apply = proposal.getByRole("button", {
+          name: "Apply as version 2",
+          exact: true,
         })
-        await proposal
-          .getByRole("button", { name: "Apply as version 2", exact: true })
-          .click()
+        await expect(apply).toBeVisible({ timeout: agentTimeout })
+        await apply.click()
         await expect(proposal.getByText("Applied as version 2")).toBeVisible()
         await expect(turns.last().getByText(/^Ran \d+ steps?/)).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`/c/${firstId}$`))
@@ -210,11 +210,11 @@ for (const colorScheme of ["light", "dark"] as const) {
         )
       })
 
-      await test.step("find it in Recent chats", async () => {
+      await test.step("find it in Your recent chats", async () => {
         await page.goto("/ask")
-        const recent = page.getByRole("region", { name: "Recent chats" })
+        const recent = page.getByRole("region", { name: "Your recent chats" })
         const row = recent
-          .getByRole("button", { name: new RegExp(askPrompt) })
+          .getByRole("link", { name: new RegExp(askPrompt) })
           .first()
         await expect(row).toBeVisible()
         await row.click()

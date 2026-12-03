@@ -1,5 +1,4 @@
 import { useId, useState, type SubmitEvent } from "react"
-import { PencilIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -24,27 +23,6 @@ export type RequestEdit = {
 
 const noModelText =
   "No model is connected to this server, so the agent cannot run the edited request."
-
-export function EditRequestButton({
-  onClick,
-  disabled,
-}: {
-  onClick: () => void
-  disabled: boolean
-}) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={disabled}
-      focusableWhenDisabled
-      onClick={onClick}
-    >
-      <PencilIcon aria-hidden="true" />
-      Edit the request
-    </Button>
-  )
-}
 
 export function EditRequestForm({
   run,

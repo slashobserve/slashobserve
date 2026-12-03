@@ -9,6 +9,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 type Answer struct {
@@ -21,6 +22,7 @@ type Answer struct {
 	ObservationID   string
 	CanSave         bool
 	Finding         json.RawMessage
+	Run             *revisions.RunSummary
 }
 
 type RunGate interface {

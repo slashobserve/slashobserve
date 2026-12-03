@@ -186,6 +186,9 @@ func TestACommentersBuildCommitsAsAProposalAndDeletesTheBuild(t *testing.T) {
 	if len(seen) != 1 || seen[0].DashboardID != dash || seen[0].BaseVersion != 1 || seen[0].RequestID != id || !seen[0].Partial || seen[0].Spec == nil {
 		t.Fatalf("proposer saw %+v", seen)
 	}
+	if seen[0].QueryCheck != (QueryCheck{Checked: 1, WithData: 1}) {
+		t.Fatalf("query check = %+v, want the one panel the build changed, with data", seen[0].QueryCheck)
+	}
 	if _, found, err := r.service.Build(reading(t.Context()), id); err != nil || found {
 		t.Fatalf("the build survived its proposal: found = %v, err %v", found, err)
 	}

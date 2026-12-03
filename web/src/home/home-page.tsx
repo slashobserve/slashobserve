@@ -1,6 +1,12 @@
 import { useState } from "react"
+import { useRouteContext } from "@tanstack/react-router"
 
 import { BenchSetup } from "@/bench/bench-setup"
+import { draftOf } from "@/bench/scope"
+import { StartSignals } from "@/bench/start-signals"
+import { RecentChats } from "@/chat/recent-chats"
+import { useExamples } from "@/chat/use-examples"
+import { agentZone } from "@/lib/time"
 import { TopRowActions } from "@/shell/top-row-actions"
 
 import { NeedsYouList, PickUpList, WorkingNowList } from "./activity-lists"
@@ -8,13 +14,9 @@ import { homeDate } from "./home-date"
 import { useNoDatasource } from "./no-datasources"
 import { HomeDashboardNotice } from "./home-dashboard-notice"
 import type { HomeTab } from "./home-tab"
-import {
-  OpenObservationsList,
-  RecentChatsList,
-  RecentImportsList,
-} from "./tab-lists"
+import { OpenObservationsList, RecentImportsList } from "./tab-lists"
 import { StartHere } from "./start-here"
-import { ExampleChips, TaskCard } from "./task-card"
+import { TaskCard } from "./task-card"
 
 type Props = {
   tab: HomeTab
@@ -24,6 +26,9 @@ type Props = {
 export function HomePage({ tab, onTabChange }: Props) {
   const [autoFocusTab, setAutoFocusTab] = useState<HomeTab | null>(tab)
   const noDatasource = useNoDatasource()
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const { examples, agentReady } = useExamples()
+  const [scope] = useState(() => draftOf(null, agentZone(undefined)))
   const change = (next: HomeTab) => {
     setAutoFocusTab(null)
     onTabChange(next)
@@ -47,14 +52,25 @@ export function HomePage({ tab, onTabChange }: Props) {
             from Grafana.
           </p>
         </div>
-        <TaskCard tab={tab} onTabChange={change} autoFocusTab={autoFocusTab} />
-        {tab !== "ask" ? null : noDatasource ? (
-          <BenchSetup />
-        ) : (
-          <ExampleChips />
-        )}
+        <TaskCard
+          scope={scope}
+          tab={tab}
+          onTabChange={change}
+          autoFocusTab={autoFocusTab}
+        />
+        {tab === "ask" && noDatasource ? (
+          <BenchSetup besideScopeBar={false} />
+        ) : null}
+        {agentReady && !noDatasource ? (
+          <StartSignals
+            scope={scope}
+            admin={principal.role === "admin"}
+            examples={examples}
+            listed={tab === "ask"}
+          />
+        ) : null}
       </div>
-      {tab === "ask" ? <RecentChatsList /> : null}
+      {tab === "ask" ? <RecentChats title="Recent chats" /> : null}
       {tab === "observe" ? <OpenObservationsList /> : null}
       {tab === "import" ? <RecentImportsList /> : null}
       <NeedsYouList />

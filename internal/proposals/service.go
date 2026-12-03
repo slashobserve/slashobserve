@@ -60,6 +60,7 @@ type Proposal struct {
 	Target    *int
 	Waiting   *WaitingFor
 	Warning   string
+	Check     *dashboards.QueryCheck
 }
 
 type ListQuery struct {
@@ -119,7 +120,7 @@ func (s *Service) Propose(ctx context.Context, by auth.Principal, in dashboards.
 		return dashboards.ProposalRef{}, err
 	}
 	if !in.Checked {
-		if err := s.dashboards.CheckProposal(ctx, by, in.DashboardID, in.BaseVersion, in.Spec, in.Partial); err != nil {
+		if in.QueryCheck, err = s.dashboards.CheckProposal(ctx, by, in.DashboardID, in.BaseVersion, in.Spec, in.Partial); err != nil {
 			return dashboards.ProposalRef{}, err
 		}
 	}
@@ -135,7 +136,7 @@ func (s *Service) Propose(ctx context.Context, by auth.Principal, in dashboards.
 	var ref dashboards.ProposalRef
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
-		ref, err = s.write(ctx, q, in, saveBase, revisionContent{spec: raw, base: in.BaseVersion, summary: in.Summary}, who, cols)
+		ref, err = s.write(ctx, q, in, saveBase, revisionContent{spec: raw, base: in.BaseVersion, summary: in.Summary, check: in.QueryCheck}, who, cols)
 		return err
 	})
 	switch {
@@ -198,6 +199,7 @@ type revisionContent struct {
 	spec    []byte
 	base    int
 	summary string
+	check   dashboards.QueryCheck
 }
 
 func foldOnto(ctx context.Context, q *dbsqlc.Queries, in dashboards.ProposeInput, saveBase *spec.Dashboard, h head) ([]byte, int, error) {
@@ -272,11 +274,13 @@ func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title s
 
 func insertRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, revision int, next revisionContent) error {
 	err := q.InsertProposalRevision(ctx, dbsqlc.InsertProposalRevisionParams{
-		ProposalID:  id,
-		Revision:    httpapi.Int32(revision),
-		BaseVersion: httpapi.Int32(next.base),
-		Spec:        next.spec,
-		Summary:     next.summary,
+		ProposalID:     id,
+		Revision:       httpapi.Int32(revision),
+		BaseVersion:    httpapi.Int32(next.base),
+		Spec:           next.spec,
+		Summary:        next.summary,
+		CheckedPanels:  pgtype.Int4{Int32: httpapi.Int32(next.check.Checked), Valid: true},
+		PanelsWithData: pgtype.Int4{Int32: httpapi.Int32(next.check.WithData), Valid: true},
 	})
 	if err != nil {
 		return fmt.Errorf("insert proposal revision: %w", err)
@@ -327,6 +331,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		Changes:   spec.Changes(base, &headSpec),
 		Diff:      spec.Diff(base, &headSpec),
 		Conflicts: []spec.Conflict{},
+		Check:     h.check,
 	}
 	p.Panels, p.Counts = panelPreview(base, &headSpec, p.Changes, p.Diff)
 	p.Target = targetVersion(p.Item)

@@ -34,6 +34,7 @@ type Chat struct {
 	Owner          ChatOwner
 	ReadOnly       bool
 	Scope          []byte
+	QueuedTurn     *QueuedTurn
 }
 
 type ChatOwner struct {
@@ -156,6 +157,10 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, li
 		last := rows[limit-1]
 		next = encodeListCursor(pinnedFirst && last.PinnedAt.Valid, last.LastTurnAt.Time, last.ID.String())
 	}
+	queued, err := s.queuedTurnsOfChats(ctx, rows)
+	if err != nil {
+		return nil, "", err
+	}
 	chats := make([]Chat, len(rows))
 	for i, row := range rows {
 		chats[i] = Chat{
@@ -171,6 +176,7 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, li
 			Owner:          ChatOwner{Kind: row.OwnerKind, ID: row.OwnerID, Name: row.OwnerName},
 			ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
 			Scope:          row.Scope,
+			QueuedTurn:     queued[row.ID],
 		}
 		if row.LastTurnID.Valid {
 			chats[i].LastTurn = &ChatTurn{ID: row.LastTurnID, State: State(row.LastTurnState), Prompt: row.LastTurnPrompt, Investigation: row.LastTurnInvestigation, Subject: row.LastTurnSubjectObservationID}
@@ -205,6 +211,10 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 	if err != nil {
 		return Chat{}, nil, fmt.Errorf("list chat turns: %w", err)
 	}
+	queued, err := s.queuedTurnFor(ctx, id)
+	if err != nil {
+		return Chat{}, nil, err
+	}
 	chat := Chat{
 		ID:             row.ID,
 		DashboardID:    row.DashboardID,
@@ -217,6 +227,7 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 		Owner:          ChatOwner{Kind: row.OwnerKind, ID: row.OwnerID, Name: row.OwnerName},
 		ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
 		Scope:          row.Scope,
+		QueuedTurn:     queued,
 	}
 	first := ""
 	if len(turns) > 0 {

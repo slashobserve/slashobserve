@@ -169,7 +169,9 @@ describe("RequestTurn while a run settles", () => {
       finding: null,
     })
     renderTurn(answered)
-    expect(await screen.findByText("Show steps")).toBeInTheDocument()
+    expect(
+      await screen.findByRole("button", { name: "Steps" })
+    ).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.queryByText("No steps recorded")).toBeNull()
     expect(screen.queryByText(/finished without a dashboard/)).toBeNull()

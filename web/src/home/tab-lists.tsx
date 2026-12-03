@@ -2,8 +2,6 @@ import { useInfiniteQuery } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
 import { NotebookTextIcon, UploadIcon } from "lucide-react"
 
-import { ChatRowMeta } from "@/chat/chat-row-meta"
-import { useChats } from "@/chat/chats-queries"
 import { AuthorMark } from "@/components/author-mark"
 import { RelativeTime } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
@@ -31,36 +29,6 @@ function Time({ iso }: { iso: string }) {
     <span className="flex-none text-xs text-muted-foreground">
       <RelativeTime iso={iso} />
     </span>
-  )
-}
-
-export function RecentChatsList() {
-  const { chats, query } = useChats({}, shown)
-  const items = query.data === undefined ? undefined : chats
-
-  return (
-    <HomeSection
-      title="Recent chats"
-      action={<SectionLink to="/chats">All chats</SectionLink>}
-    >
-      <SectionList
-        items={items}
-        query={query}
-        getKey={(chat) => chat.id}
-        emptyText="No chats yet. Ask for a dashboard to start one."
-        errorText="Could not load your chats."
-        renderRow={(chat) => (
-          <Link
-            to="/c/$requestId"
-            params={{ requestId: chat.id }}
-            className={rowLinkClass}
-          >
-            <RowText title={chat.title} meta={<ChatRowMeta chat={chat} />} />
-            <Time iso={chat.last_turn_at} />
-          </Link>
-        )}
-      />
-    </HomeSection>
   )
 }
 

@@ -69,6 +69,14 @@ func TestACommenterOpensAProposalAndItWritesNoVersion(t *testing.T) {
 	if len(p.Diff) != 1 || p.Diff[0].Op != "replace" || p.Diff[0].Path != "/panels/a/queries/A/query" || string(p.Diff[0].From) != `"up"` || string(p.Diff[0].To) != `"rate(up[1m])"` {
 		t.Fatalf("diff = %+v, want the one query changed from up to rate(up[1m])", p.Diff)
 	}
+	if p.Check == nil || *p.Check != (dashboards.QueryCheck{Checked: 1, WithData: 1}) {
+		t.Fatalf("query check = %+v, want the one changed panel checked with data", p.Check)
+	}
+
+	r.db.Exec(t, `UPDATE proposal_revisions SET checked_panels = NULL, panels_with_data = NULL`)
+	if p, err = r.service.Get(reading(t.Context()), commenter, proposalID(t, ref)); err != nil || p.Check != nil {
+		t.Fatalf("a revision saved without a check reads %+v, err %v, want none", p.Check, err)
+	}
 }
 
 func TestAViewerCannotPropose(t *testing.T) {

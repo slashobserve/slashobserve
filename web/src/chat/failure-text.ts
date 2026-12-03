@@ -96,7 +96,7 @@ const texts: Record<string, FailureText> = {
   },
   daily_spend_limit: {
     meaning:
-      "The workspace reached its daily spend limit for the agent, so the run did not start.",
+      "The workspace reached its daily agent spend limit, so the run did not start.",
     next: "Try again after midnight UTC, or ask an admin to raise the limit.",
   },
   daily_spend_unread: {
@@ -166,4 +166,112 @@ export function failureText(
     : undefined
   if (buildLeft || next === undefined) return text
   return { ...text, next }
+}
+
+const modelCauses: Record<string, string> = {
+  rate_limited: "rate limited by the provider",
+  provider_error: "the provider answered with an error",
+  call_timeout: "the call took too long",
+}
+
+const afterStep = new Set([
+  "run_timeout",
+  "output_limit",
+  "no_tool_call",
+  "no_progress",
+  "validation_exhausted",
+  "check_failed",
+  "budget_exhausted",
+  "model_call_limit",
+  "crashed",
+  "lease_expired",
+])
+
+const stageNames = {
+  orient: "Orient",
+  hypothesize: "Hypothesize",
+  test: "Test",
+  conclude: "Conclude",
+}
+
+export type Ceiling = {
+  calls: number | null
+  stage: keyof typeof stageNames | null
+  open: readonly string[]
+  evidence: number | null
+}
+
+export type FailureFacts = {
+  code: string | null
+  steps: number | null
+  lastStepFailed: boolean
+  keepsEvidence: boolean
+  buildLeft: boolean
+  admin: boolean
+  ceiling: Ceiling | null
+}
+
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("")
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`
+}
+
+function ceilingText(ceiling: Ceiling | null): string {
+  const where =
+    ceiling?.calls == null
+      ? "Stopped at its call ceiling"
+      : `Stopped at the ${ceiling.calls}-call ceiling`
+  const stage = ceiling?.stage == null ? "" : ` in ${stageNames[ceiling.stage]}`
+  const kept: string[] = []
+  const open = ceiling?.open ?? []
+  if (open.length > 0) {
+    kept.push(`${listed(open)} ${open.length === 1 ? "is" : "are"} still open`)
+  }
+  if (ceiling?.evidence != null && ceiling.evidence > 0) {
+    kept.push(
+      ceiling.evidence === 1
+        ? "1 piece of evidence is kept"
+        : `${ceiling.evidence} pieces of evidence are kept`
+    )
+  }
+  const rest =
+    kept.length === 0
+      ? "Its evidence and hypotheses are kept."
+      : `${kept.join("; ")}.`
+  return `${where}${stage}. ${rest}`
+}
+
+function spendText(admin: boolean): string {
+  return admin
+    ? "The workspace reached its daily agent spend limit. An admin can raise it in Settings."
+    : "The workspace reached its daily agent spend limit. An admin can raise it in Settings, or try again after midnight UTC."
+}
+
+export type FailureSentence = { where: string; next: string }
+
+export function failureSentence(facts: FailureFacts): FailureSentence | null {
+  const { code, steps } = facts
+  if (code === "call_ceiling") {
+    return { where: ceilingText(facts.ceiling), next: "" }
+  }
+  if (code === "daily_spend_limit")
+    return { where: spendText(facts.admin), next: "" }
+  const text = failureText(code, facts.buildLeft)
+  if (code === null || text === null) return null
+  const next = facts.keepsEvidence ? "Evidence so far is kept." : text.next
+  const cause = Object.hasOwn(modelCauses, code) ? modelCauses[code] : undefined
+  if (steps !== null && cause !== undefined) {
+    const step = facts.lastStepFailed && steps > 0 ? steps : steps + 1
+    return {
+      where: `The model returned an error at step ${step} (${cause}).`,
+      next,
+    }
+  }
+  if (steps !== null && steps > 0 && afterStep.has(code)) {
+    return {
+      where: `${text.meaning.replace(/\.$/, "")} after step ${steps}.`,
+      next,
+    }
+  }
+  return { where: text.meaning, next }
 }
