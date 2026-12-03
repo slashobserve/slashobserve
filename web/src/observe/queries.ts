@@ -479,14 +479,16 @@ export function sharePreviewQuery(id: string, to: ShareTo) {
   })
 }
 
+export type ShareInput = ShareTo & { note?: string }
+
 export function useShareAnswer(id: string, target: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (to: ShareTo) =>
+    mutationFn: ({ note, ...to }: ShareInput) =>
       api
         .POST("/observe/{id}/share", {
           params: { path: { id } },
-          body: shareBody(to),
+          body: { ...shareBody(to), ...(note === undefined ? {} : { note }) },
         })
         .then(unwrap),
     onSuccess: () => {

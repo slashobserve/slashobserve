@@ -246,6 +246,7 @@ Either share choice first opens a **Share this answer** panel at the side of the
 **Share into** names the place, such as "Observation: Checkout errors after 20:41".
 **What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
 **Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
+**Note (optional)** takes one line for the thread, up to 500 characters, posted before your question in the same message.
 **Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
 On a dashboard's chat pane, which has no side panel, the same preview opens under the answer.
 
@@ -258,7 +259,7 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same panel for the one you pick.
+In the web app, **Share** in the top bar opens the panel with **Share into** listing the open observations you can comment in, and shows what people there will read for the one you pick.
 An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
 `GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
