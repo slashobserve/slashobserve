@@ -203,8 +203,12 @@ The **Answer actions** menu of your own answer has these choices:
 
 Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
 
-Either share choice first opens a **Share this answer** card under the answer, which shows what people there will read and where it goes.
-**Share answer** in the card shares it, and **Cancel** closes the card with nothing shared.
+Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there will read.
+**Share into** names the place, such as "Observation: Checkout errors after 20:41".
+**What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
+**Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
+**Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
+On a dashboard's chat pane, which has no side panel, the same preview opens under the answer.
 
 Once you share the answer, the menu has **Shared in the thread**, which opens that thread on the dashboard, and **Withdraw**.
 **Withdraw** makes the answer private again: it removes your question and the answer from the thread.
@@ -215,7 +219,7 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same card for the one you pick.
+In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same panel for the one you pick.
 An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
 `GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
@@ -232,7 +236,7 @@ Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` o
 
 When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
 Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
-The card shows this as a warning, and when the share would be refused it says so and keeps **Share answer** off.
+The panel lists that evidence under **Not shared**, and when the share would be refused it says so in red and keeps **Share answer** off.
 Leaving the restricted panels out does not lift the refusal, because the answer's text and claims may carry the figures those panels read.
 Keep the answer in your chat, or share it in a folder only Admins can read.
 

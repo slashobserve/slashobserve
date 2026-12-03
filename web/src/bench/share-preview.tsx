@@ -1,9 +1,13 @@
-import { useId, useState } from "react"
+import { useContext, useEffect, useId, useState, type ReactNode } from "react"
 import { queryOptions, useQuery } from "@tanstack/react-query"
+import { useRouteContext } from "@tanstack/react-router"
+import { FlagIcon, LockIcon, SearchIcon, ShareIcon } from "lucide-react"
 
 import { api } from "@/api/client"
 import { problemText, unwrap } from "@/api/errors"
 import { sharePreviewKeys, type ShareTo } from "@/api/keys"
+import type { components } from "@/api/schema.gen"
+import { AuthorMark } from "@/components/author-mark"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,18 +17,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { describeRange } from "@/lib/time"
+import { useHistoryPanel } from "@/chat/history-store"
+import { markOfAuthor } from "@/lib/author"
+import { agentZone } from "@/lib/time"
 import { sharePreviewQuery, type ObserveRequest } from "@/observe/queries"
+import { PanelHostContext, SidePanel } from "@/shell/side-panel"
 
-import { checkedText, datasourceNames, notCheckedText } from "./claims-model"
+import { datasourceNames } from "./claims-model"
+import { useRailStore } from "./rail-store"
+import { windowClock } from "./scope"
 import {
-  notSharedText,
+  notSharedItems,
+  previewSummary,
   refusedTargetsText,
   restrictedText,
-  sharedSummary,
   shareTargetChoices,
   shareTargetText,
+  type SharePick,
 } from "./share-model"
+
+export type { SharePick } from "./share-model"
+
+type SharePreview = components["schemas"]["SharePreview"]
 
 const shareTargetLimit = 50
 
@@ -61,6 +75,25 @@ const shareProblems = {
   fallback: "The answer could not be shared.",
 }
 
+function Section({
+  title,
+  labelId,
+  children,
+}: {
+  title: string
+  labelId?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 id={labelId} className="text-[13px] font-medium">
+        {title}
+      </h3>
+      {children}
+    </div>
+  )
+}
+
 function ObservationChoice({
   requestId,
   value,
@@ -74,28 +107,29 @@ function ObservationChoice({
   const list = useQuery(shareTargetsQuery(requestId))
   if (list.data === undefined) {
     return (
-      <p className="text-muted-foreground">
-        {list.isError
-          ? problemText(list.error, { codes: shareProblems.codes })
-          : "Loading the observations you can share into..."}
-      </p>
+      <Section title="Share into">
+        <p className="text-muted-foreground">
+          {list.isError
+            ? problemText(list.error, { codes: shareProblems.codes })
+            : "Loading the observations you can share into..."}
+        </p>
+      </Section>
     )
   }
   const choices = shareTargetChoices(list.data)
   const refused = refusedTargetsText(list.data)
   if (choices.length === 0) {
     return (
-      <p className="text-muted-foreground">
-        There is no open observation you can comment in. Create one from the
-        answer first.
-      </p>
+      <Section title="Share into">
+        <p className="text-muted-foreground">
+          There is no open observation you can comment in. Create one from the
+          answer first.
+        </p>
+      </Section>
     )
   }
   return (
-    <div className="flex flex-col gap-1">
-      <span id={labelId} className="text-muted-foreground">
-        Share into
-      </span>
+    <Section title="Share into" labelId={labelId}>
       <Select
         value={value}
         onValueChange={(next) => {
@@ -104,7 +138,11 @@ function ObservationChoice({
         items={choices}
       >
         <SelectTrigger aria-labelledby={labelId} className="w-full">
-          <SelectValue placeholder="Choose an observation" />
+          <FlagIcon aria-hidden="true" className="text-muted-foreground" />
+          <SelectValue
+            className="flex-1 text-left"
+            placeholder="Choose an observation"
+          />
         </SelectTrigger>
         <SelectContent>
           {choices.map((choice) => (
@@ -121,26 +159,82 @@ function ObservationChoice({
       {refused === null ? null : (
         <p className="text-xs text-muted-foreground">{refused}</p>
       )}
-    </div>
+    </Section>
   )
 }
 
-function PreviewBody({
-  requestId,
-  to,
-  sharing,
-  problem,
-  onShare,
-}: {
-  requestId: string
-  to: ShareTo
-  sharing: boolean
-  problem: unknown
-  onShare: () => void
-}) {
+function Sharer() {
+  const context = useRouteContext({ strict: false })
+  const principal = "principal" in context ? context.principal : undefined
+  if (principal === undefined) return null
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <AuthorMark mark={markOfAuthor(principal)} size={20} />
+      Shared by {principal.name} · answered by Observe Agent
+    </p>
+  )
+}
+
+function PreviewBody({ data }: { data: SharePreview }) {
+  const names = datasourceNames({
+    checked_datasources: data.shared.checked_datasources,
+    not_checked: data.shared.not_checked,
+  })
+  const notShared = notSharedItems(data, names)
+  const restricted =
+    data.restricted?.refused === true ? restrictedText(data.restricted) : null
+  const window = windowClock({
+    from: data.from,
+    to: data.to,
+    timeZone: agentZone(undefined),
+    asOf: data.as_of,
+  })
+  return (
+    <>
+      <Section title="What people there will see">
+        <div className="flex flex-col gap-2 rounded-control bg-muted/60 p-3">
+          <p className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex h-[22px] items-center gap-1 rounded-chip bg-muted px-1.5 text-muted-foreground">
+              <SearchIcon aria-hidden="true" className="size-3" />
+              Ask
+            </span>
+            <span className="font-mono text-muted-foreground">{window}</span>
+          </p>
+          <p className="font-medium wrap-anywhere">{data.question}</p>
+          <p className="wrap-anywhere">{data.shared.lead}</p>
+          <p className="text-xs text-muted-foreground">
+            {previewSummary(data.shared, names)}
+          </p>
+          <Sharer />
+        </div>
+      </Section>
+      {notShared.length === 0 ? null : (
+        <Section title="Not shared">
+          <ul className="flex flex-col gap-1.5 text-muted-foreground">
+            {notShared.map((item) => (
+              <li key={item} className="flex items-start gap-2">
+                <LockIcon
+                  aria-hidden="true"
+                  className="mt-0.5 size-3.5 flex-none"
+                />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {restricted === null ? null : (
+        <StatusLabel tone="critical">
+          <span>{restricted}</span>
+        </StatusLabel>
+      )}
+    </>
+  )
+}
+
+function Preview({ requestId, to }: { requestId: string; to: ShareTo }) {
   const preview = useQuery(sharePreviewQuery(requestId, to))
-  const data = preview.data
-  if (data === undefined) {
+  if (preview.data === undefined) {
     return (
       <p className="text-muted-foreground">
         {preview.isError
@@ -149,69 +243,27 @@ function PreviewBody({
       </p>
     )
   }
-  const names = datasourceNames({
-    checked_datasources: data.shared.checked_datasources,
-    not_checked: data.shared.not_checked,
-  })
-  const restricted = restrictedText(data.restricted)
-  const refused = data.restricted?.refused === true
-  return (
-    <div className="flex flex-col gap-2.5">
-      <p>
-        <span className="text-muted-foreground">Share into </span>
-        {shareTargetText(data.target)}
-      </p>
-      <div className="flex flex-col gap-1 rounded-control border px-3 py-2">
-        <p className="text-xs text-muted-foreground">
-          What people there will see · {describeRange(data.from, data.to, [])}
-        </p>
-        <p className="font-medium wrap-anywhere">{data.question}</p>
-        <p className="wrap-anywhere">{data.shared.lead}</p>
-        <p className="text-xs text-muted-foreground">
-          {sharedSummary(data.shared)}
-        </p>
-        {data.shared.checked.length === 0 ? null : (
-          <p className="text-xs text-muted-foreground">
-            Checked {checkedText(data.shared.checked, names)}
-          </p>
-        )}
-        {data.shared.not_checked.length === 0 ? null : (
-          <p className="text-xs text-muted-foreground">
-            Not checked{" "}
-            {data.shared.not_checked
-              .map((item) => notCheckedText(item, names))
-              .join(" · ")}
-          </p>
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {notSharedText(data.not_shared)}
-      </p>
-      {restricted === null ? null : (
-        <StatusLabel tone={refused ? "critical" : "warning"}>
-          <span>{restricted}</span>
-        </StatusLabel>
-      )}
-      {problem === null || problem === undefined ? null : (
-        <p role="alert" className="text-xs text-destructive">
-          {problemText(problem, shareProblems)}
-        </p>
-      )}
-      <div>
-        <Button
-          size="sm"
-          disabled={refused || sharing}
-          aria-busy={sharing || undefined}
-          onClick={onShare}
-        >
-          Share answer
-        </Button>
-      </div>
-    </div>
-  )
+  return <PreviewBody data={preview.data} />
 }
 
-export type SharePick = ShareTo | { observation: "choose" }
+function useRefused(requestId: string, to: ShareTo | null): boolean | null {
+  const preview = useQuery({
+    ...sharePreviewQuery(requestId, to ?? {}),
+    enabled: to !== null,
+  })
+  if (to === null || preview.data === undefined) return null
+  return preview.data.restricted?.refused === true
+}
+
+function useHoldRail(held: boolean) {
+  const hold = useRailStore((state) => state.hold)
+  const release = useRailStore((state) => state.release)
+  useEffect(() => {
+    if (!held) return
+    hold()
+    return release
+  }, [held, hold, release])
+}
 
 export function SharePreviewCard({
   requestId,
@@ -228,6 +280,8 @@ export function SharePreviewCard({
   onShare: (to: ShareTo) => void
   onCancel: () => void
 }) {
+  const host = useContext(PanelHostContext)
+  const historyOpen = useHistoryPanel((state) => state.open)
   const [observationId, setObservationId] = useState<string | null>(null)
   const to: ShareTo | null =
     "observation" in pick
@@ -235,17 +289,11 @@ export function SharePreviewCard({
         ? null
         : { observationId }
       : pick
-  return (
-    <section
-      aria-label="Share this answer"
-      className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3 text-[13px]"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-medium">Share this answer</h3>
-        <Button variant="ghost" size="xs" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
+  const refused = useRefused(requestId, to)
+  useHoldRail(host !== null)
+
+  const body = (
+    <>
       {"observation" in pick ? (
         <ObservationChoice
           requestId={requestId}
@@ -254,14 +302,78 @@ export function SharePreviewCard({
         />
       ) : null}
       {to === null ? null : (
-        <PreviewBody
-          requestId={requestId}
-          to={to}
-          sharing={sharing}
-          problem={problem}
-          onShare={() => onShare(to)}
-        />
+        <>
+          {"observation" in pick ? null : (
+            <TargetLine requestId={requestId} to={to} />
+          )}
+          <Preview requestId={requestId} to={to} />
+        </>
       )}
-    </section>
+      {problem === null || problem === undefined ? null : (
+        <p role="alert" className="text-xs text-destructive">
+          {problemText(problem, shareProblems)}
+        </p>
+      )}
+    </>
+  )
+  const footer = (
+    <>
+      <Button variant="outline" size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
+      <Button
+        size="sm"
+        disabled={to === null || refused !== false || sharing}
+        focusableWhenDisabled
+        aria-busy={sharing || undefined}
+        onClick={() => {
+          if (to !== null) onShare(to)
+        }}
+      >
+        <ShareIcon aria-hidden="true" />
+        Share answer
+      </Button>
+    </>
+  )
+
+  if (host === null) {
+    return (
+      <section
+        aria-label="Share this answer"
+        className="flex flex-col gap-3 rounded-card border px-3.5 py-3 text-[13px]"
+      >
+        <h3 className="font-medium">Share this answer</h3>
+        {body}
+        <div className="flex flex-wrap justify-end gap-2">{footer}</div>
+      </section>
+    )
+  }
+  return (
+    <SidePanel
+      title="Share this answer"
+      panelKey="share-answer"
+      hidden={historyOpen}
+      onClose={onCancel}
+      footer={footer}
+    >
+      <div className="flex flex-col gap-5 text-[13px]">{body}</div>
+    </SidePanel>
+  )
+}
+
+function TargetLine({ requestId, to }: { requestId: string; to: ShareTo }) {
+  const preview = useQuery(sharePreviewQuery(requestId, to))
+  if (preview.data === undefined) return null
+  const text = shareTargetText(preview.data.target)
+  return (
+    <Section title="Share into">
+      <p className="flex items-center gap-2 rounded-control border px-3 py-1.5">
+        <FlagIcon
+          aria-hidden="true"
+          className="size-4 flex-none text-muted-foreground"
+        />
+        {text.charAt(0).toUpperCase() + text.slice(1)}
+      </p>
+    </Section>
   )
 }
