@@ -38,6 +38,16 @@ export function railRun<T extends RailRun>(
   )
 }
 
+export function pickedFirst<T extends { id: string }>(
+  items: readonly T[],
+  picked: string | null
+): readonly T[] {
+  const first = items.find((item) => item.id === picked)
+  return first === undefined
+    ? items
+    : [first, ...items.filter((item) => item !== first)]
+}
+
 export function railFigureId(requestId: string, evidenceId: string): string {
   return `rail-${evidenceElementId(requestId, evidenceId)}`
 }

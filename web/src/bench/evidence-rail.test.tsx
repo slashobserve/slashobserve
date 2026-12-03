@@ -1,8 +1,9 @@
 import type { ComponentProps, ReactNode } from "react"
-import { act, screen, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { datasourceKeys, observeKeys } from "@/api/keys"
+import { narrowQuery } from "@/lib/use-narrow"
 import type { ObserveRequest } from "@/observe/queries"
 import { PanelHostContext } from "@/shell/side-panel"
 import { componentSchemas } from "@/api/schema.zod.gen"
@@ -236,6 +237,44 @@ describe("EvidenceRail", () => {
       panel.getByText("sum(rate(http_requests_total[1m]))")
     ).toBeInTheDocument()
     expect(panel.queryByText("SELECT span, duration FROM spans")).toBeNull()
+  })
+
+  it("opens a bottom sheet on a phone instead of the side panel, and closes it", async () => {
+    const realMatchMedia = window.matchMedia.bind(window)
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === narrowQuery
+        ? {
+            matches: true,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }
+        : realMatchMedia(query)
+    )
+    const { user, host } = renderRail([turn])
+    act(() => useRailStore.getState().openTab("ledger", runId))
+
+    const sheet = await screen.findByRole("dialog", { name: "Evidence" })
+    expect(
+      within(sheet).getByRole("tab", { name: "Ledger 2", selected: true })
+    ).toBeInTheDocument()
+    expect(
+      within(sheet).getByRole("tab", { name: "Pinned 0" })
+    ).toBeInTheDocument()
+    expect(host).toBeEmptyDOMElement()
+
+    await user.click(within(sheet).getByRole("button", { name: "Close" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+    expect(useRailStore.getState().summoned).toBe(false)
+
+    act(() => useRailStore.getState().openTab("evidence", runId))
+    await screen.findByRole("dialog", { name: "Evidence" })
+    await user.keyboard("{Escape}")
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
   })
 
   it("hosts a proposal's Spec diff in its own tab", async () => {
