@@ -338,6 +338,18 @@ function ConversationView({
                 opensRunsIn={pane ? "build" : "chat"}
                 latest={index === turns.length - 1}
                 about={subject}
+                edit={
+                  !readOnly &&
+                  chatId !== null &&
+                  requestOrigin(turn.summary) === "observe"
+                    ? {
+                        chatId,
+                        subject,
+                        disabled: active,
+                        onSent: appended,
+                      }
+                    : undefined
+                }
                 answerActions={
                   !readOnly &&
                   index === turns.length - 1 &&

@@ -46,6 +46,11 @@ import {
   RunKindChip,
   StageTrack,
 } from "@/bench/run-parts"
+import {
+  EditRequestButton,
+  EditRequestForm,
+  type RequestEdit,
+} from "@/bench/edit-request"
 import { RunProposal } from "@/bench/run-proposal"
 import { VersionsStrip } from "@/bench/versions-strip"
 import {
@@ -119,6 +124,7 @@ type Props = {
   latest?: boolean
   answerActions?: ReactNode
   about?: Subject | null
+  edit?: RequestEdit | undefined
 }
 
 export function ChatAnswer({
@@ -258,9 +264,11 @@ export function RequestTurn({
   latest = true,
   answerActions,
   about = null,
+  edit,
 }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const query = useQuery({
     ...observeRequestQuery(summary.id),
     enabled:
@@ -330,6 +338,13 @@ export function RequestTurn({
     window: detail === undefined ? null : windowText(detail),
   })
   const tracksStages = readsData && usage?.stage !== undefined
+  const editable =
+    edit !== undefined &&
+    !active &&
+    words !== null &&
+    request.requested_by.id === principal.id
+      ? edit
+      : undefined
   const stepRange = {
     from: detail?.from ?? null,
     to: detail?.to ?? null,
@@ -352,7 +367,16 @@ export function RequestTurn({
       <div className="flex flex-col gap-1">
         <Sender summary={request} />
         <ContinuedFrom summary={request} />
-        <PromptBubble prompt={words} variant="title" />
+        {editing && editable !== undefined && words !== null ? (
+          <EditRequestForm
+            run={{ kind, dashboardId: request.dashboard_id }}
+            prompt={words}
+            edit={editable}
+            onDone={() => setEditing(false)}
+          />
+        ) : (
+          <PromptBubble prompt={words} variant="title" />
+        )}
       </div>
       {tracksStages ? (
         <div className="flex flex-col gap-2.5">
@@ -541,6 +565,14 @@ export function RequestTurn({
               admin={principal.role === "admin"}
               onRerun={(next) => void openNewRun(next)}
             />
+          ) : null}
+          {editable !== undefined && !editing ? (
+            <div className="flex">
+              <EditRequestButton
+                disabled={editable.disabled}
+                onClick={() => setEditing(true)}
+              />
+            </div>
           ) : null}
           {!answers &&
           (request.status === "succeeded" || savedBuild) &&

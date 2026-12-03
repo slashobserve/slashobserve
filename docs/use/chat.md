@@ -409,6 +409,10 @@ Open it to see every step again.
 The cost is the server's estimate from its price table, and it shows only when the model is priced.
 Only the server's step messages and errors are shown, and the answer the agent saved, which an investigation also writes into its observation.
 
+**Edit the request**, on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
+Change it and choose **Send as a new run**: the edited request runs as the chat's next turn, of the same kind (an ask, an investigation, or a revise of the same dashboard), and the run you edited stays as it was.
+It is off while another run of the chat is queued or running, and while no model is connected.
+
 Every request has an id, shown as "Request" and its first eight characters at the bottom of the conversation.
 Quote it when you report a problem.
 
