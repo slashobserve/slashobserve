@@ -341,7 +341,22 @@ When the agent lowers the number of panels it planned after you continue, the fi
 
 ## Read a turn
 
-While a run works, its turn lists the steps as a timeline, one line per phase in a row.
+Each run is a record, not a message bubble.
+Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Answered", "Concluded", "Proposed", "Stopped at the limit" or "Run failed".
+The same line ends with what the run cost so far: "step 7 · about $0.04 so far · Dec 3, 20:19 to 21:19 IST" while it runs, and "12 steps · 22s · under $0.01" and the window once it ends.
+The question follows as the record's title.
+
+Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+An empty result is a result, not an error.
+A query whose result became a piece of evidence in the answer says so, such as "became E1", and that link moves to the evidence.
+A query that failed shows the error at that step; a read refused because its datasource is outside the chat's scope says so in words.
+While the run works, the record shows the last 4 queries, and once it ends all of them sit with the steps.
+
+An investigation also shows its stage track (Orient, Hypothesize, Test, Conclude) with the current stage marked.
+While it runs, a budget track shows the model calls used against the current limit and the ceiling, such as "18 of 24 calls, ceiling 40", and when the agent earned more calls, a line such as "Budget raised from 12 to 24 calls after H1 moved forward. It stops at the ceiling of 40."
+**Hypotheses** lists the ledger, H1, H2 and on, each as Testing, Open, Supported, Confirmed or Ruled out with the evidence lines the agent wrote; only you and Admins see it, as the server returns it.
+
+While a run works, its record also lists the steps as a timeline, one line per phase in a row.
 The phases are Discovering, Checking queries, Running queries, Saving and Repairing.
 Each line names the tools the phase used, with a count when a tool ran more than once, such as "list_metrics 3, get_schema 1".
 A phase with more than one step has a **Show N steps** button that lists each step's message.
