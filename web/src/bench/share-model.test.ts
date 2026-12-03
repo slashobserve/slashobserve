@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
   notSharedText,
+  refusedTargetsText,
   restrictedText,
   sharedSummary,
+  shareTargetChoices,
   shareTargetText,
 } from "./share-model"
 
@@ -55,6 +57,62 @@ describe("share preview texts", () => {
       })
     ).toBe(
       "E4 reads a datasource only Admins can query; 2 people in the thread cannot read it. It can be shared only where only Admins read, so it stays here."
+    )
+  })
+})
+
+describe("share targets", () => {
+  const target = {
+    folder_id: "f",
+    folder_title: "General",
+    state: "open" as const,
+    updated_at: "2026-12-03T14:49:00Z",
+  }
+  const restricted = {
+    code: "restricted_answer" as const,
+    run_read: true,
+    datasources: [],
+    evidence: [],
+  }
+
+  it("offers every target and disables the ones that would refuse", () => {
+    const list = {
+      targets: [
+        { ...target, observation_id: "a", title: "Checkout", refused: true },
+        { ...target, observation_id: "b", title: "Audit", refused: false },
+      ],
+      next_cursor: null,
+      restricted,
+    }
+    expect(shareTargetChoices(list)).toEqual([
+      {
+        value: "a",
+        label: "Checkout (cannot take this answer)",
+        disabled: true,
+      },
+      { value: "b", label: "Audit", disabled: false },
+    ])
+    expect(refusedTargetsText(list)).toBe(
+      "This answer read data only Admins can query, so it can be shared only into an observation only Admins read; the others are unavailable."
+    )
+  })
+
+  it("says nothing when no target refuses", () => {
+    const list = {
+      targets: [
+        { ...target, observation_id: "a", title: "Checkout", refused: false },
+      ],
+      next_cursor: null,
+      restricted: null,
+    }
+    expect(refusedTargetsText(list)).toBeNull()
+    expect(
+      refusedTargetsText({
+        targets: [{ ...list.targets[0]!, refused: true }],
+        restricted: { ...restricted, run_read: false },
+      })
+    ).toBe(
+      "This answer's evidence reads a datasource only Admins can query, so it can be shared only into an observation only Admins read, and none of these is one."
     )
   })
 })

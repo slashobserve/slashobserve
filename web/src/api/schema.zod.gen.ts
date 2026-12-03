@@ -209,6 +209,8 @@ const schemaInvalidTransition = z.strictObject({ error: z.string(), code: z.lite
 const schemaRunRefusal = z.strictObject({ error: z.string(), code: z.enum(["request_finished","not_concludable","not_continuable","invalid_transition"]), state: schemaRunState, allowed_actions: z.array(z.string()), reason: z.exactOptional(z.enum(["no_build","kept","continued","retried","investigation","not_investigation","failure_code","lost_race"])) })
 const schemaAgentRequestEnvelope = z.strictObject({ request: schemaAgentRequest })
 const schemaObservationRunFinding = z.strictObject({ run_id: z.string(), root_cause: z.nullable(schemaFindingRootCause), causes: z.array(schemaFindingCause), onset: z.nullable(z.string()), impact: z.nullable(z.string()), confidence: z.nullable(z.enum(["high","medium","low"])), ruled_out: z.array(z.string()), next_steps: z.array(z.string()), no_incident: z.boolean(), strength: z.exactOptional(z.nullable(z.number())), hypotheses: z.exactOptional(z.array(schemaFindingHypothesis)), unverified: z.array(schemaFindingUnverified) })
+const schemaObservationState = z.enum(["open","resolved"])
+const schemaShareTargetList = z.strictObject({ targets: z.array(z.strictObject({ observation_id: z.string(), title: z.string(), state: schemaObservationState, folder_id: z.string(), folder_title: z.string(), updated_at: z.string(), refused: z.boolean() })), next_cursor: z.nullable(z.string()), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_answer","restricted_content"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()) })) })
 const schemaSharePreview = z.strictObject({ run_id: z.string(), finding_id: z.string(), question: z.string(), from: z.string(), to: z.string(), as_of: z.nullable(z.string()), target: z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), thread_id: z.nullable(z.string()), new_thread: z.boolean(), on_the_page: z.boolean() }), shared: z.strictObject({ title: z.string(), lead: z.string(), claims: z.array(schemaFindingClaim), evidence: z.array(z.strictObject({ id: z.string(), title: z.string(), datasources: z.array(z.string()), from: z.string(), to: z.string() })), checked: z.array(z.string()), checked_datasources: z.array(schemaFindingCheckedDatasource), not_checked: z.array(schemaFindingNotChecked) }), not_shared: z.array(z.enum(["chat","steps","ledger","unverified","usage"])), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_content","restricted_answer"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()), refused: z.boolean(), readers_without_access: z.number() })) })
 const schemaFindingEnvelope = z.strictObject({ finding: schemaFinding, folder: z.nullable(schemaDashboardFolder), permissions: schemaPermissions })
 const schemaSavedSearchFilters = z.strictObject({ columns: z.exactOptional(z.array(z.string())), service: z.exactOptional(z.string()), span: z.exactOptional(z.string()), min: z.exactOptional(z.string()), max: z.exactOptional(z.string()), errors: z.exactOptional(z.boolean()), mode: z.exactOptional(z.enum(["graph","table"])) })
@@ -287,7 +289,6 @@ const schemaDraftQueryRequest = z.strictObject({ question: z.string(), from: z.e
 const schemaTraceFilters = z.strictObject({ service: z.exactOptional(z.string()), span: z.exactOptional(z.string()), min: z.exactOptional(z.string()), max: z.exactOptional(z.string()), errors: z.exactOptional(z.boolean()) })
 const schemaDraftQuery = z.strictObject({ query: z.string(), language: z.enum(["logql","clickhouse_sql","traceql","promql","kql","filters"]), trace_filters: z.nullable(schemaTraceFilters), explanation: z.string(), warnings: z.array(z.string()) })
 const schemaCannotTranslate = z.strictObject({ error: z.string(), code: z.literal("cannot_translate"), reason: z.string() })
-const schemaObservationState = z.enum(["open","resolved"])
 const schemaObservationAction = z.enum(["update","move","resolve","reopen","publish","delete"])
 const schemaObservationBlockKind = z.enum(["text","panel","snapshot","run"])
 const schemaObservationBlockState = z.enum(["live","requested"])
@@ -540,6 +541,8 @@ export const componentSchemas = {
   RunRefusal: schemaRunRefusal,
   AgentRequestEnvelope: schemaAgentRequestEnvelope,
   ObservationRunFinding: schemaObservationRunFinding,
+  ObservationState: schemaObservationState,
+  ShareTargetList: schemaShareTargetList,
   SharePreview: schemaSharePreview,
   FindingEnvelope: schemaFindingEnvelope,
   SavedSearchFilters: schemaSavedSearchFilters,
@@ -618,7 +621,6 @@ export const componentSchemas = {
   TraceFilters: schemaTraceFilters,
   DraftQuery: schemaDraftQuery,
   CannotTranslate: schemaCannotTranslate,
-  ObservationState: schemaObservationState,
   ObservationAction: schemaObservationAction,
   ObservationBlockKind: schemaObservationBlockKind,
   ObservationBlockState: schemaObservationBlockState,
@@ -791,6 +793,7 @@ export const responseSchemas = {
   "/observe/{id}/observation": { post: { 200: schemaAnswerSaved, 201: schemaAnswerSaved, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 500: schemaError } },
   "/observe/{id}/share": { post: { 200: schemaAnswerShared, 201: schemaAnswerShared, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 500: schemaError } },
   "/observe/{id}/share-preview": { get: { 200: schemaSharePreview, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
+  "/observe/{id}/share-targets": { get: { 200: schemaShareTargetList, 400: schemaError, 401: schemaError, 404: schemaError, 409: schemaError, 500: schemaError } },
   "/observe/{id}/build/panels/{panel_id}/data": { get: { 200: schemaPanelData, 400: schemaPanelDataError, 401: schemaError, 403: schemaError, 404: schemaPanelDataError, 422: schemaPanelDataError, 429: schemaError, 500: schemaPanelDataError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/observe/{id}/build/variables/{name}/values": { get: { 200: schemaVariableValues, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 422: schemaPanelDataError, 429: schemaError, 500: schemaError, 502: schemaPanelDataError, 504: schemaPanelDataError } },
   "/findings": { get: { 200: schemaFindingList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },

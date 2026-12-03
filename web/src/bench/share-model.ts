@@ -1,6 +1,7 @@
 import type { components } from "@/api/schema.gen"
 
 type SharePreview = components["schemas"]["SharePreview"]
+type ShareTargetList = components["schemas"]["ShareTargetList"]
 
 export function shareTargetText(target: SharePreview["target"]): string {
   const place =
@@ -68,4 +69,36 @@ export function restrictedText(
   return restricted.refused
     ? `${evidence}${readers}. It can be shared only where only Admins read, so it stays here.`
     : `${evidence}${readers}.`
+}
+
+export type ShareTargetChoice = {
+  value: string
+  label: string
+  disabled: boolean
+}
+
+export function shareTargetChoices(
+  list: Pick<ShareTargetList, "targets">
+): ShareTargetChoice[] {
+  return list.targets.map((target) => ({
+    value: target.observation_id,
+    label: target.refused
+      ? `${target.title} (cannot take this answer)`
+      : target.title,
+    disabled: target.refused,
+  }))
+}
+
+export function refusedTargetsText(
+  list: Pick<ShareTargetList, "targets" | "restricted">
+): string | null {
+  const refused = list.targets.filter((target) => target.refused).length
+  if (list.restricted === null || refused === 0) return null
+  const why = list.restricted.run_read
+    ? "This answer read data only Admins can query"
+    : "This answer's evidence reads a datasource only Admins can query"
+  const open = list.targets.length - refused
+  return open === 0
+    ? `${why}, so it can be shared only into an observation only Admins read, and none of these is one.`
+    : `${why}, so it can be shared only into an observation only Admins read; the others are unavailable.`
 }

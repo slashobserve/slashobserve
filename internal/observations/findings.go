@@ -50,6 +50,24 @@ func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by aut
 	return id, err == nil, err
 }
 
+func (s *Service) CommentTargets(ctx context.Context, by auth.Principal, q findings.TargetQuery) ([]findings.ObservationTarget, string, error) {
+	rows, next, err := s.List(ctx, by, ListFilter{State: State(q.State), Query: q.Query, Commentable: true}, q.Limit, q.Cursor)
+	if errors.Is(err, ErrInvalidCursor) {
+		return nil, "", findings.ErrInvalidCursor
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]findings.ObservationTarget, len(rows))
+	for i, row := range rows {
+		out[i] = findings.ObservationTarget{
+			ID: row.ID, Title: row.Title, State: string(row.State), FolderID: row.Folder.ID.String(), FolderTitle: row.Folder.Title,
+			AdminsOnly: row.Folder.AdminsOnly, UpdatedAt: row.UpdatedAt,
+		}
+	}
+	return out, next, nil
+}
+
 func (s *Service) writeIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, who actor.Actor, id pgtype.UUID, in conclusion) error {
 	locked, err := q.LockObservation(ctx, id)
 	switch {

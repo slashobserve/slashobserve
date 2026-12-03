@@ -69,6 +69,7 @@ var exceptions = map[string]exception{
 	"listSuggestedQuestions": {MCP: notBuilt, CLI: notBuilt},
 
 	"listFindings":                     {MCP: notBuilt, CLI: notBuilt},
+	"listObserveRequestShareTargets":   {MCP: notBuilt, CLI: notBuilt},
 	"getFinding":                       {MCP: notBuilt, CLI: notBuilt},
 	"previewObserveRequestAnswerShare": {MCP: notBuilt, CLI: notBuilt},
 	"saveFindingAsDashboard":           {MCP: notBuilt, CLI: notBuilt},

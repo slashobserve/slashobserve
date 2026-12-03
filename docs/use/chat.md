@@ -203,7 +203,9 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lets you pick one of the open observations, then shows the same card.
+In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same card for the one you pick.
+An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
+`GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
 
 ### What a share shows

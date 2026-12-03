@@ -2782,6 +2782,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observe/{id}/share-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the observations the answer of a private question asked on Home can be shared into.
+         * @description A private question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in (`POST /observe/{id}/share` with `observation_id`). This lists exactly those observations, most recently changed first: every observation in a folder where the caller has Comment or more, and none other. Each says whether the share would be refused (`refused`), so a client can offer only the ones that take it. A share is refused where people who are not Admins read when the answer read data only Admins can query, such as the audit trail, or its evidence reads a datasource only Admins can query; `restricted` says which, and is null when nothing is restricted. `GET /observe/{id}/share-preview` with `observation_id` then shows what the share would show. Only the requester may call it; anyone else, an Admin included, gets 404. Nothing is written.
+         */
+        get: operations["listObserveRequestShareTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}/build/panels/{panel_id}/data": {
         parameters: {
             query?: never;
@@ -8031,6 +8053,36 @@ export interface components {
             hypotheses?: components["schemas"]["FindingHypothesis"][];
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
+        };
+        ShareTargetList: {
+            targets: {
+                /** Format: uuid */
+                observation_id: string;
+                title: string;
+                state: components["schemas"]["ObservationState"];
+                /** Format: uuid */
+                folder_id: string;
+                folder_title: string;
+                /** Format: date-time */
+                updated_at: string;
+                /** @description True when sharing the answer into this observation would be refused with `restricted_answer` or `restricted_content`, because the answer is restricted and the observation is not in a folder only Admins can read. */
+                refused: boolean;
+            }[];
+            next_cursor: string | null;
+            /** @description Why the answer can be shared only where only Admins read; null when nothing in it is restricted. */
+            restricted: {
+                /**
+                 * @description The code the share answers where it is refused, `restricted_content` when evidence reads a datasource only Admins can query.
+                 * @enum {string}
+                 */
+                code: "restricted_answer" | "restricted_content";
+                /** @description True when the run read data only Admins can query, such as the audit trail. */
+                run_read: boolean;
+                /** @description The uids of the datasources only Admins can query that the evidence reads. */
+                datasources: string[];
+                /** @description The evidence panels that read them. */
+                evidence: string[];
+            } | null;
         };
         /** @description Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written. */
         SharePreview: {
@@ -17262,6 +17314,57 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description The request is not a private question asked in a chat (`not_shareable`), has not finished with an answer (`no_answer`), or is already shared (`already_shared`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listObserveRequestShareTargets: {
+        parameters: {
+            query?: {
+                /** @description Keep only `open` or only `resolved` observations; both when absent. */
+                state?: "open" | "resolved";
+                /** @description Title text to look for, at most 200 characters; `%` and `_` match themselves. */
+                q?: string;
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the observations the answer can be shared into. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareTargetList"];
+                };
+            };
+            /** @description A parameter is not valid (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is not a private question asked in a chat, or it was asked about a dashboard or observation and is shared only there (`not_shareable`). Or it has not finished with an answer (`no_answer`), or the answer is already shared (`already_shared`). */
             409: {
                 headers: {
                     [name: string]: unknown;

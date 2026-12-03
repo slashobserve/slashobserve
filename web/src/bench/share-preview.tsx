@@ -1,8 +1,9 @@
 import { useId, useState } from "react"
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 
-import { loadProblemText, problemText } from "@/api/errors"
-import type { ShareTo } from "@/api/keys"
+import { api } from "@/api/client"
+import { problemText, unwrap } from "@/api/errors"
+import { sharePreviewKeys, type ShareTo } from "@/api/keys"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,16 +14,38 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { describeRange } from "@/lib/time"
-import { observationsInfiniteQuery } from "@/observations/queries"
 import { sharePreviewQuery, type ObserveRequest } from "@/observe/queries"
 
 import { checkedText, datasourceNames, notCheckedText } from "./claims-model"
 import {
   notSharedText,
+  refusedTargetsText,
   restrictedText,
   sharedSummary,
+  shareTargetChoices,
   shareTargetText,
 } from "./share-model"
+
+const shareTargetLimit = 50
+
+function shareTargetsQuery(requestId: string) {
+  return queryOptions({
+    queryKey: sharePreviewKeys.targets(requestId),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/observe/{id}/share-targets", {
+          params: {
+            path: { id: requestId },
+            query: { state: "open", limit: shareTargetLimit },
+          },
+          signal,
+        })
+        .then(unwrap),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
+}
 
 const shareProblems = {
   codes: {
@@ -39,29 +62,32 @@ const shareProblems = {
 }
 
 function ObservationChoice({
+  requestId,
   value,
   onChange,
 }: {
+  requestId: string
   value: string | null
   onChange: (id: string) => void
 }) {
   const labelId = useId()
-  const list = useInfiniteQuery(observationsInfiniteQuery({ state: "open" }))
-  const items = list.data?.pages[0]?.observations ?? []
+  const list = useQuery(shareTargetsQuery(requestId))
   if (list.data === undefined) {
     return (
       <p className="text-muted-foreground">
         {list.isError
-          ? loadProblemText(list.error)
-          : "Loading your open observations..."}
+          ? problemText(list.error, { codes: shareProblems.codes })
+          : "Loading the observations you can share into..."}
       </p>
     )
   }
-  if (items.length === 0) {
+  const choices = shareTargetChoices(list.data)
+  const refused = refusedTargetsText(list.data)
+  if (choices.length === 0) {
     return (
       <p className="text-muted-foreground">
-        There is no open observation to share into. Create one from the answer
-        first.
+        There is no open observation you can comment in. Create one from the
+        answer first.
       </p>
     )
   }
@@ -75,19 +101,26 @@ function ObservationChoice({
         onValueChange={(next) => {
           if (typeof next === "string") onChange(next)
         }}
-        items={items.map((item) => ({ value: item.id, label: item.title }))}
+        items={choices}
       >
         <SelectTrigger aria-labelledby={labelId} className="w-full">
           <SelectValue placeholder="Choose an observation" />
         </SelectTrigger>
         <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.id} value={item.id}>
-              {item.title}
+          {choices.map((choice) => (
+            <SelectItem
+              key={choice.value}
+              value={choice.value}
+              disabled={choice.disabled}
+            >
+              {choice.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
+      {refused === null ? null : (
+        <p className="text-xs text-muted-foreground">{refused}</p>
+      )}
     </div>
   )
 }
@@ -214,7 +247,11 @@ export function SharePreviewCard({
         </Button>
       </div>
       {"observation" in pick ? (
-        <ObservationChoice value={observationId} onChange={setObservationId} />
+        <ObservationChoice
+          requestId={requestId}
+          value={observationId}
+          onChange={setObservationId}
+        />
       ) : null}
       {to === null ? null : (
         <PreviewBody

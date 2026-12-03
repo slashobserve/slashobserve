@@ -258,6 +258,8 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-share"
   /observe/{id}/share-preview:
     $ref: "./paths/observe.yaml#/observe-id-share-preview"
+  /observe/{id}/share-targets:
+    $ref: "./paths/share-targets.yaml#/observe-id-share-targets"
   /observe/{id}/build/panels/{panel_id}/data:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
@@ -6802,6 +6804,64 @@ components:
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    ShareTargetList:
+      type: object
+      additionalProperties: false
+      required: [targets, next_cursor, restricted]
+      properties:
+        targets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [observation_id, title, state, folder_id, folder_title, updated_at, refused]
+            properties:
+              observation_id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              state:
+                $ref: "#/components/schemas/ObservationState"
+              folder_id:
+                type: string
+                format: uuid
+              folder_title:
+                type: string
+              updated_at:
+                type: string
+                format: date-time
+              refused:
+                type: boolean
+                description: True when sharing the answer into this observation would be refused with `restricted_answer` or `restricted_content`, because the answer is restricted and the observation is not in a folder only Admins can read.
+        next_cursor:
+          type: string
+          nullable: true
+        restricted:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [code, run_read, datasources, evidence]
+          description: Why the answer can be shared only where only Admins read; null when nothing in it is restricted.
+          properties:
+            code:
+              type: string
+              enum: [restricted_answer, restricted_content]
+              description: The code the share answers where it is refused, `restricted_content` when evidence reads a datasource only Admins can query.
+            run_read:
+              type: boolean
+              description: True when the run read data only Admins can query, such as the audit trail.
+            datasources:
+              type: array
+              items:
+                type: string
+              description: The uids of the datasources only Admins can query that the evidence reads.
+            evidence:
+              type: array
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The evidence panels that read them.
     SharePreview:
       type: object
       additionalProperties: false

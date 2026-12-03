@@ -314,6 +314,9 @@ func (s *Service) list(ctx context.Context, by auth.Principal, filter ListFilter
 		return nil, 0, err
 	}
 	visible := levels.Folders()
+	if filter.Commentable {
+		visible = slices.DeleteFunc(visible, func(f folders.Folder) bool { return !levels.Of(f.ID).Comment })
+	}
 	byID := make(map[pgtype.UUID]folders.Folder, len(visible))
 	ids := make([]pgtype.UUID, len(visible))
 	for i, f := range visible {
