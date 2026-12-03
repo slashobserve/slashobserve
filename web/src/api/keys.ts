@@ -541,3 +541,7 @@ export const sharePreviewKeys = {
   targets: (requestId: string) =>
     ["share-preview", requestId, "targets"] as const,
 }
+
+export const evidencePinKeys = {
+  chat: (chatId: string) => ["evidence-pins", chatId] as const,
+}

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { DataPanel, Panel } from "@/spec"
 
 import {
+  askAboutEvidence,
   evidenceDataPanel,
   firstQueryText,
   railContentWidth,
@@ -104,5 +105,31 @@ describe("evidence panels", () => {
 
   it("names rail figures apart from inline ones", () => {
     expect(railFigureId("r1", "evidence-1")).toBe("rail-run-r1-evidence-1")
+  })
+})
+
+describe("askAboutEvidence", () => {
+  const item = {
+    label: "E1",
+    title: "Checkout 5xx per minute",
+    from: "2026-12-02T20:19:00Z",
+    to: "2026-12-02T21:19:00Z",
+  }
+
+  it("names the evidence, its window and query before the question", () => {
+    expect(
+      askAboutEvidence(item, "sum(rate(x[1m]))", "  Why the step at 20:41? ")
+    ).toBe(
+      'About evidence E1 "Checkout 5xx per minute" of your answer above (2026-12-02T20:19:00Z to 2026-12-02T21:19:00Z, query: sum(rate(x[1m]))):\nWhy the step at 20:41?'
+    )
+    expect(askAboutEvidence(item, null, "Why?")).toBe(
+      'About evidence E1 "Checkout 5xx per minute" of your answer above (2026-12-02T20:19:00Z to 2026-12-02T21:19:00Z):\nWhy?'
+    )
+  })
+
+  it("cuts a long query so the prompt stays under its limit", () => {
+    const prompt = askAboutEvidence(item, "x".repeat(5000), "Why?")
+    expect(prompt).toContain(`${"x".repeat(999)}…`)
+    expect(prompt.length).toBeLessThan(1200)
   })
 })

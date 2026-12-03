@@ -3,6 +3,7 @@ import { createContext, useContext } from "react"
 import type { Finding } from "@/findings/queries"
 import type { Panel } from "@/spec"
 
+import type { EvidencePin } from "./pin-queries"
 import { useRailStore } from "./rail-store"
 
 export type RunEvidence = {
@@ -19,6 +20,19 @@ export type RailRoute = {
 }
 
 export const EvidenceRailContext = createContext<RailRoute | null>(null)
+
+export type ChatPins = {
+  chatId: string
+  pins: readonly EvidencePin[]
+  canPin: boolean
+  ask: ((prompt: string) => Promise<boolean>) | null
+}
+
+export const ChatPinsContext = createContext<ChatPins | null>(null)
+
+export function useChatPins(): ChatPins | null {
+  return useContext(ChatPinsContext)
+}
 
 export function useRailRoute(): RailRoute | null {
   const rail = useContext(EvidenceRailContext)

@@ -1,8 +1,19 @@
-import { useEffect, useRef, useState } from "react"
 import {
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react"
+import { Link } from "@tanstack/react-router"
+import {
+  CompassIcon,
   CopyIcon,
   EllipsisIcon,
   LayoutDashboardIcon,
+  MessageSquareTextIcon,
   NotebookTextIcon,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -14,16 +25,28 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { AddPanelToDashboard } from "@/dashboards/add-panel-to-dashboard"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { exploreTarget } from "@/dashboards/explore-link"
+import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
 import type { Finding } from "@/findings/queries"
-import { AddToObservationPanel } from "@/observations/add-to-observation-panel"
-import type { DataPanel } from "@/spec"
+import { describeRange } from "@/lib/time"
+import { SidePanel } from "@/shell/side-panel"
+import { resolveDatasourceRef, type DataPanel } from "@/spec"
 
 import type { EvidenceItem } from "./claims-model"
-import { firstQueryText, slotPanel } from "./evidence-rail-model"
+import { RunEvidenceContext, useChatPins } from "./evidence-context"
+import {
+  askAboutEvidence,
+  askQuestionLength,
+  firstQueryText,
+} from "./evidence-rail-model"
+import { PinLines } from "./pin-lines"
+import { pinsOf } from "./pin-model"
+import { PinPanel } from "./pin-panels"
 import { useRailStore } from "./rail-store"
 
-type Target = "dashboard" | "observation" | null
+type Open = "dashboard" | "observation" | "ask" | null
 
 async function copyQuery(text: string) {
   try {
@@ -32,6 +55,102 @@ async function copyQuery(text: string) {
   } catch {
     toast.error("Could not copy the query")
   }
+}
+
+function noSelections(ref: string) {
+  return resolveDatasourceRef(ref, {})
+}
+
+function useExploreTarget(panel: DataPanel, item: EvidenceItem) {
+  const datasources = useDatasources().data
+  return useMemo(() => {
+    const explore = exploreTarget(
+      panel,
+      noSelections,
+      datasources === undefined
+        ? undefined
+        : (uid) => datasourceTypeOf(datasources, uid),
+      { from: item.from, to: item.to }
+    )
+    return "opening" in explore ? explore.opening.target : null
+  }, [panel, datasources, item.from, item.to])
+}
+
+function AskAboutEvidence({
+  item,
+  query,
+  ask,
+  onClose,
+  trigger,
+}: {
+  item: EvidenceItem
+  query: string | null
+  ask: (prompt: string) => Promise<boolean>
+  onClose: () => void
+  trigger: RefObject<HTMLElement | null>
+}) {
+  const ids = useId()
+  const [question, setQuestion] = useState("")
+  const [pending, setPending] = useState(false)
+  const hold = useRailStore((state) => state.hold)
+  const release = useRailStore((state) => state.release)
+
+  useEffect(() => {
+    hold()
+    return release
+  }, [hold, release])
+
+  async function send() {
+    if (pending || question.trim() === "") return
+    setPending(true)
+    const sent = await ask(askAboutEvidence(item, query, question))
+    setPending(false)
+    if (sent) onClose()
+  }
+
+  return (
+    <SidePanel
+      title={`Ask about ${item.label}`}
+      description={`A follow-up in this chat about ${item.title}, ${describeRange(item.from, item.to)}. The agent is told which evidence you mean and its query.`}
+      trigger={trigger}
+      closeDisabled={pending}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" disabled={pending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            focusableWhenDisabled
+            disabled={pending || question.trim() === ""}
+            aria-busy={pending}
+            onClick={() => void send()}
+          >
+            Ask
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${ids}-question`}>Your question</Label>
+        <Textarea
+          id={`${ids}-question`}
+          value={question}
+          maxLength={askQuestionLength}
+          rows={4}
+          disabled={pending}
+          onChange={(event) => setQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault()
+              void send()
+            }
+          }}
+        />
+      </div>
+    </SidePanel>
+  )
 }
 
 export function EvidenceActions({
@@ -44,16 +163,18 @@ export function EvidenceActions({
   finding: Finding
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState<Target>(null)
-  const hold = useRailStore((state) => state.hold)
-  const release = useRailStore((state) => state.release)
+  const [open, setOpen] = useState<Open>(null)
+  const run = useContext(RunEvidenceContext)
+  const chat = useChatPins()
   const query = firstQueryText(panel)
-
-  useEffect(() => {
-    if (open === null) return
-    hold()
-    return release
-  }, [open, hold, release])
+  const explore = useExploreTarget(panel, item)
+  const requestId = run?.requestId ?? ""
+  const pins = useMemo(
+    () => pinsOf(chat?.pins ?? [], requestId, item.id),
+    [chat?.pins, requestId, item.id]
+  )
+  const pinning = chat?.canPin === true
+  const ask = chat?.ask ?? null
 
   return (
     <>
@@ -72,39 +193,55 @@ export function EvidenceActions({
           <EllipsisIcon aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-max">
+          <DropdownMenuItem onClick={() => setOpen("dashboard")}>
+            <LayoutDashboardIcon aria-hidden="true" />
+            {pinning ? "Pin to dashboard…" : "Add to dashboard…"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setOpen("observation")}>
+            <NotebookTextIcon aria-hidden="true" />
+            Add to observation…
+          </DropdownMenuItem>
+          {explore === null ? null : (
+            <DropdownMenuItem render={<Link {...explore} />}>
+              <CompassIcon aria-hidden="true" />
+              Open in Explore
+            </DropdownMenuItem>
+          )}
           {query === null ? null : (
             <DropdownMenuItem onClick={() => void copyQuery(query)}>
               <CopyIcon aria-hidden="true" />
               Copy query
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onClick={() => setOpen("dashboard")}>
-            <LayoutDashboardIcon aria-hidden="true" />
-            Add to dashboard…
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setOpen("observation")}>
-            <NotebookTextIcon aria-hidden="true" />
-            Add to observation…
-          </DropdownMenuItem>
+          {ask === null ? null : (
+            <DropdownMenuItem onClick={() => setOpen("ask")}>
+              <MessageSquareTextIcon aria-hidden="true" />
+              Ask about this chart
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {open === "dashboard" ? (
-        <AddPanelToDashboard
-          idBase="evidence"
-          defaultTitle={item.title}
-          description="Adds this evidence as a full-width panel under the dashboard's last row, as a new version. The panel shows the dashboard's time range, not the answer's."
-          summary="Add a panel from the evidence of an answer"
-          panelFor={(slot) => slotPanel(panel, slot)}
+      {pins.length === 0 ? null : (
+        <div className="basis-full">
+          <PinLines pins={pins} />
+        </div>
+      )}
+      {open === "dashboard" || open === "observation" ? (
+        <PinPanel
+          where={open}
+          panel={panel}
+          item={item}
+          finding={finding}
+          requestId={requestId}
           onClose={() => setOpen(null)}
           trigger={trigger}
         />
       ) : null}
-      {open === "observation" ? (
-        <AddToObservationPanel
-          panel={slotPanel(panel, { id: "evidence", y: 0, title: item.title })}
-          from={item.from}
-          to={item.to}
-          defaultObservationId={finding.observation_id ?? undefined}
+      {open === "ask" && ask !== null ? (
+        <AskAboutEvidence
+          item={item}
+          query={query}
+          ask={ask}
           onClose={() => setOpen(null)}
           trigger={trigger}
         />

@@ -2,6 +2,8 @@ import { panelWidth } from "@/components/dock/card-width"
 import { sidebarCollapsedWidth } from "@/shell/sidebar-width"
 import { isDataPanel, isPanelQuery, type DataPanel, type Panel } from "@/spec"
 
+import type { EvidenceItem } from "./claims-model"
+
 import { evidenceElementId } from "./run-record"
 
 const chatColumnWidth = 760
@@ -47,6 +49,27 @@ export function firstQueryText(panel: Panel): string | null {
   )
   if (query === undefined || !isPanelQuery(query)) return null
   return query.query.trim() === "" ? null : query.query
+}
+
+const askedQueryLength = 1000
+
+export const askQuestionLength = 2000
+
+export function askAboutEvidence(
+  item: Pick<EvidenceItem, "label" | "title" | "from" | "to">,
+  query: string | null,
+  question: string
+): string {
+  const chars = Array.from(query?.trim() ?? "")
+  const shown =
+    chars.length > askedQueryLength
+      ? `${chars.slice(0, askedQueryLength - 1).join("")}…`
+      : chars.join("")
+  const about = [
+    `${item.from} to ${item.to}`,
+    ...(shown === "" ? [] : [`query: ${shown}`]),
+  ].join(", ")
+  return `About evidence ${item.label} "${item.title}" of your answer above (${about}):\n${question.trim()}`
 }
 
 export function evidenceDataPanel(

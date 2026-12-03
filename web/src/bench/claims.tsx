@@ -26,6 +26,7 @@ import {
   useRailRoute,
 } from "./evidence-context"
 import { evidenceDataPanel, railFigureId } from "./evidence-rail-model"
+import { PinEvidence, PinStatus } from "./pin-evidence"
 import { evidenceElementId } from "./run-record"
 
 type Finding = components["schemas"]["Finding"]
@@ -129,16 +130,20 @@ export function ShowEvidenceInRail({
   const first = items[0]
   if (rail === null || first === undefined) return null
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={() => rail.pick(requestId, first.id)}
-    >
-      {items.length === 1
-        ? "Show the evidence in the rail"
-        : `Show ${String(items.length)} evidence panels in the rail`}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => rail.pick(requestId, first.id)}
+      >
+        {items.length === 1
+          ? "Show the evidence in the rail"
+          : `Show ${String(items.length)} evidence panels in the rail`}
+      </Button>
+      <PinEvidence requestId={requestId} items={items} />
+      <PinStatus requestId={requestId} items={items} />
+    </>
   )
 }
 
