@@ -409,7 +409,7 @@ describe("Discussion with a run", () => {
 
   it("shows the answer card without the stub reply body", async () => {
     mockServer({ threads: [thread], messages: () => [asked, answered()] })
-    renderDiscussion()
+    renderDiscussion({ route: { path: "/", url: "/" } })
     const list = await screen.findByRole("list", { name: "Discussion" })
     expect(await within(list).findByText("doubled")).toBeInTheDocument()
     expect(within(list).queryByText("Answered.")).not.toBeInTheDocument()
@@ -424,7 +424,7 @@ describe("Discussion with a run", () => {
       body: "The answer is kept where only Admins read it.",
     }
     mockServer({ threads: [thread], messages: () => [asked, restricted] })
-    renderDiscussion()
+    renderDiscussion({ route: { path: "/", url: "/" } })
     const list = await screen.findByRole("list", { name: "Discussion" })
     expect(await within(list).findByText(restricted.body)).toBeInTheDocument()
     expect(await within(list).findByText("doubled")).toBeInTheDocument()
@@ -433,7 +433,7 @@ describe("Discussion with a run", () => {
   it("keeps the stub reply body when the reader cannot see the answer", async () => {
     const hidden: Message = { ...answered(), answer: null }
     mockServer({ threads: [thread], messages: () => [asked, hidden] })
-    renderDiscussion()
+    renderDiscussion({ route: { path: "/", url: "/" } })
     const list = await screen.findByRole("list", { name: "Discussion" })
     expect(await within(list).findByText("Answered.")).toBeInTheDocument()
     expect(within(list).queryByText("doubled")).not.toBeInTheDocument()
@@ -454,7 +454,7 @@ describe("Discussion with a run", () => {
 
   it("does not offer Create observation inside an observation's discussion", async () => {
     mockServer({ threads: [thread], messages: saveableAnswers })
-    renderDiscussion()
+    renderDiscussion({ route: { path: "/", url: "/" } })
     expect(
       await screen.findByRole("button", { name: "1 evidence panel" })
     ).toBeInTheDocument()
@@ -477,7 +477,7 @@ describe("Discussion with a run", () => {
         },
       ],
     })
-    renderDiscussion()
+    renderDiscussion({ route: { path: "/", url: "/" } })
     expect(
       await screen.findByText("Suggested change: Add a p99 panel")
     ).toBeInTheDocument()

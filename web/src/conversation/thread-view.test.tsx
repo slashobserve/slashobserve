@@ -10,7 +10,8 @@ import type {
 } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
-import { completing } from "@/test/api-fixtures"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { noModelReviseText, pinnedText, type AgentGate } from "./delivery"
@@ -277,6 +278,31 @@ describe("ThreadView", () => {
     expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
     await user.click(chip)
     expect(screen.getByRole("article", { name: "Error rate" })).toBeVisible()
+  })
+
+  it("heads the answer with its run's kind, status and steps, and one link to the run", async () => {
+    stubFetch({})
+    show({ thread: thread(), messages: [question, answered()] }, (client) =>
+      client.setQueryData(
+        observeKeys.request(runId),
+        fixture(componentSchemas.AgentRequest, {
+          id: runId,
+          kind: "investigate",
+          status: "succeeded",
+          state: "succeeded",
+          result_kind: "observation",
+          steps: [],
+          started_at: null,
+          finished_at: null,
+          usage: null,
+        })
+      )
+    )
+    expect(await screen.findByText("Investigate")).toBeVisible()
+    expect(screen.getByText(/^0 steps/)).toBeVisible()
+    expect(screen.getAllByRole("link", { name: "View the run" })).toHaveLength(
+      1
+    )
   })
 
   it("keeps a reply body that is not the stub text beside the answer card", async () => {
