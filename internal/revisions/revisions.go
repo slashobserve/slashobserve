@@ -39,6 +39,7 @@ const (
 	MaxSteps                         = 1000
 	MaxStepMessageRunes              = 200
 	MaxStepQueryRunes                = 2000
+	MaxExtraCalls                    = 20
 	BuildRetentionDays               = 7
 	UnclaimedFor                     = 10 * time.Minute
 	ReplyRetryFor                    = 24 * time.Hour
@@ -90,6 +91,8 @@ var (
 	ErrRequestFinished   = errors.New("the request already finished")
 	ErrNotContinuable    = errors.New("the request has no stopped build to continue")
 	ErrNotConcludable    = errors.New("only a running investigation can be asked to conclude")
+
+	ErrExtraCallsNotInvestigation = errors.New("extra_calls applies only to an investigation")
 
 	ErrAssigneeUnavailable = errors.New("the agent this run was assigned to cannot take it again: its connection was revoked, expired or is not yours, or the service account no longer takes runs")
 
@@ -246,6 +249,7 @@ type Request struct {
 
 	Continues    bool
 	ContinueNote string
+	ExtraCalls   int
 
 	ThreadContext string
 	ThreadAsk     bool

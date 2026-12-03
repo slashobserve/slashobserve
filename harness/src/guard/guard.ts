@@ -379,6 +379,33 @@ export class Guard {
     return loop === null ? "" : this.loopStage(loop)
   }
 
+  continueWith(extra: number): Growth | null {
+    const s = this.state
+    s.window.stalled = 0
+    s.window.noted = 0
+    s.window.ledgerTurns = 0
+    s.window.diagnose = false
+    s.lastGuard = ""
+    s.streak = null
+    s.concludeAsked = false
+    s.concludeTold = false
+    if (extra <= 0 || s.mode !== "investigate") {
+      return null
+    }
+    const from = this.limit()
+    const to = s.window.calls + extra
+    if (s.loop !== null) {
+      s.loop.limit = to
+      s.loop.max = Math.max(s.loop.max, to)
+      s.loop.readSinceGrowth = false
+      s.loop.readsSinceGrowth = 0
+      s.loop.concludeSent = false
+      return { from, to, ceiling: s.loop.max, reads: 0, hypotheses: [] }
+    }
+    s.calls.answer = to
+    return { from, to, ceiling: to, reads: 0, hypotheses: [] }
+  }
+
   concludeNow(): boolean {
     const s = this.state
     if (s.mode !== "investigate" || s.concludeAsked === true) {

@@ -103,6 +103,7 @@ func factsOf(row dbsqlc.AgentRequest, build buildState, by auth.Principal, maySt
 	f := newFacts(State(row.State), SourceOf(row), row.DashboardID, row.BuildSavedAt.Valid, build, isRequester(row, by), mayStart, mayEdit, asOfBars(row.AsOf, by))
 	f.archived = row.ArchivedAt.Valid
 	f.concluding = row.ConcludeRequestedAt.Valid
+	f.failure = FailureCode(row.FailureCode.String)
 	return f
 }
 
@@ -301,10 +302,28 @@ func (s *Service) canceledOrRefused(ctx context.Context, row dbsqlc.AgentRequest
 }
 
 func (s *Service) Continue(ctx context.Context, id pgtype.UUID, by auth.Principal, note string) (dbsqlc.AgentRequest, error) {
+	return s.ContinueWith(ctx, id, by, note, 0)
+}
+
+// ContinueWith continues a stopped build, or an investigation stopped at its call budget with extraCalls more model calls (0 is MaxExtraCalls).
+func (s *Service) ContinueWith(ctx context.Context, id pgtype.UUID, by auth.Principal, note string, extraCalls int) (dbsqlc.AgentRequest, error) {
 	row, err := s.requesterRow(ctx, id, by)
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
+	if SourceOf(row) == SourceInvestigate {
+		if extraCalls <= 0 {
+			extraCalls = MaxExtraCalls
+		}
+		return s.continueInvestigation(ctx, row, by, ActionContinue, continuation{note: note, extraCalls: min(extraCalls, MaxExtraCalls)})
+	}
+	if extraCalls > 0 {
+		return dbsqlc.AgentRequest{}, ErrExtraCallsNotInvestigation
+	}
+	return s.continueBuild(ctx, row, by, note)
+}
+
+func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, note string) (dbsqlc.AgentRequest, error) {
 	if err := keepAsOf(row, by); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
@@ -321,7 +340,7 @@ func (s *Service) Continue(ctx context.Context, id pgtype.UUID, by auth.Principa
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
 	var next dbsqlc.AgentRequest
-	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := checkContinuable(ctx, q, row); err != nil {
 			return err
 		}
@@ -373,6 +392,47 @@ func (s *Service) Continue(ctx context.Context, id pgtype.UUID, by auth.Principa
 	return next, nil
 }
 
+// Resume starts an investigation that failed on a provider error again in a new run that keeps what it read.
+func (s *Service) Resume(ctx context.Context, id pgtype.UUID, by auth.Principal, note string) (dbsqlc.AgentRequest, error) {
+	row, err := s.requesterRow(ctx, id, by)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
+	return s.continueInvestigation(ctx, row, by, ActionResume, continuation{note: note})
+}
+
+type continuation struct {
+	from       pgtype.UUID
+	note       string
+	extraCalls int
+}
+
+func (s *Service) continueInvestigation(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, a Action, cont continuation) (dbsqlc.AgentRequest, error) {
+	if err := keepAsOf(row, by); err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
+	assignee := assigneeOf(row)
+	if assignee.builtin() && !s.Available() {
+		return dbsqlc.AgentRequest{}, ErrUnavailable
+	}
+	states, err := s.buildStates(ctx, []pgtype.UUID{row.ID})
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
+	if !slices.Contains(allowedActions(factsOf(row, states[row.ID], by, false, true)), a) {
+		return dbsqlc.AgentRequest{}, s.refusal(ctx, row, states[row.ID], by, a, "")
+	}
+	if err := checkAssignee(ctx, s.db.Queries(), assignee, by); err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
+	cont.from = row.ID
+	next, err := s.resubmit(ctx, row, by, assignee, pgtype.UUID{}, cont)
+	if err = continueFailure(err); errors.Is(err, ErrNotContinuable) {
+		return dbsqlc.AgentRequest{}, s.refusalNow(ctx, row.ID, by, a, ReasonLostRace)
+	}
+	return next, err
+}
+
 func continueFailure(err error) error {
 	var pgErr *pgconn.PgError
 	switch {
@@ -416,7 +476,7 @@ func (s *Service) Retry(ctx context.Context, id pgtype.UUID, by auth.Principal) 
 	if state := State(row.State); (state == StateFailed || state == StateCanceled) && sameActor(requesterOf(row), by) {
 		retries = row.ID
 	}
-	next, err := s.resubmit(ctx, row, by, assignee, retries)
+	next, err := s.resubmit(ctx, row, by, assignee, retries, continuation{})
 	if isRetriesConflict(err) {
 		build.retriedBy = new(string)
 		return dbsqlc.AgentRequest{}, s.refusal(ctx, row, build, by, ActionRetry, "")
@@ -429,7 +489,7 @@ func isRetriesConflict(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode && pgErr.ConstraintName == successorKeyIndex
 }
 
-func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, assignee Assignee, retries pgtype.UUID) (dbsqlc.AgentRequest, error) {
+func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, assignee Assignee, retries pgtype.UUID, cont continuation) (dbsqlc.AgentRequest, error) {
 	threadMessage, threadContext := threadOf(row)
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
@@ -448,6 +508,9 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 			ObservationID:    investigatedObservation(row),
 			ReuseObservation: true,
 			RetriesID:        retries,
+			ContinuesID:      cont.from,
+			ContinueNote:     cont.note,
+			ExtraCalls:       cont.extraCalls,
 
 			Assignee:        assignee,
 			ThreadMessageID: threadMessage,

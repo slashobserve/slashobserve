@@ -189,6 +189,7 @@ export const runBrief = z.object({
     continue_note: z.string().nullish(),
     thread_context: z.string().nullish(),
     continues: z.boolean().default(false),
+    extra_calls: count.optional(),
     attempt: z.number().int().min(1),
     investigation: z.boolean().default(false),
     observations: z.array(z.string()).default([]),
@@ -235,6 +236,7 @@ export type RunBrief = z.infer<typeof runBrief>
 export const agentState = z.object({
   session: z.unknown().optional(),
   carry: z.unknown().optional(),
+  continued: z.boolean().optional(),
 })
 export type AgentState = z.infer<typeof agentState>
 

@@ -63,7 +63,7 @@ func TestRunMachineEventsAreKnownActivityTypes(t *testing.T) {
 }
 
 func TestRunMachineOffersOnlyWhatTheWireDocuments(t *testing.T) {
-	want := []Action{ActionCancel, ActionConclude, ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}
+	want := []Action{ActionCancel, ActionConclude, ActionKeepBuild, ActionContinue, ActionResume, ActionRetry, ActionPin, ActionArchive}
 	if got := RunMachine.Offered(); !slices.Equal(got, want) {
 		t.Errorf("Offered = %v, want %v", got, want)
 	}
@@ -122,6 +122,28 @@ func TestAllowedActions(t *testing.T) {
 		}), []Action{ActionCancel, ActionPin, ActionArchive}},
 		{"running investigation for a non-requester", base(func(f *runFacts) { f.state = StateRunning; f.source = SourceInvestigate; f.requester = false }), []Action{}},
 		{"running prompt takes no conclude", base(func(f *runFacts) { f.state = StateRunning; f.buildPanels = 0 }), []Action{ActionCancel, ActionPin, ActionArchive}},
+		{"investigation stopped at its ceiling continues with more calls", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureCallCeiling }), []Action{ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation stopped at the cost limit continues", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureBudgetExhausted }), []Action{ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation failed on the provider resumes", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureRateLimited }), []Action{ActionResume, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation already continued neither continues nor resumes", base(func(f *runFacts) {
+			f.source = SourceInvestigate
+			f.buildPanels = 0
+			f.failure = FailureCallCeiling
+			f.continued = true
+		}), []Action{ActionPin, ActionArchive}},
+		{"canceled investigation does not continue", base(func(f *runFacts) {
+			f.state = StateCanceled
+			f.source = SourceInvestigate
+			f.buildPanels = 0
+			f.failure = FailureCallCeiling
+		}), []Action{ActionRetry, ActionPin, ActionArchive}},
+		{"investigation barred by its as_of", base(func(f *runFacts) {
+			f.source = SourceInvestigate
+			f.failure = FailureProviderError
+			f.asOfBarred = true
+			f.buildPanels = 0
+		}), []Action{ActionPin, ActionArchive}},
+		{"build run failed on the provider does not resume", base(func(f *runFacts) { f.failure = FailureProviderError }), []Action{ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

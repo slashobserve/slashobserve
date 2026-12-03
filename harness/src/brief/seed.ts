@@ -22,6 +22,9 @@ const seedSentences: Record<BriefReason, string> = {
     "Your answer is not kept once the run ends. Call save_finding with it, or save a panel. If you made something the person asked for, the finding names it and links it.",
 }
 
+const continueWithoutBuild =
+  "Your earlier run stopped before it finished, and the person asked you to continue it with what you found so far."
+
 function sentenceOf(reason: Reason): string {
   return reason === "" ? "" : seedSentences[reason]
 }
@@ -73,7 +76,8 @@ export function buildSection(sd: Seed): string {
 
 export function seedNote(sd: Seed): string {
   let out = ""
-  const sentence = sentenceOf(sd.reason)
+  const sentence =
+    sd.reason === "continue" ? continueWithoutBuild : sentenceOf(sd.reason)
   if (sentence !== "") {
     out += "\n" + heading(sd.reason) + sentence
   }

@@ -8,6 +8,7 @@ export {
 } from "./guard"
 export { callKey } from "./key"
 export { growthStep } from "./loop"
+export { stepContinued, stepResumed } from "./text"
 export type {
   Admission,
   Call,

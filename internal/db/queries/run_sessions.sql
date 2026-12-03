@@ -32,6 +32,12 @@ DELETE FROM run_sessions WHERE agent_request_id = @agent_request_id AND attempt 
 -- name: GetPriorRunSession :one
 SELECT state FROM run_sessions WHERE agent_request_id = @agent_request_id AND attempt < @attempt ORDER BY attempt DESC LIMIT 1;
 
+-- name: GetContinuedRunSession :one
+SELECT s.state FROM run_sessions s
+JOIN agent_requests r ON r.continues_id = s.agent_request_id
+WHERE r.id = @id
+ORDER BY s.attempt DESC LIMIT 1;
+
 -- name: ShareRunTargets :exec
 WITH targets AS (
   SELECT r.dashboard_id, r.observation_id, b.folder_id

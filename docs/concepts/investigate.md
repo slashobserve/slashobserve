@@ -407,6 +407,25 @@ The deprecated route `POST /api/v1/findings/{id}/dashboard` saves the evidence p
 A run that ends without saving a finding fails with the failure code `no_finding`.
 The agent is reminded once to save a finding before the run fails.
 Retry it with `POST /api/v1/observe/{id}/retry` or `observe retry`.
+A retry starts over: a new run with a fresh ledger that reads everything again.
+
+### Continue with more calls
+
+An investigation that stopped at its budget can go on from where it stopped instead.
+When it failed with `call_ceiling`, `model_call_limit` or `budget_exhausted`, its requester sees `continue` in `allowed_actions` and sends `POST /api/v1/observe/{id}/continue` with `extra_calls`, from 1 to 20, and an optional `note`.
+Without `extra_calls` the run gets 20 more calls.
+The continuation is a new run with `continues_id` set to the stopped one and `extra_calls` set to the calls asked for, filed into the same observation.
+It starts from the stopped run's last agent state and ledger, so it keeps every evidence line and does not route or sweep again.
+The built-in agent raises its call limit to the calls already made plus `extra_calls`, past the usual ceiling when needed, and records a `stage` step with `budget`, such as `Continued with 10 more model calls: the budget went from 20 to 30`.
+`extra_calls` is a model call budget, not a cost budget: the run's cost limit still applies to the continuation on its own.
+A run continues once; a continued or retried run offers neither again, and only the requester can continue it.
+
+### Resume
+
+An investigation that failed on the model provider, with `rate_limited`, `provider_error` or `call_timeout`, offers `resume` to its requester: `POST /api/v1/observe/{id}/resume` with an optional `note`.
+A resume is a continuation with no extra calls: the new run starts from the failed run's agent state and ledger, keeps the call limit it had, and records the step `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+Retry stays open for a fresh start.
+Continue and resume refuse a run that is not the requester's (403), and answer 409 with `allowed_actions` and a `reason` for any other run: `failure_code` when it failed for another reason, `continued` or `retried` when it already has a successor.
 
 ## Reference
 

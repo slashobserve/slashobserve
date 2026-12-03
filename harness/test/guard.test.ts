@@ -534,6 +534,56 @@ describe("guard state", () => {
     expect(guard.endTurn().nudge).not.toBe(text.messageConcludeAsked)
   })
 
+  test("a continued investigation gets its extra calls past the calls it used", () => {
+    const guard = Guard.create(
+      {
+        mode: "investigate",
+        agent: {
+          ...serverAgent,
+          investigation_calls: 12,
+          loop: true,
+          investigation_calls_max: 12,
+        },
+        investigation: true,
+        building: false,
+      },
+      phaseOf
+    )
+    guard.state.window.calls = 12
+    guard.state.window.stalled = 1
+    guard.state.lastGuard = "finding_now"
+    expect(guard.continueWith(20)).toEqual({
+      from: 12,
+      to: 32,
+      ceiling: 32,
+      reads: 0,
+      hypotheses: [],
+    })
+    expect(guard.limit()).toBe(32)
+    expect(guard.state.window.stalled).toBe(0)
+    const lastGuard: string = guard.state.lastGuard
+    expect(lastGuard).toBe("")
+    guard.beginTurn({ saves: 0 })
+    expect(
+      guard.admit({ name: "list_metrics", input: '{"n":1}' }).verdict
+    ).toBe("dispatch")
+  })
+
+  test("a resumed investigation keeps its budget", () => {
+    const guard = Guard.create(
+      {
+        mode: "investigate",
+        agent: { ...serverAgent, investigation_calls: 12 },
+        investigation: true,
+        building: false,
+      },
+      phaseOf
+    )
+    guard.state.window.calls = 5
+    expect(guard.continueWith(0)).toBeNull()
+    expect(guard.limit()).toBe(12)
+  })
+
   test("a conclude request changes nothing outside an investigation", () => {
     const guard = Guard.create(
       {

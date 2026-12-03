@@ -243,6 +243,11 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 		return none, err
 	}
 	initial.Agent = before.carried()
+	if req.Attempt == 1 && req.Continues && revisions.SourceOf(row) == revisions.SourceInvestigate {
+		if err := continuedFrom(ctx, q, id, &initial); err != nil {
+			return none, err
+		}
+	}
 	raw, err := json.Marshal(initial)
 	if err != nil {
 		return none, fmt.Errorf("encode run session: %w", err)

@@ -121,6 +121,7 @@ func (r *RunDesk) listBody(ctx context.Context, caller auth.Principal, filter Li
 			}
 			facts := newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.AsOf, caller))
 			facts.concluding = row.ConcludeRequestedAt.Valid
+			facts.failure = FailureCode(row.FailureCode.String)
 			allowed = allowedActions(facts)
 		}
 		state := states[row.ID]
@@ -380,6 +381,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		AllowedActions:      actionStrings(allowed),
 		ContinuesID:         optionalUUID(row.ContinuesID),
 		ContinueNote:        httpapi.OptionalString(row.ContinueNote.String),
+		ExtraCalls:          int(row.ExtraCalls),
 		ContinuedBy:         state.continuedBy,
 		RetriedBy:           state.retriedBy,
 

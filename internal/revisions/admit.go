@@ -363,6 +363,7 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		Assignee:     AssigneeKind(row.AssignedKind),
 		Continues:    row.ContinuesID.Valid,
 		ContinueNote: row.ContinueNote.String,
+		ExtraCalls:   int(row.ExtraCalls),
 
 		ThreadContext: row.ThreadContext.String,
 		ThreadAsk:     row.ThreadMessageID.Valid,

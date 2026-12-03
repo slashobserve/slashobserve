@@ -121,6 +121,7 @@ type agentRequestJSON struct {
 	AllowedActions      []string    `json:"allowed_actions"`
 	ContinuesID         *string     `json:"continues_id"`
 	ContinueNote        *string     `json:"continue_note"`
+	ExtraCalls          int         `json:"extra_calls"`
 	ContinuedBy         *string     `json:"continued_by"`
 	RetriedBy           *string     `json:"retried_by"`
 
@@ -225,6 +226,7 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.POST("/observe/:id/cancel", auth.RoleViewer, h.cancelObserve)
 	api.POST("/observe/:id/conclude", auth.RoleViewer, h.concludeObserve)
 	api.POST("/observe/:id/continue", auth.RoleViewer, h.continueObserve)
+	api.POST("/observe/:id/resume", auth.RoleViewer, h.resumeObserve)
 	api.POST("/observe/:id/retry", auth.RoleViewer, h.retryObserve)
 	api.GET("/chats", auth.RoleViewer, h.listChats)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)

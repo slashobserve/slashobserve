@@ -489,7 +489,8 @@ INSERT INTO agent_requests (
   id, dashboard_id, intent, kind, prompt, panel_id, context_from, context_to,
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   retries_id, assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
-  chat_id, anchor, block_id, client_id, subject_observation_id, investigation
+  chat_id, anchor, block_id, client_id, subject_observation_id, investigation,
+  continues_id, continue_note, extra_calls
 ) VALUES (
   coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('dashboard_id')::uuid, 'ask', 'investigate', @prompt, sqlc.narg('panel_id')::text,
   sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz,
@@ -498,7 +499,8 @@ INSERT INTO agent_requests (
   sqlc.narg('retries_id')::uuid, coalesce(sqlc.narg('assigned_kind')::text, 'builtin'), sqlc.narg('assigned_id')::uuid, coalesce(sqlc.narg('trigger')::text, 'person'),
   sqlc.narg('thread_message_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz,
   sqlc.narg('chat_id')::uuid, sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid, sqlc.narg('client_id')::uuid,
-  sqlc.narg('subject_observation_id')::uuid, @investigation::boolean
+  sqlc.narg('subject_observation_id')::uuid, @investigation::boolean,
+  sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, @extra_calls::integer
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;

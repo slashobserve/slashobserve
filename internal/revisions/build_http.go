@@ -240,7 +240,18 @@ func (h *ObserveHandler) saveBuild(c *gin.Context) {
 }
 
 type continueRequest struct {
-	Note *string `json:"note"`
+	Note       *string `json:"note"`
+	ExtraCalls *int    `json:"extra_calls"`
+}
+
+func (r continueRequest) extraCalls() (int, error) {
+	if r.ExtraCalls == nil {
+		return 0, nil
+	}
+	if *r.ExtraCalls < 1 || *r.ExtraCalls > MaxExtraCalls {
+		return 0, fmt.Errorf("extra_calls must be from 1 to %d", MaxExtraCalls)
+	}
+	return *r.ExtraCalls, nil
 }
 
 func decodeOptionalBody(c *gin.Context, dst any, limit int64) bool {
@@ -315,11 +326,47 @@ func (h *ObserveHandler) continueObserve(c *gin.Context) {
 		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
 		return
 	}
-	row, err := h.service.Continue(c.Request.Context(), id, httpapi.Caller(c), note)
+	extra, err := req.extraCalls()
+	if err != nil {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
+	row, err := h.service.ContinueWith(c.Request.Context(), id, httpapi.Caller(c), note, extra)
+	if errors.Is(err, ErrExtraCallsNotInvestigation) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
 	if err != nil {
 		h.failBuild(c, "continue agent request", err, slog.String("agent_request_id", id.String()))
 		return
 	}
 	c.Header("Location", "/api/v1/observe/"+row.ID.String())
 	h.replyRequest(c, http.StatusCreated, row, false)
+}
+
+func (h *ObserveHandler) resumeObserve(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var req resumeRequest
+	if !decodeOptionalBody(c, &req, maxRequestBytes) {
+		return
+	}
+	note, err := CheckContinueNote(req.Note)
+	if err != nil {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
+	row, err := h.service.Resume(c.Request.Context(), id, httpapi.Caller(c), note)
+	if err != nil {
+		h.failBuild(c, "resume agent request", err, slog.String("agent_request_id", id.String()))
+		return
+	}
+	c.Header("Location", "/api/v1/observe/"+row.ID.String())
+	h.replyRequest(c, http.StatusCreated, row, false)
+}
+
+type resumeRequest struct {
+	Note *string `json:"note"`
 }

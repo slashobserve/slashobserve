@@ -346,6 +346,7 @@ A run you stopped shows "You stopped this run" instead.
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
 A code not in the table shows the server's reason alone.
+An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` can be continued with up to 20 more model calls, and one stopped by `rate_limited`, `provider_error` or `call_timeout` can be resumed; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.
 `GET /api/v1/observe/{id}` counts those failures in `check_failures`, with the limit in `check_failures_max`, so a run that keeps going back to the queue can be told from one waiting for a worker.
 The states a run moves through, and what each allows, are in [States](../reference/states.md).

@@ -40,6 +40,10 @@ func TestARefusedContinueOrRetryNamesItsReason(t *testing.T) {
 		{"cancel has no reason beyond the state", with(func(f *runFacts) { f.continued = true }), ActionCancel, ""},
 		{"conclude of a running prompt", with(func(f *runFacts) { f.state = StateRunning }), ActionConclude, ReasonNotAnInvestigation},
 		{"conclude of a finished investigation", with(func(f *runFacts) { f.source = SourceInvestigate }), ActionConclude, ""},
+		{"continue of an investigation that stopped for another reason", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureNoFinding }), ActionContinue, ReasonInvestigation},
+		{"resume of a build run", with(func(f *runFacts) { f.failure = FailureProviderError }), ActionResume, ReasonNotAnInvestigation},
+		{"resume of an investigation that hit its budget", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureCallCeiling }), ActionResume, ReasonFailureCode},
+		{"resume of a continued investigation", with(func(f *runFacts) { f.source, f.failure, f.continued = SourceInvestigate, FailureProviderError, true }), ActionResume, ReasonContinued},
 	}
 	for _, tc := range tests {
 		if got := tc.facts.reasonAgainst(tc.action); got != tc.want {

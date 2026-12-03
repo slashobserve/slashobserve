@@ -745,6 +745,8 @@ observe-id-continue:
       The new request copies the stopped request's intent, dashboard, comment, panel, prompt and base version, records `continues_id`, and takes the build, so the agent continues from the panels already built with its own model-call budget.
       The stopped request gains `continued_by` and can no longer be saved or continued.
       A request is continuable when it is `failed`, its build was not saved, it still has its build, and nothing continues it yet; otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`: `no_build`, `kept`, `continued`, `retried`, `investigation`, or `lost_race` when another continue, retry or save took the build while the call ran.
+      An investigation has no build and is continuable instead when it is `failed` with `call_ceiling`, `model_call_limit` or `budget_exhausted` and nothing continues or retries it yet: the new investigation files into the same observation, starts from the stopped run's agent state and hypothesis ledger, and gets `extra_calls` more model calls (20 when left out) on top of the calls the stopped run used.
+      Its steps open with `Continued with N more model calls: the budget went from A to B`, with that step's `budget`.
       Continue and `POST /observe/{id}/build/save` on the same request are exclusive: Continue after a save answers 409 `not_continuable`, and a save after Continue answers 404 `not_found` because the build moved to the new request.
       Only the principal that made the request may call it, with the same access as starting a run; someone else gets 403 `forbidden` on a revision they can see and 404 on a new-dashboard request.
       The new request keeps the stopped request's `as_of`, and a caller who is not an Admin gets 403 `forbidden_role` for a request that has one.
@@ -771,7 +773,7 @@ observe-id-continue:
             schema:
               $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
       "400":
-        description: The note breaks the prompt rule (`invalid_request`).
+        description: The note breaks the prompt rule, or `extra_calls` is out of range or sent for a build (`invalid_request`).
         content:
           application/json:
             schema:
@@ -793,6 +795,80 @@ observe-id-continue:
                 - $ref: "../openapi.yaml#/components/schemas/Error"
       "429":
         description: Too many agent requests are queued or running (`too_many_requests` for the caller, `agent_busy` for the instance, `too_many_revisions` for the dashboard).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+      "503":
+        description: No LLM provider is configured (`agent_unavailable`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+observe-id-resume:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: resumeObserveRequest
+    x-audit: { action: run.resume, target: { kind: run, id: path.id } }
+    summary: Resume an investigation that failed on a model provider error, keeping what it read.
+    description: >-
+      Offered as `resume` in `allowed_actions` when the request is an investigation that is `failed` with `rate_limited`, `provider_error` or `call_timeout`, and nothing continues or retries it yet.
+      The new request records `continues_id`, files into the same observation, starts from the failed run's agent state and hypothesis ledger, and keeps the budget it had: its steps open with `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+      The failed request gains `continued_by`.
+      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation`, `failure_code`, `continued`, `retried` or `lost_race`.
+      Only the principal that made the request may call it, with the same access as starting an investigation; someone else gets 403 `forbidden`.
+      The new request keeps the failed request's `as_of`, counts against the same caps as `POST /investigate`, and is assigned to the same agent; a caller who is not an Admin gets 403 `forbidden_role` for a request with an `as_of`.
+      The optional `note` is stored as `continue_note` and given to the agent like a continue note.
+      Without a configured LLM provider the endpoint answers 503 `agent_unavailable`.
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ResumeObserveRequest"
+    responses:
+      "201":
+        description: The queued request that resumes the failed one.
+        headers:
+          Location:
+            required: true
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
+      "400":
+        description: The note breaks the prompt rule (`invalid_request`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: >-
+          The request cannot be resumed: `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`, `assignee_unavailable` when the agent it was assigned to can no longer take runs.
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/RunRefusal"
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+      "429":
+        description: Too many investigations are queued or running (`too_many_requests`).
         content:
           application/json:
             schema:

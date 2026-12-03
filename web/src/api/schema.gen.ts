@@ -2537,9 +2537,31 @@ export interface paths {
         put?: never;
         /**
          * Continue a stopped agent request in a new request that takes over its build.
-         * @description The new request copies the stopped request's intent, dashboard, comment, panel, prompt and base version, records `continues_id`, and takes the build, so the agent continues from the panels already built with its own model-call budget. The stopped request gains `continued_by` and can no longer be saved or continued. A request is continuable when it is `failed`, its build was not saved, it still has its build, and nothing continues it yet; otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`: `no_build`, `kept`, `continued`, `retried`, `investigation`, or `lost_race` when another continue, retry or save took the build while the call ran. Continue and `POST /observe/{id}/build/save` on the same request are exclusive: Continue after a save answers 409 `not_continuable`, and a save after Continue answers 404 `not_found` because the build moved to the new request. Only the principal that made the request may call it, with the same access as starting a run; someone else gets 403 `forbidden` on a revision they can see and 404 on a new-dashboard request. The new request keeps the stopped request's `as_of`, and a caller who is not an Admin gets 403 `forbidden_role` for a request that has one. A revision whose dashboard has a newer version than the build's base (`build_state` `stale`) is continued too: the new run moves the build onto the latest version when it starts, or starts again from that version when the changes collide. The new request counts against the same caps as `POST /observe`, and is assigned to the same agent as the stopped one. The optional `note` is stored on the new request as `continue_note` and given to the agent in every seed of that run, including its restarts. Without a configured LLM provider the endpoint answers 503 `agent_unavailable`.
+         * @description The new request copies the stopped request's intent, dashboard, comment, panel, prompt and base version, records `continues_id`, and takes the build, so the agent continues from the panels already built with its own model-call budget. The stopped request gains `continued_by` and can no longer be saved or continued. A request is continuable when it is `failed`, its build was not saved, it still has its build, and nothing continues it yet; otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`: `no_build`, `kept`, `continued`, `retried`, `investigation`, or `lost_race` when another continue, retry or save took the build while the call ran. An investigation has no build and is continuable instead when it is `failed` with `call_ceiling`, `model_call_limit` or `budget_exhausted` and nothing continues or retries it yet: the new investigation files into the same observation, starts from the stopped run's agent state and hypothesis ledger, and gets `extra_calls` more model calls (20 when left out) on top of the calls the stopped run used. Its steps open with `Continued with N more model calls: the budget went from A to B`, with that step's `budget`. Continue and `POST /observe/{id}/build/save` on the same request are exclusive: Continue after a save answers 409 `not_continuable`, and a save after Continue answers 404 `not_found` because the build moved to the new request. Only the principal that made the request may call it, with the same access as starting a run; someone else gets 403 `forbidden` on a revision they can see and 404 on a new-dashboard request. The new request keeps the stopped request's `as_of`, and a caller who is not an Admin gets 403 `forbidden_role` for a request that has one. A revision whose dashboard has a newer version than the build's base (`build_state` `stale`) is continued too: the new run moves the build onto the latest version when it starts, or starts again from that version when the changes collide. The new request counts against the same caps as `POST /observe`, and is assigned to the same agent as the stopped one. The optional `note` is stored on the new request as `continue_note` and given to the agent in every seed of that run, including its restarts. Without a configured LLM provider the endpoint answers 503 `agent_unavailable`.
          */
         post: operations["continueObserveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume an investigation that failed on a model provider error, keeping what it read.
+         * @description Offered as `resume` in `allowed_actions` when the request is an investigation that is `failed` with `rate_limited`, `provider_error` or `call_timeout`, and nothing continues or retries it yet. The new request records `continues_id`, files into the same observation, starts from the failed run's agent state and hypothesis ledger, and keeps the budget it had: its steps open with `Resumed after the model provider failed; the ledger and the reads so far are kept`. The failed request gains `continued_by`. Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation`, `failure_code`, `continued`, `retried` or `lost_race`. Only the principal that made the request may call it, with the same access as starting an investigation; someone else gets 403 `forbidden`. The new request keeps the failed request's `as_of`, counts against the same caps as `POST /investigate`, and is assigned to the same agent; a caller who is not an Admin gets 403 `forbidden_role` for a request with an `as_of`. The optional `note` is stored as `continue_note` and given to the agent like a continue note. Without a configured LLM provider the endpoint answers 503 `agent_unavailable`.
+         */
+        post: operations["resumeObserveRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6708,7 +6730,7 @@ export interface components {
             result_kind: components["schemas"]["RunResultKind"];
             attempts: number;
             /** @description What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's. */
-            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "pin" | "archive")[];
             /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`. */
             result_version: number | null;
             /** @description Why the revision failed, set when the status is `failed`. */
@@ -7102,7 +7124,7 @@ export interface components {
             /** @description The attempt number of the worker that holds or last held the request; equal to `attempts`. */
             attempt: number;
             /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`. */
-            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "pin" | "archive")[];
             /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. */
             result_version: number | null;
             /** @description The address of the dashboard, or of the observation for an investigation or for a question whose answer was saved as an observation, set when the status is `succeeded`; null while an answer is only on the request. */
@@ -7172,9 +7194,11 @@ export interface components {
             continues_id: string | null;
             /** @description The note given when continuing a stopped request, null when none was given or this request continues nothing. */
             continue_note: string | null;
+            /** @description The model calls this request was given on top of the calls its predecessor used, when it continues an investigation that stopped at its call budget or cost limit; 0 otherwise, a resumed investigation included. The live `usage.call_limit` of such a run starts at the predecessor's `calls_used` plus this number. */
+            extra_calls: number;
             /**
              * Format: uuid
-             * @description The request that continues this one; its build moved there.
+             * @description The request that continues this one; its build moved there, or, for an investigation, it continues with what this one read.
              */
             continued_by: string | null;
             /**
@@ -7352,7 +7376,7 @@ export interface components {
             state: components["schemas"]["RunState"];
             result_kind: components["schemas"]["RunResultKind"];
             /** @description What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin. */
-            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "pin" | "archive")[];
             /** Format: uuid */
             dashboard_id: string | null;
             /** @description The dashboard's current title; null when the request has no dashboard or the dashboard is in a folder you cannot see. */
@@ -7440,6 +7464,12 @@ export interface components {
         ContinueObserveRequest: {
             /** @description An instruction for the continued run, trimmed; 1 to 4000 visible characters without control or bidirectional override characters, the same rule as a prompt. */
             note?: string | null;
+            /** @description For an investigation only: how many more model calls the new run gets on top of the calls the stopped one used, 20 (the most) when left out. Sending it to continue a build answers 400 `invalid_request`. */
+            extra_calls?: number;
+        };
+        ResumeObserveRequest: {
+            /** @description An instruction for the resumed run, the same rule as a continue note. */
+            note?: string | null;
         };
         /** @description The answer to an action the object's state does not allow. */
         InvalidTransition: {
@@ -7451,11 +7481,11 @@ export interface components {
             /** @description The actions the caller may take in that state, as in the object's own `allowed_actions`. */
             allowed_actions: string[];
         };
-        /** @description The answer to a cancel, conclude, continue or retry the request's state or history does not allow. */
+        /** @description The answer to a cancel, conclude, continue, resume or retry the request's state or history does not allow. */
         RunRefusal: {
             error: string;
             /**
-             * @description `request_finished` for a cancel, `not_concludable` for a conclude, `not_continuable` for a continue and `invalid_transition` for a retry.
+             * @description `request_finished` for a cancel, `not_concludable` for a conclude, `not_continuable` for a continue or a resume and `invalid_transition` for a retry.
              * @enum {string}
              */
             code: "request_finished" | "not_concludable" | "not_continuable" | "invalid_transition";
@@ -7463,10 +7493,10 @@ export interface components {
             /** @description The actions the caller may take now, as in the request's own `allowed_actions`. */
             allowed_actions: string[];
             /**
-             * @description Why the action is refused when the state alone does not say; absent otherwise. `no_build`: the request left no build. `kept`: its build was saved as a version. `continued`: another request already continues it. `retried`: it was already retried. `investigation`: an investigation has no build to continue. `not_investigation`: only an investigation can be asked to conclude. `lost_race`: another continue, retry or save took the build while this call ran.
+             * @description Why the action is refused when the state alone does not say; absent otherwise. `no_build`: the request left no build. `kept`: its build was saved as a version. `continued`: another request already continues it. `retried`: it was already retried. `investigation`: an investigation is continued only after it stopped at its call budget or cost limit (`call_ceiling`, `model_call_limit` or `budget_exhausted`). `not_investigation`: only an investigation can be asked to conclude or be resumed. `failure_code`: an investigation is resumed only after a model provider failure (`rate_limited`, `provider_error` or `call_timeout`). `lost_race`: another continue, retry or save took the build while this call ran.
              * @enum {string}
              */
-            reason?: "no_build" | "kept" | "continued" | "retried" | "investigation" | "not_investigation" | "lost_race";
+            reason?: "no_build" | "kept" | "continued" | "retried" | "investigation" | "not_investigation" | "failure_code" | "lost_race";
         };
         AgentRequestEnvelope: {
             request: components["schemas"]["AgentRequest"];
@@ -16062,7 +16092,7 @@ export interface operations {
                     "application/json": components["schemas"]["AgentRequestEnvelope"];
                 };
             };
-            /** @description The note breaks the prompt rule (`invalid_request`). */
+            /** @description The note breaks the prompt rule, or `extra_calls` is out of range or sent for a build (`invalid_request`). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16084,6 +16114,73 @@ export interface operations {
                 };
             };
             /** @description Too many agent requests are queued or running (`too_many_requests` for the caller, `agent_busy` for the instance, `too_many_revisions` for the dashboard). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description No LLM provider is configured (`agent_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resumeObserveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ResumeObserveRequest"];
+            };
+        };
+        responses: {
+            /** @description The queued request that resumes the failed one. */
+            201: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequestEnvelope"];
+                };
+            };
+            /** @description The note breaks the prompt rule (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request cannot be resumed: `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`, `assignee_unavailable` when the agent it was assigned to can no longer take runs. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRefusal"] | components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many investigations are queued or running (`too_many_requests`). */
             429: {
                 headers: {
                     [name: string]: unknown;

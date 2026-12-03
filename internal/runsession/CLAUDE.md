@@ -13,6 +13,7 @@ It holds the run's lifecycle (build, settle, usage, the single `Finish`) and non
 - `State.classifySave` (`outcome.go`) is the one decision of how a save settles the run.
 - `Hints` (`_meta["slashobserve.com/call"]`) are honored only for a run assigned to the built-in agent (`internal/server/mcp/run.go`).
 - `agent_state` from `report_run` is stored as `State.Agent`, returned only by `get_run_brief`, never logged or read by a route.
+- The first session of an investigation that continues or resumes another is seeded by `continuedFrom` (`prior.go`) with that run's last agent state, marked `continued`, and its ledger; `keptAgentState` drops the mark at the next report, so the harness extends the budget once.
 - Reported `steps` are cleaned with `claims.CleanText` and recorded through `NoteAgent`.
 - `NoteUsage` runs under its own `usageNoteTimeout`, below the harness's report timeout; when it expires the report still renews the lease.
 - The cost is computed once here from the configured model and `llm/pricing`; `overCostLimit` on each usage report ends the attempt as `budget_exhausted` with its build kept.

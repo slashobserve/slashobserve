@@ -348,3 +348,23 @@ func TestAReportedBudgetStepKeepsOnlyARaiseWithinItsCeiling(t *testing.T) {
 		}
 	}
 }
+
+func TestAContinuedInvestigationStartsFromItsPredecessorsStateAndLedger(t *testing.T) {
+	var p prior
+	if err := json.Unmarshal([]byte(`{"agent_state":{"session":{"guard":{}},"carry":{"triage":null}},"ledger":[{"id":"h1","text":"a","status":"open"}]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	var into State
+	p.seed(&into)
+	if into.Agent == nil || !into.Agent.Continued || string(into.Agent.Session) != `{"guard":{}}` || len(into.Ledger) != 1 {
+		t.Fatalf("seeded = %+v", into)
+	}
+	var empty State
+	prior{}.seed(&empty)
+	if empty.Agent != nil || empty.Ledger != nil {
+		t.Fatalf("an empty predecessor seeded %+v", empty)
+	}
+	if kept := keptAgentState(tools.AgentState{Session: json.RawMessage(`{}`), Continued: true}); kept.Continued {
+		t.Fatal("a reported agent state kept the server's continued mark")
+	}
+}

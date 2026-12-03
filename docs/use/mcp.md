@@ -465,7 +465,8 @@ Some results also carry a note after the content, which an agent reads like any 
 `get_run_brief` takes `run_id`, `attempt`, an optional `claim_epoch` and an optional `reason` (`restart`, `output_limit`, `pending`, `conflict`, `continue`, `renewed`, `call_timeout`, `no_finding` or `no_answer`) and answers `reason`, `build`, `brief` and `agent_state`.
 `brief` holds what SlashObserve's own agent writes the system text and first message of a model session from, as fields:
 
-- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none) and `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`); an unset value is `null`.
+- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `extra_calls`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none) and `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`); an unset value is `null`.
+  `extra_calls` is the model calls the requester added when continuing an investigation stopped at its budget, and 0 otherwise.
   `zone` is the `label` (such as `CET`, or `UTC-03:00` where the zone has no abbreviation) and `offset_seconds` east of UTC of `time_zone` at `as_of`, or at the time of the call without one, and `null` when `time_zone` is unset or not a known zone.
 - `current`: the dashboard version the run works on, with `dashboard_id`, `number`, `spec`, `unverified` and `conversion` (the import notes of that version), or `null`; for a suggest run it is the base version with the draft panel in it.
 - `build`: the saved build, with `base_version`, `spec`, `unverified` and `progress`, or `null`.
@@ -475,6 +476,7 @@ Some results also carry a note after the content, which an agent reads like any 
 - `draft`: the draft panel of a suggest run, or `null`.
 
 `agent_state` is what the agent last sent in `report_run`'s `agent_state`, or `null`.
+The first attempt of an investigation that continues or resumes another gets that run's last `agent_state` with `continued: true`, and the run's stored ledger starts as that run's, so the agent goes on from where it stopped; the flag is gone once the agent reports its own state.
 Calling it pins the parent version the run's saves are checked against.
 The server may replace `reason`, with `conflict` after a rebase and with the resume reason when the run has a build.
 An agent that never calls it works from the claim answer and the `observe` prompt.

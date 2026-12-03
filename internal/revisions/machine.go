@@ -59,6 +59,7 @@ const (
 	ActionPin       Action = "pin"
 	ActionArchive   Action = "archive"
 	ActionConclude  Action = "conclude"
+	ActionResume    Action = "resume"
 )
 
 var allStates = []State{StateQueued, StateRunning, StateCanceling, StateSucceeded, StateFailed, StateCanceled}
@@ -96,6 +97,7 @@ var RunMachine = lifecycle.Machine[State, Action]{
 		{Action: ActionExpire, From: []State{StateQueued, StateRunning}, To: []State{StateFailed, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionKeepBuild, From: []State{StateFailed, StateCanceled}, Event: activity.TypeRunKept, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionContinue, From: []State{StateFailed, StateCanceled}, Who: []lifecycle.Who{lifecycle.Requester}},
+		{Action: ActionResume, From: []State{StateFailed}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionRetry, From: []State{StateSucceeded, StateFailed, StateCanceled}, Who: []lifecycle.Who{lifecycle.Starter}},
 		{Action: ActionPin, From: allStates, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionArchive, From: allStates, Who: []lifecycle.Who{lifecycle.Requester}},
@@ -133,6 +135,7 @@ type runFacts struct {
 	continued   bool
 	retried     bool
 	concluding  bool
+	failure     FailureCode
 }
 
 func (f runFacts) retryable() bool {
@@ -141,6 +144,26 @@ func (f runFacts) retryable() bool {
 
 func (f runFacts) concludable() bool {
 	return f.source == SourceInvestigate && !f.concluding
+}
+
+// An investigation continues with more calls only after it stopped at a budget, and resumes only after a provider failure.
+var (
+	moreCallsFailures = []FailureCode{FailureCallCeiling, FailureModelCallLimit, FailureBudgetExhausted}
+	resumeFailures    = []FailureCode{FailureRateLimited, FailureProviderError, FailureCallTimeout}
+)
+
+func (f runFacts) continuable(hasBuild bool) bool {
+	if f.asOfBarred || f.continued || f.retried {
+		return false
+	}
+	if f.source == SourceInvestigate {
+		return f.state == StateFailed && slices.Contains(moreCallsFailures, f.failure)
+	}
+	return hasBuild
+}
+
+func (f runFacts) resumable() bool {
+	return !f.asOfBarred && !f.continued && !f.retried && f.source == SourceInvestigate && slices.Contains(resumeFailures, f.failure)
 }
 
 func (f runFacts) refuses(a Action) bool {
@@ -155,7 +178,9 @@ func (f runFacts) refuses(a Action) bool {
 	case ActionKeepBuild:
 		return !hasBuild || !f.mayEdit || f.stale
 	case ActionContinue:
-		return f.asOfBarred || f.source == SourceInvestigate || !hasBuild || f.continued || f.retried
+		return !f.continuable(hasBuild)
+	case ActionResume:
+		return !f.resumable()
 	case ActionRetry:
 		return f.asOfBarred || !f.retryable()
 	}
@@ -170,28 +195,54 @@ const (
 	ReasonInvestigation      = "investigation"
 	ReasonLostRace           = "lost_race"
 	ReasonNotAnInvestigation = "not_investigation"
+	ReasonFailureCode        = "failure_code"
 )
 
 func (f runFacts) reasonAgainst(a Action) string {
 	_, movable := RunMachine.Find(f.state, a)
-	if movable && a == ActionConclude && f.source != SourceInvestigate {
+	if movable && (a == ActionConclude || a == ActionResume) && f.source != SourceInvestigate {
 		return ReasonNotAnInvestigation
 	}
-	if !movable || (a != ActionContinue && a != ActionRetry) {
+	if !movable {
 		return ""
 	}
-	continuing := a == ActionContinue
+	switch a {
+	case ActionContinue:
+		return f.continueReason()
+	case ActionResume:
+		if !slices.Contains(resumeFailures, f.failure) {
+			return ReasonFailureCode
+		}
+		return f.successorReason()
+	case ActionRetry:
+		return f.successorReason()
+	}
+	return ""
+}
+
+func (f runFacts) continueReason() string {
+	investigation := f.source == SourceInvestigate
 	switch {
-	case continuing && f.source == SourceInvestigate:
+	case investigation && !slices.Contains(moreCallsFailures, f.failure):
 		return ReasonInvestigation
-	case continuing && f.buildSaved:
+	case f.buildSaved:
 		return ReasonKept
+	}
+	if reason := f.successorReason(); reason != "" {
+		return reason
+	}
+	if !investigation && f.buildPanels < 1 {
+		return ReasonNoBuild
+	}
+	return ""
+}
+
+func (f runFacts) successorReason() string {
+	switch {
 	case f.continued:
 		return ReasonContinued
 	case f.retried:
 		return ReasonRetried
-	case continuing && f.buildPanels < 1:
-		return ReasonNoBuild
 	}
 	return ""
 }
@@ -205,6 +256,7 @@ var refusalWires = map[Action]refusalWire{
 	ActionCancel:   {CodeRequestFinished, ErrRequestFinished},
 	ActionContinue: {CodeNotContinuable, ErrNotContinuable},
 	ActionConclude: {CodeNotConcludable, ErrNotConcludable},
+	ActionResume:   {CodeNotContinuable, ErrNotContinuable},
 }
 
 func refusalOf(f runFacts, a Action, reason string) *lifecycle.Refusal {

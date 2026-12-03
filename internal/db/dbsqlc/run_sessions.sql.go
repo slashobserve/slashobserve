@@ -39,6 +39,20 @@ func (q *Queries) DeleteRunSession(ctx context.Context, arg DeleteRunSessionPara
 	return err
 }
 
+const getContinuedRunSession = `-- name: GetContinuedRunSession :one
+SELECT s.state FROM run_sessions s
+JOIN agent_requests r ON r.continues_id = s.agent_request_id
+WHERE r.id = $1
+ORDER BY s.attempt DESC LIMIT 1
+`
+
+func (q *Queries) GetContinuedRunSession(ctx context.Context, id pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getContinuedRunSession, id)
+	var state []byte
+	err := row.Scan(&state)
+	return state, err
+}
+
 const getPriorRunSession = `-- name: GetPriorRunSession :one
 SELECT state FROM run_sessions WHERE agent_request_id = $1 AND attempt < $2 ORDER BY attempt DESC LIMIT 1
 `

@@ -44,8 +44,9 @@ const (
 )
 
 type AgentState struct {
-	Session json.RawMessage `json:"session,omitempty"`
-	Carry   json.RawMessage `json:"carry,omitempty"`
+	Session   json.RawMessage `json:"session,omitempty"`
+	Carry     json.RawMessage `json:"carry,omitempty"`
+	Continued bool            `json:"continued,omitempty"`
 }
 
 type ReportedStep struct {
