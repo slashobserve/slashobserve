@@ -1,16 +1,18 @@
-import { useId, useMemo, useState } from "react"
+import { useContext, useId, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
+import { CheckIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { loadProblemText, problemText } from "@/api/errors"
+import { AuthorMark } from "@/components/author-mark"
 import { StatusLabel } from "@/components/status-label"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { dashboardVersionQuery } from "@/dashboards/queries"
 import { groupChanges, panelTitles } from "@/history/diff-groups"
 import { DiffGroupList } from "@/history/version-diff"
+import { markOfAuthor } from "@/lib/author"
 import { dashboardLink, proposalLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { mergeProblems } from "@/proposals/merge-problem"
@@ -21,46 +23,140 @@ import {
   type Proposal,
 } from "@/proposals/queries"
 
+import { RailSlotContext } from "./evidence-context"
+import { RailSpecDiff } from "./evidence-rail-diff"
 import {
   applyHint,
   applyLabel,
   changeWords,
-  panelCountTexts,
-  panelName,
+  panelCountParts,
+  proposalPreview,
   proposalView,
   removalText,
+  specDiffHeader,
   versionStepText,
+  waitsForEditors,
+  type PreviewTile,
 } from "./proposal-model"
+import { useRailStore } from "./rail-store"
 
-function PanelChanges({ proposal }: { proposal: Proposal }) {
-  if (proposal.panel_changes.length === 0) return null
+export type ProposalEdit = { disabled: boolean; onEdit: () => void }
+
+const linkClass =
+  "rounded-sm underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+
+const countTones: Record<keyof Proposal["panel_counts"], string> = {
+  added: "text-diff-add-foreground",
+  changed: "",
+  removed: "text-diff-del-foreground",
+  moved: "",
+}
+
+const tileTones: Record<NonNullable<PreviewTile["change"]>, string> = {
+  added: "outline-dashed outline-[1.5px] -outline-offset-1 outline-primary",
+  changed:
+    "outline-dashed outline-[1.5px] -outline-offset-1 outline-status-warning",
+  removed: "opacity-50",
+  moved: "",
+}
+
+const badgeTones: Record<NonNullable<PreviewTile["change"]>, string> = {
+  added: "bg-primary-container text-on-primary-container",
+  changed: "bg-status-warning-container text-status-warning",
+  removed: "bg-status-critical-container text-status-critical",
+  moved: "bg-muted text-muted-foreground",
+}
+
+function DashboardStep({
+  proposal,
+  dashboardTitle,
+}: {
+  proposal: Proposal
+  dashboardTitle: string | undefined
+}) {
+  const step = versionStepText(proposal)
   return (
-    <ul
-      aria-label="Panel changes"
-      className="flex flex-col divide-y rounded-control border text-[13px]"
+    <span className="text-muted-foreground">
+      <Link
+        {...dashboardLink(proposal.dashboard_id, dashboardTitle)}
+        className={linkClass}
+      >
+        {dashboardTitle ?? "The dashboard"}
+      </Link>
+      {step === null ? null : ` · ${step}`}
+    </span>
+  )
+}
+
+function Counts({ proposal }: { proposal: Proposal }) {
+  return panelCountParts(proposal.panel_counts).map((part) => (
+    <span key={part.kind} className={countTones[part.kind]}>
+      {part.text}
+    </span>
+  ))
+}
+
+function Tile({ tile }: { tile: PreviewTile }) {
+  return (
+    <li
+      className={cn(
+        "flex min-h-[72px] min-w-0 flex-col gap-1.5 rounded-md bg-canvas p-2.5",
+        tile.change === null ? null : tileTones[tile.change]
+      )}
     >
-      {proposal.panel_changes.map((change) => (
-        <li
-          key={change.id}
-          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-2.5 py-1.5"
+      <div className="flex items-start gap-1.5">
+        <span
+          className={cn(
+            "min-w-0 flex-1 text-xs font-medium wrap-anywhere",
+            tile.change === "removed" && "line-through"
+          )}
         >
-          <span className="min-w-0 wrap-anywhere">
-            <span className={cn(change.change === "removed" && "line-through")}>
-              {panelName(change)}
-            </span>
-            {change.fields.length > 0 ? (
-              <span className="text-muted-foreground">
-                {" "}
-                · {change.fields.join(", ")}
-              </span>
-            ) : null}
+          {tile.title}
+        </span>
+        {tile.change === null ? null : (
+          <span
+            className={cn(
+              "flex h-5 flex-none items-center rounded-chip px-1.5 text-xs",
+              badgeTones[tile.change]
+            )}
+          >
+            {changeWords[tile.change]}
           </span>
-          <span className="text-xs text-muted-foreground">
-            {changeWords[change.change]}
-          </span>
-        </li>
-      ))}
-    </ul>
+        )}
+      </div>
+      {tile.note === null ? null : (
+        <span className="mt-auto text-[11px] wrap-anywhere text-muted-foreground">
+          {tile.note}
+        </span>
+      )}
+    </li>
+  )
+}
+
+function Preview({ proposal }: { proposal: Proposal }) {
+  const preview = useMemo(() => proposalPreview(proposal), [proposal])
+  if (preview.tiles.length === 0) {
+    return (
+      <p className="text-[13px] text-muted-foreground">
+        No panel changes; only settings or variables change.
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <ul aria-label="Panels" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {preview.tiles.map((tile) => (
+          <Tile key={tile.id} tile={tile} />
+        ))}
+      </ul>
+      {preview.unchanged === 0 ? null : (
+        <p className="text-xs text-muted-foreground">
+          {preview.unchanged === 1
+            ? "1 more panel stays as it is."
+            : `${preview.unchanged} more panels stay as they are.`}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -70,18 +166,26 @@ function Removals({ proposal }: { proposal: Proposal }) {
   )
   if (removed.length === 0) return null
   return (
-    <div className="flex flex-col gap-0.5 text-[13px]">
-      {removed.map((change) => (
-        <p key={change.id}>{removalText(change, proposal.base_version)}</p>
-      ))}
+    <div className="flex items-start gap-2.5 rounded-md bg-status-warning-container px-3 py-2.5 text-[13px] text-status-warning">
+      <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-3.5" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {removed.map((change) => (
+          <p key={change.id} className="wrap-anywhere">
+            {removalText(change, proposal.base_version)}
+          </p>
+        ))}
+      </div>
     </div>
   )
 }
 
-const tabClass =
-  "h-auto flex-none rounded-none border-0 border-b-2 border-transparent px-0 pb-1.5 text-[13px] font-medium text-muted-foreground -mb-px after:hidden data-active:border-foreground data-active:text-foreground dark:data-active:border-foreground dark:group-data-[variant=line]/tabs-list:data-active:border-foreground"
-
-function SpecDiff({ proposal }: { proposal: Proposal }) {
+function SpecDiff({
+  proposal,
+  described,
+}: {
+  proposal: Proposal
+  described: boolean
+}) {
   const base = useQuery(
     dashboardVersionQuery(proposal.dashboard_id, proposal.base_version)
   )
@@ -104,10 +208,12 @@ function SpecDiff({ proposal }: { proposal: Proposal }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
-        What the proposal changes in the Spec of version {proposal.base_version}
-        , field by field, as the server compared them.
-      </p>
+      {described ? (
+        <p className="text-xs text-muted-foreground">
+          What the proposal changes in the Spec of version{" "}
+          {proposal.base_version}, field by field, as the server compared them.
+        </p>
+      ) : null}
       {base.isPending ? (
         <Skeleton aria-busy="true" className="h-24 w-full" />
       ) : (
@@ -117,21 +223,92 @@ function SpecDiff({ proposal }: { proposal: Proposal }) {
   )
 }
 
-function ProposalButtons({ proposal }: { proposal: Proposal }) {
-  const merge = useMergeProposal(proposal.id)
+function useCloseProposal(proposal: Proposal, done: string) {
   const discard = useDiscardProposal(proposal.id)
   const [confirming, setConfirming] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  return {
+    discard,
+    confirming,
+    setConfirming,
+    problem,
+    setProblem,
+    close: () => {
+      setProblem(null)
+      discard.mutate("", {
+        onSuccess: () => {
+          setConfirming(false)
+          toast.success(done)
+        },
+        onError: (error) => setProblem(loadProblemText(error)),
+      })
+    },
+  }
+}
+
+function ConfirmClose({
+  verb,
+  busy,
+  pending,
+  onConfirm,
+  onKeep,
+}: {
+  verb: "Discard" | "Withdraw"
+  busy: boolean
+  pending: boolean
+  onConfirm: () => void
+  onKeep: () => void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={`${verb} the proposal`}
+      className="flex flex-wrap items-center gap-2 text-[13px]"
+    >
+      <span>{verb} it? Nothing it changes is saved.</span>
+      <Button
+        variant="destructive"
+        size="sm"
+        disabled={busy}
+        aria-busy={pending || undefined}
+        onClick={onConfirm}
+      >
+        {verb}
+      </Button>
+      <Button variant="outline" size="sm" disabled={busy} onClick={onKeep}>
+        Keep it
+      </Button>
+    </div>
+  )
+}
+
+function Problem({ text }: { text: string | null }) {
+  if (text === null) return null
+  return (
+    <p role="alert" className="text-xs text-destructive">
+      {text}
+    </p>
+  )
+}
+
+function ReadyButtons({
+  proposal,
+  edit,
+}: {
+  proposal: Proposal
+  edit: ProposalEdit | undefined
+}) {
+  const merge = useMergeProposal(proposal.id)
+  const closing = useCloseProposal(proposal, "Discarded the proposal")
   const hintId = useId()
-  if (proposal.state !== "open") return null
   const canMerge = proposal.allowed_actions.includes("merge")
   const canDiscard = proposal.allowed_actions.includes("discard")
   const hint = applyHint(proposal)
-  const busy = merge.isPending || discard.isPending
+  const busy = merge.isPending || closing.discard.isPending
 
   function apply() {
     if (hint !== null || busy) return
-    setProblem(null)
+    closing.setProblem(null)
     merge.mutate(
       { revision: proposal.revision, choices: [] },
       {
@@ -141,25 +318,15 @@ function ProposalButtons({ proposal }: { proposal: Proposal }) {
               ? "Applied; the dashboard already had this change"
               : `Applied as version ${merged.merged_version}`
           ),
-        onError: (error) => setProblem(problemText(error, mergeProblems)),
+        onError: (error) =>
+          closing.setProblem(problemText(error, mergeProblems)),
       }
     )
   }
 
-  function withdraw() {
-    setProblem(null)
-    discard.mutate("", {
-      onSuccess: () => {
-        setConfirming(false)
-        toast.success("Withdrew the proposal")
-      },
-      onError: (error) => setProblem(loadProblemText(error)),
-    })
-  }
-
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <div className="flex flex-wrap items-center gap-1.5">
         {canMerge ? (
           <Button
             size="sm"
@@ -169,72 +336,292 @@ function ProposalButtons({ proposal }: { proposal: Proposal }) {
             disabled={busy}
             onClick={apply}
           >
+            <CheckIcon aria-hidden="true" />
             {applyLabel(proposal)}
           </Button>
         ) : null}
-        {canDiscard && !confirming ? (
+        {canDiscard && !closing.confirming ? (
           <Button
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => setConfirming(true)}
+            onClick={() => closing.setConfirming(true)}
           >
-            Withdraw
+            Discard
           </Button>
         ) : null}
-        <Link
-          {...proposalLink(proposal.id)}
-          className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-        >
-          Open proposal
-        </Link>
+        {edit === undefined ? null : (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={edit.disabled}
+            focusableWhenDisabled
+            onClick={edit.onEdit}
+          >
+            Edit the request
+          </Button>
+        )}
+        {hint === null ? null : (
+          <Link
+            {...proposalLink(proposal.id)}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+          >
+            Open proposal
+          </Link>
+        )}
+        {canMerge ? (
+          <span className="ml-auto text-xs text-muted-foreground">
+            Nothing changes until you apply.
+          </span>
+        ) : null}
       </div>
-      {confirming ? (
-        <div
-          role="group"
-          aria-label="Withdraw the proposal"
-          className="flex flex-wrap items-center gap-2 text-[13px]"
-        >
-          <span>Withdraw it? Nothing it changes is saved.</span>
-          <Button
-            variant="destructive"
-            size="sm"
-            disabled={busy}
-            aria-busy={discard.isPending || undefined}
-            onClick={withdraw}
-          >
-            Withdraw
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => setConfirming(false)}
-          >
-            Keep it
-          </Button>
-        </div>
+      {closing.confirming ? (
+        <ConfirmClose
+          verb="Discard"
+          busy={busy}
+          pending={closing.discard.isPending}
+          onConfirm={closing.close}
+          onKeep={() => closing.setConfirming(false)}
+        />
       ) : null}
       {hint === null || !canMerge ? null : (
         <p id={hintId} className="text-xs text-muted-foreground">
           {hint}
         </p>
       )}
-      {problem === null ? null : (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      )}
+      <Problem text={closing.problem} />
     </div>
+  )
+}
+
+function ViewToggle({
+  diff,
+  onPreview,
+  onDiff,
+}: {
+  diff: boolean
+  onPreview: () => void
+  onDiff: () => void
+}) {
+  const item =
+    "h-6 rounded-chip border px-2 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  const on = "border-border bg-background text-foreground"
+  const off = "border-transparent text-muted-foreground hover:text-foreground"
+  return (
+    <div
+      role="group"
+      aria-label="Proposal view"
+      className="flex flex-none items-center gap-0.5 rounded-control bg-muted p-0.5"
+    >
+      <button
+        type="button"
+        aria-pressed={!diff}
+        className={cn(item, diff ? off : on)}
+        onClick={onPreview}
+      >
+        Preview
+      </button>
+      <button
+        type="button"
+        aria-pressed={diff}
+        className={cn(item, diff ? on : off)}
+        onClick={onDiff}
+      >
+        Spec diff
+      </button>
+    </div>
+  )
+}
+
+function ReadyProposal({
+  proposal,
+  dashboardTitle,
+  edit,
+}: {
+  proposal: Proposal
+  dashboardTitle: string | undefined
+  edit: ProposalEdit | undefined
+}) {
+  const runId = proposal.run_id ?? proposal.id
+  const slot = useContext(RailSlotContext)
+  const openTab = useRailStore((state) => state.openTab)
+  const [view, setView] = useState<"preview" | "diff">("preview")
+  const inRail = slot !== null && slot.shown === runId
+  const diffInline = view === "diff" && !inRail
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[13px]">
+        <Counts proposal={proposal} />
+        <DashboardStep proposal={proposal} dashboardTitle={dashboardTitle} />
+        <span className="ml-auto">
+          <ViewToggle
+            diff={diffInline}
+            onPreview={() => setView("preview")}
+            onDiff={() => {
+              setView("diff")
+              if (slot !== null) openTab("diff", runId)
+            }}
+          />
+        </span>
+      </div>
+      <RailSpecDiff
+        requestId={runId}
+        header={specDiffHeader(proposal, dashboardTitle)}
+        fallback={
+          diffInline ? <SpecDiff proposal={proposal} described /> : null
+        }
+      >
+        <SpecDiff proposal={proposal} described={false} />
+      </RailSpecDiff>
+      {diffInline ? null : <Preview proposal={proposal} />}
+      <Removals proposal={proposal} />
+      <ReadyButtons proposal={proposal} edit={edit} />
+    </>
+  )
+}
+
+function WaitingProposal({
+  proposal,
+  dashboardTitle,
+  viewerId,
+}: {
+  proposal: Proposal
+  dashboardTitle: string | undefined
+  viewerId: string
+}) {
+  const view = proposalView(proposal, viewerId, dashboardTitle)
+  const closing = useCloseProposal(proposal, "Withdrew the proposal")
+  const editor = proposal.waiting_for?.person ?? null
+  const canWithdraw = proposal.allowed_actions.includes("discard")
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        {view.note === null ? (
+          <span className="flex-1">
+            <StatusLabel tone={view.tone}>{view.status}</StatusLabel>
+          </span>
+        ) : (
+          <p className="flex min-w-[min(100%,16rem)] flex-1 items-start gap-1.5 text-[13px]">
+            {editor === null ? null : (
+              <AuthorMark mark={markOfAuthor(editor)} size={20} />
+            )}
+            <span className="min-w-0">{view.note}</span>
+          </p>
+        )}
+        <div className="flex items-center gap-1.5">
+          <Link
+            {...proposalLink(proposal.id)}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            Open proposal
+          </Link>
+          {canWithdraw && !closing.confirming ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={closing.discard.isPending}
+              onClick={() => closing.setConfirming(true)}
+            >
+              Withdraw
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {closing.confirming ? (
+        <ConfirmClose
+          verb="Withdraw"
+          busy={closing.discard.isPending}
+          pending={closing.discard.isPending}
+          onConfirm={closing.close}
+          onKeep={() => closing.setConfirming(false)}
+        />
+      ) : null}
+      <Problem text={closing.problem} />
+    </div>
+  )
+}
+
+function ClosedProposal({
+  proposal,
+  dashboardTitle,
+  viewerId,
+}: {
+  proposal: Proposal
+  dashboardTitle: string | undefined
+  viewerId: string
+}) {
+  const view = proposalView(proposal, viewerId, dashboardTitle)
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        <StatusLabel tone={view.tone}>{view.status}</StatusLabel>
+        <DashboardStep proposal={proposal} dashboardTitle={dashboardTitle} />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[13px]">
+        <Counts proposal={proposal} />
+        {view.note === null ? null : (
+          <span className="text-muted-foreground">{view.note}</span>
+        )}
+        <Link
+          {...proposalLink(proposal.id)}
+          className={cn(
+            buttonVariants({ variant: "ghost", size: "sm" }),
+            "ml-auto"
+          )}
+        >
+          Open proposal
+        </Link>
+      </div>
+    </>
+  )
+}
+
+function ProposalBody({
+  proposal,
+  dashboardTitle,
+  edit,
+  viewerId,
+}: {
+  proposal: Proposal
+  dashboardTitle: string | undefined
+  edit: ProposalEdit | undefined
+  viewerId: string
+}) {
+  const base = useQuery(
+    dashboardVersionQuery(proposal.dashboard_id, proposal.base_version)
+  )
+  const title = base.data?.dashboard.title ?? dashboardTitle
+  if (proposal.state !== "open") {
+    return (
+      <ClosedProposal
+        proposal={proposal}
+        dashboardTitle={title}
+        viewerId={viewerId}
+      />
+    )
+  }
+  if (waitsForEditors(proposal)) {
+    return (
+      <WaitingProposal
+        proposal={proposal}
+        dashboardTitle={title}
+        viewerId={viewerId}
+      />
+    )
+  }
+  return (
+    <ReadyProposal proposal={proposal} dashboardTitle={title} edit={edit} />
   )
 }
 
 export function RunProposal({
   proposalId,
   dashboardTitle,
+  edit,
 }: {
   proposalId: string
   dashboardTitle?: string | undefined
+  edit?: ProposalEdit | undefined
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const query = useQuery(proposalQuery(proposalId))
@@ -248,59 +635,14 @@ export function RunProposal({
       </p>
     )
   }
-  const view = proposalView(proposal, principal.id)
-  const counts = panelCountTexts(proposal.panel_counts)
-  const step = versionStepText(proposal)
   return (
-    <section
-      aria-label="Proposal"
-      className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3"
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <StatusLabel tone={view.tone}>{view.status}</StatusLabel>
-        <span className="text-[13px] text-muted-foreground">
-          <Link
-            {...dashboardLink(proposal.dashboard_id, dashboardTitle)}
-            className="rounded-sm text-foreground underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {dashboardTitle ?? "The dashboard"}
-          </Link>
-          {step === null ? null : ` · ${step}`}
-        </span>
-      </div>
-      <Tabs defaultValue="preview">
-        <TabsList
-          variant="line"
-          activateOnFocus
-          aria-label="Proposal"
-          className="h-auto w-full justify-start gap-[18px] border-b p-0"
-        >
-          <TabsTrigger value="preview" className={tabClass}>
-            Preview
-          </TabsTrigger>
-          <TabsTrigger value="diff" className={tabClass}>
-            Spec diff
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="preview" className="flex flex-col gap-2.5 pt-2.5">
-          {counts.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">
-              No panel changes; only settings or variables change.
-            </p>
-          ) : (
-            <p className="text-[13px] font-medium">{counts.join(" · ")}</p>
-          )}
-          <PanelChanges proposal={proposal} />
-        </TabsContent>
-        <TabsContent value="diff" className="pt-2.5">
-          <SpecDiff proposal={proposal} />
-        </TabsContent>
-      </Tabs>
-      {proposal.state === "open" ? <Removals proposal={proposal} /> : null}
-      {view.note === null ? null : (
-        <p className="text-[13px] text-muted-foreground">{view.note}</p>
-      )}
-      <ProposalButtons proposal={proposal} />
+    <section aria-label="Proposal" className="flex flex-col gap-3">
+      <ProposalBody
+        proposal={proposal}
+        dashboardTitle={dashboardTitle}
+        edit={edit}
+        viewerId={principal.id}
+      />
     </section>
   )
 }
