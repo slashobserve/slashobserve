@@ -115,6 +115,28 @@ func TestAProposalOnAHiddenFolderIsNotFound(t *testing.T) {
 	}
 }
 
+func TestThePreviewIsTheHeadRevisionForAnyoneWhoCanViewTheDashboard(t *testing.T) {
+	r := newRig(t)
+	id := r.createDashboard(t, steady, second)
+	ref := r.propose(t, commenter, id, 1, changed, second)
+	again := panel{id: "b", query: "node_load1"}
+	r.propose(t, commenter, id, 1, changed, again)
+
+	d, err := r.service.PreviewDashboard(reading(t.Context()), commenter, proposalID(t, ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, ok := d.FindPanel(again.id)
+	if !ok || found.Panel.Queries[0].Query != again.query {
+		t.Fatalf("panel %s of the preview = %+v, want the head revision's query %q", again.id, found, again.query)
+	}
+
+	r.moveInto(t, id, r.hiddenFolder(t))
+	if _, err := r.service.PreviewDashboard(reading(t.Context()), outsider, proposalID(t, ref)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want not found", err)
+	}
+}
+
 func TestASecondSaveByTheSameAuthorAddsARevision(t *testing.T) {
 	r := newRig(t)
 	id := r.createDashboard(t, steady, second)

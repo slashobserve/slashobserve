@@ -486,6 +486,18 @@ export const proposalKeys = {
   list: (dashboardId: string, state: ProposalState) =>
     ["proposals", "list", dashboardId, state] as const,
   detail: (id: string) => ["proposals", "detail", id] as const,
+  previewPanelData: (
+    id: string,
+    revision: number,
+    panelId: string,
+    params: PanelDataParams
+  ) => ["proposal-preview", id, revision, "panels", panelId, params] as const,
+  previewVariableValues: (
+    id: string,
+    revision: number,
+    name: string,
+    params: VariableValuesParams
+  ) => ["proposal-preview", id, revision, "variables", name, params] as const,
   run: (dashboardId: string, runId: string) =>
     ["proposals", "run", dashboardId, runId] as const,
 }

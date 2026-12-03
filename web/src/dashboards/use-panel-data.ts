@@ -133,6 +133,14 @@ export function usePanelData({
               params: { path: { id: source.blockId }, query: params },
               signal,
             })
+          case "proposal":
+            return api.GET("/proposals/{id}/panels/{panel_id}/data", {
+              params: {
+                path: { id: source.proposalId, panel_id: panel.id },
+                query: params,
+              },
+              signal,
+            })
         }
       }
       const read = () =>

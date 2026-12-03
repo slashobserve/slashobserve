@@ -305,6 +305,18 @@ func factsOf(ctx context.Context, by auth.Principal, row dbsqlc.Proposal, abilit
 	}
 }
 
+func (s *Service) PreviewDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (*spec.Dashboard, error) {
+	h, _, err := s.load(ctx, by, id)
+	if err != nil {
+		return nil, err
+	}
+	var d spec.Dashboard
+	if err := json.Unmarshal(h.spec, &d); err != nil {
+		return nil, fmt.Errorf("decode proposal spec: %w", err)
+	}
+	return &d, nil
+}
+
 func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Proposal, error) {
 	h, access, err := s.load(ctx, by, id)
 	if err != nil {

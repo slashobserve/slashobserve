@@ -680,6 +680,7 @@ func run() error {
 			savedsearches.NewHandler(savedSearchesService, logger, savedsearches.WithSaveGuard(toolRegistry)),
 			proxyhttp.NewFindingData(proxyHandler, findingsService),
 			proxyhttp.NewObservationData(proxyHandler, observationsService),
+			proxyhttp.NewProposalData(proxyHandler, proposalsService),
 			users.NewHandler(database, authService, folderAccess, logger),
 			scheduler.NewHandler(database, logger),
 			outbound,

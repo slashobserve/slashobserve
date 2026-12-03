@@ -33,7 +33,7 @@ function ProposalSkeleton() {
   )
 }
 
-function ProposalNotFound() {
+export function ProposalNotFound() {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-4 text-center">
       <h1 className="text-2xl font-semibold">Proposal not found</h1>

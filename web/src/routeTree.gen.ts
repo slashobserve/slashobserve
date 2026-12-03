@@ -65,6 +65,7 @@ import { Route as AuthedShellExploreMetricsIndexRouteImport } from './routes/_au
 import { Route as AuthedShellExploreMetricsDatasourceUidRouteImport } from './routes/_authed/_shell/explore/metrics/$datasourceUid'
 import { Route as AuthedShellExploreTracesIndexRouteImport } from './routes/_authed/_shell/explore/traces/index'
 import { Route as AuthedShellExploreTracesDatasourceUidRouteImport } from './routes/_authed/_shell/explore/traces/$datasourceUid'
+import { Route as AuthedShellProposalsProposalIdPreviewRouteImport } from './routes/_authed/_shell/proposals/$proposalId_.preview'
 import { Route as AuthedShellOObservationIdRcaRevisionRouteImport } from './routes/_authed/_shell/o/$observationId_.rca.$revision'
 
 const AuthedRoute = AuthedRouteImport.update({
@@ -370,6 +371,12 @@ const AuthedShellExploreTracesDatasourceUidRoute =
     path: '/explore/traces/$datasourceUid',
     getParentRoute: () => AuthedShellRoute,
   } as any)
+const AuthedShellProposalsProposalIdPreviewRoute =
+  AuthedShellProposalsProposalIdPreviewRouteImport.update({
+    id: '/proposals/$proposalId_/preview',
+    path: '/proposals/$proposalId/preview',
+    getParentRoute: () => AuthedShellRoute,
+  } as any)
 const AuthedShellOObservationIdRcaRevisionRoute =
   AuthedShellOObservationIdRcaRevisionRouteImport.update({
     id: '/o/$observationId_/rca/$revision',
@@ -428,6 +435,7 @@ export interface FileRoutesByFullPath {
   '/explore/logs/$datasourceUid': typeof AuthedShellExploreLogsDatasourceUidRoute
   '/explore/metrics/$datasourceUid': typeof AuthedShellExploreMetricsDatasourceUidRoute
   '/explore/traces/$datasourceUid': typeof AuthedShellExploreTracesDatasourceUidRoute
+  '/proposals/$proposalId/preview': typeof AuthedShellProposalsProposalIdPreviewRoute
   '/explore/logs/': typeof AuthedShellExploreLogsIndexRoute
   '/explore/metrics/': typeof AuthedShellExploreMetricsIndexRoute
   '/explore/traces/': typeof AuthedShellExploreTracesIndexRoute
@@ -484,6 +492,7 @@ export interface FileRoutesByTo {
   '/explore/logs/$datasourceUid': typeof AuthedShellExploreLogsDatasourceUidRoute
   '/explore/metrics/$datasourceUid': typeof AuthedShellExploreMetricsDatasourceUidRoute
   '/explore/traces/$datasourceUid': typeof AuthedShellExploreTracesDatasourceUidRoute
+  '/proposals/$proposalId/preview': typeof AuthedShellProposalsProposalIdPreviewRoute
   '/explore/logs': typeof AuthedShellExploreLogsIndexRoute
   '/explore/metrics': typeof AuthedShellExploreMetricsIndexRoute
   '/explore/traces': typeof AuthedShellExploreTracesIndexRoute
@@ -544,6 +553,7 @@ export interface FileRoutesById {
   '/_authed/_shell/explore/logs/$datasourceUid': typeof AuthedShellExploreLogsDatasourceUidRoute
   '/_authed/_shell/explore/metrics/$datasourceUid': typeof AuthedShellExploreMetricsDatasourceUidRoute
   '/_authed/_shell/explore/traces/$datasourceUid': typeof AuthedShellExploreTracesDatasourceUidRoute
+  '/_authed/_shell/proposals/$proposalId_/preview': typeof AuthedShellProposalsProposalIdPreviewRoute
   '/_authed/_shell/explore/logs/': typeof AuthedShellExploreLogsIndexRoute
   '/_authed/_shell/explore/metrics/': typeof AuthedShellExploreMetricsIndexRoute
   '/_authed/_shell/explore/traces/': typeof AuthedShellExploreTracesIndexRoute
@@ -602,6 +612,7 @@ export interface FileRouteTypes {
     | '/explore/logs/$datasourceUid'
     | '/explore/metrics/$datasourceUid'
     | '/explore/traces/$datasourceUid'
+    | '/proposals/$proposalId/preview'
     | '/explore/logs/'
     | '/explore/metrics/'
     | '/explore/traces/'
@@ -658,6 +669,7 @@ export interface FileRouteTypes {
     | '/explore/logs/$datasourceUid'
     | '/explore/metrics/$datasourceUid'
     | '/explore/traces/$datasourceUid'
+    | '/proposals/$proposalId/preview'
     | '/explore/logs'
     | '/explore/metrics'
     | '/explore/traces'
@@ -717,6 +729,7 @@ export interface FileRouteTypes {
     | '/_authed/_shell/explore/logs/$datasourceUid'
     | '/_authed/_shell/explore/metrics/$datasourceUid'
     | '/_authed/_shell/explore/traces/$datasourceUid'
+    | '/_authed/_shell/proposals/$proposalId_/preview'
     | '/_authed/_shell/explore/logs/'
     | '/_authed/_shell/explore/metrics/'
     | '/_authed/_shell/explore/traces/'
@@ -1124,6 +1137,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedShellExploreTracesDatasourceUidRouteImport
       parentRoute: typeof AuthedShellRoute
     }
+    '/_authed/_shell/proposals/$proposalId_/preview': {
+      id: '/_authed/_shell/proposals/$proposalId_/preview'
+      path: '/proposals/$proposalId/preview'
+      fullPath: '/proposals/$proposalId/preview'
+      preLoaderRoute: typeof AuthedShellProposalsProposalIdPreviewRouteImport
+      parentRoute: typeof AuthedShellRoute
+    }
     '/_authed/_shell/o/$observationId_/rca/$revision': {
       id: '/_authed/_shell/o/$observationId_/rca/$revision'
       path: '/o/$observationId/rca/$revision'
@@ -1186,6 +1206,7 @@ interface AuthedShellRouteChildren {
   AuthedShellExploreLogsDatasourceUidRoute: typeof AuthedShellExploreLogsDatasourceUidRoute
   AuthedShellExploreMetricsDatasourceUidRoute: typeof AuthedShellExploreMetricsDatasourceUidRoute
   AuthedShellExploreTracesDatasourceUidRoute: typeof AuthedShellExploreTracesDatasourceUidRoute
+  AuthedShellProposalsProposalIdPreviewRoute: typeof AuthedShellProposalsProposalIdPreviewRoute
   AuthedShellExploreLogsIndexRoute: typeof AuthedShellExploreLogsIndexRoute
   AuthedShellExploreMetricsIndexRoute: typeof AuthedShellExploreMetricsIndexRoute
   AuthedShellExploreTracesIndexRoute: typeof AuthedShellExploreTracesIndexRoute
@@ -1231,6 +1252,8 @@ const AuthedShellRouteChildren: AuthedShellRouteChildren = {
     AuthedShellExploreMetricsDatasourceUidRoute,
   AuthedShellExploreTracesDatasourceUidRoute:
     AuthedShellExploreTracesDatasourceUidRoute,
+  AuthedShellProposalsProposalIdPreviewRoute:
+    AuthedShellProposalsProposalIdPreviewRoute,
   AuthedShellExploreLogsIndexRoute: AuthedShellExploreLogsIndexRoute,
   AuthedShellExploreMetricsIndexRoute: AuthedShellExploreMetricsIndexRoute,
   AuthedShellExploreTracesIndexRoute: AuthedShellExploreTracesIndexRoute,

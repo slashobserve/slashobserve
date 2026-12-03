@@ -13,9 +13,10 @@ import { dashboardVersionQuery } from "@/dashboards/queries"
 import { groupChanges, panelTitles } from "@/history/diff-groups"
 import { DiffGroupList } from "@/history/version-diff"
 import { markOfAuthor } from "@/lib/author"
-import { dashboardLink, proposalLink } from "@/lib/links"
+import { dashboardLink, proposalLink, proposalPreviewLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 import { mergeProblems } from "@/proposals/merge-problem"
+import { previewLinkText } from "@/proposals/proposal-view"
 import {
   proposalQuery,
   useDiscardProposal,
@@ -76,6 +77,7 @@ function DashboardStep({
   dashboardTitle: string | undefined
 }) {
   const step = versionStepText(proposal)
+  const preview = previewLinkText(proposal)
   return (
     <span className="text-muted-foreground">
       <Link
@@ -85,6 +87,14 @@ function DashboardStep({
         {dashboardTitle ?? "The dashboard"}
       </Link>
       {step === null ? null : ` · ${step}`}
+      {preview === null ? null : (
+        <>
+          {" · "}
+          <Link {...proposalPreviewLink(proposal.id)} className={linkClass}>
+            {preview}
+          </Link>
+        </>
+      )}
     </span>
   )
 }

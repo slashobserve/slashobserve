@@ -12,7 +12,7 @@ Package rules live next to the code and load when a file there is read.
 - `runsession/CLAUDE.md`: the run session, its locks, usage and cost.
 - `claims/CLAUDE.md`: claimers, offers and release.
 - `dashboards/CLAUDE.md`: versions, saves, builds, rebase and `unverified`.
-- `queryproxy/CLAUDE.md`: slots, caches and the seven routes that run queries outside a saved Spec.
+- `queryproxy/CLAUDE.md`: slots, caches and the eight routes that run queries outside a saved Spec.
 - `datasource/CLAUDE.md`: transports, health and datasource references.
 - `db/CLAUDE.md`: migrations, search functions and the direct connection.
 - `activity/CLAUDE.md`: the activity log, its owner locks and the inbox.

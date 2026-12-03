@@ -12,7 +12,7 @@
 
 ## Queries outside a saved Spec
 
-The proxy accepts no query text (403 `query_not_in_spec`) except these seven, all under `DraftLimits`.
+The proxy accepts no query text (403 `query_not_in_spec`) except these eight, all under `DraftLimits`.
 
 1. `POST /datasources/{uid}/preview` (and `observations/{id}/blocks/preview`, `observation.go`): a draft panel patched into a saved version, from a signed-in user with Comment; never cached or coalesced; a bearer key gets 403 `user_session_required`.
 2. `GET /observe/{id}/build/...` (`build.go`): the requester's stored build, or an Admin's read through `ViewBuild`; never cached; refuses a bearer key.
@@ -24,7 +24,8 @@ The proxy accepts no query text (403 `query_not_in_spec`) except these seven, al
    A datasource variable stays frozen on every link, so a viewer never points the queries at another datasource, and its values route lists only that frozen value (`Runner.Selected`); `public.CheckStored` checks a free link's stored datasource at create.
    An error on these routes keeps its status, code and ref with a fixed message per code (`publicFailureMessages`), never the datasource's text.
 6. `POST /datasources/{uid}/trace-logs` (`tracelogs.go`): the adapter builds the query from hex-checked ids, so no query text crosses the API.
-7. `show_panel`'s ad hoc chart (`proxyhttp.PanelData`, no route), capped at `MaxAppDataBytes`; a saved panel uses `ResolvePanelWindow` (`TestPanelWindowMatchesTheDashboardRoute`).
+7. `GET /proposals/{id}/panels/{panel_id}/data` and `variables/{name}/values` (`proposal.go`): the proposal's stored head revision, under its dashboard's view access through `proposals.Service.PreviewDashboard`; never cached; refuses a bearer key.
+8. `show_panel`'s ad hoc chart (`proxyhttp.PanelData`, no route), capped at `MaxAppDataBytes`; a saved panel uses `ResolvePanelWindow` (`TestPanelWindowMatchesTheDashboardRoute`).
 
 ## Log reads
 

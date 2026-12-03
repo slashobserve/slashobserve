@@ -1,7 +1,7 @@
 # Dashboards
 
 - Dashboard address keys are parsed only by `search.ts`, including the viewing keys (`kiosk`, `cycle`, `interval`, `viewPanel`, `inspect`, `inspectTab`).
-- Panel data and variable values go through a `PanelSource` (`panel-source.ts`): a saved version, an agent build or a public link; finding evidence uses `EvidencePanel` with its own query instead.
+- Panel data and variable values go through a `PanelSource` (`panel-source.ts`): a saved version, an agent build, a proposal's head revision or a public link; finding evidence uses `EvidencePanel` with its own query instead.
 - Panel data requests go through `panelRequestLimiter` (`limiter.ts`, 4 concurrent, one fewer for each `reserve()` held, as the live tail does), so a write always finds a free connection under the proxy's 8 in-flight requests per principal.
 - Every panel data request sends an explicit `var-` value for each declared variable, resolved by `variables.ts`.
 - Panels refresh only within 200 px of the viewport (`useInView`).

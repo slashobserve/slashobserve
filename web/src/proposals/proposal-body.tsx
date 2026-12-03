@@ -12,12 +12,13 @@ import { groupChanges, panelTitles } from "@/history/diff-groups"
 import { DiffGroupList } from "@/history/version-diff"
 import { Skeleton } from "@/components/ui/skeleton"
 import { markOf } from "@/lib/author"
-import { dashboardLink } from "@/lib/links"
+import { dashboardLink, proposalPreviewLink } from "@/lib/links"
 
 import { ConflictChoices, type Side } from "./conflict-choices"
 import {
   changeRows,
   dashboardLinkOf,
+  previewLinkText,
   stateLine,
   type ChangeRow,
   type Picks,
@@ -100,6 +101,7 @@ export function ProposalBody({
   )
   const { actor } = proposal
   const link = dashboardLinkOf(proposal)
+  const preview = previewLinkText(proposal)
   return (
     <div className="flex flex-col gap-4">
       <Heading className="text-xl font-semibold wrap-anywhere">
@@ -159,13 +161,23 @@ export function ProposalBody({
           )}
         </section>
       )}
-      <Link
-        {...dashboardLink(proposal.dashboard_id)}
-        search={link.version === null ? {} : { version: link.version }}
-        className="w-fit text-[13px] underline underline-offset-4"
-      >
-        {link.label}
-      </Link>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {preview === null ? null : (
+          <Link
+            {...proposalPreviewLink(proposal.id)}
+            className="w-fit text-[13px] underline underline-offset-4"
+          >
+            {preview}
+          </Link>
+        )}
+        <Link
+          {...dashboardLink(proposal.dashboard_id)}
+          search={link.version === null ? {} : { version: link.version }}
+          className="w-fit text-[13px] underline underline-offset-4"
+        >
+          {link.label}
+        </Link>
+      </div>
     </div>
   )
 }
