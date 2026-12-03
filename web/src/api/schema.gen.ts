@@ -2510,6 +2510,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chats/{id}/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the evidence of a chat that a person pinned to a dashboard or an observation, oldest first.
+         * @description A pin records that a person added one evidence panel of an answer in the chat to a dashboard, as one version of it, or to an observation, as one block. The chat's owner and Admins read the list, the same as the chat; anyone else, an archived chat or an unknown id answers 404. Only pins whose dashboard or observation the reader can view are listed, and a pin to a block still waiting for an editor only for its author and the observation's editors. A pin goes away with its chat, its run, its dashboard version, its observation or its block. At most the 200 oldest pins are listed. Keys get 403: pinning is a person's own action in the web app.
+         */
+        get: operations["listChatPins"];
+        put?: never;
+        /**
+         * Record that you added one evidence panel of an answer in your chat to a dashboard or an observation.
+         * @description The web app sends this after adding the panel: `POST /dashboards/{id}/versions` saved it as `version` of `dashboard_id`, or `POST /observations/{id}/blocks` added it as `block_id` of `observation_id`. Nothing is added here; the pin only says where the evidence went, so the chat lists it under Pinned. `request_id` must be a turn of the chat you asked, with an answer whose evidence holds a panel with the id `evidence_id`; otherwise, or for a chat that is not yours or is archived, it answers 404 `not_found`. The version must be one you saved, on a dashboard you can view, or the block one you added, a panel block of that observation in a folder you can view; otherwise it answers 404 `target_not_found`. Name either `dashboard_id` with `version`, or `observation_id` with `block_id` (400 `invalid_request`). Pinning the same evidence again records another pin, as adding it again adds another panel. Keys get 403: pinning is a person's own action in the web app.
+         */
+        post: operations["pinChatEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}": {
         parameters: {
             query?: never;
@@ -8053,6 +8079,45 @@ export interface components {
             hypotheses?: components["schemas"]["FindingHypothesis"][];
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
+        };
+        EvidencePin: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The turn of the chat whose answer holds the evidence.
+             */
+            request_id: string;
+            /** @description The id of the evidence panel in that answer's `finding.evidence`. */
+            evidence_id: string;
+            target: {
+                /** @enum {string} */
+                kind: "dashboard" | "observation";
+                /**
+                 * Format: uuid
+                 * @description The dashboard or observation the evidence was added to.
+                 */
+                id: string;
+                /** @description Its title now. */
+                title: string;
+                /** @description The dashboard version the panel was added as; null for an observation. */
+                version: number | null;
+                /**
+                 * Format: uuid
+                 * @description The observation block the panel was added as; null for a dashboard.
+                 */
+                block_id: string | null;
+            };
+            pinned_by: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            };
+            /** Format: date-time */
+            pinned_at: string;
+        };
+        EvidencePinList: {
+            pins: components["schemas"]["EvidencePin"][];
         };
         ShareTargetList: {
             targets: {
@@ -16657,6 +16722,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listChatPins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pins of the chat the caller can view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePinList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    pinChatEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    request_id: string;
+                    evidence_id: string;
+                    /** Format: uuid */
+                    dashboard_id?: string;
+                    version?: number;
+                    /** Format: uuid */
+                    observation_id?: string;
+                    /** Format: uuid */
+                    block_id?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The pin. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePin"];
                 };
             };
             400: components["responses"]["BadRequest"];

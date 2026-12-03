@@ -234,6 +234,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats-id"
   /chats/{id}/scope:
     $ref: "./paths/chats.yaml#/chats-id-scope"
+  /chats/{id}/pins:
+    $ref: "./paths/pins.yaml#/chats-id-pins"
   /observe/{id}:
     $ref: "./paths/observe.yaml#/observe-id"
   /observe/{id}/build:
@@ -6806,6 +6808,68 @@ components:
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    EvidencePin:
+      type: object
+      additionalProperties: false
+      required: [id, request_id, evidence_id, target, pinned_by, pinned_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        request_id:
+          type: string
+          format: uuid
+          description: The turn of the chat whose answer holds the evidence.
+        evidence_id:
+          type: string
+          description: The id of the evidence panel in that answer's `finding.evidence`.
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id, title, version, block_id]
+          properties:
+            kind:
+              type: string
+              enum: [dashboard, observation]
+            id:
+              type: string
+              format: uuid
+              description: The dashboard or observation the evidence was added to.
+            title:
+              type: string
+              description: Its title now.
+            version:
+              type: integer
+              nullable: true
+              description: The dashboard version the panel was added as; null for an observation.
+            block_id:
+              type: string
+              format: uuid
+              nullable: true
+              description: The observation block the panel was added as; null for a dashboard.
+        pinned_by:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        pinned_at:
+          type: string
+          format: date-time
+    EvidencePinList:
+      type: object
+      additionalProperties: false
+      required: [pins]
+      properties:
+        pins:
+          type: array
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/EvidencePin"
     ShareTargetList:
       type: object
       additionalProperties: false

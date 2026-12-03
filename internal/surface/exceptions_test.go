@@ -85,6 +85,9 @@ var exceptions = map[string]exception{
 
 	"listObserveRequestShareTargets": {MCP: notBuilt, CLI: notBuilt},
 
+	"listChatPins":    {MCP: personOnly, CLI: personOnly},
+	"pinChatEvidence": {MCP: personOnly, CLI: personOnly},
+
 	"getFolder":            {MCP: notBuilt, CLI: notBuilt},
 	"deleteFolder":         {MCP: noMCPDeletes},
 	"getFolderPermissions": {MCP: notBuilt},

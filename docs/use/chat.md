@@ -126,9 +126,13 @@ An answer's actions sit in one row, each where it applies:
 
 Each evidence panel has an **Evidence actions** menu, inline and in the rail:
 
-- **Copy query** puts the panel's first query on the clipboard; the chart's own **Open in Explore** opens it in Metrics, Logs or Traces.
-- **Add to dashboard…** adds the panel, full width under the last row, to a dashboard you can edit, as a new version; it then shows the dashboard's time range, not the answer's.
+- **Pin to dashboard…** adds the panel, full width under the last row, to a dashboard you can edit, as a new version; it then shows the dashboard's time range, not the answer's.
 - **Add to observation…** adds it as a block to an open observation, or to a new one, in the evidence's own window.
+- **Open in Explore** opens the panel's first query in Metrics, Logs or Traces over the evidence's window, as the chart's own link does.
+- **Copy query** puts the panel's first query on the clipboard.
+- **Ask about this chart** asks a follow-up about that panel in this chat; see [Ask about a chart](#ask-about-a-chart).
+
+In your own chat, a panel you put on a dashboard or an observation is remembered as pinned, and its menu shows where it went; see [Pinned evidence](#pinned-evidence).
 
 **Copy answer** puts the answer's Markdown on the clipboard, and **Copy message** next to your own message copies the whole message, also when it is folded.
 **Ask again** under the latest answer of your own chat sends the same question once more, in the same chat or on the same dashboard.
@@ -1113,16 +1117,28 @@ To change one panel by hand, see [Edit a panel](edit-panel.md).
 ### The evidence rail
 
 On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
-The rail is a side panel titled **Evidence**: it shows the panels of one answer, the latest with evidence unless you pick another, each with its chart, its window and its **Evidence actions**.
-When the chat has more than one answer with evidence, a list at the top of the rail picks the answer.
+The rail is a side panel titled **Evidence** with up to three tabs:
 
-- A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail and move to it.
+- **Evidence** shows the panels of one answer, the latest with evidence unless you pick another.
+  When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.
+  The panel you picked is tinted and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  A table shows five rows, as in "5 of 11 rows · 182ms", until you choose **Show all 11**.
+  Every other panel folds to its caption, with a sparkline for a time series; choose it to open it.
+- While an answer is running, **Evidence** shows that run's reads as they arrive, each with its datasource, query and result, and "Waiting on the next read" below them; once the answer is saved, the reads it cites become its evidence.
+- **Ledger**, on an investigation, lists the hypotheses H1, H2 and on, under "Ruled-out rows stay: what it is not is part of the answer."
+  Each is Testing, Open, Supported, Confirmed or Ruled out, struck through, with the evidence lines the agent wrote and a chip for each panel of the answer that decided it; a chip moves to that panel.
+  While the run works it follows the live ledger, which only you and Admins see, as the server returns it; for anyone else it lists the hypotheses the saved answer names, each Confirmed or Ruled out.
+- **Pinned** lists the evidence of this chat that was put on a dashboard or an observation, newest first; see [Pinned evidence](#pinned-evidence).
+
+Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
+
+- A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail, open the **Evidence** tab and move to it.
+  Picking a claim's chip also tints that claim in the answer.
 - While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
-- **History**, saving a prompt and the add panels of **Evidence actions** take the side panel while they are open, and the rail comes back when they close.
+- **History**, saving a prompt, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
 
 On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
-Evidence is not yet remembered as pinned: adding a panel to a dashboard or an observation saves a copy there, and the answer does not record where it went.
 
 ### Start with no datasources
 
@@ -1137,3 +1153,24 @@ It also points to `make demo`, which starts the Astronomy Shop with every dataso
 Until then the Ask box is closed, with the placeholder "Add a datasource to ask. The agent will not answer from memory.", and the example prompts are hidden.
 The card goes away and the box opens as soon as one datasource is listed.
 
+### Pinned evidence
+
+When you put a piece of evidence from your own chat on a dashboard with **Pin to dashboard…** or on an observation with **Add to observation…**, the chat remembers it as pinned once the panel is saved there.
+Nothing else is written: the panel is the new dashboard version or observation block the add made, and the pin only records where it went, who pinned it and when.
+A save that becomes a proposal instead of a version is not pinned.
+
+- The panel's **Evidence actions** reads "Pinned to Checkout overview on 2 Dec" under its title, with the dashboard or observation linked.
+- While the rail is open, the answer's row offers **Pin evidence**, a list of its panels, or **Pin E6** when one panel stands out: the only one, or the first one a cause of the finding cites.
+- After a pin the row says which, such as "E1 pinned to Checkout overview".
+- The rail's **Pinned** tab lists every pin of the chat, newest first; a pin's label opens its panel in the **Evidence** tab.
+
+Only you pin in your own chat: an Admin who reads it sees its pins, read only, and offers no pin.
+The list shows only pins whose dashboard or observation you can view, so a pin to a dashboard later moved into a folder you cannot see drops out of it, and a pin to a block still waiting for an editor shows only to you and the observation's editors.
+A pin goes away with its chat, its answer, its dashboard version, its observation or its block.
+Pins are made in the web app only; over HTTP, `GET /api/v1/chats/{id}/pins` lists them and `POST /api/v1/chats/{id}/pins` records one, both for signed-in people, and no key, MCP tool or CLI command pins.
+
+### Ask about a chart
+
+**Ask about this chart** in a panel's **Evidence actions** opens a side panel where you write a question about that panel.
+**Ask** sends it as your next turn in this chat, starting with the panel's label, title, window and first query, so the agent knows which evidence you mean, such as `About evidence E1 "Checkout 5xx per minute" of your answer above`.
+It is offered in your own chat while no turn is running, and the answer arrives in the chat like any follow-up.

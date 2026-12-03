@@ -1,0 +1,95 @@
+chats-id-pins:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: listChatPins
+    x-audit: { none: "list read of where a chat's evidence went; the chat view is recorded by GET /chats/{ id }", target: { kind: chat, id: path.id } }
+    summary: List the evidence of a chat that a person pinned to a dashboard or an observation, oldest first.
+    description: >-
+      A pin records that a person added one evidence panel of an answer in the chat to a dashboard, as one version of it, or to an observation, as one block.
+      The chat's owner and Admins read the list, the same as the chat; anyone else, an archived chat or an unknown id answers 404.
+      Only pins whose dashboard or observation the reader can view are listed, and a pin to a block still waiting for an editor only for its author and the observation's editors.
+      A pin goes away with its chat, its run, its dashboard version, its observation or its block.
+      At most the 200 oldest pins are listed.
+      Keys get 403: pinning is a person's own action in the web app.
+    responses:
+      "200":
+        description: The pins of the chat the caller can view.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/EvidencePinList"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: pinChatEvidence
+    x-audit: { none: "records where evidence went; the dashboard version or block it points at is recorded where it is made", target: { kind: chat, id: path.id } }
+    summary: Record that you added one evidence panel of an answer in your chat to a dashboard or an observation.
+    description: >-
+      The web app sends this after adding the panel: `POST /dashboards/{id}/versions` saved it as `version` of `dashboard_id`, or `POST /observations/{id}/blocks` added it as `block_id` of `observation_id`.
+      Nothing is added here; the pin only says where the evidence went, so the chat lists it under Pinned.
+      `request_id` must be a turn of the chat you asked, with an answer whose evidence holds a panel with the id `evidence_id`; otherwise, or for a chat that is not yours or is archived, it answers 404 `not_found`.
+      The version must be one you saved, on a dashboard you can view, or the block one you added, a panel block of that observation in a folder you can view; otherwise it answers 404 `target_not_found`.
+      Name either `dashboard_id` with `version`, or `observation_id` with `block_id` (400 `invalid_request`).
+      Pinning the same evidence again records another pin, as adding it again adds another panel.
+      Keys get 403: pinning is a person's own action in the web app.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [request_id, evidence_id]
+            properties:
+              request_id:
+                type: string
+                format: uuid
+              evidence_id:
+                type: string
+                minLength: 1
+                maxLength: 200
+              dashboard_id:
+                type: string
+                format: uuid
+              version:
+                type: integer
+                minimum: 1
+              observation_id:
+                type: string
+                format: uuid
+              block_id:
+                type: string
+                format: uuid
+    responses:
+      "201":
+        description: The pin.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/EvidencePin"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

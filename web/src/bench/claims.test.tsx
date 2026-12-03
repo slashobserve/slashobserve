@@ -89,6 +89,30 @@ describe("evidence chips", () => {
     expect(onPick).not.toHaveBeenCalled()
   })
 
+  it("tint the claim the person picked while its evidence is focused", async () => {
+    const { user } = inBench(
+      <Claims
+        claims={finding.claims ?? []}
+        items={items}
+        selected={null}
+        onPick={vi.fn()}
+      />,
+      true
+    )
+    const chip = await screen.findByRole("button", { name: /^Evidence E1/ })
+    const row = chip.closest("li")
+    expect(row).not.toHaveAttribute("aria-current")
+    await user.click(chip)
+    useRailStore.setState({ picked: { runId: "r1", evidenceId: "evidence-1" } })
+    await vi.waitFor(() => {
+      expect(row).toHaveAttribute("aria-current", "true")
+    })
+    useRailStore.setState({ picked: { runId: "r1", evidenceId: "evidence-9" } })
+    await vi.waitFor(() => {
+      expect(row).not.toHaveAttribute("aria-current")
+    })
+  })
+
   it("show the rail's pick as pressed", async () => {
     useRailStore.setState({ picked: { runId: "r1", evidenceId: "evidence-1" } })
     inBench(
