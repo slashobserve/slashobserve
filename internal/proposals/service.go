@@ -113,8 +113,10 @@ func (s *Service) Propose(ctx context.Context, by auth.Principal, in dashboards.
 	if err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	if err := s.dashboards.CheckProposal(ctx, by, in.DashboardID, in.BaseVersion, in.Spec, in.Partial); err != nil {
-		return dashboards.ProposalRef{}, err
+	if !in.Checked {
+		if err := s.dashboards.CheckProposal(ctx, by, in.DashboardID, in.BaseVersion, in.Spec, in.Partial); err != nil {
+			return dashboards.ProposalRef{}, err
+		}
 	}
 	who := actor.In(ctx, by, in.RequestID.String())
 	cols, err := who.Columns()
@@ -177,7 +179,14 @@ func foldIntoOpen(ctx context.Context, q *dbsqlc.Queries, in dashboards.ProposeI
 	if next.spec, next.base, err = foldOnto(ctx, q, in, saveBase, h); err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	return addRevision(ctx, q, locked.id, h.row.Title, in.DashboardID, next, who)
+	return addRevision(ctx, q, locked.id, h.row.Title, in.DashboardID, awaitsOf(in), next, who)
+}
+
+func awaitsOf(in dashboards.ProposeInput) dashboards.Awaits {
+	if in.Awaits == dashboards.AwaitsRequester {
+		return dashboards.AwaitsRequester
+	}
+	return dashboards.AwaitsEditors
 }
 
 type revisionContent struct {
@@ -223,6 +232,7 @@ func insertProposal(ctx context.Context, q *dbsqlc.Queries, in dashboards.Propos
 		Origin:       cols.Origin,
 		OriginClient: cols.Client,
 		RunID:        cols.RunID,
+		Awaits:       string(awaitsOf(in)),
 	})
 	if err != nil {
 		return dashboards.ProposalRef{}, fmt.Errorf("insert proposal: %w", err)
@@ -237,11 +247,11 @@ func insertProposal(ctx context.Context, q *dbsqlc.Queries, in dashboards.Propos
 	return dashboards.ProposalRef{ID: row.ID.String(), Revision: int(row.Revision), Opened: true}, nil
 }
 
-func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title string, dashboardID pgtype.UUID, next revisionContent, who actor.Actor) (dashboards.ProposalRef, error) {
+func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title string, dashboardID pgtype.UUID, awaits dashboards.Awaits, next revisionContent, who actor.Actor) (dashboards.ProposalRef, error) {
 	if summary := truncate(next.summary, maxTitleRunes); summary != "" {
 		title = summary
 	}
-	revision, err := q.AdvanceProposalRevision(ctx, dbsqlc.AdvanceProposalRevisionParams{ID: id, Title: title})
+	revision, err := q.AdvanceProposalRevision(ctx, dbsqlc.AdvanceProposalRevisionParams{ID: id, Title: title, Awaits: string(awaits)})
 	if err != nil {
 		return dashboards.ProposalRef{}, fmt.Errorf("advance proposal revision: %w", err)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/events"
 )
@@ -40,6 +41,7 @@ type Item struct {
 	Origin         string
 	OriginClient   string
 	RunID          string
+	Awaits         dashboards.Awaits
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	ClosedAt       *time.Time
@@ -200,6 +202,7 @@ func itemOf(p dbsqlc.Proposal, baseVersion int, summary string, merged pgtype.In
 		Origin:       p.Origin.String,
 		OriginClient: p.OriginClient.String,
 		RunID:        p.RunID.String(),
+		Awaits:       dashboards.Awaits(p.Awaits),
 		CreatedAt:    p.CreatedAt.Time.UTC(),
 		UpdatedAt:    p.UpdatedAt.Time.UTC(),
 		ClosedAt:     timePtr(p.ClosedAt),

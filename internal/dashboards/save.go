@@ -59,8 +59,17 @@ type ProposeInput struct {
 	Summary     string
 	RequestID   pgtype.UUID
 	Partial     bool
+	Checked     bool
+	Awaits      Awaits
 	InTx        func(q *dbsqlc.Queries) error
 }
+
+type Awaits string
+
+const (
+	AwaitsEditors   Awaits = "editors"
+	AwaitsRequester Awaits = "requester"
+)
 
 type ProposalRef struct {
 	ID       string
@@ -159,6 +168,7 @@ func (s *Service) propose(ctx context.Context, by auth.Principal, in SaveInput, 
 		Summary:     summary,
 		RequestID:   in.RequestID,
 		Partial:     in.Partial,
+		Awaits:      AwaitsEditors,
 	})
 	if err != nil {
 		return SaveResult{}, err

@@ -1,15 +1,17 @@
 ---
 title: Proposals
-description: How a change from someone who cannot edit, or from a connection in propose mode, waits as a proposal until a person who can edit merges or discards it.
+description: How every change the agent makes to a dashboard, and a change from someone who cannot edit or from a connection in propose mode, waits as a proposal until it is merged as the next version or discarded.
 ---
 
 A proposal is a change to a dashboard that is saved for review instead of into the dashboard.
 It holds a whole [ObserveSpec](observespec.md) document and the version it builds on, and it changes nothing until a person who can edit merges it.
 Merging saves it as the next [version](versions.md) of the dashboard.
 
-For example, Sam has Comment access to the Checkout dashboard but cannot edit it.
-Sam asks the built-in agent to add a latency panel.
-The dashboard stays as it is, and a proposal titled "Add p95 latency panel" appears in its top row as "1 proposal".
+Every revise run ends in a proposal, whoever asked for it, so the agent never changes a dashboard by itself.
+For example, Ana can edit the Checkout dashboard and asks the agent to add a p95 latency row.
+The run ends with "Proposal ready", and the dashboard stays at version 7 until Ana chooses **Apply as version 8**, or discards the proposal.
+Sam has Comment access to the Checkout dashboard but cannot edit it, and asks the agent to add a latency panel.
+The dashboard stays as it is, and a proposal titled "Add p95 latency panel" waits for the dashboard's editors and appears in its top row as "1 proposal".
 An Editor opens it, reads the changes, and chooses **Merge**, which saves version 6 of the dashboard.
 
 ## Review a proposal
@@ -79,7 +81,10 @@ A document that does not parse or whose queries fail is refused with `422` and o
 
 `POST /api/v1/dashboards/{id}/panels` takes `propose_if_needed` too.
 The MCP tools `update_dashboard` and `update_panels` always propose when they must, and answer `proposed` with the `proposal_id`.
-The built-in agent does the same.
+
+A revise run proposes on its own: when the agent finishes, the run's build becomes a proposal on the version the run started from, the run succeeds with `result_kind` `proposal`, and its `proposal_id` names the proposal.
+No query runs then, because the agent's saves into the build were checked one by one; a merge checks the change again on top of the latest version.
+A revise run that is retried adds a revision to the same proposal instead of opening another.
 
 ## Change a proposal you opened
 
@@ -122,12 +127,23 @@ The MCP tools `list_proposals`, `get_proposal`, `merge_proposal` and `discard_pr
 
 ### Who gets a proposal
 
-| Caller | Save with `propose_if_needed: true` | Save without it |
+| Caller | Save with `propose_if_needed: true` | Save without it | Revise run |
+| --- | --- | --- | --- |
+| Editor, connection not in propose mode | A new version. | A new version. | A proposal that waits for the requester. |
+| Commenter | A proposal, `202`. | `403`. | A proposal that waits for the editors. |
+| Connection in propose mode | A proposal, `202`, even for an Editor. | `403`. | A proposal that waits for the editors. |
+| Viewer | `403`. | `403`. | No run starts. |
+
+### Who a proposal waits for
+
+`awaits` on a proposal says who is expected to act on it, decided each time a revision is saved.
+
+| `awaits` | When | Whose inbox lists it |
 | --- | --- | --- |
-| Editor, connection not in propose mode | A new version. | A new version. |
-| Commenter | A proposal, `202`. | `403`. |
-| Connection in propose mode | A proposal, `202`, even for an Editor. | `403`. |
-| Viewer | `403`. | `403`. |
+| `requester` | The author could have saved the change: a revise run of someone who can edit the dashboard, through a connection that is not in propose mode. | The author's alone, as a `proposal` item, until it is merged or discarded. |
+| `editors` | The author can only comment, or saved through a connection in propose mode. | Everyone else who can edit the dashboard, as before. |
+
+Anyone who can edit may merge either kind, and the author may discard either kind; `allowed_actions` says which the caller may do.
 
 Details of a connection in propose mode:
 

@@ -29,6 +29,7 @@ type SummaryJSON struct {
 	Origin         *string     `json:"origin"`
 	OriginClient   *string     `json:"origin_client"`
 	RunID          *string     `json:"run_id"`
+	Awaits         string      `json:"awaits"`
 	CreatedAt      string      `json:"created_at"`
 	UpdatedAt      string      `json:"updated_at"`
 	ClosedAt       *string     `json:"closed_at"`
@@ -106,6 +107,7 @@ func NewSummaryJSON(i Item) SummaryJSON {
 		Origin:         httpapi.OptionalString(i.Origin),
 		OriginClient:   httpapi.OptionalString(i.OriginClient),
 		RunID:          httpapi.OptionalString(i.RunID),
+		Awaits:         string(i.Awaits),
 		CreatedAt:      httpapi.FormatTime(i.CreatedAt),
 		UpdatedAt:      httpapi.FormatTime(i.UpdatedAt),
 		ClosedAt:       timeText(i.ClosedAt),

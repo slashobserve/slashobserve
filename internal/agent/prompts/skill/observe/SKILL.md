@@ -41,6 +41,7 @@ In direct mode update_panels with delete, or a spec without a panel, removes it 
 Never delete a panel the dashboard lists as unverified unless the person asked.
 list_dashboard_health names the panels that fail; fix them with update_panels.
 A finding from a run made on Home may carry ask_on, the dashboard_id and title of the one dashboard the person meant to change: read it with get_run, then change that dashboard with update_panels, or ask SlashObserve's own agent there with start_run, sending kind revise, ask_on.dashboard_id as dashboard_id and the run's prompt.
+A revise run of SlashObserve's own agent ends in a proposal and changes nothing by itself: get_run gives its proposal_id, and you tell the person to merge it, or merge it with merge_proposal when they ask you to.
 
 ## Review proposals
 
@@ -106,7 +107,7 @@ A claimed run has its prompt, its target, a session url and token, the kind (bui
 4. Call finish_run with outcome succeeded after you saved the result, or failed with a message.
    A run that saved a version, a proposal or a finding ends succeeded whatever you send.
    A question's finding stays in the chat; call save_run_answer with the run id to file it as an observation.
-A call with a run that is not yours is refused, and a connection in propose mode turns the run's dashboard saves into a proposal.
+A call with a run that is not yours is refused, and the dashboard saves of a revise run become one proposal when it finishes, which its person merges when they can edit the dashboard and an Editor merges otherwise.
 
 ## Limits
 

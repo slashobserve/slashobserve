@@ -49,6 +49,7 @@ function summary(over: Partial<ProposalSummary> = {}): ProposalSummary {
     behind: false,
     latest_version: 3,
     allowed_actions: ["merge", "discard"],
+    awaits: "editors",
     ...over,
   }
 }

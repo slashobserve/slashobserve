@@ -15,7 +15,7 @@ dashboards-id-proposals:
     summary: List the proposals on a dashboard, newest first.
     description: >-
       Needs View on the dashboard.
-      A proposal is a change to a dashboard saved by someone who may comment but not edit, or by a connection in propose mode, for a person who can edit to merge or discard.
+      A proposal is a change to a dashboard that waits to be merged as its next version or discarded: the change of every revise run, whoever asked for it, and a save by someone who may comment but not edit or by a connection in propose mode.
       The list holds the open proposals unless `state` says otherwise.
     parameters:
       - name: state

@@ -535,7 +535,7 @@ func (a *app) commentsApplyCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "apply <comment-id> <finding-id>",
 		Short: "Ask the agent to make the change an answer in a dashboard thread suggests",
-		Long:  "apply takes a dashboard comment thread (its id or the id of any of its comments) and the id of an answer given in it, the id of the finding of the run that answered, which observe status <request-id> --json prints.\nIt posts \"Revise the dashboard: <suggested change>\" in the thread as you and starts a run that makes the change: a new version when you can edit the dashboard, a proposal when you can only comment.\nThe run is yours and goes to the agent that answered; applying the same answer again while that run is queued or running, or after it succeeded, starts nothing and prints the first run.",
+		Long:  "apply takes a dashboard comment thread (its id or the id of any of its comments) and the id of an answer given in it, the id of the finding of the run that answered, which observe status <request-id> --json prints.\nIt posts \"Revise the dashboard: <suggested change>\" in the thread as you and starts a run that proposes the change: the proposal waits for you to merge it with observe proposals merge when you can edit the dashboard, and for its editors when you can only comment.\nThe run is yours and goes to the agent that answered; applying the same answer again while that run is queued or running, or after it succeeded, starts nothing and prints the first run.",
 		Args:  exactArgs(2, "a comment id and a finding id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			threadID, err := parseID(args[0])

@@ -64,6 +64,7 @@ type revisionJSON struct {
 	ContinuesID  *string            `json:"continues_id"`
 	ContinuedBy  *string            `json:"continued_by"`
 	RetriedBy    *string            `json:"retried_by"`
+	ProposalID   *string            `json:"proposal_id"`
 	ContinueNote *string            `json:"continue_note"`
 	Redacted     bool               `json:"redacted"`
 }
@@ -279,6 +280,7 @@ func newRevisionJSON(r Revision, state buildState, allowed []Action, caller auth
 		ContinuesID:  httpapi.OptionalString(r.ContinuesID),
 		ContinuedBy:  state.continuedBy,
 		RetriedBy:    state.retriedBy,
+		ProposalID:   state.proposalID,
 		ContinueNote: httpapi.OptionalString(r.ContinueNote),
 	}
 	return out

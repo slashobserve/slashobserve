@@ -62,6 +62,7 @@ WHERE b.agent_request_id = @agent_request_id;
 SELECT q.id::uuid AS id, b.saves, b.panels, b.planned_panels, coalesce(b.spec ->> 'title', '')::text AS title, b.updated_at,
   (SELECT c.id FROM agent_requests c WHERE c.continues_id = q.id) AS continued_by,
   (SELECT t.id FROM agent_requests t WHERE t.retries_id = q.id) AS retried_by,
+  (SELECT p.id FROM proposals p WHERE p.run_id = q.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS proposal_id,
   b.base_version,
   coalesce((SELECT d.latest_version FROM dashboards d WHERE d.id = b.dashboard_id), 0)::integer AS latest_version,
   r.state AS run_state, r.result_kind, r.committed_kind, r.committed_version, r.build_saved_at, r.finished_at

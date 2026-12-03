@@ -1339,7 +1339,7 @@ Another kind of thread answers 400 `invalid_thread`, and a finding that is not i
 
 It posts `Revise the dashboard: <suggested change>` in the thread as you, and prints `Asked to revise the dashboard in thread <id>`.
 Then it starts a run, yours and taken by the agent that answered.
-The run saves a new version when you can edit the dashboard, and opens a proposal when you can only comment.
+The run ends in a proposal, which you merge with `observe proposals merge` when you can edit the dashboard, and which waits for its editors when you can only comment.
 
 Applying the same answer again while that run is queued or running, or after it succeeded, starts nothing and prints `Already applied by run <id>`.
 An answer without a suggested change is refused with `no_suggested_change`.

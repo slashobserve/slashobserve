@@ -114,7 +114,8 @@ MCP clients and the CLI can list, reply to and resolve comments; see [MCP](../us
 | **Edit details** in the **More** menu | `Rename to "<title>"` when only the title changed, otherwise "Edit dashboard details". |
 | **Edit Spec JSON** in the **More** menu | The note you give, or "Edit the dashboard JSON". |
 | **Add panel** in the **More** menu | `Add "<title>"` unless you add a note. |
-| The agent creating or revising a dashboard | Written by the server from what the build changed. |
+| The agent creating a dashboard | Written by the server from what the build changed. |
+| Merging a proposal, which is how the agent's revision of a dashboard reaches it | The proposal's summary, which the server writes from what the build changed for a revision by the agent. |
 | `update_dashboard` over MCP | The summary the client sent, or "Update dashboard". |
 | `update_panels` over MCP | The summary the client sent, which is required. |
 | `observe dashboards apply` | `Applied from <path>`. |

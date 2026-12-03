@@ -61,6 +61,7 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
     behind: true,
     latest_version: 4,
     allowed_actions: ["merge", "discard"],
+    awaits: "editors",
     spec: {
       specVersion: "0",
       panels: [{ id: "p-errors", title: "Errors" }],

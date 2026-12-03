@@ -1,7 +1,7 @@
 -- name: InsertProposal :one
-INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id)
+INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
 VALUES (@dashboard_id, @title, @author_kind, @author_id, @author_name,
-  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid)
+  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid, @awaits)
 RETURNING *;
 
 -- name: InsertProposalRevision :exec
@@ -23,7 +23,7 @@ WHERE dashboard_id = @dashboard_id AND state = 'open' AND run_id = @run_id
 FOR UPDATE;
 
 -- name: AdvanceProposalRevision :one
-UPDATE proposals SET revision = revision + 1, title = @title, updated_at = clock_timestamp()
+UPDATE proposals SET revision = revision + 1, title = @title, awaits = @awaits, updated_at = clock_timestamp()
 WHERE id = @id AND state = 'open'
 RETURNING revision;
 

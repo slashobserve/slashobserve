@@ -20,6 +20,7 @@ export function redactedRun(patch: Partial<ObserveRequest>): ObserveRequest {
     attempt: 0,
     allowed_actions: [],
     result_version: null,
+    proposal_id: null,
     url: null,
     error: null,
     failure_code: null,

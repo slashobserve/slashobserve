@@ -1663,7 +1663,14 @@ observe_suite() {
   observe_expect "the queued follow-up" '"intent":"apply"' '"base_version":1' "\"dashboard_id\":\"$did\""
   fid="$(observe_id_of "$TMP/api.body")"
   observe_wait "$fid" 90
-  observe_expect "the finished follow-up" '"status":"succeeded"' '"result_version":2'
+  observe_expect "the finished follow-up" '"status":"succeeded"' '"result_kind":"proposal"' '"result_version":null'
+  pid="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["request"]["proposal_id"] or "")' "$TMP/api.body")"
+  [[ -n "$pid" ]] || fail "the finished follow-up names its proposal ($(cat "$TMP/api.body"))"
+  out="$(api GET "/dashboards/$did/versions/2")"
+  [[ "$out" == 404 ]] || fail "a revise saves no version before its proposal is applied ($out: $(cat "$TMP/api.body"))"
+  out="$(api POST "/proposals/$pid/merge" -d '{"revision":1}')"
+  [[ "$out" == 200 ]] && grep -qF '"merged_version":2' "$TMP/api.body" \
+    || fail "applying the follow-up's proposal saves version 2 ($out: $(cat "$TMP/api.body"))"
   out="$(api GET "/dashboards/$did/revisions/$fid")"
   [[ "$out" == 200 ]] || fail "the follow-up is a revision of the dashboard ($out: $(cat "$TMP/api.body"))"
   out="$(api GET "/dashboards/$did/revisions")"
@@ -1675,7 +1682,7 @@ observe_suite() {
     fail "the observe request is a revision of its dashboard with no base version ($out: $(cat "$TMP/api.body"))"
   fi
   expect_version_data "$did" 2
-  pass "a follow-up prompt saves version 2 and the dashboard's revisions start with the chat request that created it"
+  pass "a follow-up prompt ends in a proposal that saves version 2 when applied, and the dashboard's revisions start with the chat request that created it"
 
   out="$(api GET "/observe?limit=100")"
   if [[ "$out" != 200 ]] || ! grep -qF "\"id\":\"$fid\"" "$TMP/api.body" || ! grep -qF "\"id\":\"$id\"" "$TMP/api.body" \

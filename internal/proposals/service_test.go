@@ -858,3 +858,46 @@ func TestAnEditorsRunInProposeModeCommitsAsAProposal(t *testing.T) {
 		t.Fatalf("latest = %d, want 1", got)
 	}
 }
+
+func TestAnEditorsRunCommitsAsAProposalThatWaitsForTheRequesterAndMergesAsOneVersion(t *testing.T) {
+	r := newRig(t)
+	id := r.createDashboard(t, steady, second)
+	run := r.runWithABuild(t, id, changed, second)
+
+	commit, err := r.dashboards.CommitBuild(reading(t.Context()), editor, run, runEpoch)
+	if err != nil || commit.Proposal == nil || commit.Version.Number != 0 {
+		t.Fatalf("commit = proposal %+v, version %d, err %v, want a proposal and no version", commit.Proposal, commit.Version.Number, err)
+	}
+	if got := r.latest(t, id); got != 1 {
+		t.Fatalf("latest = %d, want 1: nothing changes until the proposal is applied", got)
+	}
+	p, err := r.service.Get(reading(t.Context()), editor, proposalID(t, *commit.Proposal))
+	if err != nil || p.Awaits != dashboards.AwaitsRequester || p.RunID != run.String() {
+		t.Fatalf("proposal awaits %q for run %s, err %v, want the requester", p.Awaits, p.RunID, err)
+	}
+	merged, err := r.service.Merge(reading(t.Context()), editor, proposalID(t, *commit.Proposal), p.Revision, nil)
+	if err != nil || merged.MergedVersion == nil || *merged.MergedVersion != 2 {
+		t.Fatalf("merge = %+v, err %v, want version 2", merged.MergedVersion, err)
+	}
+	if _, err := r.service.Merge(reading(t.Context()), editor, proposalID(t, *commit.Proposal), p.Revision, nil); err == nil {
+		t.Fatal("a second apply was accepted")
+	}
+	if got := r.latest(t, id); got != 2 {
+		t.Fatalf("latest = %d, want exactly one new version", got)
+	}
+}
+
+func TestACommentersRunProposalWaitsForTheEditors(t *testing.T) {
+	r := newRig(t)
+	id := r.createDashboard(t, steady, second)
+	run := r.runWithABuild(t, id, changed, second)
+
+	commit, err := r.dashboards.CommitBuild(reading(t.Context()), commenter, run, runEpoch)
+	if err != nil || commit.Proposal == nil {
+		t.Fatalf("commit = %+v, err %v", commit, err)
+	}
+	p, err := r.service.Get(reading(t.Context()), commenter, proposalID(t, *commit.Proposal))
+	if err != nil || p.Awaits != dashboards.AwaitsEditors {
+		t.Fatalf("awaits = %q, err %v, want editors", p.Awaits, err)
+	}
+}

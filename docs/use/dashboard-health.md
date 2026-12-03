@@ -42,7 +42,8 @@ An Editor can ask the agent to repair a dashboard whose last check found a `no_d
 3. Watch the repair state in the Health column.
    It shows Repair queued, Repairing, Repaired, Repair proposed or Repair failed.
    When the check of the repaired version still finds no data, a failing query or a failing variable, **Repair** is offered again.
-   Repair proposed means the repair was saved as a proposal instead of a version, for example because you could no longer edit the dashboard when it finished; it waits for an Editor to merge it, and no **Repair** is offered.
+   Repair proposed means the repair finished as a [proposal](../concepts/proposals.md), as every revision by the agent does, and changes nothing until it is merged; you find it in your inbox and on the dashboard, and no **Repair** is offered.
+   Once you merge it the dashboard has a new version, and its next check decides whether the repair worked.
 
 The repair is an ordinary revision with a prompt that names each failing panel and variable.
 It shows in the dashboard's history and can be reviewed and reverted like any other.
@@ -72,7 +73,7 @@ Its `REPAIR` column shows the outcome of the latest health repair:
 - `repair running`
 - `repaired in version N`
 - `repair saved version N, still failing`
-- `repair proposed, waiting for an editor to merge it`
+- `repair proposed, waiting to be merged`
 - `repair failed: <error>`
 - `repair failed`, when the failure has no sentence
 - `-`, when the dashboard never had a repair

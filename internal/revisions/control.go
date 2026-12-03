@@ -29,6 +29,7 @@ type buildState struct {
 	build       *buildProgressJSON
 	continuedBy *string
 	retriedBy   *string
+	proposalID  *string
 }
 
 func newBuildState(row dbsqlc.ListAgentRequestBuildStateRow) buildState {
@@ -51,6 +52,10 @@ func newBuildState(row dbsqlc.ListAgentRequestBuildStateRow) buildState {
 	if row.RetriedBy.Valid {
 		id := row.RetriedBy.String()
 		state.retriedBy = &id
+	}
+	if row.ProposalID.Valid {
+		id := row.ProposalID.String()
+		state.proposalID = &id
 	}
 	return state
 }

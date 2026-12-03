@@ -49,6 +49,7 @@ Only packages whose purpose the name does not make obvious.
 - `tracecompare`: the pure ranking shared by `trace-compare` and `compare_traces`.
 - `lifecycle`: `Machine[S, A]`; a refused move answers 409 `invalid_transition` with `state` and `allowed_actions` (`AbortRefusal`); `TestStatesReferenceIsCurrent` keeps `docs/reference/states.md` rendered.
 - `proposals`: the one writer of `proposals` and `proposal_revisions`, moved only through `ProposalMachine`; `Merge` saves through `dashboards.Service.Save`.
+  `awaits` (`requester` or `editors`) decides whose inbox an open proposal is in (`inbox_reason`); access to merge or discard never reads it.
 - `grantmode`: the `direct` or `propose` mode of a connected agent's grant, set by `internal/server/mcp`, read with `grantmode.From`.
 - `presence`: `Of` is the one rule for `working`, `listening` and `offline`.
 - `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
