@@ -6,7 +6,7 @@ import { StatusLabel } from "@/components/status-label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAgentInfo } from "@/observe/queries"
 
-import { effortName, providerName } from "./format"
+import { dailySpendText, effortName, providerName } from "./format"
 import {
   EnvChip,
   SettingsCard,
@@ -100,6 +100,7 @@ function AgentCard() {
   }
 
   const agent = query.data
+  const spend = agent === undefined ? null : dailySpendText(agent)
   return (
     <SettingsCard title="Agent" hint={hint}>
       <SettingsRow
@@ -129,6 +130,14 @@ function AgentCard() {
           <Pending />
         )}
       </SettingsRow>
+      {spend === null ? null : (
+        <SettingsRow
+          label="Daily spend"
+          note={<EnvChip name="SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD" />}
+        >
+          {spend}
+        </SettingsRow>
+      )}
       <SettingsRow label="Status">
         {agent ? (
           agent.available ? (

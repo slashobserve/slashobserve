@@ -1,4 +1,6 @@
 import type { Instance } from "@/api/instance"
+import type { components } from "@/api/schema.gen"
+import { costText } from "@/agents/stats"
 import { domainList } from "@/people/sign-in-policy"
 
 const providerNames: Record<string, string> = {
@@ -47,4 +49,17 @@ export function domainsText(
   if (instance.any_email_domain) return "Any domain"
   const domains = domainList(instance.allowed_email_domains)
   return domains.length === 0 ? "Not set" : domains.join(", ")
+}
+
+export function dailySpendText(
+  agent: Pick<
+    components["schemas"]["AgentInfo"],
+    "today_cost_usd" | "daily_max_cost_usd"
+  >
+): string | null {
+  if (agent.today_cost_usd === null) return null
+  const spent = costText(agent.today_cost_usd)
+  return agent.daily_max_cost_usd === null
+    ? `${spent} since midnight UTC, no daily limit`
+    : `${spent} of ${costText(agent.daily_max_cost_usd)} since midnight UTC`
 }
