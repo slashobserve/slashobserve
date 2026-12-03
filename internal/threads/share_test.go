@@ -263,3 +263,33 @@ func TestAShareIntoAThreadMustBeOnTheSubjectAndOnlyAFinishedPrivateAskCanBeShare
 		t.Fatalf("a thread run: %v", err)
 	}
 }
+
+func TestASharedNoteComesBeforeTheQuestionInTheMessage(t *testing.T) {
+	r := newShareRig(t)
+	dash := r.createDashboard(t, "rps", "errors")
+	id := dash.String()
+	run := r.privateAnswer(t, revisions.StartRequest{DashboardID: &id}, "prom", "errors")
+
+	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run, Note: "This is the cause of the page"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "This is the cause of the page\n\nwhy does " + sharedWord + " fail"; shared.Message.Body != want {
+		t.Fatalf("body = %q, want %q", shared.Message.Body, want)
+	}
+}
+
+func TestSharedBodyKeepsTheQuestionAloneWithoutANoteAndRefusesAnOverlongOne(t *testing.T) {
+	if got, err := sharedBody("why", ""); err != nil || got != "why" {
+		t.Fatalf("no note: %q, %v", got, err)
+	}
+	if got, err := sharedBody("why", "see this"); err != nil || got != "see this\n\nwhy" {
+		t.Fatalf("note: %q, %v", got, err)
+	}
+	if _, err := sharedBody(strings.Repeat("q", maxBodyRunes-3), "ab"); !errors.Is(err, ErrNoteTooLong) {
+		t.Fatalf("overlong: %v, want ErrNoteTooLong", err)
+	}
+	if _, err := sharedBody(strings.Repeat("q", maxBodyRunes-4), "ab"); err != nil {
+		t.Fatalf("exactly the limit: %v", err)
+	}
+}

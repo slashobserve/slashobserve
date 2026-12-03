@@ -601,6 +601,7 @@ On an observation it also writes the answer onto the page.
 `--thread <thread-id>` adds both to that thread instead.
 A question asked on Home, about nothing, is shared only into an observation you can comment in: `--observation <observation-id>` adds both to that observation's page thread.
 `--thread` exits 2 with `--observation`.
+`--note <text>` posts one line of your own, at most 500 characters, before the question in the same comment.
 
 `--preview` shares nothing and prints what the same command would make readable: the question, the window, the thread it would join, the answer's title, its evidence with their datasources, what was checked and what stays private.
 When the run read data only Admins can query, it also says whether the share would be refused with `restricted_answer`.
@@ -2237,7 +2238,7 @@ Every command also takes the global flags.
 | `continue <request-id>` | `--note`, `--no-wait`, `--timeout` (2h), `--open` |
 | `retry <request-id>` | `--no-wait`, `--timeout` (2h), `--open` |
 | `save-answer <request-id>` | None. |
-| `share-answer <request-id>` | `--thread` |
+| `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
 | `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--open`, `--no-wait`, `--timeout` (2h) |
 | `run [<name>]` | `--no-wait`, `--timeout` (2h), `--open` |
 | `requests list` | `--scope` (mine), `--state`, `--q`, `--pinned`, `--dashboard`, `--observation`, `--anchored`, `--limit` (50), `--cursor`, `--all` |

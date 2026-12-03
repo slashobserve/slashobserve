@@ -20,6 +20,7 @@ type sharedAnswer struct {
 type shareTarget struct {
 	thread      string
 	observation string
+	note        string
 }
 
 func (t shareTarget) fields() (map[string]string, error) {
@@ -37,6 +38,9 @@ func (t shareTarget) fields() (map[string]string, error) {
 		}
 		out[field] = id
 	}
+	if t.note != "" {
+		out["note"] = t.note
+	}
 	return out, nil
 }
 
@@ -46,7 +50,7 @@ func (a *app) shareAnswerCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "share-answer <request-id>",
 		Short: "Share the answer of a private question in a comment thread",
-		Long:  "share-answer shows the answer of a private question (observe investigate --private) to everyone who can read the dashboard or observation it was about.\nIt opens a comment thread there with your question and the agent's answer, and on an observation it also writes the answer onto the page; --thread adds both to that thread instead.\nA question asked on Home, about nothing, is shared only into an observation you can comment in: --observation adds both to its page thread, and --thread to a thread on an observation.\n--preview prints what the share would make readable and shares nothing.\nThe request and the rest of its chat stay yours. Only the person who asked can share it, and running it again prints the same thread.\nAn answer whose run read data only Admins can query, such as the audit trail, is shared only on a dashboard or observation in a folder only Admins can read; anywhere else the server refuses it with restricted_answer.",
+		Long:  "share-answer shows the answer of a private question (observe investigate --private) to everyone who can read the dashboard or observation it was about.\nIt opens a comment thread there with your question and the agent's answer, and on an observation it also writes the answer onto the page; --thread adds both to that thread instead, and --note adds one line of yours before the question.\nA question asked on Home, about nothing, is shared only into an observation you can comment in: --observation adds both to its page thread, and --thread to a thread on an observation.\n--preview prints what the share would make readable and shares nothing.\nThe request and the rest of its chat stay yours. Only the person who asked can share it, and running it again prints the same thread.\nAn answer whose run read data only Admins can query, such as the audit trail, is shared only on a dashboard or observation in a folder only Admins can read; anywhere else the server refuses it with restricted_answer.",
 		Args:  exactArgs(1, "one request id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if preview {
@@ -57,6 +61,7 @@ func (a *app) shareAnswerCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&target.thread, "thread", "", "the id of a thread on the same dashboard or observation to add the question and answer to")
 	cmd.Flags().StringVar(&target.observation, "observation", "", "for a question asked on Home: the id of the observation whose page thread gets the question and answer")
+	cmd.Flags().StringVar(&target.note, "note", "", "one line of plain text, at most 500 characters, posted before the question")
 	cmd.Flags().BoolVar(&preview, "preview", false, "print what the share would make readable, and share nothing")
 	return cmd
 }
@@ -158,6 +163,7 @@ func (a *app) runSharePreview(cmd *cobra.Command, rawID string, target shareTarg
 	if err != nil {
 		return err
 	}
+	delete(fields, "note")
 	query := url.Values{}
 	for field, value := range fields {
 		query.Set(field, value)

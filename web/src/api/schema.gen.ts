@@ -2751,7 +2751,7 @@ export interface paths {
         put?: never;
         /**
          * Share the answer of a private question in a comment thread.
-         * @description A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared. This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page. With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation. A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page. `GET /observe/{id}/share-preview` with the same target shows what would be shared first. Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread. Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404. The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
+         * @description A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared. This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page. With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation. A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page. `GET /observe/{id}/share-preview` with the same target shows what would be shared first. An optional `note` is one line of the caller's own plain text: the message's `body` is then the note, a blank line, and the prompt. Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread. Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404. The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
          */
         post: operations["shareObserveRequestAnswer"];
         delete?: never;
@@ -17239,6 +17239,8 @@ export interface operations {
                      * @description For a question asked on Home only, the observation whose page thread gets the question and answer; not with `thread_id`.
                      */
                     observation_id?: string;
+                    /** @description One line of plain text from the caller, at most 500 characters with no line break, control, bidirectional override or hidden character, trimmed. It is posted before the prompt in the same message, and the two together may hold at most 4000 characters. A repeat call keeps the first message as it was. */
+                    note?: string;
                 };
             };
         };
@@ -17261,7 +17263,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerShared"];
                 };
             };
-            /** @description The body is not valid, or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation. */
+            /** @description The body is not valid, or `note` breaks its rule or makes the message longer than 4000 characters (`invalid_request`), or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation. */
             400: {
                 headers: {
                     [name: string]: unknown;

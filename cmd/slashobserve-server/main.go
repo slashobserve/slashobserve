@@ -808,8 +808,8 @@ func saveAnswerError(err error) error {
 }
 
 func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
-	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (revisions.SharedAnswer, error) {
-		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget, note string) (revisions.SharedAnswer, error) {
+		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID, Note: note})
 		if err != nil {
 			return revisions.SharedAnswer{}, shareAnswerError(err)
 		}
@@ -865,6 +865,8 @@ func shareAnswerError(err error) error {
 		return &revisions.ShareTargetError{Message: invalid.Message}
 	case errors.Is(err, threads.ErrRunNotFound):
 		return revisions.ErrRequestNotFound
+	case errors.Is(err, threads.ErrNoteTooLong):
+		return revisions.ErrShareNoteLong
 	case errors.Is(err, threads.ErrNoAnswer):
 		return revisions.ErrNoAnswerToShare
 	case errors.Is(err, threads.ErrNotShareable):

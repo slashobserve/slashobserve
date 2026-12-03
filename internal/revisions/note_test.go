@@ -47,3 +47,29 @@ func TestExtraCallsAreBetweenOneAndTheMaximum(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckShareNote(t *testing.T) {
+	ptr := func(s string) *string { return &s }
+	cases := []struct {
+		name string
+		note *string
+		want string
+		ok   bool
+	}{
+		{"absent note is no note", nil, "", true},
+		{"empty note is invalid", ptr(""), "", false},
+		{"surrounding space is trimmed", ptr("  the cause of the page "), "the cause of the page", true},
+		{"500 characters pass", ptr(strings.Repeat("a", MaxShareNoteRunes)), strings.Repeat("a", MaxShareNoteRunes), true},
+		{"501 characters fail", ptr(strings.Repeat("a", MaxShareNoteRunes+1)), "", false},
+		{"a line break fails", ptr("one\ntwo"), "", false},
+		{"a bidirectional override fails", ptr("keep‮going"), "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := CheckShareNote(c.note)
+			if (err == nil) != c.ok || got != c.want {
+				t.Fatalf("CheckShareNote = %q, %v; want %q, ok %v", got, err, c.want, c.ok)
+			}
+		})
+	}
+}

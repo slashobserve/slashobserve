@@ -1933,6 +1933,7 @@ Shows the answer of a private question (`start_run` with `kind` `ask`) to the pe
 - With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
 - A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
   A wrong target is refused with `invalid_thread` and the reason.
+- `note` posts one line of your own, at most 500 characters, before the question in the same comment; a note that makes the comment longer than 4000 characters is refused with `invalid_request`.
 - It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
   A run is shared once.
 - Only the one who asked can share it, and only when you can comment there.
