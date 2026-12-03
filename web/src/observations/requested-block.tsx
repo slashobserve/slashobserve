@@ -89,7 +89,7 @@ export function RequestedBlock({
   )
 
   return (
-    <div className="flex flex-col gap-3 rounded-card border border-dashed border-border p-3">
+    <div className="flex flex-col gap-3 rounded-card border border-dashed border-primary p-3">
       <p className="text-xs text-muted-foreground">{caption}</p>
       {children}
       {canKeep || canDiscard ? (
