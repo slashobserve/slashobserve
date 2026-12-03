@@ -293,11 +293,36 @@ describe("claim loop", () => {
     expect(client.finishes).toHaveLength(1)
   })
 
-  test("a usable claim forgets the releases counted before it", async () => {
+  test("usable claims of other runs do not reset a run's count of releases", async () => {
     const stop = new AbortController()
     const unusable = offer("a", { model: null })
     const client = new Script(
-      [unusable, unusable, unusable, offer("c"), unusable, "wait"],
+      [
+        unusable,
+        offer("b"),
+        unusable,
+        offer("c"),
+        unusable,
+        offer("d"),
+        unusable,
+        "wait",
+      ],
+      stop
+    )
+    await claimLoop(client, 1, factory, stop.signal, {
+      sleep: instantSleep([]),
+      run: async () => {},
+    })
+    expect(client.releases.map((r) => r.run_id)).toEqual(["a", "a", "a"])
+    expect(client.finishes).toHaveLength(1)
+    expect(client.finishes[0]).toMatchObject({ run_id: "a", outcome: "failed" })
+  })
+
+  test("a usable claim of a run forgets that run's releases", async () => {
+    const stop = new AbortController()
+    const unusable = offer("a", { model: null })
+    const client = new Script(
+      [unusable, unusable, unusable, offer("a"), unusable, "wait"],
       stop
     )
     await claimLoop(client, 1, factory, stop.signal, {

@@ -211,7 +211,7 @@ export async function claimLoop(
       continue
     }
     backoff = start
-    releasesWithoutSettings.clear()
+    releasesWithoutSettings.delete(offered.id)
     handback.held++
     const task: Promise<void> = run(
       client,

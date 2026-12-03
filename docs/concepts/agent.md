@@ -595,6 +595,7 @@ The server keeps the run's lifecycle, enforces the query limits, the cost limit 
 The claim answer to the built-in agent carries the model settings, which no other claimer receives, so the sidecar needs no provider configuration of its own.
 A claim that reaches the sidecar without them is a setup fault: the sidecar hands the run back to the queue with `release_run` and waits before it claims again, 1 second at first and doubling to 30.
 A run that comes back without them after 3 releases is ended as failed with `harness received the run without model settings`, so it does not stay queued with no reason shown.
+The releases are counted per run, so runs the sidecar works in between do not reset the count.
 
 The process also makes the model calls of a query draft, the `draft_query` tool and **Ask** on the logs, traces and metrics pages.
 The server reads the datasource, writes the request and checks each answer; the process takes the draft with `claim_draft`, calls the model and sends each turn back with `finish_draft`.
