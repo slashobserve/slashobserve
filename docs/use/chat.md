@@ -661,6 +661,21 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 - `GET /chats` lists your chats, `GET /chats/{id}` reads one with every turn, and `DELETE /chats/{id}` archives it with its turns.
 - A chat is pinned with `PATCH /observe/{id}` on its first request, which MCP `pin_run` and `unpin_run` call.
 
+### Signals for the scope
+
+The chat reads what your datasources hold before you ask, so its scope can name services and its start page can suggest questions.
+These reads run no model and only read datasources you can query; a datasource only Admins can query is read only for an Admin.
+
+#### Services across datasources
+
+`GET /api/v1/signals/services` lists the services every datasource you can read has seen over a window (`window`, 1 minute to 6 hours, default 1 hour), merged by name.
+Each service names the signals it was seen in (`metrics`, `traces`, `logs`) and the datasources that hold it, and the services seen in the most signals come first.
+It asks each source the way `GET /datasources/{uid}/services` does and shares that route's cache of about a minute, so asking again within a minute reads nothing new.
+A source that does not answer within 8 seconds, or fails, is listed under `unavailable` with a fixed `code` and `message`, and the other sources still answer.
+At most 500 services come back, and `truncated` says when there were more.
+`signal` reads only logs, traces or metrics.
+You may have 2 of these reads in flight at once; a third answers 429.
+
 ### In the dashboard's Chat tab
 
 A dashboard's side panel has a **Chat** tab next to **Activity**, which shows your own chats about that dashboard.

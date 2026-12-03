@@ -82,6 +82,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/server"
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
+	"github.com/slashobserve/slashobserve/internal/signals"
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
 	"github.com/slashobserve/slashobserve/internal/threads"
@@ -444,6 +445,7 @@ func run() error {
 	dashboardsService.SetProposer(proposalsService.Propose)
 	proxyRunner := queryproxy.NewRunner(registry, logger, queryproxy.WithSlots(slots), queryproxy.WithValueCache(), queryproxy.WithMetrics(serverMetrics.Proxy()))
 	proxyHandler := proxyhttp.NewHandler(proxyRunner, dashboardsService, dashboardsService, folderAccess, registry, logger)
+	signalsService := signals.New(signals.Deps{Datasources: registry, Runner: proxyRunner, Logger: logger})
 
 	importsService := imports.New(database, dashboardsService, folderAccess, registry, logger)
 	annotationsService := annotations.New(database, folderAccess, annotations.WithPanels(dashboardsService))
@@ -685,6 +687,7 @@ func run() error {
 			datasourceadmin.NewHandler(datasourceAdmin, logger),
 			inboundmcp.NewHandler(mcpSourcesService, logger),
 			tailhttp.NewHandler(registry, proxyRunner, authService, logger),
+			signals.NewHandler(signalsService, logger),
 			oauthServer,
 		},
 		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},

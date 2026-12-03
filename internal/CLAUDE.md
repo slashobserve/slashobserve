@@ -66,6 +66,7 @@ Only packages whose purpose the name does not make obvious.
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
 - `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
+- `signals`: the chat's scope and start page reads under `/signals`, deterministic and model-free; it reads only `Visible` datasources and answers a failing source in `unavailable` with a fixed message, never the error's text.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
 
 ## Import boundaries

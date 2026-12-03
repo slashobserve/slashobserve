@@ -210,6 +210,8 @@ paths:
     $ref: "./paths/names.yaml#/datasources-uid-labels-name-values"
   /datasources/{uid}/services:
     $ref: "./paths/names.yaml#/datasources-uid-services"
+  /signals/services:
+    $ref: "./paths/signals.yaml#/signals-services"
   /dashboards/{id}/revisions:
     $ref: "./paths/revisions.yaml#/dashboards-id-revisions"
   /dashboards/{id}/revisions/{revision_id}:
@@ -1768,6 +1770,96 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DatasourceStatus"
+    SignalUnavailable:
+      type: object
+      additionalProperties: false
+      required: [datasource, code, message]
+      properties:
+        datasource:
+          type: string
+        signal:
+          type: string
+          enum: [logs, traces, metrics]
+          description: The signal that was asked for; absent when the whole datasource was left out.
+        code:
+          type: string
+          enum: [busy, timeout, unavailable, credentials, refused, failed, no_span_data, unsupported]
+          description: >-
+            Why the source gave nothing.
+            `busy`: the server's shared upstream slots stayed busy.
+            `timeout`: the datasource did not answer in time.
+            `unavailable`: the datasource is not answering.
+            `credentials`: the datasource refused the credentials.
+            `refused`: the datasource refused the read or it hit a datasource limit.
+            `failed`: any other failure.
+            `no_span_data`: the datasource answered but holds no span metrics or spans to compare.
+            `unsupported`: the datasource's type is not read for this answer.
+        message:
+          type: string
+          description: A fixed sentence for the code; never the datasource's own error text.
+    SignalServices:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, services, truncated, read, unavailable]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 60
+        services:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, signals, sources]
+            properties:
+              name:
+                type: string
+              signals:
+                type: array
+                description: The signals the service was seen in, `metrics` first, then `traces`, then `logs`.
+                items:
+                  type: string
+                  enum: [logs, traces, metrics]
+              sources:
+                type: array
+                description: Every datasource and signal the service was seen in, sorted by uid.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [datasource, signal]
+                  properties:
+                    datasource:
+                      type: string
+                    signal:
+                      type: string
+                      enum: [logs, traces, metrics]
+        truncated:
+          type: boolean
+        read:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [datasource, type, signal, field, truncated]
+            properties:
+              datasource:
+                type: string
+              type:
+                type: string
+              signal:
+                type: string
+                enum: [logs, traces, metrics]
+              field:
+                type: string
+                description: The label, attribute, column or field that holds the service; empty when the source has none.
+              truncated:
+                type: boolean
+                description: "`true` when the source listed more than 200 services and only the first 200 were merged."
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalUnavailable"
     DatasourceLimits:
       type: object
       additionalProperties: false

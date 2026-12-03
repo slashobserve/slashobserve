@@ -2248,6 +2248,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/signals/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the services every datasource the caller can read has seen over a recent window, merged by name.
+         * @description The chat's scope bar reads it to offer the services of the whole workspace at once, such as "checkout +2", and to say where each one appears. The server asks every datasource the caller can query that holds services, as `GET /datasources/{uid}/services` does for one, once per signal it holds (ClickHouse once for logs and once for traces), at most 4 at a time. A datasource only Admins can query is read only for an Admin. Services are merged by exact name: each entry lists the `signals` it was seen in (`metrics`, then `traces`, then `logs`) and the `sources`, each a datasource uid and signal. Entries seen in the most signals come first, then those seen in the most sources, then by name. At most 500 services come back; `truncated` is true when the list was cut there, or when a source cut its own list at 200. `read` names every source that answered, with the label, attribute, column or field that holds the service (`field`, empty when the source has none), and `unavailable` every source that did not, with a fixed `code` and `message`, so a client can show the services while saying which sources are missing. Each source's answer is cached for about a minute per datasource, signal and window and shared with the per-datasource route; the whole call gives up on a source after 8 seconds and lists it as `timeout`. `window` is a duration such as `15m` or `1h`, from 1 minute to 6 hours, default 1 hour, ending now. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice, is a 400. Viewers and above may call it, service-account keys included.
+         */
+        get: operations["listSignalServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/revisions": {
         parameters: {
             query?: never;
@@ -5157,6 +5177,47 @@ export interface components {
         };
         DatasourceList: {
             datasources: components["schemas"]["DatasourceStatus"][];
+        };
+        SignalUnavailable: {
+            datasource: string;
+            /**
+             * @description The signal that was asked for; absent when the whole datasource was left out.
+             * @enum {string}
+             */
+            signal?: "logs" | "traces" | "metrics";
+            /**
+             * @description Why the source gave nothing. `busy`: the server's shared upstream slots stayed busy. `timeout`: the datasource did not answer in time. `unavailable`: the datasource is not answering. `credentials`: the datasource refused the credentials. `refused`: the datasource refused the read or it hit a datasource limit. `failed`: any other failure. `no_span_data`: the datasource answered but holds no span metrics or spans to compare. `unsupported`: the datasource's type is not read for this answer.
+             * @enum {string}
+             */
+            code: "busy" | "timeout" | "unavailable" | "credentials" | "refused" | "failed" | "no_span_data" | "unsupported";
+            /** @description A fixed sentence for the code; never the datasource's own error text. */
+            message: string;
+        };
+        SignalServices: {
+            window_seconds: number;
+            services: {
+                name: string;
+                /** @description The signals the service was seen in, `metrics` first, then `traces`, then `logs`. */
+                signals: ("logs" | "traces" | "metrics")[];
+                /** @description Every datasource and signal the service was seen in, sorted by uid. */
+                sources: {
+                    datasource: string;
+                    /** @enum {string} */
+                    signal: "logs" | "traces" | "metrics";
+                }[];
+            }[];
+            truncated: boolean;
+            read: {
+                datasource: string;
+                type: string;
+                /** @enum {string} */
+                signal: "logs" | "traces" | "metrics";
+                /** @description The label, attribute, column or field that holds the service; empty when the source has none. */
+                field: string;
+                /** @description `true` when the source listed more than 200 services and only the first 200 were merged. */
+                truncated: boolean;
+            }[];
+            unavailable: components["schemas"]["SignalUnavailable"][];
         };
         DatasourceLimits: {
             /** @description A duration such as `30s`; empty uses the adapter default. */
@@ -15331,6 +15392,35 @@ export interface operations {
             500: components["responses"]["Internal"];
             502: components["responses"]["QueryBadGateway"];
             504: components["responses"]["QueryTimeout"];
+        };
+    };
+    listSignalServices: {
+        parameters: {
+            query?: {
+                /** @description How far back the window reaches from now, as a duration such as `15m` or `1h`. */
+                window?: string;
+                /** @description Read only this signal; without it every signal each datasource holds is read. */
+                signal?: "logs" | "traces" | "metrics";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The services seen in the window, merged across datasources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalServices"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["Internal"];
         };
     };
     listDashboardRevisions: {

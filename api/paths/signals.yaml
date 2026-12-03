@@ -1,0 +1,48 @@
+signals-services:
+  get:
+    operationId: listSignalServices
+    x-audit: { none: "datasource metadata for the chat's scope bar; carries no query from the caller" }
+    summary: List the services every datasource the caller can read has seen over a recent window, merged by name.
+    description: >-
+      The chat's scope bar reads it to offer the services of the whole workspace at once, such as "checkout +2", and to say where each one appears.
+      The server asks every datasource the caller can query that holds services, as `GET /datasources/{uid}/services` does for one, once per signal it holds (ClickHouse once for logs and once for traces), at most 4 at a time.
+      A datasource only Admins can query is read only for an Admin.
+      Services are merged by exact name: each entry lists the `signals` it was seen in (`metrics`, then `traces`, then `logs`) and the `sources`, each a datasource uid and signal.
+      Entries seen in the most signals come first, then those seen in the most sources, then by name.
+      At most 500 services come back; `truncated` is true when the list was cut there, or when a source cut its own list at 200.
+      `read` names every source that answered, with the label, attribute, column or field that holds the service (`field`, empty when the source has none), and `unavailable` every source that did not, with a fixed `code` and `message`, so a client can show the services while saying which sources are missing.
+      Each source's answer is cached for about a minute per datasource, signal and window and shared with the per-datasource route; the whole call gives up on a source after 8 seconds and lists it as `timeout`.
+      `window` is a duration such as `15m` or `1h`, from 1 minute to 6 hours, default 1 hour, ending now.
+      A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
+      Any query parameter not listed below, or one given twice, is a 400.
+      Viewers and above may call it, service-account keys included.
+    parameters:
+      - name: window
+        in: query
+        description: How far back the window reaches from now, as a duration such as `15m` or `1h`.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 16
+          default: 1h
+      - name: signal
+        in: query
+        description: Read only this signal; without it every signal each datasource holds is read.
+        schema:
+          type: string
+          enum: [logs, traces, metrics]
+    responses:
+      "200":
+        description: The services seen in the window, merged across datasources.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SignalServices"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
