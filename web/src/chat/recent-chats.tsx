@@ -45,7 +45,7 @@ function BenchRow({ chat }: { chat: Chat }) {
             <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
           </span>
         )}
-        <span className="w-[60px] text-right narrow:ml-auto narrow:w-auto">
+        <span className="min-w-[60px] text-right whitespace-nowrap narrow:ml-auto narrow:min-w-0">
           <RelativeTime iso={chat.last_turn_at} />
         </span>
       </span>
@@ -53,7 +53,11 @@ function BenchRow({ chat }: { chat: Chat }) {
   )
 }
 
-export function RecentChats() {
+export function RecentChats({
+  title = "Your recent chats",
+}: {
+  title?: string
+}) {
   const headingId = useId()
   const { chats, query } = useChats({}, recentLimit)
 
@@ -65,7 +69,7 @@ export function RecentChats() {
     <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
       <div className="flex items-center px-3 narrow:px-0">
         <h2 id={headingId} className="flex-1 text-[13px] font-medium">
-          Your recent chats
+          {title}
         </h2>
         <Link
           to="/chats"

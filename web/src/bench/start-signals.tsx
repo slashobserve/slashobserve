@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import {
@@ -34,14 +34,13 @@ import {
   startKindWords,
   suggestedCaption,
   suggestionStart,
-  suggestionWord,
   type StartKind,
 } from "./start-model"
 
 type Suggested =
   components["schemas"]["SuggestedQuestions"]["suggestions"][number]
 
-export function useStartFromHome(scope: ScopeDraft) {
+function useStartFromHome(scope: ScopeDraft) {
   const create = useCreateObserveRequest()
   const openSent = useOpenSent()
   const navigate = useNavigate()
@@ -89,19 +88,6 @@ export function useScopeSuggestions(
     enabled: wanted && read !== null,
   })
   return !wanted || read === null ? [] : (suggested.data?.suggestions ?? [])
-}
-
-export function SuggestionText({ suggestion }: { suggestion: Suggested }) {
-  const word = suggestionWord(suggestion)
-  return (
-    <>
-      {word === null ? null : (
-        <span className="font-medium text-foreground">{word}</span>
-      )}
-      {word === null ? null : " "}
-      {suggestion.text}
-    </>
-  )
 }
 
 const kindIcons = {
@@ -196,10 +182,12 @@ export function StartSignals({
   scope,
   admin,
   examples,
+  listed = true,
 }: {
   scope: ScopeDraft
   admin: boolean
   examples: readonly Example[]
+  listed?: boolean
 }) {
   const read = signalReadOf(scope, admin)
   const changed = useQuery({
@@ -212,6 +200,7 @@ export function StartSignals({
   const datasources = useDatasources().data ?? []
   const narrow = useNarrow()
   const docks = useRailFits()
+  const [railClosed, setRailClosed] = useState(false)
   const moves = read === null ? [] : (changed.data?.moves ?? [])
   const names = (changed.data?.read ?? []).map(
     (entry) =>
@@ -243,7 +232,7 @@ export function StartSignals({
 
   return (
     <>
-      {rows.length === 0 ? null : (
+      {!listed || rows.length === 0 ? null : (
         <StartRows
           heading={suggestions.length > 0 ? heading : "Try one of these"}
           caption={
@@ -263,10 +252,12 @@ export function StartSignals({
           caption={caption}
           reading={changed.isPending}
           pending={pending}
+          closed={railClosed}
           onStart={(kind, prompt) => void start(kind, prompt)}
+          onClosedChange={setRailClosed}
         />
       ) : null}
-      {docks || moves.length === 0 ? null : (
+      {!listed || (docks && !railClosed) || moves.length === 0 ? null : (
         <section aria-label="What changed" className="flex flex-col gap-1.5">
           <p className="flex flex-col gap-0.5 px-3 narrow:px-0">
             <span className="text-[13px] font-medium">What changed</span>

@@ -4,6 +4,7 @@ import {
   describeRange,
   isTimeValue,
   readTimeInput,
+  resolveTime,
 } from "@/lib/time"
 
 type Scope = components["schemas"]["Scope"]
@@ -66,7 +67,7 @@ export function signalWindowOf(
   return relativeWindow.exec(draft.from)?.[1]
 }
 
-export function windowText(
+function windowText(
   draft: Pick<ScopeDraft, "from" | "to" | "timeZone">
 ): string {
   return describeRange(draft.from, draft.to, undefined, draft.timeZone)
@@ -104,14 +105,31 @@ export function datasourcesInScope<T extends { uid: string }>(
   )
 }
 
-export function healthyCountText(
+function isHealthy(
+  datasource: Pick<DatasourceStatus, "health_state" | "slow">
+): boolean {
+  return datasource.health_state === "healthy" && datasource.slow !== true
+}
+
+export function healthyOfText(
   inScope: readonly Pick<DatasourceStatus, "health_state" | "slow">[]
 ): string {
-  const healthy = inScope.filter(
-    (datasource) =>
-      datasource.health_state === "healthy" && datasource.slow !== true
-  ).length
-  return `${healthy} of ${inScope.length} healthy`
+  return `${inScope.filter(isHealthy).length} of ${inScope.length}`
+}
+
+export function unhealthyText(
+  inScope: readonly Pick<
+    DatasourceStatus,
+    "name" | "health_state" | "slow" | "failure_kind"
+  >[]
+): string | null {
+  const down = inScope.flatMap((datasource) => {
+    const health = healthOf(datasource)
+    return health.tone === "critical"
+      ? [`${datasource.name} ${health.word}`]
+      : []
+  })
+  return down.length === 0 ? null : down.join(" · ")
 }
 
 export function servicesText(services: readonly string[]): string {
@@ -133,9 +151,9 @@ function instantOf(value: string): Date {
   return /^[0-9]+$/.test(value) ? new Date(Number(value)) : new Date(value)
 }
 
-export function asOfText(asOf: string, zone: string): string {
-  const at = instantOf(asOf)
-  if (Number.isNaN(at.getTime())) return asOf
+type Clock = { day: string; time: string }
+
+function clockOf(at: Date, zone: string): Clock {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: zone,
     day: "numeric",
@@ -146,21 +164,64 @@ export function asOfText(asOf: string, zone: string): string {
   }).formatToParts(at)
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((item) => item.type === type)?.value ?? ""
-  return `${part("day")} ${part("month")} ${part("hour")}:${part("minute")} ${browserZoneName(at, zone)}`
+  return {
+    day: `${part("day")} ${part("month")}`,
+    time: `${part("hour")}:${part("minute")}`,
+  }
 }
 
-export function scopeLine(
-  draft: ScopeDraft,
-  inScope: number,
-  total: number
+export function asOfShort(asOf: string, zone: string): string {
+  const at = instantOf(asOf)
+  if (Number.isNaN(at.getTime())) return asOf
+  const clock = clockOf(at, zone)
+  return `${clock.day} ${clock.time}`
+}
+
+export function asOfText(asOf: string, zone: string): string {
+  const at = instantOf(asOf)
+  if (Number.isNaN(at.getTime())) return asOf
+  return `${asOfShort(asOf, zone)} ${browserZoneName(at, zone)}`
+}
+
+export function replayText(asOf: string, zone: string): string {
+  return `Replaying as of ${asOfText(asOf, zone)}. Every query reads data up to that moment; nothing after it exists for this chat.`
+}
+
+function referenceOf(draft: Pick<ScopeDraft, "asOf">, now: number): number {
+  if (draft.asOf === null) return now
+  const at = instantOf(draft.asOf).getTime()
+  return Number.isNaN(at) ? now : at
+}
+
+export function windowClock(
+  draft: Pick<ScopeDraft, "from" | "to" | "timeZone" | "asOf">,
+  now: number = Date.now()
 ): string {
-  return [
-    draft.asOf === null
-      ? windowText(draft)
-      : `As of ${asOfText(draft.asOf, draft.timeZone)}`,
-    datasourcesText(inScope, total),
-    servicesText(draft.services),
-  ].join(" · ")
+  const reference = referenceOf(draft, now)
+  const options = { zone: draft.timeZone }
+  const start = resolveTime(draft.from, reference, false, options)
+  const end = resolveTime(draft.to, reference, true, options)
+  if (Number.isNaN(start) || Number.isNaN(end)) return windowText(draft)
+  const today = clockOf(new Date(reference), draft.timeZone).day
+  const from = clockOf(new Date(start), draft.timeZone)
+  const to = clockOf(new Date(end), draft.timeZone)
+  const startText = from.day === today ? from.time : `${from.day} ${from.time}`
+  const endText =
+    to.day === today || to.day === from.day ? to.time : `${to.day} ${to.time}`
+  return `${startText} to ${endText} ${browserZoneName(new Date(end), draft.timeZone)}`
+}
+
+const shortRelative = /^now-([1-9][0-9]*)([mhd])$/
+
+export function windowLabel(
+  draft: Pick<ScopeDraft, "from" | "to" | "timeZone" | "asOf">
+): string | null {
+  if (draft.asOf !== null) {
+    return `As of ${asOfShort(draft.asOf, draft.timeZone)}`
+  }
+  if (!draft.from.startsWith("now") || !draft.to.startsWith("now")) return null
+  const short = draft.to === "now" ? shortRelative.exec(draft.from) : null
+  return short === null ? windowText(draft) : `Last ${short[1]}${short[2]}`
 }
 
 export function readAsOf(

@@ -34,6 +34,7 @@ import {
   RunLink,
   shownAnswer,
 } from "./run-answer"
+import { SharedAskCaption } from "./thread-answer"
 import {
   askedAgentName,
   panelText,
@@ -74,6 +75,7 @@ function MessageRow({
       edited={message.edited_at !== null}
       className={arriving ? arrivingClass : undefined}
     >
+      <SharedAskCaption run={message.run ?? null} />
       <MessageText
         message={message}
         people={people}
@@ -234,6 +236,7 @@ export function ThreadView({
       focused={focused}
       unread={thread.unread ? { onRead: readThread } : undefined}
     >
+      <SharedAskCaption run={root.run ?? null} />
       <MessageText
         message={root}
         people={people}

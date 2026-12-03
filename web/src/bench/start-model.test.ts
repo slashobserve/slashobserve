@@ -12,7 +12,6 @@ import {
   signalReadOf,
   suggestedCaption,
   suggestionStart,
-  suggestionWord,
 } from "./start-model"
 
 describe("start page signals", () => {
@@ -96,10 +95,7 @@ describe("start page signals", () => {
     ).toEqual({ kind: "ask", prompt: "Add a panel" })
   })
 
-  it("says each kind and keeps only questions for a follow-up", () => {
-    expect(suggestionWord({ kind: "ask" })).toBeNull()
-    expect(suggestionWord({ kind: "investigate" })).toBe("Investigate")
-    expect(suggestionWord({ kind: "revise" })).toBe("Change")
+  it("keeps only questions for a follow-up", () => {
     expect(
       followUpQuestions([
         { kind: "investigate", text: "Why did payment errors rise?" },
