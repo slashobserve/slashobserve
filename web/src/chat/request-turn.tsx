@@ -494,6 +494,7 @@ export function RequestTurn({
                     showOpenLink
                     chatId={detail.chat_id ?? undefined}
                     actions={answerActions}
+                    canSave={request.requested_by.id === principal.id}
                   />
                 )}
                 {detail.finding.ask_on !== null && words !== null ? (

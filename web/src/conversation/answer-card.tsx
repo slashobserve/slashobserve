@@ -29,6 +29,14 @@ import {
   useWithdrawShare,
 } from "@/observe/queries"
 
+import {
+  Claims,
+  Coverage,
+  EvidenceFigure,
+  revealEvidence,
+} from "@/bench/claims"
+import { evidenceItems } from "@/bench/claims-model"
+
 import { useRevisionsAsked } from "./revisions-asked"
 import { subjectOf } from "./send-plan"
 
@@ -91,7 +99,7 @@ function toastError(error: Error) {
   toast.error(problemText(error))
 }
 
-function CreateObservation({
+export function CreateObservation({
   requestId,
   variant,
 }: {
@@ -355,6 +363,9 @@ export function AnswerCard({
   actions,
 }: Props) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
+  const items = useMemo(() => evidenceItems(finding), [finding])
+  const claims = finding.claims ?? []
+  const [picked, setPicked] = useState<string | null>(null)
   const [unfolded, setUnfolded] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
   const revisionAsked = useRevisionsAsked((state) =>
@@ -382,20 +393,46 @@ export function AnswerCard({
   const change = finding.suggested_change
   const observationId = finding.observation_id
   const createInRow = canSave && observationId === null && !unfolded
+
+  function pick(id: string) {
+    setPicked(id)
+    setUnfolded(true)
+    revealEvidence(requestId, id)
+  }
+
+  const written = (
+    <Suspense
+      fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
+    >
+      <FindingMarkdown markdown={finding.markdown} agent />
+    </Suspense>
+  )
   return (
     <div className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3">
-      <div className="text-sm leading-normal">
-        <Suspense
-          fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
-        >
-          <FindingMarkdown markdown={finding.markdown} agent />
-        </Suspense>
-      </div>
+      {claims.length === 0 ? (
+        <div className="text-sm leading-normal">{written}</div>
+      ) : (
+        <>
+          <Claims
+            claims={claims}
+            items={items}
+            selected={picked}
+            onPick={pick}
+          />
+          <details className="text-[13px]">
+            <summary className="cursor-pointer text-muted-foreground">
+              Show the answer as written
+            </summary>
+            <div className="pt-2 text-sm leading-normal">{written}</div>
+          </details>
+        </>
+      )}
       {change === null ? null : (
         <p className="text-[13px] wrap-anywhere text-muted-foreground">
           Suggested change: {change}
         </p>
       )}
+      <Coverage finding={finding} />
       <div className="flex flex-wrap items-center gap-2">
         {panels.length === 0 ? null : (
           <Button
@@ -487,16 +524,30 @@ export function AnswerCard({
         <div id={evidenceId} className="flex flex-col gap-2.5">
           <div className="@container">
             <div className="grid grid-cols-1 gap-2.5 @[640px]:grid-cols-2">
-              {panels.map((panel) => (
-                <EvidencePanel
-                  key={panel.id}
-                  findingId={finding.id}
-                  panel={panel}
-                  from={finding.from}
-                  to={finding.to}
-                  height={evidenceHeight}
-                />
-              ))}
+              {panels.map((panel, index) => {
+                const item = items[index]
+                const chart = (
+                  <EvidencePanel
+                    findingId={finding.id}
+                    panel={panel}
+                    from={item?.from ?? finding.from}
+                    to={item?.to ?? finding.to}
+                    height={evidenceHeight}
+                  />
+                )
+                return item === undefined ? (
+                  <div key={panel.id}>{chart}</div>
+                ) : (
+                  <EvidenceFigure
+                    key={panel.id}
+                    item={item}
+                    requestId={requestId}
+                    selected={picked === item.id}
+                  >
+                    {chart}
+                  </EvidenceFigure>
+                )
+              })}
             </div>
           </div>
           {observationId === null && canSave ? (

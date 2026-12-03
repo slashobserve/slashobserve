@@ -1,0 +1,227 @@
+import { useMemo, type ReactNode } from "react"
+
+import type { components } from "@/api/schema.gen"
+import { useQuery } from "@tanstack/react-query"
+
+import { datasourcesQuery } from "@/datasources/queries"
+import { describeRange } from "@/lib/time"
+import { cn } from "@/lib/utils"
+
+import {
+  checkedText,
+  claimEvidenceLabel,
+  notCheckedText,
+  refusedText,
+  strengthText,
+  type EvidenceItem,
+} from "./claims-model"
+import { evidenceElementId } from "./run-record"
+
+type Finding = components["schemas"]["Finding"]
+
+export function revealEvidence(requestId: string, evidenceId: string) {
+  requestAnimationFrame(() => {
+    const element = document.getElementById(
+      evidenceElementId(requestId, evidenceId)
+    )
+    if (element === null) return
+    element.scrollIntoView({ block: "nearest" })
+    element.focus({ preventScroll: true })
+  })
+}
+
+export function Claims({
+  claims,
+  items,
+  selected,
+  onPick,
+}: {
+  claims: components["schemas"]["FindingClaim"][]
+  items: readonly EvidenceItem[]
+  selected: string | null
+  onPick: (evidenceId: string) => void
+}) {
+  return (
+    <ol aria-label="Claims" className="flex flex-col gap-1.5 text-sm">
+      {claims.map((claim, index) => (
+        <li key={index} className="flex flex-wrap items-baseline gap-x-2">
+          <span className="min-w-0 wrap-anywhere">{claim.text}</span>
+          {claim.inferred || claim.evidence.length === 0 ? (
+            <span className="rounded-chip border border-dashed px-1.5 text-xs text-muted-foreground">
+              Inferred
+            </span>
+          ) : (
+            claim.evidence.map((id) => {
+              const label = claimEvidenceLabel(id, items)
+              const title = items.find((item) => item.id === id)?.title
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={selected === id}
+                  aria-label={
+                    title === undefined
+                      ? `Evidence ${label}`
+                      : `Evidence ${label}: ${title}`
+                  }
+                  onClick={() => onPick(id)}
+                  className="rounded-chip border px-1.5 font-mono text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background"
+                >
+                  {label}
+                </button>
+              )
+            })
+          )}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function EvidenceFigure({
+  item,
+  requestId,
+  selected,
+  zone,
+  children,
+}: {
+  item: EvidenceItem
+  requestId: string
+  selected: boolean
+  zone?: string | undefined
+  children: ReactNode
+}) {
+  return (
+    <figure
+      id={evidenceElementId(requestId, item.id)}
+      tabIndex={-1}
+      aria-current={selected || undefined}
+      className={cn(
+        "flex min-w-0 scroll-mt-4 flex-col gap-1 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        selected &&
+          "ring-2 ring-foreground ring-offset-2 ring-offset-background"
+      )}
+    >
+      <figcaption className="flex flex-wrap items-baseline gap-x-2 text-xs">
+        <span className="font-mono font-medium">{item.label}</span>
+        <span className="min-w-0 wrap-anywhere">{item.title}</span>
+        <span className="text-muted-foreground">
+          {describeRange(item.from, item.to, [], zone)}
+          {item.own ? ", its own window" : ""}
+        </span>
+      </figcaption>
+      {children}
+    </figure>
+  )
+}
+
+function useDatasourceNames(enabled: boolean): ReadonlyMap<string, string> {
+  const datasources = useQuery({
+    ...datasourcesQuery(),
+    staleTime: 60_000,
+    enabled,
+  })
+  return useMemo(
+    () =>
+      new Map(
+        (datasources.data ?? []).map((datasource) => [
+          datasource.uid,
+          datasource.name,
+        ])
+      ),
+    [datasources.data]
+  )
+}
+
+export function Coverage({
+  finding,
+}: {
+  finding: Pick<
+    Finding,
+    "checked" | "not_checked" | "reads_refused" | "strength" | "confidence"
+  >
+}) {
+  const checked = finding.checked ?? []
+  const notChecked = finding.not_checked ?? []
+  const names = useDatasourceNames(checked.length + notChecked.length > 0)
+  const refused = refusedText(finding.reads_refused ?? 0)
+  const strength = strengthText(finding)
+  if (
+    checked.length === 0 &&
+    notChecked.length === 0 &&
+    refused === null &&
+    strength === null
+  )
+    return null
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-2 text-[13px]">
+      {strength === null ? null : (
+        <>
+          <dt className="text-muted-foreground">Strength</dt>
+          <dd>{strength}</dd>
+        </>
+      )}
+      <dt className="text-muted-foreground">Checked</dt>
+      <dd className="wrap-anywhere">
+        {checked.length === 0 ? "Nothing listed" : checkedText(checked, names)}
+      </dd>
+      <dt className="text-muted-foreground">Not checked</dt>
+      <dd className="wrap-anywhere">
+        {notChecked.length === 0
+          ? "Nothing listed"
+          : notChecked.map((item) => notCheckedText(item, names)).join(" · ")}
+        {refused === null ? null : (
+          <span className="block text-xs text-muted-foreground">{refused}</span>
+        )}
+      </dd>
+    </dl>
+  )
+}
+
+export function RuledOut({
+  finding,
+  items,
+  onPick,
+}: {
+  finding: Pick<Finding, "hypotheses">
+  items: readonly EvidenceItem[]
+  onPick: (evidenceId: string) => void
+}) {
+  const hypotheses = finding.hypotheses ?? []
+  if (hypotheses.length === 0) return null
+  return (
+    <ul
+      aria-label="Hypotheses tested"
+      className="flex flex-col gap-1 text-[13px]"
+    >
+      {hypotheses.map((hypothesis, index) => (
+        <li key={index} className="flex flex-wrap items-baseline gap-x-2">
+          <span
+            className={cn(
+              "text-xs font-medium",
+              hypothesis.status === "ruled_out" && "text-muted-foreground"
+            )}
+          >
+            {hypothesis.status === "confirmed" ? "Confirmed" : "Ruled out"}
+          </span>
+          <span className="min-w-0 wrap-anywhere">{hypothesis.text}</span>
+          {hypothesis.evidence.map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onPick(id)}
+              className="rounded-chip border px-1.5 font-mono text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {claimEvidenceLabel(id, items)}
+            </button>
+          ))}
+          {hypothesis.detail === null ? null : (
+            <span className="basis-full text-xs wrap-anywhere text-muted-foreground">
+              {hypothesis.detail}
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}

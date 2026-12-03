@@ -83,6 +83,24 @@ A chat takes its title from the start of your message instead: its first line, c
 
 For why a dashboard or a window looks wrong, use [Investigate](investigate.md).
 
+### Claims and what was checked
+
+When the agent lists its answer as claims, the answer shows them one sentence each instead of a block of text.
+Each claim ends with the evidence that shows it, as chips E1 to E8, or with "Inferred" when the agent reasoned it from what it read rather than showing it.
+A chip unfolds the evidence and marks that panel, and each panel is labelled with its number, its title and its window; a panel the agent read in a window of its own, such as a baseline before the incident, says "its own window".
+**Show the answer as written** opens the whole answer as the agent wrote it.
+An answer without claims shows the written answer as before.
+
+Every answer then ends with what it rests on:
+
+- **Checked** names the datasources the answer was read from.
+- **Not checked** names what it left out and why, such as "loki (unreachable)", "es-payments (no access)" or "per-request causality (holds nothing about this)".
+  When reads were refused at the call limit, a line says the counts may be partial.
+- **Strength**, on an investigation, says how many reads back its cause, such as "Confirmed by 3 reads".
+
+An investigation's finding also lists the possible causes it tested, each Confirmed or Ruled out with the evidence that decided it.
+An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, and nobody else sees it until you choose that.
+
 ### What an answer offers
 
 An answer's actions sit in one row, each where it applies:

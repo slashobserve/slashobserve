@@ -263,6 +263,38 @@ describe("AnswerCard", () => {
     expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
   })
 
+  it("shows claims with their evidence and unfolds the one a chip names", async () => {
+    const { user } = renderCard({
+      finding: finding({
+        evidence: [
+          { id: "evidence-1", type: "timeseries", title: "Error rate" },
+          { id: "evidence-2", type: "timeseries", title: "Latency" },
+        ],
+        claims: [
+          {
+            text: "Errors doubled at 10:02.",
+            figures: [],
+            evidence: ["evidence-2"],
+            inferred: false,
+          },
+          {
+            text: "The deploy caused it.",
+            figures: [],
+            evidence: [],
+            inferred: true,
+          },
+        ],
+      }),
+    })
+    const claims = await screen.findByRole("list", { name: "Claims" })
+    expect(claims).toHaveTextContent("Errors doubled at 10:02.")
+    expect(claims).toHaveTextContent("Inferred")
+    const chip = screen.getByRole("button", { name: "Evidence E2: Latency" })
+    await user.click(chip)
+    expect(chip).toHaveAttribute("aria-pressed", "true")
+    expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
+  })
+
   it("shows no chip for an answer without evidence", async () => {
     renderCard({ finding: finding({ evidence: [] }) })
     expect(await screen.findByText("doubled")).toBeInTheDocument()
