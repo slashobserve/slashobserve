@@ -330,6 +330,10 @@ export function RequestTurn({
     window: detail === undefined ? null : windowText(detail),
   })
   const tracksStages = readsData && usage?.stage !== undefined
+  const stepRange = {
+    from: detail?.from ?? null,
+    to: detail?.to ?? null,
+  }
 
   return (
     <section
@@ -400,7 +404,12 @@ export function RequestTurn({
                   ) : null}
                 </div>
               ) : null}
-              <QuerySteps steps={steps} requestId={summary.id} latest={4} />
+              <QuerySteps
+                steps={steps}
+                requestId={summary.id}
+                range={stepRange}
+                latest={4}
+              />
               <StepTimeline
                 steps={steps}
                 working={showsWorkingRow(request, stalled)}
@@ -438,7 +447,11 @@ export function RequestTurn({
               <div className="flex flex-col gap-2.5 pt-2.5 pl-0.5">
                 {detail !== undefined ? (
                   <>
-                    <QuerySteps steps={steps} requestId={summary.id} />
+                    <QuerySteps
+                      steps={steps}
+                      requestId={summary.id}
+                      range={stepRange}
+                    />
                     <StepTimeline
                       steps={steps}
                       working={false}

@@ -1,5 +1,10 @@
+import { Link } from "@tanstack/react-router"
+import { CompassIcon } from "lucide-react"
+
 import type { components } from "@/api/schema.gen"
 import { CopyButton } from "@/components/copy-button"
+import { buttonVariants } from "@/components/ui/button"
+import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
 import { StatusIcon, StatusLabel } from "@/components/status-label"
 import { stepRefusalText } from "@/chat/failure-text"
 import { cn } from "@/lib/utils"
@@ -17,6 +22,7 @@ import {
   stages,
   type RunKind,
 } from "./run-record"
+import { stepExploreTarget, type StepRange } from "./step-explore"
 
 type AgentStep = components["schemas"]["AgentStep"]
 type AgentUsage = components["schemas"]["AgentUsage"]
@@ -197,11 +203,24 @@ function showEvidence(elementId: string) {
 function QueryStep({
   step,
   requestId,
+  range,
+  datasourceType,
 }: {
   step: AgentStep
   requestId: string
+  range: StepRange
+  datasourceType: (uid: string) => string | undefined
 }) {
   const query = step.query
+  const explore =
+    query === undefined
+      ? null
+      : stepExploreTarget(
+          query,
+          step.tool,
+          datasourceType(query.datasource_uid),
+          range
+        )
   const failed = step.status === "error"
   const refusal = failed ? stepRefusalText(step.message) : null
   return (
@@ -232,6 +251,19 @@ function QueryStep({
               variant="ghost"
               size="icon-xs"
             />
+            {explore === null ? null : (
+              <Link
+                {...explore}
+                aria-label="Open in Explore"
+                title="Open in Explore"
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "icon-xs" }),
+                  "text-muted-foreground"
+                )}
+              >
+                <CompassIcon aria-hidden="true" />
+              </Link>
+            )}
           </span>
         )}
         {query === undefined || failed ? null : (
@@ -274,12 +306,15 @@ function shownSteps(steps: readonly AgentStep[]): AgentStep[] {
 export function QuerySteps({
   steps,
   requestId,
+  range,
   latest,
 }: {
   steps: readonly AgentStep[]
   requestId: string
+  range: StepRange
   latest?: number | undefined
 }) {
+  const datasources = useDatasources().data
   const reads = shownSteps(steps)
   if (reads.length === 0) return null
   const shown = latest === undefined ? reads : reads.slice(-latest)
@@ -296,6 +331,8 @@ export function QuerySteps({
             key={`${step.at}-${index}`}
             step={step}
             requestId={requestId}
+            range={range}
+            datasourceType={(uid) => datasourceTypeOf(datasources, uid)}
           />
         ))}
       </ul>

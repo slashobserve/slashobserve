@@ -382,7 +382,9 @@ Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **
 The same line ends with what the run cost so far: "step 7 · about $0.04 so far · Dec 3, 20:19 to 21:19 IST" while it runs, and "12 steps · 22s · under $0.01" and the window once it ends.
 The question follows as the record's title.
 
-Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+**Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.
+It is left out for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
 An empty result is a result, not an error.
 A query whose result became a piece of evidence in the answer says so, such as "became E1", and that link moves to the evidence.
 A query that failed shows the error at that step; a read refused because its datasource is outside the chat's scope says so in words.
