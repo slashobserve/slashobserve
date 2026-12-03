@@ -50,10 +50,12 @@ export function useChatScroll(
       const margin =
         (parseFloat(getComputedStyle(section).scrollMarginTop) || 0) +
         (parseFloat(getComputedStyle(parent).scrollPaddingTop) || 0)
-      parent.scrollTop +=
+      const offset =
         section.getBoundingClientRect().top -
         parent.getBoundingClientRect().top -
         margin
+      const inView = offset >= 0 && offset <= (parent.clientHeight - margin) / 2
+      if (!inView) parent.scrollTop += offset
     }
     lastTop = parent.scrollTop
     pinned.current = section === undefined && atEnd()
