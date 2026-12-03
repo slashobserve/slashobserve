@@ -91,6 +91,7 @@ def test_one_attempt_per_task(tmp_path):
         "investigation_calls_max": 40,
         "finding_grounding": "enforce",
         "investigation_brief": "on",
+        "code_mode": "server default",
         "llm_effort": "server default",
         "run_max_cost_usd": 0.5,
         "wall_timeout_sec": None,
@@ -475,3 +476,17 @@ def test_the_kept_results_are_valid_and_the_readme_table_matches_them():
         assert "schema" in json.loads(path.read_text()), path.name
     readme = (results.RESULTS_DIR / "README.md").read_text()
     assert readme == results.render_readme(readme, runs)
+
+
+def test_code_mode_is_recorded_as_given_and_jobs_with_it_on_and_off_disagree(tmp_path):
+    on = write_job(tmp_path, "on")
+    write_trial(on, "task-a", "AAA", 1.0, kwargs={"code_mode": "true"})
+    assert build_from([on])["settings"]["code_mode"] is True
+    off = write_job(tmp_path, "off")
+    write_trial(off, "task-a", "BBB", 1.0)
+    assert build_from([off])["settings"]["code_mode"] == "server default"
+    mixed = write_job(tmp_path, "mixed")
+    write_trial(mixed, "task-a", "CCC", 1.0, kwargs={"code_mode": "true"})
+    write_trial(mixed, "task-b", "DDD", 1.0, kwargs={"code_mode": "false"})
+    with pytest.raises(results.ResultsError, match="the settings"):
+        build_from([mixed])

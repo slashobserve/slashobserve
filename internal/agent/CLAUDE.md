@@ -56,6 +56,6 @@
 
 ## Prompts
 
-- The run text files (`system.md`, `investigate.md`, `playbook/`, `scope.md`, `facts.md`, `ledger.md`) belong to the harness, which imports them at build time.
+- The run text files (`system.md`, `investigate.md`, `playbook/`, `scope.md`, `facts.md`, `ledger.md`, `code.md`) belong to the harness, which imports them at build time.
 - Go embeds only what the MCP prompt `observe` serves: `prompts.Build(types)` and `prompts.Investigate()`.
 - The tool tests read `investigate.md`, the playbooks and `ledger.md` from disk to check them against the tool sets and limits.

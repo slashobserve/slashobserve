@@ -23,6 +23,7 @@ type Cases = {
     task: Task
     facts: boolean
     ledger: boolean
+    code: boolean
     guide: string
   })[]
   build: (Hash & { guide: string })[]
@@ -42,7 +43,9 @@ const guide = "guide-prometheus.md"
 function variants(): Variant[] {
   return ["" as Task, ...tasks].flatMap((task) =>
     [false, true].flatMap((facts) =>
-      [false, true].map((ledger) => ({ task, facts, ledger }))
+      [false, true].flatMap((ledger) =>
+        [false, true].map((code) => ({ task, facts, ledger, code }))
+      )
     )
   )
 }
@@ -62,7 +65,10 @@ if (updating) {
   )
   writeFileSync(
     resolve(goldens, "investigate-full-facts-ledger-prometheus.md"),
-    investigateFor({ task: "", facts: true, ledger: true }, golden(guide))
+    investigateFor(
+      { task: "", facts: true, ledger: true, code: true },
+      golden(guide)
+    )
   )
   writeFileSync(
     resolve(goldens, "build-prometheus.md"),
@@ -74,7 +80,12 @@ describe("investigateFor", () => {
   test("matches its golden for every task and variant", () => {
     expect(cases.investigate.length).toBe(variants().length)
     for (const c of cases.investigate) {
-      const v: Variant = { task: c.task, facts: c.facts, ledger: c.ledger }
+      const v: Variant = {
+        task: c.task,
+        facts: c.facts,
+        ledger: c.ledger,
+        code: c.code,
+      }
       expect({
         ...v,
         guide: c.guide,
@@ -85,7 +96,10 @@ describe("investigateFor", () => {
 
   test("matches the readable golden", () => {
     expect(
-      investigateFor({ task: "", facts: true, ledger: true }, golden(guide))
+      investigateFor(
+        { task: "", facts: true, ledger: true, code: true },
+        golden(guide)
+      )
     ).toBe(golden("investigate-full-facts-ledger-prometheus.md"))
   })
 })

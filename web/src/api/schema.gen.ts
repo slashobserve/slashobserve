@@ -6325,8 +6325,17 @@ export interface components {
             name: string;
             /** @enum {string} */
             type: "time" | "number" | "string" | "bool" | "other";
-            /** @description Time fields hold epoch milliseconds as integers, number fields hold numbers with `null` for gaps, and `other` fields hold JSON exactly as the datasource adapter produced it. */
+            /** @description Time fields hold epoch milliseconds as integers, number fields hold numbers with `null` for gaps, and `other` fields hold JSON exactly as the datasource adapter produced it. A NaN or infinite number is `null` here and its index is listed in `entities`. */
             values: unknown[];
+            /** @description The indexes into `values` whose `null` stands for a value JSON cannot hold, absent when there are none. A reader that ignores this member sees those values as gaps. */
+            entities?: {
+                /** @description Indexes of NaN values, such as `histogram_quantile` over empty buckets or 0 divided by 0. */
+                nan?: number[];
+                /** @description Indexes of positive infinity, such as a positive number divided by 0. */
+                inf?: number[];
+                /** @description Indexes of negative infinity. */
+                neg_inf?: number[];
+            };
         };
         Frame: {
             /** @description The ref of the panel query that produced this frame: its written ref, or A, B, C... by position. */

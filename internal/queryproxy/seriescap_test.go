@@ -1,6 +1,7 @@
 package queryproxy
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -47,6 +48,23 @@ func TestCapSeriesKeepsTheHighestPeaksInTheirOriginalOrder(t *testing.T) {
 	}
 	if len(frames) != 5 {
 		t.Fatal("the input slice was changed")
+	}
+}
+
+func TestCapSeriesRanksByFiniteValuesOnly(t *testing.T) {
+	frames := []datasource.Frame{
+		routeFrame("/inf", datasource.Number(math.Inf(1)), 1.0),
+		routeFrame("/neg", datasource.Number(math.Inf(-1)), math.Inf(-1)),
+		routeFrame("/nan", datasource.Number(math.NaN()), math.NaN()),
+		routeFrame("/raw", math.Inf(1), 2.0),
+		routeFrame("/five", 5.0, nil),
+	}
+	kept, shown, total := CapSeries(frames, 3)
+	if got := routeNames(kept); !slices.Equal(got, []string{"/inf", "/raw", "/five"}) {
+		t.Fatalf("kept = %v", got)
+	}
+	if shown != 3 || total != 5 {
+		t.Fatalf("shown/total = %d/%d", shown, total)
 	}
 }
 

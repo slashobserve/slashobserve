@@ -121,6 +121,7 @@ func agentSettingsOf(a config.Agent) *claims.AgentSettings {
 		BriefSweep:            a.InvestigationBrief,
 		SessionRenewBytes:     a.SessionRenewBytes,
 		MaxModelCalls:         a.MaxRunModelCalls,
+		CodeMode:              a.CodeMode,
 	}
 }
 

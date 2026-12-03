@@ -51,6 +51,13 @@ def test_loop_settings_are_accepted_from_the_command_line(tmp_path):
     assert instance._options.finding_grounding == "off"
     unset = bench_agent.SlashObserveAgent(logs_dir=tmp_path, model_name="replay/replay")
     assert unset._options.investigation_loop is None
+    assert unset._options.code_mode is None
+
+
+def test_code_mode_is_accepted_from_the_command_line(tmp_path):
+    instance = bench_agent.SlashObserveAgent(logs_dir=tmp_path, model_name="replay/replay", code_mode="true")
+    assert instance._options.code_mode is True
+    assert instance._options.server_settings()["code_mode"] is True
 
 
 def test_finding_grounding_is_enforced_unless_given(tmp_path):

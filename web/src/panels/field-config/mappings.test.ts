@@ -187,9 +187,30 @@ describe("value mappings", () => {
     ).toBe("2%")
   })
 
+  it("shows NaN and infinite values by name, with no threshold for NaN", () => {
+    const thresholds = config({
+      thresholdMode: "absolute",
+      thresholds: [{ color: "ok" }, { value: 80, color: "critical" }],
+      noValue: "n/a",
+    })
+    expect(displayValue(NaN, thresholds)).toMatchObject({
+      text: "NaN",
+      numeric: null,
+      mapped: false,
+    })
+    expect(displayValue(NaN, thresholds).threshold.level).toBe("base")
+    expect(displayValue(Infinity, config({ unit: "bytes" }))).toMatchObject({
+      text: "+Inf",
+      numeric: null,
+    })
+    expect(displayValue(-Infinity, config()).text).toBe("-Inf")
+    expect(displayValue(Infinity, thresholds).threshold.color).toBe(
+      displayValue(90, thresholds).threshold.color
+    )
+  })
+
   it("shows noValue, else a dash, for an absent value", () => {
     expect(displayValue(null, config()).text).toBe("-")
-    expect(displayValue(NaN, config()).text).toBe("-")
     expect(displayValue("", config()).text).toBe("-")
     expect(displayValue(null, config({ noValue: "n/a" }))).toMatchObject({
       text: "n/a",

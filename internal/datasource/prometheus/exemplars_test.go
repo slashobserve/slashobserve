@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -120,8 +121,8 @@ func TestQueryExemplarsFrames(t *testing.T) {
 	if !reflect.DeepEqual(second.Fields[0].Values, wantTimes) {
 		t.Errorf("times = %v, want %v (oldest first)", second.Fields[0].Values, wantTimes)
 	}
-	if !reflect.DeepEqual(second.Fields[1].Values, []any{nil, 0.7}) {
-		t.Errorf("values = %v, want [nil 0.7] (NaN becomes nil)", second.Fields[1].Values)
+	if nan, ok := second.Fields[1].Values[0].(datasource.NonFinite); !ok || !math.IsNaN(float64(nan)) || second.Fields[1].Values[1] != 0.7 {
+		t.Errorf("values = %#v, want [NaN 0.7] with NaN kept as non-finite", second.Fields[1].Values)
 	}
 	if !reflect.DeepEqual(second.Fields[2].Values, []any{"", "s2"}) {
 		t.Errorf("span = %v, want an empty string where the exemplar lacks the key", second.Fields[2].Values)

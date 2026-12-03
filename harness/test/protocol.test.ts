@@ -248,10 +248,12 @@ describe("protocol", () => {
         brief_sweep: true,
         session_renew_bytes: 0,
         max_model_calls: 300,
+        code_mode: true,
       },
     })
     expect(parsed.agent?.task_calls.measure).toBe(16)
     expect(parsed.agent?.max_model_calls).toBe(300)
+    expect(parsed.agent?.code_mode).toBe(true)
     expect(
       claimAnswer.parse({ ...claimed, model, agent: {} }).agent?.max_model_calls
     ).toBe(0)
@@ -260,6 +262,12 @@ describe("protocol", () => {
     expect(
       claimAnswer.parse({ ...claimed, model, agent: { loop: "yes" } }).agent
     ).toBeNull()
+  })
+
+  test("code mode is off when the server sends none", () => {
+    expect(
+      claimAnswer.parse({ ...claimed, model, agent: {} }).agent?.code_mode
+    ).toBe(false)
   })
 
   test("grounding is off or enforce, and enforce when the server sends none", () => {

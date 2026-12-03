@@ -377,13 +377,50 @@ func adhocDashboard(inst datasource.Instance, panelType spec.PanelType, in insta
 }
 
 type seriesOut struct {
-	Name    string            `json:"name"`
-	Labels  map[string]string `json:"labels,omitempty"`
-	Points  int               `json:"points"`
-	NonNull int               `json:"non_null"`
-	Min     *float64          `json:"min,omitempty"`
-	Max     *float64          `json:"max,omitempty"`
-	Last    *float64          `json:"last,omitempty"`
+	Name          string            `json:"name"`
+	Labels        map[string]string `json:"labels,omitempty"`
+	Points        int               `json:"points"`
+	NonNull       int               `json:"non_null"`
+	Min           *float64          `json:"min,omitempty"`
+	Max           *float64          `json:"max,omitempty"`
+	Last          *float64          `json:"last,omitempty"`
+	LastNonFinite string            `json:"last_non_finite,omitempty"`
+	NonFinite     *nonFiniteOut     `json:"non_finite,omitempty"`
+}
+
+type nonFiniteOut struct {
+	NaN    int `json:"nan,omitempty"`
+	Inf    int `json:"inf,omitempty"`
+	NegInf int `json:"neg_inf,omitempty"`
+}
+
+func (c *nonFiniteOut) add(n float64) *nonFiniteOut {
+	if c == nil {
+		c = &nonFiniteOut{}
+	}
+	switch {
+	case math.IsNaN(n):
+		c.NaN++
+	case n > 0:
+		c.Inf++
+	default:
+		c.NegInf++
+	}
+	return c
+}
+
+func finite(n float64) bool {
+	return !math.IsNaN(n) && !math.IsInf(n, 0)
+}
+
+func nonFiniteText(n float64) string {
+	switch {
+	case math.IsNaN(n):
+		return "NaN"
+	case n > 0:
+		return "+Inf"
+	}
+	return "-Inf"
 }
 
 type columnOut struct {
@@ -753,12 +790,16 @@ func frameSeries(f datasource.Frame) []seriesOut {
 func fieldSeries(labels map[string]string, field datasource.Field) seriesOut {
 	s := seriesOut{Name: clip(field.Name, maxStepNameBytes), Labels: clippedLabels(labels), Points: len(field.Values)}
 	for _, v := range field.Values {
-		n, ok := v.(float64)
-		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+		n, ok := datasource.Float(v)
+		if !ok {
 			continue
 		}
 		s.NonNull++
-		s.Last = &n
+		if !finite(n) {
+			s.Last, s.LastNonFinite, s.NonFinite = nil, nonFiniteText(n), s.NonFinite.add(n)
+			continue
+		}
+		s.Last, s.LastNonFinite = &n, ""
 		if s.Min == nil || n < *s.Min {
 			s.Min = &n
 		}

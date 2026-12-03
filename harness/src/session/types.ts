@@ -5,6 +5,7 @@ export type ToolSpec = {
   name: string
   description: string
   inputSchema: Record<string, unknown>
+  outputSchema?: Record<string, unknown>
   readOnly?: boolean
 }
 

@@ -1,3 +1,4 @@
+import code from "../../../internal/agent/prompts/code.md" with { type: "text" }
 import facts from "../../../internal/agent/prompts/facts.md" with { type: "text" }
 import investigate from "../../../internal/agent/prompts/investigate.md" with { type: "text" }
 import ledger from "../../../internal/agent/prompts/ledger.md" with { type: "text" }
@@ -43,6 +44,7 @@ export type Variant = {
   task: Task
   facts: boolean
   ledger: boolean
+  code: boolean
 }
 
 export function system(): string {
@@ -82,6 +84,9 @@ export function investigateBody(v: Variant): string {
   }
   if (v.ledger) {
     parts.push(trimmed(ledger))
+  }
+  if (v.code) {
+    parts.push(trimmed(code))
   }
   return parts.join("\n\n") + "\n"
 }

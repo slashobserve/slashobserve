@@ -52,7 +52,11 @@ func valuesOf(t *testing.T, f datasource.Frame) []float64 {
 			out[i] = null
 			continue
 		}
-		out[i] = v.(float64)
+		n, ok := datasource.Float(v)
+		if !ok {
+			t.Fatalf("value %d is a %T", i, v)
+		}
+		out[i] = n
 	}
 	return out
 }
@@ -123,6 +127,18 @@ func TestMath(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestMathKeepsInfiniteValuesAndWritesNaNAsAGap(t *testing.T) {
+	a := []datasource.Frame{{Fields: []datasource.Field{
+		{Name: "Time", Type: datasource.FieldTime, Values: []any{at(0), at(30), at(60)}},
+		{Name: "Value", Type: datasource.FieldNumber, Values: []any{datasource.Number(math.Inf(1)), datasource.Number(math.NaN()), 4.0}},
+	}}}
+	out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "0 - $A"}, map[string][]datasource.Frame{"A": a})
+	values := out[0].Fields[1].Values
+	if values[0] != datasource.NonFinite(math.Inf(-1)) || values[1] != nil || values[2] != -4.0 {
+		t.Fatalf("values = %#v", values)
 	}
 }
 

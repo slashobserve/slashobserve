@@ -22,6 +22,8 @@ Session rules (retry in one place, append-only provider history, reasoning parts
 - `src/prompts/` and `src/brief/`: the run system text and brief, byte-identical to the Go texts (`brief/gofmt.ts` reproduces Go formatting).
   An edit to a text file in `internal/agent/prompts/` updates the goldens in the same commit (`UPDATE_GOLDENS=1 bun test test/prompts.test.ts`, and `test/brief.test.ts` for the brief).
 - `src/grounding/`: finding grounding (`off`, `enforce`); `call_mcp_tool` text is recorded as names only.
+- `src/code/`: Code Mode (`SLASHOBSERVE_AGENT_CODE_MODE`, `code_mode` in the offer's `agent`), in investigations and chat questions only (`codeModeIn`): `run_code` runs a TypeScript program in QuickJS (`sandbox.ts`, the WebAssembly imported as a file so the binary embeds it) over the reads of `callableFromCode`, each call through the turn's `Watch` and counted by `Guard.countCodeCall`; saves, writes and `call_mcp_tool` are never callable from code.
+  `run_code` is the one tool not defined in `internal/agent/tools`: a harness-only wrapper with no server tool behind it, so its text lives in `src/code/mode.ts` and the server's tool counts and surface tests do not include it.
 - `src/triage/`: the preflight sweep (`defaultLimits`: 40 reads, 20 s, 4 at once) over `sourcesOf(brief.datasources)` (`everyone` datasources only, never `slashobserve-audit`); its reads carry `_meta["slashobserve.com/call"].sweep`, so they record no step and count nothing on the server, and `conclude.ts` holds the conclude rule.
 
 ## Rules

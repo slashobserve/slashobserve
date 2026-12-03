@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -22,9 +24,28 @@ type exploreRequest struct {
 }
 
 type frameField struct {
-	Name   string            `json:"name"`
-	Type   string            `json:"type"`
-	Values []json.RawMessage `json:"values"`
+	Name     string            `json:"name"`
+	Type     string            `json:"type"`
+	Values   []json.RawMessage `json:"values"`
+	Entities *struct {
+		NaN    []int `json:"nan"`
+		Inf    []int `json:"inf"`
+		NegInf []int `json:"neg_inf"`
+	} `json:"entities"`
+}
+
+func (f frameField) nonFinite(row int) (float64, bool) {
+	switch {
+	case f.Entities == nil:
+		return 0, false
+	case slices.Contains(f.Entities.NaN, row):
+		return math.NaN(), true
+	case slices.Contains(f.Entities.Inf, row):
+		return math.Inf(1), true
+	case slices.Contains(f.Entities.NegInf, row):
+		return math.Inf(-1), true
+	}
+	return 0, false
 }
 
 type frame struct {
@@ -112,6 +133,9 @@ func (f frame) raw(field, row int) json.RawMessage {
 func (f frame) stringAt(field, row int) string {
 	raw := f.raw(field, row)
 	if len(raw) == 0 || string(raw) == "null" {
+		if n, ok := f.entityAt(field, row); ok {
+			return number(n)
+		}
 		return ""
 	}
 	var s string
@@ -123,9 +147,19 @@ func (f frame) stringAt(field, row int) string {
 
 func (f frame) numberAt(field, row int) (float64, bool) {
 	raw := f.raw(field, row)
+	if string(raw) == "null" {
+		return f.entityAt(field, row)
+	}
 	var n float64
-	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &n) != nil {
+	if len(raw) == 0 || json.Unmarshal(raw, &n) != nil {
 		return 0, false
 	}
 	return n, true
+}
+
+func (f frame) entityAt(field, row int) (float64, bool) {
+	if field < 0 || field >= len(f.Fields) {
+		return 0, false
+	}
+	return f.Fields[field].nonFinite(row)
 }

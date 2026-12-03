@@ -3939,8 +3939,34 @@ components:
           description: >-
             Time fields hold epoch milliseconds as integers, number fields hold numbers with `null` for gaps,
             and `other` fields hold JSON exactly as the datasource adapter produced it.
+            A NaN or infinite number is `null` here and its index is listed in `entities`.
           items:
             nullable: true
+        entities:
+          type: object
+          additionalProperties: false
+          description: >-
+            The indexes into `values` whose `null` stands for a value JSON cannot hold, absent when there are none.
+            A reader that ignores this member sees those values as gaps.
+          properties:
+            nan:
+              type: array
+              description: Indexes of NaN values, such as `histogram_quantile` over empty buckets or 0 divided by 0.
+              items:
+                type: integer
+                minimum: 0
+            inf:
+              type: array
+              description: Indexes of positive infinity, such as a positive number divided by 0.
+              items:
+                type: integer
+                minimum: 0
+            neg_inf:
+              type: array
+              description: Indexes of negative infinity.
+              items:
+                type: integer
+                minimum: 0
     Frame:
       type: object
       additionalProperties: false

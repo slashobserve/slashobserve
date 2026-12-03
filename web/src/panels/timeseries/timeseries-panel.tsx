@@ -833,6 +833,7 @@ export function TimeseriesChart({
         scale: scaleOf[entry.axis],
         config: entry.config,
         values: entry.values,
+        nonFinite: entry.nonFinite,
         stacked: pairedAt(stacked, index),
         below: pairedAt(below, index),
         hideInTooltip: entry.config.hideInTooltip,

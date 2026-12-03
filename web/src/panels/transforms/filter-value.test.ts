@@ -91,6 +91,41 @@ describe("filterByValue", () => {
     expect(hosts([{ field: "load", op: "gt", value: "x" }]).host).toEqual([])
   })
 
+  it("never matches NaN in a comparison and compares infinite values as numbers", () => {
+    const values: PreparedFrame = {
+      ref: "A",
+      fields: [
+        { name: "host", type: "string", values: ["nan", "inf", "neg", "one"] },
+        { name: "load", type: "number", values: [NaN, Infinity, -Infinity, 1] },
+      ],
+    }
+    const kept = (filter: Filter) => {
+      const [out] = filterByValue([values], {
+        type: "filterByValue",
+        filters: [filter],
+      })
+      defined(out)
+      return must(out.fields[0]).values
+    }
+    expect(kept({ field: "load", op: "gt", value: 0 })).toEqual(["inf", "one"])
+    expect(kept({ field: "load", op: "lte", value: 0 })).toEqual(["neg"])
+    expect(kept({ field: "load", op: "eq", value: "NaN" })).toEqual([])
+    expect(kept({ field: "load", op: "neq", value: 1 })).toEqual([
+      "nan",
+      "inf",
+      "neg",
+    ])
+    expect(kept({ field: "load", op: "range", from: -1, to: 2 })).toEqual([
+      "one",
+    ])
+    expect(kept({ field: "load", op: "notNull" })).toEqual([
+      "nan",
+      "inf",
+      "neg",
+      "one",
+    ])
+  })
+
   it("ignores a filter on an unknown field", () => {
     expect(hosts([{ field: "nope", op: "eq", value: 1 }]).host).toEqual(
       must(frame.fields[0]).values

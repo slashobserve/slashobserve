@@ -242,3 +242,22 @@ func TestAggregateQuantileFallsBackToANativeHistogram(t *testing.T) {
 		t.Fatalf("out = %+v queries = %q", out, fake.queries)
 	}
 }
+
+func TestAggregateReportsAnInfiniteRatioWithItsParts(t *testing.T) {
+	fake := &measureFake{answer: func(query string) []datasource.Frame {
+		switch {
+		case strings.HasPrefix(query, "("):
+			return []datasource.Frame{timeNumberFrame(nil, math.Inf(1))}
+		case strings.Contains(query, "errors_total"):
+			return []datasource.Frame{timeNumberFrame(nil, 4)}
+		}
+		return []datasource.Frame{timeNumberFrame(nil, 0)}
+	}}
+	out := aggregated(t, fake.registry(t, ""), `{"datasource":"fake","op":"ratio","query":"errors_total","denominator":"requests_total"}`)
+	if len(out.Values) != 1 || out.Values[0].NonFinite != "+Inf" || out.Values[0].Undefined || out.Values[0].Value != nil || *out.Values[0].Numerator != 4 || *out.Values[0].Denominator != 0 {
+		t.Fatalf("values = %+v", out.Values)
+	}
+	if describeAggregated(out) != "+Inf" {
+		t.Errorf("described as %q", describeAggregated(out))
+	}
+}

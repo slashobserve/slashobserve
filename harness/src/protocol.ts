@@ -153,6 +153,7 @@ export const agentSettings = z.object({
   brief_sweep: z.boolean().default(false),
   session_renew_bytes: count.default(0),
   max_model_calls: count.default(0),
+  code_mode: z.boolean().default(false),
 })
 export type AgentSettings = z.infer<typeof agentSettings>
 

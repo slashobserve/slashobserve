@@ -77,7 +77,7 @@ def test_loop_settings_reach_the_server_only_when_given():
     assert off["SLASHOBSERVE_AGENT_INVESTIGATION_LOOP"] == "false"
     assert server.server_env(config(investigation_brief="off"), "postgres://db")["SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF"] == "off"
     bare = server.server_env(config(), "postgres://db")
-    for name in ("INVESTIGATION_LOOP", "INVESTIGATION_CALLS_MAX", "FINDING_GROUNDING", "INVESTIGATION_BRIEF"):
+    for name in ("INVESTIGATION_LOOP", "INVESTIGATION_CALLS_MAX", "FINDING_GROUNDING", "INVESTIGATION_BRIEF", "CODE_MODE"):
         assert f"SLASHOBSERVE_AGENT_{name}" not in bare
 
 
@@ -166,3 +166,8 @@ def test_llm_env_file_is_private(tmp_path):
 
 def test_fixtures_mount_outside_the_read_only_config_mount():
     assert not server.FIXTURES_DIR.startswith(server.CONFIG_DIR + "/")
+
+
+def test_code_mode_reaches_the_server_as_true_or_false():
+    assert server.server_env(config(code_mode=True), "postgres://db")["SLASHOBSERVE_AGENT_CODE_MODE"] == "true"
+    assert server.server_env(config(code_mode=False), "postgres://db")["SLASHOBSERVE_AGENT_CODE_MODE"] == "false"

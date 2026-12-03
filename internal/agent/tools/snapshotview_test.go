@@ -100,6 +100,21 @@ func TestSnapshotViewNamesThePanelItsRangeAndItsDataButNeverAQuery(t *testing.T)
 	}
 }
 
+func TestSnapshotViewReportsNaNAndInfiniteValuesFromTheirEntities(t *testing.T) {
+	snap := observations.Snapshot{
+		Panel: json.RawMessage(`{"title":"Error ratio","type":"timeseries"}`),
+		Data:  json.RawMessage(`{"frames":[{"ref":"A","fields":[{"name":"Time","type":"time","values":[1795168800000,1795168860000,1795168920000,1795168980000]},{"name":"Value","type":"number","values":[0.5,null,0.25,null],"entities":{"nan":[3],"inf":[1]}}]}]}`),
+	}
+	view, err := snapshotView(blockViewOut{ID: "b1"}, snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := view.Data.Series[0]
+	if *s.Min != 0.25 || *s.Max != 0.5 || s.Last != nil || s.LastNonFinite != "NaN" || s.NonFinite == nil || *s.NonFinite != (nonFiniteOut{NaN: 1, Inf: 1}) {
+		t.Fatalf("series = %+v", s)
+	}
+}
+
 func TestSnapshotViewRefusesFramesItCannotRead(t *testing.T) {
 	if _, err := snapshotView(blockViewOut{ID: "b1"}, observations.Snapshot{Panel: json.RawMessage(`{"title":"T","type":"stat"}`), Data: json.RawMessage(`not json`)}); err == nil {
 		t.Fatal("unreadable frames were accepted")

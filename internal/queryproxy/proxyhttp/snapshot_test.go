@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -67,6 +69,24 @@ func TestFreezeReturnsTheDataBodyWithNoQueryText(t *testing.T) {
 	}
 	if hn.heldSlots() != 0 {
 		t.Errorf("%d slots held after freezing", hn.heldSlots())
+	}
+}
+
+func TestFreezeKeepsNaNAndInfiniteValuesAsEntities(t *testing.T) {
+	hn := newHarness(t)
+	hn.ds.onRange = func(context.Context, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
+		at := time.UnixMilli(1760000000000).UTC()
+		return []datasource.Frame{{Fields: []datasource.Field{
+			{Name: "Time", Type: datasource.FieldTime, Values: []any{at, at.Add(time.Minute), at.Add(2 * time.Minute)}},
+			{Name: "Value", Type: datasource.FieldNumber, Values: []any{datasource.Number(math.Inf(1)), 2.0, datasource.Number(math.NaN())}},
+		}}}, nil
+	}
+	frozen, err := hn.h.Freeze(as(t.Context(), viewerUser), viewerUser, blockDashboard("histogram_quantile(0.9, x)"), observations.BlockPanelID, frozenFrom, frozenTo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"values":[null,2,null],"entities":{"nan":[2],"inf":[0]}`; !strings.Contains(string(frozen.Data), want) {
+		t.Fatalf("frozen data %s, want it to contain %s", frozen.Data, want)
 	}
 }
 

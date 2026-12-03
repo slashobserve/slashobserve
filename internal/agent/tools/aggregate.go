@@ -81,6 +81,7 @@ type aggregatedValue struct {
 	Numerator   *float64          `json:"numerator,omitempty"`
 	Denominator *float64          `json:"denominator,omitempty"`
 	Undefined   bool              `json:"undefined,omitempty"`
+	NonFinite   string            `json:"non_finite,omitempty"`
 }
 
 type aggregateOut struct {
@@ -362,9 +363,12 @@ func aggregatedValues(frames []datasource.Frame) ([]aggregatedValue, bool) {
 			return out, true
 		}
 		item := aggregatedValue{Labels: clippedLabels(f.Labels)}
-		if math.IsNaN(v) || math.IsInf(v, 0) {
+		switch {
+		case math.IsNaN(v):
 			item.Undefined = true
-		} else {
+		case !finite(v):
+			item.NonFinite = nonFiniteText(v)
+		default:
 			item.Value = &v
 		}
 		out = append(out, item)
@@ -376,7 +380,7 @@ func attachParts(values []aggregatedValue, numerator, denominator []datasource.F
 	totals := func(frames []datasource.Frame) map[string]float64 {
 		got := map[string]float64{}
 		for _, f := range frames {
-			if v, ok := lastNumber(f); ok && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			if v, ok := lastNumber(f); ok && finite(v) {
 				got[labelsText(clippedLabels(f.Labels))] = v
 			}
 		}
@@ -402,6 +406,8 @@ func describeAggregated(out aggregateOut) string {
 		return plural(len(out.Values), "group", "groups")
 	case out.Values[0].Value != nil:
 		return strconv.FormatFloat(*out.Values[0].Value, 'g', -1, 64)
+	case out.Values[0].NonFinite != "":
+		return out.Values[0].NonFinite
 	}
 	return "undefined, nothing was counted in the window"
 }
