@@ -178,6 +178,9 @@ The **Answer actions** menu of your own answer has these choices:
 
 Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
 
+Either share choice first opens a **Share this answer** card under the answer, which shows what people there will read and where it goes.
+**Share answer** in the card shares it, and **Cancel** closes the card with nothing shared.
+
 Once you share the answer, the menu has **Shared in the thread**, which opens that thread on the dashboard, and **Withdraw**.
 **Withdraw** makes the answer private again: it removes your question and the answer from the thread.
 It deletes the thread only when sharing opened it, so a thread you shared into keeps its other messages.
@@ -187,6 +190,7 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
+In the web app, **Share into an observation** in the menu lets you pick one of the open observations, then shows the same card.
 It joins the thread only, and is never written onto the observation's page.
 
 ### What a share shows
@@ -201,6 +205,7 @@ Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` o
 
 When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
 Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
+The card shows this as a warning, and when the share would be refused it says so and keeps **Share answer** off.
 Leaving the restricted panels out does not lift the refusal, because the answer's text and claims may carry the figures those panels read.
 Keep the answer in your chat, or share it in a folder only Admins can read.
 

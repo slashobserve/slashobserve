@@ -25,7 +25,9 @@ import {
   dashboardKeys,
   observationKeys,
   observeKeys,
+  sharePreviewKeys,
   threadKeys,
+  type ShareTo,
 } from "@/api/keys"
 import type { components, paths } from "@/api/schema.gen"
 import type { StatusTone } from "@/components/status-label"
@@ -449,14 +451,39 @@ export function useSaveAnswer(id: string) {
   })
 }
 
+function shareBody(to: ShareTo) {
+  return {
+    ...(to.threadId === undefined ? {} : { thread_id: to.threadId }),
+    ...(to.observationId === undefined
+      ? {}
+      : { observation_id: to.observationId }),
+  }
+}
+
+export function sharePreviewQuery(id: string, to: ShareTo) {
+  return queryOptions({
+    queryKey: sharePreviewKeys.one(id, to),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/observe/{id}/share-preview", {
+          params: { path: { id }, query: shareBody(to) },
+          signal,
+        })
+        .then(unwrap),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
 export function useShareAnswer(id: string, target: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (threadId?: string) =>
+    mutationFn: (to: ShareTo) =>
       api
         .POST("/observe/{id}/share", {
           params: { path: { id } },
-          body: threadId === undefined ? {} : { thread_id: threadId },
+          body: shareBody(to),
         })
         .then(unwrap),
     onSuccess: () => {

@@ -532,3 +532,10 @@ export const signalKeys = {
   suggestions: (params: SignalParams) =>
     ["signals", "suggestions", params] as const,
 }
+
+export type ShareTo = { threadId?: string; observationId?: string }
+
+export const sharePreviewKeys = {
+  one: (requestId: string, to: ShareTo) =>
+    ["share-preview", requestId, to] as const,
+}

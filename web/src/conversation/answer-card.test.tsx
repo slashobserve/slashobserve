@@ -6,7 +6,8 @@ import { ApiError, problemText } from "@/api/errors"
 import type { Message, Thread } from "@/comments/thread-queries"
 import type { Finding } from "@/findings/queries"
 import { starterNote } from "@/dashboards/permissions"
-import { completing } from "@/test/api-fixtures"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import {
@@ -118,13 +119,45 @@ function rootMessage(threadId: string, body: string): Message {
   }
 }
 
+const previewBody = fixture(componentSchemas.SharePreview, {
+  run_id: "r1",
+  finding_id: "f1",
+  question: "Why did checkout errors rise?",
+  from: "2026-11-06T10:00:00Z",
+  to: "2026-11-06T11:00:00Z",
+  as_of: null,
+  target: {
+    kind: "dashboard",
+    id: "d1",
+    thread_id: null,
+    new_thread: true,
+    on_the_page: false,
+  },
+  shared: {
+    title: "Checkout errors rose",
+    lead: "The error rate doubled at 10:02.",
+    claims: [],
+    evidence: [],
+    checked: [],
+    not_checked: [],
+  },
+  not_shared: ["chat", "steps"],
+  restricted: null,
+})
+
+function json(body: unknown, status: number) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  })
+}
+
 function stubFetch(body: unknown, status = 200) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
+  const fetch = vi.fn<(request: Request) => Promise<Response>>((request) =>
     Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": "application/json" },
-      })
+      request.url.includes("/share-preview")
+        ? json(previewBody, 200)
+        : json(body, status)
     )
   )
   vi.stubGlobal("fetch", completing(fetch))
@@ -138,6 +171,20 @@ async function sent(fetch: ReturnType<typeof stubFetch>, call = 0) {
     line: `${request.method} ${new URL(request.url).pathname}`,
     body: raw === "" ? null : (JSON.parse(raw) as unknown),
   }
+}
+
+async function sentShare(fetch: ReturnType<typeof stubFetch>) {
+  const index = fetch.mock.calls.findIndex(
+    ([request]) => request.method === "POST"
+  )
+  return sent(fetch, index)
+}
+
+async function confirmShare(user: ReturnType<typeof renderCard>["user"]) {
+  expect(
+    await screen.findByRole("region", { name: "Share this answer" })
+  ).toBeVisible()
+  await user.click(await screen.findByRole("button", { name: "Share answer" }))
 }
 
 type LatestDashboard = {
@@ -642,8 +689,13 @@ describe("AnswerCard", () => {
     await user.click(
       await screen.findByRole("menuitem", { name: /^Show to everyone/ })
     )
-    await waitFor(() => expect(fetch).toHaveBeenCalled())
-    expect(await sent(fetch)).toEqual({
+    await confirmShare(user)
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) => request.method === "POST")
+      ).toBe(true)
+    )
+    expect(await sentShare(fetch)).toEqual({
       line: "POST /api/v1/observe/r1/share",
       body: {},
     })
@@ -699,8 +751,13 @@ describe("AnswerCard", () => {
     })
     expect(screen.queryByRole("menuitem", { name: "Old question" })).toBeNull()
     fireEvent.click(choice)
-    await waitFor(() => expect(fetch).toHaveBeenCalled())
-    expect(await sent(fetch)).toEqual({
+    await confirmShare(user)
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) => request.method === "POST")
+      ).toBe(true)
+    )
+    expect(await sentShare(fetch)).toEqual({
       line: "POST /api/v1/observe/r1/share",
       body: { thread_id: "t1" },
     })
@@ -726,6 +783,7 @@ describe("AnswerCard", () => {
         name: "Why did checkout errors rise?",
       })
     )
+    await confirmShare(user)
     await waitFor(() =>
       expect(toasts.success).toHaveBeenCalledWith(
         "This answer is already shared in its thread"
@@ -740,6 +798,7 @@ describe("AnswerCard", () => {
     await user.click(
       await screen.findByRole("menuitem", { name: /^Show to everyone/ })
     )
+    await confirmShare(user)
     await waitFor(() => expect(toasts.success).toHaveBeenCalled())
     await user.click(screen.getByRole("button", { name: "Answer actions" }))
   }
@@ -765,9 +824,10 @@ describe("AnswerCard", () => {
     status: 201,
     body: { thread_id: "t9", message_id: "m9", replayed: false },
   }
+  const preview = { status: 200, body: previewBody }
 
   it("links to the thread a shared answer is in and offers Withdraw", async () => {
-    stubResponses(shared)
+    stubResponses(preview, shared)
     const { user } = renderCard({
       menu: {
         shareTarget: "dashboard:d1",
@@ -849,7 +909,7 @@ describe("AnswerCard", () => {
   })
 
   it("withdraws a shared answer back to only the asker", async () => {
-    const fetch = stubResponses(shared, { status: 204 })
+    const fetch = stubResponses(preview, shared, { status: 204 })
     const { user, queryClient } = renderCard({
       menu: {
         shareTarget: "dashboard:d1",
@@ -867,8 +927,8 @@ describe("AnswerCard", () => {
     ).toBeVisible()
     await user.click(await screen.findByRole("menuitem", { name: /^Withdraw/ }))
     await waitFor(() => expect(requestStale(queryClient)).toBe(true))
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
-    expect(await sent(fetch, 1)).toEqual({
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+    expect(await sent(fetch, 2)).toEqual({
       line: "DELETE /api/v1/threads/t9/share",
       body: null,
     })
@@ -884,7 +944,7 @@ describe("AnswerCard", () => {
   })
 
   it("keeps the answer shared once someone else wrote in the thread", async () => {
-    stubResponses(shared, {
+    stubResponses(preview, shared, {
       status: 409,
       body: { error: "someone else wrote", code: "others_wrote" },
     })
@@ -909,7 +969,7 @@ describe("AnswerCard", () => {
   })
 
   it("forgets a share the server no longer has", async () => {
-    stubResponses(shared, {
+    stubResponses(preview, shared, {
       status: 404,
       body: { error: "not found", code: "not_found" },
     })

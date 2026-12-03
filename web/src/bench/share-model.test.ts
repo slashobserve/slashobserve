@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  notSharedText,
+  restrictedText,
+  sharedSummary,
+  shareTargetText,
+} from "./share-model"
+
+const claim = { text: "x", figures: [], evidence: [], inferred: false }
+const panel = { id: "evidence-1", title: "", datasources: [], from: "", to: "" }
+
+describe("share preview texts", () => {
+  it("names where the answer goes", () => {
+    expect(
+      shareTargetText({
+        kind: "observation",
+        id: "o1",
+        thread_id: null,
+        new_thread: true,
+        on_the_page: true,
+      })
+    ).toBe("a new thread on the observation, and onto its page")
+    expect(
+      shareTargetText({
+        kind: "dashboard",
+        id: "d1",
+        thread_id: "t1",
+        new_thread: false,
+        on_the_page: false,
+      })
+    ).toBe("the thread on the dashboard")
+  })
+
+  it("sums up what is shared and what is not", () => {
+    expect(
+      sharedSummary({ claims: [claim, claim], evidence: [panel, panel, panel] })
+    ).toBe("2 claims · evidence E1 to E3")
+    expect(sharedSummary({ claims: [], evidence: [] })).toBe("The answer only")
+    expect(notSharedText(["chat", "steps", "usage"])).toBe(
+      "Not shared: the rest of this chat, the run's steps and reads and the run's cost; only you and Admins read them."
+    )
+  })
+
+  it("warns about restricted evidence and says when the share is refused", () => {
+    expect(restrictedText(null)).toBeNull()
+    expect(
+      restrictedText({
+        code: "restricted_answer",
+        run_read: true,
+        datasources: ["es-payments"],
+        evidence: ["evidence-4"],
+        refused: true,
+        readers_without_access: 2,
+      })
+    ).toBe(
+      "E4 reads a datasource only Admins can query; 2 people in the thread cannot read it. It can be shared only where only Admins read, so it stays here."
+    )
+  })
+})

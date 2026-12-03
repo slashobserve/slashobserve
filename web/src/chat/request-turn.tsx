@@ -193,6 +193,7 @@ export function ChatAnswer({
       actions={actions}
       menu={{
         shareTarget: own && asked !== null ? threadTargetOf(asked) : null,
+        homeShare: own && asked === null,
         sharedThreadId: request.shared_thread_id,
         showToEveryone,
         subjectObservationId: request.subject_observation_id,
