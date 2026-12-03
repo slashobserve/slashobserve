@@ -64,7 +64,6 @@ var Reasons = []Reason{ReasonProposal, ReasonRequestedBlock, ReasonMention, Reas
 
 const (
 	UnreadCap = 100
-	InboxDays = 30
 )
 
 var (

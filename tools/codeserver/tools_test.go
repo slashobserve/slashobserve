@@ -46,7 +46,7 @@ func fixture(t *testing.T) (*Code, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = r.Close() })
+	t.Cleanup(func() { _ = r.os.Close() })
 	return &Code{root: r}, root
 }
 

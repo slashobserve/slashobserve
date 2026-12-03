@@ -30,7 +30,7 @@ func (r rig) appendAdmin(t *testing.T, by actor.Actor, typ string) int64 {
 }
 
 func TestAdminTypesAreKnownAndNotWorkspaceTypes(t *testing.T) {
-	for _, typ := range AdminTypes() {
+	for _, typ := range slices.DeleteFunc(Types(), func(t string) bool { return !IsAdminType(t) }) {
 		if !Known(typ) {
 			t.Errorf("%s is not a known type", typ)
 		}

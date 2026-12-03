@@ -138,14 +138,6 @@ func withCount(row dbsqlc.InsertAuditEventParams, count int64) dbsqlc.InsertAudi
 	return row
 }
 
-func weigh(batch []dbsqlc.InsertAuditEventParams) int {
-	total := 0
-	for _, row := range batch {
-		total += weightOf(row)
-	}
-	return total
-}
-
 func weightOf(row dbsqlc.InsertAuditEventParams) int {
 	if !isFolded(row.Action) {
 		return 1
@@ -157,10 +149,4 @@ func weightOf(row dbsqlc.InsertAuditEventParams) int {
 		return 1
 	}
 	return data.Count
-}
-
-func (f *folds) openCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.open)
 }

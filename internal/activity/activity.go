@@ -207,8 +207,6 @@ var knownTypes = slices.Concat(workspaceTypes, publicLinkTypes, accessRequestTyp
 
 func Types() []string { return slices.Clone(knownTypes) }
 
-func AdminTypes() []string { return slices.Clone(adminTypes) }
-
 func IsAdminType(t string) bool { return slices.Contains(adminTypes, t) }
 
 func Known(t string) bool { return slices.Contains(knownTypes, t) }

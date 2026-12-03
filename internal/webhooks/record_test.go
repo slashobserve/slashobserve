@@ -2,6 +2,7 @@ package webhooks
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +16,7 @@ type recordedRow struct {
 
 func (r *rig) adminEvents(t *testing.T) []recordedRow {
 	t.Helper()
-	rows, err := r.db.SQLDB(t).QueryContext(t.Context(), `SELECT type, data FROM activity WHERE type = ANY($1) ORDER BY seq`, activity.AdminTypes())
+	rows, err := r.db.SQLDB(t).QueryContext(t.Context(), `SELECT type, data FROM activity WHERE type = ANY($1) ORDER BY seq`, slices.DeleteFunc(activity.Types(), func(t string) bool { return !activity.IsAdminType(t) }))
 	if err != nil {
 		t.Fatal(err)
 	}

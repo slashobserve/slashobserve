@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -217,7 +218,7 @@ func TestRestrictedTitlesHoldingTheRunsOwnSubjectInAnAdminsOnlyFolderStillMarksT
 func TestRestrictedTitlesKeepActivityOfAdminChangesOutOfAnAdminsPrivateRun(t *testing.T) {
 	run := Run{Access: datasource.Access{By: adminCaller, Audience: datasource.AudienceCaller}}
 	titles := &restrictedTitles{rule: titleRuleFor(run, true, false), run: run, adminsOnly: map[pgtype.UUID]bool{}}
-	adminType := activity.AdminTypes()[0]
+	adminType := slices.DeleteFunc(activity.Types(), func(t string) bool { return !activity.IsAdminType(t) })[0]
 	events := []activity.EventJSON{{Type: adminType}, {Type: "dashboard.saved", Target: activity.TargetJSON{ID: "d"}}}
 	kept := keepActivity(titles, events)
 	if len(kept) != 1 || kept[0].Type != "dashboard.saved" || titles.leftOut != 1 {

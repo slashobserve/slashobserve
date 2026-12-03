@@ -97,7 +97,7 @@ func evidencePanel(id string) json.RawMessage {
 func TestEvidenceSpecRenumbersAndLaysOutPanels(t *testing.T) {
 	from := time.UnixMilli(1_700_000_000_000)
 	to := from.Add(time.Hour)
-	d, err := findings.EvidenceSpec("Why", from, to, []json.RawMessage{evidencePanel("p"), evidencePanel("p"), evidencePanel("x"), evidencePanel("y")})
+	d, err := findings.EvidenceSpecWith("Why", from, to, []json.RawMessage{evidencePanel("p"), evidencePanel("p"), evidencePanel("x"), evidencePanel("y")}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,11 +125,11 @@ func TestEvidenceSpecRenumbersAndLaysOutPanels(t *testing.T) {
 
 func TestEvidenceSpecRejectsBadPanels(t *testing.T) {
 	from := time.UnixMilli(1_700_000_000_000)
-	if _, err := findings.EvidenceSpec("Why", from, from.Add(time.Hour), []json.RawMessage{json.RawMessage(`[1]`)}); err == nil || !strings.Contains(err.Error(), "evidence[0]") {
+	if _, err := findings.EvidenceSpecWith("Why", from, from.Add(time.Hour), []json.RawMessage{json.RawMessage(`[1]`)}, nil); err == nil || !strings.Contains(err.Error(), "evidence[0]") {
 		t.Errorf("a non-object panel: %v", err)
 	}
 	unknown := json.RawMessage(`{"type":"sparkles","title":"x"}`)
-	_, err := findings.EvidenceSpec("Why", from, from.Add(time.Hour), []json.RawMessage{unknown})
+	_, err := findings.EvidenceSpecWith("Why", from, from.Add(time.Hour), []json.RawMessage{unknown}, nil)
 	var invalid *spec.ValidationError
 	if !errors.As(err, &invalid) {
 		t.Errorf("an unknown panel type: %v, want a *spec.ValidationError", err)

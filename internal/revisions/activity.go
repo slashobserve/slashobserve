@@ -86,10 +86,6 @@ func assigneeNameOf(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequ
 	return name, nil
 }
 
-func runActivity(row dbsqlc.AgentRequest, typ string) activity.Entry {
-	return runActivityWith(row, typ, "", nil)
-}
-
 func runActivityWith(row dbsqlc.AgentRequest, typ string, assigneeName string, extra map[string]any) activity.Entry {
 	columns := requesterColumns(row)
 	data := map[string]any{"intent": row.Intent}

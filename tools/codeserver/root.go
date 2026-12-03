@@ -48,8 +48,6 @@ func NewRoot(dir string) (*Root, error) {
 	return &Root{os: opened, dir: abs}, nil
 }
 
-func (r *Root) Close() error { return r.os.Close() }
-
 func (r *Root) clean(rel string) (string, error) {
 	if strings.ContainsRune(rel, 0) {
 		return "", errInvalid
