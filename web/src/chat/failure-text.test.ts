@@ -232,6 +232,26 @@ describe("failureSentence", () => {
     ).toMatch(/or try again after midnight UTC\.$/)
   })
 
+  it("names the daily spend limit to an Admin when the server gives it", () => {
+    expect(
+      failureSentence({
+        ...facts,
+        code: "daily_spend_limit",
+        admin: true,
+        spendLimitUsd: 20,
+      })?.where
+    ).toBe(
+      "The workspace reached its daily agent spend limit ($20.00). An admin can raise it in Settings."
+    )
+    expect(
+      failureSentence({
+        ...facts,
+        code: "daily_spend_limit",
+        spendLimitUsd: 20,
+      })?.where
+    ).not.toMatch(/\$/)
+  })
+
   it("leaves an unknown code to the server's sentence", () => {
     expect(failureSentence({ ...facts, code: "something_new" })).toBeNull()
     expect(failureSentence({ ...facts, code: null })).toBeNull()

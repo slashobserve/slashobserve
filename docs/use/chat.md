@@ -536,10 +536,11 @@ A run you stopped shows "You stopped this run." instead.
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
 For `call_ceiling`, the sentence names the ceiling, the stage and the open hypotheses, and counts the evidence lines of the ledger, each when the run has it; with none it reads "Its evidence and hypotheses are kept."
-For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
+For `daily_spend_limit`, an Admin reads the limit in the sentence, such as "($20.00)", and also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
 A code not in the table shows the server's reason alone.
 
-An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, with **Conclude with what it has** before it when the run offers `conclude`, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+**Conclude with what it has** starts a new run in the same chat that reads nothing more and saves the finding from the evidence the stopped run kept, with 5 more model calls; the chat shows that run as it starts.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
 A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.

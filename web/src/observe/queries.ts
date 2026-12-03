@@ -562,7 +562,14 @@ export function useConcludeRequest(id: string) {
         .POST("/observe/{id}/conclude", { params: { path: { id } } })
         .then(unwrap)
         .then((body) => body.request),
-    onSuccess: (request) => recordRequest(queryClient, request),
+    onSuccess: (request) => {
+      recordRequest(queryClient, request)
+      if (request.id !== id) {
+        void queryClient.invalidateQueries({
+          queryKey: observeKeys.request(id),
+        })
+      }
+    },
   })
 }
 
