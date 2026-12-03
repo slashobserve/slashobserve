@@ -129,6 +129,23 @@ export function noteLedger(
   return true
 }
 
+export function focusOf(ledger: readonly Hypothesis[], stage: Stage): string {
+  if (stage === "orient") {
+    return ""
+  }
+  let focus: Hypothesis | undefined
+  for (const h of ledger) {
+    const lines = (h.evidence ?? []).length
+    if (
+      h.status === statusOpen &&
+      (focus === undefined || lines > (focus.evidence ?? []).length)
+    ) {
+      focus = h
+    }
+  }
+  return focus?.id ?? ""
+}
+
 export function stageOf(loop: Loop, calls: number): Stage {
   if (loop.base === "conclude" || calls >= loop.limit - 1) {
     return "conclude"

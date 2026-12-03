@@ -297,6 +297,7 @@ func (sess *session) store(ctx context.Context) error {
 		}
 		return nil
 	}
+	sess.state.Live = sess.state.storedUsage(sess.s.prices)
 	raw, err := json.Marshal(sess.state)
 	if err != nil {
 		return fmt.Errorf("encode run session: %w", err)

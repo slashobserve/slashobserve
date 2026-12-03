@@ -304,6 +304,10 @@ export const usage = z.strictObject({
   stage_at_save: z
     .enum(["orient", "hypothesize", "test", "conclude"])
     .optional(),
+  call_ceiling: count.optional(),
+  calls_used: count.optional(),
+  stage: z.enum(["orient", "hypothesize", "test", "conclude"]).optional(),
+  focus: z.string().max(16).optional(),
 })
 export type Usage = z.infer<typeof usage>
 

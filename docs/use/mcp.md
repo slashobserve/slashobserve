@@ -486,7 +486,9 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 - `text`, at most 4,000 characters: the end of what the model is writing, shown on the run as live text while the run is running and never stored.
 - `usage`: the agent's model use so far, cumulative, with `provider`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `model_calls`, `failed_calls`, `retries`, `compactions`, `renewals`, `model_ms` and `max_save_output_tokens`.
   An agent that keeps guards of its own may add their counts: `nudges`, `save_now_refusals`, `stalled_turns`, `one_panel_refusals` and `repair_rounds`, `hypotheses` (its ledger, as `note_hypotheses` takes it, at most 6 and 4 KiB), `call_limit` and `stage_at_save` (`orient`, `hypothesize`, `test` or `conclude`).
-  The run stores the larger of each count and the server's own, and the server's ledger and stage when it has them.
+  An investigation may also send `call_ceiling` (the most its call limit can grow to), `calls_used` (model calls counted against the limit), `stage` (the stage it is in now) and `focus` (the id of the hypothesis it is testing now, at most 16 characters).
+  The run stores the larger of each count and the server's own, the latest `stage`, `focus` and `calls_used`, and the server's ledger and stage when it has them.
+  While the run is running, `GET /api/v1/observe/{id}` shows this usage as it stands after each report, with its cost, to the requester and Admins with the ledger and `focus`, and to other readers without them.
 - `agent_state`: `{"session", "carry"}`, any JSON of the agent's own, at most 1 MiB in all, which replaces the state sent before.
   The server keeps it with the run's session, never shows or logs it, and `get_run_brief` returns it.
   `session` is for this attempt; `carry` is also copied to the next attempt of the run, so a retry starts with it.

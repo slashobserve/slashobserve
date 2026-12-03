@@ -14,7 +14,7 @@ import {
 } from "../src/guard"
 import { countClaim, doubtsTitleCause, findingOf } from "../src/guard/answer"
 import { callKey } from "../src/guard/key"
-import { provedSomething } from "../src/guard/loop"
+import { focusOf, provedSomething } from "../src/guard/loop"
 import * as text from "../src/guard/text"
 import { readsData } from "../src/phase"
 import type { AgentSettings } from "../src/protocol"
@@ -404,6 +404,19 @@ describe("guard cases", () => {
     for (const c of cases.proved) {
       expect(provedSomething(c.prev, c.next), c.name).toBe(c.want)
     }
+  })
+
+  test("focus", () => {
+    const ledger = [
+      { id: "h1", text: "a", status: "ruled_out", evidence: ["x", "y"] },
+      { id: "h2", text: "b", status: "open" },
+      { id: "h3", text: "c", status: "open", evidence: ["z"] },
+      { id: "h4", text: "d", status: "open", evidence: ["w"] },
+    ]
+    expect(focusOf(ledger, "test")).toBe("h3")
+    expect(focusOf(ledger, "orient")).toBe("")
+    expect(focusOf(ledger.slice(0, 2), "hypothesize")).toBe("h2")
+    expect(focusOf(ledger.slice(0, 1), "conclude")).toBe("")
   })
 
   test("people text", () => {

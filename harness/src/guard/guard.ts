@@ -6,6 +6,7 @@ import { type Churn, noteChurn } from "./churn"
 import { callKey } from "./key"
 import {
   baseStage,
+  focusOf,
   type Loop,
   noteLedger,
   startLoop,
@@ -385,6 +386,14 @@ export class Guard {
     }
     if (s.loop !== null) {
       usage.call_limit = s.loop.limit
+      usage.call_ceiling = s.loop.max
+      usage.calls_used = s.window.calls
+      const stage = stageOf(s.loop, s.window.calls)
+      usage.stage = stage
+      const focus = focusOf(s.ledger, stage)
+      if (focus !== "") {
+        usage.focus = focus
+      }
       if (s.loop.savedStage !== "") {
         usage.stage_at_save = s.loop.savedStage
       }

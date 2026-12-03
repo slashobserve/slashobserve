@@ -69,6 +69,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - `ListAgentRequestBuildState` is the only reader of build progress, `continued_by` and `retried_by`, one batch per page.
 - `buildState.progressFor` is the one place that nulls the build `title` for anyone but the requester.
 - `settled` reads `GetRunSessionSettled` only at the rendered row's claim epoch, without locking the session.
+- A running run's `usage` is the session's `live` usage read by `GetRunSessionLive` at the same epoch, and `usageShownTo` keeps its ledger and `focus` for the requester and Admins only.
 - A commit and the run's success are two transactions, so between them reads take the result from the marker: `PendingResultOf` (`pending.go`) is the one rule, for the request read and list, the dashboard revisions view and `GET /agents`, that gives a `running` or `canceling` marked run its `settled`, `result_kind`, `result_version`, `intent`, `dashboard_id` and `build_state` (`committed` or `proposed`); its `state`, `url` and `finished_at` wait for the success, and a `version` marker whose version was deleted with its dashboard reports nothing.
 - Each `admissionCheck` (`outcome.go`) has its own failure message, so `check_failed` names the check.
 - `revisions.Request.WriteOrigin` is the one decision of the origin a run's writes record.

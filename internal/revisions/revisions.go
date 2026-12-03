@@ -297,6 +297,11 @@ type Usage struct {
 	Hypotheses  []Hypothesis `json:"hypotheses,omitempty"`
 	CallLimit   int          `json:"call_limit,omitempty"`
 	StageAtSave string       `json:"stage_at_save,omitempty"`
+
+	CallCeiling int    `json:"call_ceiling,omitempty"`
+	CallsUsed   int    `json:"calls_used,omitempty"`
+	Stage       string `json:"stage,omitempty"`
+	Focus       string `json:"focus,omitempty"`
 }
 
 type Step struct {

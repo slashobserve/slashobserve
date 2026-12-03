@@ -58,7 +58,7 @@ func TestUsageKeepsTheHypothesisLedgerOnlyForItsRequesterAndAdmins(t *testing.T)
 		t.Fatal(err)
 	}
 	row := dbsqlc.AgentRequest{RequestedByKind: string(auth.KindUser), RequestedByID: requester}
-	stored := &Usage{ToolCalls: 4, Hypotheses: []Hypothesis{{ID: "pool", Text: "The pool is exhausted", Status: HypothesisSupport}}}
+	stored := &Usage{ToolCalls: 4, Focus: "pool", Hypotheses: []Hypothesis{{ID: "pool", Text: "The pool is exhausted", Status: HypothesisSupport}}}
 	for _, c := range []struct {
 		name   string
 		caller auth.Principal
@@ -69,7 +69,7 @@ func TestUsageKeepsTheHypothesisLedgerOnlyForItsRequesterAndAdmins(t *testing.T)
 		{"another editor", other, 0},
 	} {
 		got := usageShownTo(stored, row, c.caller)
-		if len(got.Hypotheses) != c.want || got.ToolCalls != 4 {
+		if len(got.Hypotheses) != c.want || got.ToolCalls != 4 || (got.Focus != "") != (c.want == 1) {
 			t.Errorf("%s: usage = %+v", c.name, got)
 		}
 	}

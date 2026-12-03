@@ -237,6 +237,7 @@ func (r *RunDesk) renderStored(ctx context.Context, row dbsqlc.AgentRequest, cal
 		allowed = allowedActions(facts)
 	}
 	out := r.view(ctx, row, caller, states[row.ID], allowed, position)
+	out.Usage = r.service.orLiveUsage(ctx, row, caller, out.Usage)
 	if view == viewRedacted {
 		out.redact()
 	}
@@ -506,12 +507,36 @@ func chatShownTo(row dbsqlc.AgentRequest, caller auth.Principal) *string {
 	return &chat
 }
 
+func (s *Service) orLiveUsage(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, stored *Usage) *Usage {
+	if stored != nil {
+		return stored
+	}
+	return usageShownTo(s.liveUsage(ctx, row), row, caller)
+}
+
+func (s *Service) liveUsage(ctx context.Context, row dbsqlc.AgentRequest) *Usage {
+	if len(row.RunUsage) > 0 || !holdsSession(State(row.State)) {
+		return nil
+	}
+	live, err := s.db.Queries().GetRunSessionLive(ctx, dbsqlc.GetRunSessionLiveParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.logger.WarnContext(ctx, "read a running agent request's usage", logattrs.Failure("agent_request_live_usage_failed", err, slog.String("agent_request_id", row.ID.String()))...)
+		}
+		return nil
+	}
+	if string(live) == "null" {
+		return nil
+	}
+	return s.decodeUsage(ctx, row.ID.String(), live)
+}
+
 func usageShownTo(usage *Usage, row dbsqlc.AgentRequest, caller auth.Principal) *Usage {
-	if usage == nil || len(usage.Hypotheses) == 0 || readsTheChat(row, caller) {
+	if usage == nil || (len(usage.Hypotheses) == 0 && usage.Focus == "") || readsTheChat(row, caller) {
 		return usage
 	}
 	shown := *usage
-	shown.Hypotheses = nil
+	shown.Hypotheses, shown.Focus = nil, ""
 	return &shown
 }
 

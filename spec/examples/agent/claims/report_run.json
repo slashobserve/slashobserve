@@ -180,6 +180,21 @@
             "test",
             "conclude"
           ]
+        },
+        "call_ceiling": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "calls_used": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stage": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "string",
+          "maxLength": 16
         }
       },
       "additionalProperties": false

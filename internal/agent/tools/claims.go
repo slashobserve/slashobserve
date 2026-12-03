@@ -66,7 +66,9 @@ const (
 		`"nudges":{"type":"integer","minimum":0},"save_now_refusals":{"type":"integer","minimum":0},"stalled_turns":{"type":"integer","minimum":0},` +
 		`"one_panel_refusals":{"type":"integer","minimum":0},"repair_rounds":{"type":"integer","minimum":0},` +
 		`"hypotheses":{"type":"array","maxItems":6,"items":` + schemaHypothesis + `,"description":"Your hypothesis ledger, as note_hypotheses takes it."},` +
-		`"call_limit":{"type":"integer","minimum":0},"stage_at_save":{"type":"string","enum":["orient","hypothesize","test","conclude"]}},"additionalProperties":false}`
+		`"call_limit":{"type":"integer","minimum":0},"stage_at_save":{"type":"string","enum":["orient","hypothesize","test","conclude"]},` +
+		`"call_ceiling":{"type":"integer","minimum":0},"calls_used":{"type":"integer","minimum":0},` +
+		`"stage":{"type":"string"},"focus":{"type":"string","maxLength":16}},"additionalProperties":false}`
 
 	schemaGetRunBrief = `{"type":"object","properties":{` +
 		`"run_id":{"type":"string","format":"uuid","description":"The run id from claim_run."},` +
@@ -167,6 +169,10 @@ type runUsage struct {
 	Hypotheses       []hypothesisInput `json:"hypotheses"`
 	CallLimit        int               `json:"call_limit"`
 	StageAtSave      string            `json:"stage_at_save"`
+	CallCeiling      int               `json:"call_ceiling"`
+	CallsUsed        int               `json:"calls_used"`
+	Stage            string            `json:"stage"`
+	Focus            string            `json:"focus"`
 }
 
 func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
@@ -183,6 +189,12 @@ func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
 	if !slices.Contains(reportedStages, u.StageAtSave) {
 		return nil, invalid("usage.stage_at_save must be one of %s", strings.Join(reportedStages[1:], ", ")), false
 	}
+	if !slices.Contains(reportedStages, u.Stage) {
+		return nil, invalid("usage.stage must be one of %s", strings.Join(reportedStages[1:], ", ")), false
+	}
+	if utf8.RuneCountInString(u.Focus) > maxHypothesisID {
+		return nil, invalid("usage.focus must be at most %d characters", maxHypothesisID), false
+	}
 	return &revisions.Usage{
 		Provider: u.Provider, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostUSD: u.CostUSD,
@@ -190,6 +202,7 @@ func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
 		ModelMS: u.ModelMS, MaxSaveOutputTokens: u.MaxSaveOutputTokens,
 		Nudges: u.Nudges, SaveNowRefusals: u.SaveNowRefusals, StalledTurns: u.StalledTurns, OnePanelRefusals: u.OnePanelRefusals,
 		RepairRounds: u.RepairRounds, Hypotheses: ledger, CallLimit: u.CallLimit, StageAtSave: u.StageAtSave,
+		CallCeiling: u.CallCeiling, CallsUsed: u.CallsUsed, Stage: u.Stage, Focus: u.Focus,
 	}, Result{}, true
 }
 

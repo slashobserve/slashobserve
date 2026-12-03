@@ -73,6 +73,10 @@ export type GuardUsage = {
   one_panel_refusals: number
   repair_rounds: number
   call_limit?: number
+  call_ceiling?: number
+  calls_used?: number
+  stage?: Stage
+  focus?: string
   stage_at_save?: Stage
   hypotheses?: Hypothesis[]
 }

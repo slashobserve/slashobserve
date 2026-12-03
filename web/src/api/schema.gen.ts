@@ -6868,10 +6868,21 @@ export interface components {
              * @description Estimated cost in USD of the attempt that finished the request, from its tokens and the server's price table (see SLASHOBSERVE_LLM_PRICES_FILE). Null when the model has no complete price, and for requests that finished before costs were recorded.
              */
             cost_usd: number | null;
-            /** @description The investigation's last hypothesis ledger, present only when the agent kept one (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`) and only for the requester and Admins, because it quotes data the run read. */
+            /** @description The investigation's hypothesis ledger, present only when the agent kept one (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`) and only for the requester and Admins, because it quotes data the run read. The last one for a finished request, the current one while it runs. A `supported` hypothesis of a finished investigation is the one its finding confirmed. */
             hypotheses?: components["schemas"]["AgentHypothesis"][];
-            /** @description The investigation's model-call limit when it ended, after any growth, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`. */
+            /** @description The investigation's current model-call limit, after any growth (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, raised by the agent as hypotheses settle), or its limit when it ended; present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`. */
             call_limit?: number;
+            /** @description The most the call limit can grow to (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`), present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`. */
+            call_ceiling?: number;
+            /** @description Model calls counted against `call_limit` in the agent's current session, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`. It starts again from 0 when the agent compacts its session, so it can be lower than `model_calls`. */
+            calls_used?: number;
+            /**
+             * @description The investigation's stage at its last report, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`: `orient` before any hypothesis, `hypothesize` while no hypothesis has evidence, `test` while one is open, and `conclude` once every hypothesis is settled or the calls run out.
+             * @enum {string}
+             */
+            stage?: "orient" | "hypothesize" | "test" | "conclude";
+            /** @description The id of the open hypothesis the investigation is testing now: the open one with the most evidence lines, the first in the ledger on a tie. Absent in the `orient` stage, when no hypothesis is open, and for anyone but the requester and Admins. */
+            focus?: string;
             /**
              * @description The stage the investigation was in when it saved its finding, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` and a saved finding.
              * @enum {string}
@@ -7049,7 +7060,7 @@ export interface components {
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */
             live_text: string | null;
-            /** @description Tokens, model calls, repair rounds and timings of the attempt that finished the request. Null when no model call was attempted. */
+            /** @description Tokens, model calls, repair rounds and timings of the attempt that finished the request. Null when no model call was attempted. While the request is `running` or `canceling` it is the live usage of the current attempt, updated on each report of its worker: cost so far, model and tool calls, and for an investigation the call budget, the stage and the hypothesis ledger. Null while the attempt has not reported yet. */
             usage: components["schemas"]["AgentUsage"] | null;
             /** @description Progress of the build the agent assembles for this request, null when there is none. Shown to everyone who can see the request; the build's Spec is readable only by the requester through `GET /observe/{id}/build`. */
             build: components["schemas"]["AgentBuildProgress"] | null;

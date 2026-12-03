@@ -68,6 +68,40 @@ func TestNoteModelKeepsTheLargestOfEachCumulativeCount(t *testing.T) {
 	}
 }
 
+func TestNoteModelKeepsTheLatestStageFocusAndCallsUsed(t *testing.T) {
+	var s State
+	s.noteModel(revisions.Usage{Stage: "test", Focus: "h1", CallsUsed: 9, CallLimit: 24, CallCeiling: 40})
+	s.noteModel(revisions.Usage{Stage: "wander", Focus: "h2", CallsUsed: 3, CallLimit: 12, CallCeiling: 30})
+	got := s.Usage
+	if got.Stage != "test" || got.Focus != "h2" || got.CallsUsed != 3 || got.CallLimit != 24 || got.CallCeiling != 40 {
+		t.Fatalf("usage = %+v", got)
+	}
+	s.noteModel(revisions.Usage{Stage: "conclude"})
+	if s.Usage.Stage != "conclude" || s.Usage.Focus != "" {
+		t.Fatalf("usage = %+v, want the conclude stage and no focus", s.Usage)
+	}
+}
+
+func TestTheStoredSessionCarriesItsLiveUsage(t *testing.T) {
+	var s State
+	s.Counts.ToolCalls = 2
+	s.noteModel(revisions.Usage{ModelCalls: 3, Stage: "orient"})
+	s.Live = s.storedUsage(pricing.Table{})
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var live struct {
+		Live revisions.Usage `json:"live"`
+	}
+	if err := json.Unmarshal(raw, &live); err != nil {
+		t.Fatal(err)
+	}
+	if live.Live.ToolCalls != 2 || live.Live.ModelCalls != 3 || live.Live.Stage != "orient" {
+		t.Fatalf("live = %+v", live.Live)
+	}
+}
+
 func TestNoteModelKeepsTheLargestFailedCalls(t *testing.T) {
 	var s State
 	s.noteModel(revisions.Usage{FailedCalls: 2})

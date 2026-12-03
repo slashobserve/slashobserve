@@ -177,7 +177,7 @@ Details of the ledger:
 - A turn spent only on the ledger still uses a model call, and that call counts toward the model-call limit.
 - The run's steps show one line for each change, such as `3 hypotheses: 1 supported, 1 ruled out, 1 open`, under the label `ledger`.
 - When the conversation is shortened, the built-in agent puts the ledger in front of the model again in a `<hypotheses>` block.
-- The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read.
+- The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read; a running run's `usage.hypotheses` holds the current ledger with the same rule.
 - Without the setting, the tool, the prompt section and the block are absent.
 
 ### Closing every candidate
@@ -224,6 +224,8 @@ Details of the stages:
   Send the ledger in the same call as reads: a turn with only ledger calls still counts as stalled.
 - Repeated reads, stalled turns, rejected findings, the cost limit and the run timeout are unchanged and end a run in any stage.
 - The finished run's `usage.call_limit` is the limit when it ended and `usage.stage_at_save` is the stage when it saved its finding.
+- While the run is running, its `usage` is live: after each report of the agent it shows the cost so far, the model and tool calls, `call_limit`, `call_ceiling` and `calls_used` (the budget track), `stage`, and, for the requester and Admins only, the ledger and `focus`, the id of the open hypothesis the agent is testing now (the open one with the most evidence lines).
+  The web app shows a `supported` hypothesis of a finished investigation as Confirmed.
 - Without the setting, none of this exists and the limit is the fixed one.
 
 ### The grounding check

@@ -376,6 +376,18 @@ export class RunState implements Watch {
     if (g.call_limit !== undefined) {
       out.call_limit = g.call_limit
     }
+    if (g.call_ceiling !== undefined) {
+      out.call_ceiling = g.call_ceiling
+    }
+    if (g.calls_used !== undefined) {
+      out.calls_used = g.calls_used
+    }
+    if (g.stage !== undefined) {
+      out.stage = g.stage
+    }
+    if (g.focus !== undefined) {
+      out.focus = g.focus
+    }
     if (g.stage_at_save !== undefined) {
       out.stage_at_save = g.stage_at_save
     }
