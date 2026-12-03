@@ -431,6 +431,7 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
   Without `usage` the server cannot know the cost and never stops a run for it.
 - Conflicts: a save that finds a newer version first rebases the build onto it when the panels do not overlap, and otherwise the run restarts once from the latest version; a second conflict ends the run as `conflict`.
 - Overlapping saves: two build saves of one run that run at the same time never lose a panel, because each applies its change to the build as it finds it, reading the build again up to three times; when the build kept changing, the save answers the tool error `build_changed`, and reading the build with `get_panels` and sending the change again saves it.
+  A save that answered success is always in the saved version: a commit that finds a newer save reads the build again first, and a save that arrives after the commit fails and ends the attempt.
 
 Every call may carry `_meta["slashobserve.com/turn"]` with `{"id", "calls", "saves", "usage"}`, where `usage` is the same cumulative object as `report_run`, counting the model call that made the turn, so a run the server ends on the result of that call stores the usage including it.
 The cost limit is checked only on `report_run` and `finish_run`.

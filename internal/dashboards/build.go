@@ -33,7 +33,10 @@ var (
 	ErrBuildChanged    = errors.New("the build changed while this save ran")
 )
 
-const rebaseTries = 3
+const (
+	rebaseTries = 3
+	commitTries = 3
+)
 
 type Build struct {
 	RequestID     pgtype.UUID
@@ -252,6 +255,15 @@ type Commit struct {
 }
 
 func (s *Service) CommitBuild(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (Commit, error) {
+	for try := 1; ; try++ {
+		commit, err := s.commitOnce(ctx, by, requestID, claimEpoch)
+		if !errors.Is(err, ErrBuildChanged) || try == commitTries {
+			return commit, err
+		}
+	}
+}
+
+func (s *Service) commitOnce(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (Commit, error) {
 	if commit, replayed, err := s.replayedCommit(ctx, by, requestID, claimEpoch); err != nil || replayed {
 		return commit, err
 	}
@@ -262,12 +274,16 @@ func (s *Service) CommitBuild(ctx context.Context, by auth.Principal, requestID 
 	if !found {
 		return Commit{}, ErrBuildNotFound
 	}
+	return s.commitRead(ctx, by, build, claimEpoch)
+}
+
+func (s *Service) commitRead(ctx context.Context, by auth.Principal, build Build, claimEpoch int) (Commit, error) {
 	note, err := s.describeBuild(ctx, build)
 	if err != nil {
 		return Commit{}, err
 	}
+	commitFenced := commitBuildFenced(ctx, build, claimEpoch)
 	build.Summary = note.summary
-	commitFenced := commitBuildFenced(ctx, requestID, claimEpoch)
 	if build.DashboardID.Valid {
 		access, err := s.need(ctx, by, build.DashboardID, folders.NeedView)
 		if err != nil {
@@ -296,15 +312,21 @@ const (
 	committedProposal = "proposal"
 )
 
+// The delete matches the build the commit read, so a save that landed after that read rolls the commit back as ErrBuildChanged instead of being dropped with the build.
 // The marker takes the run row lock, so a terminal sweep waits for this commit and then reads the marker from the row it re-reads; keep it last to hold that lock briefly.
-func commitBuildFenced(ctx context.Context, requestID pgtype.UUID, claimEpoch int) func(q *dbsqlc.Queries, kind string, dashboardID pgtype.UUID, version int) error {
+func commitBuildFenced(ctx context.Context, read Build, claimEpoch int) func(q *dbsqlc.Queries, kind string, dashboardID pgtype.UUID, version int) error {
+	requestID := read.RequestID
+	deleted := dbsqlc.DeleteCommittedAgentRequestBuildParams{AgentRequestID: requestID, ExpectedSaves: httpapi.Int32(read.Saves), ClaimEpoch: httpapi.Int32(claimEpoch)}
+	if read.DashboardID.Valid {
+		deleted.ExpectedBaseVersion = pgtype.Int4{Int32: httpapi.Int32(read.BaseVersion), Valid: true}
+	}
 	return func(q *dbsqlc.Queries, kind string, dashboardID pgtype.UUID, version int) error {
-		n, err := q.DeleteAgentRequestBuild(ctx, dbsqlc.DeleteAgentRequestBuildParams{AgentRequestID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)})
+		n, err := q.DeleteCommittedAgentRequestBuild(ctx, deleted)
 		if err != nil {
 			return fmt.Errorf("delete agent request build: %w", err)
 		}
 		if n == 0 {
-			return ErrBuildLost
+			return missedBuildWrite(ctx, q, requestID, claimEpoch)
 		}
 		marker := dbsqlc.MarkAgentRequestCommittedParams{Kind: kind, ID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)}
 		if kind == committedVersion {

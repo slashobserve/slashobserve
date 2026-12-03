@@ -15,6 +15,7 @@ const agentRequestBuildHeld = `-- name: AgentRequestBuildHeld :one
 SELECT EXISTS (
   SELECT 1 FROM agent_requests r
   WHERE r.id = $1::uuid AND r.status = 'running' AND r.claim_epoch = $2::integer
+    AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 )::boolean
 `
 
@@ -44,6 +45,34 @@ type DeleteAgentRequestBuildParams struct {
 
 func (q *Queries) DeleteAgentRequestBuild(ctx context.Context, arg DeleteAgentRequestBuildParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAgentRequestBuild, arg.AgentRequestID, arg.ClaimEpoch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteCommittedAgentRequestBuild = `-- name: DeleteCommittedAgentRequestBuild :execrows
+DELETE FROM agent_request_builds b
+USING agent_requests r
+WHERE b.agent_request_id = $1::uuid
+  AND b.saves = $2::integer AND b.base_version IS NOT DISTINCT FROM $3::integer
+  AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = $4::integer
+`
+
+type DeleteCommittedAgentRequestBuildParams struct {
+	AgentRequestID      pgtype.UUID
+	ExpectedSaves       int32
+	ExpectedBaseVersion pgtype.Int4
+	ClaimEpoch          int32
+}
+
+func (q *Queries) DeleteCommittedAgentRequestBuild(ctx context.Context, arg DeleteCommittedAgentRequestBuildParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCommittedAgentRequestBuild,
+		arg.AgentRequestID,
+		arg.ExpectedSaves,
+		arg.ExpectedBaseVersion,
+		arg.ClaimEpoch,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -163,6 +192,7 @@ SELECT $1::uuid, $2::uuid, $3::integer, $4::uuid, $5::jsonb,
 WHERE EXISTS (
   SELECT 1 FROM agent_requests r
   WHERE r.id = $1::uuid AND r.status = 'running' AND r.claim_epoch = $10::integer
+    AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 )
 ON CONFLICT (agent_request_id) DO NOTHING
 RETURNING agent_request_id, dashboard_id, base_version, spec, unverified, summary, saves, panels, created_at, updated_at, planned_panels, folder_id
@@ -483,6 +513,7 @@ FROM agent_requests r
 WHERE b.agent_request_id = $6::uuid
   AND b.saves = $7::integer AND b.base_version IS NOT DISTINCT FROM $8::integer
   AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = $9::integer
+  AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 RETURNING b.saves, b.folder_id, b.updated_at
 `
 

@@ -7,6 +7,7 @@ SELECT @agent_request_id::uuid, sqlc.narg('dashboard_id')::uuid, sqlc.narg('base
 WHERE EXISTS (
   SELECT 1 FROM agent_requests r
   WHERE r.id = @agent_request_id::uuid AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer
+    AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 )
 ON CONFLICT (agent_request_id) DO NOTHING
 RETURNING *;
@@ -24,12 +25,14 @@ FROM agent_requests r
 WHERE b.agent_request_id = @agent_request_id::uuid
   AND b.saves = @expected_saves::integer AND b.base_version IS NOT DISTINCT FROM sqlc.narg('expected_base_version')::integer
   AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer
+  AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 RETURNING b.saves, b.folder_id, b.updated_at;
 
 -- name: AgentRequestBuildHeld :one
 SELECT EXISTS (
   SELECT 1 FROM agent_requests r
   WHERE r.id = @agent_request_id::uuid AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer
+    AND r.committed_version IS NULL AND coalesce(r.committed_kind, 'finding') = 'finding'
 )::boolean;
 
 -- name: RebaseAgentRequestBuild :execrows
@@ -70,6 +73,13 @@ LEFT JOIN agent_request_builds b ON b.agent_request_id = q.id;
 DELETE FROM agent_request_builds b
 USING agent_requests r
 WHERE b.agent_request_id = @agent_request_id::uuid
+  AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer;
+
+-- name: DeleteCommittedAgentRequestBuild :execrows
+DELETE FROM agent_request_builds b
+USING agent_requests r
+WHERE b.agent_request_id = @agent_request_id::uuid
+  AND b.saves = @expected_saves::integer AND b.base_version IS NOT DISTINCT FROM sqlc.narg('expected_base_version')::integer
   AND r.id = b.agent_request_id AND r.status = 'running' AND r.claim_epoch = @claim_epoch::integer;
 
 -- name: DeleteExpiredAgentRequestBuilds :execrows
