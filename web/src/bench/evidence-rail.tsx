@@ -63,7 +63,7 @@ import { PinLine } from "./pin-lines"
 import { pinnedEntries } from "./pin-model"
 import { chatPinsQuery, type EvidencePin } from "./pin-queries"
 import { railTabs, useRailStore } from "./rail-store"
-import { QuerySteps } from "./run-parts"
+import { StepRows } from "./step-rows"
 
 const runTitleLength = 60
 const noPins: readonly EvidencePin[] = []
@@ -285,8 +285,8 @@ function LiveReads({ run }: { run: RailRunView }) {
         Reads appear here as the run makes them; the ones the answer cites
         become its evidence.
       </p>
-      <QuerySteps
-        steps={steps}
+      <StepRows
+        steps={steps.filter((step) => step.query !== undefined)}
         requestId={run.id}
         range={{ from: run.detail?.from ?? null, to: run.detail?.to ?? null }}
       />

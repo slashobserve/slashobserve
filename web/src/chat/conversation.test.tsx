@@ -631,8 +631,8 @@ describe("Conversation", () => {
     await waitFor(() =>
       expect(document.title).toBe("Asked in a private chat - SlashObserve")
     )
-    await user.click(await screen.findByText(/^Ran 1 step/))
-    expect(screen.getByText("list_metrics")).toBeVisible()
+    await user.click(await screen.findByRole("button", { name: "Steps" }))
+    expect(screen.getByText("list metrics")).toBeVisible()
     expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull()
     expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull()
     expect(screen.queryByRole("textbox")).toBeNull()
@@ -744,5 +744,70 @@ describe("Conversation", () => {
     expect(
       screen.queryByRole("group", { name: "Suggested follow-ups" })
     ).toBeNull()
+  })
+
+  it("keeps the box closed while a run in a chat about nothing works, with Stop and the reason", async () => {
+    const running = {
+      ...root,
+      kind: "build",
+      dashboard_id: null,
+      status: "running",
+      state: "running",
+      can_cancel: true,
+      build: null,
+    } as ObserveRequest
+    stubServer(chatAbout({}), undefined, [running])
+    renderConversation(running)
+    const box = await screen.findByRole("textbox", {
+      name: "Message the agent",
+    })
+    expect(box).toBeDisabled()
+    expect(box).toHaveAttribute(
+      "placeholder",
+      "Ask a follow-up when this run ends"
+    )
+    expect(
+      screen.getByText(
+        "Run in progress. Ask a follow-up when it ends, or stop it."
+      )
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Stop the run" })
+    ).toBeInTheDocument()
+  })
+
+  it("folds an earlier answered run to one line until it is expanded", async () => {
+    const earlier = answered({
+      kind: "build",
+      dashboard_id: null,
+      prompt: "Which services are reporting?",
+      started_at: "2026-11-21T10:00:00Z",
+      finished_at: "2026-11-21T10:00:04Z",
+    })
+    const later = answered({
+      id: "r2",
+      kind: "build",
+      dashboard_id: null,
+      prompt: "And checkout?",
+      created_at: "2026-11-21T10:05:00Z",
+    })
+    const chat = { ...chatAbout({}), turns: [earlier, later] }
+    stubServer(chat, undefined, [earlier, later])
+    const { user } = renderChatPage(earlier)
+    const line = await screen.findByRole("region", {
+      name: "Run: Which services are reporting?",
+    })
+    expect(line).toHaveTextContent("Ask")
+    expect(line).toHaveTextContent("4s")
+    expect(screen.getByRole("region", { name: /^Request / })).toHaveTextContent(
+      "And checkout?"
+    )
+    await user.click(screen.getByRole("button", { name: "Expand run" }))
+    expect(
+      screen.queryByRole("region", {
+        name: "Run: Which services are reporting?",
+      })
+    ).toBeNull()
+    expect(screen.getAllByRole("region", { name: /^Request / })).toHaveLength(2)
   })
 })

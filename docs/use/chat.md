@@ -13,21 +13,25 @@ The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) 
 
 ## Set the scope
 
-A bar above the box holds the chat's scope: the window, the time zone, the datasources with their health, and the services.
+A bar above the box holds the chat's scope as three pills: the window, the datasources with their health, and the services, such as "Last 1h 20:19 to 21:19 IST", "Datasources 5 of 5" and "Services checkout +2".
 Every run in the chat uses it, so you set it once instead of writing it into each question.
 
-- The window opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
-- Each datasource in scope shows its name and health, such as "prom, healthy", "ch, slow" or "loki, unreachable", with "3 of 5 healthy" after them.
+- The window pill names the window and its times, with the date only when the window is not today.
+  It opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
+- The datasources pill shows a dot per datasource in scope, coloured by its health, and how many of them are healthy, such as "3 of 5".
+  It opens the list with each one's health, such as "healthy", "slow" or "unreachable".
   "slow" means its last check took 2 seconds or more, and hovering a datasource shows how long that check took.
   Choose datasources from the list to limit the agent to them; none chosen means every datasource you can read.
+  A datasource in scope that does not answer is also named in red after the pills, such as "loki unreachable".
 - **Services** lists the services your datasources saw in the window, read from [Signals for the scope](#signals-for-the-scope), and shows the choice briefly, such as "checkout +2".
   The agent focuses on them and may still read others when the question needs them.
-- An Admin also sees **As of now**, which replays a past moment: enter a time and every run reads data up to it.
-  A note under the bar then reads "Replaying as of 14 Nov 09:00 IST" with **Back to now**.
+- For an Admin the window pill also holds **Replay as of a time**, which replays a past moment: enter a time and every run reads data up to it.
+  The window pill then reads "As of 14 Nov 09:00 08:00 to 09:00 IST", an amber **As of** pill follows the others, and a banner under them reads "Replaying as of 14 Nov 09:00 IST. Every query reads data up to that moment; nothing after it exists for this chat." with **Back to now**.
 
 On the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
-In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees it as text.
-On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources · checkout +2", that opens when you tap it.
+On the chat page the bar stays pinned under the top bar while the turns scroll.
+In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees the pills as text.
+On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "checkout +2", and each opens the same choices.
 [The scope of a chat](#the-scope-of-a-chat) has the details.
 
 ### Start from what changed
@@ -158,7 +162,7 @@ An investigation's answer shows as the observation's finding instead, with its e
 
 A message in a dashboard's chat is a question about that dashboard.
 It gets an answer in the chat and leaves the dashboard as it is, even when it asks for a change.
-The dashboard changes only when you choose **Revise the dashboard** on an answer.
+The dashboard changes only when you choose **Revise the dashboard** on an answer, or send with **Revise** picked in the box.
 
 1. Ask about the dashboard, for example in its **Chat** tab: "Add a latency row".
 2. When a change fits, the answer offers it with **Revise the dashboard**.
@@ -193,6 +197,9 @@ It does not delete panels marked unverified unless you ask.
 It saves only after the same checks as a new dashboard.
 If someone saves a version while it works, it restarts once from the newest one.
 
+With **Revise** picked above the box, which a chat about a dashboard offers, the box shows a "Dashboard: `<title>`" chip and reads "Describe another change to `<title>`".
+Your message is then the revision's prompt, and the turn ends in a proposal like the one above.
+
 ### Change an existing dashboard from Home
 
 A request on Home builds a new dashboard; an existing dashboard is changed from its own chat.
@@ -213,8 +220,13 @@ The **Answer actions** menu of your own answer has these choices:
 
 Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
 
-Either share choice first opens a **Share this answer** card under the answer, which shows what people there will read and where it goes.
-**Share answer** in the card shares it, and **Cancel** closes the card with nothing shared.
+**Share** in the chat page's top bar does the same for your latest answered question in the chat.
+Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there will read.
+**Share into** names the place, such as "Observation: Checkout errors after 20:41".
+**What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
+**Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
+**Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
+On a dashboard's chat pane, which has no side panel, the same preview opens under the answer.
 
 Once you share the answer, the menu has **Shared in the thread**, which opens that thread on the dashboard, and **Withdraw**.
 **Withdraw** makes the answer private again: it removes your question and the answer from the thread.
@@ -225,7 +237,7 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same card for the one you pick.
+In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same panel for the one you pick.
 An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
 `GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
@@ -242,7 +254,7 @@ Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` o
 
 When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
 Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
-The card shows this as a warning, and when the share would be refused it says so and keeps **Share answer** off.
+The panel lists that evidence under **Not shared**, and when the share would be refused it says so in red and keeps **Share answer** off.
 Leaving the restricted panels out does not lift the refusal, because the answer's text and claims may carry the figures those panels read.
 Keep the answer in your chat, or share it in a folder only Admins can read.
 
@@ -262,13 +274,18 @@ Retrying it asks the same private question again in the same chat.
 
 ## Ask a follow-up
 
-Once the first dashboard exists, the box under the conversation reads "Ask about `<title>`", with the note "The dashboard changes only when you choose Revise the dashboard on an answer."
-A follow-up there, and **Ask again**, are questions about the dashboard: they get an answer and save no version.
+Once the first dashboard exists, the box under the conversation reads "Ask about `<title>`".
+A follow-up there with **Ask** picked, and **Ask again**, are questions about the dashboard: they get an answer and save no version.
 In a chat about an observation, a follow-up and **Ask again** ask about that observation the same way.
 
-Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up, or describe a dashboard to build".
+Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up about the same scope" in a chat with a scope, and "Ask a follow-up, or describe a dashboard to build" without one.
+After an investigation's finding it reads "Ask about this finding", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
 The follow-up continues the same chat, below the earlier turns.
-In a chat with no dashboard, while the latest turn still runs, the box is disabled and the note under it reads "Wait for the answer, or cancel the run, then ask a follow-up."
+Above the box, **Ask**, **Investigate** and **Revise** pick the kind of the next run; [Run kind](#run-kind) has the details.
+
+While the latest turn still runs, the box reads "Ask a follow-up when this run ends", shows a stop button, and its footer reads "Run in progress. Ask a follow-up when it ends, or stop it." in a chat with no dashboard, where the box is disabled.
+In a chat about a dashboard the box stays open: it reads "Queue a follow-up", the footer reads "Run in progress. You can queue a follow-up; it starts when this run ends.", and the server starts your message once the run ends, because the turns of one chat run one at a time.
+
 An empty follow-up says "Describe the change you want first." on a dashboard and "Ask a question or describe a dashboard first." without one.
 A message that got no answer, because the connection dropped or the server failed, is safe to send again, edited or not: the box sends it with the same message id, so the server never starts a second run for it.
 When you edited it and the first message had in fact arrived, the box keeps your edit, shows the first message in the conversation and says "Your first message was sent. Send again to post this edit."
@@ -296,7 +313,7 @@ A chat page you open yourself while the build runs, from **Open the chat page** 
 
 Until the first panel is saved, the status line reads "Working on your request" and the steps list what the agent is doing.
 Opening `/b/<request id>` of a request that has not saved a panel yet, from a bookmark or a reload, takes you to its chat page instead of an empty canvas.
-While the agent keeps the message box disabled, the note under it says to wait for the answer or cancel the run.
+While the agent keeps the message box disabled, its footer says to ask a follow-up when the run ends, or stop it.
 
 While the agent works, the Working row shows what it is writing: one short sentence before a group of tool calls, saying what it is about to do and why.
 The running entry in a dashboard's activity pane shows the same text.
@@ -402,23 +419,42 @@ When the agent lowers the number of panels it planned after you continue, the fi
 ## Read a turn
 
 Each run is a record, not a message bubble.
-Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Answered", "Concluded", "Proposed", "Stopped at the limit" or "Run failed".
-The same line ends with what the run cost so far: "step 7 · about $0.04 so far · Dec 3, 20:19 to 21:19 IST" while it runs, and "12 steps · 22s · under $0.01" and the window once it ends.
-The question follows as the record's title.
+Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Concluded", "Proposal ready", "Partial answer", "Stopped at the limit", "Stopped at the ceiling" or "Run failed"; an ask that answered shows only its kind.
+While the run works, **Stop** sits at the right of that line, and on a phone the square stop button next to the composer does the same.
+Once it ends, **Steps** there opens every step, and the run's menu holds **Copy request ID**.
+The question follows as the record's title, with who asked and a line such as "step 7 · 1m 12s · about $0.04 so far · 20:19 to 21:19 IST" while the run works, and "12 steps · 22s · under $0.01 · 20:19 to 21:19 IST" once it ends.
+The window shows only times when it is today, the date as well when it is not, and the zone's short name, or its offset such as GMT+5:30 where the browser has no name for it.
+A finished run that came before the latest one folds to one line, such as "Ask · Which services are reporting right now? · 3 steps · 4s · 3 claims", and **Expand run** opens it again.
+A run you just read stays open until two newer runs follow it, and a failed run, a proposal and the run a link opened always stay open.
 
-Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+While a run works, a row of ticks shows each step so far, green when it returned data, grey when it returned nothing, red when it failed, and teal for the step in progress, with a summary such as "4 done · 1 failed · testing H2 · 1 returned no rows".
+Under it, the current step reads what the agent is doing now and how long it has been at it.
+An ask notes that the answer is written once the steps finish, so every claim can point at evidence, and how many pieces it has so far.
+
+Each step is one line, such as "query Prometheus · Errors per minute", with its datasource and how long it took.
+Choose a query's line to see the query itself with **Copy** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
 **Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.
 It is left out for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
 An empty result is a result, not an error.
 A query whose result became a piece of evidence in the answer says so, such as "became E1", and that link moves to the evidence.
-A query that failed shows the error at that step; a read refused because its datasource is outside the chat's scope says so in words.
-While the run works, the record shows the last 4 queries, and once it ends all of them sit with the steps.
+A step that failed says why in one sentence, with at most one thing to do about it:
+
+- An unreachable datasource: "logs-eu is unreachable, so this answer leaves it out.", with **Retry with logs-eu**.
+- A read that timed out: "Timed out after 30 s.", with **Narrow to 15m**.
+- A datasource only Admins can read: "You cannot read audit-logs (Admins only). Answered without it."
+- A read that matched nothing: "Nothing matched in this window. That is a result, not an error.", with **Widen to 6h**.
+- A read refused because its datasource is outside the chat's scope says so in words.
+
+The actions ask the question again, as **Re-run** does, over the same window or the narrower or wider one, and show only on your own runs that can be asked again.
+An answer that could not read a datasource, because it was unreachable, closed to you or timed out, is a "Partial answer", and its failed and empty steps stay in view under the question.
+While an investigation works, the record shows its last 4 steps, and an ask shows all of them; once a run ends they sit behind **Steps**.
 
 An investigation also shows its stage track (Orient, Hypothesize, Test, Conclude) with the current stage marked.
-While it runs, a budget track shows the model calls used against the current limit and the ceiling, such as "18 of 24 calls, ceiling 40", and when the agent earned more calls, a line such as "Budget raised from 12 to 24 calls after H1 moved forward. It stops at the ceiling of 40."
-**Hypotheses** lists the ledger, H1, H2 and on, each as Testing, Open, Supported, Confirmed or Ruled out with the evidence lines the agent wrote; only you and Admins see it, as the server returns it.
+While it runs, a budget track shows the model calls used against the current limit and the ceiling, such as "18 of 24 calls" and "ceiling 40", and when the agent earned more calls, a line such as "Budget raised from 12 to 24 calls after H1 moved forward. It stops at the ceiling of 40."
+**Leading hypothesis** names the one the agent is testing, such as "H2 A deploy raised the error rate", with counts such as "1 testing, 1 open, 2 ruled out", and **Open the ledger** opens the evidence rail on the ledger, where only you and Admins see it, as the server returns it.
+On a phone, **Ledger** and **Evidence** buttons under the current step take its place.
 
-While a run works, its record also lists the steps as a timeline, one line per phase in a row.
+A build, a revise, and a run that ended without an answer list their steps as a timeline instead, one line per phase in a row.
 The phases are Discovering, Checking queries, Running queries, Saving and Repairing.
 Each line names the tools the phase used, with a count when a tool ran more than once, such as "list_metrics 3, get_schema 1".
 A phase with more than one step has a **Show N steps** button that lists each step's message.
@@ -431,7 +467,8 @@ Open it to see every step again.
 The cost is the server's estimate from its price table, and it shows only when the model is priced.
 Only the server's step messages and errors are shown, and the answer the agent saved, which an investigation also writes into its observation.
 
-**Edit the request**, on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
+**Edit the request**, in the run's menu on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
+A revise that proposed a change offers it with the proposal instead.
 Change it and choose **Send as a new run**: the edited request runs as the chat's next turn, of the same kind (an ask, an investigation, or a revise of the same dashboard), and the run you edited stays as it was.
 It is off while another run of the chat is queued or running, and while no model is connected.
 
@@ -636,7 +673,7 @@ See [CLI](cli.md#your-requests) and [MCP](mcp.md).
 Type into the box and press Enter.
 Its visible hint is "Ask a question or describe a dashboard, like: checkout health by pod, last 6h", and its accessible name is "Message the agent".
 Shift+Enter adds a line, and on a touch device Enter adds a line and the arrow button sends.
-Inside the box a line says so ("Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands."); on a touch device it is not shown.
+Screen readers hear the box described as "Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands."; on a touch device it is left out.
 Pressing `/` outside a text field moves the cursor to the box.
 
 #### Prompt rules
@@ -660,18 +697,30 @@ The chip appears for a dashboard you can comment on, because asking about one ne
 The box stays closed for a moment while the dashboard is looked up, so a prompt is never sent before the chip is there.
 For a dashboard you cannot comment on, the box says "You cannot ask about `<title>`, because you cannot comment on it; this message asks without it."
 
+#### Run kind
+
+Above the box, **Ask**, **Investigate** and **Revise** pick what the next send starts.
+
+- **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
+- **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
+  It is off where `/investigate` is not offered.
+- **Revise** revises the dashboard the chat is about and ends in a proposal; it is off in a chat or on the Ask page with no dashboard.
+- The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise, until you pick another.
+  After a send it goes back to that kind.
+- On a phone the three sit across the top of the box, and the box is one row with the send button beside it.
+
 #### Slash commands
 
 A slash command at the start of the box changes what the send does.
-Type the command and a space, and it turns into a chip above the box.
+Type the command and a space, and it takes effect.
 
-| Command | Chip | What the send does |
+| Command | Shows as | What the send does |
 | --- | --- | --- |
-| `/investigate` | Investigate | Asks a question and answers in an observation, see [Investigate](investigate.md). |
-| `/import` | Import | Imports a Grafana dashboard from a link or its JSON. |
+| `/investigate` | **Investigate** picked above the box | Asks a question and answers in an observation, see [Investigate](investigate.md). |
+| `/import` | An Import chip | Imports a Grafana dashboard from a link or its JSON. |
 
 - While you type a command, a line under the box lists the matching commands and says "Type a space after the command to use it."
-- Remove the chip with its button, or press Backspace in the empty box.
+- Remove the Import chip with its button, or press Backspace in the empty box.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
 - `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
@@ -680,11 +729,12 @@ Type the command and a space, and it turns into a chip above the box.
 
 #### Footer, chips and examples
 
-- The footer shows the model and, when the server sets one, its effort, for example "claude-haiku-5-5, medium effort".
+- The footer reads "Observe Agent · Only you" and the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
   The model comes from the server's configuration and cannot be picked in the chat box.
-- While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", sits next to the send button and cancels it; see [Cancel a run](#cancel-a-run).
-- The chips under the box list the healthy datasources.
+- While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
+- The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
+- On the Ask page the footer also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
 - Without a model the box is replaced by "No model is connected to this server."
   On the Ask page the note holds the **Import from Grafana** link, and Home's **Ask Observe Agent** tab does not show it.
 - Under the example prompts, the Ask page at `/ask` lists your saved prompts and those shared with everyone.
@@ -1133,6 +1183,13 @@ Over MCP, `chat_rename` in the result of `update_observation` is `renamed`, or `
 To work on a dashboard in your own editor and model, use [MCP](mcp.md) or the [CLI](cli.md).
 To change one panel by hand, see [Edit a panel](edit-panel.md).
 
+### The chat page's top bar
+
+A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "Chats / New chat"; **Chats** opens the Chats page.
+On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), and **Share** opens the share panel for your latest answered question in the chat, as described in [Share an answer](#share-an-answer).
+**Share** stays off, with the reason, while the chat has no answer of yours to share, once that answer is shared, or once it is saved in an observation.
+On a phone the top bar is a back arrow to Chats, the title with "Only you" under it, and a share button; **History** is reached from the Chats page there.
+
 ### The evidence rail
 
 On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
@@ -1155,7 +1212,7 @@ Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
   Picking a claim's chip also tints that claim in the answer.
 - While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
-- **History**, saving a prompt, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
+- **History**, saving a prompt, the share panel, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
 
 On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
 

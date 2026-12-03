@@ -1,27 +1,33 @@
-import { Link } from "@tanstack/react-router"
-import { CompassIcon } from "lucide-react"
+import {
+  CheckIcon,
+  LayoutDashboardIcon,
+  PanelsTopLeftIcon,
+  SearchIcon,
+  TargetIcon,
+  TriangleAlertIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react"
+
+import { useId, useState } from "react"
 
 import type { components } from "@/api/schema.gen"
+import { AuthorMark } from "@/components/author-mark"
 import { CopyButton } from "@/components/copy-button"
-import { buttonVariants } from "@/components/ui/button"
-import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
-
-import { useRailRoute } from "./evidence-context"
-import { StatusIcon, StatusLabel } from "@/components/status-label"
-import { stepRefusalText } from "@/chat/failure-text"
+import { Button } from "@/components/ui/button"
+import { isLongPrompt } from "@/chat/prompt-length"
 import { tookText } from "@/chat/turn-model"
-import { costText } from "@/observe/conversation"
+import { privateChatText } from "@/observe/run-words"
+import { markOfAuthor } from "@/lib/author"
 import { cn } from "@/lib/utils"
+import { costText } from "@/observe/conversation"
 
 import {
   budgetOf,
   budgetStepText,
-  durationText,
-  evidenceElementId,
-  evidenceLabel,
-  hypothesisWord,
   lastBudgetStep,
-  queryResultText,
+  leadingHypothesis,
+  ledgerCountsText,
   runKindOf,
   runMetaText,
   runStateOf,
@@ -29,8 +35,9 @@ import {
   stages,
   windowText,
   type RunKind,
+  type RunStateView,
 } from "./run-record"
-import { stepExploreTarget, type StepRange } from "./step-explore"
+import { useRailStore } from "./rail-store"
 
 type AgentStep = components["schemas"]["AgentStep"]
 type AgentUsage = components["schemas"]["AgentUsage"]
@@ -40,12 +47,57 @@ type HeaderRun = Parameters<typeof runKindOf>[0] &
   Parameters<typeof runStateOf>[0] &
   Pick<AgentRequest, "started_at" | "finished_at">
 
-function RunKindChip({ kind }: { kind: RunKind }) {
+const kindIcons: Record<RunKind, LucideIcon> = {
+  Ask: SearchIcon,
+  Investigate: TargetIcon,
+  Revise: PanelsTopLeftIcon,
+  Build: LayoutDashboardIcon,
+}
+
+export function RunKindChip({ kind }: { kind: RunKind }) {
+  const Icon = kindIcons[kind]
   return (
-    <span className="rounded-chip border px-1.5 py-px text-xs font-medium">
+    <span className="inline-flex h-6 items-center gap-1 rounded-chip bg-muted px-1.5 text-[13px] text-muted-foreground">
+      <Icon aria-hidden="true" className="size-3.5" />
       {kind}
     </span>
   )
+}
+
+const stateClasses: Record<RunStateView["tone"], string> = {
+  running: "bg-primary-container text-on-primary-container",
+  ok: "bg-status-ok-container text-status-ok",
+  warning: "bg-status-warning-container text-status-warning",
+  critical: "bg-status-critical-container text-status-critical",
+  none: "bg-muted text-muted-foreground",
+}
+
+const stateIcons: Partial<Record<RunStateView["tone"], LucideIcon>> = {
+  ok: CheckIcon,
+  warning: TriangleAlertIcon,
+  critical: XIcon,
+}
+
+export function RunStateChip({ state }: { state: RunStateView }) {
+  const Icon = stateIcons[state.tone]
+  return (
+    <span
+      data-status={state.tone}
+      className={cn(
+        "inline-flex h-6 items-center gap-1 rounded-chip px-1.5 text-[13px]",
+        stateClasses[state.tone]
+      )}
+    >
+      {Icon === undefined ? null : (
+        <Icon aria-hidden="true" className="size-3.5" />
+      )}
+      {state.word}
+    </span>
+  )
+}
+
+export function shownState(kind: RunKind, state: RunStateView): boolean {
+  return !(kind === "Ask" && state.word === "Answered")
 }
 
 export function RunHeaderLine({
@@ -56,7 +108,7 @@ export function RunHeaderLine({
   detail: AgentRequest | undefined
 }) {
   const kind = runKindOf(run)
-  const state = runStateOf(detail ?? run, kind)
+  const state = runStateOf(detail ?? run, kind, detail?.finding ?? null)
   const active = run.status === "queued" || run.status === "running"
   const meta =
     detail === undefined
@@ -66,16 +118,89 @@ export function RunHeaderLine({
           running: active,
           took: tookText(run.started_at, run.finished_at),
           cost: costText(detail.usage?.cost_usd),
-          window: windowText(detail),
+          window: kind === "Revise" ? null : windowText(detail),
         })
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
       <RunKindChip kind={kind} />
-      <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
+      {shownState(kind, state) ? <RunStateChip state={state} /> : null}
       {meta === null ? null : (
-        <span className="ml-auto text-xs text-muted-foreground">{meta}</span>
+        <span className="ml-auto font-mono text-xs text-muted-foreground">
+          {meta}
+        </span>
       )}
     </div>
+  )
+}
+
+export function RunTitle({ prompt }: { prompt: string | null }) {
+  const bodyId = useId()
+  const [expanded, setExpanded] = useState(false)
+  if (prompt === null) {
+    return (
+      <div className="text-sm text-muted-foreground">{privateChatText}</div>
+    )
+  }
+  const long = isLongPrompt(prompt)
+  return (
+    <div className="group/title flex flex-col items-start gap-1">
+      <div className="flex w-full items-start gap-1">
+        <p
+          id={bodyId}
+          className={cn(
+            "min-w-0 flex-1 text-base font-semibold wrap-anywhere whitespace-pre-wrap",
+            long && !expanded && "line-clamp-4"
+          )}
+        >
+          {prompt}
+        </p>
+        <CopyButton
+          text={prompt}
+          label="Copy message"
+          variant="ghost"
+          size="icon-xs"
+          className="opacity-0 group-focus-within/title:opacity-100 group-hover/title:opacity-100 [@media(hover:none)]:hidden"
+        />
+      </div>
+      {long ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          className="rounded-sm text-xs text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "Show less" : "Show the whole message"}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+export function RunByline({
+  requester,
+  meta,
+  avatar,
+}: {
+  requester: { id: string; name: string }
+  meta: string | null
+  avatar: boolean
+}) {
+  return (
+    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
+      {avatar ? (
+        <span className="inline-flex items-center gap-1.5">
+          <AuthorMark
+            mark={markOfAuthor({ kind: "user", ...requester })}
+            size={20}
+          />
+          <span className="text-foreground">{requester.name}</span>
+        </span>
+      ) : null}
+      {meta === null || meta === "" ? null : (
+        <span className="min-w-0 font-mono text-xs wrap-anywhere">{meta}</span>
+      )}
+    </p>
   )
 }
 
@@ -90,7 +215,7 @@ export function StageTrack({
   return (
     <ol
       aria-label="Investigation stages"
-      className="grid grid-cols-4 gap-1 text-xs"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]"
     >
       {stages.map((item, index) => {
         const mark = marks[index] ?? "todo"
@@ -98,22 +223,35 @@ export function StageTrack({
           <li
             key={item.id}
             aria-current={mark === "current" ? "step" : undefined}
-            className="flex flex-col gap-1"
+            className="flex items-center gap-2"
           >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "h-1 rounded-full",
-                mark === "todo" ? "bg-muted" : "bg-foreground",
-                mark === "current" && "bg-foreground/60"
-              )}
-            />
+            {index > 0 ? (
+              <span aria-hidden="true" className="h-px w-5 bg-border" />
+            ) : null}
             <span
               className={cn(
-                mark === "todo" ? "text-muted-foreground" : "text-foreground",
-                mark === "current" && "font-medium"
+                "inline-flex items-center gap-1.5",
+                mark === "todo" && "text-muted-foreground",
+                mark === "current" && "font-medium text-on-primary-container"
               )}
             >
+              {mark === "done" ? (
+                <CheckIcon
+                  aria-hidden="true"
+                  className={cn(
+                    "size-3.5",
+                    finished ? "text-status-ok" : "text-muted-foreground"
+                  )}
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    mark === "current" ? "bg-primary" : "bg-border"
+                  )}
+                />
+              )}
               {item.label}
               {mark === "done" ? <span className="sr-only">, done</span> : null}
               {mark === "current" ? (
@@ -130,39 +268,52 @@ export function StageTrack({
 export function BudgetTrack({
   usage,
   steps,
+  growth: withGrowth,
 }: {
   usage: AgentUsage | null
   steps: readonly AgentStep[]
+  growth: boolean
 }) {
   const budget = budgetOf(usage)
   if (budget === null) return null
   const scale = Math.max(budget.ceiling ?? budget.limit, budget.limit, 1)
-  const growth = lastBudgetStep(steps)
+  const growth = withGrowth ? lastBudgetStep(steps) : null
+  const used = Math.min(budget.used, budget.limit)
   return (
-    <div className="flex flex-col gap-1 text-xs">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-medium">Budget</span>
-        <span className="text-muted-foreground">{budget.text}</span>
-      </div>
-      <div
-        role="meter"
-        aria-label="Model calls used"
-        aria-valuemin={0}
-        aria-valuemax={budget.limit}
-        aria-valuenow={Math.min(budget.used, budget.limit)}
-        aria-valuetext={budget.text}
-        className="relative h-1.5 overflow-hidden rounded-full bg-muted"
-      >
+    <div className="flex flex-col gap-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="text-muted-foreground">Budget</span>
         <span
-          className="absolute inset-y-0 left-0 bg-border"
-          style={{ width: `${(budget.limit / scale) * 100}%` }}
-        />
-        <span
-          className="absolute inset-y-0 left-0 bg-foreground"
-          style={{
-            width: `${(Math.min(budget.used, budget.limit) / scale) * 100}%`,
-          }}
-        />
+          role="meter"
+          aria-label="Model calls used"
+          aria-valuemin={0}
+          aria-valuemax={budget.limit}
+          aria-valuenow={used}
+          aria-valuetext={budget.text}
+          className="relative h-1.5 w-32 flex-none rounded-full bg-muted sm:w-52"
+        >
+          <span
+            className="absolute inset-y-0 left-0 rounded-full bg-primary"
+            style={{ width: `${(used / scale) * 100}%` }}
+          />
+          {budget.ceiling === null ? null : (
+            <span
+              aria-hidden="true"
+              className="absolute -inset-y-0.5 w-px bg-foreground/60"
+              style={{ left: `${(budget.limit / scale) * 100}%` }}
+            />
+          )}
+          <span
+            aria-hidden="true"
+            className="absolute -inset-y-1 -right-1 w-0.5 bg-foreground"
+          />
+        </span>
+        <span className="font-mono text-xs">{budget.calls}</span>
+        {budget.ceiling === null ? null : (
+          <span className="text-xs text-muted-foreground">
+            ceiling {budget.ceiling}
+          </span>
+        )}
       </div>
       {growth === null ? null : (
         <p className="text-muted-foreground">{budgetStepText(growth)}</p>
@@ -171,219 +322,72 @@ export function BudgetTrack({
   )
 }
 
-export function Ledger({
+export function LeadingHypothesisBlock({
+  runId,
   usage,
-  finished,
 }: {
+  runId: string
   usage: AgentUsage | null
-  finished: boolean
 }) {
-  const hypotheses = usage?.hypotheses ?? []
-  if (hypotheses.length === 0) return null
-  return (
-    <details className="text-[13px]" open={!finished}>
-      <summary className="cursor-pointer text-muted-foreground">
-        Hypotheses ({hypotheses.length})
-      </summary>
-      <p className="pt-1.5 text-xs text-muted-foreground">
-        Ruled-out rows stay: what it is not is part of the answer. Only you and
-        Admins see this ledger.
-      </p>
-      <ol aria-label="Hypothesis ledger" className="flex flex-col gap-2 pt-2">
-        {hypotheses.map((hypothesis, index) => {
-          const word = hypothesisWord(hypothesis, usage?.focus, finished)
-          return (
-            <li key={hypothesis.id} className="flex flex-col gap-0.5">
-              <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="font-mono text-xs">H{index + 1}</span>
-                <StatusLabel
-                  tone={
-                    hypothesis.status === "supported"
-                      ? "ok"
-                      : word === "Testing"
-                        ? "warning"
-                        : "none"
-                  }
-                >
-                  <span className="text-xs">{word}</span>
-                </StatusLabel>
-                <span
-                  className={cn(
-                    "min-w-0 wrap-anywhere",
-                    hypothesis.status === "ruled_out" && "text-muted-foreground"
-                  )}
-                >
-                  {hypothesis.text}
-                </span>
-              </span>
-              {hypothesis.evidence?.map((line, lineIndex) => (
-                <span
-                  key={lineIndex}
-                  className="pl-6 text-xs wrap-anywhere text-muted-foreground"
-                >
-                  {line}
-                </span>
-              ))}
-              {hypothesis.status === "open" && hypothesis.next !== undefined ? (
-                <span className="pl-6 text-xs wrap-anywhere text-muted-foreground">
-                  Next: {hypothesis.next}
-                </span>
-              ) : null}
-            </li>
-          )
-        })}
-      </ol>
-    </details>
-  )
-}
-
-function showEvidence(elementId: string) {
-  const element = document.getElementById(elementId)
-  if (element === null) return
-  element.scrollIntoView({ block: "nearest" })
-  element.focus({ preventScroll: true })
-}
-
-function QueryStep({
-  step,
-  requestId,
-  range,
-  datasourceType,
-}: {
-  step: AgentStep
-  requestId: string
-  range: StepRange
-  datasourceType: (uid: string) => string | undefined
-}) {
-  const rail = useRailRoute()
-  const query = step.query
-  const explore =
-    query === undefined
-      ? null
-      : stepExploreTarget(
-          query,
-          step.tool,
-          datasourceType(query.datasource_uid),
-          range
-        )
-  const failed = step.status === "error"
-  const refusal = failed ? stepRefusalText(step) : null
-  return (
-    <li className="flex items-start gap-2 text-[13px]">
-      <span className="flex h-[1.45em] items-center">
-        <StatusIcon tone={failed ? "critical" : "ok"} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 wrap-anywhere">
-            {query === undefined
-              ? step.tool
-              : `${step.tool} · ${query.datasource_name}`}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {durationText(step.duration_ms)}
-          </span>
-          {failed ? <span className="sr-only">failed</span> : null}
-        </span>
-        {query === undefined ? null : (
-          <span className="group/query flex min-w-0 items-start gap-1">
-            <code className="line-clamp-3 min-w-0 flex-1 rounded-control bg-muted px-2 py-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
-              {query.text}
-            </code>
-            <CopyButton
-              text={query.text}
-              label="Copy query"
-              variant="ghost"
-              size="icon-xs"
-            />
-            {explore === null ? null : (
-              <Link
-                {...explore}
-                aria-label="Open in Explore"
-                title="Open in Explore"
-                className={cn(
-                  buttonVariants({ variant: "ghost", size: "icon-xs" }),
-                  "text-muted-foreground"
-                )}
-              >
-                <CompassIcon aria-hidden="true" />
-              </Link>
-            )}
-          </span>
-        )}
-        {query === undefined || failed ? null : (
-          <span className="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-            <span>{queryResultText(query)}</span>
-            {query.evidence_id === undefined ? null : (
-              <button
-                type="button"
-                onClick={() => {
-                  const evidenceId = query.evidence_id ?? ""
-                  if (rail === null) {
-                    showEvidence(evidenceElementId(requestId, evidenceId))
-                  } else {
-                    rail.pick(requestId, evidenceId)
-                  }
-                }}
-                className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                became {evidenceLabel(query.evidence_id)}
-              </button>
-            )}
-          </span>
-        )}
-        {failed ? (
-          <span className="text-xs wrap-anywhere">
-            {refusal ?? step.message}
-          </span>
-        ) : null}
-      </span>
-    </li>
-  )
-}
-
-function shownSteps(steps: readonly AgentStep[]): AgentStep[] {
-  return steps.filter(
-    (step) =>
-      step.query !== undefined ||
-      (step.status === "error" &&
-        (step.phase === "query" || stepRefusalText(step) !== null))
-  )
-}
-
-export function QuerySteps({
-  steps,
-  requestId,
-  range,
-  latest,
-}: {
-  steps: readonly AgentStep[]
-  requestId: string
-  range: StepRange
-  latest?: number | undefined
-}) {
-  const datasources = useDatasources().data
-  const reads = shownSteps(steps)
-  if (reads.length === 0) return null
-  const shown = latest === undefined ? reads : reads.slice(-latest)
+  const lead = leadingHypothesis(usage)
+  if (lead === null) return null
+  const counts = ledgerCountsText(usage, false)
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-xs text-muted-foreground">
-        {latest !== undefined && reads.length > shown.length
-          ? `Last ${shown.length} of ${reads.length} queries`
-          : `${reads.length} ${reads.length === 1 ? "query" : "queries"}`}
+      <p className="text-[13px] text-muted-foreground">Leading hypothesis</p>
+      <p className="flex items-baseline gap-2 text-[15px]">
+        <span className="font-mono text-xs text-muted-foreground">
+          {lead.label}
+        </span>
+        <span className="min-w-0 wrap-anywhere">{lead.text}</span>
       </p>
-      <ul aria-label="Queries" className="flex flex-col gap-2">
-        {shown.map((step, index) => (
-          <QueryStep
-            key={`${step.at}-${index}`}
-            step={step}
-            requestId={requestId}
-            range={range}
-            datasourceType={(uid) => datasourceTypeOf(datasources, uid)}
-          />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+        {counts.map((count) => (
+          <span key={count}>{count}</span>
         ))}
-      </ul>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          onClick={() => useRailStore.getState().openTab("ledger", runId)}
+        >
+          Open the ledger
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function RailButtons({
+  runId,
+  ledger,
+  evidence,
+}: {
+  runId: string
+  ledger: number | null
+  evidence: number
+}) {
+  return (
+    <div className={cn("grid gap-2", ledger === null ? "" : "grid-cols-2")}>
+      {ledger === null ? null : (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          onClick={() => useRailStore.getState().openTab("ledger", runId)}
+        >
+          Ledger {ledger}
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11"
+        onClick={() => useRailStore.getState().openTab("evidence", runId)}
+      >
+        Evidence {evidence}
+      </Button>
     </div>
   )
 }
