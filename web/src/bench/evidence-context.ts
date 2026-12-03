@@ -30,6 +30,16 @@ export type ChatPins = {
 
 export const ChatPinsContext = createContext<ChatPins | null>(null)
 
+export type RailDiff = { requestId: string; header: string }
+
+export type RailSlot = {
+  target: HTMLElement | null
+  shown: string | null
+  register: (diff: RailDiff) => () => void
+}
+
+export const RailSlotContext = createContext<RailSlot | null>(null)
+
 export function useChatPins(): ChatPins | null {
   return useContext(ChatPinsContext)
 }

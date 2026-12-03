@@ -135,6 +135,9 @@ const figureClass =
 
 const selectedClass =
   "ring-2 ring-foreground ring-offset-2 ring-offset-background"
+
+const railSelectedClass = "bg-muted"
+
 export function ShowEvidenceInRail({
   requestId,
   items,
@@ -197,7 +200,11 @@ export function EvidenceFigure({
       }
       tabIndex={-1}
       aria-current={shown || undefined}
-      className={cn(figureClass, shown && selectedClass)}
+      className={cn(
+        figureClass,
+        inRail ? "-mx-2 p-2" : null,
+        shown && (inRail ? railSelectedClass : selectedClass)
+      )}
     >
       <EvidenceCaption item={item} zone={zone}>
         {run === null || dataPanel === null ? null : (

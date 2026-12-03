@@ -13,6 +13,166 @@ import {
   shownSidebarWidth,
   slotPanel,
 } from "./evidence-rail-model"
+import {
+  evidenceRead,
+  ledgerRows,
+  liveRunId,
+  railTableHeight,
+  readCount,
+  readMeta,
+  sparklineSeries,
+} from "./evidence-rail-model"
+
+function read(
+  evidenceId: string | undefined,
+  rows: number,
+  status: "ok" | "error" = "ok"
+) {
+  return {
+    status,
+    duration_ms: 182,
+    query: {
+      rows,
+      series: 0,
+      points: 0,
+      empty: false,
+      ...(evidenceId === undefined ? {} : { evidence_id: evidenceId }),
+    },
+  }
+}
+
+describe("evidenceRead and readCount", () => {
+  it("takes the last read that became the evidence item, and counts reads", () => {
+    const steps = [
+      read("evidence-1", 3),
+      read(undefined, 1),
+      read("evidence-1", 11),
+      read("evidence-1", 4, "error"),
+      { status: "ok" as const, duration_ms: 5, query: undefined },
+    ]
+    expect(evidenceRead(steps, "evidence-1")?.query?.rows).toBe(11)
+    expect(evidenceRead(steps, "evidence-2")).toBeNull()
+    expect(readCount(steps)).toBe(4)
+  })
+})
+
+describe("readMeta", () => {
+  it("says how many table rows show until the person asks for all", () => {
+    expect(readMeta(read("evidence-1", 11), true, false)).toEqual({
+      text: "5 of 11 rows · 182ms",
+      hiddenRows: 11,
+    })
+    expect(readMeta(read("evidence-1", 11), true, true)).toEqual({
+      text: "11 rows · 182ms",
+      hiddenRows: null,
+    })
+    expect(readMeta(read("evidence-1", 3), true, false).hiddenRows).toBeNull()
+    expect(readMeta(read("evidence-1", 11), false, false).hiddenRows).toBeNull()
+  })
+})
+
+describe("railTableHeight", () => {
+  const sizes = { chrome: 41, header: 32, row: 25 }
+
+  it("fits five rows, all rows when asked, and never more than 25", () => {
+    expect(railTableHeight(11, false, sizes)).toBe(41 + 32 + 5 * 25)
+    expect(railTableHeight(11, true, sizes)).toBe(41 + 32 + 11 * 25)
+    expect(railTableHeight(400, true, sizes)).toBe(41 + 32 + 25 * 25)
+  })
+})
+
+describe("sparklineSeries", () => {
+  it("pairs the first time and number fields, skipping gaps", () => {
+    expect(
+      sparklineSeries([
+        { fields: [{ type: "string", values: ["a"] }] },
+        {
+          fields: [
+            { type: "time", values: [1, 2, 3] },
+            { type: "number", values: [5, null, 7] },
+          ],
+        },
+      ])
+    ).toEqual([
+      [1, 5],
+      [3, 7],
+    ])
+    expect(sparklineSeries([])).toEqual([])
+  })
+})
+
+describe("ledgerRows", () => {
+  const saved = [
+    {
+      text: "Payments gateway is down",
+      status: "confirmed" as const,
+      evidence: ["evidence-6"],
+      detail: "5xx from the gateway only",
+    },
+    {
+      text: "A deploy broke checkout",
+      status: "ruled_out" as const,
+      evidence: [],
+      detail: null,
+    },
+  ]
+
+  it("shows the live ledger with its words, struck ruled-out rows and the finding's evidence", () => {
+    const rows = ledgerRows(
+      {
+        focus: "h3",
+        hypotheses: [
+          { id: "h1", text: "payments gateway is down ", status: "supported" },
+          { id: "h2", text: "A deploy broke checkout", status: "ruled_out" },
+          {
+            id: "h3",
+            text: "DNS",
+            status: "open",
+            next: "read resolver logs",
+          },
+          { id: "h4", text: "Disk", status: "open" },
+        ],
+      },
+      saved,
+      false
+    )
+    expect(
+      rows.map((row) => [row.label, row.word, row.struck, row.evidence])
+    ).toEqual([
+      ["H1", "Supported", false, ["evidence-6"]],
+      ["H2", "Ruled out", true, []],
+      ["H3", "Testing", false, []],
+      ["H4", "Open", false, []],
+    ])
+    expect(rows[2]?.next).toBe("read resolver logs")
+  })
+
+  it("falls back to the finding's hypotheses when no live ledger reached the reader", () => {
+    const rows = ledgerRows(null, saved, true)
+    expect(rows.map((row) => [row.word, row.struck, row.lines])).toEqual([
+      ["Confirmed", false, ["5xx from the gateway only"]],
+      ["Ruled out", true, []],
+    ])
+  })
+})
+
+describe("liveRunId", () => {
+  const turn = (
+    id: string,
+    status: "queued" | "running" | "succeeded" | "failed",
+    kind: "build" | "investigate" | undefined = "investigate",
+    redacted = false
+  ) => ({ id, summary: { status, kind, redacted } })
+
+  it("names the last turn while it runs as an investigation or question", () => {
+    expect(liveRunId([turn("a", "succeeded"), turn("b", "running")])).toBe("b")
+    expect(liveRunId([turn("a", "queued")])).toBe("a")
+    expect(liveRunId([turn("a", "running"), turn("b", "succeeded")])).toBeNull()
+    expect(liveRunId([turn("a", "running", "build")])).toBeNull()
+    expect(liveRunId([turn("a", "running", "investigate", true)])).toBeNull()
+    expect(liveRunId([])).toBeNull()
+  })
+})
 
 const panel: DataPanel = {
   id: "evidence-1",

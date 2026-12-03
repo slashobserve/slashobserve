@@ -1119,14 +1119,21 @@ To change one panel by hand, see [Edit a panel](edit-panel.md).
 On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
 The rail is a side panel titled **Evidence** with up to three tabs:
 
-- **Evidence** shows the panels of one answer, the latest with evidence unless you pick another, each with its chart, its window and its **Evidence actions**.
+- **Evidence** shows the panels of one answer, the latest with evidence unless you pick another.
   When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.
-- **Ledger**, on an investigation's answer, lists the hypotheses it tested, each Confirmed or Ruled out with the evidence that decided it; a chip moves to that panel.
+  The panel you picked is tinted and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  A table shows five rows, as in "5 of 11 rows · 182ms", until you choose **Show all 11**.
+  Every other panel folds to its caption, with a sparkline for a time series; choose it to open it.
+- While an answer is running, **Evidence** shows that run's reads as they arrive, each with its datasource, query and result, and "Waiting on the next read" below them; once the answer is saved, the reads it cites become its evidence.
+- **Ledger**, on an investigation, lists the hypotheses H1, H2 and on, under "Ruled-out rows stay: what it is not is part of the answer."
+  Each is Testing, Open, Supported, Confirmed or Ruled out, struck through, with the evidence lines the agent wrote and a chip for each panel of the answer that decided it; a chip moves to that panel.
+  While the run works it follows the live ledger, which only you and Admins see, as the server returns it; for anyone else it lists the hypotheses the saved answer names, each Confirmed or Ruled out.
 - **Pinned** lists the evidence of this chat that was put on a dashboard or an observation, newest first; see [Pinned evidence](#pinned-evidence).
 
-Each tab shows its count, such as "Evidence 4" and "Pinned 1".
+Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
 
 - A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail, open the **Evidence** tab and move to it.
+  Picking a claim's chip also tints that claim in the answer.
 - While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
 - **History**, saving a prompt, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.

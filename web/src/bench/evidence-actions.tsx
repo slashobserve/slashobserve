@@ -48,7 +48,7 @@ import { useRailStore } from "./rail-store"
 
 type Open = "dashboard" | "observation" | "ask" | null
 
-async function copyQuery(text: string) {
+export async function copyQuery(text: string) {
   try {
     await navigator.clipboard.writeText(text)
     toast.success("Copied the query")
@@ -61,7 +61,7 @@ function noSelections(ref: string) {
   return resolveDatasourceRef(ref, {})
 }
 
-function useExploreTarget(panel: DataPanel, item: EvidenceItem) {
+export function useExploreTarget(panel: DataPanel, item: EvidenceItem) {
   const datasources = useDatasources().data
   return useMemo(() => {
     const explore = exploreTarget(
