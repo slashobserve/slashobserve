@@ -19,7 +19,7 @@ import {
 import { FindingMarkdown } from "@/findings/finding-markdown"
 import type { Point } from "@/panels/anchors"
 
-import { agentWroteText, blockTitle } from "./block-rows"
+import { blockTitle } from "./block-rows"
 import { useSize } from "./use-size"
 import type { Block } from "./queries"
 import {
@@ -177,7 +177,7 @@ function TextSurface({
           onPointerUp={offerSelection}
           onKeyUp={offerSelection}
         >
-          <FindingMarkdown markdown={markdown} agent={agentWroteText(block)} />
+          <FindingMarkdown markdown={markdown} agent={block.agent_text} />
         </div>
         {offer === null ? null : (
           <SelectionActions
@@ -223,7 +223,7 @@ export function TextCanvas({
 }) {
   const host = useCanvasHost()
   if (host === null) {
-    return <FindingMarkdown markdown={markdown} agent={agentWroteText(block)} />
+    return <FindingMarkdown markdown={markdown} agent={block.agent_text} />
   }
   return <TextSurface host={host} block={block} markdown={markdown} />
 }

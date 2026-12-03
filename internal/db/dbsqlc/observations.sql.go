@@ -42,7 +42,7 @@ func (q *Queries) ArrangeBlocks(ctx context.Context, arg ArrangeBlocksParams) er
 }
 
 const blockByID = `-- name: BlockByID :one
-SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height FROM observation_blocks WHERE id = $1
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text FROM observation_blocks WHERE id = $1
 `
 
 func (q *Queries) BlockByID(ctx context.Context, id pgtype.UUID) (ObservationBlock, error) {
@@ -67,12 +67,13 @@ func (q *Queries) BlockByID(ctx context.Context, id pgtype.UUID) (ObservationBlo
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Height,
+		&i.AgentText,
 	)
 	return i, err
 }
 
 const blocksOfObservation = `-- name: BlocksOfObservation :many
-SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height FROM observation_blocks WHERE observation_id = $1 ORDER BY position
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text FROM observation_blocks WHERE observation_id = $1 ORDER BY position
 `
 
 func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.UUID) ([]ObservationBlock, error) {
@@ -103,6 +104,7 @@ func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Height,
+			&i.AgentText,
 		); err != nil {
 			return nil, err
 		}
@@ -115,7 +117,7 @@ func (q *Queries) BlocksOfObservation(ctx context.Context, observationID pgtype.
 }
 
 const blocksOfSnapshot = `-- name: BlocksOfSnapshot :many
-SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height FROM observation_blocks WHERE snapshot_id = $1
+SELECT id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text FROM observation_blocks WHERE snapshot_id = $1
 `
 
 func (q *Queries) BlocksOfSnapshot(ctx context.Context, snapshotID pgtype.UUID) ([]ObservationBlock, error) {
@@ -146,6 +148,7 @@ func (q *Queries) BlocksOfSnapshot(ctx context.Context, snapshotID pgtype.UUID) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Height,
+			&i.AgentText,
 		); err != nil {
 			return nil, err
 		}
@@ -298,10 +301,10 @@ func (q *Queries) DeleteObservation(ctx context.Context, id pgtype.UUID) (int64,
 
 const insertBlock = `-- name: InsertBlock :one
 INSERT INTO observation_blocks (observation_id, kind, state, position, width, height, body, snapshot_id, run_id,
-  created_by_kind, created_by_id, created_by_name, origin, origin_client)
+  created_by_kind, created_by_id, created_by_name, origin, origin_client, agent_text)
 VALUES ($1, $2, $3, $4, $5, $6::integer, $7::jsonb, $8::uuid, $9::uuid,
-  $10, $11, $12, $13::text, $14::text)
-RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height
+  $10, $11, $12, $13::text, $14::text, $15)
+RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text
 `
 
 type InsertBlockParams struct {
@@ -319,6 +322,7 @@ type InsertBlockParams struct {
 	CreatedByName string
 	Origin        pgtype.Text
 	OriginClient  pgtype.Text
+	AgentText     bool
 }
 
 func (q *Queries) InsertBlock(ctx context.Context, arg InsertBlockParams) (ObservationBlock, error) {
@@ -337,6 +341,7 @@ func (q *Queries) InsertBlock(ctx context.Context, arg InsertBlockParams) (Obser
 		arg.CreatedByName,
 		arg.Origin,
 		arg.OriginClient,
+		arg.AgentText,
 	)
 	var i ObservationBlock
 	err := row.Scan(
@@ -358,6 +363,7 @@ func (q *Queries) InsertBlock(ctx context.Context, arg InsertBlockParams) (Obser
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Height,
+		&i.AgentText,
 	)
 	return i, err
 }
@@ -431,7 +437,7 @@ const keepBlock = `-- name: KeepBlock :one
 UPDATE observation_blocks
 SET state = 'live', version = version + 1, updated_at = clock_timestamp()
 WHERE id = $1 AND version = $2 AND state = ANY($3::text[])
-RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height
+RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text
 `
 
 type KeepBlockParams struct {
@@ -462,6 +468,7 @@ func (q *Queries) KeepBlock(ctx context.Context, arg KeepBlockParams) (Observati
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Height,
+		&i.AgentText,
 	)
 	return i, err
 }
@@ -827,9 +834,10 @@ func (q *Queries) TouchObservation(ctx context.Context, id pgtype.UUID) error {
 
 const updateBlock = `-- name: UpdateBlock :one
 UPDATE observation_blocks
-SET body = $1::jsonb, width = $2, height = $3::integer, position = $4, version = version + 1, updated_at = clock_timestamp()
-WHERE id = $5 AND version = $6 AND state = ANY($7::text[])
-RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height
+SET body = $1::jsonb, width = $2, height = $3::integer, position = $4, version = version + 1, updated_at = clock_timestamp(),
+  agent_text = agent_text OR $5::boolean
+WHERE id = $6 AND version = $7 AND state = ANY($8::text[])
+RETURNING id, observation_id, kind, state, position, width, version, body, snapshot_id, run_id, created_by_kind, created_by_id, created_by_name, origin, origin_client, created_at, updated_at, height, agent_text
 `
 
 type UpdateBlockParams struct {
@@ -837,6 +845,7 @@ type UpdateBlockParams struct {
 	Width      string
 	Height     pgtype.Int4
 	Position   int32
+	AgentText  bool
 	ID         pgtype.UUID
 	Version    int32
 	FromStates []string
@@ -848,6 +857,7 @@ func (q *Queries) UpdateBlock(ctx context.Context, arg UpdateBlockParams) (Obser
 		arg.Width,
 		arg.Height,
 		arg.Position,
+		arg.AgentText,
 		arg.ID,
 		arg.Version,
 		arg.FromStates,
@@ -872,6 +882,7 @@ func (q *Queries) UpdateBlock(ctx context.Context, arg UpdateBlockParams) (Obser
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Height,
+		&i.AgentText,
 	)
 	return i, err
 }

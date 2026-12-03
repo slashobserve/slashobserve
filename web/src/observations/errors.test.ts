@@ -35,6 +35,7 @@ const current: Block = {
   snapshot_id: null,
   run_id: null,
   created_by: author,
+  agent_text: false,
   created_at: "2026-11-12T10:00:00Z",
   updated_at: "2026-11-12T10:05:00Z",
   allowed_actions: ["update", "remove"],

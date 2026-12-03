@@ -6,7 +6,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { FindingMarkdown } from "@/findings/finding-markdown"
 import { isModEnter } from "@/lib/shortcuts"
 
-import { agentWroteText } from "./block-rows"
 import { foldAnswer } from "./blocks/answer-fold"
 import { blockWriteProblem } from "./errors"
 import { useUpdateBlock, type Block } from "./queries"
@@ -162,7 +161,7 @@ function FoldedAnswer({
 
 function Answer({ block }: { block: Block }) {
   const markdown = markdownOf(block)
-  const agent = agentWroteText(block)
+  const agent = block.agent_text
   const fold = block.run_id === null ? null : foldAnswer(markdown)
   if (fold === null)
     return <FindingMarkdown markdown={markdown} agent={agent} />

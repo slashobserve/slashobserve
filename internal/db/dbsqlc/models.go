@@ -634,6 +634,7 @@ type ObservationBlock struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	Height        pgtype.Int4
+	AgentText     bool
 }
 
 type ObservationDashboard struct {

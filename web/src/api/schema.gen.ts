@@ -8659,6 +8659,8 @@ export interface components {
             /** Format: uuid */
             run_id: string | null;
             created_by: components["schemas"]["Actor"];
+            /** @description True once a run, an MCP client or a service-account key has written this block's content, by adding it or by changing it, and it stays true after a person edits it. Its Markdown then renders without raw HTML and shows each image as a link to its address. */
+            agent_text: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -8828,6 +8830,8 @@ export interface components {
             /** @enum {string} */
             kind: "text";
             markdown: string;
+            /** @description True when a run, an MCP client or a service-account key had written the block this text was published from, so it renders as agent text: no raw HTML, and each image as a link to its address. Absent for a person's text, and on revisions published before it was recorded. */
+            agent_text?: boolean;
             width: components["schemas"]["ObservationBlockWidth"];
         } | {
             /** @enum {string} */

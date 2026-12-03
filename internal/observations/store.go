@@ -231,6 +231,7 @@ func blockOf(row dbsqlc.ObservationBlock, abilities folders.Abilities, viewer ac
 		SnapshotID:     row.SnapshotID.String(),
 		RunID:          row.RunID.String(),
 		Actor:          author,
+		AgentText:      row.AgentText,
 		CreatedAt:      row.CreatedAt.Time.UTC(),
 		UpdatedAt:      row.UpdatedAt.Time.UTC(),
 		AllowedActions: allowedBlockActions(BlockState(row.State), abilities, mine),

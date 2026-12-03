@@ -148,7 +148,12 @@ function RcaItem({
   caption: string
 }) {
   if (item.kind === "text")
-    return <FindingMarkdown markdown={item.markdown} agent={false} />
+    return (
+      <FindingMarkdown
+        markdown={item.markdown}
+        agent={item.agent_text === true}
+      />
+    )
   return <FrozenPanel useSnapshot={useSnapshot} item={item} caption={caption} />
 }
 

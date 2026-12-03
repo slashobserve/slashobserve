@@ -8197,7 +8197,7 @@ components:
     ObservationBlock:
       type: object
       additionalProperties: false
-      required: [id, observation_id, kind, state, position, width, height, version, body, snapshot_id, run_id, created_by, created_at, updated_at, allowed_actions]
+      required: [id, observation_id, kind, state, position, width, height, version, body, snapshot_id, run_id, created_by, agent_text, created_at, updated_at, allowed_actions]
       properties:
         id:
           type: string
@@ -8239,6 +8239,11 @@ components:
           nullable: true
         created_by:
           $ref: "#/components/schemas/Actor"
+        agent_text:
+          type: boolean
+          description: >-
+            True once a run, an MCP client or a service-account key has written this block's content, by adding it or by changing it, and it stays true after a person edits it.
+            Its Markdown then renders without raw HTML and shows each image as a link to its address.
         created_at:
           type: string
           format: date-time
@@ -8539,6 +8544,11 @@ components:
               enum: [text]
             markdown:
               type: string
+            agent_text:
+              type: boolean
+              description: >-
+                True when a run, an MCP client or a service-account key had written the block this text was published from, so it renders as agent text: no raw HTML, and each image as a link to its address.
+                Absent for a person's text, and on revisions published before it was recorded.
             width:
               $ref: "#/components/schemas/ObservationBlockWidth"
         - type: object

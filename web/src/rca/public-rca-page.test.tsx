@@ -62,7 +62,11 @@ function json(body: unknown): Response {
   })
 }
 
-function mockServer(newest: number | null = null, height?: number) {
+function mockServer(
+  newest: number | null = null,
+  height?: number,
+  added: readonly object[] = []
+) {
   const paths: string[] = []
   vi.stubGlobal(
     "fetch",
@@ -78,7 +82,11 @@ function mockServer(newest: number | null = null, height?: number) {
                   block.kind === "snapshot" ? { ...block, height } : block
                 )
           return Promise.resolve(
-            json({ ...view, blocks, superseded_by: newest })
+            json({
+              ...view,
+              blocks: [...blocks, ...added],
+              superseded_by: newest,
+            })
           )
         }
         if (path === `/api/v1/public/${token}/rca/snapshots/${snapshotId}`) {
@@ -157,6 +165,34 @@ describe("PublicRcaPage panel heights", () => {
 })
 
 describe("PublicRcaPage superseded revisions", () => {
+  it("shows an image in text an agent wrote as a link and loads a person's", async () => {
+    mockServer(null, undefined, [
+      {
+        kind: "text",
+        markdown: "![agent chart](https://charts.example.com/a.png)",
+        agent_text: true,
+        width: "full",
+      },
+      {
+        kind: "text",
+        markdown: "![person chart](https://charts.example.com/p.png)",
+        width: "full",
+      },
+    ])
+    const { container } = renderWithProviders(
+      <Suspense fallback={null}>
+        <PublicRcaPage token={token} />
+      </Suspense>
+    )
+    expect(
+      await screen.findByRole("link", { name: "agent chart" })
+    ).toHaveAttribute("href", "https://charts.example.com/a.png")
+    const images = [...container.querySelectorAll("img")]
+    expect(images.map((image) => image.getAttribute("alt"))).toEqual([
+      "person chart",
+    ])
+  })
+
   it("tells a reader of an old link that a newer revision exists", async () => {
     mockServer(3)
     renderWithProviders(

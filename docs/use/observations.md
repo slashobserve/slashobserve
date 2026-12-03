@@ -173,7 +173,9 @@ A block that does not fit the rest of a row starts the next one.
 **Delete block** on a block an agent wrote asks "Delete this block?" first, because the block cannot be brought back.
 That covers every run block and any block added by the built-in agent or over MCP.
 
-A text block that a run, an MCP client or a service-account key added shows each image as a link to its address and leaves out any HTML, also after a person edits it.
+A text block that a run, an MCP client or a service-account key added or edited shows each image as a link to its address and leaves out any HTML, also after a person edits it.
+Moving or resizing a block does not count as writing its text.
+The block's `agent_text` field in the API says which way it renders.
 
 **Edit** on a text block opens its Markdown, and **Save** or `⌘Enter` keeps the change.
 If someone changed the block first, the editor says so and **Use their version** replaces your text with theirs.
@@ -464,6 +466,8 @@ Such an observation does not list `publish` in its `allowed_actions`, and the we
 
 - The title, summary, state and time range of the observation when it was published.
 - The `live` text blocks, as Markdown, in page order.
+  Text that an agent had written keeps rendering as agent text in the revision and on its public link, with each image as a link to its address.
+  A revision published before this was recorded renders all its text as a person's.
 - Every `snapshot` block with its frozen panel and data, and a new snapshot of every `live` panel block, taken in the same step.
 - Each block's width, and the height of a panel or snapshot block that was set by hand.
   A revision published before heights were kept has none, so its panels show at the default height for their width.
