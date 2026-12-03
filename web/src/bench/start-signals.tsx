@@ -1,11 +1,8 @@
 import type { ReactNode } from "react"
-import { queryOptions, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
-import { api } from "@/api/client"
-import { unwrap } from "@/api/errors"
-import type { SignalParams } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { useOpenSent } from "@/chat/open-sent"
 import type { Example } from "@/chat/examples"
@@ -24,7 +21,6 @@ import {
   clockText,
   movePrompts,
   moveText,
-  signalQueryOf,
   signalReadOf,
   suggestedCaption,
   suggestionStart,
@@ -71,52 +67,14 @@ export function useStartFromHome(scope: ScopeDraft) {
   return { start, chooseExample, chooseSuggestion, pending }
 }
 
-// A replay keys its reads by as_of, so live and replayed answers never share a cache entry, and leaves out limit, whose server defaults are the live reads' limits.
-function replayedSuggestions(params: SignalParams, asOf: string) {
-  const keyed = { ...params, asOf }
-  return queryOptions({
-    ...suggestionsQuery(keyed),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/signals/suggestions", {
-          params: {
-            query: {
-              ...signalQueryOf(params, asOf),
-              ...(params.tz === undefined ? {} : { tz: params.tz }),
-            },
-          },
-          signal,
-        })
-        .then(unwrap),
-  })
-}
-
-function replayedChanges(params: SignalParams, asOf: string) {
-  const keyed = { ...params, asOf }
-  return queryOptions({
-    ...signalChangesQuery(keyed),
-    queryFn: ({ signal }) =>
-      api
-        .GET("/signals/changed", {
-          params: { query: signalQueryOf(params, asOf) },
-          signal,
-        })
-        .then(unwrap),
-    refetchInterval: false,
-  })
-}
-
 export function useScopeSuggestions(
   scope: ScopeDraft,
   admin: boolean,
   wanted = true
 ): Suggested[] {
   const read = signalReadOf(scope, admin)
-  const live = suggestionsQuery(read?.params ?? {})
   const suggested = useQuery({
-    ...(read === null || read.asOf === null
-      ? live
-      : replayedSuggestions(read.params, read.asOf)),
+    ...suggestionsQuery(read ?? {}),
     enabled: wanted && read !== null,
   })
   return !wanted || read === null ? [] : (suggested.data?.suggestions ?? [])
@@ -145,11 +103,8 @@ export function StartSignals({
   examples: ReactNode
 }) {
   const read = signalReadOf(scope, admin)
-  const live = signalChangesQuery(read?.params ?? {})
   const changed = useQuery({
-    ...(read === null || read.asOf === null
-      ? live
-      : replayedChanges(read.params, read.asOf)),
+    ...signalChangesQuery(read ?? {}),
     enabled: read !== null,
   })
   const suggestions = useScopeSuggestions(scope, admin)
