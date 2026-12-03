@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"sync"
@@ -473,9 +474,17 @@ func thinExemplarFrame(f datasource.Frame, from time.Time, step time.Duration) (
 }
 
 func higher(a, b any) bool {
-	x, aok := a.(float64)
-	y, bok := b.(float64)
-	return aok && (!bok || x > y)
+	x, aok := datasource.Float(a)
+	y, bok := datasource.Float(b)
+	switch {
+	case !aok:
+		return false
+	case math.IsNaN(x):
+		return !bok
+	case !bok || math.IsNaN(y):
+		return true
+	}
+	return x > y
 }
 
 func selectRows(f datasource.Frame, rows []int) datasource.Frame {

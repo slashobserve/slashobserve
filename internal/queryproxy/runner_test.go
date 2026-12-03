@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -1461,6 +1462,29 @@ func TestRunPanelKeepsTheHighestExemplarPerStepBucket(t *testing.T) {
 	}
 	if q.Exemplars[1].Labels["job"] != "b" {
 		t.Fatalf("second frame = %v, want job b kept apart from job a", q.Exemplars[1].Labels)
+	}
+}
+
+func TestThinExemplarsKeepsInfiniteValuesInOrderAndNaNBelowEveryNumber(t *testing.T) {
+	from := testRange().From
+	step := 10 * time.Second
+	at := func(bucket int, offset time.Duration) time.Time { return from.Add(time.Duration(bucket)*step + offset) }
+	nan, inf, negInf := datasource.Number(math.NaN()), datasource.Number(math.Inf(1)), datasource.Number(math.Inf(-1))
+	frame := exemplarFrameOf(nil,
+		[]time.Time{
+			at(0, 0), at(0, time.Second), at(0, 2*time.Second),
+			at(1, 0), at(1, time.Second),
+			at(2, 0), at(2, time.Second),
+			at(3, 0), at(3, time.Second),
+		},
+		[]any{nan, 3.0, nan, nil, nan, negInf, 1.0, 2.0, inf})
+	thinned, ok := thinExemplarFrame(frame, from, step)
+	if !ok {
+		t.Fatal("nothing kept")
+	}
+	want := []any{at(0, time.Second), at(1, time.Second), at(2, time.Second), at(3, time.Second)}
+	if got := thinned.Fields[0].Values; !slices.Equal(got, want) {
+		t.Fatalf("kept %v, want %v", got, want)
 	}
 }
 
