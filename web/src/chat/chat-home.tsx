@@ -2,12 +2,14 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 
+import { BenchSetup } from "@/bench/bench-setup"
 import { ScopeBar } from "@/bench/scope-bar"
 import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
-import { StartSignals, useStartFromHome } from "@/bench/start-signals"
+import { scopePlaceholder } from "@/bench/start-model"
+import { StartSignals } from "@/bench/start-signals"
 import { agentZone } from "@/lib/time"
+import { useNarrow } from "@/lib/use-narrow"
 
-import { Button } from "@/components/ui/button"
 import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
@@ -19,7 +21,6 @@ import { SavedPrompts } from "@/prompts/saved-prompts"
 import { dashboardTitlesQuery } from "@/shell/palette-queries"
 
 import { useOpenSentTurn } from "./open-sent"
-import { composerPlaceholder } from "./prompt-length"
 import { RecentChats } from "./recent-chats"
 import { useExamples } from "./use-examples"
 
@@ -42,6 +43,7 @@ function HomeComposer({
   onRemoveDashboard: () => void
 }) {
   const noDatasource = useNoDatasource()
+  const narrow = useNarrow()
   const model = useComposer({
     subject: about === undefined ? null : { kind: "dashboard", id: about.id },
     place: { kind: "chat", chatId: null },
@@ -67,7 +69,9 @@ function HomeComposer({
               },
             ]
       }
-      placeholder={noDatasource ? noDatasourcePlaceholder : composerPlaceholder}
+      placeholder={
+        noDatasource ? noDatasourcePlaceholder : scopePlaceholder(scope, narrow)
+      }
       autoFocus
       promptPicker
     />
@@ -81,7 +85,6 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
   const noDatasource = useNoDatasource()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
-  const { chooseExample, pending } = useStartFromHome(scope)
   const navigate = useNavigate()
 
   const listed = dashboards.data?.find(
@@ -112,18 +115,45 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
     (dashboards.isPending || lookup.isLoading)
 
   return (
-    <div className="flex min-h-full flex-col items-center justify-center gap-3.5 pt-10 pb-20">
-      <h1 className="mb-1.5 text-center text-[26px] font-semibold tracking-[-0.01em]">
-        What do you want to see?
-      </h1>
-      {agentOff ? <DashboardsSection /> : null}
-      <div className="flex w-full max-w-[720px] flex-col gap-2 min-[1800px]:max-w-[960px]">
+    <div className="flex min-h-full w-full flex-col items-center">
+      <div className="flex w-full max-w-[760px] flex-1 flex-col gap-6 pb-8">
         <ScopeBar
           value={scope}
           onChange={setScope}
-          editable
+          editable={!noDatasource}
           admin={principal.role === "admin"}
         />
+        <div className="flex flex-col gap-1.5 pt-12 narrow:pt-4">
+          <h1 className="text-[26px] font-semibold tracking-[-0.01em]">
+            What do you want to see?
+          </h1>
+          {noDatasource ? null : (
+            <p className="text-sm text-muted-foreground">
+              Every answer here is for the scope above. Change it once, every
+              run uses it.
+            </p>
+          )}
+        </div>
+        {agentOff ? <DashboardsSection /> : null}
+        {noDatasource ? <BenchSetup /> : null}
+        {agentReady && !noDatasource ? (
+          <StartSignals
+            scope={scope}
+            admin={principal.role === "admin"}
+            examples={examples}
+          />
+        ) : null}
+        <RecentChats />
+        {agentReady ? <DashboardsSection /> : null}
+        <SavedPrompts />
+      </div>
+      <div className="sticky -bottom-7 w-full max-w-[760px] bg-background pt-2 pb-1">
+        {unaskable === undefined ? null : (
+          <p className="pb-1.5 text-center text-xs text-muted-foreground">
+            You cannot ask about {unaskable.title}, because you cannot comment
+            on it; this message asks without it.
+          </p>
+        )}
         <HomeComposer
           key={initialPrompt ?? ""}
           initialPrompt={initialPrompt}
@@ -134,44 +164,7 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
             void navigate({ ...askLink(initialPrompt ?? ""), replace: true })
           }
         />
-        {unaskable === undefined ? null : (
-          <p className="mt-1.5 text-center text-xs text-muted-foreground">
-            You cannot ask about {unaskable.title}, because you cannot comment
-            on it; this message asks without it.
-          </p>
-        )}
       </div>
-      {agentReady && !noDatasource ? (
-        <StartSignals
-          scope={scope}
-          admin={principal.role === "admin"}
-          examples={
-            examples.length === 0 ? null : (
-              <div
-                role="group"
-                aria-label="Example prompts"
-                className="flex max-w-[720px] flex-wrap justify-center gap-2 min-[1800px]:max-w-[960px]"
-              >
-                {examples.map((example) => (
-                  <Button
-                    key={example.label}
-                    type="button"
-                    variant="outline"
-                    className="font-normal text-muted-foreground"
-                    disabled={pending}
-                    onClick={() => chooseExample(example)}
-                  >
-                    {example.label}
-                  </Button>
-                ))}
-              </div>
-            )
-          }
-        />
-      ) : null}
-      {agentReady ? <DashboardsSection /> : null}
-      <SavedPrompts />
-      <RecentChats />
     </div>
   )
 }

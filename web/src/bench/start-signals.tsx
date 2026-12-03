@@ -1,13 +1,23 @@
-import type { ReactNode } from "react"
+import { useId } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import {
+  ChevronRightIcon,
+  PanelsTopLeftIcon,
+  SearchIcon,
+  TargetIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import type { components } from "@/api/schema.gen"
 import { useOpenSent } from "@/chat/open-sent"
 import type { Example } from "@/chat/examples"
-import { Button } from "@/components/ui/button"
+import { useViewportWidth } from "@/activity/activity-store"
+import { useDatasources } from "@/datasources/queries"
 import { askLink } from "@/lib/links"
+import { useNarrow } from "@/lib/use-narrow"
+import { useSidebarStore } from "@/shell/sidebar-store"
+import { useFoldedByWidth } from "@/shell/use-folded"
 import {
   describeSubmitError,
   useCreateObserveRequest,
@@ -16,15 +26,16 @@ import {
 
 import { signalChangesQuery, suggestionsQuery } from "./queries"
 import { turnScopeOf, type ScopeDraft } from "./scope"
+import { railDocks, shownSidebarWidth } from "./evidence-rail-model"
+import { MoveCard, StartRail } from "./start-rail"
 import {
-  changedHeading,
-  clockText,
-  movePrompts,
-  moveText,
+  changedCaption,
   signalReadOf,
+  startKindWords,
   suggestedCaption,
   suggestionStart,
   suggestionWord,
+  type StartKind,
 } from "./start-model"
 
 type Suggested =
@@ -93,6 +104,94 @@ export function SuggestionText({ suggestion }: { suggestion: Suggested }) {
   )
 }
 
+const kindIcons = {
+  ask: SearchIcon,
+  investigate: TargetIcon,
+  revise: PanelsTopLeftIcon,
+} satisfies Record<StartKind, unknown>
+
+function KindIcon({
+  kind,
+  className,
+}: {
+  kind: StartKind
+  className?: string
+}) {
+  const Icon = kindIcons[kind]
+  return <Icon aria-hidden="true" className={className ?? "size-3"} />
+}
+
+function KindChip({ kind }: { kind: StartKind }) {
+  return (
+    <span className="inline-flex h-[22px] flex-none items-center gap-1 rounded-chip bg-muted px-1.5 text-xs text-muted-foreground">
+      <KindIcon kind={kind} />
+      {startKindWords[kind]}
+    </span>
+  )
+}
+
+type StartRow = {
+  key: string
+  kind: StartKind
+  text: string
+  onChoose: () => void
+}
+
+function StartRows({
+  heading,
+  caption,
+  label,
+  rows,
+  disabled,
+}: {
+  heading: string
+  caption: string | null
+  label: string
+  rows: readonly StartRow[]
+  disabled: boolean
+}) {
+  const headingId = useId()
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
+      <p className="flex flex-wrap items-baseline gap-x-2 px-3 pb-1.5 narrow:px-0">
+        <span id={headingId} className="text-[13px] font-medium">
+          {heading}
+        </span>
+        {caption === null ? null : (
+          <span className="text-xs text-muted-foreground">{caption}</span>
+        )}
+      </p>
+      <ul role="group" aria-label={label} className="flex flex-col">
+        {rows.map((row) => (
+          <li key={row.key} className="narrow:border-b">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={row.onChoose}
+              className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 narrow:rounded-none narrow:px-0 narrow:hover:bg-transparent"
+            >
+              <KindChip kind={row.kind} />
+              <span className="min-w-0 flex-1 wrap-anywhere">{row.text}</span>
+              <ChevronRightIcon
+                aria-hidden="true"
+                className="size-4 flex-none text-muted-foreground"
+              />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function useRailFits(): boolean {
+  const viewport = useViewportWidth()
+  const folded = useFoldedByWidth()
+  const width = useSidebarStore((state) => state.width)
+  const collapsed = useSidebarStore((state) => state.collapsed)
+  return railDocks(viewport, shownSidebarWidth({ width, collapsed, folded }))
+}
+
 export function StartSignals({
   scope,
   admin,
@@ -100,7 +199,7 @@ export function StartSignals({
 }: {
   scope: ScopeDraft
   admin: boolean
-  examples: ReactNode
+  examples: readonly Example[]
 }) {
   const read = signalReadOf(scope, admin)
   const changed = useQuery({
@@ -108,93 +207,85 @@ export function StartSignals({
     enabled: read !== null,
   })
   const suggestions = useScopeSuggestions(scope, admin)
-  const { start, chooseSuggestion, pending } = useStartFromHome(scope)
+  const { start, chooseExample, chooseSuggestion, pending } =
+    useStartFromHome(scope)
+  const datasources = useDatasources().data ?? []
+  const narrow = useNarrow()
+  const docks = useRailFits()
   const moves = read === null ? [] : (changed.data?.moves ?? [])
-  const caption = suggestedCaption(scope)
+  const names = (changed.data?.read ?? []).map(
+    (entry) =>
+      datasources.find((datasource) => datasource.uid === entry.datasource)
+        ?.name ?? entry.datasource
+  )
+  const caption =
+    read === null
+      ? ""
+      : changedCaption(scope, names, changed.data?.refresh_seconds ?? 300)
+  const heading = narrow
+    ? "Start from what is happening"
+    : "Suggested for this scope"
+
+  const rows: StartRow[] =
+    suggestions.length > 0
+      ? suggestions.map((suggestion) => ({
+          key: `${suggestion.kind}:${suggestion.text}`,
+          kind: suggestionStart(suggestion).kind,
+          text: suggestion.text,
+          onChoose: () => chooseSuggestion(suggestion),
+        }))
+      : examples.map((example) => ({
+          key: example.label,
+          kind: example.dashboardId === undefined ? "ask" : "revise",
+          text: example.label,
+          onChoose: () => chooseExample(example),
+        }))
 
   return (
     <>
-      {suggestions.length === 0 ? (
-        examples
-      ) : (
-        <div className="flex max-w-[720px] flex-col items-center gap-1.5 min-[1800px]:max-w-[960px]">
-          {caption === null ? null : (
-            <p className="text-xs text-muted-foreground">{caption}</p>
-          )}
-          <div
-            role="group"
-            aria-label={caption ?? "Suggested questions"}
-            className="flex flex-wrap justify-center gap-2"
-          >
-            {suggestions.map((suggestion) => (
-              <Button
-                key={`${suggestion.kind}:${suggestion.text}`}
-                type="button"
-                variant="outline"
-                className="h-auto min-h-8 py-1.5 font-normal whitespace-normal text-muted-foreground narrow:min-h-11"
-                disabled={pending}
-                onClick={() => chooseSuggestion(suggestion)}
-              >
-                <SuggestionText suggestion={suggestion} />
-              </Button>
-            ))}
-          </div>
-        </div>
+      {rows.length === 0 ? null : (
+        <StartRows
+          heading={suggestions.length > 0 ? heading : "Try one of these"}
+          caption={
+            suggestions.length > 0 && !narrow ? suggestedCaption(scope) : null
+          }
+          label={
+            suggestions.length > 0 ? "Suggested questions" : "Example prompts"
+          }
+          rows={rows}
+          disabled={pending}
+        />
       )}
-      {moves.length === 0 ? null : (
-        <section
-          aria-label="What changed"
-          className="flex w-full max-w-[720px] flex-col gap-1.5 min-[1800px]:max-w-[960px]"
-        >
-          <h2 className="text-xs text-muted-foreground">
-            {changedHeading(scope)}
-          </h2>
+      {read !== null && docks ? (
+        <StartRail
+          scope={scope}
+          moves={moves}
+          caption={caption}
+          reading={changed.isPending}
+          pending={pending}
+          onStart={(kind, prompt) => void start(kind, prompt)}
+        />
+      ) : null}
+      {docks || moves.length === 0 ? null : (
+        <section aria-label="What changed" className="flex flex-col gap-1.5">
+          <p className="flex flex-col gap-0.5 px-3 narrow:px-0">
+            <span className="text-[13px] font-medium">What changed</span>
+            <span className="text-xs text-muted-foreground">{caption}</span>
+          </p>
           <ul className="flex flex-col divide-y rounded-card border">
-            {moves.map((move) => {
-              const prompts = movePrompts(move, scope.timeZone)
-              return (
-                <li
-                  key={`${move.datasource}:${move.service}:${move.measure}`}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-[13px]"
-                >
-                  <span className="font-medium wrap-anywhere">
-                    {move.service}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {moveText(move)}
-                    {move.since === undefined
-                      ? null
-                      : ` since ${clockText(move.since, scope.timeZone)}`}
-                  </span>
-                  <span className="ml-auto flex gap-1.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="narrow:h-11"
-                      aria-label={`Investigate: ${prompts.investigate}`}
-                      disabled={pending}
-                      onClick={() =>
-                        void start("investigate", prompts.investigate)
-                      }
-                    >
-                      Investigate
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="narrow:h-11"
-                      aria-label={`Ask: ${prompts.ask}`}
-                      disabled={pending}
-                      onClick={() => void start("ask", prompts.ask)}
-                    >
-                      Ask
-                    </Button>
-                  </span>
-                </li>
-              )
-            })}
+            {moves.map((move) => (
+              <li
+                key={`${move.datasource}:${move.service}:${move.measure}`}
+                className="px-3 py-3"
+              >
+                <MoveCard
+                  move={move}
+                  zone={scope.timeZone}
+                  pending={pending}
+                  onStart={(kind, prompt) => void start(kind, prompt)}
+                />
+              </li>
+            ))}
           </ul>
         </section>
       )}
