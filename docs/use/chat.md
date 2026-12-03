@@ -733,7 +733,10 @@ Type the command and a space, and it takes effect.
 #### Footer, chips and examples
 
 - The footer reads "Observe Agent · Only you" and the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
-  The model comes from the server's configuration and cannot be picked in the chat box.
+  When an Admin allows more than one model with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md)), the model is a menu labelled "Model" that lists the server's default first, marked "default".
+  The model you pick runs your next turns, and a retry, re-run, continue or resume of a turn keeps the model it ran on.
+  The browser remembers your pick for you; when an Admin no longer allows it, the box goes back to the default.
+  With one model the footer names it as plain text.
 - While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).

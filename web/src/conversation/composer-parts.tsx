@@ -3,6 +3,12 @@ import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { LockIcon, UsersIcon } from "lucide-react"
 
 import { AgentMark } from "@/components/agent-mark"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { useAgentInfo } from "@/observe/queries"
 
@@ -13,6 +19,7 @@ import {
   runKinds,
   type RunKind,
 } from "./composer-kind"
+import { useModelChoice } from "./model-choice"
 
 export function RunKindControl({
   value,
@@ -69,7 +76,12 @@ export function ComposerFooter({
   runHint: string | null
 }) {
   const agent = useAgentInfo()
-  const modelText = agentModelText(agent.data)
+  const choice = useModelChoice()
+  const modelText = agentModelText(
+    agent.data === undefined
+      ? undefined
+      : { model: choice.model ?? agent.data.model, effort: agent.data.effort }
+  )
   if (runHint !== null) {
     return (
       <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -104,9 +116,64 @@ export function ComposerFooter({
       {modelText === null ? null : (
         <>
           <span aria-hidden="true">·</span>
-          <span className="font-mono">{modelText}</span>
+          {choice.models.length > 1 && choice.model !== null ? (
+            <ModelPicker
+              models={choice.models}
+              value={choice.model}
+              text={modelText}
+              onChange={choice.choose}
+            />
+          ) : (
+            <span className="font-mono">{modelText}</span>
+          )}
         </>
       )}
     </p>
+  )
+}
+
+function ModelPicker({
+  models,
+  value,
+  text,
+  onChange,
+}: {
+  models: readonly string[]
+  value: string
+  text: string
+  onChange: (model: string) => void
+}) {
+  const items = models.map((model) => ({ value: model, label: model }))
+  return (
+    <Select
+      items={items}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next)
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label="Model"
+        className="gap-0.5 border-0 px-1 py-0 font-mono text-xs text-muted-foreground hover:text-foreground data-[size=sm]:h-5 [&_svg:not([class*='size-'])]:size-3"
+      >
+        {text}
+      </SelectTrigger>
+      <SelectContent
+        alignItemWithTrigger={false}
+        align="start"
+        side="top"
+        className="w-auto"
+      >
+        {items.map((item, index) => (
+          <SelectItem key={item.value} value={item.value}>
+            <span className="font-mono text-xs">{item.label}</span>
+            {index === 0 ? (
+              <span className="text-xs text-muted-foreground">default</span>
+            ) : null}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
