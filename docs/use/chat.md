@@ -401,6 +401,8 @@ Each run is a record, not a message bubble.
 Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Answered", "Concluded", "Proposed", "Stopped at the limit" or "Run failed".
 The same line ends with what the run cost so far: "step 7 · about $0.04 so far · Dec 3, 20:19 to 21:19 IST" while it runs, and "12 steps · 22s · under $0.01" and the window once it ends.
 The question follows as the record's title.
+A finished run that came before the latest one folds to one line, such as "Ask · Which services are reporting right now? · 3 steps · 4s · 3 claims", and **Expand run** opens it again.
+A run you just read stays open until two newer runs follow it, and a failed run, a proposal and the run a link opened always stay open.
 
 Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
 **Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.

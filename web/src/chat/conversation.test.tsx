@@ -775,4 +775,39 @@ describe("Conversation", () => {
       await screen.findByRole("button", { name: "Stop the run" })
     ).toBeInTheDocument()
   })
+
+  it("folds an earlier answered run to one line until it is expanded", async () => {
+    const earlier = answered({
+      kind: "build",
+      dashboard_id: null,
+      prompt: "Which services are reporting?",
+      started_at: "2026-11-21T10:00:00Z",
+      finished_at: "2026-11-21T10:00:04Z",
+    })
+    const later = answered({
+      id: "r2",
+      kind: "build",
+      dashboard_id: null,
+      prompt: "And checkout?",
+      created_at: "2026-11-21T10:05:00Z",
+    })
+    const chat = { ...chatAbout({}), turns: [earlier, later] }
+    stubServer(chat, undefined, [earlier, later])
+    const { user } = renderChatPage(earlier)
+    const line = await screen.findByRole("region", {
+      name: "Run: Which services are reporting?",
+    })
+    expect(line).toHaveTextContent("Ask")
+    expect(line).toHaveTextContent("4s")
+    expect(screen.getByRole("region", { name: /^Request / })).toHaveTextContent(
+      "And checkout?"
+    )
+    await user.click(screen.getByRole("button", { name: "Expand run" }))
+    expect(
+      screen.queryByRole("region", {
+        name: "Run: Which services are reporting?",
+      })
+    ).toBeNull()
+    expect(screen.getAllByRole("region", { name: /^Request / })).toHaveLength(2)
+  })
 })

@@ -40,6 +40,8 @@ import { EvidenceRail } from "@/bench/evidence-rail"
 
 import { AskAgainButton, useAskInChat } from "./ask-again"
 import { useChat } from "./chats-queries"
+import { collapsesTurn } from "./collapsed-model"
+import { CollapsedRun } from "./collapsed-run"
 import { useOpenSent } from "./open-sent"
 import { useChatScroll } from "./chat-scroll"
 import { RequestNotFound } from "./request-not-found"
@@ -260,7 +262,11 @@ function ConversationView({
   const list = useRef<HTMLDivElement>(null)
   const pane = layout === "pane"
   const [initialTarget, setInitialTarget] = useState<string | null>(null)
+  const [earlierOnLoad, setEarlierOnLoad] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
   if (ready && initialTarget === null) {
+    setEarlierOnLoad(new Set(turns.slice(0, -1).map((turn) => turn.id)))
     setInitialTarget(turns.at(-1)?.id === requestId ? "" : requestId)
   }
   const pinToEnd = useChatScroll(list, initialTarget)
@@ -300,6 +306,7 @@ function ConversationView({
     afterSent: focusList,
   })
 
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const agentOff = agent.data?.available === false
   const hasDashboard = subject?.kind === "dashboard"
   const latestTurn = turns.at(-1)
@@ -364,54 +371,69 @@ function ConversationView({
         {initialTarget === null ? (
           <TurnSkeleton />
         ) : (
-          turns.map((turn, index) => (
-            <div
-              key={turn.id}
-              style={
-                index === turns.length - 1
-                  ? { viewTransitionName: "chat-prompt" }
-                  : undefined
-              }
-            >
-              <RequestTurn
+          turns.map((turn, index) =>
+            collapsesTurn(turn.summary, {
+              behind: turns.length - 1 - index,
+              earlierOnLoad: earlierOnLoad.has(turn.id),
+              opened: turn.id === requestId && requestId !== chatId,
+              expanded: expanded.has(turn.id),
+            }) ? (
+              <CollapsedRun
+                key={turn.id}
                 summary={turn.summary}
-                dashboardTitle={dashboardTitle}
-                loadSteps={index >= loadFrom || turn.id === requestId}
-                onRetried={appended}
-                buildOnScreen={pane && turn.id === requestId}
-                opensRunsIn={pane ? "build" : "chat"}
-                latest={index === turns.length - 1}
-                about={subject}
-                edit={
-                  !readOnly &&
-                  chatId !== null &&
-                  requestOrigin(turn.summary) === "observe"
-                    ? {
-                        chatId,
-                        subject,
-                        disabled: active,
-                        onSent: appended,
-                      }
-                    : undefined
-                }
-                answerActions={
-                  !readOnly &&
-                  index === turns.length - 1 &&
-                  requestOrigin(turn.summary) === "observe" &&
-                  turn.summary.requested_by.id === principal.id ? (
-                    <AskAgainButton
-                      prompt={turn.summary.prompt}
-                      subject={subject}
-                      chatId={chatId ?? undefined}
-                      disabled={active}
-                      onSent={openSent}
-                      afterSent={focusList}
-                    />
-                  ) : undefined
+                onExpand={() =>
+                  setExpanded((current) => new Set(current).add(turn.id))
                 }
               />
-            </div>
-          ))
+            ) : (
+              <div
+                key={turn.id}
+                style={
+                  index === turns.length - 1
+                    ? { viewTransitionName: "chat-prompt" }
+                    : undefined
+                }
+              >
+                <RequestTurn
+                  summary={turn.summary}
+                  dashboardTitle={dashboardTitle}
+                  loadSteps={index >= loadFrom || turn.id === requestId}
+                  onRetried={appended}
+                  buildOnScreen={pane && turn.id === requestId}
+                  opensRunsIn={pane ? "build" : "chat"}
+                  latest={index === turns.length - 1}
+                  about={subject}
+                  edit={
+                    !readOnly &&
+                    chatId !== null &&
+                    requestOrigin(turn.summary) === "observe"
+                      ? {
+                          chatId,
+                          subject,
+                          disabled: active,
+                          onSent: appended,
+                        }
+                      : undefined
+                  }
+                  answerActions={
+                    !readOnly &&
+                    index === turns.length - 1 &&
+                    requestOrigin(turn.summary) === "observe" &&
+                    turn.summary.requested_by.id === principal.id ? (
+                      <AskAgainButton
+                        prompt={turn.summary.prompt}
+                        subject={subject}
+                        chatId={chatId ?? undefined}
+                        disabled={active}
+                        onSent={openSent}
+                        afterSent={focusList}
+                      />
+                    ) : undefined
+                  }
+                />
+              </div>
+            )
+          )
         )}
       </div>
     </>
