@@ -5,8 +5,8 @@ VALUES (@dashboard_id, @title, @author_kind, @author_id, @author_name,
 RETURNING *;
 
 -- name: InsertProposalRevision :exec
-INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary)
-VALUES (@proposal_id, @revision, @base_version, @spec, @summary);
+INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary, checked_panels, panels_with_data)
+VALUES (@proposal_id, @revision, @base_version, @spec, @summary, @checked_panels, @panels_with_data);
 
 -- name: LockProposalSlot :exec
 SELECT pg_advisory_xact_lock(hashtextextended('proposals:' || CAST(@dashboard_id::uuid AS text) || ':' || @slot::text, 0));
@@ -36,7 +36,7 @@ SET state = @state, closed_at = clock_timestamp(),
 WHERE id = @id AND state = 'open' AND revision = @revision;
 
 -- name: GetProposal :one
-SELECT sqlc.embed(p), r.base_version, r.summary, r.spec, v.version AS merged_version
+SELECT sqlc.embed(p), r.base_version, r.summary, r.spec, r.checked_panels, r.panels_with_data, v.version AS merged_version
 FROM proposals p
 JOIN proposal_revisions r ON r.proposal_id = p.id AND r.revision = p.revision
 LEFT JOIN dashboard_versions v ON v.merged_proposal_id = p.id

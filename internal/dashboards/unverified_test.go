@@ -613,3 +613,25 @@ func TestShownHidesOnlyAcceptedEmptyPanelsOfAProvisionedDashboard(t *testing.T) 
 		t.Error("Shown changed the stored list")
 	}
 }
+
+func TestCheckOfCountsTheChangedPanelsAndThoseThatReturnedData(t *testing.T) {
+	base := testDashboard(t, ``, testPanel{id: "up", title: "Up", datasource: "prom", query: "sum(up)"}, testPanel{id: "missing", title: "Missing", datasource: "prom", query: "sum(nope)", x: 6})
+	next := testDashboard(t, ``,
+		testPanel{id: "up", title: "Up", datasource: "prom", query: "sum(up) by (job)"},
+		testPanel{id: "missing", title: "Missing", datasource: "prom", query: "sum(nope)", x: 6},
+		testPanel{id: "empty", title: "Empty", datasource: "prom", query: "sum(none)", x: -6})
+	unverified := Unverified{Panels: []UnverifiedPanel{
+		{PanelID: "missing", Reason: ReasonCarried},
+		{PanelID: "empty", Reason: ReasonEmpty},
+	}}
+
+	if got := CheckOf(base, next, unverified); got != (QueryCheck{Checked: 2, WithData: 1}) {
+		t.Fatalf("CheckOf = %+v, want the changed and the added panel checked and only the changed one with data", got)
+	}
+	if got := CheckOf(base, base, unverified); got != (QueryCheck{}) {
+		t.Fatalf("CheckOf an unchanged spec = %+v, want nothing checked", got)
+	}
+	if got := CheckOf(nil, base, Unverified{}); got != (QueryCheck{Checked: 2, WithData: 2}) {
+		t.Fatalf("CheckOf with no parent = %+v, want every panel", got)
+	}
+}

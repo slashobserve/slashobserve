@@ -59,6 +59,7 @@ type head struct {
 	summary     string
 	spec        []byte
 	merged      pgtype.Int4
+	check       *dashboards.QueryCheck
 }
 
 type openProposal struct {
@@ -83,7 +84,11 @@ func readHead(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) (head, err
 	if err != nil {
 		return head{}, fmt.Errorf("get proposal: %w", err)
 	}
-	return head{row: row.Proposal, baseVersion: int(row.BaseVersion), summary: row.Summary, spec: row.Spec, merged: row.MergedVersion}, nil
+	h := head{row: row.Proposal, baseVersion: int(row.BaseVersion), summary: row.Summary, spec: row.Spec, merged: row.MergedVersion}
+	if row.CheckedPanels.Valid && row.PanelsWithData.Valid {
+		h.check = &dashboards.QueryCheck{Checked: int(row.CheckedPanels.Int32), WithData: int(row.PanelsWithData.Int32)}
+	}
+	return h, nil
 }
 
 func slotOf(cols actor.Columns) string {

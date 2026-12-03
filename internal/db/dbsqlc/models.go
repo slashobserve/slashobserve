@@ -734,12 +734,14 @@ type Proposal struct {
 }
 
 type ProposalRevision struct {
-	ProposalID  pgtype.UUID
-	Revision    int32
-	BaseVersion int32
-	Spec        []byte
-	Summary     string
-	CreatedAt   pgtype.Timestamptz
+	ProposalID     pgtype.UUID
+	Revision       int32
+	BaseVersion    int32
+	Spec           []byte
+	Summary        string
+	CreatedAt      pgtype.Timestamptz
+	CheckedPanels  pgtype.Int4
+	PanelsWithData pgtype.Int4
 }
 
 type ProvisionError struct {

@@ -6425,6 +6425,15 @@ export interface components {
             panel_changes: components["schemas"]["ProposalPanelChange"][];
             /** @description Who can act on the proposal now, for a line such as "Waiting for Priya" or "Waiting for an editor"; null once it is merged or discarded. */
             waiting_for: components["schemas"]["ProposalWaitingFor"] | null;
+            /** @description What the server ran before it saved the head revision, for a line such as "Every new query ran once before the proposal was made: 2 of 2 returned data". Null on a revision saved before the server recorded it. */
+            query_check: components["schemas"]["ProposalQueryCheck"] | null;
+        };
+        /** @description The query check of the save that made the head revision. It counts the data panels that save added or changed against the version it was based on; every one of them ran its queries before the save, and a query that failed kept nothing. For a run's proposal the save is the finished build, whose panels each ran when the agent saved them. */
+        ProposalQueryCheck: {
+            /** @description Data panels added or changed by the save, each of which ran its queries. */
+            checked_panels: number;
+            /** @description Of those, the panels whose queries returned data, or that need none (an alert list, or a panel reading only the audit trail). The rest were kept unverified: they returned nothing and the person who saved accepted that (an agent cannot), or a later check that did not change them timed out. */
+            panels_with_data: number;
         };
         /** @description Who an open proposal waits for, read from `awaits`. It names who is expected to act, not who may: `allowed_actions` says what the caller may do. */
         ProposalWaitingFor: {

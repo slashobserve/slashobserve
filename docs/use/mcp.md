@@ -300,6 +300,7 @@ An Editor reviews it:
 
 1. `list_proposals` shows the open proposals of a dashboard.
 2. `get_proposal` returns the proposal with its changes and preview, the conflicts a merge would hit and the field-by-field diff.
+   Its `query_check` counts the data panels the save that made the head revision added or changed, each of which ran its queries before the save, and how many of them returned data.
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.

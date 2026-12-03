@@ -3602,7 +3602,7 @@ components:
     Proposal:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes, waiting_for]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes, waiting_for, query_check]
       description: A proposed change to a dashboard with its head revision's document and what it changes.
       properties:
         id:
@@ -3748,6 +3748,32 @@ components:
             - $ref: "#/components/schemas/ProposalWaitingFor"
           nullable: true
           description: Who can act on the proposal now, for a line such as "Waiting for Priya" or "Waiting for an editor"; null once it is merged or discarded.
+        query_check:
+          allOf:
+            - $ref: "#/components/schemas/ProposalQueryCheck"
+          nullable: true
+          description: >-
+            What the server ran before it saved the head revision, for a line such as "Every new query ran once before the proposal was made: 2 of 2 returned data".
+            Null on a revision saved before the server recorded it.
+    ProposalQueryCheck:
+      type: object
+      additionalProperties: false
+      required: [checked_panels, panels_with_data]
+      description: >-
+        The query check of the save that made the head revision.
+        It counts the data panels that save added or changed against the version it was based on; every one of them ran its queries before the save, and a query that failed kept nothing.
+        For a run's proposal the save is the finished build, whose panels each ran when the agent saved them.
+      properties:
+        checked_panels:
+          type: integer
+          minimum: 0
+          description: Data panels added or changed by the save, each of which ran its queries.
+        panels_with_data:
+          type: integer
+          minimum: 0
+          description: >-
+            Of those, the panels whose queries returned data, or that need none (an alert list, or a panel reading only the audit trail).
+            The rest were kept unverified: they returned nothing and the person who saved accepted that (an agent cannot), or a later check that did not change them timed out.
     ProposalWaitingFor:
       type: object
       additionalProperties: false
