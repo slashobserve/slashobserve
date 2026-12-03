@@ -1,34 +1,41 @@
 import { useId, type ReactNode } from "react"
+import { DatabaseIcon, PanelsTopLeftIcon, PlugIcon } from "lucide-react"
 import { Link, useRouteContext } from "@tanstack/react-router"
 
 import { buttonVariants } from "@/components/ui/button"
-import { docsPageUrl } from "@/lib/docs"
 import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 
-const linkClass = cn(buttonVariants({ variant: "outline", size: "sm" }))
+const outlineClass = cn(buttonVariants({ variant: "outline", size: "sm" }))
+const primaryClass = cn(buttonVariants({ size: "sm" }))
+const iconClass = "size-4 text-muted-foreground"
 
-function SetupRow({
+function SetupCard({
+  icon,
   title,
   detail,
   action,
 }: {
+  icon: ReactNode
   title: string
   detail: string
   action: ReactNode
 }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3.5 py-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-[13px] font-medium">{title}</span>
-        <span className="text-[13px] text-muted-foreground">{detail}</span>
-      </div>
-      {action}
+    <li className="flex min-w-0 flex-col items-start gap-1.5 rounded-card bg-canvas p-3.5">
+      {icon}
+      <span className="pt-1 text-sm font-medium">{title}</span>
+      <span className="flex-1 text-[13px] text-muted-foreground">{detail}</span>
+      {action === null ? null : <div className="pt-1.5">{action}</div>}
     </li>
   )
 }
 
-export function BenchSetup() {
+export function BenchSetup({
+  besideScopeBar = true,
+}: {
+  besideScopeBar?: boolean
+}) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const admin = principal.role === "admin"
   const editor = roleAtLeast(principal.role, "editor")
@@ -36,19 +43,26 @@ export function BenchSetup() {
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-col rounded-card border"
+      className="flex flex-col gap-3.5 rounded-card border p-4 sm:p-5"
     >
-      <div className="flex flex-col gap-1 px-3.5 pt-3 pb-2.5">
-        <h2 id={titleId} className="text-sm font-semibold">
+      <div className="flex flex-col gap-1">
+        <h2 id={titleId} className="text-[15px] font-semibold">
           Nothing to observe yet
         </h2>
         <p className="text-[13px] text-muted-foreground">
-          The agent answers only from your datasources, never from memory.
-          Connect one to start asking.
+          {besideScopeBar
+            ? "The agent answers only from your datasources. Connect one and the scope bar fills in."
+            : "The agent answers only from your datasources. Connect one to start asking."}
         </p>
       </div>
-      <ul className="flex flex-col divide-y border-t">
-        <SetupRow
+      <ul
+        className={cn(
+          "grid grid-cols-1 gap-3",
+          editor ? "sm:grid-cols-3" : "sm:grid-cols-2"
+        )}
+      >
+        <SetupCard
+          icon={<DatabaseIcon aria-hidden="true" className={iconClass} />}
           title="Add a datasource"
           detail={
             admin
@@ -57,48 +71,47 @@ export function BenchSetup() {
           }
           action={
             admin ? (
-              <Link to="/datasources" className={linkClass}>
+              <Link to="/datasources" className={primaryClass}>
                 Add a datasource
               </Link>
             ) : null
           }
         />
         {editor ? (
-          <SetupRow
+          <SetupCard
+            icon={
+              <PanelsTopLeftIcon aria-hidden="true" className={iconClass} />
+            }
             title="Import from Grafana"
-            detail="Bring a dashboard; its datasources are matched by name once they are added."
+            detail="Bring a dashboard; its datasources are matched by name."
             action={
-              <Link to="/import" className={linkClass}>
+              <Link to="/import" className={outlineClass}>
                 Import
               </Link>
             }
           />
         ) : null}
-        <SetupRow
+        <SetupCard
+          icon={<PlugIcon aria-hidden="true" className={iconClass} />}
           title="Connect your own agent"
-          detail="Claude Code, Cursor and others work through MCP, as you."
+          detail="Claude Code, Cursor and others work through MCP."
           action={
-            <Link to="/agents" search={{ connect: "1" }} className={linkClass}>
+            <Link
+              to="/agents"
+              search={{ connect: "1" }}
+              className={outlineClass}
+            >
               Connect an agent
             </Link>
           }
         />
       </ul>
-      <p className="border-t px-3.5 py-2.5 text-xs text-muted-foreground">
+      <p className="text-[13px] text-muted-foreground">
         Trying it out? Run{" "}
-        <code className="rounded-chip bg-muted px-1 py-px font-mono">
+        <code className="rounded-chip bg-muted px-1 py-px font-mono text-xs">
           make demo
         </code>{" "}
-        for the Astronomy Shop with every datasource wired.{" "}
-        <a
-          href={docsPageUrl("operate/demo")}
-          target="_blank"
-          rel="noreferrer"
-          className="underline underline-offset-2 hover:text-foreground"
-        >
-          Read about the demo
-          <span className="sr-only"> (opens in a new tab)</span>
-        </a>
+        for the Astronomy Shop with every datasource wired.
       </p>
     </section>
   )

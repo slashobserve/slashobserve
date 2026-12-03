@@ -49,7 +49,7 @@ export function HomePage({ tab, onTabChange }: Props) {
         </div>
         <TaskCard tab={tab} onTabChange={change} autoFocusTab={autoFocusTab} />
         {tab !== "ask" ? null : noDatasource ? (
-          <BenchSetup />
+          <BenchSetup besideScopeBar={false} />
         ) : (
           <ExampleChips />
         )}

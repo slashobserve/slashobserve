@@ -11,9 +11,16 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useRouteContext: () => ({ principal: { id: "u1", role: session.role } }),
 }))
 
-function renderSetup(role: string) {
+function renderSetup(role: string, besideScopeBar?: boolean) {
   session.role = role
-  renderWithProviders(<BenchSetup />, { route: { path: "/", url: "/" } })
+  renderWithProviders(
+    besideScopeBar === undefined ? (
+      <BenchSetup />
+    ) : (
+      <BenchSetup besideScopeBar={besideScopeBar} />
+    ),
+    { route: { path: "/", url: "/" } }
+  )
 }
 
 describe("BenchSetup", () => {
@@ -41,5 +48,25 @@ describe("BenchSetup", () => {
     expect(
       screen.getByRole("link", { name: "Connect an agent" })
     ).toBeInTheDocument()
+  })
+
+  it("points at the scope bar only where there is one", async () => {
+    renderSetup("editor")
+    expect(
+      await screen.findByText(
+        "The agent answers only from your datasources. Connect one and the scope bar fills in."
+      )
+    ).toBeVisible()
+    expect(screen.getByText("make demo")).toBeVisible()
+    expect(screen.queryByRole("link", { name: /demo/ })).toBeNull()
+  })
+
+  it("asks Home to connect one to start asking", async () => {
+    renderSetup("editor", false)
+    expect(
+      await screen.findByText(
+        "The agent answers only from your datasources. Connect one to start asking."
+      )
+    ).toBeVisible()
   })
 })
