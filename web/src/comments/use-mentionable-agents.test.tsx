@@ -118,6 +118,8 @@ function stubServer(agents: Response = json(overview)) {
               provider: "p",
               model: "m",
               effort: null,
+              daily_max_cost_usd: null,
+              today_cost_usd: null,
             })
           )
         case "/api/v1/agents":

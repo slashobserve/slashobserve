@@ -2347,7 +2347,7 @@ export interface paths {
         };
         /**
          * Tell whether an agent is configured and which provider and model it uses.
-         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false and `provider` and `model` are null.
+         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false and `provider` and `model` are null. For an Admin it also answers `today_cost_usd`, what the built-in agent's runs that finished since midnight UTC cost, and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else. Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC.
          */
         get: operations["getAgent"];
         put?: never;
@@ -6812,7 +6812,7 @@ export interface components {
             } | null;
             /** @description Why the suggestion failed, set only when the status is `failed`. */
             error: string | null;
-            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `daily_spend_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description Tokens, model calls and timings of the attempt that finished the suggestion. Null when no model call was attempted. */
             usage: components["schemas"]["AgentUsage"] | null;
@@ -6842,6 +6842,16 @@ export interface components {
              * @enum {string|null}
              */
             effort: "low" | "medium" | "high" | "xhigh" | "max" | null;
+            /**
+             * Format: double
+             * @description The built-in agent's spend limit per UTC day in US dollars (`SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`). Null when no limit is set, and always null for anyone but an Admin.
+             */
+            daily_max_cost_usd: number | null;
+            /**
+             * Format: double
+             * @description What the built-in agent's runs that finished since midnight UTC cost in US dollars, summed from each run's `usage.cost_usd`; a run still running counts once it finishes. Always null for anyone but an Admin.
+             */
+            today_cost_usd: number | null;
         };
         /**
          * @description Where the request is in its life: `queued`, `running`, `canceling` (the requester canceled it and its worker is stopping), `succeeded`, `failed` or `canceled`. `status` keeps its four values; a `canceling` request has status `running`, and a `canceled` one has status `failed` with the failure code `canceled`. The moves between states are in `docs/reference/states.md`.
@@ -7088,7 +7098,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `daily_spend_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */

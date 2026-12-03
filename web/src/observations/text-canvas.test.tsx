@@ -131,6 +131,8 @@ function seeded(threads: Thread[]) {
     provider: "anthropic",
     model: "claude-haiku-5-5",
     effort: null,
+    daily_max_cost_usd: null,
+    today_cost_usd: null,
   })
   queryClient.setQueryData(threadKeys.list("observation:o1"), {
     pages: [

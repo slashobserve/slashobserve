@@ -97,6 +97,10 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 			return Request{}, released
 		}
 	}
+	if s.overDailySpend(ctx, c, row) {
+		s.finishLogged(ctx, row, outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit})
+		return Request{}, settled
+	}
 	requester, err := s.Requester(ctx, row)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone):

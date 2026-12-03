@@ -72,6 +72,9 @@ type agentInfoJSON struct {
 	Provider  *string `json:"provider"`
 	Model     *string `json:"model"`
 	Effort    *string `json:"effort"`
+
+	DailyMaxCostUSD *float64 `json:"daily_max_cost_usd"`
+	TodayCostUSD    *float64 `json:"today_cost_usd"`
 }
 
 type agentRequestJSON struct {
@@ -240,6 +243,17 @@ func (h *ObserveHandler) getAgent(c *gin.Context) {
 		info.Provider, info.Model = &h.opts.Provider, &h.opts.Model
 		if h.opts.Effort != "" {
 			info.Effort = &h.opts.Effort
+		}
+	}
+	if caller := httpapi.Caller(c); caller.Role == auth.RoleAdmin {
+		spent, err := h.service.SpentToday(c.Request.Context())
+		if err != nil {
+			h.service.fail(c, "read today's agent spend", err)
+			return
+		}
+		info.TodayCostUSD = &spent
+		if limit, ok := h.service.DailySpendLimit(); ok {
+			info.DailyMaxCostUSD = &limit
 		}
 	}
 	c.JSON(http.StatusOK, info)

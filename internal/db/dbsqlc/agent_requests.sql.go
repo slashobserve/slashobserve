@@ -98,6 +98,19 @@ func (q *Queries) ArchiveAgentRequest(ctx context.Context, id pgtype.UUID) (int6
 	return result.RowsAffected(), nil
 }
 
+const builtinSpendSince = `-- name: BuiltinSpendSince :one
+SELECT coalesce(sum((run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd
+FROM agent_requests
+WHERE assigned_kind = 'builtin' AND run_usage IS NOT NULL AND finished_at >= $1
+`
+
+func (q *Queries) BuiltinSpendSince(ctx context.Context, since pgtype.Timestamptz) (float64, error) {
+	row := q.db.QueryRow(ctx, builtinSpendSince, since)
+	var cost_usd float64
+	err := row.Scan(&cost_usd)
+	return cost_usd, err
+}
+
 const cancelAgentRequest = `-- name: CancelAgentRequest :one
 WITH target AS (
   SELECT r.id, r.state AS prior_state, coalesce(saved.version, r.committed_version) AS saved_version,

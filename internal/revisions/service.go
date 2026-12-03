@@ -51,6 +51,7 @@ type Service struct {
 	claimSweep   *sweepGate
 
 	datasourceReadable DatasourceReadable
+	dailyMaxCostUSD    float64
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {

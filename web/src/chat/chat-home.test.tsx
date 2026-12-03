@@ -52,6 +52,8 @@ function render(
     provider: "anthropic",
     model: "claude-haiku-5-5",
     effort: "medium",
+    daily_max_cost_usd: null,
+    today_cost_usd: null,
   })
   queryClient.setQueryData(datasourceKeys.list(), {
     datasources: [{ uid: "prom", type: "prometheus", healthy: true }],

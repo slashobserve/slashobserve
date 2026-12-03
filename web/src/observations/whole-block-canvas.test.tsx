@@ -40,6 +40,8 @@ function show(onCanvas: boolean) {
     provider: "anthropic",
     model: "claude-haiku-5-5",
     effort: null,
+    daily_max_cost_usd: null,
+    today_cost_usd: null,
   })
   return renderWithProviders(
     <CanvasHostProvider value={host}>

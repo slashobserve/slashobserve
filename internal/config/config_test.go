@@ -150,6 +150,45 @@ func TestAgentRunMaxCostSetting(t *testing.T) {
 	}
 }
 
+func TestAgentDailyMaxCostSetting(t *testing.T) {
+	tests := []struct {
+		name    string
+		set     string
+		want    float64
+		wantErr string
+	}{
+		{name: "unset means no limit"},
+		{name: "zero means no limit", set: "0"},
+		{name: "a decimal", set: "25.5", want: 25.5},
+		{name: "at the maximum", set: "1000000", want: 1000000},
+		{name: "negative", set: "-1", wantErr: envAgentDailyMaxCostUSD + ": must be a number of US dollars above 0 and at most 1000000, or 0 for no limit, got \"-1\""},
+		{name: "not a number", set: "ten", wantErr: envAgentDailyMaxCostUSD + ": must be a number of US dollars"},
+		{name: "NaN", set: "NaN", wantErr: envAgentDailyMaxCostUSD + ": must be a number of US dollars"},
+		{name: "above the maximum", set: "2000000", wantErr: envAgentDailyMaxCostUSD + ": must be a number of US dollars"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			extra := map[string]string{}
+			if tt.set != "" {
+				extra[envAgentDailyMaxCostUSD] = tt.set
+			}
+			cfg, err := Load(envOf(llmEnv(extra)))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Load error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.Agent.MaxDailyCostUSD != tt.want || cfg.Agent.MaxRunCostUSD != 0 {
+				t.Fatalf("MaxDailyCostUSD = %v, MaxRunCostUSD = %v, want %v and 0", cfg.Agent.MaxDailyCostUSD, cfg.Agent.MaxRunCostUSD, tt.want)
+			}
+		})
+	}
+}
+
 func TestAdminEmailsSetting(t *testing.T) {
 	tests := []struct {
 		name  string

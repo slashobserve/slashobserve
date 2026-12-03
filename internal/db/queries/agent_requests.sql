@@ -642,3 +642,8 @@ FROM agent_requests
 WHERE (id = @root OR rerun_of = @root) AND chat_id = @chat_id
 ORDER BY created_at, id
 LIMIT 50;
+
+-- name: BuiltinSpendSince :one
+SELECT coalesce(sum((run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd
+FROM agent_requests
+WHERE assigned_kind = 'builtin' AND run_usage IS NOT NULL AND finished_at >= @since;

@@ -37,4 +37,5 @@ const (
 	FailureAgentUnavailable    FailureCode = "agent_unavailable"
 	FailureAgentFailed         FailureCode = "agent_failed"
 	FailureRestrictedAnswer    FailureCode = "restricted_answer"
+	FailureDailySpendLimit     FailureCode = "daily_spend_limit"
 )
