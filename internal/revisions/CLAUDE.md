@@ -48,6 +48,8 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat` stores the request's scope).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry and continue copy all of them (`againScope`).
+- `Rerun` (`rerun.go`) is the requester's new run of a finished chat ask or investigation with another window, `as_of` or time zone: `rerunRow` builds the changed row and `resubmit` starts it, so it follows the retry paths.
+  `rerun_of` always names the question's first run (`RerunRoot`), retry and continue copy it, and `versions` lists only the runs in the read run's chat.
 
 ## Cancel, retry, continue
 

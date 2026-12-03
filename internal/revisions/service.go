@@ -177,6 +177,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		ClientID:         p.clientID,
 		AppliesFindingID: p.AppliesFindingID,
 		Scope:            scopeColumn(ctx),
+		RerunOf:          rerunOf(ctx),
 	})
 	if db.ViolatedUnique(err) == appliesFindingIndex {
 		return dbsqlc.AgentRequest{}, ErrFindingApplied
@@ -311,6 +312,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		ContextFrom:      timestamp(turn.from),
 		ContextTo:        timestamp(turn.to),
 		Scope:            scopeColumn(ctx),
+		RerunOf:          rerunOf(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
@@ -424,6 +426,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		SubjectObservationID: p.subject(),
 		Investigation:        p.opensObservation(),
 		Scope:                scopeColumn(ctx),
+		RerunOf:              rerunOf(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue investigate request")

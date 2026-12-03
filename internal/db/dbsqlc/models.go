@@ -115,6 +115,7 @@ type AgentRequest struct {
 	CommittedVersion       pgtype.Int4
 	CommittedDashboardID   pgtype.UUID
 	Scope                  []byte
+	RerunOf                pgtype.UUID
 }
 
 type AgentRequestBuild struct {

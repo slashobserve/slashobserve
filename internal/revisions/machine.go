@@ -56,6 +56,7 @@ const (
 	ActionKeepBuild Action = "keep_build"
 	ActionContinue  Action = "continue"
 	ActionRetry     Action = "retry"
+	ActionRerun     Action = "rerun"
 	ActionPin       Action = "pin"
 	ActionArchive   Action = "archive"
 )
@@ -95,6 +96,7 @@ var RunMachine = lifecycle.Machine[State, Action]{
 		{Action: ActionKeepBuild, From: []State{StateFailed, StateCanceled}, Event: activity.TypeRunKept, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionContinue, From: []State{StateFailed, StateCanceled}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionRetry, From: []State{StateSucceeded, StateFailed, StateCanceled}, Who: []lifecycle.Who{lifecycle.Starter}},
+		{Action: ActionRerun, From: []State{StateSucceeded, StateFailed, StateCanceled}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionPin, From: allStates, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionArchive, From: allStates, Who: []lifecycle.Who{lifecycle.Requester}},
 	},
@@ -130,10 +132,15 @@ type runFacts struct {
 	archived    bool
 	continued   bool
 	retried     bool
+	inChat      bool
 }
 
 func (f runFacts) retryable() bool {
 	return !f.continued && !f.retried && (f.source == SourceObserve || f.source == SourceInvestigate || (f.source == SourcePrompt && f.onDashboard))
+}
+
+func (f runFacts) rerunnable() bool {
+	return f.inChat && (f.source == SourceObserve || f.source == SourceInvestigate)
 }
 
 func (f runFacts) refuses(a Action) bool {
@@ -149,6 +156,8 @@ func (f runFacts) refuses(a Action) bool {
 		return f.asOfBarred || f.source == SourceInvestigate || !hasBuild || f.continued || f.retried
 	case ActionRetry:
 		return f.asOfBarred || !f.retryable()
+	case ActionRerun:
+		return !f.rerunnable()
 	}
 	return false
 }

@@ -238,6 +238,8 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-continue"
   /observe/{id}/retry:
     $ref: "./paths/observe.yaml#/observe-id-retry"
+  /observe/{id}/rerun:
+    $ref: "./paths/observe.yaml#/observe-id-rerun"
   /observe/{id}/build/save:
     $ref: "./paths/observe.yaml#/observe-id-build-save"
   /observe/{id}/observation:
@@ -4627,7 +4629,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, keep_build, continue, retry, rerun, pin, archive]
           description: What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's.
         result_version:
           type: integer
@@ -5228,6 +5230,7 @@ components:
         - to
         - as_of
         - scope
+        - rerun_of
         - observation_id
         - subject_observation_id
         - chat_id
@@ -5296,8 +5299,8 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
-          description: What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`.
+            enum: [cancel, keep_build, continue, retry, rerun, pin, archive]
+          description: What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. `rerun` is offered on a finished ask or investigation in a chat (`POST /observe/{id}/rerun`). The list comes from the same table as `docs/reference/states.md`.
         result_version:
           type: integer
           minimum: 1
@@ -5486,6 +5489,17 @@ components:
           allOf:
             - $ref: "#/components/schemas/Scope"
           description: The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`.
+        rerun_of:
+          type: string
+          format: uuid
+          nullable: true
+          description: The first request of the question this request re-runs with another window, `as_of` or time zone (`POST /observe/{id}/rerun`); every re-run of a question names the same first request, so a question has one root. Null for a request that re-runs nothing, which is the root of its own question. A retry or continue of a re-run keeps its `rerun_of`.
+        versions:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/RunVersion"
+          description: Present only on `GET /observe/{id}` for the requester and Admins. The request's question in every window it ran in, oldest first, this request included, at most 50; only the requests in this request's chat are listed. Empty for a request in no chat.
         chat_id:
           type: string
           format: uuid
@@ -5528,6 +5542,35 @@ components:
         replayed:
           type: boolean
           description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued.
+    RunVersion:
+      type: object
+      additionalProperties: false
+      required: [id, state, from, to, as_of, created_at]
+      description: One run of a question, the root or one of its re-runs.
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/RunState"
+        from:
+          type: string
+          format: date-time
+          nullable: true
+          description: The start of the window the run read, resolved when it started; null when it had no window.
+        to:
+          type: string
+          format: date-time
+          nullable: true
+          description: The end of the window the run read, resolved when it started; null when it had no window.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The replay time the run resolved relative times to; null on the live clock.
+        created_at:
+          type: string
+          format: date-time
     Scope:
       type: object
       additionalProperties: false
@@ -5787,7 +5830,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, keep_build, continue, retry, rerun, pin, archive]
           description: What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin.
         dashboard_id:
           type: string

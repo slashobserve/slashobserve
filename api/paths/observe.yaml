@@ -780,6 +780,107 @@ observe-id-continue:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/Error"
+observe-id-rerun:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: rerunObserveRequest
+    x-audit: { action: run.rerun, target: { kind: run, id: path.id } }
+    summary: Ask a finished question again in another window, at another time or in another time zone.
+    description: >-
+      Starts a new request in the same chat with the same prompt and kind as the finished request, reading another window, at another `as_of` or with another time zone, so the person can compare the answers.
+      Only the requester may call it, on a request that is `succeeded`, `failed` or `canceled` and belongs to a chat, and only on an ask from Home or a chat, or an investigation; a revise, a suggestion, a comment and an ask in a thread answer 409 `invalid_transition` with the `allowed_actions` the caller has, where `rerun` is listed when the call would be taken.
+      Anyone else gets 403 `forbidden`, and a request hidden from the caller 404 `not_found`.
+      Send at least one of the window, `as_of` and `time_zone`; a body that changes none of them answers 400 `invalid_request`.
+      A part the body leaves out keeps the original's value: its window as given (so `now-1h` resolves again at the new start), its `as_of`, its time zone, and always its datasources and services.
+      `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (403 `forbidden_role`), and a caller who is no longer an Admin gets the same 403 for a request whose `as_of` the body keeps.
+      The window follows the rules of `POST /observe`: both of `from` and `to`, at most 400 days, and not after `as_of`.
+      The new request names the question's first request as `rerun_of`, so every re-run of a question shares one root, and `GET /observe/{id}` lists them all as `versions`.
+      It is a new request of the caller's, counted against the same caps as `POST /observe`; an investigation that files into an observation writes into the same observation, and a private ask stays private.
+      Re-running is not a retry: the original keeps `retried_by` null and stays retryable, and a request can be re-run any number of times.
+      The new request is assigned to the same agent as the original, and answers 409 `assignee_unavailable` when that agent cannot take it.
+      Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              from:
+                type: string
+                maxLength: 64
+                description: The start of the new window, relative like `now-6h` or epoch milliseconds; send it with `to`.
+              to:
+                type: string
+                maxLength: 64
+                description: The end of the new window, relative like `now` or epoch milliseconds; send it with `from`.
+              as_of:
+                type: string
+                nullable: true
+                maxLength: 64
+                description: The replay time, as RFC 3339 or epoch milliseconds, Admins only; null runs on the live clock; leave it out to keep the original's.
+              time_zone:
+                type: string
+                maxLength: 64
+                description: The IANA time zone the answer writes times in; leave it out to keep the original's.
+    responses:
+      "202":
+        description: The queued re-run.
+        headers:
+          Location:
+            required: true
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The request cannot be re-run (`invalid_transition`), or the agent it was assigned to cannot take it again (`assignee_unavailable`).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/RunRefusal"
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: The panel an investigation was about no longer exists (`unknown_panel`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "429":
+        description: Too many agent requests are queued or running (`too_many_requests` for the caller, including the caps on investigations, and `agent_busy` for the instance).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+      "503":
+        description: No LLM provider is configured (`agent_unavailable`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+
 observe-id-retry:
   parameters:
     - name: id

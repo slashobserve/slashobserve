@@ -102,6 +102,7 @@ func newFacts(state State, source Source, dashboardID pgtype.UUID, buildSaved bo
 func factsOf(row dbsqlc.AgentRequest, build buildState, by auth.Principal, mayStart, mayEdit bool) runFacts {
 	f := newFacts(State(row.State), SourceOf(row), row.DashboardID, row.BuildSavedAt.Valid, build, isRequester(row, by), mayStart, mayEdit, asOfBars(row.AsOf, by))
 	f.archived = row.ArchivedAt.Valid
+	f.inChat = row.ChatID.Valid
 	return f
 }
 
@@ -463,6 +464,7 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
+	ctx = withRerunOf(ctx, row.RerunOf)
 	return WithScope(ctx, RunScopeOf(row))
 }
 

@@ -685,6 +685,19 @@ The first request of a new chat gives the chat that request's scope.
 A later request takes, for each part it does not send itself, the chat's value, except that a `revise` takes no window and no `as_of`.
 Each run records the scope it ran with as `scope`, so a reader sees what it was about even after the chat's scope changes, and the chat returns its own as `scope`.
 
+### Ask again in another window
+
+A finished question in a chat can be asked again over another window, at another replay time or in another time zone, so you can compare the answers side by side.
+Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `time_zone`; whatever you leave out keeps the original's value, and its datasources and services always stay.
+`as_of: null` runs the question on the live clock, and only Admins may set a replay time.
+
+- Only the person who asked may re-run, once the run has finished, and only an ask from Home or a chat, or an investigation; a revise, a suggestion and an ask in a comment thread cannot be re-run.
+  The run's `allowed_actions` lists `rerun` when it can.
+- The re-run is a new run in the same chat with the same prompt and kind, and it counts against the same limits as any other request.
+- Every re-run names the question's first run as `rerun_of`, so a question has one root however many times you re-run it or its re-runs.
+- Reading any of them with `GET /api/v1/observe/{id}` returns `versions`: each run of the question in this chat, oldest first, with its `id`, `state`, resolved `from` and `to`, `as_of` and `created_at`.
+- A re-run is not a retry: the original stays retryable, and retry keeps working as before.
+
 ### In the dashboard's Chat tab
 
 A dashboard's side panel has a **Chat** tab next to **Activity**, which shows your own chats about that dashboard.

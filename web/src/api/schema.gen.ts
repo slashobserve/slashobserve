@@ -2568,6 +2568,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observe/{id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a finished question again in another window, at another time or in another time zone.
+         * @description Starts a new request in the same chat with the same prompt and kind as the finished request, reading another window, at another `as_of` or with another time zone, so the person can compare the answers. Only the requester may call it, on a request that is `succeeded`, `failed` or `canceled` and belongs to a chat, and only on an ask from Home or a chat, or an investigation; a revise, a suggestion, a comment and an ask in a thread answer 409 `invalid_transition` with the `allowed_actions` the caller has, where `rerun` is listed when the call would be taken. Anyone else gets 403 `forbidden`, and a request hidden from the caller 404 `not_found`. Send at least one of the window, `as_of` and `time_zone`; a body that changes none of them answers 400 `invalid_request`. A part the body leaves out keeps the original's value: its window as given (so `now-1h` resolves again at the new start), its `as_of`, its time zone, and always its datasources and services. `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (403 `forbidden_role`), and a caller who is no longer an Admin gets the same 403 for a request whose `as_of` the body keeps. The window follows the rules of `POST /observe`: both of `from` and `to`, at most 400 days, and not after `as_of`. The new request names the question's first request as `rerun_of`, so every re-run of a question shares one root, and `GET /observe/{id}` lists them all as `versions`. It is a new request of the caller's, counted against the same caps as `POST /observe`; an investigation that files into an observation writes into the same observation, and a private ask stays private. Re-running is not a retry: the original keeps `retried_by` null and stays retryable, and a request can be re-run any number of times. The new request is assigned to the same agent as the original, and answers 409 `assignee_unavailable` when that agent cannot take it. Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
+         */
+        post: operations["rerunObserveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}/build/save": {
         parameters: {
             query?: never;
@@ -6708,7 +6730,7 @@ export interface components {
             result_kind: components["schemas"]["RunResultKind"];
             attempts: number;
             /** @description What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's. */
-            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "rerun" | "pin" | "archive")[];
             /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`. */
             result_version: number | null;
             /** @description Why the revision failed, set when the status is `failed`. */
@@ -7058,8 +7080,8 @@ export interface components {
             attempts: number;
             /** @description The attempt number of the worker that holds or last held the request; equal to `attempts`. */
             attempt: number;
-            /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`. */
-            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. `rerun` is offered on a finished ask or investigation in a chat (`POST /observe/{id}/rerun`). The list comes from the same table as `docs/reference/states.md`. */
+            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "rerun" | "pin" | "archive")[];
             /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. */
             result_version: number | null;
             /** @description The address of the dashboard, or of the observation for an investigation or for a question whose answer was saved as an observation, set when the status is `succeeded`; null while an answer is only on the request. */
@@ -7186,6 +7208,13 @@ export interface components {
             scope: components["schemas"]["Scope"] | null;
             /**
              * Format: uuid
+             * @description The first request of the question this request re-runs with another window, `as_of` or time zone (`POST /observe/{id}/rerun`); every re-run of a question names the same first request, so a question has one root. Null for a request that re-runs nothing, which is the root of its own question. A retry or continue of a re-run keeps its `rerun_of`.
+             */
+            rerun_of: string | null;
+            /** @description Present only on `GET /observe/{id}` for the requester and Admins. The request's question in every window it ran in, oldest first, this request included, at most 50; only the requests in this request's chat are listed. Empty for a request in no chat. */
+            versions?: components["schemas"]["RunVersion"][];
+            /**
+             * Format: uuid
              * @description The chat the request belongs to, the id of its first request; a request that follows no other has its own id. Send it back as `chat_id` on the list to read every turn of the chat. Null for a run an ask in a thread started, which is shared work in that thread and belongs to no chat, and for anyone but the requester and Admins, who read the request only through the dashboard it is on and never the chat around it.
              */
             chat_id: string | null;
@@ -7220,6 +7249,29 @@ export interface components {
             observation_rename?: "renamed" | "kept";
             /** @description Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued. */
             replayed?: boolean;
+        };
+        /** @description One run of a question, the root or one of its re-runs. */
+        RunVersion: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["RunState"];
+            /**
+             * Format: date-time
+             * @description The start of the window the run read, resolved when it started; null when it had no window.
+             */
+            from: string | null;
+            /**
+             * Format: date-time
+             * @description The end of the window the run read, resolved when it started; null when it had no window.
+             */
+            to: string | null;
+            /**
+             * Format: date-time
+             * @description The replay time the run resolved relative times to; null on the live clock.
+             */
+            as_of: string | null;
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description What a chat or a run is about: a window, the time zone its times are read in, an optional replay time, and optional sets of datasources and services. On a chat it is what each new run inherits; on a run it is what the run ran with. */
         Scope: {
@@ -7335,7 +7387,7 @@ export interface components {
             state: components["schemas"]["RunState"];
             result_kind: components["schemas"]["RunResultKind"];
             /** @description What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin. */
-            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "rerun" | "pin" | "archive")[];
             /** Format: uuid */
             dashboard_id: string | null;
             /** @description The dashboard's current title; null when the request has no dashboard or the dashboard is in a folder you cannot see. */
@@ -16130,6 +16182,84 @@ export interface operations {
                 };
             };
             /** @description Too many agent requests are queued or running (`too_many_requests` for the caller, `agent_busy` for the instance, `too_many_revisions` for the dashboard). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description No LLM provider is configured (`agent_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rerunObserveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The start of the new window, relative like `now-6h` or epoch milliseconds; send it with `to`. */
+                    from?: string;
+                    /** @description The end of the new window, relative like `now` or epoch milliseconds; send it with `from`. */
+                    to?: string;
+                    /** @description The replay time, as RFC 3339 or epoch milliseconds, Admins only; null runs on the live clock; leave it out to keep the original's. */
+                    as_of?: string | null;
+                    /** @description The IANA time zone the answer writes times in; leave it out to keep the original's. */
+                    time_zone?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The queued re-run. */
+            202: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequestEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request cannot be re-run (`invalid_transition`), or the agent it was assigned to cannot take it again (`assignee_unavailable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRefusal"] | components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description The panel an investigation was about no longer exists (`unknown_panel`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many agent requests are queued or running (`too_many_requests` for the caller, including the caps on investigations, and `agent_busy` for the instance). */
             429: {
                 headers: {
                     [name: string]: unknown;
