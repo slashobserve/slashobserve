@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	ErrNotShareable    = errors.New("only a private question asked in a chat can be shared")
+	ErrNotShareable    = errors.New("only a private question or investigation asked in a chat can be shared")
 	ErrSharedOnSubject = errors.New("a question about a dashboard or observation is shared on it, never into another observation")
 	ErrAlreadyShared   = errors.New("the answer is already shared; withdraw the share to share it elsewhere")
 	ErrNoAnswerToShare = errors.New("the request has not finished with an answer to share")
@@ -100,7 +100,7 @@ func sharedIntoObservation(ctx context.Context, q *dbsqlc.Queries, by auth.Princ
 		return fmt.Errorf("read agent request: %w", err)
 	case run.RequestedByKind != string(by.Kind) || run.RequestedByID.String() != by.ID:
 		return ErrNotFound
-	case !revisions.AskedPrivately(run):
+	case !revisions.SharedPrivately(run):
 		return ErrNotShareable
 	case run.ThreadMessageID.Valid:
 		return ErrAlreadyShared

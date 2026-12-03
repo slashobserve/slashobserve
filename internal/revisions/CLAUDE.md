@@ -40,6 +40,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A private investigation (`kind` `investigate` from `Start` with no `observation_id`) is a private ask that keeps `investigation` true, so the caps, the loop and the structured finding apply; `RunTarget.Private` lets it through with what a private ask needs on its subject, and with only the Viewer role from Home (`runAllowed`).
   Only an investigation that files into an observation (`RunTarget.Files`) needs the Editor role, and `SubmitInvestigate` callers other than `Start` still open one.
 - A chat ask that is not an investigation (`AskedPrivately`) reached through its observation is `redacted` for anyone but the requester and Admins, until `ShareRun` shares it into a thread they can read; a failed thread read counts as unreadable.
+- A private investigation is shared into a thread like a private ask (`SharedPrivately`, `sharedWith`); its thread readers never get the chat or the ledger (`usageShownTo`).
 - Only the requester may cancel or continue: `allowedActions` (`machine.go`) is the one rule, and `requesterRow` answers others 403 (404 for an unseen new-dashboard request).
   Add no way for anyone else to stop a run.
 - `keep_build` needs Edit; `POST /dashboards/{id}/suggestions` checks Edit.

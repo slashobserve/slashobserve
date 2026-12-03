@@ -126,7 +126,8 @@ Every answer then ends with what it rests on:
 - **Strength**, on an investigation, says how many reads back its cause, such as "Confirmed by 3 reads".
 
 An investigation's finding also lists the possible causes it tested, each Confirmed or Ruled out with the evidence that decided it.
-An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, and nobody else sees it until you choose that.
+An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation** and **Share into a thread**, and nobody else sees it until you choose one.
+**Share into a thread** opens the same **Share this answer** panel as an answer's share (see [Share an answer](#share-an-answer)): the thread gets your question and the finding with its evidence, and the rest of the chat and the hypothesis ledger stay with you and Admins.
 
 ### What an answer offers
 

@@ -602,9 +602,10 @@ observe-id-share:
     x-surfaces:
       cli: [observe share-answer]
       mcp: [share_answer]
-    summary: Share the answer of a private question in a comment thread.
+    summary: Share the answer of a private question or investigation in a comment thread.
     description: >-
-      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared.
+      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared, and so is a private investigation (`kind` `investigate` from a chat with no `observation_id`), whose finding stays on the run.
+      Both are shared the same way, and the thread gets the answer and its evidence only: the rest of the chat, and an investigation's hypothesis ledger, stay readable only by the requester and Admins.
       This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page.
       With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation.
       A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
@@ -690,7 +691,7 @@ observe-id-share-preview:
     x-surfaces:
       mcp: [preview_share_answer]
       cli: [observe share-answer]
-    summary: Show what sharing the answer of a private question would make readable.
+    summary: Show what sharing the answer of a private question or investigation would make readable.
     description: >-
       Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private.
       When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins.

@@ -9,9 +9,9 @@ observe-id-share-targets:
   get:
     operationId: listObserveRequestShareTargets
     x-audit: { none: "list read of the requester's own answer; nothing leaves private until the share", target: { kind: run, id: path.id } }
-    summary: List the observations the answer of a private question asked on Home can be shared into.
+    summary: List the observations the answer of a private question or investigation asked on Home can be shared into.
     description: >-
-      A private question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in (`POST /observe/{id}/share` with `observation_id`).
+      A private question or investigation asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in (`POST /observe/{id}/share` with `observation_id`).
       This lists exactly those observations, most recently changed first: every observation in a folder where the caller has Comment or more, and none other.
       Each says whether the share would be refused (`refused`), so a client can offer only the ones that take it.
       A share is refused where people who are not Admins read when the answer read data only Admins can query, such as the audit trail, or its evidence reads a datasource only Admins can query; `restricted` says which, and is null when nothing is restricted.

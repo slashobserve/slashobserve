@@ -99,6 +99,7 @@ import { evidencePanels, type Finding } from "@/findings/queries"
 import { AskOnDashboard } from "./ask-on-dashboard"
 import { BuildCard } from "./build-card"
 import { ResultCard } from "./result-card"
+import { ShareFinding } from "./share-finding"
 import { StepTimeline, type AnswerTarget } from "./step-timeline"
 import {
   RetryButton,
@@ -848,7 +849,16 @@ export function RequestTurn({
                   finding={detail.finding}
                   showOpenLink
                   chatId={detail.chat_id ?? undefined}
-                  actions={answerActions}
+                  actions={
+                    own ? (
+                      <>
+                        {answerActions}
+                        <ShareFinding request={detail} about={about} />
+                      </>
+                    ) : (
+                      answerActions
+                    )
+                  }
                   canSave={own}
                 />
               )}

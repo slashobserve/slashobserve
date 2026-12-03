@@ -37,8 +37,12 @@ func newShareRig(t *testing.T) *rig {
 
 func (r *rig) privateAnswer(t *testing.T, req revisions.StartRequest, datasourceUID, panel string) pgtype.UUID {
 	t.Helper()
+	return r.privateAnswerOf(t, "ask", req, datasourceUID, panel)
+}
+
+func (r *rig) privateAnswerOf(t *testing.T, kind string, req revisions.StartRequest, datasourceUID, panel string) pgtype.UUID {
+	t.Helper()
 	prompt := "why does " + sharedWord + " fail"
-	kind := "ask"
 	req.Prompt, req.Kind = &prompt, &kind
 	started, err := r.revisions.Start(reading(t.Context()), testUser, req)
 	if err != nil {
@@ -156,6 +160,46 @@ func TestSharingAPrivateDashboardAnswerOpensAThreadThatTheDashboardsReadersRead(
 	}
 	if links := r.auditLinksOf(t, "run.share"); len(links) != 1 || links[0] != (auditLinks{thread: shared.Thread.ID, run: run.String(), finding: f.ID}) {
 		t.Fatalf("run.share links = %+v, want the thread, the run and the finding %s", links, f.ID)
+	}
+}
+
+func TestAPrivateInvestigationsFindingIsSharedLikeAPrivateAnswer(t *testing.T) {
+	r := newShareRig(t)
+	dash := r.createDashboard(t, "rps", "errors")
+	id := dash.String()
+	run := r.privateAnswerOf(t, "investigate", revisions.StartRequest{DashboardID: &id}, "prom", "errors")
+	if stored := r.runRow(t, run); !stored.Investigation || !revisions.SharedPrivately(stored) {
+		t.Fatalf("run %+v is not a private investigation", stored)
+	}
+	shows := func(when string, want bool) {
+		t.Helper()
+		got, err := r.revisions.ShowsRunAnswer(reading(t.Context()), run, otherEditor)
+		if err != nil || got != want {
+			t.Fatalf("%s: another editor reads the run's answer = %v, %v, want %v", when, got, err, want)
+		}
+	}
+	shows("before the share", false)
+	if _, err := r.findingOfRun(t, otherEditor, run); !errors.Is(err, findings.ErrNotFound) {
+		t.Fatalf("another editor read the private finding before the share: %v", err)
+	}
+	if _, err := r.service.ShareRun(reading(t.Context()), otherEditor, ShareInput{RunID: run}); !errors.Is(err, ErrRunNotFound) {
+		t.Fatalf("someone else shared the investigation: %v", err)
+	}
+
+	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run, Note: "see this"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shared.Message.Body != "see this\n\nwhy does "+sharedWord+" fail" {
+		t.Fatalf("the shared message is %q, want the note and the question only", shared.Message.Body)
+	}
+	shows("after the share", true)
+	f, err := r.findingOfRun(t, otherEditor, run)
+	if err != nil || !strings.Contains(f.Markdown, sharedWord) {
+		t.Fatalf("a reader of the thread reads the finding: %+v, %v", f, err)
+	}
+	if stored := r.runRow(t, run); !stored.Investigation || stored.ObservationID.Valid {
+		t.Fatalf("sharing changed the investigation: %+v", stored)
 	}
 }
 
