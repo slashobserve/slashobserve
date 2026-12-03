@@ -3,7 +3,10 @@ import { useMatches } from "@tanstack/react-router"
 
 import type { NavPath } from "./nav"
 
-export type Crumb = { label: string; to?: NavPath | "/ask" | "/import" }
+export type Crumb = {
+  label: string
+  to?: NavPath | "/ask" | "/import" | "/chats"
+}
 
 type CrumbParams = Record<string, string | undefined>
 
@@ -11,6 +14,7 @@ declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     crumbs?: Crumb[] | ((params: CrumbParams) => Crumb[])
     pageTitle?: boolean
+    phoneHeader?: boolean
   }
 }
 

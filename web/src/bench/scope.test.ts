@@ -6,13 +6,16 @@ import {
   datasourcesText,
   draftOf,
   healthOf,
-  healthyCountText,
+  healthyOfText,
   readAsOf,
+  replayText,
   scopeInputOf,
-  scopeLine,
   servicesText,
   signalWindowOf,
   toggled,
+  unhealthyText,
+  windowClock,
+  windowLabel,
 } from "./scope"
 
 const fresh = draftOf(null, "Asia/Kolkata")
@@ -86,15 +89,18 @@ describe("healthOf", () => {
 
 describe("the scope bar texts", () => {
   const all = [
-    { uid: "prom", health_state: "healthy" as const },
-    { uid: "ch", health_state: "healthy" as const, slow: true },
-    { uid: "loki", health_state: "failing" as const },
+    { uid: "prom", name: "prom", health_state: "healthy" as const },
+    { uid: "ch", name: "ch", health_state: "healthy" as const, slow: true },
+    {
+      uid: "loki",
+      name: "loki",
+      health_state: "failing" as const,
+      failure_kind: "transient" as const,
+    },
   ]
 
-  it("counts the healthy datasources in scope", () => {
-    expect(healthyCountText(datasourcesInScope(fresh, all))).toBe(
-      "1 of 3 healthy"
-    )
+  it("counts the healthy datasources in scope, slow ones not among them", () => {
+    expect(healthyOfText(datasourcesInScope(fresh, all))).toBe("1 of 3")
     expect(
       datasourcesInScope({ datasourceUids: ["ch"] }, all).map((ds) => ds.uid)
     ).toEqual(["ch"])
@@ -111,10 +117,19 @@ describe("the scope bar texts", () => {
     expect(datasourcesText(2, 5)).toBe("2 of 5 datasources")
   })
 
-  it("folds the scope into one line for a phone", () => {
+  it("names only the datasources that do not answer, not the slow ones", () => {
+    expect(unhealthyText(all)).toBe("loki unreachable")
     expect(
-      scopeLine({ ...fresh, services: ["checkout", "a", "b"] }, 5, 5)
-    ).toBe("Last 1 hour · 5 datasources · checkout +2")
+      unhealthyText([
+        ...all,
+        {
+          name: "es",
+          health_state: "rechecking",
+          failure_kind: "credentials",
+        },
+      ])
+    ).toBe("loki unreachable · es failing")
+    expect(unhealthyText(all.slice(0, 2))).toBeNull()
   })
 })
 
@@ -134,6 +149,42 @@ describe("as of", () => {
   it("writes the replay time in the zone", () => {
     expect(asOfText(String(Date.UTC(2026, 10, 14, 9, 0)), "UTC")).toBe(
       "14 Nov 09:00 UTC"
+    )
+    expect(replayText(String(Date.UTC(2026, 10, 14, 9, 0)), "UTC")).toBe(
+      "Replaying as of 14 Nov 09:00 UTC. Every query reads data up to that moment; nothing after it exists for this chat."
+    )
+  })
+})
+
+describe("the window pill", () => {
+  const now = Date.UTC(2026, 11, 3, 21, 19)
+  const utc = { ...fresh, timeZone: "UTC" }
+
+  it("shows a window ending today as times only", () => {
+    expect(windowLabel(utc)).toBe("Last 1h")
+    expect(windowClock(utc, now)).toBe("20:19 to 21:19 UTC")
+    expect(windowLabel({ ...utc, from: "now-15m" })).toBe("Last 15m")
+  })
+
+  it("adds the date when the window is not today", () => {
+    const yesterday = {
+      ...utc,
+      from: String(Date.UTC(2026, 11, 2, 20, 19)),
+      to: String(Date.UTC(2026, 11, 2, 21, 19)),
+    }
+    expect(windowLabel(yesterday)).toBeNull()
+    expect(windowClock(yesterday, now)).toBe("2 Dec 20:19 to 21:19 UTC")
+  })
+
+  it("reads a replayed window back from its as-of time", () => {
+    const replay = { ...utc, asOf: String(Date.UTC(2026, 10, 14, 9, 0)) }
+    expect(windowLabel(replay)).toBe("As of 14 Nov 09:00")
+    expect(windowClock(replay, now)).toBe("08:00 to 09:00 UTC")
+  })
+
+  it("names a relative window that does not end now", () => {
+    expect(windowLabel({ ...utc, from: "now-1d/d", to: "now-1d/d" })).toBe(
+      "Yesterday"
     )
   })
 })
