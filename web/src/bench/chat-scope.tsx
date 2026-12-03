@@ -46,7 +46,7 @@ export function ChatScope({
   }
   return (
     <>
-      <div className="px-6 pt-2 pb-2 narrow:px-4">
+      <div className="px-6 pt-2.5 pb-2 narrow:px-4 narrow:pt-2">
         <div className="mx-auto w-full max-w-[760px]">
           <ScopeBar
             {...bar}

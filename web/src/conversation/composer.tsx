@@ -263,7 +263,7 @@ function SendArrow({
       disabled={disabled}
       focusableWhenDisabled
       aria-busy={model.pending || undefined}
-      className={cn(size === "icon" && "size-8", size === "touch" && "size-11")}
+      className={cn(size === "icon" && "size-7", size === "touch" && "size-11")}
     >
       <ArrowUpIcon
         aria-hidden="true"
@@ -625,7 +625,7 @@ function PageComposer({
               enterKeyHint={coarse ? "enter" : "send"}
               className={cn(
                 "field-sizing-content max-h-60 min-w-0 flex-1 resize-none border-0 bg-transparent px-4 text-[15px] leading-[1.5] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60 narrow:text-base",
-                narrow ? "py-3.5" : "pt-2.5 pb-2"
+                narrow ? "py-3.5" : "pt-2.5 pb-1.5"
               )}
               onChange={(event) => {
                 model.setText(event.target.value, event.target.selectionStart)

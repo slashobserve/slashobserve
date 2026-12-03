@@ -481,8 +481,10 @@ function ConversationView({
           <div
             style={{ viewTransitionName: "chat-composer" }}
             className={cn(
-              "w-full bg-background pt-2 pb-1",
-              pane ? "flex-none" : "sticky -bottom-7 max-w-[760px]"
+              "w-full bg-background pt-2",
+              pane
+                ? "flex-none pb-1"
+                : "sticky -bottom-7 max-w-[760px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
             )}
           >
             {suggestsFollowUps ? (

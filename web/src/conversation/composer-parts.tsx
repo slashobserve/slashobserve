@@ -41,7 +41,7 @@ export function RunKindControl({
         if (kind !== undefined) onChange(kind)
       }}
       className={cn(
-        "flex flex-none items-center gap-0.5 rounded-control bg-muted p-0.5",
+        "flex flex-none items-center gap-0.5 rounded-control bg-muted p-px",
         wide ? "w-full" : "w-fit"
       )}
     >
@@ -54,7 +54,7 @@ export function RunKindControl({
             disabled={!offered}
             title={offered ? undefined : kindUnavailableText(kind)}
             className={cn(
-              "h-7 rounded-chip px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-muted-foreground data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground"
+              "h-6 rounded-chip px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-muted-foreground data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground narrow:h-7"
             )}
           >
             {runKindLabels[kind]}
