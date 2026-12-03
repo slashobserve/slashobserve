@@ -1012,7 +1012,7 @@ In the chat, **Re-run** under a finished run opens a small form with one row of 
 
 The latest run of a question then carries one switch in its card's header, with a choice per run, named by the end of the window it read, such as "14:05 today" and "14:05 yesterday", and **Compare**, and its card reads "2 runs of this question".
 Once the latest run has finished, the older runs fold into its card instead of showing as cards of their own.
-Choosing another run shows that run's claims.
+Choosing another run shows that run's claims, and choosing it or **Compare** shows them in place of the latest run's answer.
 
 Compare shows a table with a column per run, newest window first, headed by the day and window, such as "Yesterday · 13:05 to 14:05 IST".
 Each row pairs the claims that state the same figure, such as checkout 5xx per minute, wherever each answer put them, so a claim only one run made gets a row of its own.

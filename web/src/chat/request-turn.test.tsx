@@ -207,7 +207,7 @@ describe("RequestTurn while a run settles", () => {
     expect(screen.getAllByRole("button", { name: "Re-run" })).toHaveLength(1)
   })
 
-  it("puts the versions in the newest card's header and folds the older run", async () => {
+  it("puts the versions in the newest card's header, folds the older run and swaps the answer for Compare", async () => {
     const older = "c4d5e6f7-1b2c-4d3e-8f4a-5b6c7d8e9f10"
     const newer = "c4d5e6f7-1b2c-4d3e-8f4a-5b6c7d8e9f11"
     const versions = [
@@ -263,10 +263,14 @@ describe("RequestTurn while a run settles", () => {
     })
     const { container } = renderTurn({ ...answered, ...run(older) })
     await waitFor(() => expect(container).toBeEmptyDOMElement())
-    renderTurn({ ...answered, ...run(newer) })
+    const { user } = renderTurn({ ...answered, ...run(newer) })
     const tabs = await screen.findByRole("tablist", { name: "Versions" })
     expect(within(tabs).getAllByRole("tab")).toHaveLength(3)
     expect(screen.getByText("2 runs of this question")).toBeInTheDocument()
+    expect(await screen.findByText("Checkout is fine.")).toBeInTheDocument()
+
+    await user.click(within(tabs).getByRole("tab", { name: "Compare" }))
+    expect(screen.queryByText("Checkout is fine.")).toBeNull()
   })
 
   it("waits for the answer instead of saying nothing was produced", async () => {

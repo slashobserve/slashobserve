@@ -845,7 +845,9 @@ export function RequestTurn({
           version {request.result_version}.
         </p>
       ) : null}
-      {answers && request.status === "succeeded" ? (
+      {answers &&
+      request.status === "succeeded" &&
+      (versions === null || versions.view === versions.request.id) ? (
         detail?.finding != null ? (
           <RunEvidence requestId={summary.id} finding={detail.finding}>
             <div
