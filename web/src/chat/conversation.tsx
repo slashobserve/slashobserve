@@ -78,7 +78,7 @@ function TurnSkeleton() {
 
 function ConversationSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[760px] pt-2">
+    <div className="mx-auto w-full max-w-[820px] pt-2">
       <TurnSkeleton />
     </div>
   )
@@ -94,7 +94,7 @@ function LoadError({
   onRetry: () => void
 }) {
   return (
-    <div className="mx-auto w-full max-w-[760px]">
+    <div className="mx-auto w-full max-w-[820px]">
       <Alert variant="destructive">
         <AlertTitle>Could not load this request</AlertTitle>
         <AlertDescription>
@@ -377,7 +377,7 @@ function ConversationView({
         tabIndex={-1}
         className={cn(
           "flex w-full flex-1 flex-col gap-[18px] pt-2 pb-6 outline-none",
-          !pane && "max-w-[760px]"
+          !pane && "max-w-[820px]"
         )}
       >
         {historyFailed ? (
@@ -484,7 +484,7 @@ function ConversationView({
               "w-full bg-background pt-2",
               pane
                 ? "flex-none pb-1"
-                : "sticky -bottom-7 max-w-[760px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
+                : "sticky -bottom-7 max-w-[820px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
             )}
           >
             {suggestsFollowUps ? (

@@ -134,7 +134,7 @@ export function ChatHome({
 
   return (
     <div className="flex min-h-full w-full flex-col items-center">
-      <div className="flex w-full max-w-[760px] flex-1 flex-col gap-7 pb-8 narrow:gap-5">
+      <div className="flex w-full max-w-[820px] flex-1 flex-col gap-7 pb-8 narrow:gap-5">
         <div className="-mt-1 narrow:-mt-[5px]">
           <ScopeBar
             value={scope}
@@ -171,7 +171,7 @@ export function ChatHome({
         {agentReady ? <DashboardsSection /> : null}
         <SavedPrompts />
       </div>
-      <div className="sticky -bottom-7 w-full max-w-[760px] bg-background pt-2 pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4">
+      <div className="sticky -bottom-7 w-full max-w-[820px] bg-background pt-2 pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4">
         {unaskable === undefined ? null : (
           <p className="pb-1.5 text-center text-xs text-muted-foreground">
             You cannot ask about {unaskable.title}, because you cannot comment
