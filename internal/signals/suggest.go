@@ -48,13 +48,14 @@ type SuggestInput struct {
 	Now        time.Time
 	Location   *time.Location
 	Moves      []Move
+	Rollouts   []Rollout
 	Services   []string
 	Dashboards map[string]DashboardRef
 	Readable   bool
 	Limit      int
 }
 
-// Suggest builds questions from template text only: the moves first (an error rise to investigate, a latency rise to ask about,
+// Suggest builds questions from template text only: the moves first (an error rise to investigate, the newest rollout and a latency rise to ask about,
 // a traffic move to ask about), then a panel for a dashboard that covers the service, then questions about the busiest services.
 func Suggest(in SuggestInput) []Suggestion {
 	if in.Limit <= 0 {
@@ -72,6 +73,11 @@ func Suggest(in SuggestInput) []Suggestion {
 			text = "Why did " + clip(m.Service) + " errors rise at " + clock(*m.Since, in.Now, in.Location) + "?"
 		}
 		b.add(Suggestion{Kind: KindInvestigate, Text: text, Basis: BasisChanged, Service: m.Service, At: m.Since})
+	}
+	if len(in.Rollouts) > 0 {
+		r := in.Rollouts[0]
+		text := "What changed in " + clip(r.Service) + " after version " + clip(r.Version) + " rolled out at " + clock(r.At, in.Now, in.Location) + "?"
+		b.add(Suggestion{Kind: KindAsk, Text: text, Basis: BasisChanged, Service: r.Service, At: &r.At})
 	}
 	if m := latencyRise; m != nil {
 		b.add(Suggestion{Kind: KindAsk, Text: "Which " + clip(m.Service) + " routes are slowest right now?", Basis: BasisChanged, Service: m.Service})

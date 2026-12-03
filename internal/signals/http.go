@@ -1,6 +1,7 @@
 package signals
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"maps"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/clientgone"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
@@ -72,7 +75,11 @@ type servicesJSON struct {
 }
 
 func (h *Handler) services(c *gin.Context) {
-	query, ok := readQuery(c, map[string]bool{"window": false, "signal": false})
+	query, ok := readQuery(c, map[string]bool{"window": false, "signal": false, "as_of": false})
+	if !ok {
+		return
+	}
+	ctx, ok := h.replay(c, query)
 	if !ok {
 		return
 	}
@@ -81,7 +88,7 @@ func (h *Handler) services(c *gin.Context) {
 		return
 	}
 	defer release()
-	out, err := h.service.Services(c.Request.Context(), ServicesRequest{Window: query.Get("window"), Signal: query.Get("signal")})
+	out, err := h.service.Services(ctx, ServicesRequest{Window: query.Get("window"), Signal: query.Get("signal")})
 	if err != nil {
 		h.fail(c, "list services across datasources", err)
 		return
@@ -126,6 +133,24 @@ func (h *Handler) admit(c *gin.Context) (release func(), ok bool) {
 		httpapi.AbortError(c, http.StatusTooManyRequests, "too_many_requests", "too many signal reads in flight for this caller; try again shortly")
 	}
 	return release, ok
+}
+
+// replay pins the read's now to as_of, so every window ends there; only an Admin may replay.
+func (h *Handler) replay(c *gin.Context, query url.Values) (context.Context, bool) {
+	raw := query.Get("as_of")
+	if raw == "" {
+		return c.Request.Context(), true
+	}
+	at, err := AsOf(raw, httpapi.Caller(c), h.service.deps.Now().UTC())
+	switch {
+	case errors.Is(err, errAsOfRole):
+		c.AbortWithStatusJSON(http.StatusForbidden, forbidden.NeedsRole(string(auth.RoleAdmin)))
+		return nil, false
+	case err != nil:
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", err.Error())
+		return nil, false
+	}
+	return datasource.WithNow(c.Request.Context(), at), true
 }
 
 func (h *Handler) fail(c *gin.Context, what string, err error) {
@@ -193,10 +218,14 @@ type changedJSON struct {
 	Unavailable    []unavailableJSON `json:"unavailable"`
 }
 
-var scopeParams = map[string]bool{"window": false, "limit": false, "service": true, "datasource": true}
+var scopeParams = map[string]bool{"window": false, "limit": false, "service": true, "datasource": true, "as_of": false}
 
 func (h *Handler) changed(c *gin.Context) {
 	query, ok := readQuery(c, scopeParams)
+	if !ok {
+		return
+	}
+	ctx, ok := h.replay(c, query)
 	if !ok {
 		return
 	}
@@ -210,7 +239,7 @@ func (h *Handler) changed(c *gin.Context) {
 		return
 	}
 	defer release()
-	out, err := h.service.Changed(c.Request.Context(), req)
+	out, err := h.service.Changed(ctx, req)
 	if err != nil {
 		h.fail(c, "read changed signals", err)
 		return
@@ -291,10 +320,14 @@ type suggestionsJSON struct {
 	Suggestions   []suggestionJSON `json:"suggestions"`
 }
 
-var suggestParams = map[string]bool{"window": false, "limit": false, "service": true, "datasource": true, "tz": false}
+var suggestParams = map[string]bool{"window": false, "limit": false, "service": true, "datasource": true, "tz": false, "as_of": false}
 
 func (h *Handler) suggestions(c *gin.Context) {
 	query, ok := readQuery(c, suggestParams)
+	if !ok {
+		return
+	}
+	ctx, ok := h.replay(c, query)
 	if !ok {
 		return
 	}
@@ -309,7 +342,7 @@ func (h *Handler) suggestions(c *gin.Context) {
 	}
 	defer release()
 	req := SuggestRequest{Window: scope.Window, Services: scope.Services, Datasources: scope.Datasources, Limit: scope.Limit, TimeZone: query.Get("tz")}
-	out, err := h.service.Suggestions(c.Request.Context(), httpapi.Caller(c), req)
+	out, err := h.service.Suggestions(ctx, httpapi.Caller(c), req)
 	if err != nil {
 		h.fail(c, "suggest questions", err)
 		return

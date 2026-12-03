@@ -77,6 +77,7 @@ type invalidTransitionOut struct {
 	Message        string   `json:"message"`
 	State          string   `json:"state"`
 	AllowedActions []string `json:"allowed_actions"`
+	Reason         string   `json:"reason,omitempty"`
 }
 
 type mergeChoiceInput struct {

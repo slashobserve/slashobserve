@@ -6,6 +6,8 @@ import { observeRequestQuery } from "@/observe/queries"
 import { StopRequestButton } from "@/observe/request-actions"
 import { cn } from "@/lib/utils"
 
+import { RunHeaderLine } from "@/bench/run-parts"
+
 import { AnswerCard } from "./answer-card"
 import { reviseBlock, threadPlace, type AgentGate } from "./delivery"
 import { subjectOf } from "./send-plan"
@@ -87,11 +89,13 @@ export function RunAnswer({
   target,
   thread,
   gate,
+  builtinRunId,
 }: {
   answer: MessageAnswer
   target: string
   thread: Thread
   gate: AgentGate
+  builtinRunId: string | null
 }) {
   const subject = subjectOf(target)
   const findingId = answer.finding.id
@@ -105,24 +109,44 @@ export function RunAnswer({
     revised: subject,
     findingId,
   })
+  const run = useQuery({
+    ...observeRequestQuery(builtinRunId ?? ""),
+    enabled: builtinRunId !== null,
+    retry: false,
+  }).data
 
   if (runId === null) return null
 
   return (
-    <AnswerCard
-      finding={answer.finding}
-      requestId={runId}
-      canSave={answer.can_save && subject?.kind !== "observation"}
-      revise={
-        mayRevise
-          ? {
-              onRevise: revise,
-              pending,
-              blocked: reviseBlock(gate, thread.agent?.kind === "builtin"),
-              dashboardId: subject.id,
-            }
-          : undefined
-      }
-    />
+    <div className="flex flex-col gap-1.5">
+      {builtinRunId === null ? null : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="min-w-0 flex-1">
+            {run === undefined ? null : (
+              <RunHeaderLine run={run} detail={run} />
+            )}
+          </div>
+          <RunLink
+            runId={builtinRunId}
+            className="text-xs text-muted-foreground"
+          />
+        </div>
+      )}
+      <AnswerCard
+        finding={answer.finding}
+        requestId={runId}
+        canSave={answer.can_save && subject?.kind !== "observation"}
+        revise={
+          mayRevise
+            ? {
+                onRevise: revise,
+                pending,
+                blocked: reviseBlock(gate, thread.agent?.kind === "builtin"),
+                dashboardId: subject.id,
+              }
+            : undefined
+        }
+      />
+    </div>
   )
 }

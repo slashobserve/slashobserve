@@ -344,7 +344,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 
 An MCP client can hand a question to the built-in agent, as the person who connected it.
 `start_run` queues a run and answers at once, and `get_run` follows it.
-`cancel_run` and `retry_run` control it, `list_runs` and `list_chats` find earlier work, and `save_run_answer` and `share_answer` keep or share an answer.
+`cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run` control it, `list_runs` and `list_chats` find earlier work, `set_chat_scope` sets what a chat's runs read, and `save_run_answer`, `preview_share_answer` and `share_answer` keep or share an answer.
 The built-in agent needs a model provider on the server; without one, `start_run` answers `agent_unavailable`.
 
 ## Take runs as an agent
@@ -589,6 +589,8 @@ The server uses the role of the key's service account, or of the person for an O
 | `claim_run` | Viewer |
 | `clear_home_dashboard` | Viewer |
 | `compare_traces` | Viewer |
+| `conclude_run` | Viewer |
+| `continue_run` | Viewer |
 | `create_annotation` | Viewer |
 | `create_comment` | Viewer |
 | `create_dashboard` | Viewer |
@@ -659,6 +661,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `pin_dashboard` | Viewer |
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
+| `preview_share_answer` | Viewer |
 | `publish_rca` | Viewer |
 | `query_instant` | Viewer |
 | `query_range` | Viewer |
@@ -671,6 +674,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `reply_to_comment` | Viewer |
 | `report_run` | Viewer |
 | `request_comment_access` | Viewer |
+| `rerun_run` | Viewer |
 | `resolve_comment` | Viewer |
 | `resolve_observation` | Viewer |
 | `restore_dashboard_version` | Viewer |
@@ -681,6 +685,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `save_search` | Viewer |
 | `search_audit_events` | Admin |
 | `search_workspace` | Viewer |
+| `set_chat_scope` | Viewer |
 | `set_home_dashboard` | Viewer |
 | `set_inbox_item_done` | Viewer |
 | `share_answer` | Viewer |
@@ -725,7 +730,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done` and `cancel_run`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range` and `query_instant` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
@@ -760,7 +765,7 @@ Every tool that takes one also accepts its common alias, so a guess costs no cal
 
 - `datasource_uid` is accepted wherever `datasource` is.
 - `id` is accepted for `dashboard_id` on a tool named for a dashboard, for `observation_id` on one named for an observation and for `run_id` on one named for a run.
-- `run_id` is accepted for the `id` of every tool named for a run, such as `get_run`, `get_run_build`, `cancel_run` and `retry_run`.
+- `run_id` is accepted for the `id` of every tool named for a run, such as `get_run`, `get_run_build`, `cancel_run`, `retry_run`, `rerun_run`, `continue_run` and `conclude_run`.
 - `diff_dashboard_versions` also accepts `from_version` and `to_version` for `from` and `to`.
 - `get_panels` accepts `panel_ids` for `ids`.
 
@@ -1705,7 +1710,8 @@ No tool withdraws a revision: people do that in the web app, through the HTTP AP
 
 These tools hand work to SlashObserve's own agent and read its runs.
 They act as the person who connected the client, with their role and folder access.
-`start_run`, `retry_run` and `cancel_run` are over MCP only, because a run that started another would escape the cost and call limits of the first.
+`start_run`, `retry_run`, `rerun_run`, `continue_run` and `cancel_run` are over MCP only, because a run that started another would escape the cost and call limits of the first.
+`conclude_run` and `set_chat_scope` are a person's controls over their own runs and chats, so no run gets them either.
 The built-in agent has the reads, and renames, pins, unpins and archives only runs of its own chat.
 
 #### `start_run`
@@ -1721,6 +1727,10 @@ Follow it with `get_run`.
   - `anchor`, the spot on the dashboard or observation the prompt is about, shaped as `list_comments` shows it.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
+  - `datasource_uids`, the only datasources the run may read, and `services`, the services it is told to focus on, at most 20 each.
+  - `from` and `to`, the window an `ask` about no dashboard or observation reads, relative like `now-6h` or epoch milliseconds; any other run refuses them with `invalid_request`.
+  - `time_zone`, the IANA time zone the answer writes times in.
+- In a chat with a scope (`set_chat_scope`), each part of the scope the call leaves out comes from the chat, and a revise takes no window and no `as_of`.
 - Without a `dashboard_id`, an `ask` builds a new dashboard or answers in the chat.
   `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.
 - An `ask` with one of `dashboard_id` or `observation_id` is a [private ask](../concepts/agent.md#private-asks): it only answers, changes nothing, and is read only by you and Admins.
@@ -1792,6 +1802,40 @@ Starts a succeeded, failed or canceled run again with the same prompt as a new r
 - A private ask about a dashboard or an observation is not an investigation, also once its answer is saved as an observation.
   `retry_run` starts it again as a private ask about the same dashboard or observation, in the same chat.
 
+#### `rerun_run`
+
+Asks a finished question of yours again over another window, at another `as_of` or in another time zone, as a new run in the same chat, so the answers can be compared.
+
+- It takes the run's `id` and at least one of `from` and `to` (together), `as_of` and `time_zone`; a call that changes none of them answers `invalid_request`.
+- A part it leaves out keeps the original's, and the datasources and services always stay.
+- `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (`forbidden_role`), and so is keeping one.
+- It works on your own ask from Home or a chat that `succeeded`, `failed` or was `canceled`; anything else answers `invalid_transition` with the `allowed_actions` you have.
+- The new run names the question's first run as `rerun_of`, and `get_run` lists every re-run as `versions`.
+- It is not safe to repeat: each call queues another run, and the original stays retryable.
+- Investigations are a person's decision, so it answers `investigation_person_only` for one; re-run it with `observe rerun` or in the web app.
+
+#### `continue_run`
+
+Continues a stopped dashboard run you started in a new run that takes over the panels it saved, with its own model-call budget.
+
+- It takes the run's `id` and an optional `note`, an instruction for the new run of 1 to 4000 characters, under the same rule as a prompt.
+- A run can be continued when it failed, its panels were not saved, it still has them and nothing continues or retries it yet.
+  Otherwise it answers `not_continuable` with its `state`, the `allowed_actions` you have and a `reason`.
+- It answers the new run; follow it with `get_run`.
+  A second call answers `not_continuable` with the reason `continued`.
+- Investigations are a person's decision, so it answers `investigation_person_only` for one, and it takes no `extra_calls`.
+  A person continues an investigation with more model calls with `observe continue --extra-calls` or in the web app.
+
+#### `conclude_run`
+
+Asks a running investigation you started to stop exploring and save its finding now, with the evidence it already read.
+
+- It takes the run's `id` and answers the run, which keeps running and ends as any run does, usually within seconds.
+- Nothing is canceled and nothing the run read is lost; a connected agent that ignores the request runs on until its own end.
+- Asking again while the run is still running answers the run.
+- A run that is not a running investigation answers `not_concludable` with its `state`, the `allowed_actions` you have and a `reason`.
+- Only the person or key that started the run may: anyone else gets `forbidden` on a run they can see on a dashboard and `not_found` on any other.
+
 #### `list_chats`
 
 Lists your chats, pinned ones first and then the one most recently asked in.
@@ -1811,6 +1855,17 @@ When the turns do not all fit it answers `truncated: true` and a `next_offset` t
 - An Admin reads another person's chat read only, with `owner` and `read_only` saying so.
 - An Admin who passes another person's `chat_id` to `start_run` gets `chat_read_only`, not `not_found`.
 - Archiving a chat is left to people, with `observe chats archive` or `DELETE /api/v1/chats/{id}`.
+
+#### `set_chat_scope`
+
+Replaces the scope of one of your chats, as `PUT /api/v1/chats/{id}/scope` does: the window (`from` and `to`), `time_zone`, `as_of`, `datasource_uids` and `services`.
+
+- Each later run in the chat takes every part of the scope it does not send itself; a revise takes only `time_zone`, `datasource_uids` and `services`.
+- Runs already queued or finished keep the scope they started with.
+- A field left out is unset, and `{}` with only the `id` clears the scope.
+- `as_of` needs an Admin (`forbidden_role`); a datasource you cannot read, or a name that breaks a [text rule](../reference/text-rules.md), answers `invalid_request`.
+- Only the chat's owner may: an Admin who can read it gets `chat_read_only`, and anyone else `not_found`.
+- It answers the chat with its new `scope`, and is advertised destructive because it replaces the scope.
 
 #### `list_runs`
 
@@ -1858,6 +1913,15 @@ Files the answer of a run as an observation.
 - Only the one who asked can save it.
   An Admin gets `forbidden_role`, and anyone else and a run without an answer get `no_answer`.
 - It is over MCP only: inside a run a later turn of a chat could publish an earlier private ask's answer.
+
+#### `preview_share_answer`
+
+Shows what `share_answer` with the same `thread_id` or `observation_id` would make readable, the object `GET /api/v1/observe/{id}/share-preview` returns, and writes nothing.
+
+- It takes `run_id` and the target `share_answer` would take.
+- It answers the question, the window, the claims, every evidence panel with its datasources, what was checked and not checked, the thread the share would join and what stays private.
+- `restricted` says which evidence reads a datasource only Admins can query, whether the share would be refused, and how many people in the target thread are not Admins.
+- The refusals are those of `share_answer`, and `already_shared` for a run that is already shared.
 
 #### `share_answer`
 

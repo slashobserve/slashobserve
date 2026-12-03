@@ -544,6 +544,8 @@ func run() error {
 		Activity:       activityStore,
 		Audit:          auditReader,
 		Runs:           revisions.NewRunDesk(revisionsService, observeOpts),
+		RunControls:    revisionsService,
+		SharePreview:   previewShareOf(threadsService, findingsService),
 		Claims:         claimsService,
 		RunSessions:    runSessions,
 		LiveText:       liveText,

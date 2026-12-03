@@ -14,8 +14,10 @@ import {
   EvidenceFigure,
   revealEvidence,
   RuledOut,
+  ShowEvidenceInRail,
 } from "@/bench/claims"
 import { evidenceItems } from "@/bench/claims-model"
+import { useEvidenceInRail } from "@/bench/evidence-context"
 import { CreateObservation } from "@/conversation/answer-card"
 
 import { EvidencePanel } from "./evidence-panel"
@@ -66,6 +68,7 @@ export function FindingCard({
   const layout = variants[variant]
   const observationId = finding.observation_id
   const requestId = finding.agent_request_id ?? finding.id
+  const inRail = useEvidenceInRail(requestId)
   const claims = finding.claims ?? []
 
   function pick(id: string) {
@@ -102,7 +105,7 @@ export function FindingCard({
       )}
       <RuledOut finding={finding} items={items} onPick={pick} />
       <Coverage finding={finding} />
-      {panels.length > 0 ? (
+      {panels.length > 0 && !inRail ? (
         <div className="@container">
           <div className={cn("grid grid-cols-1 gap-2.5", layout.grid)}>
             {panels.map((panel, index) => {
@@ -124,12 +127,18 @@ export function FindingCard({
                   item={item}
                   requestId={requestId}
                   selected={picked === item.id}
+                  panel={panel}
                 >
                   {chart}
                 </EvidenceFigure>
               )
             })}
           </div>
+        </div>
+      ) : null}
+      {panels.length > 0 && inRail ? (
+        <div>
+          <ShowEvidenceInRail requestId={requestId} items={items} />
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">

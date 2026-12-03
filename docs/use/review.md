@@ -299,6 +299,8 @@ An external agent can pick the comment up over [MCP](mcp.md).
 
 When the run left an answer, the reply shows it as an answer card: the answer, and a chip such as "2 evidence panels" that unfolds the evidence panels in place and folds them again.
 The reply's own text is "Answered.", which the thread shows only when you cannot see the answer; otherwise the answer card stands in its place, so everyone who can read the thread reads what was found without opening the run.
+When the built-in agent answered, a line above the card reads as the run's header does in its chat: the kind of run, its status, and its steps, time and cost once the run loads, with **View the run**, which opens that chat.
+The line shows the kind, status and cost only to someone who can read the run; everyone else sees only the link.
 
 When the answer suggests a change to the dashboard, every reader sees "Suggested change: `<change>`".
 Someone who may reply in the thread also gets **Revise the dashboard**.

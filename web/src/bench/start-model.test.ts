@@ -1,40 +1,68 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  liveSignalWindow,
+  changedHeading,
+  followUpQuestions,
   movePrompts,
   moveText,
+  signalQueryOf,
+  signalReadOf,
+  suggestedCaption,
   suggestionStart,
+  suggestionWord,
 } from "./start-model"
 
 describe("start page signals", () => {
-  it("reads signals only for a live window the server takes", () => {
-    expect(liveSignalWindow({ from: "now-1h", to: "now", asOf: null })).toBe(
-      "1h"
+  const draft = {
+    from: "now-1h",
+    to: "now",
+    timeZone: "UTC",
+    asOf: null,
+    datasourceUids: ["prom"],
+    services: ["checkout"],
+  }
+
+  it("reads signals only for a window the server takes", () => {
+    expect(signalReadOf(draft, false)).toEqual({
+      params: {
+        window: "1h",
+        services: ["checkout"],
+        datasources: ["prom"],
+        tz: "UTC",
+      },
+      asOf: null,
+    })
+    expect(
+      signalReadOf({ ...draft, from: "now-24h" }, false)?.params.window
+    ).toBe("24h")
+    expect(signalReadOf({ ...draft, from: "now-7d" }, false)).toBeNull()
+    expect(signalReadOf({ ...draft, from: "now-2m" }, false)).toBeNull()
+    expect(
+      signalReadOf(
+        { ...draft, from: "2026-11-14T08:00:00Z", to: "2026-11-14T09:00:00Z" },
+        false
+      )
+    ).toBeNull()
+  })
+
+  it("replays the reads as of the scope's time for an Admin only", () => {
+    const replay = { ...draft, asOf: "1763110800000" }
+    expect(signalReadOf(replay, true)?.asOf).toBe("1763110800000")
+    expect(signalReadOf(replay, false)).toBeNull()
+    expect(
+      signalQueryOf(
+        { window: "1h", services: [], datasources: ["prom"] },
+        "1763110800000"
+      )
+    ).toEqual({ window: "1h", datasource: ["prom"], as_of: "1763110800000" })
+    expect(suggestedCaption(draft)).toBeNull()
+    expect(suggestedCaption(replay)).toBe("Suggested as of 14 Nov 09:00 UTC")
+    expect(changedHeading(draft)).toBe(
+      "What changed · Last 1 hour against the window before"
     )
-    expect(liveSignalWindow({ from: "now-24h", to: "now", asOf: null })).toBe(
-      "24h"
+    expect(changedHeading(replay)).toBe(
+      "What changed · Last 1 hour as of 14 Nov 09:00 UTC against the window before"
     )
-    expect(
-      liveSignalWindow({
-        from: "now-1h",
-        to: "now",
-        asOf: "2026-11-14T09:00:00Z",
-      })
-    ).toBeNull()
-    expect(
-      liveSignalWindow({ from: "now-7d", to: "now", asOf: null })
-    ).toBeNull()
-    expect(
-      liveSignalWindow({ from: "now-2m", to: "now", asOf: null })
-    ).toBeNull()
-    expect(
-      liveSignalWindow({
-        from: "2026-11-14T08:00:00Z",
-        to: "2026-11-14T09:00:00Z",
-        asOf: null,
-      })
-    ).toBeNull()
   })
 
   it("words a move and the questions it starts", () => {
@@ -72,5 +100,23 @@ describe("start page signals", () => {
     expect(
       suggestionStart({ kind: "revise", text: "Add a panel", basis: "start" })
     ).toEqual({ kind: "ask", prompt: "Add a panel" })
+  })
+
+  it("says each kind and keeps only questions for a follow-up", () => {
+    expect(suggestionWord({ kind: "ask" })).toBeNull()
+    expect(suggestionWord({ kind: "investigate" })).toBe("Investigate")
+    expect(suggestionWord({ kind: "revise" })).toBe("Change")
+    expect(
+      followUpQuestions([
+        { kind: "investigate", text: "Why did payment errors rise?" },
+        { kind: "ask", text: "Which checkout routes are slowest right now?" },
+        { kind: "revise", text: "Add a panel" },
+      ])
+    ).toEqual([
+      {
+        label: "Which checkout routes are slowest right now?",
+        prompt: "Which checkout routes are slowest right now?",
+      },
+    ])
   })
 })

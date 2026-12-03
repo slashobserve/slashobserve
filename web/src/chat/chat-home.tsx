@@ -141,6 +141,7 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
       {agentReady ? (
         <StartSignals
           scope={scope}
+          admin={principal.role === "admin"}
           examples={
             examples.length === 0 ? null : (
               <div

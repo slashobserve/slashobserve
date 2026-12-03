@@ -1,7 +1,16 @@
+import { Link } from "@tanstack/react-router"
+import { CompassIcon } from "lucide-react"
+
 import type { components } from "@/api/schema.gen"
 import { CopyButton } from "@/components/copy-button"
+import { buttonVariants } from "@/components/ui/button"
+import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
+
+import { useRailRoute } from "./evidence-context"
 import { StatusIcon, StatusLabel } from "@/components/status-label"
 import { stepRefusalText } from "@/chat/failure-text"
+import { tookText } from "@/chat/turn-model"
+import { costText } from "@/observe/conversation"
 import { cn } from "@/lib/utils"
 
 import {
@@ -13,19 +22,60 @@ import {
   hypothesisWord,
   lastBudgetStep,
   queryResultText,
+  runKindOf,
+  runMetaText,
+  runStateOf,
   stageMarks,
   stages,
+  windowText,
   type RunKind,
 } from "./run-record"
+import { stepExploreTarget, type StepRange } from "./step-explore"
 
 type AgentStep = components["schemas"]["AgentStep"]
 type AgentUsage = components["schemas"]["AgentUsage"]
+type AgentRequest = components["schemas"]["AgentRequest"]
 
-export function RunKindChip({ kind }: { kind: RunKind }) {
+type HeaderRun = Parameters<typeof runKindOf>[0] &
+  Parameters<typeof runStateOf>[0] &
+  Pick<AgentRequest, "started_at" | "finished_at">
+
+function RunKindChip({ kind }: { kind: RunKind }) {
   return (
     <span className="rounded-chip border px-1.5 py-px text-xs font-medium">
       {kind}
     </span>
+  )
+}
+
+export function RunHeaderLine({
+  run,
+  detail,
+}: {
+  run: HeaderRun
+  detail: AgentRequest | undefined
+}) {
+  const kind = runKindOf(run)
+  const state = runStateOf(detail ?? run, kind)
+  const active = run.status === "queued" || run.status === "running"
+  const meta =
+    detail === undefined
+      ? null
+      : runMetaText({
+          steps: detail.steps.length,
+          running: active,
+          took: tookText(run.started_at, run.finished_at),
+          cost: costText(detail.usage?.cost_usd),
+          window: windowText(detail),
+        })
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
+      <RunKindChip kind={kind} />
+      <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
+      {meta === null ? null : (
+        <span className="ml-auto text-xs text-muted-foreground">{meta}</span>
+      )}
+    </div>
   )
 }
 
@@ -197,11 +247,25 @@ function showEvidence(elementId: string) {
 function QueryStep({
   step,
   requestId,
+  range,
+  datasourceType,
 }: {
   step: AgentStep
   requestId: string
+  range: StepRange
+  datasourceType: (uid: string) => string | undefined
 }) {
+  const rail = useRailRoute()
   const query = step.query
+  const explore =
+    query === undefined
+      ? null
+      : stepExploreTarget(
+          query,
+          step.tool,
+          datasourceType(query.datasource_uid),
+          range
+        )
   const failed = step.status === "error"
   const refusal = failed ? stepRefusalText(step) : null
   return (
@@ -232,6 +296,19 @@ function QueryStep({
               variant="ghost"
               size="icon-xs"
             />
+            {explore === null ? null : (
+              <Link
+                {...explore}
+                aria-label="Open in Explore"
+                title="Open in Explore"
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "icon-xs" }),
+                  "text-muted-foreground"
+                )}
+              >
+                <CompassIcon aria-hidden="true" />
+              </Link>
+            )}
           </span>
         )}
         {query === undefined || failed ? null : (
@@ -240,11 +317,14 @@ function QueryStep({
             {query.evidence_id === undefined ? null : (
               <button
                 type="button"
-                onClick={() =>
-                  showEvidence(
-                    evidenceElementId(requestId, query.evidence_id ?? "")
-                  )
-                }
+                onClick={() => {
+                  const evidenceId = query.evidence_id ?? ""
+                  if (rail === null) {
+                    showEvidence(evidenceElementId(requestId, evidenceId))
+                  } else {
+                    rail.pick(requestId, evidenceId)
+                  }
+                }}
                 className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 became {evidenceLabel(query.evidence_id)}
@@ -274,12 +354,15 @@ function shownSteps(steps: readonly AgentStep[]): AgentStep[] {
 export function QuerySteps({
   steps,
   requestId,
+  range,
   latest,
 }: {
   steps: readonly AgentStep[]
   requestId: string
+  range: StepRange
   latest?: number | undefined
 }) {
+  const datasources = useDatasources().data
   const reads = shownSteps(steps)
   if (reads.length === 0) return null
   const shown = latest === undefined ? reads : reads.slice(-latest)
@@ -296,6 +379,8 @@ export function QuerySteps({
             key={`${step.at}-${index}`}
             step={step}
             requestId={requestId}
+            range={range}
+            datasourceType={(uid) => datasourceTypeOf(datasources, uid)}
           />
         ))}
       </ul>

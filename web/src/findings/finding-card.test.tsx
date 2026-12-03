@@ -1,10 +1,14 @@
 import { screen } from "@testing-library/react"
 import { beforeAll, describe, expect, it, vi } from "vitest"
 
+import {
+  EvidenceRailContext,
+  RunEvidenceContext,
+} from "@/bench/evidence-context"
 import { renderWithProviders } from "@/test/render"
 
 import { FindingCard } from "./finding-card"
-import type { Finding } from "./queries"
+import { evidencePanels, type Finding } from "./queries"
 
 vi.mock("./evidence-panel", () => ({
   EvidencePanel: ({ panel }: { panel: { title: string } }) => (
@@ -86,6 +90,33 @@ describe("FindingCard", () => {
     expect(body).toHaveClass("max-w-[680px]")
     expect(body?.querySelector('[class*="text-"]')).toBeNull()
     expect(screen.getByRole("article", { name: "Error rate" })).toBeVisible()
+  })
+
+  it("draws no chart of its own while the run's evidence rail is docked", async () => {
+    const answer = finding()
+    const pick = vi.fn()
+    const { user } = renderWithProviders(
+      <EvidenceRailContext value={{ docked: true, pick }}>
+        <RunEvidenceContext
+          value={{
+            requestId: "r1",
+            finding: answer,
+            panels: evidencePanels(answer),
+          }}
+        >
+          <FindingCard finding={answer} showOpenLink={false} />
+        </RunEvidenceContext>
+      </EvidenceRailContext>,
+      { route: { path: "/", url: "/" } }
+    )
+    expect(await screen.findByText("doubled")).toBeInTheDocument()
+    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show the evidence in the rail",
+      })
+    )
+    expect(pick).toHaveBeenCalledWith("r1", "evidence-1")
   })
 
   it("links to the finding's observation, not to the finding", async () => {

@@ -40,8 +40,8 @@ Until the server has suggestions, or when it has none, the box shows the [exampl
 Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed.
 Both start a new chat with the scope.
 
-Suggestions and changes read the data as it is now, so they show only for a window that ends now and lasts from 5 minutes to 24 hours.
-While an Admin replays a past moment with **As of**, they are hidden and the example prompts show, which then start with the replay time.
+Suggestions and changes show for a window that ends now and lasts from 5 minutes to 24 hours.
+While an Admin replays a past moment with **As of**, they read the data as of that moment and say so in their heading.
 
 ## Ask for a dashboard
 
@@ -101,6 +101,7 @@ For why a dashboard or a window looks wrong, use [Investigate](investigate.md).
 When the agent lists its answer as claims, the answer shows them one sentence each instead of a block of text.
 Each claim ends with the evidence that shows it, as chips E1 to E8, or with "Inferred" when the agent reasoned it from what it read rather than showing it.
 A chip unfolds the evidence and marks that panel, and each panel is labelled with its number, its title and its window; a panel the agent read in a window of its own, such as a baseline before the incident, says "its own window".
+On a wide screen the evidence sits in a rail beside the chat instead, and a chip marks its panel there; see [The evidence rail](#the-evidence-rail).
 **Show the answer as written** opens the whole answer as the agent wrote it.
 An answer without claims shows the written answer as before.
 
@@ -122,6 +123,12 @@ An answer's actions sit in one row, each where it applies:
 - **Revise the dashboard**, on an answer about a dashboard;
 - **Create observation**, and once the answer is in an observation, **Pin to dashboard** and **Make a dashboard**, which shows only when the answer has evidence panels;
 - **Ask again**, and the **Answer actions** menu with **Copy answer**.
+
+Each evidence panel has an **Evidence actions** menu, inline and in the rail:
+
+- **Copy query** puts the panel's first query on the clipboard; the chart's own **Open in Explore** opens it in Metrics, Logs or Traces.
+- **Add to dashboard…** adds the panel, full width under the last row, to a dashboard you can edit, as a new version; it then shows the dashboard's time range, not the answer's.
+- **Add to observation…** adds it as a block to an open observation, or to a new one, in the evidence's own window.
 
 **Copy answer** puts the answer's Markdown on the clipboard, and **Copy message** next to your own message copies the whole message, also when it is folded.
 **Ask again** under the latest answer of your own chat sends the same question once more, in the same chat or on the same dashboard.
@@ -147,6 +154,8 @@ The dashboard changes only when you choose **Revise the dashboard** on an answer
 4. The revision ends in a [proposal](../concepts/proposals.md): nothing on the dashboard changes yet.
    The turn shows a proposal card that reads "Proposal ready", with the dashboard and "version 7 → 8", the panels added, changed, removed and moved, and one line per panel.
    A removal is spelled out, such as "This removes the panel “Error spans” and its 2 comments. They stay in version 7."
+   The card has two tabs: **Preview** lists the panels, and **Spec diff** shows what the proposal changes in the dashboard's Spec, field by field, against the version it builds on.
+   The difference is the server's, as on the proposal page; the removals stay spelled out under both tabs.
 5. Choose **Apply as version N** to save it as the next version, or **Withdraw** to drop it.
    The card then reads "Applied as version N" or "Withdrawn"; **Open proposal** opens its page with the field-by-field difference.
    When the dashboard changed since, in a way that needs a choice, **Apply** stays off and the card sends you to the proposal page.
@@ -384,7 +393,9 @@ Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **
 The same line ends with what the run cost so far: "step 7 · about $0.04 so far · Dec 3, 20:19 to 21:19 IST" while it runs, and "12 steps · 22s · under $0.01" and the window once it ends.
 The question follows as the record's title.
 
-Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+**Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.
+It is left out for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
 An empty result is a result, not an error.
 A query whose result became a piece of evidence in the answer says so, such as "became E1", and that link moves to the evidence.
 A query that failed shows the error at that step; a read refused because its datasource is outside the chat's scope says so in words.
@@ -406,6 +417,10 @@ When the run ends, the timeline collapses into a line such as "Ran 14 steps in 1
 Open it to see every step again.
 The cost is the server's estimate from its price table, and it shows only when the model is priced.
 Only the server's step messages and errors are shown, and the answer the agent saved, which an investigation also writes into its observation.
+
+**Edit the request**, on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
+Change it and choose **Send as a new run**: the edited request runs as the chat's next turn, of the same kind (an ask, an investigation, or a revise of the same dashboard), and the run you edited stays as it was.
+It is off while another run of the chat is queued or running, and while no model is connected.
 
 Every request has an id, shown as "Request" and its first eight characters at the bottom of the conversation.
 Quote it when you report a problem.
@@ -789,7 +804,15 @@ You may have 2 of these reads in flight at once; a third answers 429.
 #### What changed
 
 `GET /api/v1/signals/changed` lists the biggest moves per service in a window (`window`, 5 minutes to 24 hours, default 1 hour) against the window of the same length before it, such as `payments`, errors per minute, `up 6x`.
-It reads OpenTelemetry server spans: the Collector's span metrics in Prometheus (`traces_span_metrics_calls_total` and its duration histogram, with the `service_name`, `span_kind` and `status_code` labels), and the `otel_traces` table in ClickHouse.
+It reads OpenTelemetry server spans from every source that can count them:
+
+- the Collector's span metrics in Prometheus (`traces_span_metrics_calls_total` and its duration histogram, with the `service_name`, `span_kind` and `status_code` labels),
+- the `otel_traces` table in ClickHouse,
+- Tempo, through TraceQL metrics over `{ kind = server }` by `resource.service.name`, which lists at most the 20 busiest services in each window,
+- and an Elasticsearch or OpenSearch index configured as an index of Jaeger spans, by `process.serviceName`.
+
+Jaeger answers no span counts by service, so it is listed under `unavailable` as `unsupported`; its span metrics in Prometheus are read instead.
+When a source cut its list of services in one window, a service missing from that window is left out rather than shown as new or stopped.
 Each move is one of three measures, and each has a floor so noise is not reported:
 
 | Measure | Reported when |
@@ -799,12 +822,13 @@ Each move is one of three measures, and each has a floor so noise is not reporte
 | Requests per second | The busier window holds at least 60 calls, and the change is at least 1.25 times. |
 
 Error and request counts are smoothed by a few on both sides before they are compared, so 1 error against none is not a move.
-Moves are ranked by the size of the change, and an error rise carries `since`, about when it started.
+Moves are ranked by the size of the change, and an error rise carries `since`, about when it started, when the source is Prometheus or ClickHouse.
+A service and measure found in several sources is taken from the first of Prometheus, ClickHouse, Tempo, Elasticsearch and OpenSearch.
 `change` says the move in words: `up 6x`, `up 30%`, `down 30%`, `down to 0` or `new`.
 
 The server builds every query itself, under a 15 second timeout and fixed series and row limits, and calls no model, so the same data always gives the same moves.
-Each datasource's reading is kept for 5 minutes, so the start page reads Prometheus and ClickHouse at most once every 5 minutes per window.
-`read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type it does not read (`unsupported`), a datasource with no span metrics or spans (`no_span_data`), or one that failed or took longer than 20 seconds.
+Each datasource's reading is kept for 5 minutes, so the start page reads each datasource at most once every 5 minutes per window.
+`read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type or index it does not read (`unsupported`, with a message that says why), a datasource with no span metrics or spans (`no_span_data`), a partial answer (`refused`), or one that failed or took longer than 20 seconds.
 `service` and `datasource`, each repeatable, narrow the answer to the bench's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
 
 #### Suggested questions
@@ -814,13 +838,31 @@ They are built from what changed and the services found, with fixed wording and 
 In order, and up to `limit` (1 to 8, default 4):
 
 1. An Investigate for the biggest error rise, such as "Why did payments errors rise at 20:41?".
-2. An Ask for the biggest p95 latency rise, such as "Which checkout routes are slowest right now?".
-3. A Revise that adds a panel for what moved to a dashboard whose title names the service, such as "Add a p95 latency panel to Checkout overview", only on a dashboard you can comment on.
-4. An Ask for the biggest traffic move, such as "Why are frontend requests per second down 30% against the hour before?".
-5. Questions about the scope's first service and about errors across services, and "Which services are reporting right now?" when you can read any datasource.
+2. An Ask for the newest rollout, such as "What changed in checkout after version 1.4.2 rolled out at 20:41?".
+3. An Ask for the biggest p95 latency rise, such as "Which checkout routes are slowest right now?".
+4. A Revise that adds a panel for what moved to a dashboard whose title names the service, such as "Add a p95 latency panel to Checkout overview", only on a dashboard you can comment on.
+5. An Ask for the biggest traffic move, such as "Why are frontend requests per second down 30% against the hour before?".
+6. Questions about the scope's first service and about errors across services, and "Which services are reporting right now?" when you can read any datasource.
+
+A rollout is a version of a service that served at least 10 server spans in the window and none in the window before it, while another version served before.
+The version comes from what the data holds: the `service_version` label on the span metrics in Prometheus, or the `service.version` resource attribute in the ClickHouse `otel_traces` table.
+When no source carries versions, the question is left out.
 
 `tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
 `window`, `service` and `datasource` take the bench's scope, as for what changed.
+
+#### As of a past moment
+
+An Admin can pass `as_of` to any of the three reads, as epoch milliseconds or an RFC 3339 time in the past, and the window then ends at that time, aligned down to the minute, instead of now.
+What changed compares the window ending there with the window before it, and the suggestions come from what the data held then.
+A replayed time keeps its own cached readings, apart from the live ones.
+Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a time in the future answers 400.
+
+While an Admin replays a past moment with **As of** on the Ask page, the page passes that time, so the suggestions and **What changed** still show, read as of it.
+The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the list reads "What changed · Last 1 hour as of 14 Nov 09:00 IST against the window before".
+
+Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
+The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
 
 ### The scope of a chat
 
@@ -1066,3 +1108,30 @@ Over MCP, `chat_rename` in the result of `update_observation` is `renamed`, or `
 
 To work on a dashboard in your own editor and model, use [MCP](mcp.md) or the [CLI](cli.md).
 To change one panel by hand, see [Edit a panel](edit-panel.md).
+
+### The evidence rail
+
+On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
+The rail is a side panel titled **Evidence**: it shows the panels of one answer, the latest with evidence unless you pick another, each with its chart, its window and its **Evidence actions**.
+When the chat has more than one answer with evidence, a list at the top of the rail picks the answer.
+
+- A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail and move to it.
+- While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
+- **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
+- **History**, saving a prompt and the add panels of **Evidence actions** take the side panel while they are open, and the rail comes back when they close.
+
+On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
+Evidence is not yet remembered as pinned: adding a panel to a dashboard or an observation saves a copy there, and the answer does not record where it went.
+
+### Start with no datasources
+
+While the workspace has no datasource you can read, the scope bar on the Ask page and in a chat reads "Datasources none yet", and a card under it reads "Nothing to observe yet": the agent answers only from your datasources, never from memory.
+The card offers each way in that you may take:
+
+- **Add a datasource** opens Datasources, for an Admin; anyone else is told to ask an Admin.
+- **Import** opens [Import from Grafana](import-grafana.md), for Editors and Admins; the dashboard's datasources are matched by name once they are added.
+- **Connect an agent** opens Agents to connect Claude Code, Cursor or another MCP client, which acts as you.
+
+It also points to `make demo`, which starts the Astronomy Shop with every datasource wired (see [Demo](../operate/demo.md)).
+The card goes away as soon as one datasource is listed.
+

@@ -39,6 +39,7 @@ type fakeRuns struct {
 	archivedID  pgtype.UUID
 	updateCalls int
 	chatFilter  revisions.ChatFilter
+	scope       *revisions.ScopeInput
 }
 
 func (f *fakeRuns) Chats(_ context.Context, by auth.Principal, filter revisions.ChatFilter, limit int, cursor string) (json.RawMessage, error) {
@@ -51,6 +52,11 @@ func (f *fakeRuns) Chats(_ context.Context, by auth.Principal, filter revisions.
 		}
 		return page, f.err
 	}
+	return f.raw, f.err
+}
+
+func (f *fakeRuns) SetChatScope(_ context.Context, by auth.Principal, id pgtype.UUID, in revisions.ScopeInput) (json.RawMessage, error) {
+	f.invoked, f.gotBy, f.gotID, f.scope = true, by, id, &in
 	return f.raw, f.err
 }
 
