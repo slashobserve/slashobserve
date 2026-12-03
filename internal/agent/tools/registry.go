@@ -144,6 +144,7 @@ type Result struct {
 	AllTools   bool
 	Query      *revisions.StepQuery
 	Evidence   []revisions.EvidenceQuery
+	Source     string
 }
 
 type Edits struct {

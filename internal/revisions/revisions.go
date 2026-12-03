@@ -320,6 +320,7 @@ type Step struct {
 	Attempt    int         `json:"attempt"`
 	Phase      string      `json:"phase"`
 	Tool       string      `json:"tool"`
+	Source     string      `json:"source,omitempty"`
 	Status     string      `json:"status"`
 	Message    string      `json:"message"`
 	Code       string      `json:"code,omitempty"`

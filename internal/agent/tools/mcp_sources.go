@@ -257,8 +257,10 @@ func contextResult(in callMCPToolInput, called ContextResult) Result {
 		out.CutNote = fmt.Sprintf("The result was cut to %d of %d bytes. Call again with a narrower request, such as a smaller scope or a limit, if you need the rest.", len(out.Text), called.Bytes)
 	}
 	step := fmt.Sprintf("Called %s on %s", clip(in.Tool, maxStepNameBytes), clip(in.Source, maxStepNameBytes))
+	res := success(step, out)
 	if called.IsError {
-		return failure(step+": the source reported an error", out)
+		res = failure(step+": the source reported an error", out)
 	}
-	return success(step, out)
+	res.Source = clip(in.Source, maxStepNameBytes)
+	return res
 }

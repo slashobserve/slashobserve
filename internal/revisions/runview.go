@@ -452,7 +452,7 @@ func (out *agentRequestJSON) redact() {
 	out.Redacted = true
 	out.Title, out.Prompt, out.LiveText, out.ContinueNote, out.SubjectID, out.Error, out.Scope = "", "", nil, nil, nil, nil, nil
 	for i := range out.Steps {
-		out.Steps[i].Message, out.Steps[i].Code, out.Steps[i].Query, out.Steps[i].Budget = "", "", nil, nil
+		out.Steps[i].Message, out.Steps[i].Code, out.Steps[i].Query, out.Steps[i].Budget, out.Steps[i].Source = "", "", nil, nil, ""
 	}
 }
 

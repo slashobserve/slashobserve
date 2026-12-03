@@ -4227,7 +4227,7 @@ components:
           type: object
           nullable: true
           additionalProperties: false
-          required: [finding, can_save]
+          required: [finding, can_save, run]
           description: The answer the run that wrote this reply saved, read from its finding, on a thread list only. Null for a person's message, a run that saved no answer, an answer the caller cannot read, and on every other route. The reply's `body` is only the status sentence.
           properties:
             finding:
@@ -4235,6 +4235,11 @@ components:
             can_save:
               type: boolean
               description: Whether the caller asked the question and the answer is not yet saved as an observation, so `POST /observe/{id}/observation` with the run id saves it.
+            run:
+              allOf:
+                - $ref: "#/components/schemas/AnswerRunSummary"
+              nullable: true
+              description: How the run that wrote the answer worked, for a line such as "14 MCP calls · connected agent"; null when the caller cannot read the run.
         run_refusal:
           type: object
           nullable: true
@@ -5292,6 +5297,12 @@ components:
           enum: [discover, lint, query, save, write, repair, ledger, stage]
         tool:
           type: string
+        source:
+          type: string
+          maxLength: 64
+          description: >-
+            Set on a `call_mcp_tool` step the MCP source answered: the name of the source it called, for a line such as "call_mcp_tool (source code)".
+            Absent on every other step, on steps recorded before sources were kept, and, with the message, on a `redacted` run.
         status:
           type: string
           enum: [ok, error]
@@ -5310,6 +5321,40 @@ components:
           $ref: "#/components/schemas/AgentStepBudget"
         query:
           $ref: "#/components/schemas/AgentStepQuery"
+    AnswerRunSummary:
+      type: object
+      additionalProperties: false
+      required: [calls, assigned_kind, tools]
+      description: >-
+        What a run read to write its answer, from its recorded steps.
+        `GET /observe/{id}` with the run id has every step.
+      properties:
+        calls:
+          type: integer
+          minimum: 0
+          description: The tool calls the run made through the server, the same count as the run's `usage.tool_calls`; 0 when no usage was recorded.
+        assigned_kind:
+          type: string
+          enum: [builtin, grant, service_account]
+          description: >-
+            Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), or a service account's agent.
+        tools:
+          type: array
+          maxItems: 50
+          description: >-
+            The distinct tools its steps name, in the order first used, at most 50, leaving out the agent's own notes and `report_run`.
+            A run's own reported steps can name a tool too, so read this as what the run says it used.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, source]
+            properties:
+              name:
+                type: string
+              source:
+                type: string
+                nullable: true
+                description: For `call_mcp_tool`, the MCP source it called, each source listed once; null for other tools and when the caller sees the run redacted.
     AgentStepQuery:
       type: object
       additionalProperties: false

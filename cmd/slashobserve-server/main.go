@@ -503,7 +503,7 @@ func run() error {
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
-	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, url: findingURL})
+	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
@@ -756,6 +756,7 @@ func findingOfRequest(service *findings.Service, findingURL func(f findings.Find
 
 type threadAnswers struct {
 	findings *findings.Service
+	runs     *revisions.Service
 	url      func(f findings.Finding) string
 }
 
@@ -767,6 +768,13 @@ func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgt
 	answer, err := answerOf(run, f, by, a.url(f))
 	if err != nil {
 		return threads.Answer{}, false, err
+	}
+	summary, found, err := a.runs.RunSummary(ctx, run, by)
+	if err != nil {
+		return threads.Answer{}, false, err
+	}
+	if found {
+		answer.Run = &summary
 	}
 	return answer, true, nil
 }

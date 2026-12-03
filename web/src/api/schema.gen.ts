@@ -6687,6 +6687,8 @@ export interface components {
                 finding: components["schemas"]["Finding"];
                 /** @description Whether the caller asked the question and the answer is not yet saved as an observation, so `POST /observe/{id}/observation` with the run id saves it. */
                 can_save: boolean;
+                /** @description How the run that wrote the answer worked, for a line such as "14 MCP calls · connected agent"; null when the caller cannot read the run. */
+                run: components["schemas"]["AnswerRunSummary"] | null;
             } | null;
             /** @description Why a write that asked an agent stored the message and started no run; null otherwise. */
             run_refusal?: {
@@ -7258,6 +7260,8 @@ export interface components {
             /** @enum {string} */
             phase: "discover" | "lint" | "query" | "save" | "write" | "repair" | "ledger" | "stage";
             tool: string;
+            /** @description Set on a `call_mcp_tool` step the MCP source answered: the name of the source it called, for a line such as "call_mcp_tool (source code)". Absent on every other step, on steps recorded before sources were kept, and, with the message, on a `redacted` run. */
+            source?: string;
             /** @enum {string} */
             status: "ok" | "error";
             /** @description The tool's fixed progress text, for example `Listed 37 metrics on prom`. */
@@ -7267,6 +7271,22 @@ export interface components {
             duration_ms: number;
             budget?: components["schemas"]["AgentStepBudget"];
             query?: components["schemas"]["AgentStepQuery"];
+        };
+        /** @description What a run read to write its answer, from its recorded steps. `GET /observe/{id}` with the run id has every step. */
+        AnswerRunSummary: {
+            /** @description The tool calls the run made through the server, the same count as the run's `usage.tool_calls`; 0 when no usage was recorded. */
+            calls: number;
+            /**
+             * @description Who worked the run, as in `assigned_to`: the built-in agent, a connected agent acting for the person who connected it (`grant`), or a service account's agent.
+             * @enum {string}
+             */
+            assigned_kind: "builtin" | "grant" | "service_account";
+            /** @description The distinct tools its steps name, in the order first used, at most 50, leaving out the agent's own notes and `report_run`. A run's own reported steps can name a tool too, so read this as what the run says it used. */
+            tools: {
+                name: string;
+                /** @description For `call_mcp_tool`, the MCP source it called, each source listed once; null for other tools and when the caller sees the run redacted. */
+                source: string | null;
+            }[];
         };
         /** @description Set on a step of `query_range` or `query_instant` that ran, and absent on every other step, a failed query included. Hidden, with the message, on a `redacted` run. */
         AgentStepQuery: {

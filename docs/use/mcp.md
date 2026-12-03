@@ -2104,7 +2104,8 @@ Calls one approved tool of an MCP source and returns its text.
   - `source_unavailable` when the source did not answer in 20 seconds or could not be reached, including an address the [outbound allowlist](../operate/outbound-access.md) no longer allows.
   A source that is down never fails a run: the agent reads the refusal and goes on.
 - Every call goes through the outbound allowlist and is recorded in the [audit trail](../reference/audit-queries.md) as `mcp_source.call`.
-  Inside a run it also counts toward the run's call limit and shows as a step.
+  Inside a run it also counts toward the run's call limit and shows as a step whose `source` names the source it called, hidden with the step's text from a reader who sees the run redacted.
+  When the run answered in a dashboard thread, the thread's answer carries a `run` summary: its number of `calls`, who worked it (`assigned_kind`) and each distinct tool it used, with the source for `call_mcp_tool`.
 
 ### Run claim tools
 
