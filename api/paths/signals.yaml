@@ -13,6 +13,7 @@ signals-services:
       `read` names every source that answered, with the label, attribute, column or field that holds the service (`field`, empty when the source has none), and `unavailable` every source that did not, with a fixed `code` and `message`, so a client can show the services while saying which sources are missing.
       Each source's answer is cached for about a minute per datasource, signal and window and shared with the per-datasource route; the whole call gives up on a source after 8 seconds and lists it as `timeout`.
       `window` is a duration such as `15m` or `1h`, from 1 minute to 6 hours, default 1 hour, ending now.
+      `as_of` replays the list: the window ends at that time instead of now, aligned down to the minute, so an Admin can look at an incident that is over; it is epoch milliseconds or an RFC 3339 time in the past (400 `invalid_request` for a relative time such as `now-1h` or a time in the future) and needs the Admin role (403 `forbidden_role`), as a run's `as_of` does.
       A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
       Any query parameter not listed below, or one given twice, is a 400.
       Viewers and above may call it, service-account keys included.
@@ -31,6 +32,12 @@ signals-services:
         schema:
           type: string
           enum: [logs, traces, metrics]
+      - name: as_of
+        in: query
+        description: Replay the read as of this time, as epoch milliseconds or an RFC 3339 time in the past, aligned down to the minute; Admins only.
+        schema:
+          type: string
+          maxLength: 40
     responses:
       "200":
         description: The services seen in the window, merged across datasources.
@@ -42,6 +49,8 @@ signals-services:
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
       "429":
         $ref: "../openapi.yaml#/components/responses/TooManyRequests"
       "500":
@@ -64,13 +73,15 @@ signals-changed:
       An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered.
       Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken.
       `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read.
+      `as_of` replays the read: the current window ends at that time instead of now and the earlier window is the one before it, aligned down to the minute, so an Admin can look at an incident that is over; it is epoch milliseconds or an RFC 3339 time in the past (400 `invalid_request` for a relative time such as `now-1h` or a time in the future) and needs the Admin role (403 `forbidden_role`), as a run's `as_of` does.
+      Each replayed time keeps its own cached readings, apart from the live ones.
       A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
       Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400.
       Viewers and above may call it, service-account keys included.
     parameters:
       - name: window
         in: query
-        description: The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, aligned to the minute.
+        description: The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, or at `as_of`, aligned to the minute.
         schema:
           type: string
           minLength: 2
@@ -100,6 +111,12 @@ signals-changed:
           maxItems: 50
           items:
             type: string
+      - name: as_of
+        in: query
+        description: Replay the read as of this time, as epoch milliseconds or an RFC 3339 time in the past, aligned down to the minute; Admins only.
+        schema:
+          type: string
+          maxLength: 40
     responses:
       "200":
         description: The biggest moves, and which datasources they were read from.
@@ -111,6 +128,8 @@ signals-changed:
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
       "429":
         $ref: "../openapi.yaml#/components/responses/TooManyRequests"
       "500":
@@ -136,6 +155,7 @@ signals-suggestions:
       Times are written in `tz`, an IANA zone such as `Asia/Kolkata` (default UTC), with the day added when it is not today there; `at` carries the same time in UTC for a client that formats its own.
       A service name or dashboard title longer than 60 characters is cut there with `...`.
       A caller with no readable datasource gets an empty list.
+      `as_of` replays the suggestions: both reads end at that time instead of now, aligned down to the minute, so the questions come from what the data held then and an Admin can start them about an incident that is over; it is epoch milliseconds or an RFC 3339 time in the past (400 `invalid_request` for a relative time such as `now-1h` or a time in the future) and needs the Admin role (403 `forbidden_role`), as a run's `as_of` does.
       A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
       Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400.
       Viewers and above may call it, service-account keys included.
@@ -179,6 +199,12 @@ signals-suggestions:
           type: string
           maxLength: 64
           default: UTC
+      - name: as_of
+        in: query
+        description: Replay the read as of this time, as epoch milliseconds or an RFC 3339 time in the past, aligned down to the minute; Admins only.
+        schema:
+          type: string
+          maxLength: 40
     responses:
       "200":
         description: The suggested questions, most telling first.
@@ -190,6 +216,8 @@ signals-suggestions:
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
       "429":
         $ref: "../openapi.yaml#/components/responses/TooManyRequests"
       "500":

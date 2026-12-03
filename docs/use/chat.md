@@ -817,6 +817,13 @@ In order, and up to `limit` (1 to 8, default 4):
 `tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
 `window`, `service` and `datasource` take the bench's scope, as for what changed.
 
+#### As of a past moment
+
+An Admin can pass `as_of` to any of the three reads, as epoch milliseconds or an RFC 3339 time in the past, and the window then ends at that time, aligned down to the minute, instead of now.
+What changed compares the window ending there with the window before it, and the suggestions come from what the data held then.
+A replayed time keeps its own cached readings, apart from the live ones.
+Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a time in the future answers 400.
+
 ### The scope of a chat
 
 A chat holds one scope that every run in it uses: a window, the time zone you read times in, an optional replay time for Admins, and optional sets of datasources and services.
