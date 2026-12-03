@@ -182,6 +182,29 @@ describe("shapeNulls", () => {
     expect(must(shaped.series[1]).values).toEqual([4, undefined, 5, 6])
     expect(shaped.ghosts).toEqual([[7, undefined, 8, 9]])
   })
+
+  it("keeps NaN and infinite values aligned and never draws them as zero", () => {
+    const aligned = frames()
+    const first = must(aligned.series[0])
+    aligned.series[0] = {
+      ...first,
+      nonFinite: [undefined, undefined, Infinity],
+    }
+    const shaped = shapeNulls(
+      aligned,
+      [{ insertNulls: 30_000, nullAsZero: true }, off],
+      meta
+    )
+    expect(must(shaped.series[0]).values).toEqual([1, 0, 2, null])
+    expect(must(shaped.series[0]).nonFinite).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      Infinity,
+    ])
+    expect(must(shaped.series[1])).not.toHaveProperty("nonFinite")
+    expect(shaped.ghosts).toEqual([[7, undefined, 8, 9]])
+  })
 })
 
 describe("queryIntervalMs", () => {

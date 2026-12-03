@@ -20,6 +20,7 @@ const defaultBandFill = 20
 
 export type ChartSeries = StyledSeries & {
   values: Cell[]
+  nonFinite?: Cell[] | undefined
   fieldValues: readonly unknown[]
   config: FieldConfig
 }
@@ -51,7 +52,10 @@ export type ThresholdLines = {
   style: FieldConfig["thresholdsStyle"]
 }
 
-type Aligned = Pick<AlignedSeries, "key" | "label" | "values" | "field">
+type Aligned = Pick<
+  AlignedSeries,
+  "key" | "label" | "values" | "nonFinite" | "field"
+>
 
 export function configuredKeys(
   aligned: readonly Pick<AlignedSeries, "key">[],
@@ -79,6 +83,9 @@ export function chartSeries(
       {
         ...style,
         values: entry.values,
+        ...(entry.nonFinite === undefined
+          ? {}
+          : { nonFinite: entry.nonFinite }),
         fieldValues: entry.field.values,
         config: pairedAt(configs, index),
       },

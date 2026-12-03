@@ -6,6 +6,7 @@ export type AlignedSeries = {
   key: string
   label: string
   values: Cell[]
+  nonFinite?: Cell[] | undefined
   frame: PreparedFrame
   field: PreparedField
 }
@@ -29,6 +30,10 @@ export type XSource = {
 
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null
+}
+
+function isNonFinite(value: unknown): value is number {
+  return typeof value === "number" && !Number.isFinite(value)
 }
 
 function timeOf(frame: PreparedFrame): PreparedField | undefined {
@@ -74,6 +79,19 @@ export function alignFrames(
     return aligned
   }
 
+  function nonFiniteColumn({ field, times }: Column): Cell[] | undefined {
+    if (!field.values.some(isNonFinite)) return undefined
+    const aligned = new Array<Cell>(sorted.length).fill(undefined)
+    times.forEach((ms, row) => {
+      const value = field.values[row]
+      const position = typeof ms === "number" ? index.get(ms) : undefined
+      if (position !== undefined && isNonFinite(value)) {
+        aligned[position] = value
+      }
+    })
+    return aligned
+  }
+
   const seen = new Map<string, number>()
   const series = qualifyCollidingLabels(
     columnsOf(frames, source).map((column) => ({
@@ -82,13 +100,17 @@ export function alignFrames(
       key: uniqueKey(seen, seriesKey(column.frame, column.field.name)),
       label: nameOf(column.frame, column.field),
     }))
-  ).map((column) => ({
-    key: column.key,
-    label: column.label,
-    values: alignColumn(column),
-    frame: column.frame,
-    field: column.field,
-  }))
+  ).map((column) => {
+    const nonFinite = nonFiniteColumn(column)
+    return {
+      key: column.key,
+      label: column.label,
+      values: alignColumn(column),
+      ...(nonFinite === undefined ? {} : { nonFinite }),
+      frame: column.frame,
+      field: column.field,
+    }
+  })
 
   return {
     xs: sorted.map((x) => x / source.divisor),

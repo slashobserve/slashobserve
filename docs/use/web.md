@@ -306,8 +306,8 @@ They are absent when nothing was dropped.
 ### See NaN and infinite values
 
 A query can return NaN or an infinite value, such as a Prometheus `histogram_quantile` over empty buckets or a division by zero.
-Panels show them as `NaN`, `+Inf` and `-Inf` in stat, gauge, bar gauge and table values and in legend values.
-Charts draw them as gaps, so they never stretch an axis.
+Panels show them as `NaN`, `+Inf` and `-Inf` in stat, gauge, bar gauge and table values, in legend values and in the tooltip of a time series, trend or candlestick panel.
+Charts draw them as gaps, so they never stretch an axis, and **Treat nulls as zero** leaves them out.
 A `nan` special value mapping still replaces `NaN` with its own text.
 `last`, `lastNotNull`, `first` and `firstNotNull` can pick one, and every other calculation, such as `max` or `mean`, leaves them out.
 How the server sends them is in [API behavior](../reference/api-behavior.md#nan-and-infinite-values).

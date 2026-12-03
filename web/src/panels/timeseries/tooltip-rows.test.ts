@@ -156,4 +156,52 @@ describe("candidateRows", () => {
       { index: 3, value: 7 },
     ])
   })
+
+  it("lists a NaN or infinite value the plot leaves as a gap", () => {
+    const kept = [
+      { hideInTooltip: false, values: [null, 2], nonFinite: [Infinity] },
+      { hideInTooltip: false, values: [null], nonFinite: [Number.NaN] },
+    ]
+    expect(candidateRows(kept, 0, () => true)).toEqual([
+      { index: 0, value: Infinity },
+      { index: 1, value: Number.NaN },
+    ])
+  })
+})
+
+describe("tooltipRows with NaN and infinite values", () => {
+  const special: TooltipRow[] = [
+    { index: 0, value: Number.NaN },
+    { index: 1, value: Infinity },
+    { index: 2, value: 3 },
+    { index: 3, value: -Infinity },
+    { index: 4, value: Infinity },
+  ]
+
+  it("sorts NaN below every number and keeps ties in series order", () => {
+    const options = { ...plain, sort: "desc" as const }
+    expect(indexes(tooltipRows(special, options, 10))).toEqual([1, 4, 2, 3, 0])
+    expect(
+      indexes(tooltipRows(special, { ...plain, sort: "asc" }, 10))
+    ).toEqual([0, 3, 2, 1, 4])
+  })
+
+  it("keeps a non-finite value instead of a cumulative total", () => {
+    const stack: StackEntry[] = [
+      { stacked: true, below: null, value: 0 },
+      { stacked: true, below: 0, value: 2 },
+    ]
+    const result = tooltipRows(
+      [
+        { index: 0, value: Infinity },
+        { index: 1, value: 2 },
+      ],
+      { ...plain, cumulative: true, stack },
+      10
+    )
+    expect(result.rows).toEqual([
+      { index: 0, value: Infinity },
+      { index: 1, value: 2 },
+    ])
+  })
 })

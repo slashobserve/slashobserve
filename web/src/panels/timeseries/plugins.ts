@@ -47,6 +47,7 @@ export type TooltipSeries = {
   scale: string
   config: FieldConfig
   values: Cell[]
+  nonFinite?: readonly Cell[] | undefined
   stacked: boolean
   below: number | null
   hideInTooltip: boolean
