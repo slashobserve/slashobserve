@@ -45,14 +45,12 @@ var exceptions = map[string]exception{
 	"getAssetImage":   {MCP: personOnly, CLI: personOnly},
 	"getAssetGeojson": {MCP: personOnly, CLI: personOnly},
 
-	"authLogin":           {MCP: browserSignIn, CLI: browserSignIn},
-	"authCallback":        {MCP: browserSignIn, CLI: browserSignIn},
-	"authLogout":          {MCP: browserSignIn, CLI: browserSignIn},
-	"authSession":         {MCP: browserSignIn, CLI: browserSignIn},
-	"setChatScope":        {CLI: notBuilt},
-	"rerunObserveRequest": {CLI: notBuilt},
-	"getMe":               {MCP: notBuilt},
-	"getInstance":         {MCP: notBuilt},
+	"authLogin":    {MCP: browserSignIn, CLI: browserSignIn},
+	"authCallback": {MCP: browserSignIn, CLI: browserSignIn},
+	"authLogout":   {MCP: browserSignIn, CLI: browserSignIn},
+	"authSession":  {MCP: browserSignIn, CLI: browserSignIn},
+	"getMe":        {MCP: notBuilt},
+	"getInstance":  {MCP: notBuilt},
 
 	"createDashboard":        {CLI: viaApply},
 	"listDashboardTags":      {MCP: notBuilt},
@@ -69,11 +67,10 @@ var exceptions = map[string]exception{
 	"listChangedSignals":     {MCP: notBuilt, CLI: notBuilt},
 	"listSuggestedQuestions": {MCP: notBuilt, CLI: notBuilt},
 
-	"listFindings":                     {MCP: notBuilt, CLI: notBuilt},
-	"getFinding":                       {MCP: notBuilt, CLI: notBuilt},
-	"previewObserveRequestAnswerShare": {CLI: notBuilt},
-	"saveFindingAsDashboard":           {MCP: notBuilt, CLI: notBuilt},
-	"getFindingPanelData":              {MCP: personOnly, CLI: personOnly},
+	"listFindings":           {MCP: notBuilt, CLI: notBuilt},
+	"getFinding":             {MCP: notBuilt, CLI: notBuilt},
+	"saveFindingAsDashboard": {MCP: notBuilt, CLI: notBuilt},
+	"getFindingPanelData":    {MCP: personOnly, CLI: personOnly},
 
 	"deleteObservation":      {MCP: noMCPDeletes},
 	"withdrawRca":            {MCP: noMCPDeletes},
@@ -133,8 +130,7 @@ var exceptions = map[string]exception{
 
 	"getAgent":                {MCP: notBuilt},
 	"saveObserveRequestBuild": {MCP: notBuilt, CLI: notBuilt},
-	"concludeObserveRequest":  {CLI: notBuilt},
-	"resumeObserveRequest":    {MCP: personInvestigates, CLI: notBuilt},
+	"resumeObserveRequest":    {MCP: personInvestigates},
 	"getBuildPanelData":       {MCP: personOnly, CLI: personOnly},
 	"getBuildVariableValues":  {MCP: personOnly, CLI: personOnly},
 

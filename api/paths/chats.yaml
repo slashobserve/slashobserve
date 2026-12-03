@@ -140,6 +140,7 @@ chats-id-scope:
     x-audit: { action: chat.scope, target: { kind: chat, id: path.id } }
     x-surfaces:
       mcp: [set_chat_scope]
+      cli: [observe chats scope]
     summary: Set or clear the scope every run of one of your chats uses.
     description: >-
       The body replaces the chat's whole scope; a field left out is unset, and an empty object clears the scope.

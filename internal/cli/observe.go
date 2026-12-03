@@ -79,6 +79,8 @@ type requestEnvelope struct {
 }
 
 type promptOptions struct {
+	window    windowFlags
+	scope     scopeFlags
 	dashboard string
 	revise    bool
 	newChat   bool
@@ -101,6 +103,9 @@ func (a *app) addPromptFlags(root *cobra.Command) {
 	flags.StringVar(&a.prompt.apply, "apply", "", "with --revise and no prompt: change --dashboard as this answer's suggested change says, by its finding id")
 	flags.StringVar(&a.prompt.chat, "chat", "", "ask the next turn of this chat of yours, from observe chats list")
 	flags.BoolVar(&a.prompt.newChat, "new-chat", false, "start a new chat instead of joining your latest one on --dashboard")
+	flags.StringVar(&a.prompt.window.from, "from", "", "without --dashboard: start of the window the question reads, such as now-6h or epoch milliseconds; needs --to")
+	flags.StringVar(&a.prompt.window.to, "to", "", "without --dashboard: end of the window the question reads, such as now or epoch milliseconds; needs --from")
+	a.prompt.scope.add(flags)
 	flags.StringVar(&a.prompt.at, "at", "", "the spot on --dashboard the prompt is about, as the anchor JSON object or a short form such as pos:0.4,0.3")
 	flags.BoolVar(&a.prompt.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.prompt.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")
@@ -170,8 +175,10 @@ func (o promptOptions) conflict() error {
 		return usagef("--revise needs --dashboard")
 	case o.newChat && o.chat != "":
 		return usagef("--new-chat excludes --chat")
+	case o.window.from != "" && o.dashboard != "":
+		return usagef("--from and --to are for a question about no dashboard; leave out --dashboard")
 	}
-	return nil
+	return o.window.check()
 }
 
 func (o promptOptions) payload(prompt string) (map[string]any, error) {
@@ -198,7 +205,10 @@ func (o promptOptions) payload(prompt string) (map[string]any, error) {
 	if err := addAnchor(payload, o.at); err != nil {
 		return nil, err
 	}
-	return payload, nil
+	if o.window.from != "" {
+		payload["from"], payload["to"] = o.window.from, o.window.to
+	}
+	return payload, o.scope.apply(payload)
 }
 
 func addAnchor(payload map[string]any, at string) error {

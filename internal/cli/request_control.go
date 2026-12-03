@@ -11,9 +11,31 @@ import (
 )
 
 type continueOptions struct {
-	note    string
-	noWait  bool
-	timeout time.Duration
+	note       string
+	extraCalls int
+	noWait     bool
+	timeout    time.Duration
+}
+
+func (o continueOptions) body(cmd *cobra.Command) ([]byte, error) {
+	body := map[string]any{}
+	if cmd.Flags().Changed("note") {
+		body["note"] = o.note
+	}
+	if cmd.Flags().Changed("extra-calls") {
+		if o.extraCalls < 1 || o.extraCalls > maxExtraCalls {
+			return nil, usagef("--extra-calls must be 1 to %d", maxExtraCalls)
+		}
+		body["extra_calls"] = o.extraCalls
+	}
+	if len(body) == 0 {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("encode the request: %w", err)
+	}
+	return encoded, nil
 }
 
 type retryOptions struct {
@@ -127,11 +149,12 @@ func (a *app) continueCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "continue <request-id>",
 		Short: "Continue a stopped agent request in a new run",
-		Long:  "continue starts a new request that takes over the build of a stopped one, waits like a prompt does and prints the dashboard address.\nOnly the person who made the request can continue it.",
+		Long:  "continue starts a new request that takes over the build of a stopped one, waits like a prompt does and prints the dashboard address.\nAn investigation that stopped at its model-call budget continues with --extra-calls more calls, 20 when left out, into the same observation.\nOnly the person who made the request can continue it.",
 		Args:  exactArgs(1, "one request id"),
 		RunE:  a.runContinue,
 	}
 	cmd.Flags().StringVar(&a.continuing.note, "note", "", "an instruction for the continued run")
+	cmd.Flags().IntVar(&a.continuing.extraCalls, "extra-calls", maxExtraCalls, "for an investigation only: how many more model calls the new run gets, 1 to 20")
 	cmd.Flags().BoolVar(&a.continuing.noWait, "no-wait", false, "print the new request id and exit without waiting")
 	cmd.Flags().DurationVar(&a.continuing.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")
 	a.addOpenFlag(cmd)
@@ -146,11 +169,9 @@ func (a *app) runContinue(cmd *cobra.Command, args []string) error {
 	if a.continuing.timeout <= 0 {
 		return usagef("--timeout must be positive")
 	}
-	var body []byte
-	if cmd.Flags().Changed("note") {
-		if body, err = json.Marshal(map[string]string{"note": a.continuing.note}); err != nil {
-			return fmt.Errorf("encode the request: %w", err)
-		}
+	body, err := a.continuing.body(cmd)
+	if err != nil {
+		return err
 	}
 	c, err := a.newClient()
 	if err != nil {
@@ -236,6 +257,12 @@ func requestControlError(err error, id string) error {
 	case "request_finished":
 		return fmt.Errorf("request %s already finished, so it cannot be canceled", id)
 	case "not_continuable":
+		var body struct {
+			Reason string `json:"reason"`
+		}
+		if json.Unmarshal(api.raw, &body) == nil && body.Reason == "investigation" {
+			return fmt.Errorf("request %s is an investigation that did not stop at its model-call budget, so it cannot be continued; observe resume resumes one that failed on a model provider error", id)
+		}
 		return fmt.Errorf("request %s has no stopped build to continue: it did not fail, was saved, was already continued or lost its build", id)
 	}
 	return err

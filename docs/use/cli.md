@@ -186,7 +186,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version` and `webhooks`.
+The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version` and `webhooks`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -281,6 +281,16 @@ A revision ends in a [proposal](../concepts/proposals.md), so the dashboard does
 Instead of `Saved version N`, the command prints `Proposal ready; nothing changes until it is merged as version N` and the proposal's panel counts on standard error, then the proposal's address on standard output.
 When the proposal waits for you, it also prints the `observe proposals merge <id> --revision <n>` and `observe proposals discard <id>` commands that apply or withdraw it.
 When you can only comment, it prints `Waiting for` and the editor it waits for instead.
+
+Three flags scope any prompt:
+
+- `--datasource <uid>` limits the datasources the run may read, from `observe datasources list`; repeat it for more, at most 20.
+  Without it the run reads the chat's datasources, else every one you can read.
+- `--service <name>` names a service the run focuses on; repeat it for more, at most 20.
+- `--from` and `--to`, together, set the window of a question about no dashboard, such as `--from now-6h --to now`.
+  They exit 2 with `--dashboard`, or one without the other.
+
+A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
 Four more flags shape a follow-up:
 
@@ -382,6 +392,10 @@ The server's `400` message is printed as it is.
 Continuing a request that was saved, was already continued or has no build fails with a one-line message naming it.
 Continuing a revision whose dashboard has a newer version than the build started from carries the build onto that version.
 
+An investigation that stopped at its model-call budget continues into the same observation with `--extra-calls <n>` more calls, 1 to 20, and 20 when you leave it out.
+Any other number exits 2.
+An investigation that stopped for another reason is refused with a message that points to `observe resume`.
+
 `observe retry <request-id>` starts a finished request again as a new request with the same prompt.
 It waits the way a prompt does and prints the result, and it accepts `--no-wait`, `--open` and `--timeout`.
 Anyone who can see the request and may start that kind of request can retry it, and the new request is theirs and counts against their limits.
@@ -393,6 +407,36 @@ Details of how retry counts:
 - A failed or canceled request can be retried once by the person or key that asked.
 - Anyone else's retry is a request of their own and leaves the original retryable.
 - A succeeded request queues a new request on every call.
+
+### Re-run, conclude or resume a request
+
+`observe rerun <request-id>` asks a finished question of yours again in the same chat, so you can compare the answers:
+
+```sh
+observe rerun <request-id> --from now-24h --to now
+observe rerun <request-id> --time-zone Asia/Kolkata
+observe rerun <request-id> --live
+```
+
+- It works on your own ask from Home or a chat, and on your own investigation, once it has finished.
+- `--from` and `--to`, together, set another window, and `--time-zone` another time zone.
+- `--as-of <time>` replays it at another time and needs an Admin key, while `--live` runs it on the live clock.
+- A part you leave out keeps the original's value, and the datasources and services are always the original's.
+- It waits like a prompt does and accepts `--no-wait`, `--open` and `--timeout`.
+- A re-run is not a retry: the original stays retryable, and you can re-run a question any number of times.
+
+It exits 2 when it changes nothing, for `--live` with `--as-of`, and for one of `--from` and `--to` alone.
+A revision, a suggestion, a comment or an ask in a thread is refused with `cannot be re-run`.
+
+`observe conclude <request-id>` asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.
+It prints the request, which keeps running and usually ends within seconds, and `observe status <request-id> --wait` follows it to its finding.
+Nothing is canceled and nothing it read is lost.
+A request that is not a running investigation is refused with `cannot be asked to conclude`.
+
+`observe resume <request-id>` picks up an investigation of yours that failed on a model provider error (`rate_limited`, `provider_error` or `call_timeout`).
+The new request keeps what the failed one read and its budget, and writes into the same observation.
+It waits like a prompt does, accepts `--no-wait` and `--timeout`, and `--note <text>` gives the resumed run an instruction.
+Any other request, or one that was already continued or retried, is refused with `cannot be resumed`.
 
 ### Your requests
 
@@ -475,6 +519,19 @@ Dashboards and observations they made are kept.
 It needs `--yes` because nothing brings an archived chat back to the lists.
 Only the chat's owner can do it, and an Admin who can read the chat gets `chat_read_only`.
 
+`chats scope <chat-id>` sets the scope every later turn of the chat uses:
+
+```sh
+observe chats scope <chat-id> --from now-6h --to now --datasource prometheus --service checkout
+observe chats scope <chat-id> --clear
+```
+
+- It takes `--from` and `--to` together, `--time-zone`, `--as-of` (Admin keys only), and `--datasource` and `--service`, each repeated for more, at most 20.
+- The flags replace the whole scope, so a part you leave out is unset, and `--clear` unsets all of it.
+- It exits 2 with no flag, or with `--clear` and any other flag.
+- A later turn takes each part of the scope it does not send itself from the chat, and turns already queued or finished keep the scope they started with.
+- Only the chat's owner can do it, and an Admin who can read the chat gets `chat_read_only`.
+
 ## Investigate a question
 
 `observe investigate <question...>` asks the agent a question about your data, as in [Investigate](investigate.md), and needs an Editor key:
@@ -519,6 +576,7 @@ These flags narrow what the investigation looks at:
 - `--at '<anchor>'` points the question at one spot of the dashboard or observation, in the JSON or short forms of [Send a follow-up to a dashboard](#send-a-follow-up-to-a-dashboard).
   The server refuses it without `--dashboard` or `--observation`.
 - `--block <block-id>` with `--observation` puts that spot in one of its blocks, or without `--at` points the question at that whole block.
+- `--datasource <uid>` and `--service <name>` limit the datasources it reads and name the services it focuses on, as they do for a prompt.
 - `--open`, `--no-wait` and `--timeout` work as they do for a prompt.
 
 The command exits 2 for these mistakes:
@@ -541,6 +599,12 @@ Only you read the answer, and Admins read it read only; see [Private asks](../co
 It opens a comment thread there with your question and the answer, and prints `Shared in thread <id>`.
 On an observation it also writes the answer onto the page.
 `--thread <thread-id>` adds both to that thread instead.
+A question asked on Home, about nothing, is shared only into an observation you can comment in: `--observation <observation-id>` adds both to that observation's page thread.
+`--thread` exits 2 with `--observation`.
+
+`--preview` shares nothing and prints what the same command would make readable: the question, the window, the thread it would join, the answer's title, its evidence with their datasources, what was checked and what stays private.
+When the run read data only Admins can query, it also says whether the share would be refused with `restricted_answer`.
+A preview of an answer that is already shared is refused with `already_shared`.
 
 - Only the person who asked can share, and a run is shared once.
   Sharing again prints `Already shared in thread <id>`.
