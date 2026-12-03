@@ -2257,7 +2257,7 @@ export interface paths {
         };
         /**
          * List the services every datasource the caller can read has seen over a recent window, merged by name.
-         * @description The chat's scope bar reads it to offer the services of the whole workspace at once, such as "checkout +2", and to say where each one appears. The server asks every datasource the caller can query that holds services, as `GET /datasources/{uid}/services` does for one, once per signal it holds (ClickHouse once for logs and once for traces), at most 4 at a time. A datasource only Admins can query is read only for an Admin. Services are merged by exact name: each entry lists the `signals` it was seen in (`metrics`, then `traces`, then `logs`) and the `sources`, each a datasource uid and signal. Entries seen in the most signals come first, then those seen in the most sources, then by name. At most 500 services come back; `truncated` is true when the list was cut there, or when a source cut its own list at 200. `read` names every source that answered, with the label, attribute, column or field that holds the service (`field`, empty when the source has none), and `unavailable` every source that did not, with a fixed `code` and `message`, so a client can show the services while saying which sources are missing. Each source's answer is cached for about a minute per datasource, signal and window and shared with the per-datasource route; the whole call gives up on a source after 8 seconds and lists it as `timeout`. `window` is a duration such as `15m` or `1h`, from 1 minute to 6 hours, default 1 hour, ending now. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice, is a 400. Viewers and above may call it, service-account keys included.
+         * @description The chat's scope bar reads it to offer the services of the whole workspace at once, such as "checkout +2", and to say where each one appears. The server asks every datasource the caller can query that holds services, as `GET /datasources/{uid}/services` does for one, once per signal it holds (ClickHouse once for logs and once for traces), at most 4 at a time. A datasource only Admins can query is read only for an Admin. Services are merged by exact name: each entry lists the `signals` it was seen in (`metrics`, then `traces`, then `logs`) and the `sources`, each a datasource uid and signal. Entries seen in the most signals come first, then those seen in the most sources, then by name. At most 500 services come back; `truncated` is true when the list was cut there, or when a source cut its own list at 200. `read` names every source that answered, with the label, attribute, column or field that holds the service (`field`, empty when the source has none), and `unavailable` every source that did not, with a fixed `code` and `message`, so a client can show the services while saying which sources are missing. Each source's answer is cached for about a minute per datasource, signal and window and shared with the per-datasource route; the whole call gives up on a source after 8 seconds and lists it as `timeout`. `window` is a duration such as `15m` or `1h`, from 1 minute to 6 hours, default 1 hour, ending now. `as_of` replays the list: the window ends at that time instead of now, aligned down to the minute, so an Admin can look at an incident that is over; it is epoch milliseconds or an RFC 3339 time in the past (400 `invalid_request` for a relative time such as `now-1h` or a time in the future) and needs the Admin role (403 `forbidden_role`), as a run's `as_of` does. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice, is a 400. Viewers and above may call it, service-account keys included.
          */
         get: operations["listSignalServices"];
         put?: never;
@@ -2277,7 +2277,7 @@ export interface paths {
         };
         /**
          * List the biggest moves per service in a window against the window before it.
-         * @description The chat's start page reads it to show what changed, such as "payments, errors per minute, up 6x", "checkout, p95 latency, up 1.8x" or "frontend, requests per second, down 30%". The server reads OpenTelemetry server spans from every datasource the caller can query that holds them, and compares the window that ends now with the window of the same length before it. On Prometheus it reads the span metrics of the OpenTelemetry Collector (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket`, or the other names the connector and the older processor write, with the labels `service_name`, `span_kind` and `status_code`): one query lists which are present, then one query each for calls, errors and p95 latency over both windows, and one range query for the error rate across the current window. On ClickHouse it reads `otel_traces` with one query for both windows and one for the error rate across the current window. Other datasource types are listed under `unavailable` as `unsupported`, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on. Every query is built by the server, never from the caller, and runs under the server's limits (15 seconds, 400 series, 6000 rows and 100000 points), holding one of the shared upstream slots, for at most 200 services per datasource. No model is called; the same readings always give the same moves. Each measure has a floor so noise is not reported: requests per second moves when the busier window holds at least 60 calls and the change, with 10 calls added to both sides, is at least 1.25 times either way; errors per minute when the busier window holds at least 10 errors and the change, with 5 errors added to both sides, is at least 2 times; p95 latency when both windows hold at least 50 calls and the change is at least 1.5 times. Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus before ClickHouse. An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered. Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken. `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400. Viewers and above may call it, service-account keys included.
+         * @description The chat's start page reads it to show what changed, such as "payments, errors per minute, up 6x", "checkout, p95 latency, up 1.8x" or "frontend, requests per second, down 30%". The server reads OpenTelemetry server spans from every datasource the caller can query that holds them, and compares the window that ends now with the window of the same length before it. On Prometheus it reads the span metrics of the OpenTelemetry Collector (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket`, or the other names the connector and the older processor write, with the labels `service_name`, `span_kind` and `status_code`): one query lists which are present, then one query each for calls, errors and p95 latency over both windows, one range query for the error rate across the current window, and one range query for the calls of each `service_version` across both windows, which finds rollouts for the suggestions. On ClickHouse it reads `otel_traces` with one query for both windows, one for the error rate across the current window, and one for the spans of each `service.version` resource attribute across both windows, which finds rollouts for the suggestions. On Tempo it reads server spans (`{ kind = server }`) with TraceQL metrics grouped by `resource.service.name`, as `GET /datasources/{uid}/trace-stats` does, once per window; Tempo lists at most its 20 busiest services per window, and a partial answer is refused as `refused`, since a window missing some of its blocks would read as a fall. On Elasticsearch and OpenSearch it reads an index configured as an index of Jaeger spans: one search counts server spans and takes their p95 duration per service for both windows (`process.serviceName`, split by a `date_range` on `startTimeMillis`), and one counts the failing ones; an index that holds no spans is `unsupported`. When a source cut its list of services in one window, a service missing from that window is left out rather than read as new or stopped. Tempo, Elasticsearch and OpenSearch give no error rate across the window, so their error rises carry no `since`. Jaeger answers no span counts by service and is listed as `unsupported`; read its span metrics from Prometheus instead. Other datasource types are listed under `unavailable` as `unsupported` with a message that says why, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on. Every query is built by the server, never from the caller, and runs under the server's limits (15 seconds, 400 series, 6000 rows and 100000 points), holding one of the shared upstream slots, for at most 200 services per datasource. No model is called; the same readings always give the same moves. Each measure has a floor so noise is not reported: requests per second moves when the busier window holds at least 60 calls and the change, with 10 calls added to both sides, is at least 1.25 times either way; errors per minute when the busier window holds at least 10 errors and the change, with 5 errors added to both sides, is at least 2 times; p95 latency when both windows hold at least 50 calls and the change is at least 1.5 times. Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus, then ClickHouse, Tempo, Elasticsearch and OpenSearch. An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered. Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken. `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read. `as_of` replays the read: the current window ends at that time instead of now and the earlier window is the one before it, aligned down to the minute, so an Admin can look at an incident that is over; it is epoch milliseconds or an RFC 3339 time in the past (400 `invalid_request` for a relative time such as `now-1h` or a time in the future) and needs the Admin role (403 `forbidden_role`), as a run's `as_of` does. Each replayed time keeps its own cached readings, apart from the live ones. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400. Viewers and above may call it, service-account keys included.
          */
         get: operations["listChangedSignals"];
         put?: never;
@@ -2297,7 +2297,7 @@ export interface paths {
         };
         /**
          * Suggest a few questions for a scope, each with the run kind to start it as, built from what changed and the services found.
-         * @description The chat's start page reads it to fill "Suggested for this scope" with questions that fit what the datasources hold right now. Each suggestion is template text with a service name, a time or a dashboard title filled in; no model is called and nothing the agent wrote is returned. The server reads `GET /signals/changed` for the scope (with up to 20 moves) and `GET /signals/services` (over the same window, at most 6 hours), sharing their caches, then builds in this order, skipping a question already listed: an `investigate` for the biggest error rise ("Why did payments errors rise at 20:41?", with `at`, or "in the last hour" when the start is unknown); an `ask` for the biggest p95 latency rise ("Which checkout routes are slowest right now?"); a `revise` that adds a panel for the measure that moved to a dashboard covering the service, the first service of the moves and then of the scope with one ("Add a p95 latency panel to Checkout overview", with `dashboard`); an `ask` for the biggest traffic move ("Why are frontend requests per second down 30% against the hour before?"); then, from the scope's first service, "What is going on with checkout in the last hour?", "Which services had the most errors in the last hour?" and "Which checkout routes are slowest right now?"; and last "Which services are reporting right now?" when the caller can read any datasource. A dashboard covers a service when its title holds the service's name, ignoring case, among the dashboards the caller can comment on, one they can edit first, because a revise needs Comment; at most 3 services are looked up. `basis` says what a suggestion came from: `changed` (a move), `services` (the services found) or `start` (nothing found yet). `service` scopes the moves and names the services to ask about, in the given order; without it the services found are used, those seen in the most signals first, narrowed to `datasource` when given. Times are written in `tz`, an IANA zone such as `Asia/Kolkata` (default UTC), with the day added when it is not today there; `at` carries the same time in UTC for a client that formats its own. A service name or dashboard title longer than 60 characters is cut there with `...`. A caller with no readable datasource gets an empty list. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400. Viewers and above may call it, service-account keys included.
+         * @description The chat's start page reads it to fill "Suggested for this scope" with questions that fit what the datasources hold right now. Each suggestion is template text with a service name, a time or a dashboard title filled in; no model is called and nothing the agent wrote is returned. The server reads `GET /signals/changed` for the scope (with up to 20 moves) and `GET /signals/services` (over the same window, at most 6 hours), sharing their caches, then builds in this order, skipping a question already listed: an `investigate` for the biggest error rise ("Why did payments errors rise at 20:41?", with `at`, or "in the last hour" when the start is unknown); an `ask` for the newest rollout ("What changed in checkout after version 1.4.2 rolled out at 20:41?", with `at`): a version of a service that served at least 10 server spans in the window and none in the window before, when another version served before, read from the `service_version` label of the span metrics in Prometheus or the `service.version` resource attribute in ClickHouse `otel_traces`, and skipped when no source carries versions; an `ask` for the biggest p95 latency rise ("Which checkout routes are slowest right now?"); a `revise` that adds a panel for the measure that moved to a dashboard covering the service, the first service of the moves and then of the scope with one ("Add a p95 latency panel to Checkout overview", with `dashboard`); an `ask` for the biggest traffic move ("Why are frontend requests per second down 30% against the hour before?"); then, from the scope's first service, "What is going on with checkout in the last hour?", "Which services had the most errors in the last hour?" and "Which checkout routes are slowest right now?"; and last "Which services are reporting right now?" when the caller can read any datasource. A dashboard covers a service when its title holds the service's name, ignoring case, among the dashboards the caller can comment on, one they can edit first, because a revise needs Comment; at most 3 services are looked up. `basis` says what a suggestion came from: `changed` (a move), `services` (the services found) or `start` (nothing found yet). `service` scopes the moves and names the services to ask about, in the given order; without it the services found are used, those seen in the most signals first, narrowed to `datasource` when given. Times are written in `tz`, an IANA zone such as `Asia/Kolkata` (default UTC), with the day added when it is not today there; `at` carries the same time in UTC for a client that formats its own. A service name or dashboard title longer than 60 characters is cut there with `...`. A caller with no readable datasource gets an empty list. `as_of` replays the suggestions: both reads end at that time instead of now, aligned down to the minute, so the questions come from what the data held then and an Admin can start them about an incident that is over; it is epoch milliseconds or an RFC 3339 time in the past (400 `invalid_request` for a relative time such as `now-1h` or a time in the future) and needs the Admin role (403 `forbidden_role`), as a run's `as_of` does. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400. Viewers and above may call it, service-account keys included.
          */
         get: operations["listSuggestedQuestions"];
         put?: never;
@@ -5404,12 +5404,12 @@ export interface components {
             /** @description How long each datasource's reading is kept before it is read again. */
             refresh_seconds: number;
             moves: components["schemas"]["SignalMove"][];
-            /** @description Every datasource the moves were read from, Prometheus first, then ClickHouse, each by uid. */
+            /** @description Every datasource the moves were read from, Prometheus first, then ClickHouse, Tempo, Elasticsearch and OpenSearch, each by uid. */
             read: {
                 datasource: string;
                 /** @enum {string} */
-                type: "prometheus" | "clickhouse";
-                /** @description The span metric (its calls counter) or the table the reading came from, such as `traces_span_metrics_calls_total` or `otel_traces`. */
+                type: "prometheus" | "clickhouse" | "tempo" | "elasticsearch" | "opensearch";
+                /** @description What the reading came from: the span metric (its calls counter) such as `traces_span_metrics_calls_total`, the table `otel_traces`, the TraceQL filter `{ kind = server }`, or the index pattern of a span index. */
                 source: string;
                 /**
                  * Format: date-time
@@ -5425,7 +5425,7 @@ export interface components {
                 read_at: string;
                 /** @description The services the reading holds, after `service` narrowed it. */
                 services: number;
-                /** @description `true` when the datasource held more than 200 services and only the busiest were read. */
+                /** @description `true` when the datasource held more services than it lists (200, or 20 on Tempo) and only the busiest were read. */
                 truncated: boolean;
             }[];
             unavailable: components["schemas"]["SignalUnavailable"][];
@@ -5452,7 +5452,7 @@ export interface components {
                 };
                 /**
                  * Format: date-time
-                 * @description On an `investigate` of an error rise, about when it started; the text writes it in `tz`.
+                 * @description On an `investigate` of an error rise, about when it started, and on an `ask` about a rollout, when the new version first served; the text writes it in `tz`.
                  */
                 at?: string;
             }[];
@@ -16005,6 +16005,8 @@ export interface operations {
                 window?: string;
                 /** @description Read only this signal; without it every signal each datasource holds is read. */
                 signal?: "logs" | "traces" | "metrics";
+                /** @description Replay the read as of this time, as epoch milliseconds or an RFC 3339 time in the past, aligned down to the minute; Admins only. */
+                as_of?: string;
             };
             header?: never;
             path?: never;
@@ -16023,6 +16025,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
@@ -16030,7 +16033,7 @@ export interface operations {
     listChangedSignals: {
         parameters: {
             query?: {
-                /** @description The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, aligned to the minute. */
+                /** @description The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, or at `as_of`, aligned to the minute. */
                 window?: string;
                 /** @description How many moves to return. */
                 limit?: number;
@@ -16038,6 +16041,8 @@ export interface operations {
                 service?: string[];
                 /** @description Read only these datasources, by uid; repeat it for each, at most 50. */
                 datasource?: string[];
+                /** @description Replay the read as of this time, as epoch milliseconds or an RFC 3339 time in the past, aligned down to the minute; Admins only. */
+                as_of?: string;
             };
             header?: never;
             path?: never;
@@ -16056,6 +16061,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };
@@ -16073,6 +16079,8 @@ export interface operations {
                 datasource?: string[];
                 /** @description The IANA time zone to write times in. */
                 tz?: string;
+                /** @description Replay the read as of this time, as epoch milliseconds or an RFC 3339 time in the past, aligned down to the minute; Admins only. */
+                as_of?: string;
             };
             header?: never;
             path?: never;
@@ -16091,6 +16099,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["Internal"];
         };

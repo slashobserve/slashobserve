@@ -84,7 +84,11 @@ func readOtelTraces(ctx context.Context, q querier, span readSpan) (Reading, err
 		}
 	}
 	out := readings.list()
-	return Reading{Source: spansTable, Services: out, Truncated: table.rows() > MaxReadServices}, nil
+	reading := Reading{Source: spansTable, Services: out, Truncated: table.rows() > MaxReadServices}
+	if rolled, err := otelTracesVersions(ctx, q, span); err == nil {
+		reading.Rollouts = rolled
+	}
+	return reading, nil
 }
 
 type table struct{ fields map[string][]any }
