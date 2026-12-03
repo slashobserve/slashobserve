@@ -161,8 +161,8 @@ func TestChangedReadsSpanMetricsAndCachesTheReading(t *testing.T) {
 		t.Errorf("unavailable = %+v", got.Unavailable)
 	}
 	asked := prom.queries.Load()
-	if asked != 5 {
-		t.Errorf("queries = %d, want the probe, calls, errors, p95 and error steps", asked)
+	if asked != 6 {
+		t.Errorf("queries = %d, want the probe, calls, errors, p95, error steps and versions", asked)
 	}
 	if _, err := s.Changed(t.Context(), ChangedRequest{}); err != nil || prom.queries.Load() != asked {
 		t.Errorf("a second read within the cache window queried again: %d -> %d, %v", asked, prom.queries.Load(), err)

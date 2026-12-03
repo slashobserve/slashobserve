@@ -62,6 +62,7 @@ type Reading struct {
 	ReadAt     time.Time
 	Services   []ServiceReading
 	Truncated  bool
+	Rollouts   []Rollout
 }
 
 func (r Reading) Window() time.Duration { return r.To.Sub(r.Mid) }
@@ -150,6 +151,7 @@ type ChangedAnswer struct {
 	Read        []Reading
 	Unavailable []Unavailable
 	Services    []string
+	Rollouts    []Rollout
 }
 
 func (s *Service) Changed(ctx context.Context, req ChangedRequest) (ChangedAnswer, error) {
@@ -172,6 +174,7 @@ func (s *Service) Changed(ctx context.Context, req ChangedRequest) (ChangedAnswe
 		readings[i].Services = scoped(readings[i].Services, req.Services)
 	}
 	answer.Moves = Rank(readings, limit)
+	answer.Rollouts = rollouts(readings, req.Services)
 	return answer, nil
 }
 

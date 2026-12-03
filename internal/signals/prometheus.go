@@ -139,7 +139,11 @@ func readSpanMetrics(ctx context.Context, q querier, span readSpan) (Reading, er
 		readings.steps(steps, step)
 	}
 	out := readings.list()
-	return Reading{Source: metrics.calls, Services: out, Truncated: len(out) >= MaxReadServices}, nil
+	reading := Reading{Source: metrics.calls, Services: out, Truncated: len(out) >= MaxReadServices}
+	if rolled, err := spanMetricVersions(ctx, q, metrics, span); err == nil {
+		reading.Rollouts = rolled
+	}
+	return reading, nil
 }
 
 func probeQuery() string {

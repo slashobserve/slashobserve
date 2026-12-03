@@ -102,6 +102,7 @@ func (s *Service) Suggestions(ctx context.Context, by auth.Principal, req Sugges
 		Now:        s.now(ctx),
 		Location:   loc,
 		Moves:      changed.Moves,
+		Rollouts:   changed.Rollouts,
 		Services:   names,
 		Dashboards: s.covering(ctx, by, changed.Moves, names),
 		Readable:   len(s.deps.Datasources.Visible(ctx)) > 0,

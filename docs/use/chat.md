@@ -818,10 +818,15 @@ They are built from what changed and the services found, with fixed wording and 
 In order, and up to `limit` (1 to 8, default 4):
 
 1. An Investigate for the biggest error rise, such as "Why did payments errors rise at 20:41?".
-2. An Ask for the biggest p95 latency rise, such as "Which checkout routes are slowest right now?".
-3. A Revise that adds a panel for what moved to a dashboard whose title names the service, such as "Add a p95 latency panel to Checkout overview", only on a dashboard you can comment on.
-4. An Ask for the biggest traffic move, such as "Why are frontend requests per second down 30% against the hour before?".
-5. Questions about the scope's first service and about errors across services, and "Which services are reporting right now?" when you can read any datasource.
+2. An Ask for the newest rollout, such as "What changed in checkout after version 1.4.2 rolled out at 20:41?".
+3. An Ask for the biggest p95 latency rise, such as "Which checkout routes are slowest right now?".
+4. A Revise that adds a panel for what moved to a dashboard whose title names the service, such as "Add a p95 latency panel to Checkout overview", only on a dashboard you can comment on.
+5. An Ask for the biggest traffic move, such as "Why are frontend requests per second down 30% against the hour before?".
+6. Questions about the scope's first service and about errors across services, and "Which services are reporting right now?" when you can read any datasource.
+
+A rollout is a version of a service that served at least 10 server spans in the window and none in the window before it, while another version served before.
+The version comes from what the data holds: the `service_version` label on the span metrics in Prometheus, or the `service.version` resource attribute in the ClickHouse `otel_traces` table.
+When no source carries versions, the question is left out.
 
 `tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
 `window`, `service` and `datasource` take the bench's scope, as for what changed.
