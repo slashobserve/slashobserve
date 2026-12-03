@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { datasourceKeys, observeKeys } from "@/api/keys"
 import { noModelReviseText } from "@/conversation/delivery"
+import type { components } from "@/api/schema.gen"
 import type { Finding } from "@/findings/queries"
 import type { ObserveRequest } from "@/observe/queries"
 import { redactedRun } from "@/test/agent-request"
@@ -44,10 +45,13 @@ const root = {
 
 const observationId = "8d9e0f1a-2b3c-4d5e-8f60-718293a4b5c6"
 
-function chatAbout(subject: {
-  dashboard_id?: string
-  observation_id?: string
-}) {
+function chatAbout(
+  subject: {
+    dashboard_id?: string
+    observation_id?: string
+  },
+  scope: components["schemas"]["Scope"] | null = null
+) {
   return {
     chat: {
       id: rootId,
@@ -62,6 +66,7 @@ function chatAbout(subject: {
       last_turn: null,
       owner: { kind: "user", name: "Ada" },
       read_only: false,
+      scope,
     },
     turns: [] as ObserveRequest[],
   }
@@ -701,6 +706,35 @@ describe("Conversation", () => {
       dashboard_id: dashboardId,
       chat_id: rootId,
     })
+  })
+
+  it("reads the suggested follow-ups for the chat's own scope", async () => {
+    const fetch = stubServer(
+      chatAbout(
+        { dashboard_id: dashboardId },
+        {
+          from: "now-6h",
+          to: "now",
+          time_zone: "Asia/Kolkata",
+          as_of: null,
+          datasource_uids: ["prom"],
+          services: ["checkout"],
+        }
+      )
+    )
+    renderConversation(answered(), null, "pane")
+    await screen.findByRole("group", { name: "Suggested follow-ups" })
+    const reads = () =>
+      fetch.mock.calls
+        .map(([request]) => new URL(request.url))
+        .filter((url) => url.pathname === "/api/v1/signals/suggestions")
+    await vi.waitFor(() => expect(reads()).not.toHaveLength(0))
+    for (const url of reads()) {
+      expect(url.searchParams.get("window")).toBe("6h")
+      expect(url.searchParams.getAll("service")).toEqual(["checkout"])
+      expect(url.searchParams.getAll("datasource")).toEqual(["prom"])
+      expect(url.searchParams.get("tz")).toBe("Asia/Kolkata")
+    }
   })
 
   it("suggests none on the chat page", async () => {

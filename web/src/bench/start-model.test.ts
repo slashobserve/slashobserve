@@ -5,7 +5,6 @@ import {
   followUpQuestions,
   movePrompts,
   moveText,
-  signalQueryOf,
   signalReadOf,
   suggestedCaption,
   suggestionStart,
@@ -24,17 +23,14 @@ describe("start page signals", () => {
 
   it("reads signals only for a window the server takes", () => {
     expect(signalReadOf(draft, false)).toEqual({
-      params: {
-        window: "1h",
-        services: ["checkout"],
-        datasources: ["prom"],
-        tz: "UTC",
-      },
-      asOf: null,
+      window: "1h",
+      services: ["checkout"],
+      datasources: ["prom"],
+      tz: "UTC",
     })
-    expect(
-      signalReadOf({ ...draft, from: "now-24h" }, false)?.params.window
-    ).toBe("24h")
+    expect(signalReadOf({ ...draft, from: "now-24h" }, false)?.window).toBe(
+      "24h"
+    )
     expect(signalReadOf({ ...draft, from: "now-7d" }, false)).toBeNull()
     expect(signalReadOf({ ...draft, from: "now-2m" }, false)).toBeNull()
     expect(
@@ -49,12 +45,6 @@ describe("start page signals", () => {
     const replay = { ...draft, asOf: "1763110800000" }
     expect(signalReadOf(replay, true)?.asOf).toBe("1763110800000")
     expect(signalReadOf(replay, false)).toBeNull()
-    expect(
-      signalQueryOf(
-        { window: "1h", services: [], datasources: ["prom"] },
-        "1763110800000"
-      )
-    ).toEqual({ window: "1h", datasource: ["prom"], as_of: "1763110800000" })
     expect(suggestedCaption(draft)).toBeNull()
     expect(suggestedCaption(replay)).toBe("Suggested as of 14 Nov 09:00 UTC")
     expect(changedHeading(draft)).toBe(

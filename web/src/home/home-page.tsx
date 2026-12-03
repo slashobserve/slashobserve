@@ -1,9 +1,11 @@
 import { useState } from "react"
 
+import { BenchSetup } from "@/bench/bench-setup"
 import { TopRowActions } from "@/shell/top-row-actions"
 
 import { NeedsYouList, PickUpList, WorkingNowList } from "./activity-lists"
 import { homeDate } from "./home-date"
+import { useNoDatasource } from "./no-datasources"
 import { HomeDashboardNotice } from "./home-dashboard-notice"
 import type { HomeTab } from "./home-tab"
 import {
@@ -21,6 +23,7 @@ type Props = {
 
 export function HomePage({ tab, onTabChange }: Props) {
   const [autoFocusTab, setAutoFocusTab] = useState<HomeTab | null>(tab)
+  const noDatasource = useNoDatasource()
   const change = (next: HomeTab) => {
     setAutoFocusTab(null)
     onTabChange(next)
@@ -45,7 +48,11 @@ export function HomePage({ tab, onTabChange }: Props) {
           </p>
         </div>
         <TaskCard tab={tab} onTabChange={change} autoFocusTab={autoFocusTab} />
-        {tab === "ask" ? <ExampleChips /> : null}
+        {tab !== "ask" ? null : noDatasource ? (
+          <BenchSetup />
+        ) : (
+          <ExampleChips />
+        )}
       </div>
       {tab === "ask" ? <RecentChatsList /> : null}
       {tab === "observe" ? <OpenObservationsList /> : null}
