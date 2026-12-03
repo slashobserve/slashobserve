@@ -55,7 +55,10 @@ export function ChatScope({
           />
         </div>
       </div>
-      <ReplayBanner {...bar} className="rounded-none px-6 py-2.5 narrow:px-4" />
+      <ReplayBanner
+        {...bar}
+        className="mb-3 rounded-none px-6 py-2.5 narrow:px-4"
+      />
     </>
   )
 }
