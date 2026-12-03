@@ -64,7 +64,7 @@ describe("RecentChats", () => {
       await screen.findByText("Checkout health dashboard")
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("heading", { name: "Your recent benches" })
+      screen.getByRole("heading", { name: "Your recent chats" })
     ).toBeVisible()
     expect(screen.getByRole("link", { name: "All chats" })).toHaveAttribute(
       "href",

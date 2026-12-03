@@ -65,7 +65,7 @@ export function RecentChats() {
     <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
       <div className="flex items-center px-3 narrow:px-0">
         <h2 id={headingId} className="flex-1 text-[13px] font-medium">
-          Your recent benches
+          Your recent chats
         </h2>
         <Link
           to="/chats"

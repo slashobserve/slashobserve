@@ -210,9 +210,9 @@ for (const colorScheme of ["light", "dark"] as const) {
         )
       })
 
-      await test.step("find it in Your recent benches", async () => {
+      await test.step("find it in Your recent chats", async () => {
         await page.goto("/ask")
-        const recent = page.getByRole("region", { name: "Your recent benches" })
+        const recent = page.getByRole("region", { name: "Your recent chats" })
         const row = recent
           .getByRole("link", { name: new RegExp(askPrompt) })
           .first()

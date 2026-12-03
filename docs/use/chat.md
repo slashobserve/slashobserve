@@ -50,7 +50,7 @@ Each move has **Investigate**, which starts an investigation of why it moved, an
 Suggestions and changes show for a window that ends now and lasts from 5 minutes to 24 hours.
 While an Admin replays a past moment with **As of**, they read the data as of that moment and say so.
 
-**Your recent benches** lists your five latest chats with **All chats**; see [Find, rename, pin and delete your chats](#find-rename-pin-and-delete-your-chats).
+**Your recent chats** lists your five latest chats with **All chats**; see [Find, rename, pin and delete your chats](#find-rename-pin-and-delete-your-chats).
 
 ## Ask for a dashboard
 
@@ -507,7 +507,7 @@ A run that a server shutdown interrupts goes back to the queue and starts again,
 
 Home's **Recent chats** lists the five chats you asked in most recently, and **All chats** opens the Chats page at `/chats`.
 A chat is one row however many turns it has: its title, how many turns it has, and the dashboard it is about, if any, with the time of its last message.
-The Ask page's **Your recent benches** lists the same five chats, each with an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
+The Ask page's **Your recent chats** lists the same five chats, each with an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
 
 On the Chats page:
 
@@ -838,7 +838,7 @@ A service and measure found in several sources is taken from the first of Promet
 The server builds every query itself, under a 15 second timeout and fixed series and row limits, and calls no model, so the same data always gives the same moves.
 Each datasource's reading is kept for 5 minutes, so the start page reads each datasource at most once every 5 minutes per window.
 `read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type or index it does not read (`unsupported`, with a message that says why), a datasource with no span metrics or spans (`no_span_data`), a partial answer (`refused`), or one that failed or took longer than 20 seconds.
-`service` and `datasource`, each repeatable, narrow the answer to the bench's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
+`service` and `datasource`, each repeatable, narrow the answer to the chat's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
 
 #### Suggested questions
 
@@ -858,7 +858,7 @@ The version comes from what the data holds: the `service_version` label on the s
 When no source carries versions, the question is left out.
 
 `tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
-`window`, `service` and `datasource` take the bench's scope, as for what changed.
+`window`, `service` and `datasource` take the chat's scope, as for what changed.
 
 #### As of a past moment
 

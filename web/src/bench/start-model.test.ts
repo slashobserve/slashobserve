@@ -173,7 +173,7 @@ describe("start page signals", () => {
   })
 })
 
-describe("recent benches", () => {
+describe("recent chats", () => {
   const now = Date.parse("2026-11-14T21:00:00Z")
   const live = {
     from: "now-1h",

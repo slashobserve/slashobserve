@@ -62,7 +62,7 @@ test("creates a dashboard from a prompt", async ({ page }) => {
   await page.goto("/ask")
   await expect(
     page
-      .getByRole("region", { name: "Your recent benches" })
+      .getByRole("region", { name: "Your recent chats" })
       .getByRole("link", { name: new RegExp(redPrompt) })
       .first()
   ).toBeVisible()
