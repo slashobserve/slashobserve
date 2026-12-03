@@ -273,7 +273,7 @@ A fact of `log_facets` or `log_patterns`, and of `measure_aggregate` on Loki, is
 A count the tool took from a sample of lines is a sampled fact: a `log_facets` count of a field that does not say `exact: true`, and the counts of `log_patterns` when it says `source: server`.
 A Loki index label's `log_facets` count is in bytes, as the tool says with `unit: bytes`, and renders with `bytes` after it.
 
-The finding cites a fact with a placeholder in place of the figure, `{{f3}}`, in its Markdown, title, impact, root cause summary, ruled-out items and next steps.
+The finding cites a fact with a placeholder in place of the figure, `{{f3}}`, in its Markdown, title, impact, root cause summary, ruled-out items, next steps and claims.
 The server writes the value into the text before the finding is stored, so the saved and shown finding holds the number and nobody downstream sees a placeholder.
 A placeholder takes options after colons, in any order:
 
@@ -300,6 +300,14 @@ These are problems with the finding, handled like any other item of the check:
 - Two entries name the same quantity (compared without case or punctuation) with facts whose values are more than 1% apart, or with two different trace ids.
 - An entry's fact is not given in the Markdown or the impact, cited or written within 1% of its value.
 - The Markdown or the impact cites two facts of one quantity with values more than 1% apart: the same tool, statistic and field for the same labels, window and asked query, such as one peak read at two steps, or two durations of one trace.
+
+### Claims
+
+`save_finding` also takes `claims`: the answer again as up to 8 sentences, each with the evidence panels that show it (`evidence-1` is the first panel the finding sends).
+Each claim's text is checked like the Markdown: a cited fact the run does not hold, a typed figure no read gave, a cut trace id and two facts of one quantity with different values are problems of the finding, sent back once with `enforce` and stored as `unverified` after that.
+The server writes each placeholder of a claim out as its value and stores the cited facts as the claim's `figures`, each with the text it shows, its value in the unit shown and that unit, so a reader can set the number apart and compare it with the same claim of another run.
+A figure the built-in agent sends itself is dropped, so every figure of its claims is a fact a read returned.
+A connected agent fills `figures` itself, and the server only checks that each figure's text is in its sentence.
 
 With `enforce`, a `measure`, `logs` or `traces` question (see [Task types](#task-types)) whose finding states a figure, cited or typed, but has no `answers` entry is also sent back once to list them; the item is only in the send-back, never stored, and the second save is accepted.
 The check runs on a finding saved in any of the built-in agent's runs that can save one, so a question asked on Home or in a revision's chat is checked like an investigation, and a suggestion has none.

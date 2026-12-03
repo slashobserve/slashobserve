@@ -19,6 +19,7 @@ import { parseTask, type Task } from "../src/route/route"
 import { uncitedFigures } from "../src/grounding/needfact"
 import { sendBackProblems } from "../src/grounding/problems"
 import {
+  addFact,
   addRead,
   addSourced,
   type Fact,
@@ -559,6 +560,89 @@ describe("with grounding off", () => {
           mechanism: "the pool ran out",
         },
       ],
+      unverified: [],
+    })
+  })
+})
+
+describe("claims", () => {
+  function withFacts(): GroundingRecord {
+    const r = startGrounding("enforce")
+    if (!r) {
+      throw new Error("enforce keeps a record")
+    }
+    addRead(r, `{"value":37,"other":0.25}`, ["checkout"], [])
+    addFact(r, {
+      text: "37",
+      value: 37,
+      kind: "number",
+      of: "query_instant series[0] last",
+    })
+    addFact(r, {
+      text: "0.25",
+      value: 0.25,
+      kind: "duration",
+      unit: "s",
+      of: "trace_stats p95",
+    })
+    return r
+  }
+
+  test("each cited fact becomes a figure of its claim, written out", () => {
+    const r = withFacts()
+    const input = {
+      markdown: "Checkout 5xx reached {{f1}} per minute.",
+      answers: [{ quantity: "checkout 5xx per minute", fact: "f1" }],
+      claims: [
+        {
+          text: "Checkout 5xx reached {{f1}} per minute, p95 {{f2:ms}}.",
+          evidence: ["evidence-1"],
+          figures: [{ text: "made up", value: 1 }],
+        },
+        { text: "Frontend errors repeat the checkout failures." },
+      ],
+    }
+    const check = checkSave(r, input, "how bad is checkout", "measure")
+    expect(check.sendBack).toBe("")
+    expect(savedFinding(r, input, check)).toMatchObject({
+      claims: [
+        {
+          text: "Checkout 5xx reached 37 per minute, p95 250 ms.",
+          evidence: ["evidence-1"],
+          figures: [
+            { text: "37", value: 37 },
+            { text: "250 ms", value: 250, unit: "ms" },
+          ],
+        },
+        { text: "Frontend errors repeat the checkout failures." },
+      ],
+    })
+  })
+
+  test("a figure no read backs is sent back like one in the markdown", () => {
+    const r = withFacts()
+    const input = {
+      markdown: "Checkout 5xx reached {{f1}} per minute.",
+      answers: [{ quantity: "checkout 5xx per minute", fact: "f1" }],
+      claims: [
+        { text: "Card declines held at 4,412 an hour." },
+        { text: "{{f9}} failed" },
+      ],
+    }
+    const check = checkSave(r, input, "how bad is checkout", "measure")
+    expect(check.unverified).toContainEqual({ kind: "figure", text: "4,412" })
+    expect(check.unverified).toContainEqual({ kind: "fact", text: "{{f9}}" })
+  })
+
+  test("with grounding off a claim keeps none of the model's figures", () => {
+    const input = {
+      markdown: "x",
+      claims: [{ text: "x", figures: [{ text: "1", value: 1 }] }],
+    }
+    const check = checkSave(undefined, input, "q", "measure")
+    expect(savedFinding(undefined, input, check)).toEqual({
+      markdown: "x",
+      claims: [{ text: "x" }],
       unverified: [],
     })
   })

@@ -60,8 +60,8 @@ var variants = []variant{
 		},
 		agent: map[string]string{"{new_comment}": "a new comment", "{comment_writers}": "a comment"}},
 	{name: "agent finding", tools: []string{nameSaveFinding},
-		mcp:   map[string]string{"{finding_agent_props}": "", "{cause_agent_props}": ""},
-		agent: map[string]string{"{finding_agent_props}": agentFindingProps, "{cause_agent_props}": agentCauseProps}},
+		mcp:   map[string]string{"{finding_agent_props}": "", "{cause_agent_props}": "", "{claim_figures_prop}": mcpClaimFiguresProp},
+		agent: map[string]string{"{finding_agent_props}": agentFindingProps, "{cause_agent_props}": agentCauseProps, "{claim_figures_prop}": agentClaimFiguresProp}},
 	{name: "build", tools: []string{nameCreateDashboard, nameUpdateDashboard, nameUpdatePanels},
 		mcp: map[string]string{"{upsert_max}": strconv.Itoa(dashboards.MaxUpsertPanels), "{layout_gridpos}": mcpLayoutGridPos},
 		agent: map[string]string{

@@ -75,6 +75,7 @@ type Finding struct {
 	ObserveWorthy                                 bool
 	Structured                                    Structured
 	Unverified                                    []Unverified
+	Claims                                        []Claim
 	Restricted                                    bool
 	Evidence                                      []spec.Panel
 	From, To, CreatedAt                           time.Time

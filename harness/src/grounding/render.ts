@@ -195,13 +195,23 @@ export function format(
   f: Fact,
   options: readonly string[]
 ): { text: string } | { error: string } {
+  const out = shown(f, options)
+  return "error" in out ? out : { text: out.text }
+}
+
+export type Shown = { text: string; value?: number; unit: string }
+
+export function shown(
+  f: Fact,
+  options: readonly string[]
+): Shown | { error: string } {
   if (f.kind === "trace_id") {
     if (options.length > 0) {
       return {
         error: `${f.id} is a trace id, which takes no options; cite it as {{${f.id}}}`,
       }
     }
-    return { text: f.text }
+    return { text: f.text, unit: "" }
   }
   const r: Rendering = {
     value: f.value ?? 0,
@@ -217,29 +227,30 @@ export function format(
     }
   }
   let text = f.text
+  let value = r.value
   if (r.moved || r.digits > 0) {
-    let shown = r.value
     if (r.digits > 0) {
-      shown = significant(r.value, r.digits)
-      const off = relative(shown, r.value)
+      value = significant(r.value, r.digits)
+      const off = relative(value, r.value)
       if (off > renderTolerance) {
         return {
-          error: `{{${f.id}:${r.digits}}} would show ${plain(shown)}, ${formatFloat(off * 100, "f", 1)}% away from ${plain(r.value)}; give more significant figures`,
+          error: `{{${f.id}:${r.digits}}} would show ${plain(value)}, ${formatFloat(off * 100, "f", 1)}% away from ${plain(r.value)}; give more significant figures`,
         }
       }
-      if (f.sampled && shown > r.value) {
+      if (f.sampled && value > r.value) {
         return {
-          error: `{{${f.id}:${r.digits}}} would show at least ${plain(shown)}, above the ${plain(r.value)} counted in a sample; give more significant figures`,
+          error: `{{${f.id}:${r.digits}}} would show at least ${plain(value)}, above the ${plain(r.value)} counted in a sample; give more significant figures`,
         }
       }
     }
-    text = plain(shown)
+    text = plain(value)
   }
+  const unit = unitText[r.unit] ?? ""
   if (!r.bare) {
-    text += unitText[r.unit] ?? ""
+    text += unit
   }
   if (f.sampled) {
     text = sampledLead + text
   }
-  return { text }
+  return { text, value, unit: unit.trim() }
 }

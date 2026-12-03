@@ -186,6 +186,7 @@ It carries up to four evidence panels, each a panel whose query the server ran a
 It covers one window of time, shown under the answer with when it was found.
 
 A finding starts with one plain sentence, names the window it used, and says what it did not check.
+It may also carry its answer as [claims](#claims), one sentence each with the evidence that shows it.
 When your request names a length or a form, such as two sentences or a list, the text is exactly that, with no extra evidence prose and no link to the page you asked on.
 A read that was refused, failed or empty still gets one short clause, so a short answer stays correct.
 The evidence panels are not part of that limit and still come with an answer that gives counts.
@@ -198,6 +199,19 @@ The observation is in a folder and follows that folder's access; see [Observatio
 An investigation about a dashboard files its observation in that dashboard's folder when you can edit it.
 Otherwise it files it in your My Dashboards, or in General when you have none.
 It stays there when the dashboard moves.
+
+### Claims
+
+`claims` splits the answer into up to 8 sentences of at most 300 characters, in the order of the Markdown, which stays the whole answer for any reader that does not show claims.
+Each claim has:
+
+- `text`: the sentence on one line, shown as plain text, never as Markdown or HTML.
+- `figures`: up to 6 numbers the sentence states, each with the `text` it shows (always a part of the sentence), its `value`, its `unit` and, from a connected agent, the `quantity` it measures; see [Claims](../concepts/investigate.md#claims) for how the built-in agent's figures are checked.
+- `evidence`: the ids of the finding's evidence panels that show it, such as `evidence-2`, which a reader numbers E2.
+- `inferred`: true when the claim cites no evidence panel, so the agent reasoned it rather than showing it.
+
+A claim that names a panel the finding does not have, a figure that is not in its sentence or more than 8 claims is refused with the reason, and the agent fixes it and saves again.
+Claims are a field of the run's `finding` in `GET /observe/{id}`, `get_run`, `get_chat` and `observe status --json`, and of `GET /findings/{id}`; a finding saved before claims existed has none.
 
 ### What the agent reads
 

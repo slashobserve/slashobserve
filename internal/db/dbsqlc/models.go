@@ -376,6 +376,7 @@ type Finding struct {
 	Unverified         []byte
 	Causes             []byte
 	KeptAt             pgtype.Timestamptz
+	Claims             []byte
 }
 
 type Folder struct {

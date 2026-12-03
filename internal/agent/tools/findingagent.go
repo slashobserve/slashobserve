@@ -18,6 +18,9 @@ const (
 		`"reads_refused":{"type":"integer","minimum":0,"maximum":1000,"description":"Built-in agent only: reads refused at the call limit."},` +
 		`"unchecked":{"type":"array","maxItems":8,"items":{"type":"object","properties":{"datasource":{"type":"string"},"code":{"type":"string"}},"required":["datasource","code"],"additionalProperties":false},"description":"Built-in agent only: reads that did not finish."}`
 
+	mcpClaimFiguresProp   = `,"figures":{"type":"array","maxItems":6,"description":"Each number the sentence states, so readers can compare two runs.","items":{"type":"object","properties":{"text":{"type":"string","maxLength":40,"description":"The number exactly as text writes it, such as 37/min."},"value":{"type":"number"},"unit":{"type":"string","maxLength":16},"quantity":{"type":"string","maxLength":80,"description":"What it measures, such as checkout 5xx per minute."}},"required":["text","value"],"additionalProperties":false}}`
+	agentClaimFiguresProp = `,"figures":{"type":"array","maxItems":6,"items":{"type":"object"},"description":"Built-in agent only: filled from the facts cited in text."}`
+
 	agentCauseProps = `,"signals":{"type":"object","properties":{"kinds":{"type":"array","items":{"type":"string","enum":["metrics","logs","traces"]}},"component":{"type":"boolean"},"onset_read":{"type":"boolean"},"onset_fact":{"type":"boolean"},"trigger_read":{"type":"boolean"},"ruled_out":{"type":"boolean"}},"additionalProperties":false},` +
 		`"score":{"type":"number","minimum":0,"maximum":1},"band":{"type":"string","enum":["high","medium","low"]},` +
 		`"queries":{"type":"array","maxItems":6,"items":{"type":"string","maxLength":400}}`

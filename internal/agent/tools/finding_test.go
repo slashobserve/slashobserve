@@ -861,3 +861,31 @@ func TestMarkdownWithoutSuggestedChangeOnlyWhenTheFieldIsSet(t *testing.T) {
 		t.Errorf("field set: got %q", got)
 	}
 }
+
+func TestSaveFindingKeepsEachClaimWithTheEvidenceItCites(t *testing.T) {
+	r := newFindingRig(t)
+	run := Run{Mode: ModeCreate, Prompt: "what is going on with checkout"}
+	body := `{"markdown":"Checkout 5xx rose to 37/min.","evidence":[` + evidencePanel("Errors", "up") + `],"claims":[` +
+		`{"text":"Checkout 5xx rose to 37/min.","evidence":["evidence-1"],"figures":[{"text":"37/min","value":37,"unit":"/min"}]},` +
+		`{"text":"Frontend errors repeat the checkout failures."}]}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, body)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Claims) != 2 || f.Claims[0].Evidence[0] != "evidence-1" || f.Claims[0].Figures[0].Value != 37 || !f.Claims[1].Inferred() {
+		t.Errorf("claims = %+v", f.Claims)
+	}
+	res = r.callIn(t, &Run{Mode: ModeCreate, Prompt: "again"}, editorCaller, nameSaveFinding, `{"markdown":"x","claims":[{"text":"x","evidence":["evidence-1"]}]}`)
+	if body, ok := res.Content.(errorBody); !res.IsError || !ok || !strings.Contains(body.Message, "claims[0].evidence names evidence-1") {
+		t.Errorf("a claim citing a panel the finding lacks: %#v", res.Content)
+	}
+}

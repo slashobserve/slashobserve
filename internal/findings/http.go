@@ -134,6 +134,32 @@ func StructuredJSONOf(s Structured) StructuredJSON {
 	return out
 }
 
+type FigureJSON struct {
+	Text     string  `json:"text"`
+	Value    float64 `json:"value"`
+	Unit     *string `json:"unit"`
+	Quantity *string `json:"quantity"`
+}
+
+type ClaimJSON struct {
+	Text     string       `json:"text"`
+	Figures  []FigureJSON `json:"figures"`
+	Evidence []string     `json:"evidence"`
+	Inferred bool         `json:"inferred"`
+}
+
+func ClaimsJSON(claims []Claim) []ClaimJSON {
+	out := make([]ClaimJSON, len(claims))
+	for i, c := range claims {
+		j := ClaimJSON{Text: c.Text, Figures: make([]FigureJSON, len(c.Figures)), Evidence: append([]string{}, c.Evidence...), Inferred: c.Inferred()}
+		for k, f := range c.Figures {
+			j.Figures[k] = FigureJSON{Text: f.Text, Value: f.Value, Unit: httpapi.OptionalString(f.Unit), Quantity: httpapi.OptionalString(f.Quantity)}
+		}
+		out[i] = j
+	}
+	return out
+}
+
 type FindingJSON struct {
 	ID             string            `json:"id"`
 	ObservationID  *string           `json:"observation_id"`
@@ -144,6 +170,7 @@ type FindingJSON struct {
 	Title          string            `json:"title"`
 	Markdown       string            `json:"markdown"`
 	Evidence       []spec.Panel      `json:"evidence"`
+	Claims         []ClaimJSON       `json:"claims"`
 
 	SuggestedChange *string `json:"suggested_change"`
 	ObserveWorthy   bool    `json:"observe_worthy"`
@@ -207,6 +234,7 @@ func JSONOf(f Finding, url string) FindingJSON {
 		Title:          f.Title,
 		Markdown:       f.Markdown,
 		Evidence:       evidence,
+		Claims:         ClaimsJSON(f.Claims),
 
 		SuggestedChange: httpapi.OptionalString(f.SuggestedChange),
 		ObserveWorthy:   f.ObserveWorthy,

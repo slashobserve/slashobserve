@@ -22,6 +22,7 @@ const reviewedSchema = z.object({
   ruled_out: texts,
   next_steps: texts,
   causes: z.array(z.object({ mechanism: text }).nullable()).nullish(),
+  claims: z.array(z.object({ text }).nullable()).nullish(),
 })
 
 export type FindingInput = {
@@ -34,6 +35,7 @@ export type FindingInput = {
   ruled_out?: string[]
   next_steps?: string[]
   causes?: { mechanism?: string }[]
+  claims?: string[]
 }
 
 export function parseReviewed(input: unknown): FindingInput | undefined {
@@ -54,6 +56,7 @@ export function parseReviewed(input: unknown): FindingInput | undefined {
     ruled_out: strings(v.ruled_out),
     next_steps: strings(v.next_steps),
     causes: (v.causes ?? []).map((c) => ({ mechanism: c?.mechanism ?? "" })),
+    claims: (v.claims ?? []).map((c) => c?.text ?? ""),
   }
   if (v.root_cause) {
     out.root_cause = {

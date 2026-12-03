@@ -7518,6 +7518,28 @@ export interface components {
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
         };
+        /** @description One number a claim states, so a reader can show it in a monospace face and line it up with the same figure of another run. */
+        FindingClaimFigure: {
+            /** @description The number exactly as the claim's `text` writes it, such as "37/min" or "at least 1250"; it always occurs in `text`. */
+            text: string;
+            /** @description The value the figure stands for, in `unit`; for a built-in agent's claim it is the value of the fact the figure cites, converted to the unit it is shown in. */
+            value: number;
+            /** @description The unit of `value`, such as "ms", "%" or "/min"; null when the figure has none. */
+            unit: string | null;
+            /** @description What the figure measures in a few words, such as "checkout 5xx per minute", for matching it across runs; null when the agent named none, which the built-in agent never does. */
+            quantity: string | null;
+        };
+        /** @description One sentence of the answer. Claim text is agent text: render it as plain text, never as Markdown or HTML. */
+        FindingClaim: {
+            /** @description The sentence, one line with no Markdown; a built-in agent's citations of facts are already written out as their values. */
+            text: string;
+            /** @description The numbers the sentence states, in the order the agent gave them. The built-in agent's figures are exactly the facts the sentence cites, each read by the run and checked by its grounding; a connected agent's are its own. Empty when the sentence states no number or the agent listed none. */
+            figures: components["schemas"]["FindingClaimFigure"][];
+            /** @description The ids of the finding's evidence panels that show the claim, such as `evidence-1`; each is the `id` of a panel in `evidence`, numbered E1 to E8 in that order. */
+            evidence: string[];
+            /** @description True when the claim cites no evidence panel, so the agent reasoned it from what it read rather than showing it. */
+            inferred: boolean;
+        };
         FindingAskOn: {
             /** Format: uuid */
             dashboard_id: string;
@@ -7554,6 +7576,8 @@ export interface components {
             markdown: string;
             /** @description Up to 4 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-4`. */
             evidence: Record<string, unknown>[];
+            /** @description The answer as one-sentence claims, in the order of `markdown`, each with the evidence panels that show it. `markdown` stays the whole answer for readers that do not show claims. Empty when the agent listed none, and for every finding saved before claims existed. */
+            claims?: components["schemas"]["FindingClaim"][];
             /** @description One plain-text sentence describing the change the person asked for or the nearest safe one, which only an ask about a dashboard may carry; null when the agent suggested none. Nothing applies it until a person starts a revision with it. */
             suggested_change: string | null;
             /** @description True when the agent judged the answer worth keeping as an observation, because it describes a jump, a drop or an error spike; it only promotes saving the answer and saves nothing. */

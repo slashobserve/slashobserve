@@ -71,6 +71,7 @@ type SaveInput struct {
 	ObserveWorthy   bool
 	Structured      Structured
 	Unverified      []Unverified
+	Claims          []Claim
 	ClaimEpoch      int
 }
 

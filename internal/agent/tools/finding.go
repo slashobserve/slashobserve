@@ -50,6 +50,8 @@ const (
 	propFindingObserveWorthy   = `"observe_worthy":{"type":"boolean","description":"True when the answer shows a jump, drop or error spike."}`
 	propFindingAnswers         = `"answers":{"type":"array","maxItems":10,"items":{"type":"object","properties":{"quantity":{"type":"string"},"fact":{"type":"string"}},"required":["quantity","fact"]},"description":"When results gave fact ids: each quantity asked, in a few words, with the one fact id answering it, cited in markdown as {{f1}}."}`
 
+	propFindingClaims = `"claims":{"type":"array","maxItems":8,"description":"The answer as claims, one sentence each, in the markdown's order, figures written as in the markdown. evidence lists the panels that show it, evidence-1 being the first you send; a claim with none is shown as Inferred.","items":{"type":"object","properties":{"text":{"type":"string","maxLength":300},"evidence":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}}{claim_figures_prop}},"required":["text"],"additionalProperties":false}}`
+
 	propFindingOnset    = `"onset":{"type":"string","description":"Absolute RFC 3339 time."}`
 	propFindingImpact   = `"impact":{"type":"string","maxLength":300}`
 	propFindingConf     = `"confidence":{"type":"string","enum":["high","medium","low"]}`
@@ -69,7 +71,7 @@ const (
 	maxSuggestedChangeRunes = 500
 
 	schemaFindingHead       = `{"type":"object","properties":{` + propFindingTitle + `,` + propFindingMarkdown + `,` + propFindingEvidence + `,` + propFindingFrom + `,` + propFindingTo + `,`
-	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `{finding_agent_props}`
+	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `,` + propFindingClaims + `{finding_agent_props}`
 	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc
 	schemaFindingEnd        = `},"required":["markdown"],"additionalProperties":false}`
 
@@ -114,9 +116,10 @@ type findingInput struct {
 	To       string            `json:"to"`
 	AskOn    string            `json:"ask_on_dashboard_id"`
 
-	SuggestedChange string            `json:"suggested_change"`
-	ObserveWorthy   bool              `json:"observe_worthy"`
-	Answers         []json.RawMessage `json:"answers"`
+	SuggestedChange string                `json:"suggested_change"`
+	ObserveWorthy   bool                  `json:"observe_worthy"`
+	Answers         []json.RawMessage     `json:"answers"`
+	Claims          []findings.ClaimInput `json:"claims"`
 
 	findings.StructuredInput
 	agentFinding
@@ -352,14 +355,25 @@ func (r *Registry) checkFinding(ctx context.Context, principal auth.Principal, i
 		return findings.SaveInput{}, res, false, nil
 	}
 	save := findings.SaveInput{Title: title, Markdown: markdown, From: from, To: to}
-	if len(in.Evidence) == 0 {
-		return save, Result{}, true, nil
+	if len(in.Evidence) > 0 {
+		d, res, ok, err := r.evidenceDashboard(ctx, principal, save, in.Evidence, now)
+		if err != nil || !ok {
+			return findings.SaveInput{}, res, false, err
+		}
+		save.Evidence = d.Panels
 	}
-	d, res, ok, err := r.evidenceDashboard(ctx, principal, save, in.Evidence, now)
-	if err != nil || !ok {
-		return findings.SaveInput{}, res, false, err
+	return withClaims(save, in.Claims)
+}
+
+func withClaims(save findings.SaveInput, raw []findings.ClaimInput) (findings.SaveInput, Result, bool, error) {
+	claims, err := findings.CheckClaims(raw)
+	if err == nil {
+		save.Claims = claims
+		err = save.CheckEvidenceRefs()
 	}
-	save.Evidence = d.Panels
+	if err != nil {
+		return findings.SaveInput{}, invalid("%s", err), false, nil
+	}
 	return save, Result{}, true, nil
 }
 

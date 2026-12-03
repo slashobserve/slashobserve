@@ -49,6 +49,7 @@
 ## Run-only fields
 
 - In a built-in run (`tools.Run.BuiltIn`) `save_finding` stores `unverified`, `reads_refused`, `unchecked` and each cause's `signals`, `score`, `band` and `queries` (`findingagent.go`); a connected agent's are ignored.
+- `save_finding` takes `claims` in every run on both surfaces; only each claim's `figures` is worded per surface (`{claim_figures_prop}`), because the harness fills the built-in agent's from the facts the claim cites.
 - `note_hypotheses` (`ledger.go`) is registered only when the investigation loop is on (`TestTheLedgerToolIsRegisteredOnlyWhenTheLoopIsOn`).
 - `read_series` (`readseries.go`) is investigate-only: at most 50 series within 120 KiB.
 - `brief.Structured` marks a datasource `everyone` through `Service.everyoneReads`; those are the sources of the preflight sweep.
