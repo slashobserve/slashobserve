@@ -4870,6 +4870,46 @@ components:
           minimum: 0
         budget:
           $ref: "#/components/schemas/AgentStepBudget"
+        query:
+          $ref: "#/components/schemas/AgentStepQuery"
+    AgentStepQuery:
+      type: object
+      additionalProperties: false
+      required: [datasource_uid, datasource_name, text, rows, series, points, empty]
+      description: >-
+        Set on a step of `query_range` or `query_instant` that ran, and absent on every other step, a failed query included.
+        Hidden, with the message, on a `redacted` run.
+      properties:
+        datasource_uid:
+          type: string
+          description: The uid of the datasource the query ran on.
+        datasource_name:
+          type: string
+          description: The datasource's display name when the query ran.
+        text:
+          type: string
+          maxLength: 2000
+          description: The query as the agent sent it, before variables are replaced, cut to 2000 characters.
+        rows:
+          type: integer
+          minimum: 0
+          description: The table rows the query returned in all, 0 when it returned no table.
+        series:
+          type: integer
+          minimum: 0
+          description: The series the query returned.
+        points:
+          type: integer
+          minimum: 0
+          description: The points across those series.
+        empty:
+          type: boolean
+          description: True when the query returned no data; an empty read is a result, not a failure.
+        evidence_id:
+          type: string
+          description: >-
+            Set once the run saves a finding, on a step whose datasource and query text (spacing aside) match a query of one of the finding's evidence panels: that panel's id, such as `evidence-1`.
+            Absent when no evidence panel runs the same query.
     AgentStepBudget:
       type: object
       additionalProperties: false

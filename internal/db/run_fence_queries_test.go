@@ -11,7 +11,7 @@ import (
 const claimQuery = "ClaimAgentRequest"
 
 var holderQueries = []string{
-	"RenewAgentRequestLease", "AppendAgentRequestStep",
+	"RenewAgentRequestLease", "AppendAgentRequestStep", "GetAgentRequestStepsForUpdate", "SetAgentRequestSteps",
 	"InsertAgentRequestBuild", "UpdateAgentRequestBuild", "AgentRequestBuildHeld", "RebaseAgentRequestBuild", "DeleteAgentRequestBuild", "DeleteCommittedAgentRequestBuild",
 	"MarkAgentRequestCommitted", "MarkAgentRequestFindingCommitted",
 	"SucceedAgentRequest", "SucceedSuggestRequest", "SucceedFindingRequest", "SucceedProposalRequest",

@@ -6828,6 +6828,26 @@ export interface components {
             message: string;
             duration_ms: number;
             budget?: components["schemas"]["AgentStepBudget"];
+            query?: components["schemas"]["AgentStepQuery"];
+        };
+        /** @description Set on a step of `query_range` or `query_instant` that ran, and absent on every other step, a failed query included. Hidden, with the message, on a `redacted` run. */
+        AgentStepQuery: {
+            /** @description The uid of the datasource the query ran on. */
+            datasource_uid: string;
+            /** @description The datasource's display name when the query ran. */
+            datasource_name: string;
+            /** @description The query as the agent sent it, before variables are replaced, cut to 2000 characters. */
+            text: string;
+            /** @description The table rows the query returned in all, 0 when it returned no table. */
+            rows: number;
+            /** @description The series the query returned. */
+            series: number;
+            /** @description The points across those series. */
+            points: number;
+            /** @description True when the query returned no data; an empty read is a result, not a failure. */
+            empty: boolean;
+            /** @description Set once the run saves a finding, on a step whose datasource and query text (spacing aside) match a query of one of the finding's evidence panels: that panel's id, such as `evidence-1`. Absent when no evidence panel runs the same query. */
+            evidence_id?: string;
         };
         /** @description Set on a `stage` step that records an investigation's call limit growing, and absent on every other step. The step's `message` says the same in words, built only from these numbers, for example `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`. */
         AgentStepBudget: {

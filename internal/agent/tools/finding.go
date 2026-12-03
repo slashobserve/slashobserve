@@ -220,7 +220,30 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	} else {
 		out.Note = scoreNote
 	}
-	return success(stepSavedAnswer, out), nil
+	res = success(stepSavedAnswer, out)
+	res.Evidence = r.evidenceQueries(ctx, f.Evidence)
+	return res, nil
+}
+
+func (r *Registry) evidenceQueries(ctx context.Context, panels []spec.Panel) []revisions.EvidenceQuery {
+	var out []revisions.EvidenceQuery
+	uids := map[string]string{}
+	for _, p := range panels {
+		for _, q := range p.Queries {
+			ref := cmp.Or(q.Datasource, p.Datasource)
+			if q.Query == "" || ref == "" {
+				continue
+			}
+			if _, seen := uids[ref]; !seen {
+				uids[ref] = ref
+				if inst, err := r.deps.Datasources.For(ctx, ref); err == nil {
+					uids[ref] = inst.UID
+				}
+			}
+			out = append(out, revisions.EvidenceQuery{PanelID: p.ID, DatasourceUID: uids[ref], Text: q.Query})
+		}
+	}
+	return out
 }
 
 func runWindow(ctx context.Context, run Run) (time.Time, time.Time) {

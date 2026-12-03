@@ -316,6 +316,15 @@ SET steps = (
 ) || jsonb_build_array(@step::jsonb)
 WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch::integer;
 
+-- name: GetAgentRequestStepsForUpdate :one
+SELECT steps FROM agent_requests
+WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch::integer
+FOR UPDATE;
+
+-- name: SetAgentRequestSteps :execrows
+UPDATE agent_requests SET steps = @steps::jsonb
+WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch::integer;
+
 -- name: SeedAgentRequestStep :execrows
 UPDATE agent_requests
 SET steps = steps || jsonb_build_array(@step::jsonb)

@@ -40,6 +40,7 @@ func (s *Steps) RecordStep(ctx context.Context, req Request, st Step) {
 	st.Attempt = req.Attempt
 	st.At = st.At.UTC()
 	st.DurationMS = max(st.DurationMS, 0)
+	st.Query = cleanStepQuery(st.Query)
 	payload, err := json.Marshal(st)
 	if err != nil {
 		s.logger.WarnContext(ctx, "record agent request step", logattrs.Failure("agent_step_encode_failed", err, slog.String("agent_request_id", req.ID), slog.String("tool", st.Tool))...)

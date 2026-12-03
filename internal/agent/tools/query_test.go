@@ -1155,3 +1155,20 @@ func TestQueryInstantShowsTheWholePageOfLogLines(t *testing.T) {
 		t.Fatalf("rows = %v truncated = %v, want all 50 lines of the page", summary.Table, summary.Truncated)
 	}
 }
+
+func TestAQueryStepCountsItsSeriesPointsAndRows(t *testing.T) {
+	inst := datasource.Instance{UID: "prom", Name: "Prometheus"}
+	s := querySummary{Series: []seriesOut{{Points: 3}, {Points: 4}}, Table: &tableOut{TotalRows: 9}}
+	res := s.ranOn(inst, "up")
+	q := res.Query
+	if q == nil || q.DatasourceUID != "prom" || q.DatasourceName != "Prometheus" || q.Text != "up" || q.Series != 2 || q.Points != 7 || q.Rows != 9 || q.Empty {
+		t.Fatalf("query = %+v", q)
+	}
+	empty := querySummary{Empty: true}.ranOn(inst, "absent").Query
+	if !empty.Empty || empty.Rows != 0 || empty.Points != 0 {
+		t.Fatalf("empty query = %+v", empty)
+	}
+	if !strings.HasSuffix(res.Step, ": 2 series, 9 rows") {
+		t.Fatalf("step = %q", res.Step)
+	}
+}

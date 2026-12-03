@@ -38,6 +38,7 @@ const (
 	MaxDraftBytes                    = 64 << 10
 	MaxSteps                         = 1000
 	MaxStepMessageRunes              = 200
+	MaxStepQueryRunes                = 2000
 	BuildRetentionDays               = 7
 	UnclaimedFor                     = 10 * time.Minute
 	ReplyRetryFor                    = 24 * time.Hour
@@ -313,6 +314,7 @@ type Step struct {
 	Message    string      `json:"message"`
 	DurationMS int64       `json:"duration_ms"`
 	Budget     *StepBudget `json:"budget,omitempty"`
+	Query      *StepQuery  `json:"query,omitempty"`
 }
 
 type StepBudget struct {
@@ -322,8 +324,26 @@ type StepBudget struct {
 	Hypotheses []string `json:"hypotheses,omitempty"`
 }
 
+type StepQuery struct {
+	DatasourceUID  string `json:"datasource_uid"`
+	DatasourceName string `json:"datasource_name"`
+	Text           string `json:"text"`
+	Rows           int    `json:"rows"`
+	Series         int    `json:"series"`
+	Points         int    `json:"points"`
+	Empty          bool   `json:"empty"`
+	EvidenceID     string `json:"evidence_id,omitempty"`
+}
+
+type EvidenceQuery struct {
+	PanelID       string
+	DatasourceUID string
+	Text          string
+}
+
 type StepRecorder interface {
 	RecordStep(ctx context.Context, req Request, s Step)
+	LinkEvidence(ctx context.Context, req Request, evidence []EvidenceQuery)
 }
 
 type Revision struct {

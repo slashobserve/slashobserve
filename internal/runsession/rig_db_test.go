@@ -74,6 +74,12 @@ func (l *stepLog) RecordStep(_ context.Context, _ revisions.Request, st revision
 	l.steps = append(l.steps, st)
 }
 
+func (l *stepLog) LinkEvidence(_ context.Context, _ revisions.Request, evidence []revisions.EvidenceQuery) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	revisions.LinkEvidence(l.steps, evidence)
+}
+
 func (l *stepLog) all() []revisions.Step {
 	l.mu.Lock()
 	defer l.mu.Unlock()

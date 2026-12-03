@@ -47,3 +47,7 @@ func (s *Service) Authenticate(ctx context.Context, header string) (RunAccess, b
 func (s *Service) RecordStep(ctx context.Context, req revisions.Request, st revisions.Step) {
 	s.steps.RecordStep(ctx, req, st)
 }
+
+func (s *Service) LinkEvidence(ctx context.Context, req revisions.Request, evidence []revisions.EvidenceQuery) {
+	s.steps.LinkEvidence(ctx, req, evidence)
+}

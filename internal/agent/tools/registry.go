@@ -142,6 +142,8 @@ type Result struct {
 	App        json.RawMessage
 	Ledger     []revisions.Hypothesis
 	AllTools   bool
+	Query      *revisions.StepQuery
+	Evidence   []revisions.EvidenceQuery
 }
 
 type Edits struct {

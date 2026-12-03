@@ -1782,6 +1782,24 @@ func (q *Queries) GetAgentRequestSavedVersion(ctx context.Context, arg GetAgentR
 	return i, err
 }
 
+const getAgentRequestStepsForUpdate = `-- name: GetAgentRequestStepsForUpdate :one
+SELECT steps FROM agent_requests
+WHERE id = $1 AND status = 'running' AND claim_epoch = $2::integer
+FOR UPDATE
+`
+
+type GetAgentRequestStepsForUpdateParams struct {
+	ID         pgtype.UUID
+	ClaimEpoch int32
+}
+
+func (q *Queries) GetAgentRequestStepsForUpdate(ctx context.Context, arg GetAgentRequestStepsForUpdateParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getAgentRequestStepsForUpdate, arg.ID, arg.ClaimEpoch)
+	var steps []byte
+	err := row.Scan(&steps)
+	return steps, err
+}
+
 const getAssigneeName = `-- name: GetAssigneeName :one
 SELECT coalesce(
   (SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE $1::text = 'grant' AND g.id = $2::uuid),
@@ -2757,6 +2775,25 @@ type SeedAgentRequestStepParams struct {
 
 func (q *Queries) SeedAgentRequestStep(ctx context.Context, arg SeedAgentRequestStepParams) (int64, error) {
 	result, err := q.db.Exec(ctx, seedAgentRequestStep, arg.Step, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setAgentRequestSteps = `-- name: SetAgentRequestSteps :execrows
+UPDATE agent_requests SET steps = $1::jsonb
+WHERE id = $2 AND status = 'running' AND claim_epoch = $3::integer
+`
+
+type SetAgentRequestStepsParams struct {
+	Steps      []byte
+	ID         pgtype.UUID
+	ClaimEpoch int32
+}
+
+func (q *Queries) SetAgentRequestSteps(ctx context.Context, arg SetAgentRequestStepsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAgentRequestSteps, arg.Steps, arg.ID, arg.ClaimEpoch)
 	if err != nil {
 		return 0, err
 	}
