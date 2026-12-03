@@ -11,7 +11,7 @@ import type { components } from "@/api/schema.gen"
 import { AuthorMark } from "@/components/author-mark"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
   SelectContent,
@@ -324,13 +324,15 @@ export function SharePreviewCard({
         <label htmlFor={noteId} className="text-[13px] font-medium">
           Note (optional)
         </label>
-        <Input
+        <Textarea
           id={noteId}
           value={note}
+          rows={3}
           maxLength={shareNoteLimit}
           placeholder="Add a line for the thread"
           autoComplete="off"
           onChange={(event) => setNote(event.target.value)}
+          className="min-h-[72px] resize-none"
         />
       </div>
       {problem === null || problem === undefined ? null : (
