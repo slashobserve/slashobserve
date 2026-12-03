@@ -81,6 +81,18 @@ func (r *Runner) Defaults(ctx context.Context, d *spec.Dashboard, rng datasource
 	return r.complete(ctx, d, len(d.Variables), rng, given, user, newVarState())
 }
 
+func (r *Runner) Selected(ctx context.Context, d *spec.Dashboard, name string, rng datasource.TimeRange, given map[string]Selection, user datasource.QueryUser) (Selection, error) {
+	idx := variableIndex(d, name)
+	if idx < 0 {
+		return Selection{}, fmt.Errorf("%w: %q", ErrUnknownVariable, name)
+	}
+	selections, err := r.complete(ctx, d, idx+1, rng, given, user, newVarState())
+	if err != nil {
+		return Selection{}, err
+	}
+	return selections[name], nil
+}
+
 func (r *Runner) complete(ctx context.Context, d *spec.Dashboard, upto int, rng datasource.TimeRange, given map[string]Selection, user datasource.QueryUser, st *varState) (map[string]Selection, error) {
 	given = withoutEmptyApplied(d, given)
 	for _, name := range slices.Sorted(maps.Keys(given)) {

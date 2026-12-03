@@ -110,13 +110,37 @@ func (d *PublicData) values(c *gin.Context) {
 	}
 	defer release()
 	name := c.Param("name")
-	upto := max(0, slices.IndexFunc(v.dashboard.Variables, func(v spec.Variable) bool { return v.Name == name }))
-	selections, ok := d.selections(c, link, v, p, upto)
+	idx := slices.IndexFunc(v.dashboard.Variables, func(v spec.Variable) bool { return v.Name == name })
+	if idx >= 0 && v.dashboard.Variables[idx].Type == spec.DatasourceVariable {
+		d.frozenDatasource(c, link, v, p, name, idx)
+		return
+	}
+	selections, ok := d.selections(c, link, v, p, max(0, idx))
 	if !ok {
 		return
 	}
 	p.selections = selections
 	d.h.serveValues(c, p, v, name, &cachedVersion{id: link.DashboardID, version: link.Version})
+}
+
+func (d *PublicData) frozenDatasource(c *gin.Context, link public.Resolved, v loadedVersion, p params, name string, idx int) {
+	selections, ok := d.selections(c, link, v, p, idx+1)
+	if !ok {
+		return
+	}
+	rng, _, err := p.timeRange(v.dashboard, time.Now())
+	if err != nil {
+		d.h.fail(c, err)
+		return
+	}
+	ctx := c.Request.Context()
+	user, _ := cacheScope(ctx, v)
+	selected, err := d.h.runner.Selected(ctx, v.dashboard, name, valuesRange(rng), selections, user)
+	if err != nil {
+		d.h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, newValuesEntry(spec.PlainOptions(selected.Values...), false).response(false))
 }
 
 func (d *PublicData) open(c *gin.Context, allowMaxDataPoints bool) (link public.Resolved, v loadedVersion, p params, release func(), ok bool) {

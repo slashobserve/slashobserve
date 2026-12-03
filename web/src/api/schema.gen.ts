@@ -4027,7 +4027,7 @@ export interface paths {
         };
         /**
          * List the values of one variable of a public link's dashboard.
-         * @description Needs no session or key: the token in the path is the only credential. Behaves like the variable values of a dashboard version, for the link's latest version. The `var-<name>` selections of earlier variables follow the link's rule, as for panel data, and a selection for the listed variable or a later one is ignored. An error keeps its code and answers a fixed text per code, as for panel data.
+         * @description Needs no session or key: the token in the path is the only credential. Behaves like the variable values of a dashboard version, for the link's latest version. The `var-<name>` selections of earlier variables follow the link's rule, as for panel data, and a selection for the listed variable or a later one is ignored. A datasource variable lists only the datasource the link uses, the stored one or the dashboard's default, never the other datasources of its type. An error keeps its code and answers a fixed text per code, as for panel data.
          */
         get: operations["getPublicVariableValues"];
         put?: never;

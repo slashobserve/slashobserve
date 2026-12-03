@@ -180,6 +180,35 @@ func TestPublicValuesSeeOnlyEarlierSelections(t *testing.T) {
 	}
 }
 
+func TestPublicValuesOfADatasourceVariableListOnlyItsFrozenValue(t *testing.T) {
+	hn := newPreviewHarness(t)
+	d := testDashboard()
+	d.Variables = append([]spec.Variable{{Name: "ds", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Default: &spec.Selection{Values: []string{"prom"}}}}, d.Variables...)
+	hn.specs.known[specKey{id: hn.id, version: 1}] = d
+	router := hn.publicRouter(fakePublicLinks{
+		"default": hn.publicLink(public.ModeFree, 1, nil),
+		"stored":  hn.publicLink(public.ModeFrozen, 1, map[string][]string{"ds": {"other"}}),
+		"free":    hn.publicLink(public.ModeFree, 1, map[string][]string{"ds": {"other"}}),
+	})
+	cases := []struct {
+		path string
+		want []string
+	}{
+		{"/api/v1/public/default/variables/ds/values?" + window, []string{"prom"}},
+		{"/api/v1/public/default/variables/ds/values?" + window + "&var-ds=other", []string{"prom"}},
+		{"/api/v1/public/stored/variables/ds/values?" + window, []string{"other"}},
+		{"/api/v1/public/free/variables/ds/values?" + window + "&var-ds=prom", []string{"other"}},
+	}
+	for _, c := range cases {
+		if got := decodeValues(t, publicGet(router, c.path)).Values; !slices.Equal(got, c.want) {
+			t.Fatalf("%s listed %v, want %v", c.path, got, c.want)
+		}
+	}
+	if hn.heldSlots() != 0 {
+		t.Fatalf("%d slots held", hn.heldSlots())
+	}
+}
+
 func TestVariableOptionsShareTheValuesCacheAndTheSlots(t *testing.T) {
 	hn := newHarness(t)
 	d := testDashboard()
