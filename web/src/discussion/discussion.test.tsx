@@ -426,7 +426,7 @@ describe("Discussion with a run", () => {
     return {
       ...message("m2", agent, "2020-11-10T09:01:00Z"),
       body: "Answered.",
-      answer: { finding: finding(), can_save: canSave },
+      answer: { finding: finding(), can_save: canSave, run: null },
     }
   }
 
@@ -470,6 +470,7 @@ describe("Discussion with a run", () => {
         answer: {
           finding: finding({ observe_worthy: true }),
           can_save: true,
+          run: null,
         },
       },
     ]
@@ -496,6 +497,7 @@ describe("Discussion with a run", () => {
           answer: {
             finding: finding({ suggested_change: "Add a p99 panel" }),
             can_save: true,
+            run: null,
           },
         },
       ],

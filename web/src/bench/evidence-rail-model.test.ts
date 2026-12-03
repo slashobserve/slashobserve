@@ -6,6 +6,7 @@ import {
   askAboutEvidence,
   evidenceDataPanel,
   firstQueryText,
+  pickedFirst,
   railContentWidth,
   railDocks,
   railFigureId,
@@ -214,6 +215,23 @@ describe("railDocks", () => {
     expect(
       shownSidebarWidth({ width: 300, collapsed: false, folded: true })
     ).toBe(52)
+  })
+})
+
+describe("pickedFirst", () => {
+  const items = [{ id: "e1" }, { id: "e2" }, { id: "e3" }]
+
+  it("moves the picked evidence to the top and keeps the rest in order", () => {
+    expect(pickedFirst(items, "e2").map((item) => item.id)).toEqual([
+      "e2",
+      "e1",
+      "e3",
+    ])
+  })
+
+  it("keeps the order when nothing known is picked", () => {
+    expect(pickedFirst(items, null)).toBe(items)
+    expect(pickedFirst(items, "e9")).toBe(items)
   })
 })
 

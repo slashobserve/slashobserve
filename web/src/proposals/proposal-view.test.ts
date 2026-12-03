@@ -66,6 +66,7 @@ function conflict(over: Partial<MergeConflict> = {}): MergeConflict {
 
 function proposal(over: Partial<Proposal> = {}): Proposal {
   return {
+    query_check: null,
     ...summary(),
     spec: {
       specVersion: "0",

@@ -38,6 +38,7 @@ function composerBox() {
 
 function chat(id: string, title: string, over: Partial<Chat> = {}): Chat {
   return {
+    queued_turn: null,
     id,
     title,
     dashboard_id: dashboardId,
