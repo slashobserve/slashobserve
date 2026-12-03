@@ -30,7 +30,11 @@ WHERE id = (
 RETURNING *;
 
 -- name: ArchiveChat :one
-WITH archived AS (
+WITH unqueued AS (
+  DELETE FROM chat_queued_turns q
+  USING chats c
+  WHERE q.chat_id = c.id AND c.id = @id AND c.owner_kind = @owner_kind AND c.owner_id = @owner_id
+), archived AS (
   UPDATE chats SET archived_at = coalesce(archived_at, clock_timestamp())
   WHERE chats.id = @id AND owner_kind = @owner_kind AND owner_id = @owner_id
   RETURNING *

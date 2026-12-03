@@ -131,7 +131,7 @@ func TestChatControlErrorLines(t *testing.T) {
 		{"rerun refused", []string{"rerun", stoppedID, "--live"}, 409, `{"error":"x","code":"invalid_transition","state":"running","allowed_actions":["cancel"]}`, "request " + stoppedID + " cannot be re-run"},
 		{"rerun replay needs an Admin", []string{"rerun", stoppedID, "--as-of", "1700000000000"}, 403, `{"error":"x","code":"forbidden_role"}`, "a replay time needs the Admin role"},
 		{"rerun of someone else's", []string{"rerun", stoppedID, "--live"}, 403, `{"error":"x","code":"forbidden"}`, "only the person who made request " + stoppedID + " can re-run it"},
-		{"conclude refused", []string{"conclude", stoppedID}, 409, `{"error":"x","code":"not_concludable","state":"running","allowed_actions":[],"reason":"not_investigation"}`, "is not a running investigation, so it cannot be asked to conclude (it is Running, reason not_investigation)"},
+		{"conclude refused", []string{"conclude", stoppedID}, 409, `{"error":"x","code":"not_concludable","state":"running","allowed_actions":[],"reason":"not_investigation"}`, "is not a running investigation or one stopped at its call budget, so it cannot be asked to conclude (it is Running, reason not_investigation)"},
 		{"resume refused", []string{"resume", stoppedID}, 409, `{"error":"x","code":"not_continuable","state":"failed","allowed_actions":[],"reason":"failure_code"}`, "cannot be resumed"},
 		{"continue an unfinished investigation", []string{"continue", stoppedID}, 409, `{"error":"x","code":"not_continuable","state":"failed","allowed_actions":[],"reason":"investigation"}`, "did not stop at its model-call budget"},
 	}

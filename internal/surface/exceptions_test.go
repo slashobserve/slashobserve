@@ -27,6 +27,7 @@ const (
 	viaApply            = "observe dashboards apply saves a spec file as a new dashboard or a new version through provision/apply, which is keyed by the file path, so a retried write does not duplicate"
 	presenceReport      = "an open dashboard page reports itself every 20 seconds, for people only; agents and the CLI read who is looking with list_dashboard_viewers and observe dashboards viewers"
 	auditFileExport     = "an audit export is a file of up to a million rows for a person to keep; an MCP answer holds at most 16 KiB, so agents page the same events with search_audit_events"
+	chatTurnsInOrder    = "the turns of one chat run one at a time in the order they were sent, so an agent or the CLI queues the next turn by starting it with chat_id (start_run, observe --chat); the question held on the server is the web app's editable next turn"
 	personInvestigates  = "an investigation is a person's decision: no MCP tool starts, retries, re-runs, continues or resumes one, and only an investigation resumes; people resume one in the web app or the CLI"
 	notBuilt            = "no tool or command yet"
 )
@@ -85,8 +86,10 @@ var exceptions = map[string]exception{
 
 	"listObserveRequestShareTargets": {MCP: notBuilt, CLI: notBuilt},
 
-	"listChatPins":    {MCP: personOnly, CLI: personOnly},
-	"pinChatEvidence": {MCP: personOnly, CLI: personOnly},
+	"listChatPins":         {MCP: personOnly, CLI: personOnly},
+	"pinChatEvidence":      {MCP: personOnly, CLI: personOnly},
+	"queueChatTurn":        {MCP: chatTurnsInOrder, CLI: chatTurnsInOrder},
+	"removeQueuedChatTurn": {MCP: chatTurnsInOrder, CLI: chatTurnsInOrder},
 
 	"getFolder":            {MCP: notBuilt, CLI: notBuilt},
 	"deleteFolder":         {MCP: noMCPDeletes},

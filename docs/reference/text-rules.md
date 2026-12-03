@@ -69,7 +69,8 @@ The server checks the characters of a field in this order and reports the first 
 | Observation text block | 8000 | no |
 | Chat title | 120 | yes |
 | Public link label | 80 | yes |
-| Prompt, continue note, saved prompt body, comment and thread message | 4000 | no |
+| Prompt, queued chat question, continue note, saved prompt body, comment and thread message | 4000 | no |
+| Note on a shared answer | 500 | yes |
 | Annotation text | 2000 | no |
 
 The limits count characters.

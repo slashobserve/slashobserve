@@ -90,7 +90,7 @@ var RunMachine = lifecycle.Machine[State, Action]{
 		{Action: ActionClaim, From: []State{StateQueued, StateRunning}, To: []State{StateRunning}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionRelease, From: []State{StateRunning}, To: []State{StateQueued}, Event: activity.TypeRunReleased, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionCancel, From: []State{StateQueued, StateRunning, StateCanceling}, To: []State{StateCanceling, StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.Requester}},
-		{Action: ActionConclude, From: []State{StateRunning}, Who: []lifecycle.Who{lifecycle.Requester}},
+		{Action: ActionConclude, From: []State{StateRunning, StateFailed}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionSucceed, From: []State{StateRunning, StateCanceling}, To: []State{StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionFail, From: []State{StateRunning}, To: []State{StateFailed}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionSettle, From: []State{StateQueued, StateCanceling}, To: []State{StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
@@ -145,8 +145,15 @@ func (f runFacts) retryable() bool {
 	return !f.continued && !f.retried && (f.source == SourceObserve || f.source == SourceInvestigate || (f.source == SourcePrompt && f.onDashboard))
 }
 
+// A failed investigation concludes only after it stopped at a budget, in a successor that starts with the conclude flag set.
 func (f runFacts) concludable() bool {
-	return f.source == SourceInvestigate && !f.concluding
+	if f.source != SourceInvestigate {
+		return false
+	}
+	if f.state == StateFailed {
+		return !f.asOfBarred && !f.continued && !f.retried && slices.Contains(moreCallsFailures, f.failure)
+	}
+	return !f.concluding
 }
 
 // An investigation continues with more calls only after it stopped at a budget, and resumes only after a provider failure.
@@ -218,6 +225,14 @@ func (f runFacts) reasonAgainst(a Action) string {
 	switch a {
 	case ActionContinue:
 		return f.continueReason()
+	case ActionConclude:
+		if f.state != StateFailed {
+			return ""
+		}
+		if !slices.Contains(moreCallsFailures, f.failure) {
+			return ReasonFailureCode
+		}
+		return f.successorReason()
 	case ActionResume:
 		if !slices.Contains(resumeFailures, f.failure) {
 			return ReasonFailureCode

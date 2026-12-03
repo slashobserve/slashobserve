@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -27,6 +28,7 @@ var (
 	ErrRunNotFound  = errors.New("agent request not found")
 	ErrNotShareable = errors.New("only a private question asked in a chat can be shared, and one asked on Home only into an observation")
 	ErrNoAnswer     = errors.New("the request has no answer to share")
+	ErrNoteTooLong  = fmt.Errorf("the note and the question together must be at most %d characters; shorten the note", maxBodyRunes)
 
 	errAlreadyShared = errors.New("the request was shared by another call")
 	errWrongThread   = &InvalidInputError{Code: CodeWrongThread, Message: "thread_id must be a thread on the dashboard or observation the question was about"}
@@ -49,6 +51,7 @@ type ShareInput struct {
 	RunID         pgtype.UUID
 	ThreadID      pgtype.UUID
 	ObservationID pgtype.UUID
+	Note          string
 }
 
 type Shared struct {
@@ -59,6 +62,7 @@ type Shared struct {
 
 type share struct {
 	by        auth.Principal
+	body      string
 	run       dbsqlc.AgentRequest
 	subject   Target
 	finding   pgtype.UUID
@@ -106,9 +110,23 @@ func (s *Service) ShareRun(ctx context.Context, by auth.Principal, in ShareInput
 	return Shared{Thread: w.thread, Message: w.message}, nil
 }
 
+func sharedBody(prompt, note string) (string, error) {
+	if note == "" {
+		return prompt, nil
+	}
+	body := note + "\n\n" + prompt
+	if utf8.RuneCountInString(body) > maxBodyRunes {
+		return "", ErrNoteTooLong
+	}
+	return body, nil
+}
+
 func (s *Service) shareOf(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest, in ShareInput) (share, error) {
 	sh := share{by: by, run: run}
 	var err error
+	if sh.body, err = sharedBody(run.Prompt, in.Note); err != nil {
+		return share{}, err
+	}
 	if sh.subject, sh.onThePage, err = s.shareTarget(ctx, by, run, in); err != nil {
 		return share{}, err
 	}
@@ -171,7 +189,7 @@ func (s *Service) postShare(ctx context.Context, sh share, threadID pgtype.UUID)
 		if targetOf(row) != sh.subject {
 			return written{}, errWrongThread
 		}
-		return s.reply(ctx, sh.by, row, sc, ReplyInput{Body: sh.run.Prompt}, opts)
+		return s.reply(ctx, sh.by, row, sc, ReplyInput{Body: sh.body}, opts)
 	}
 	sc, err := s.scopeOf(ctx, sh.by, sh.subject)
 	if err != nil {
@@ -188,13 +206,13 @@ func (s *Service) postShare(ctx context.Context, sh share, threadID pgtype.UUID)
 		if err != nil {
 			return written{}, err
 		}
-		return s.reply(ctx, sh.by, row, sc, ReplyInput{Body: sh.run.Prompt, BlockID: open.BlockID}, opts)
+		return s.reply(ctx, sh.by, row, sc, ReplyInput{Body: sh.body, BlockID: open.BlockID}, opts)
 	}
 	return w, err
 }
 
 func openInputOf(sh share) (OpenInput, error) {
-	in := OpenInput{Target: sh.subject, Body: sh.run.Prompt}
+	in := OpenInput{Target: sh.subject, Body: sh.body}
 	if sh.subject.Kind == KindDashboard && sh.run.PanelID.Valid {
 		in.PanelID = &sh.run.PanelID.String
 	}

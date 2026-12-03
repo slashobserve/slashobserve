@@ -35,6 +35,7 @@ function panel(id: string, title: string) {
 
 function proposal(over: Partial<Proposal> = {}): Proposal {
   return {
+    query_check: null,
     id: proposalId,
     dashboard_id: dashboardId,
     state: "open",

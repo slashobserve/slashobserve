@@ -122,8 +122,8 @@ func TestAllowedActions(t *testing.T) {
 		}), []Action{ActionCancel, ActionPin, ActionArchive}},
 		{"running investigation for a non-requester", base(func(f *runFacts) { f.state = StateRunning; f.source = SourceInvestigate; f.requester = false }), []Action{}},
 		{"running prompt takes no conclude", base(func(f *runFacts) { f.state = StateRunning; f.buildPanels = 0 }), []Action{ActionCancel, ActionPin, ActionArchive}},
-		{"investigation stopped at its ceiling continues with more calls", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureCallCeiling }), []Action{ActionContinue, ActionRetry, ActionPin, ActionArchive}},
-		{"investigation stopped at the cost limit continues", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureBudgetExhausted }), []Action{ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation stopped at its ceiling continues with more calls", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureCallCeiling }), []Action{ActionConclude, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation stopped at the cost limit continues", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureBudgetExhausted }), []Action{ActionConclude, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
 		{"investigation failed on the provider resumes", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureRateLimited }), []Action{ActionResume, ActionRetry, ActionPin, ActionArchive}},
 		{"investigation already continued neither continues nor resumes", base(func(f *runFacts) {
 			f.source = SourceInvestigate

@@ -120,6 +120,7 @@ type agentRequestJSON struct {
 	QueuePosition       *int        `json:"queue_position"`
 	CancelRequestedAt   *string     `json:"cancel_requested_at"`
 	ConcludeRequestedAt *string     `json:"conclude_requested_at"`
+	DailySpendLimitUSD  *float64    `json:"daily_spend_limit_usd,omitempty"`
 	CanceledBy          *authorJSON `json:"canceled_by"`
 	CanCancel           bool        `json:"can_cancel"`
 	ReadOnly            bool        `json:"read_only"`
@@ -248,6 +249,8 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.GET("/chats", auth.RoleViewer, h.listChats)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)
 	api.PUT("/chats/:id/scope", auth.RoleViewer, h.setChatScope)
+	api.PUT("/chats/:id/queued-turn", auth.RoleViewer, h.queueChatTurn)
+	api.DELETE("/chats/:id/queued-turn", auth.RoleViewer, h.removeQueuedChatTurn)
 	api.DELETE("/chats/:id", auth.RoleViewer, h.archiveChat)
 }
 

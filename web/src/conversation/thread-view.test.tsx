@@ -139,7 +139,7 @@ function answered(
   return {
     ...reply,
     actor,
-    answer: { finding: finding(patch), can_save: canSave },
+    answer: { finding: finding(patch), can_save: canSave, run: null },
   }
 }
 

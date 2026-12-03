@@ -187,16 +187,22 @@ func readQuery(c *gin.Context, allowed map[string]bool) (url.Values, bool) {
 }
 
 type moveJSON struct {
-	Service    string   `json:"service"`
-	Measure    Measure  `json:"measure"`
-	Label      string   `json:"label"`
-	Datasource string   `json:"datasource"`
-	Previous   float64  `json:"previous"`
-	Current    float64  `json:"current"`
-	Factor     *float64 `json:"factor"`
-	Direction  string   `json:"direction"`
-	Change     string   `json:"change"`
-	Since      *string  `json:"since,omitempty"`
+	Service    string      `json:"service"`
+	Measure    Measure     `json:"measure"`
+	Label      string      `json:"label"`
+	Datasource string      `json:"datasource"`
+	Previous   float64     `json:"previous"`
+	Current    float64     `json:"current"`
+	Factor     *float64    `json:"factor"`
+	Direction  string      `json:"direction"`
+	Change     string      `json:"change"`
+	Since      *string     `json:"since,omitempty"`
+	Points     []pointJSON `json:"points,omitempty"`
+}
+
+type pointJSON struct {
+	At    string  `json:"at"`
+	Value float64 `json:"value"`
 }
 
 type readJSON struct {
@@ -295,6 +301,9 @@ func moveOut(m Move) moveJSON {
 	if m.Since != nil {
 		since := httpapi.FormatTime(*m.Since)
 		out.Since = &since
+	}
+	for _, p := range m.Points {
+		out.Points = append(out.Points, pointJSON{At: httpapi.FormatTime(p.At), Value: rounded(p.PerMinute)})
 	}
 	return out
 }

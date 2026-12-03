@@ -24,6 +24,7 @@ const dashboardId = "5b0e3c55-6a8e-4e1f-9d0a-0d6f1f6f7f10"
 
 function chat(id: string, title: string, overrides: Partial<Chat> = {}): Chat {
   return {
+    queued_turn: null,
     id,
     title,
     dashboard_id: null,

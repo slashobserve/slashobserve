@@ -53,10 +53,11 @@ type Service struct {
 	datasourceReadable DatasourceReadable
 	dailyMaxCostUSD    float64
 	models             []string
+	queuedKick         chan pgtype.UUID
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}}
+	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}, queuedKick: make(chan pgtype.UUID, queuedTurnKickBuffer)}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -346,6 +347,7 @@ type InvestigateParams struct {
 	ContinuesID      pgtype.UUID
 	ContinueNote     string
 	ExtraCalls       int
+	Conclude         bool
 
 	Assignee        Assignee
 	Trigger         string
@@ -440,6 +442,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ContinueNote: pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""},
 		ExtraCalls:   httpapi.Int32(p.ExtraCalls),
 		Model:        s.modelColumn(ctx, p.Assignee),
+		Conclude:     p.Conclude,
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue investigate request")
@@ -1189,6 +1192,9 @@ func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint 
 		return err
 	}
 	s.runEnded(ctx, savepoint, row)
+	if err := savepoint(func(q *dbsqlc.Queries) error { return s.queuedTurnDue(ctx, q, row) }); err != nil {
+		s.logger.WarnContext(ctx, "mark the queued turn of an ended agent request's chat", logattrs.Failure("queued_turn_due_failed", err, slog.String("agent_request_id", row.ID.String()))...)
+	}
 	return nil
 }
 

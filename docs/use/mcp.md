@@ -300,6 +300,7 @@ An Editor reviews it:
 
 1. `list_proposals` shows the open proposals of a dashboard.
 2. `get_proposal` returns the proposal with its changes and preview, the conflicts a merge would hit and the field-by-field diff.
+   Its `query_check` counts the data panels the save that made the head revision added or changed, each of which ran its queries before the save, and how many of them returned data.
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
@@ -1837,6 +1838,8 @@ Asks a running investigation you started to stop exploring and save its finding 
 - Nothing is canceled and nothing the run read is lost; a connected agent that ignores the request runs on until its own end.
 - Asking again while the run is still running answers the run.
 - A run that is not a running investigation answers `not_concludable` with its `state`, the `allowed_actions` you have and a `reason`.
+- Concluding an investigation that already stopped at its call budget starts a new run, and an investigation is a person's decision, so it answers `investigation_person_only` for one.
+  A person concludes it with `observe conclude` or in the web app.
 - Only the person or key that started the run may: anyone else gets `forbidden` on a run they can see on a dashboard and `not_found` on any other.
 
 #### `list_chats`
@@ -1936,6 +1939,7 @@ Shows the answer of a private question (`start_run` with `kind` `ask`) to the pe
 - With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
 - A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
   A wrong target is refused with `invalid_thread` and the reason.
+- `note` posts one line of your own, at most 500 characters, before the question in the same comment; a note that makes the comment longer than 4000 characters is refused with `invalid_request`.
 - It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
   A run is shared once.
 - Only the one who asked can share it, and only when you can comment there.
@@ -2103,7 +2107,8 @@ Calls one approved tool of an MCP source and returns its text.
   - `source_unavailable` when the source did not answer in 20 seconds or could not be reached, including an address the [outbound allowlist](../operate/outbound-access.md) no longer allows.
   A source that is down never fails a run: the agent reads the refusal and goes on.
 - Every call goes through the outbound allowlist and is recorded in the [audit trail](../reference/audit-queries.md) as `mcp_source.call`.
-  Inside a run it also counts toward the run's call limit and shows as a step.
+  Inside a run it also counts toward the run's call limit and shows as a step whose `source` names the source it called, hidden with the step's text from a reader who sees the run redacted.
+  When the run answered in a dashboard thread, the thread's answer carries a `run` summary: its number of `calls`, who worked it (`assigned_kind`) and each distinct tool it used, with the source for `call_mcp_tool`.
 
 ### Run claim tools
 

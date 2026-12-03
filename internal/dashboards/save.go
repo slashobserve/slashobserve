@@ -60,6 +60,7 @@ type ProposeInput struct {
 	RequestID   pgtype.UUID
 	Partial     bool
 	Checked     bool
+	QueryCheck  QueryCheck
 	Awaits      Awaits
 	InTx        func(q *dbsqlc.Queries) error
 }
@@ -199,17 +200,20 @@ func (s *Service) parentSpec(ctx context.Context, in SaveInput) *spec.Dashboard 
 	return parent
 }
 
-func (s *Service) CheckProposal(ctx context.Context, by auth.Principal, id pgtype.UUID, base int, next *spec.Dashboard, partial bool) error {
+func (s *Service) CheckProposal(ctx context.Context, by auth.Principal, id pgtype.UUID, base int, next *spec.Dashboard, partial bool) (QueryCheck, error) {
 	prev, err := s.VersionSpec(ctx, id, base)
 	if err != nil {
-		return err
+		return QueryCheck{}, err
 	}
 	prevUnverified, err := s.store.unverified(ctx, id, base)
 	if err != nil {
-		return err
+		return QueryCheck{}, err
 	}
-	_, err = s.verify(ctx, by, prev, prevUnverified, next, partial)
-	return err
+	unverified, err := s.verify(ctx, by, prev, prevUnverified, next, partial)
+	if err != nil {
+		return QueryCheck{}, err
+	}
+	return CheckOf(prev, next, unverified), nil
 }
 
 func (s *Service) persist(ctx context.Context, by auth.Principal, in SaveInput) (SaveResult, error) {

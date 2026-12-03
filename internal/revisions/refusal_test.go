@@ -39,7 +39,11 @@ func TestARefusedContinueOrRetryNamesItsReason(t *testing.T) {
 		{"retry of a queued run", with(func(f *runFacts) { f.state, f.retried = StateQueued, true }), ActionRetry, ""},
 		{"cancel has no reason beyond the state", with(func(f *runFacts) { f.continued = true }), ActionCancel, ""},
 		{"conclude of a running prompt", with(func(f *runFacts) { f.state = StateRunning }), ActionConclude, ReasonNotAnInvestigation},
-		{"conclude of a finished investigation", with(func(f *runFacts) { f.source = SourceInvestigate }), ActionConclude, ""},
+		{"conclude of an investigation that failed for another reason", with(func(f *runFacts) { f.source = SourceInvestigate }), ActionConclude, ReasonFailureCode},
+		{"conclude of a succeeded investigation", with(func(f *runFacts) { f.state, f.source = StateSucceeded, SourceInvestigate }), ActionConclude, ""},
+		{"conclude of an investigation at its ceiling that was continued", with(func(f *runFacts) {
+			f.source, f.failure, f.continued = SourceInvestigate, FailureCallCeiling, true
+		}), ActionConclude, ReasonContinued},
 		{"continue of an investigation that stopped for another reason", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureNoFinding }), ActionContinue, ReasonInvestigation},
 		{"resume of a build run", with(func(f *runFacts) { f.failure = FailureProviderError }), ActionResume, ReasonNotAnInvestigation},
 		{"resume of an investigation that hit its budget", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureCallCeiling }), ActionResume, ReasonFailureCode},
