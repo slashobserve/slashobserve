@@ -12,6 +12,7 @@ export type NeedsYouAction =
       to: ItemLink
     }
   | { kind: "retry"; requestId: string }
+  | { kind: "decide-access"; requestId: string; name: string }
 
 function linkAction(
   item: InboxItem,
@@ -34,6 +35,12 @@ export function needsYouAction(item: InboxItem): NeedsYouAction | null {
       return linkAction(item, "Open")
     case "access_request":
       return linkAction(item, inGeneral(item) ? "Change role" : "Share")
+    case "datasource_access":
+      return {
+        kind: "decide-access",
+        requestId: item.target.id,
+        name: item.target_title ?? "this datasource",
+      }
     case "run_failed":
       return item.target.kind === "run"
         ? { kind: "retry", requestId: item.target.id }

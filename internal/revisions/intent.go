@@ -89,6 +89,11 @@ func AskedPrivately(row dbsqlc.AgentRequest) bool {
 	return chatAsk(row) && !row.Investigation
 }
 
+// SharedPrivately is a chat answer its requester shares into a thread (ShareRun): a chat ask that is not an investigation, or a private investigation.
+func SharedPrivately(row dbsqlc.AgentRequest) bool {
+	return AskedPrivately(row) || PrivateAsk(row)
+}
+
 func chatAsk(row dbsqlc.AgentRequest) bool {
 	return Intent(row.Intent) == IntentAsk && row.ChatID.Valid
 }

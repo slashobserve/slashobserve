@@ -65,6 +65,7 @@ var (
 	usageKeys    = []string{"model", "input_tokens", "output_tokens"}
 	linkKeys     = []string{"object", "title", "prefix", "expires_at"}
 	accessKeys   = []string{"object", "title", "general", "requested_by"}
+	dsAccessKeys = []string{"uid", "name", "requested_by"}
 	accountKeys  = []string{"name", "role", "takes_runs", "key_id", "key_name", "expires_at"}
 	personKeys   = []string{"name", "email", "role", "from_role", "to_role", "manual", "source", "sessions", "grants"}
 	webhookKeys  = []string{"name", "host", "event_types", "changes", "url_changed"}
@@ -263,6 +264,9 @@ var catalog = map[Action]Spec{
 	"public_link.revoke":                 change(CategoryAdmin, linkKeys),
 	"access_request.open":                change(CategoryAdmin, accessKeys),
 	"access_request.grant":               change(CategoryAdmin, accessKeys),
+	"datasource_access.request":          change(CategoryAdmin, dsAccessKeys),
+	"datasource_access.grant":            change(CategoryAdmin, dsAccessKeys),
+	"datasource_access.decline":          change(CategoryAdmin, dsAccessKeys),
 	"folder.permissions_change":          change(CategoryAdmin, permissionKeys, sharingKeys),
 	"team.create":                        change(CategoryAdmin),
 	"team.delete":                        change(CategoryAdmin),

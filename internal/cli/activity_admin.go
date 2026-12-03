@@ -20,6 +20,7 @@ type adminData struct {
 	PersonName string `json:"person_name"`
 	Reason     string `json:"reason"`
 	Domain     string `json:"domain"`
+	UID        string `json:"uid"`
 	Title      string `json:"title"`
 	Object     struct {
 		Kind string `json:"kind"`
@@ -96,6 +97,9 @@ func describeAdmin(e activityEvent) (string, bool) {
 	if line, ok := describeAccessRequest(e.Type, d); ok {
 		return line, true
 	}
+	if line, ok := describeDatasourceAccess(e.Type, d); ok {
+		return line, true
+	}
 	return describeIntegration(e.Type, d)
 }
 
@@ -169,6 +173,22 @@ func describeAccessRequest(typ string, d adminData) (string, bool) {
 			who = "someone"
 		}
 		return "granted comment access to " + object + " asked for by " + who, true
+	}
+	return "", false
+}
+
+func describeDatasourceAccess(typ string, d adminData) (string, bool) {
+	who := text(d.RequestedBy.Name)
+	if who == "" {
+		who = "someone"
+	}
+	switch typ {
+	case "datasource_access.requested":
+		return "asked Admins for read access to the datasource " + text(d.UID), true
+	case "datasource_access.granted":
+		return "granted read access to " + quotedName("datasource", d.Name) + " asked for by " + who + "; everyone can read it now", true
+	case "datasource_access.declined":
+		return "declined read access to " + quotedName("datasource", d.Name) + " asked for by " + who, true
 	}
 	return "", false
 }

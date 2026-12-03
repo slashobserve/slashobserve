@@ -9,6 +9,7 @@ import { RelativeTime, useNow } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { dashboardsHealthQuery } from "@/health/queries"
+import { DatasourceAccessDecision } from "@/inbox/datasource-access"
 import { InboxRow } from "@/inbox/inbox-row"
 import { itemText, type InboxItem } from "@/inbox/inbox-item"
 import { useInboxPanelStore } from "@/inbox/inbox-panel-store"
@@ -85,6 +86,14 @@ function ActionControl({
   if (action.kind === "retry") {
     return (
       <RetryAction requestId={action.requestId} label={label("Try again")} />
+    )
+  }
+  if (action.kind === "decide-access") {
+    return (
+      <DatasourceAccessDecision
+        requestId={action.requestId}
+        name={action.name}
+      />
     )
   }
   return (

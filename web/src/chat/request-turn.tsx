@@ -74,7 +74,6 @@ import {
   StepRows,
   StepTicks,
   useElapsed,
-  type StepAskAdmin,
   type StepRerun,
 } from "@/bench/step-rows"
 import { evidenceItems } from "@/bench/claims-model"
@@ -97,8 +96,10 @@ import { FindingCard } from "@/findings/finding-card"
 import { evidencePanels, type Finding } from "@/findings/queries"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
+import { useAskAdmin } from "./ask-admin"
 import { BuildCard } from "./build-card"
 import { ResultCard } from "./result-card"
+import { useShareFinding } from "./share-finding"
 import { StepTimeline, type AnswerTarget } from "./step-timeline"
 import {
   RetryButton,
@@ -117,10 +118,6 @@ import {
 } from "./turn-model"
 
 const reconnectingAfterFailures = 2
-
-// Off until the server can take a request for access; pass a handler to show
-// "Ask an admin" on a step that read a datasource the requester cannot.
-const askAdmin: StepAskAdmin | null = null
 
 export type TurnSummary = OriginFields & {
   id: string
@@ -430,6 +427,7 @@ export function RequestTurn({
         }
   const openNewRun = useOpenNewRun(request, onRetried, opensRunsIn)
   const own = request.requested_by.id === principal.id
+  const shareFinding = useShareFinding(detail, about, own)
   const mayReadBuild = own || live?.read_only === true
   const active = isActive(request.status)
   const stalled = active && stopsPolling(query.error)
@@ -480,6 +478,7 @@ export function RequestTurn({
     to: detail?.to ?? null,
   }
   const notChecked = finding?.not_checked ?? []
+  const askAdmin = useAskAdmin(notChecked)
   const evidenceTitles = useMemo(
     () =>
       new Map(
@@ -850,8 +849,10 @@ export function RequestTurn({
                   chatId={detail.chat_id ?? undefined}
                   actions={answerActions}
                   canSave={own}
+                  onShareIntoThread={shareFinding.onShare}
                 />
               )}
+              {shareFinding.panel}
               {detail.finding.ask_on !== null && words !== null ? (
                 <AskOnDashboard askOn={detail.finding.ask_on} prompt={words} />
               ) : null}

@@ -26,7 +26,7 @@ const CodeWrongThread = "invalid_thread"
 
 var (
 	ErrRunNotFound  = errors.New("agent request not found")
-	ErrNotShareable = errors.New("only a private question asked in a chat can be shared, and one asked on Home only into an observation")
+	ErrNotShareable = errors.New("only a private question or investigation asked in a chat can be shared, and one asked on Home only into an observation")
 	ErrNoAnswer     = errors.New("the request has no answer to share")
 	ErrNoteTooLong  = fmt.Errorf("the note and the question together must be at most %d characters; shorten the note", maxBodyRunes)
 
@@ -79,7 +79,7 @@ func (s *Service) shareableRun(ctx context.Context, by auth.Principal, id pgtype
 		return dbsqlc.AgentRequest{}, fmt.Errorf("read agent request: %w", err)
 	case run.RequestedByKind != string(by.Kind) || run.RequestedByID.String() != by.ID:
 		return dbsqlc.AgentRequest{}, ErrRunNotFound
-	case !revisions.AskedPrivately(run):
+	case !revisions.SharedPrivately(run):
 		return dbsqlc.AgentRequest{}, ErrNotShareable
 	}
 	return run, nil

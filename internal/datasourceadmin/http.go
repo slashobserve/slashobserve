@@ -35,6 +35,10 @@ func (h *Handler) Register(api auth.Routes) {
 	g.GET("/:uid/config", auth.RoleAdmin, h.get)
 	g.PATCH("/:uid", auth.RoleAdmin, h.update)
 	g.DELETE("/:uid", auth.RoleAdmin, h.remove)
+	g.POST("/:uid/access-requests", auth.RoleViewer, auth.RequireUser, h.requestAccess)
+	g.GET("/:uid/access-requests", auth.RoleAdmin, auth.RequireUser, h.listAccess)
+	api.POST("/datasource-access-requests/:id/grant", auth.RoleAdmin, auth.RequireUser, h.grantAccess)
+	api.POST("/datasource-access-requests/:id/decline", auth.RoleAdmin, auth.RequireUser, h.declineAccess)
 }
 
 type writeBody struct {

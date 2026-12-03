@@ -1932,6 +1932,7 @@ Shows what `share_answer` with the same `thread_id` or `observation_id` would ma
 #### `share_answer`
 
 Shows the answer of a private question (`start_run` with `kind` `ask`) to the people who can read the dashboard or observation it was about.
+A private investigation, started in a chat with no observation, shares its finding the same way; the thread never gets the rest of the chat or the hypothesis ledger.
 
 - It takes `run_id`.
   It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.

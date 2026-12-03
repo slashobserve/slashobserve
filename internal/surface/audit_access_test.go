@@ -25,6 +25,7 @@ const (
 	wrongKind       outcome = "400 invalid_request"
 	noModel         outcome = "503 agent_unavailable"
 	sessionRequired outcome = "403 user_session_required"
+	keyRefused      outcome = "403 forbidden"
 	unknownSource   outcome = "refused unknown_datasource"
 )
 
@@ -68,6 +69,8 @@ func (o observed) classify(want string, list bool) outcome {
 		return forbiddenRole
 	case o.status == http.StatusForbidden && o.code == "user_session_required":
 		return sessionRequired
+	case o.status == http.StatusForbidden && o.code == "forbidden":
+		return keyRefused
 	case o.status == http.StatusConflict && o.code == "datasource_read_only":
 		return builtInReadOnly
 	case o.status == http.StatusBadRequest && o.code == "invalid_request":
@@ -286,9 +289,16 @@ func datasourceRESTRows() []surfaceRow {
 }
 
 func datasourceMutationRows() []surfaceRow {
+	asks := onAuditDatasource(http.MethodPost, "/access-requests", "/access-requests", `{}`, auditUID)
+	asks.admin = builtInReadOnly
+	asks.special = func(c caller) (outcome, bool) { return keyRefused, c.kind == serviceAccountKey }
+	lists := adminOnlyDatasource(http.MethodGet, "/access-requests", "", builtInReadOnly)
+	lists.special = func(c caller) (outcome, bool) { return keyRefused, c.kind == serviceAccountKey && c.admin() }
 	return []surfaceRow{
 		adminOnlyDatasource(http.MethodPatch, "", `{"name":"renamed"}`, builtInReadOnly),
 		adminOnlyDatasource(http.MethodDelete, "", "", builtInReadOnly),
+		asks,
+		lists,
 	}
 }
 

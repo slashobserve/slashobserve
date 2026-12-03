@@ -49,17 +49,18 @@ func ParseTriage(s string) (Triage, bool) {
 type Reason string
 
 const (
-	ReasonProposal       Reason = "proposal"
-	ReasonRequestedBlock Reason = "requested_block"
-	ReasonMention        Reason = "mention"
-	ReasonReply          Reason = "reply"
-	ReasonRunFailed      Reason = "run_failed"
-	ReasonRepaired       Reason = "repaired"
-	ReasonProposalClosed Reason = "proposal_closed"
-	ReasonAccessRequest  Reason = "access_request"
+	ReasonProposal         Reason = "proposal"
+	ReasonRequestedBlock   Reason = "requested_block"
+	ReasonMention          Reason = "mention"
+	ReasonReply            Reason = "reply"
+	ReasonRunFailed        Reason = "run_failed"
+	ReasonRepaired         Reason = "repaired"
+	ReasonProposalClosed   Reason = "proposal_closed"
+	ReasonAccessRequest    Reason = "access_request"
+	ReasonDatasourceAccess Reason = "datasource_access"
 )
 
-var Reasons = []Reason{ReasonProposal, ReasonRequestedBlock, ReasonMention, ReasonReply, ReasonRunFailed, ReasonRepaired, ReasonProposalClosed, ReasonAccessRequest}
+var Reasons = []Reason{ReasonProposal, ReasonRequestedBlock, ReasonMention, ReasonReply, ReasonRunFailed, ReasonRepaired, ReasonProposalClosed, ReasonAccessRequest, ReasonDatasourceAccess}
 
 const (
 	UnreadCap = 100

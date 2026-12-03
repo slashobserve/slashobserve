@@ -357,6 +357,21 @@ type Datasource struct {
 	Audience    string
 }
 
+type DatasourceAccessRequest struct {
+	ID            pgtype.UUID
+	DatasourceID  pgtype.UUID
+	RequesterID   pgtype.UUID
+	RequesterName string
+	Reason        string
+	ActivitySeq   int64
+	CreatedAt     pgtype.Timestamptz
+	Decision      pgtype.Text
+	DecidedAt     pgtype.Timestamptz
+	DecidedByKind pgtype.Text
+	DecidedByID   pgtype.UUID
+	DecidedByName pgtype.Text
+}
+
 type DraftQuerySpend struct {
 	PrincipalKey string
 	WindowStart  pgtype.Timestamptz
