@@ -4,6 +4,7 @@ import { useNavigate, useRouteContext } from "@tanstack/react-router"
 
 import { ScopeBar } from "@/bench/scope-bar"
 import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
+import { StartSignals, useStartFromHome } from "@/bench/start-signals"
 import { agentZone } from "@/lib/time"
 
 import { Button } from "@/components/ui/button"
@@ -19,7 +20,6 @@ import { dashboardTitlesQuery } from "@/shell/palette-queries"
 import { useOpenSentTurn } from "./open-sent"
 import { composerPlaceholder } from "./prompt-length"
 import { RecentChats } from "./recent-chats"
-import { useChooseExample } from "./use-choose-example"
 import { useExamples } from "./use-examples"
 
 type Props = {
@@ -78,7 +78,7 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
   const { examples, agentReady, agentOff } = useExamples()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
-  const { choose, pending } = useChooseExample()
+  const { chooseExample, pending } = useStartFromHome(scope)
   const navigate = useNavigate()
 
   const listed = dashboards.data?.find(
@@ -138,26 +138,33 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
           </p>
         )}
       </div>
-      {!agentReady || examples.length === 0 ? null : (
-        <div
-          role="group"
-          aria-label="Example prompts"
-          className="flex max-w-[720px] flex-wrap justify-center gap-2 min-[1800px]:max-w-[960px]"
-        >
-          {examples.map((example) => (
-            <Button
-              key={example.label}
-              type="button"
-              variant="outline"
-              className="font-normal text-muted-foreground"
-              disabled={pending}
-              onClick={() => choose(example)}
-            >
-              {example.label}
-            </Button>
-          ))}
-        </div>
-      )}
+      {agentReady ? (
+        <StartSignals
+          scope={scope}
+          examples={
+            examples.length === 0 ? null : (
+              <div
+                role="group"
+                aria-label="Example prompts"
+                className="flex max-w-[720px] flex-wrap justify-center gap-2 min-[1800px]:max-w-[960px]"
+              >
+                {examples.map((example) => (
+                  <Button
+                    key={example.label}
+                    type="button"
+                    variant="outline"
+                    className="font-normal text-muted-foreground"
+                    disabled={pending}
+                    onClick={() => chooseExample(example)}
+                  >
+                    {example.label}
+                  </Button>
+                ))}
+              </div>
+            )
+          }
+        />
+      ) : null}
       {agentReady ? <DashboardsSection /> : null}
       <SavedPrompts />
       <RecentChats />

@@ -218,6 +218,84 @@ describe("ChatHome", () => {
     expect(chips).toHaveTextContent("Archive")
   })
 
+  it("offers questions and moves from the data and starts them as their kind", async () => {
+    fetch.mockImplementation((request) => {
+      const path = new URL(request.url).pathname
+      const body =
+        request.method === "POST"
+          ? { request: { id: "r1", prompt: "q" } }
+          : path.endsWith("/signals/suggestions")
+            ? {
+                window_seconds: 3600,
+                suggestions: [
+                  {
+                    kind: "investigate",
+                    text: "Why did payments errors rise at 20:41?",
+                    basis: "changed",
+                  },
+                ],
+              }
+            : path.endsWith("/signals/changed")
+              ? {
+                  window_seconds: 3600,
+                  refresh_seconds: 300,
+                  moves: [
+                    {
+                      service: "payments",
+                      measure: "errors_per_minute",
+                      label: "errors per minute",
+                      datasource: "prom",
+                      previous: 1,
+                      current: 6,
+                      factor: 6,
+                      direction: "up",
+                      change: "up 6x",
+                    },
+                  ],
+                  read: [],
+                  unavailable: [],
+                }
+              : []
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: request.method === "POST" ? 202 : 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    })
+    const { user } = render()
+    const suggested = await screen.findByRole("group", {
+      name: "Suggested questions",
+    })
+    expect(suggested).toHaveTextContent(
+      "Investigate Why did payments errors rise at 20:41?"
+    )
+    expect(
+      screen.queryByRole("group", { name: "Example prompts" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("region", { name: "What changed" })
+    ).toHaveTextContent("paymentserrors per minute up 6x")
+    await user.click(
+      screen.getByRole("button", {
+        name: "Investigate: Why is payments errors per minute up 6x?",
+      })
+    )
+    const post = await vi.waitFor(() => {
+      const found = fetch.mock.calls.find(
+        ([request]) => request.method === "POST"
+      )
+      expect(found).toBeDefined()
+      return found![0]
+    })
+    expect(await post.clone().json()).toMatchObject({
+      prompt: "Why is payments errors per minute up 6x?",
+      kind: "investigate",
+      from: "now-1h",
+      to: "now",
+    })
+  })
+
   it("keeps the box closed while the dashboard to ask about is being found", async () => {
     fetch.mockImplementation(() => new Promise<Response>(() => undefined))
     render({ initialPrompt: "Add a row", dashboardId: mine }, false)

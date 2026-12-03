@@ -25,10 +25,23 @@ Every run in the chat uses it, so you set it once instead of writing it into eac
 - An Admin also sees **As of now**, which replays a past moment: enter a time and every run reads data up to it.
   A note under the bar then reads "Replaying as of 14 Nov 09:00 IST" with **Back to now**.
 
-On Home the scope is part of your first question and becomes the new chat's scope.
+On the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
 In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees it as text.
 On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources · checkout +2", that opens when you tap it.
 [The scope of a chat](#the-scope-of-a-chat) has the details.
+
+### Start from what changed
+
+Under the box on the Ask page, the questions come from your data for the scope: [Suggested questions](#suggested-questions) such as "Investigate Why did payments errors rise at 20:41?".
+Choosing an ask or an investigation starts it at once with the scope; choosing a change to a dashboard opens the box with the text and the dashboard as a chip, so you check it and press Enter.
+Until the server has suggestions, or when it has none, the box shows the [example prompts](#footer-chips-and-examples) instead.
+
+**What changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments, errors per minute up 6x since 20:41".
+Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed.
+Both start a new chat with the scope.
+
+Suggestions and changes read the data as it is now, so they show only for a window that ends now and lasts from 5 minutes to 24 hours.
+While an Admin replays a past moment with **As of**, they are hidden and the example prompts show, which then start with the replay time.
 
 ## Ask for a dashboard
 
@@ -645,7 +658,7 @@ The example prompts under the box are built from your datasources and dashboards
 Editors and Admins are offered dashboard prompts, and everyone is offered up to two questions, such as "Which services had the most errors in the last hour?" or "Which routes are slowest right now?".
 With Prometheus and a dashboard you can edit, the first dashboard prompt adds a latency row to one you changed, or else to the first one you can edit.
 The others start a new dashboard, such as "Service health by pod, last 6h" with Prometheus or "Error logs by service, last hour" with Loki or ClickHouse.
-Choosing a new-dashboard example sends it at once.
+Choosing a new-dashboard example sends it at once, with the scope on the Ask page.
 Choosing the latency-row example sends nothing: it opens the box with the text and the dashboard's name as a chip, so you can check or remove the target, edit the text and press Enter.
 A dashboard you can only view is never offered.
 
