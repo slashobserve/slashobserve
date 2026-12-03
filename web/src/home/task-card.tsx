@@ -7,11 +7,10 @@ import {
 } from "lucide-react"
 import { useRouteContext } from "@tanstack/react-router"
 
-import { draftOf, type ScopeDraft } from "@/bench/scope"
-import { followUpQuestions } from "@/bench/start-model"
+import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
+import { followUpQuestions, scopePlaceholder } from "@/bench/start-model"
 import { useScopeSuggestions } from "@/bench/start-signals"
 import { useOpenSentTurn } from "@/chat/open-sent"
-import { composerPlaceholder } from "@/chat/prompt-length"
 import type { Example } from "@/chat/examples"
 import { useChooseExample } from "@/chat/use-choose-example"
 import { useExamples } from "@/chat/use-examples"
@@ -21,6 +20,7 @@ import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
 import { agentZone } from "@/lib/time"
+import { useNarrow } from "@/lib/use-narrow"
 import { NewObservationForm } from "@/observations/new-observation-form"
 import { useCreateObservation } from "@/observations/queries"
 
@@ -29,6 +29,7 @@ import { ImportStart } from "./import-start"
 import { noDatasourcePlaceholder, useNoDatasource } from "./no-datasources"
 
 type Props = {
+  scope: ScopeDraft
   tab: HomeTab
   onTabChange: (tab: HomeTab) => void
   autoFocusTab: HomeTab | null
@@ -76,11 +77,19 @@ function NewObservationTab({ autoFocus }: { autoFocus: boolean }) {
   )
 }
 
-function AskTab({ autoFocus }: { autoFocus: boolean }) {
+function AskTab({
+  scope,
+  autoFocus,
+}: {
+  scope: ScopeDraft
+  autoFocus: boolean
+}) {
   const noDatasource = useNoDatasource()
+  const narrow = useNarrow()
   const model = useComposer({
     subject: null,
     place: { kind: "chat", chatId: null },
+    scope: turnScopeOf(scope),
     gate: ungated,
     onSent: useOpenSentTurn(),
   })
@@ -92,14 +101,16 @@ function AskTab({ autoFocus }: { autoFocus: boolean }) {
       importLink={false}
       rows={3}
       disabled={noDatasource}
-      placeholder={noDatasource ? noDatasourcePlaceholder : composerPlaceholder}
+      placeholder={
+        noDatasource ? noDatasourcePlaceholder : scopePlaceholder(scope, narrow)
+      }
       autoFocus={autoFocus}
       promptPicker
     />
   )
 }
 
-export function TaskCard({ tab, onTabChange, autoFocusTab }: Props) {
+export function TaskCard({ scope, tab, onTabChange, autoFocusTab }: Props) {
   return (
     <div className="rounded-card border bg-card focus-within:border-foreground">
       <Tabs
@@ -126,7 +137,7 @@ export function TaskCard({ tab, onTabChange, autoFocusTab }: Props) {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="ask">
-          <AskTab autoFocus={autoFocusTab === "ask"} />
+          <AskTab scope={scope} autoFocus={autoFocusTab === "ask"} />
         </TabsContent>
         <TabsContent value="observe">
           <NewObservationTab autoFocus={autoFocusTab === "observe"} />

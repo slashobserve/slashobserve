@@ -52,7 +52,12 @@ export function HomePage({ tab, onTabChange }: Props) {
             from Grafana.
           </p>
         </div>
-        <TaskCard tab={tab} onTabChange={change} autoFocusTab={autoFocusTab} />
+        <TaskCard
+          scope={scope}
+          tab={tab}
+          onTabChange={change}
+          autoFocusTab={autoFocusTab}
+        />
         {tab === "ask" && noDatasource ? (
           <BenchSetup besideScopeBar={false} />
         ) : null}

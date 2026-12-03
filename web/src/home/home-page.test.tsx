@@ -106,9 +106,11 @@ describe("HomePage", () => {
 
   it("asks as usual once a datasource is listed", async () => {
     render([{ uid: "prom", type: "prometheus", healthy: true }])
-    expect(
-      await screen.findByRole("textbox", { name: "Message the agent" })
-    ).toBeEnabled()
+    const box = await screen.findByRole("textbox", {
+      name: "Message the agent",
+    })
+    expect(box).toBeEnabled()
+    expect(box).toHaveAttribute("placeholder", "Ask about the last 1h")
     expect(
       screen.queryByRole("heading", { name: "Nothing to observe yet" })
     ).toBeNull()

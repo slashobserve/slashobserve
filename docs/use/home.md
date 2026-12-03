@@ -16,6 +16,8 @@ Below that, it lists what needs you, what agents are running and what you opened
    The chat opens with the answer.
    You can save an answer as an observation; see [Chat and follow-ups](chat.md).
 
+The box reads "Ask about the last 1h", and what you send asks about every datasource and service over the last hour, as the Ask page does before you change its scope.
+
 Under the card, **Suggested for this scope** lists the suggestions the Ask page shows for every datasource and service over the last hour, one per row with its kind (Ask, Investigate or Revise); see [Start from what changed](chat.md#start-from-what-changed).
 On a phone the list is headed "Start from what is happening".
 An Ask or an Investigate starts the run at once with that scope, and a Revise opens the box with the text and the dashboard as a chip.
