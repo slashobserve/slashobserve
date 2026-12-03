@@ -111,31 +111,49 @@ For why a dashboard or a window looks wrong, use [Investigate](investigate.md).
 
 ### Claims and what was checked
 
-When the agent lists its answer as claims, the answer shows them one sentence each instead of a block of text.
-Each claim ends with the evidence that shows it, as chips E1 to E8, or with "Inferred" when the agent reasoned it from what it read rather than showing it.
-A chip unfolds the evidence and marks that panel, and each panel is labelled with its number, its title and its window; a panel the agent read in a window of its own, such as a baseline before the incident, says "its own window".
+When the agent lists its answer as claims, the answer opens with its first line as a lead sentence, then shows the claims one sentence each instead of a block of text.
+The figures in a claim are set in bold.
+Each claim ends with the evidence that shows it, as numbered chips 1 to 8, or with "Inferred" when the agent reasoned it from what it read rather than showing it.
+A chip unfolds the evidence and marks that panel, and each panel is labelled with its number, its title, its datasource and its window on one line; a panel the agent read in a window of its own, such as a baseline before the incident, says "its own window".
 On a wide screen the evidence sits in a rail beside the chat instead, and a chip marks its panel there; see [The evidence rail](#the-evidence-rail).
-**Show the answer as written** opens the whole answer as the agent wrote it.
+**Show the answer as written**, in the **Answer actions** menu, opens the whole answer as the agent wrote it.
 An answer without claims shows the written answer as before.
 
-Every answer then ends with what it rests on:
+Under the claims the answer draws its lead chart: the panel its cause cites, else the first panel a claim cites.
+When the answer names when the problem started, a line marks that moment on the chart, such as "deploy 2.14.0 at 20:41".
+Drag across the chart to select a range, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
+
+Every answer then ends with one line on what it rests on, such as "✓ Checked prom, ch, tempo · ◎ Not checked loki (unreachable)":
 
 - **Checked** names the datasources the answer was read from.
 - **Not checked** names what it left out and why, such as "loki (unreachable)", "es-payments (no access)" or "per-request causality (holds nothing about this)".
   When reads were refused at the call limit, a line says the counts may be partial.
 - **Strength**, on an investigation, says how many reads back its cause, such as "Confirmed by 3 reads".
 
-An investigation's finding also lists the possible causes it tested, each Confirmed or Ruled out with the evidence that decided it.
-An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, and nobody else sees it until you choose that.
+An investigation's finding reads as a table instead:
+
+- **Cause**: the root cause and how it happened, with its evidence.
+- **Strength**: how many reads back the cause, and what confirmed it.
+- **Ruled out**: the possible causes it tested and ruled out, each with the evidence that decided it.
+- **Not checked**: what it left out and why.
+- **Next step**: what to do about it.
+
+The lead chart follows the table.
+An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and nobody else sees it until you choose that.
 
 ### What an answer offers
 
 An answer's actions sit in one row, each where it applies:
 
-- the evidence chip, which unfolds the panels behind the answer;
 - **Revise the dashboard**, on an answer about a dashboard;
 - **Create observation**, and once the answer is in an observation, **Pin to dashboard** and **Make a dashboard**, which shows only when the answer has evidence panels;
-- **Ask again**, and the **Answer actions** menu with **Copy answer**.
+- **Pin evidence**, while the rail is open; see [Pinned evidence](#pinned-evidence);
+- the evidence chip, which unfolds the panels behind the answer other than its lead chart;
+- **Re-run**, which opens the form of [Ask again in another window](#ask-again-in-another-window) under the answer;
+- **Investigate 20:41**, in your own chat when the answer names when the problem started, which asks the agent in this chat to investigate what started then, over the answer's window, as your own message;
+- the **Answer actions** menu, with **Ask again**, **Show the answer as written** and **Copy answer**.
+
+On a phone the row puts **Create observation** first, across the full width, then **Evidence N**, which opens the evidence sheet, **Re-run** and the menu.
 
 Each evidence panel has an **Evidence actions** menu, inline and in the rail:
 
@@ -148,7 +166,7 @@ Each evidence panel has an **Evidence actions** menu, inline and in the rail:
 In your own chat, a panel you put on a dashboard or an observation is remembered as pinned, and its menu shows where it went; see [Pinned evidence](#pinned-evidence).
 
 **Copy answer** puts the answer's Markdown on the clipboard, and **Copy message** next to your own message copies the whole message, also when it is folded.
-**Ask again** under the latest answer of your own chat sends the same question once more, in the same chat or on the same dashboard.
+**Ask again**, in the menu of the latest answer of your own chat, sends the same question once more, in the same chat or on the same dashboard.
 It is off while a run goes on.
 While a run works you see its live text, but the answer is written in one piece when the agent saves it, so there is nothing to copy until then.
 
@@ -1214,7 +1232,7 @@ Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
 
 - A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail, open the **Evidence** tab and move to it.
   Picking a claim's chip also tints that claim in the answer.
-- While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
+- While the rail is open the answer draws only its lead chart, so no other chart is drawn twice, and its "N evidence panels" button is left out.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
 - **History**, saving a prompt, the share panel, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
 

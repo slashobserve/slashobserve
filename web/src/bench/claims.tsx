@@ -1,32 +1,35 @@
 import { useContext, useMemo, useState, type ReactNode } from "react"
+import { CheckIcon, EyeIcon } from "lucide-react"
 
 import type { components } from "@/api/schema.gen"
 import { useQuery } from "@tanstack/react-query"
 
-import { Button } from "@/components/ui/button"
 import { datasourcesQuery } from "@/datasources/queries"
 import { describeRange } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import type { Panel } from "@/spec"
 
 import {
-  checkedText,
+  captionWindow,
   claimEvidenceLabel,
-  notCheckedText,
+  claimParts,
+  datasourceNames,
+  evidenceNumeral,
+  leadParts,
+  notCheckedLine,
+  panelDatasource,
   refusedText,
   strengthText,
   type EvidenceItem,
-  datasourceNames,
+  type TextPart,
 } from "./claims-model"
 import { EvidenceActions } from "./evidence-actions"
 import {
   RunEvidenceContext,
   useEvidenceTarget,
   useRailPicked,
-  useRailRoute,
 } from "./evidence-context"
 import { evidenceDataPanel, railFigureId } from "./evidence-rail-model"
-import { PinEvidence, PinStatus } from "./pin-evidence"
 import { evidenceElementId } from "./run-record"
 
 type Finding = components["schemas"]["Finding"]
@@ -40,6 +43,94 @@ export function revealEvidence(requestId: string, evidenceId: string) {
     element.scrollIntoView({ block: "nearest" })
     element.focus({ preventScroll: true })
   })
+}
+
+export function RichText({ parts }: { parts: readonly TextPart[] }) {
+  return parts.map((part, index) =>
+    part.kind === "figure" ? (
+      <strong key={index} className="font-mono font-semibold">
+        {part.text}
+      </strong>
+    ) : part.kind === "code" ? (
+      <code
+        key={index}
+        className="rounded-chip bg-muted px-1 font-mono text-[0.9em]"
+      >
+        {part.text}
+      </code>
+    ) : (
+      <span key={index}>{part.text}</span>
+    )
+  )
+}
+
+function CiteChip({
+  id,
+  items,
+  pressed,
+  onPick,
+}: {
+  id: string
+  items: readonly EvidenceItem[]
+  pressed?: boolean | undefined
+  onPick: (evidenceId: string) => void
+}) {
+  const label = claimEvidenceLabel(id, items)
+  const title = items.find((item) => item.id === id)?.title
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      aria-label={
+        title === undefined
+          ? `Evidence ${label}`
+          : `Evidence ${label}: ${title}`
+      }
+      onClick={() => onPick(id)}
+      className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+    >
+      {evidenceNumeral(label)}
+    </button>
+  )
+}
+
+export function CiteChips({
+  evidence,
+  items,
+  onPick,
+}: {
+  evidence: readonly string[]
+  items: readonly EvidenceItem[]
+  onPick: (evidenceId: string) => void
+}) {
+  const target = useEvidenceTarget(null, onPick)
+  return evidence.map((id) => (
+    <CiteChip
+      key={id}
+      id={id}
+      items={items}
+      pressed={target.selected === id}
+      onPick={target.onPick}
+    />
+  ))
+}
+
+export function LeadSentence({
+  lead,
+  finding,
+}: {
+  lead: string
+  finding: Pick<Finding, "claims">
+}) {
+  const parts = useMemo(
+    () => leadParts(lead, finding.claims ?? []),
+    [lead, finding.claims]
+  )
+  return (
+    <p className="text-[15px] leading-relaxed wrap-anywhere">
+      <RichText parts={parts} />
+    </p>
+  )
 }
 
 export function Claims({
@@ -56,7 +147,10 @@ export function Claims({
   const { selected, onPick } = useEvidenceTarget(ownSelected, ownPick)
   const [claimPicked, setClaimPicked] = useState<number | null>(null)
   return (
-    <ol aria-label="Claims" className="flex flex-col gap-1.5 text-sm">
+    <ul
+      aria-label="Claims"
+      className="flex list-disc flex-col gap-1 pl-5 text-[15px] leading-relaxed marker:text-foreground"
+    >
       {claims.map((claim, index) => {
         const tinted =
           claimPicked === index &&
@@ -67,156 +161,33 @@ export function Claims({
             key={index}
             aria-current={tinted || undefined}
             className={cn(
-              "-mx-1.5 flex flex-wrap items-baseline gap-x-2 rounded-control px-1.5 py-0.5",
-              tinted && "bg-muted"
+              "-mx-1.5 rounded-control px-1.5 py-0.5 wrap-anywhere",
+              tinted && "bg-primary-container"
             )}
           >
-            <span className="min-w-0 wrap-anywhere">{claim.text}</span>
+            <RichText parts={claimParts(claim)} />
             {claim.inferred || claim.evidence.length === 0 ? (
-              <span className="rounded-chip border border-dashed px-1.5 text-xs text-muted-foreground">
+              <span className="ml-1.5 text-xs text-muted-foreground italic">
                 Inferred
               </span>
             ) : (
-              claim.evidence.map((id) => {
-                const label = claimEvidenceLabel(id, items)
-                const title = items.find((item) => item.id === id)?.title
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={selected === id}
-                    aria-label={
-                      title === undefined
-                        ? `Evidence ${label}`
-                        : `Evidence ${label}: ${title}`
-                    }
-                    onClick={() => {
-                      setClaimPicked(index)
-                      onPick(id)
-                    }}
-                    className="rounded-chip border px-1.5 font-mono text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background"
-                  >
-                    {label}
-                  </button>
-                )
-              })
+              claim.evidence.map((id) => (
+                <CiteChip
+                  key={id}
+                  id={id}
+                  items={items}
+                  pressed={selected === id}
+                  onPick={(evidenceId) => {
+                    setClaimPicked(index)
+                    onPick(evidenceId)
+                  }}
+                />
+              ))
             )}
           </li>
         )
       })}
-    </ol>
-  )
-}
-
-function EvidenceCaption({
-  item,
-  zone,
-  children,
-}: {
-  item: EvidenceItem
-  zone?: string | undefined
-  children?: ReactNode
-}) {
-  return (
-    <figcaption className="flex flex-wrap items-center gap-x-2 text-xs">
-      <span className="font-mono font-medium">{item.label}</span>
-      <span className="min-w-0 wrap-anywhere">{item.title}</span>
-      <span className="text-muted-foreground">
-        {describeRange(item.from, item.to, [], zone)}
-        {item.own ? ", its own window" : ""}
-      </span>
-      {children}
-    </figcaption>
-  )
-}
-
-const figureClass =
-  "flex min-w-0 scroll-mt-4 flex-col gap-1 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
-
-const selectedClass =
-  "ring-2 ring-foreground ring-offset-2 ring-offset-background"
-
-const railSelectedClass = "bg-muted"
-
-export function ShowEvidenceInRail({
-  requestId,
-  items,
-}: {
-  requestId: string
-  items: readonly EvidenceItem[]
-}) {
-  const rail = useRailRoute()
-  const first = items[0]
-  if (rail === null || first === undefined) return null
-  return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => rail.pick(requestId, first.id)}
-      >
-        {items.length === 1
-          ? "Show the evidence in the rail"
-          : `Show ${String(items.length)} evidence panels in the rail`}
-      </Button>
-      <PinEvidence requestId={requestId} items={items} />
-      <PinStatus requestId={requestId} items={items} />
-    </>
-  )
-}
-
-export function EvidenceFigure({
-  item,
-  requestId,
-  selected,
-  zone,
-  placement = "inline",
-  panel,
-  children,
-}: {
-  item: EvidenceItem
-  requestId: string
-  selected: boolean
-  zone?: string | undefined
-  placement?: "inline" | "rail"
-  panel?: Panel | undefined
-  children: ReactNode
-}) {
-  const run = useContext(RunEvidenceContext)
-  const railPicked = useRailPicked(requestId) === item.id
-  const inRail = placement === "rail"
-  const dataPanel =
-    run === null
-      ? null
-      : evidenceDataPanel(panel === undefined ? run.panels : [panel], item.id)
-  const shown = inRail ? railPicked : selected
-  return (
-    <figure
-      id={
-        inRail
-          ? railFigureId(requestId, item.id)
-          : evidenceElementId(requestId, item.id)
-      }
-      tabIndex={-1}
-      aria-current={shown || undefined}
-      className={cn(
-        figureClass,
-        inRail ? "-mx-2 p-2" : null,
-        shown && (inRail ? railSelectedClass : selectedClass)
-      )}
-    >
-      <EvidenceCaption item={item} zone={zone}>
-        {run === null || dataPanel === null ? null : (
-          <EvidenceActions
-            panel={dataPanel}
-            item={item}
-            finding={run.finding}
-          />
-        )}
-      </EvidenceCaption>
-      {children}
-    </figure>
+    </ul>
   )
 }
 
@@ -238,8 +209,126 @@ function useDatasourceNames(enabled: boolean): ReadonlyMap<string, string> {
   )
 }
 
+function useCaptionSource(item: EvidenceItem, panel: unknown): string | null {
+  const run = useContext(RunEvidenceContext)
+  const raw =
+    panel ??
+    run?.finding.evidence.find((entry) => "id" in entry && entry.id === item.id)
+  const uid = panelDatasource(raw)
+  const fallback = useDatasourceNames(uid !== null)
+  if (uid === null) return null
+  const names = datasourceNames(run?.finding ?? {}, fallback)
+  return names.get(uid) ?? uid
+}
+
+function EvidenceCaption({
+  item,
+  zone,
+  panel,
+  children,
+}: {
+  item: EvidenceItem
+  zone?: string | undefined
+  panel?: Panel | undefined
+  children?: ReactNode
+}) {
+  const source = useCaptionSource(item, panel)
+  const window =
+    captionWindow(item.from, item.to, zone) ??
+    describeRange(item.from, item.to, [], zone)
+  const meta = [source, `${window}${item.own ? ", its own window" : ""}`]
+    .filter((part) => part !== null)
+    .join(" · ")
+  return (
+    <figcaption className="flex items-center gap-x-2 text-[13px]">
+      <span className="shrink-0 rounded-chip bg-primary-container px-1 font-mono text-[11px] font-semibold text-on-primary-container">
+        {item.label}
+      </span>
+      <span
+        title={item.title}
+        className="min-w-0 flex-[1_1_0] truncate font-medium narrow:min-w-28"
+      >
+        {item.title}
+      </span>
+      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+        {meta}
+      </span>
+      {children}
+    </figcaption>
+  )
+}
+
+const figureClass =
+  "flex min-w-0 scroll-mt-4 flex-col gap-1 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
+const selectedClass =
+  "ring-2 ring-foreground ring-offset-2 ring-offset-background"
+
+const railSelectedClass = "bg-primary-container"
+
+export function EvidenceFigure({
+  item,
+  requestId,
+  selected,
+  zone,
+  placement = "inline",
+  panel,
+  id,
+  className,
+  children,
+}: {
+  item: EvidenceItem
+  requestId: string
+  selected: boolean
+  zone?: string | undefined
+  placement?: "inline" | "rail"
+  panel?: Panel | undefined
+  id?: string | undefined
+  className?: string | undefined
+  children: ReactNode
+}) {
+  const run = useContext(RunEvidenceContext)
+  const railPicked = useRailPicked(requestId) === item.id
+  const inRail = placement === "rail"
+  const dataPanel =
+    run === null
+      ? null
+      : evidenceDataPanel(panel === undefined ? run.panels : [panel], item.id)
+  const shown = inRail ? railPicked : selected
+  return (
+    <figure
+      id={
+        id ??
+        (inRail
+          ? railFigureId(requestId, item.id)
+          : evidenceElementId(requestId, item.id))
+      }
+      tabIndex={-1}
+      aria-current={shown || undefined}
+      className={cn(
+        figureClass,
+        inRail ? "-mx-2 p-2" : null,
+        shown && (inRail ? railSelectedClass : selectedClass),
+        className
+      )}
+    >
+      <EvidenceCaption item={item} zone={zone} panel={panel}>
+        {run === null || dataPanel === null ? null : (
+          <EvidenceActions
+            panel={dataPanel}
+            item={item}
+            finding={run.finding}
+          />
+        )}
+      </EvidenceCaption>
+      {children}
+    </figure>
+  )
+}
+
 export function Coverage({
   finding,
+  withChecked = true,
 }: {
   finding: Pick<
     Finding,
@@ -250,8 +339,9 @@ export function Coverage({
     | "strength"
     | "confidence"
   >
+  withChecked?: boolean
 }) {
-  const checked = finding.checked ?? []
+  const checked = withChecked ? (finding.checked ?? []) : []
   const notChecked = finding.not_checked ?? []
   const fallback = useDatasourceNames(checked.length + notChecked.length > 0)
   const names = useMemo(
@@ -259,7 +349,7 @@ export function Coverage({
     [finding, fallback]
   )
   const refused = refusedText(finding.reads_refused ?? 0)
-  const strength = strengthText(finding)
+  const strength = withChecked ? strengthText(finding) : null
   if (
     checked.length === 0 &&
     notChecked.length === 0 &&
@@ -268,75 +358,53 @@ export function Coverage({
   )
     return null
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-2 text-[13px]">
-      {strength === null ? null : (
-        <>
-          <dt className="text-muted-foreground">Strength</dt>
-          <dd>{strength}</dd>
-        </>
-      )}
-      <dt className="text-muted-foreground">Checked</dt>
-      <dd className="wrap-anywhere">
-        {checked.length === 0 ? "Nothing listed" : checkedText(checked, names)}
-      </dd>
-      <dt className="text-muted-foreground">Not checked</dt>
-      <dd className="wrap-anywhere">
-        {notChecked.length === 0
-          ? "Nothing listed"
-          : notChecked.map((item) => notCheckedText(item, names)).join(" · ")}
-        {refused === null ? null : (
-          <span className="block text-xs text-muted-foreground">{refused}</span>
-        )}
-      </dd>
-    </dl>
-  )
-}
-
-export function RuledOut({
-  finding,
-  items,
-  onPick: ownPick,
-}: {
-  finding: Pick<Finding, "hypotheses">
-  items: readonly EvidenceItem[]
-  onPick: (evidenceId: string) => void
-}) {
-  const { onPick } = useEvidenceTarget(null, ownPick)
-  const hypotheses = finding.hypotheses ?? []
-  if (hypotheses.length === 0) return null
-  return (
-    <ul
-      aria-label="Hypotheses tested"
-      className="flex flex-col gap-1 text-[13px]"
+    <div
+      role="group"
+      aria-label="Coverage"
+      className="flex flex-col gap-1 rounded-control bg-canvas px-2.5 py-1.5 text-[13px]"
     >
-      {hypotheses.map((hypothesis, index) => (
-        <li key={index} className="flex flex-wrap items-baseline gap-x-2">
-          <span
-            className={cn(
-              "text-xs font-medium",
-              hypothesis.status === "ruled_out" && "text-muted-foreground"
-            )}
-          >
-            {hypothesis.status === "confirmed" ? "Confirmed" : "Ruled out"}
-          </span>
-          <span className="min-w-0 wrap-anywhere">{hypothesis.text}</span>
-          {hypothesis.evidence.map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onPick(id)}
-              className="rounded-chip border px-1.5 font-mono text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {claimEvidenceLabel(id, items)}
-            </button>
-          ))}
-          {hypothesis.detail === null ? null : (
-            <span className="basis-full text-xs wrap-anywhere text-muted-foreground">
-              {hypothesis.detail}
+      <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 narrow:flex-nowrap narrow:gap-x-3">
+        {strength === null ? null : <span>{strength}</span>}
+        {checked.length === 0 ? null : (
+          <span className="min-w-0 wrap-anywhere narrow:shrink-0 narrow:whitespace-nowrap">
+            <CheckIcon
+              aria-hidden="true"
+              className="mr-1 inline size-3.5 align-[-0.15em] text-status-ok"
+            />
+            <span className="text-muted-foreground">Checked </span>
+            <span className="font-mono text-xs">
+              {checked.map((uid) => names.get(uid) ?? uid).join(", ")}
             </span>
-          )}
-        </li>
-      ))}
-    </ul>
+          </span>
+        )}
+        {notChecked.length === 0 ? null : (
+          <span className="min-w-0 wrap-anywhere narrow:truncate">
+            <EyeIcon
+              aria-hidden="true"
+              className="mr-1 inline size-3.5 align-[-0.15em] text-status-warning"
+            />
+            <span className="text-muted-foreground">Not checked </span>
+            {notChecked.map((item, index) => {
+              const line = notCheckedLine(item, names)
+              return (
+                <span key={index}>
+                  {index === 0 ? null : (
+                    <span className="text-muted-foreground"> · </span>
+                  )}
+                  <span className="font-medium">{line.name}</span>
+                  <span className="text-muted-foreground narrow:hidden">
+                    {" "}
+                    ({line.why})
+                  </span>
+                </span>
+              )
+            })}
+          </span>
+        )}
+      </p>
+      {refused === null ? null : (
+        <p className="text-xs text-muted-foreground">{refused}</p>
+      )}
+    </div>
   )
 }
