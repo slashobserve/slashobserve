@@ -62,8 +62,9 @@ var exceptions = map[string]exception{
 
 	"logVolume": {MCP: notBuilt},
 
-	"listSignalServices": {MCP: notBuilt, CLI: notBuilt},
-	"listChangedSignals": {MCP: notBuilt, CLI: notBuilt},
+	"listSignalServices":     {MCP: notBuilt, CLI: notBuilt},
+	"listChangedSignals":     {MCP: notBuilt, CLI: notBuilt},
+	"listSuggestedQuestions": {MCP: notBuilt, CLI: notBuilt},
 
 	"listFindings":           {MCP: notBuilt, CLI: notBuilt},
 	"getFinding":             {MCP: notBuilt, CLI: notBuilt},

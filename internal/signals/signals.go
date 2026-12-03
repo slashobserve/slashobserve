@@ -41,6 +41,7 @@ type Datasources interface {
 type Deps struct {
 	Datasources Datasources
 	Runner      Runner
+	Dashboards  Dashboards
 	Logger      *slog.Logger
 	Now         func() time.Time
 }

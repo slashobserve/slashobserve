@@ -34,6 +34,7 @@ func NewHandler(s *Service, logger *slog.Logger) *Handler {
 func (h *Handler) Register(api auth.Routes) {
 	api.GET("/signals/services", auth.RoleViewer, h.services)
 	api.GET("/signals/changed", auth.RoleViewer, h.changed)
+	api.GET("/signals/suggestions", auth.RoleViewer, h.suggestions)
 }
 
 type sourceReadJSON struct {
@@ -199,7 +200,7 @@ func (h *Handler) changed(c *gin.Context) {
 	if !ok {
 		return
 	}
-	req, err := changedRequest(query)
+	req, err := changedRequest(query, MaxMoves)
 	if err != nil {
 		h.fail(c, "read changed signals", err)
 		return
@@ -217,12 +218,12 @@ func (h *Handler) changed(c *gin.Context) {
 	c.JSON(http.StatusOK, changedOut(out))
 }
 
-func changedRequest(query url.Values) (ChangedRequest, error) {
+func changedRequest(query url.Values, maxLimit int) (ChangedRequest, error) {
 	req := ChangedRequest{Window: query.Get("window"), Services: query["service"], Datasources: query["datasource"]}
 	if text := query.Get("limit"); text != "" {
 		limit, err := strconv.Atoi(text)
 		if err != nil || limit < 1 {
-			return req, invalidf("limit must be between 1 and " + strconv.Itoa(MaxMoves))
+			return req, invalidf("limit must be between 1 and " + strconv.Itoa(maxLimit))
 		}
 		req.Limit = limit
 	}
@@ -270,3 +271,63 @@ func moveOut(m Move) moveJSON {
 }
 
 func rounded(v float64) float64 { return math.Round(v*1000) / 1000 }
+
+type dashboardJSON struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+type suggestionJSON struct {
+	Kind      Kind           `json:"kind"`
+	Text      string         `json:"text"`
+	Basis     Basis          `json:"basis"`
+	Service   *string        `json:"service,omitempty"`
+	Dashboard *dashboardJSON `json:"dashboard,omitempty"`
+	At        *string        `json:"at,omitempty"`
+}
+
+type suggestionsJSON struct {
+	WindowSeconds int              `json:"window_seconds"`
+	Suggestions   []suggestionJSON `json:"suggestions"`
+}
+
+var suggestParams = map[string]bool{"window": false, "limit": false, "service": true, "datasource": true, "tz": false}
+
+func (h *Handler) suggestions(c *gin.Context) {
+	query, ok := readQuery(c, suggestParams)
+	if !ok {
+		return
+	}
+	scope, err := changedRequest(query, MaxSuggestions)
+	if err != nil {
+		h.fail(c, "suggest questions", err)
+		return
+	}
+	release, ok := h.admit(c)
+	if !ok {
+		return
+	}
+	defer release()
+	req := SuggestRequest{Window: scope.Window, Services: scope.Services, Datasources: scope.Datasources, Limit: scope.Limit, TimeZone: query.Get("tz")}
+	out, err := h.service.Suggestions(c.Request.Context(), httpapi.Caller(c), req)
+	if err != nil {
+		h.fail(c, "suggest questions", err)
+		return
+	}
+	body := suggestionsJSON{WindowSeconds: seconds(out.Window), Suggestions: make([]suggestionJSON, len(out.Suggestions))}
+	for i, s := range out.Suggestions {
+		item := suggestionJSON{Kind: s.Kind, Text: s.Text, Basis: s.Basis}
+		if s.Service != "" {
+			item.Service = &s.Service
+		}
+		if s.Dashboard != nil {
+			item.Dashboard = &dashboardJSON{ID: s.Dashboard.ID, Title: s.Dashboard.Title}
+		}
+		if s.At != nil {
+			at := httpapi.FormatTime(*s.At)
+			item.At = &at
+		}
+		body.Suggestions[i] = item
+	}
+	c.JSON(http.StatusOK, body)
+}

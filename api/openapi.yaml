@@ -214,6 +214,8 @@ paths:
     $ref: "./paths/signals.yaml#/signals-services"
   /signals/changed:
     $ref: "./paths/signals.yaml#/signals-changed"
+  /signals/suggestions:
+    $ref: "./paths/signals.yaml#/signals-suggestions"
   /dashboards/{id}/revisions:
     $ref: "./paths/revisions.yaml#/dashboards-id-revisions"
   /dashboards/{id}/revisions/{revision_id}:
@@ -1955,6 +1957,50 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SignalUnavailable"
+    SuggestedQuestions:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, suggestions]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 300
+        suggestions:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, text, basis]
+            properties:
+              kind:
+                type: string
+                enum: [ask, investigate, revise]
+                description: The run kind to start the question as; a `revise` carries `dashboard`.
+              text:
+                type: string
+                description: The question or request, template text with names filled in, shown as plain text.
+              basis:
+                type: string
+                enum: [changed, services, start]
+              service:
+                type: string
+                description: The service the suggestion is about; absent on a question about every service.
+              dashboard:
+                type: object
+                additionalProperties: false
+                required: [id, title]
+                description: On a `revise`, the dashboard to change, one the caller can comment on.
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+              at:
+                type: string
+                format: date-time
+                description: On an `investigate` of an error rise, about when it started; the text writes it in `tz`.
     DatasourceLimits:
       type: object
       additionalProperties: false

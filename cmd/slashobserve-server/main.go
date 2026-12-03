@@ -445,7 +445,7 @@ func run() error {
 	dashboardsService.SetProposer(proposalsService.Propose)
 	proxyRunner := queryproxy.NewRunner(registry, logger, queryproxy.WithSlots(slots), queryproxy.WithValueCache(), queryproxy.WithMetrics(serverMetrics.Proxy()))
 	proxyHandler := proxyhttp.NewHandler(proxyRunner, dashboardsService, dashboardsService, folderAccess, registry, logger)
-	signalsService := signals.New(signals.Deps{Datasources: registry, Runner: proxyRunner, Logger: logger})
+	signalsService := signals.New(signals.Deps{Datasources: registry, Runner: proxyRunner, Dashboards: signals.ListedDashboards{Lister: dashboardsService}, Logger: logger})
 
 	importsService := imports.New(database, dashboardsService, folderAccess, registry, logger)
 	annotationsService := annotations.New(database, folderAccess, annotations.WithPanels(dashboardsService))

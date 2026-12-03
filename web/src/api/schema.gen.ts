@@ -2288,6 +2288,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/signals/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest a few questions for a scope, each with the run kind to start it as, built from what changed and the services found.
+         * @description The chat's start page reads it to fill "Suggested for this scope" with questions that fit what the datasources hold right now. Each suggestion is template text with a service name, a time or a dashboard title filled in; no model is called and nothing the agent wrote is returned. The server reads `GET /signals/changed` for the scope (with up to 20 moves) and `GET /signals/services` (over the same window, at most 6 hours), sharing their caches, then builds in this order, skipping a question already listed: an `investigate` for the biggest error rise ("Why did payments errors rise at 20:41?", with `at`, or "in the last hour" when the start is unknown); an `ask` for the biggest p95 latency rise ("Which checkout routes are slowest right now?"); a `revise` that adds a panel for the measure that moved to a dashboard covering the service, the first service of the moves and then of the scope with one ("Add a p95 latency panel to Checkout overview", with `dashboard`); an `ask` for the biggest traffic move ("Why are frontend requests per second down 30% against the hour before?"); then, from the scope's first service, "What is going on with checkout in the last hour?", "Which services had the most errors in the last hour?" and "Which checkout routes are slowest right now?"; and last "Which services are reporting right now?" when the caller can read any datasource. A dashboard covers a service when its title holds the service's name, ignoring case, among the dashboards the caller can comment on, one they can edit first, because a revise needs Comment; at most 3 services are looked up. `basis` says what a suggestion came from: `changed` (a move), `services` (the services found) or `start` (nothing found yet). `service` scopes the moves and names the services to ask about, in the given order; without it the services found are used, those seen in the most signals first, narrowed to `datasource` when given. Times are written in `tz`, an IANA zone such as `Asia/Kolkata` (default UTC), with the day added when it is not today there; `at` carries the same time in UTC for a client that formats its own. A service name or dashboard title longer than 60 characters is cut there with `...`. A caller with no readable datasource gets an empty list. A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`. Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400. Viewers and above may call it, service-account keys included.
+         */
+        get: operations["listSuggestedQuestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboards/{id}/revisions": {
         parameters: {
             query?: never;
@@ -5299,6 +5319,33 @@ export interface components {
                 truncated: boolean;
             }[];
             unavailable: components["schemas"]["SignalUnavailable"][];
+        };
+        SuggestedQuestions: {
+            window_seconds: number;
+            suggestions: {
+                /**
+                 * @description The run kind to start the question as; a `revise` carries `dashboard`.
+                 * @enum {string}
+                 */
+                kind: "ask" | "investigate" | "revise";
+                /** @description The question or request, template text with names filled in, shown as plain text. */
+                text: string;
+                /** @enum {string} */
+                basis: "changed" | "services" | "start";
+                /** @description The service the suggestion is about; absent on a question about every service. */
+                service?: string;
+                /** @description On a `revise`, the dashboard to change, one the caller can comment on. */
+                dashboard?: {
+                    /** Format: uuid */
+                    id: string;
+                    title: string;
+                };
+                /**
+                 * Format: date-time
+                 * @description On an `investigate` of an error rise, about when it started; the text writes it in `tz`.
+                 */
+                at?: string;
+            }[];
         };
         DatasourceLimits: {
             /** @description A duration such as `30s`; empty uses the adapter default. */
@@ -15529,6 +15576,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignalChanges"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listSuggestedQuestions: {
+        parameters: {
+            query?: {
+                /** @description The scope's window, from 5 minutes to 24 hours, as a duration such as `1h`. */
+                window?: string;
+                /** @description How many suggestions to return. */
+                limit?: number;
+                /** @description The scope's services; repeat it for each, at most 50. */
+                service?: string[];
+                /** @description The scope's datasources, by uid; repeat it for each, at most 50. */
+                datasource?: string[];
+                /** @description The IANA time zone to write times in. */
+                tz?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The suggested questions, most telling first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedQuestions"];
                 };
             };
             400: components["responses"]["BadRequest"];

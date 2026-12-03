@@ -697,6 +697,21 @@ Each datasource's reading is kept for 5 minutes, so the start page reads Prometh
 `read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type it does not read (`unsupported`), a datasource with no span metrics or spans (`no_span_data`), or one that failed or took longer than 20 seconds.
 `service` and `datasource`, each repeatable, narrow the answer to the bench's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
 
+#### Suggested questions
+
+`GET /api/v1/signals/suggestions` returns a few questions for a scope, each with the run kind to start it as: `ask`, `investigate` or `revise`.
+They are built from what changed and the services found, with fixed wording and only names, times and dashboard titles filled in; no model writes them.
+In order, and up to `limit` (1 to 8, default 4):
+
+1. An Investigate for the biggest error rise, such as "Why did payments errors rise at 20:41?".
+2. An Ask for the biggest p95 latency rise, such as "Which checkout routes are slowest right now?".
+3. A Revise that adds a panel for what moved to a dashboard whose title names the service, such as "Add a p95 latency panel to Checkout overview", only on a dashboard you can comment on.
+4. An Ask for the biggest traffic move, such as "Why are frontend requests per second down 30% against the hour before?".
+5. Questions about the scope's first service and about errors across services, and "Which services are reporting right now?" when you can read any datasource.
+
+`tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
+`window`, `service` and `datasource` take the bench's scope, as for what changed.
+
 ### In the dashboard's Chat tab
 
 A dashboard's side panel has a **Chat** tab next to **Activity**, which shows your own chats about that dashboard.
