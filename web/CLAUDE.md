@@ -27,7 +27,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - Responses are checked against the generated zod schemas in `validateResponses`; a mismatch throws `ApiError` `unexpected_response`, which names the route and never the data.
   A member the document does not declare is only reported in development and passed through, so a tab left open across a server upgrade that adds a field keeps working; fixtures stay strict.
   The middleware parses a success body once and hands openapi-fetch that value.
-- Every other boundary (storage, stream payloads, `postMessage`, address parameters) parses with zod through `parseJson` or `validItems` (`src/lib/parse.ts`) and falls back to the reader's default.
+- Every other boundary (storage, `postMessage`, address parameters) parses with zod through `parseJson` or `validItems` (`src/lib/parse.ts`) and falls back to the reader's default.
+  Stream payloads parse through `parsePayload`, which drops the members the document does not declare, as `validateResponses` passes them, and falls back the same way on any other problem.
 - Test fakes match the API document: build them with `fixture` or `completing` (`src/test/api-fixtures.ts`), never loosen a schema.
 - Zustand holds UI-only state; never copy server data into a store, and events only invalidate query keys.
 - The browser never calls a datasource: query lint comes only from `POST /api/v1/datasources/{uid}/lint`, and codemirror-promql never gets a `remote`.

@@ -85,6 +85,24 @@ describe("ActivityStreamProvider", () => {
     expect(types.onEvent.mock.calls).toEqual([[created]])
   })
 
+  it("hands on an event that carries a member a newer server added", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const { all } = subscribers()
+    const created = event("dashboard.created", "f1")
+
+    act(() => {
+      must(FakeEventSource.instances[0]).emit("activity", {
+        ...created,
+        added: 1,
+      })
+    })
+
+    await vi.waitFor(() => {
+      expect(all.onEvent.mock.calls).toEqual([[created]])
+    })
+    vi.restoreAllMocks()
+  })
+
   it("tells every subscriber when events may have been missed", () => {
     const { all, folder, types } = subscribers()
 

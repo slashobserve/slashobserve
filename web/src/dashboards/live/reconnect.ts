@@ -1,7 +1,7 @@
 import * as z from "zod/mini"
 
 import type { ApiError } from "@/api/errors"
-import { parseJson } from "@/lib/parse"
+import { parsePayload } from "@/lib/parse"
 
 const minBackoffMs = 1_000
 const maxBackoffMs = 30_000
@@ -26,7 +26,7 @@ export type AfterClosed = "reopen" | "stop" | "retry"
 const closedFrame = z.object({ reason: z.string() })
 
 export function afterClosed(data: string): AfterClosed {
-  switch (parseJson(closedFrame, data, null)?.reason) {
+  switch (parsePayload(closedFrame, data, null)?.reason) {
     case "lifetime":
       return "reopen"
     case "access_lost":

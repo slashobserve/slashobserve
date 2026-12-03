@@ -41,6 +41,16 @@ describe("parseAuditFrame", () => {
     expect(parseAuditFrame(JSON.stringify(event), schema)).toEqual(event)
   })
 
+  test("reads an event with a member a newer server added", () => {
+    const event = fixture(componentSchemas.AuditEvent, {
+      id: "e1",
+      occurred_at: "2026-11-21T06:00:00Z",
+    })
+    expect(
+      parseAuditFrame(JSON.stringify({ ...event, added: 1 }), schema)
+    ).toEqual(event)
+  })
+
   test("drops a frame that is not an event", () => {
     expect(parseAuditFrame("{}", schema)).toBe(null)
     expect(parseAuditFrame("not json", schema)).toBe(null)

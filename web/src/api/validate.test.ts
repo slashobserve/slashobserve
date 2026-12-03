@@ -3,7 +3,7 @@ import * as z from "zod/mini"
 
 import { api } from "./client"
 import { ApiError, problemText, unwrap } from "./errors"
-import { onlyUnknownMembers } from "./validate"
+import { onlyUnknownMembers } from "@/lib/parse"
 
 const baseUrl = "http://localhost/api/v1"
 

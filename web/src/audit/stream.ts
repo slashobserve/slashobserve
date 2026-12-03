@@ -1,7 +1,7 @@
 import * as z from "zod/mini"
 
 import type { components } from "@/api/schema.gen"
-import { parseJson } from "@/lib/parse"
+import { parsePayload } from "@/lib/parse"
 
 export type AuditEvent = components["schemas"]["AuditEvent"]
 
@@ -19,7 +19,7 @@ export function parseAuditFrame(
   data: string,
   event: z.ZodMiniType<AuditEvent>
 ): AuditEvent | null {
-  return parseJson(event, data, null)
+  return parsePayload(event, data, null)
 }
 
 const stopFrame = z.object({
@@ -35,7 +35,7 @@ const tooExpensiveText =
 
 export function stopFrameText(name: "forbidden" | "error", data: string) {
   if (name === "forbidden") return forbiddenText
-  const raw = parseJson(stopFrame, data, null)
+  const raw = parsePayload(stopFrame, data, null)
   if (raw?.code === "query_too_expensive") return tooExpensiveText
   return raw?.error === undefined
     ? "Live stopped: the stream reported an error."
