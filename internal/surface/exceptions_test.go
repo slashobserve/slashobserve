@@ -137,11 +137,13 @@ var exceptions = map[string]exception{
 	"approveConnectionRequest": {MCP: consentScreen, CLI: consentScreen},
 	"denyConnectionRequest":    {MCP: consentScreen, CLI: consentScreen},
 
-	"getAgent":                {MCP: notBuilt},
-	"saveObserveRequestBuild": {MCP: notBuilt, CLI: notBuilt},
-	"resumeObserveRequest":    {MCP: personInvestigates},
-	"getBuildPanelData":       {MCP: personOnly, CLI: personOnly},
-	"getBuildVariableValues":  {MCP: personOnly, CLI: personOnly},
+	"getAgent":                  {MCP: notBuilt},
+	"saveObserveRequestBuild":   {MCP: notBuilt, CLI: notBuilt},
+	"resumeObserveRequest":      {MCP: personInvestigates},
+	"getBuildPanelData":         {MCP: personOnly, CLI: personOnly},
+	"getBuildVariableValues":    {MCP: personOnly, CLI: personOnly},
+	"getProposalPanelData":      {MCP: personOnly, CLI: personOnly},
+	"getProposalVariableValues": {MCP: personOnly, CLI: personOnly},
 
 	"listOutboundDomains":  {MCP: personOnly, CLI: personOnly},
 	"allowOutboundDomain":  {MCP: personOnly, CLI: personOnly},

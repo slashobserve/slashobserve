@@ -211,3 +211,190 @@ proposals-id-discard:
         $ref: "../openapi.yaml#/components/responses/ProposalNotOpen"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+proposals-id-panels-panel-id-data:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: panel_id
+      in: path
+      required: true
+      schema:
+        type: string
+  get:
+    operationId: getProposalPanelData
+    x-audit: { none: "panel data of a proposal's head revision; only dashboard, observation and public link views are recorded", target: { kind: proposal, id: path.id } }
+    summary: Run the queries of one panel of a proposal's head revision and return their frames.
+    description: >-
+      The queries come from the stored head revision of the proposal, so the request names a panel and never carries query text, as for saved versions.
+      This lets a reader see the version a proposal would make before anyone merges it; the revision is not a version yet.
+      Only signed-in users who can view the proposal's dashboard may call it, and a service-account key gets 403 `user_session_required`; anyone else gets 404.
+      The queries run with the agent tools' limits (15 seconds, 200 series, 100,000 points, 1,000 rows), nothing is cached, and the call counts against the caller's 8 in-flight query requests.
+      `from`, `to`, `tz`, `max_data_points` and the `var-<name>` selections behave as for panel data of a saved version, and `from` and `to` default to the revision's `time`.
+      The response has the shape of panel data, with `meta.cached` always false.
+    parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: to
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: tz
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+      - name: max_data_points
+        in: query
+        schema:
+          type: integer
+          minimum: 10
+          maximum: 11000
+          default: 1000
+    responses:
+      "200":
+        description: The frames the revision's queries returned.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelData"
+      "400":
+        description: The request is malformed or fails validation.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        description: The request carried query text (`query_not_in_spec`), or the caller is not a signed-in user (`user_session_required`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        description: There is no such proposal for the caller (`not_found`), or its head revision has no such panel (`panel_not_found`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "422":
+        description: A query or a variable cannot run, with the codes of panel data.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        description: The server failed to handle the request.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "502":
+        description: A datasource is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "504":
+        description: A datasource did not answer within the query timeout.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+proposals-id-variables-name-values:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: name
+      in: path
+      required: true
+      schema:
+        type: string
+  get:
+    operationId: getProposalVariableValues
+    x-audit: { none: "variable values of a proposal's head revision; only dashboard, observation and public link views are recorded", target: { kind: proposal, id: path.id } }
+    summary: List the values of one variable of a proposal's head revision.
+    description: >-
+      Behaves as the values of a saved version's variable, over the proposal's stored head revision, with the same access rule as the proposal's panel data: signed-in users who can view its dashboard only, 403 `user_session_required` for a key, 404 for anyone else.
+      Nothing is cached, and the call counts against the caller's 8 in-flight query requests.
+    parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: to
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: tz
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+    responses:
+      "200":
+        description: Up to 1000 values; `truncated` is true when there were more.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/VariableValues"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        description: The request carried query text (`query_not_in_spec`), or the caller is not a signed-in user (`user_session_required`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "404":
+        description: There is no such proposal for the caller (`not_found`), or its head revision has no such variable.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "422":
+        description: The variable's query cannot run, with the codes of variable values of a saved version.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+      "502":
+        description: A datasource is unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"
+      "504":
+        description: A datasource did not answer within the query timeout.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/PanelDataError"

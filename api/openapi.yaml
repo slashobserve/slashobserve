@@ -118,6 +118,10 @@ paths:
     $ref: "./paths/proposals.yaml#/proposals-id-merge"
   /proposals/{id}/discard:
     $ref: "./paths/proposals.yaml#/proposals-id-discard"
+  /proposals/{id}/panels/{panel_id}/data:
+    $ref: "./paths/proposals.yaml#/proposals-id-panels-panel-id-data"
+  /proposals/{id}/variables/{name}/values:
+    $ref: "./paths/proposals.yaml#/proposals-id-variables-name-values"
   /dashboards/{id}/views:
     $ref: "./paths/dashboards.yaml#/dashboards-id-views"
   /dashboards/{id}/viewers:
