@@ -77,7 +77,7 @@ When an answer could not read a datasource only Admins may read, **Ask an admin*
 The step then reads "Request sent to Admins", and every Admin gets the request in their [inbox](../use/inbox.md).
 You hold at most one open request per datasource, and it stays open until an Admin decides it, or for 30 days.
 
-An Admin grants it with **Grant** and then **Open to everyone**, or declines it with **Decline**, in the inbox or in Home's list of what needs them.
+An Admin grants it with **Grant** and then **Open to everyone**, or declines it with **Decline**, in the inbox, in Home's list of what needs them, or under **Access requests** on the Datasources page.
 A datasource has no per-person access, so granting makes it readable by everyone and grants every other open request on it; choosing **Everyone** in the datasource's settings does the same.
 A declined request leaves the datasource for Admins only, and you may ask again.
 A datasource defined in the datasources file or built into SlashObserve cannot be opened from the app, so asking for it is refused with `409 datasource_read_only`.

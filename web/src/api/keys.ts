@@ -145,6 +145,8 @@ export const datasourceKeys = {
   all: ["datasources"] as const,
   list: () => ["datasources", "list"] as const,
   config: (uid: string) => ["datasources", uid, "config"] as const,
+  accessRequests: (uid: string) =>
+    ["datasources", uid, "access-requests"] as const,
   metrics: (uid: string, search: string) =>
     ["datasources", uid, "metrics", search] as const,
   lint: (uid: string, query: string) =>

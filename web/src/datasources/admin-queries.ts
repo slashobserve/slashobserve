@@ -155,3 +155,20 @@ export function useTestDatasource() {
         .then(settle),
   })
 }
+
+export type DatasourceAccessRequest =
+  components["schemas"]["DatasourceAccessRequest"]
+
+export function accessRequestsQuery(uid: string) {
+  return queryOptions({
+    queryKey: datasourceKeys.accessRequests(uid),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/datasources/{uid}/access-requests", {
+          params: { path: { uid } },
+          signal,
+        })
+        .then(unwrap),
+    select: (data) => data.items,
+  })
+}

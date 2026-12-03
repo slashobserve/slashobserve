@@ -167,6 +167,7 @@ type openThreadRequest struct {
 	To       string         `json:"to"`
 	ClientID *string        `json:"client_id"`
 	TimeZone *string        `json:"time_zone"`
+	Model    *string        `json:"model"`
 }
 
 type messageBodyRequest struct {
@@ -180,6 +181,7 @@ type replyRequest struct {
 	To        string  `json:"to"`
 	ClientID  *string `json:"client_id"`
 	TimeZone  *string `json:"time_zone"`
+	Model     *string `json:"model"`
 }
 
 func ParseClientID(raw *string) (pgtype.UUID, error) {
@@ -310,7 +312,10 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	ctx := withRequestZone(c.Request.Context(), req.TimeZone)
+	ctx, ok := th.withRequestModel(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model)
+	if !ok {
+		return
+	}
 	sent, err := th.asks.Open(ctx, httpapi.Caller(c), OpenInput{
 		Target: target, Version: req.Version, PanelID: req.PanelID, BlockID: req.BlockID, Anchor: req.Anchor, ClientID: clientID, Body: req.Body,
 	}, to)
@@ -340,13 +345,29 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	ctx := withRequestZone(c.Request.Context(), req.TimeZone)
+	ctx, ok := th.withRequestModel(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model)
+	if !ok {
+		return
+	}
 	sent, err := th.asks.Reply(ctx, httpapi.Caller(c), id, ReplyInput{Body: req.Body, BlockID: req.BlockID, ReplyToID: req.ReplyToID, ClientID: clientID}, to)
 	if err != nil {
 		th.fail(c, "reply to thread", err)
 		return
 	}
 	th.respondSent(c, sent)
+}
+
+func (th *Threads) withRequestModel(ctx context.Context, c *gin.Context, model *string) (context.Context, bool) {
+	if model == nil {
+		return ctx, true
+	}
+	ctx, err := th.asks.queue.WithRequestedModel(ctx, model)
+	if err != nil {
+		reply := revisions.StartReplyFor(err)
+		httpapi.AbortError(c, reply.Status, reply.Code, reply.Message)
+		return ctx, false
+	}
+	return ctx, true
 }
 
 func withRequestZone(ctx context.Context, zone *string) context.Context {

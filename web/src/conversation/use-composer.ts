@@ -287,6 +287,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             anchor: send.anchor,
             timeZone: zone,
+            model: chosenModel(),
           }),
         }
       case "thread.reply":
@@ -300,6 +301,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             replyToId: send.replyToId,
             timeZone: zone,
+            model: chosenModel(),
           }),
         }
       case "thread.apply":

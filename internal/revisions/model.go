@@ -34,6 +34,14 @@ func (s *Service) checkModel(requested *string) (string, error) {
 	return *requested, nil
 }
 
+func (s *Service) WithRequestedModel(ctx context.Context, requested *string) (context.Context, error) {
+	model, err := s.checkModel(requested)
+	if err != nil {
+		return ctx, err
+	}
+	return withModel(ctx, model), nil
+}
+
 func withModel(ctx context.Context, model string) context.Context {
 	return context.WithValue(ctx, modelKey{}, model)
 }
