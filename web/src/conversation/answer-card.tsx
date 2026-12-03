@@ -591,7 +591,7 @@ export function AnswerCard({
           selected={picked === leadEntry.item.id && !inRail}
         />
       )}
-      <Coverage finding={finding} />
+      <Coverage finding={finding} band={inRun} />
       <div className="flex flex-wrap items-center gap-2 narrow:[&>*]:h-11 narrow:[&>*]:flex-1">
         {revising ? (
           <Button

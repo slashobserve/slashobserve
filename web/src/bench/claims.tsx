@@ -48,7 +48,7 @@ export function revealEvidence(requestId: string, evidenceId: string) {
 export function RichText({ parts }: { parts: readonly TextPart[] }) {
   return parts.map((part, index) =>
     part.kind === "figure" ? (
-      <strong key={index} className="font-mono font-semibold">
+      <strong key={index} className="font-mono text-[13px] font-semibold">
         {part.text}
       </strong>
     ) : part.kind === "code" ? (
@@ -127,7 +127,7 @@ export function LeadSentence({
     [lead, finding.claims]
   )
   return (
-    <p className="text-[15px] leading-relaxed wrap-anywhere">
+    <p className="text-[15px] leading-[1.55] wrap-anywhere">
       <RichText parts={parts} />
     </p>
   )
@@ -149,7 +149,7 @@ export function Claims({
   return (
     <ul
       aria-label="Claims"
-      className="flex list-disc flex-col gap-1 pl-5 text-[15px] leading-relaxed marker:text-foreground"
+      className="flex list-disc flex-col pl-4 text-sm leading-[1.55] marker:text-foreground"
     >
       {claims.map((claim, index) => {
         const tinted =
@@ -161,7 +161,7 @@ export function Claims({
             key={index}
             aria-current={tinted || undefined}
             className={cn(
-              "-mx-1.5 rounded-control px-1.5 py-0.5 wrap-anywhere",
+              "-mx-1.5 rounded-control px-1.5 py-[7px] wrap-anywhere",
               tinted && "bg-primary-container"
             )}
           >
@@ -330,6 +330,7 @@ export function EvidenceFigure({
 export function Coverage({
   finding,
   withChecked = true,
+  band = false,
 }: {
   finding: Pick<
     Finding,
@@ -341,6 +342,7 @@ export function Coverage({
     | "confidence"
   >
   withChecked?: boolean
+  band?: boolean
 }) {
   const checked = withChecked ? (finding.checked ?? []) : []
   const notChecked = finding.not_checked ?? []
@@ -362,7 +364,12 @@ export function Coverage({
     <div
       role="group"
       aria-label="Coverage"
-      className="flex flex-col gap-1 rounded-control bg-canvas px-2.5 py-1.5 text-[13px]"
+      className={cn(
+        "flex flex-col gap-1 bg-canvas",
+        band
+          ? "-mx-4 border-t px-4 py-2.5 text-xs"
+          : "rounded-control px-2.5 py-1.5 text-[13px]"
+      )}
     >
       <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 narrow:flex-nowrap narrow:gap-x-3">
         {strength === null ? null : <span>{strength}</span>}

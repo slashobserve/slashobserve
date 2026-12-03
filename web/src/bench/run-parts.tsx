@@ -206,14 +206,14 @@ export function RunByline({
   avatar: boolean
 }) {
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
       {avatar ? (
         <span className="inline-flex items-center gap-1.5">
           <AuthorMark
             mark={markOfAuthor({ kind: "user", ...requester })}
             size={20}
           />
-          <span className="text-foreground">{requester.name}</span>
+          <span>{requester.name}</span>
         </span>
       ) : null}
       {meta === null || meta === "" ? null : (

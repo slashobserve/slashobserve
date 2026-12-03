@@ -334,7 +334,7 @@ export function FindingCard({
               onPick={pick}
             />
           </div>
-          <Coverage finding={finding} />
+          <Coverage finding={finding} band={inRun && variant === "card"} />
         </>
       ) : (
         <div className={layout.text}>{written}</div>
