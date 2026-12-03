@@ -124,8 +124,12 @@ export function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value)
 }
 
-function asNumber(value: unknown): number | null {
-  return isNumber(value) ? value : null
+function isNumeric(value: unknown): value is number {
+  return typeof value === "number"
+}
+
+function asNumeric(value: unknown): number | null {
+  return isNumeric(value) ? value : null
 }
 
 function sum(numbers: number[]): number {
@@ -226,13 +230,13 @@ export function reduce(
   }
   switch (reducer) {
     case "last":
-      return asNumber(values[values.length - 1])
+      return asNumeric(values[values.length - 1])
     case "first":
-      return asNumber(values[0])
+      return asNumeric(values[0])
     case "lastNotNull":
-      return numbers.at(-1) ?? null
+      return values.findLast(isNumeric) ?? null
     case "firstNotNull":
-      return numbers[0] ?? null
+      return values.find(isNumeric) ?? null
     case "count":
       return present.length
     case "countAll":

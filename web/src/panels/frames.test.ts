@@ -9,6 +9,7 @@ import {
   seriesKey,
   seriesLabel,
   uniqueKey,
+  withNonFinite,
 } from "./frames"
 
 const time: WireFrame["fields"][number] = {
@@ -155,5 +156,32 @@ describe("uniqueKey", () => {
   it("never returns the same name twice", () => {
     const names = take(["x", "x#1", "x", "x#1", "x", "x#2", "x"])
     expect(new Set(names).size).toBe(names.length)
+  })
+})
+
+describe("withNonFinite", () => {
+  it("puts NaN and infinities back where the entities say and drops them", () => {
+    const input = frame({
+      fields: [
+        time,
+        {
+          name: "value",
+          type: "number",
+          values: [null, null, 3, null, null],
+          entities: { nan: [0], inf: [1, 2, 9], neg_inf: [3] },
+        },
+      ],
+    })
+    const decoded = must(withNonFinite([input])[0])
+    const field = must(decoded.fields[1])
+    expect(field.values).toEqual([Number.NaN, Infinity, 3, -Infinity, null])
+    expect(field).not.toHaveProperty("entities")
+    expect(must(input.fields[1]).values[0]).toBeNull()
+    expect(decoded.fields[0]).toBe(time)
+  })
+
+  it("returns a frame without entities unchanged", () => {
+    const input = frame({ fields: [time] })
+    expect(withNonFinite([input])[0]).toBe(input)
   })
 })

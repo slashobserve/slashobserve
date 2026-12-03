@@ -76,8 +76,14 @@ function selectorFor(
 }
 
 function plain(value: unknown): ReducedValue {
-  if (typeof value === "string" || typeof value === "boolean") return value
-  return isNumber(value) ? value : null
+  if (
+    typeof value === "string" ||
+    typeof value === "boolean" ||
+    typeof value === "number"
+  ) {
+    return value
+  }
+  return null
 }
 
 function reducedRaw(field: PreparedField, reducer: Reducer): ReducedValue {
@@ -110,7 +116,7 @@ function rowLabel(
 }
 
 function numeric(raw: ReducedValue): number | null {
-  return typeof raw === "number" ? raw : null
+  return isNumber(raw) ? raw : null
 }
 
 export function reduceItems(

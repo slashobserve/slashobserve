@@ -3,6 +3,34 @@ import type { WireFrame } from "@/dashboards/queries"
 export type WireField = WireFrame["fields"][number]
 export type ColumnType = WireField["type"]
 
+function placed(
+  values: unknown[],
+  indexes: readonly number[] | undefined,
+  value: number
+): void {
+  for (const index of indexes ?? []) {
+    if (Number.isInteger(index) && values[index] === null) values[index] = value
+  }
+}
+
+function fieldWithNonFinite(field: WireField): WireField {
+  const { entities, ...rest } = field
+  if (entities === undefined) return field
+  const values = [...rest.values]
+  placed(values, entities.nan, Number.NaN)
+  placed(values, entities.inf, Infinity)
+  placed(values, entities.neg_inf, -Infinity)
+  return { ...rest, values }
+}
+
+export function withNonFinite(frames: readonly WireFrame[]): WireFrame[] {
+  return frames.map((frame) =>
+    frame.fields.some((field) => field.entities !== undefined)
+      ? { ...frame, fields: frame.fields.map(fieldWithNonFinite) }
+      : frame
+  )
+}
+
 const legendToken = /\{\{\s*([^{}\s]+)\s*\}\}/g
 
 function escapeLabelValue(value: string): string {

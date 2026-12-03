@@ -2,6 +2,7 @@ import type { Selections } from "@/api/keys"
 import type { WireFrame } from "@/dashboards/queries"
 import type { DataPanel, Transform } from "@/spec"
 
+import { withNonFinite } from "../frames"
 import type { Gazetteers } from "../geomap/gazetteer/lookup"
 
 import { filterByAdhoc, type ReusedFilter } from "./ad-hoc-filter"
@@ -168,7 +169,7 @@ export function prepareFrames(
 ): PreparedFrame[] {
   const named = applyQueryFormats(
     panel,
-    stampSeriesNames(panel, frames, datasourceTypeOf),
+    stampSeriesNames(panel, withNonFinite(frames), datasourceTypeOf),
     datasourceTypeOf
   )
   const transforms = panel.transform ?? []

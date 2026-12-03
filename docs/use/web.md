@@ -303,6 +303,15 @@ Narrow the query or add a filter to see the series that were left out.
 In the data response `meta.series_shown` and `meta.series_total` carry the two numbers, `meta.partial` is true and `meta.note` says which series were kept.
 They are absent when nothing was dropped.
 
+### See NaN and infinite values
+
+A query can return NaN or an infinite value, such as a Prometheus `histogram_quantile` over empty buckets or a division by zero.
+Panels show them as `NaN`, `+Inf` and `-Inf` in stat, gauge, bar gauge and table values and in legend values.
+Charts draw them as gaps, so they never stretch an axis.
+A `nan` special value mapping still replaces `NaN` with its own text.
+`last`, `lastNotNull`, `first` and `firstNotNull` can pick one, and every other calculation, such as `max` or `mean`, leaves them out.
+How the server sends them is in [API behavior](../reference/api-behavior.md#nan-and-infinite-values).
+
 ### Open a panel in Logs or Traces
 
 **Open in Logs**, **Open in Traces** and **Open in Metrics** in a data panel's panel menu open the explorer that fits the panel's datasource, with the panel's query and the dashboard's time range.

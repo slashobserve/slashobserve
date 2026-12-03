@@ -765,7 +765,8 @@ Each mapping matches in one of four ways:
 - `special`, one of `null`, `nan`, `empty`, `true` or `false`.
 
 The first mapping that matches wins.
-A missing, `NaN` or empty value is matched only by a `special` mapping, and shows `noValue` (up to 100 characters) or a dash when none does.
+A missing, `NaN` or empty value is matched only by a `special` mapping.
+When none does, a missing or empty value shows `noValue` (up to 100 characters) or a dash, and `NaN` shows `NaN`.
 
 ### Thresholds and color names
 
@@ -784,6 +785,7 @@ The text after `time:` is a date format, `si:` a symbol that scales by 1000 with
 A reducer turns a field into one value, for a stat, gauge, bar gauge, pie chart or canvas `reduce`, a legend value, a table footer and a `reduce` or `groupBy` transform.
 The names are `last`, `lastNotNull`, `first`, `firstNotNull`, `min`, `max`, `mean`, `median`, `sum`, `count`, `range`, `delta`, `diff`, `stdDev`, `distinctCount` and `changeCount`, and also `variance`, `step`, `diffperc`, `logmin`, `countAll` and the percentiles `p1` to `p99`.
 Legend values and the `reduce` and `groupBy` transforms take `allIsNull`, `allIsZero`, `allValues` and `uniqueValues` as well, and an override's `value` match takes `allIsNull` and `allIsZero`.
+`last`, `lastNotNull`, `first` and `firstNotNull` can pick a NaN or infinite value, and `count` counts one; every other number reducer leaves them out.
 
 ### Overrides
 
