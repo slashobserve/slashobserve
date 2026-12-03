@@ -73,6 +73,7 @@ func (r *Registry) listDatasources(ctx context.Context, input json.RawMessage) (
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
+	statuses = inRunScope(ctx, statuses, statusUID)
 	admin := datasource.ReadsRestricted(ctx)
 	items := make([]datasourceOut, len(statuses))
 	for i, s := range statuses {
@@ -121,6 +122,9 @@ func (r *Registry) recheckDatasource(ctx context.Context, input json.RawMessage)
 func (r *Registry) instance(ctx context.Context, uid string) (datasource.Instance, Result, bool) {
 	if uid == "" {
 		return datasource.Instance{}, invalid("datasource is required; call list_datasources"), false
+	}
+	if res, refused := datasourceScopeRefusal(ctx, uid); refused {
+		return datasource.Instance{}, res, false
 	}
 	inst, err := r.deps.Datasources.For(ctx, uid)
 	if errors.Is(err, datasource.ErrWithheld) {
@@ -304,6 +308,9 @@ func offsetOf(p *int) (int, Result, bool) {
 func (r *Registry) listNames(ctx context.Context, req queryproxy.NamesRequest, noun string) (queryproxy.Names, Result, bool, error) {
 	if req.Datasource == "" {
 		return queryproxy.Names{}, invalid("datasource is required; call list_datasources"), false, nil
+	}
+	if res, refused := datasourceScopeRefusal(ctx, req.Datasource); refused {
+		return queryproxy.Names{}, res, false, nil
 	}
 	names, err := r.deps.Runner.Names(ctx, req)
 	switch {

@@ -31,6 +31,9 @@ type Task struct {
 	AsOf          *time.Time
 	Withheld      bool
 	Pointer       Pointer
+
+	Datasources []string
+	Services    []string
 }
 
 type Pointer struct {

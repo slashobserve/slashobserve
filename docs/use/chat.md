@@ -672,8 +672,9 @@ Change it once and every later run in the chat uses it.
 - `as_of` replays a past moment: every relative time resolves to it, and only Admins may set it, as for a single request.
 - `datasource_uids` limits the agent to those datasources.
   Each must be one you can read, and the agent's data tools refuse any other with `out_of_scope_datasource`.
+  `list_datasources`, `list_services` and the run's brief list only these, so the agent never sees the others.
   Empty means every datasource you can read; datasources only Admins can query stay refused for everyone else as before.
-- `services` names the services the agent is told to focus on.
+- `services` names the services the agent is told to focus on; the run's brief carries them, and the built-in agent reads their data first.
   The agent may still read others when the question needs them, and says so.
 
 A question on Home, or in a chat about nothing, takes the window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range.

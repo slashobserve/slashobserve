@@ -37,6 +37,9 @@ type BriefRequest struct {
 	Investigation bool         `json:"investigation"`
 	Observations  []string     `json:"observations,omitempty"`
 	Pointer       BriefPointer `json:"pointer"`
+
+	DatasourceUIDs []string `json:"datasource_uids"`
+	Services       []string `json:"services"`
 }
 
 type BriefZone struct {

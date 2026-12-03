@@ -36,6 +36,8 @@
 - A comment write inside a run is refused with `invalid_request`; comment tools ask an agent only with `to: agent`, through `threads.Asks`.
 - An agent or MCP block write passes the same evidence checks as a finding's panels (`checkPanel`), and a snapshot or RCA never carries query text (`splitQueries`).
 - `internal/agent/tools/importonly.go` rejects the import-only edits named in the root guide.
+- A run's datasource scope (`Run.Datasources`) is checked only in `datasourceScopeRefusal` (`runscope.go`), reached from `Registry.instance` and `listNames`, and answers `out_of_scope_datasource`; `list_datasources`, `list_services` and `brief.Structured` list only the scope.
+  It narrows what the requester can read and never widens it; `Run.Services` only reaches the brief.
 
 ## Builds
 

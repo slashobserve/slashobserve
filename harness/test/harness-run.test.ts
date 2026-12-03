@@ -45,6 +45,8 @@ function structured(
         observation_id: null,
         thread_ask: false,
       },
+      datasource_uids: [],
+      services: [],
     },
     current: null,
     build: null,
