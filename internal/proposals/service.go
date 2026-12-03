@@ -42,6 +42,7 @@ type Service struct {
 	dashboards *dashboards.Service
 	logger     *slog.Logger
 	notifier   ClosedNotifier
+	principals PrincipalLoader
 }
 
 func New(database *db.DB, access *folders.Access, dashboardService *dashboards.Service, logger *slog.Logger) *Service {
@@ -54,6 +55,10 @@ type Proposal struct {
 	Changes   []spec.UnitChange
 	Diff      []spec.Change
 	Conflicts []spec.Conflict
+	Panels    []PanelChange
+	Counts    PanelCounts
+	Target    *int
+	Waiting   *WaitingFor
 	Warning   string
 }
 
@@ -113,8 +118,10 @@ func (s *Service) Propose(ctx context.Context, by auth.Principal, in dashboards.
 	if err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	if err := s.dashboards.CheckProposal(ctx, by, in.DashboardID, in.BaseVersion, in.Spec, in.Partial); err != nil {
-		return dashboards.ProposalRef{}, err
+	if !in.Checked {
+		if err := s.dashboards.CheckProposal(ctx, by, in.DashboardID, in.BaseVersion, in.Spec, in.Partial); err != nil {
+			return dashboards.ProposalRef{}, err
+		}
 	}
 	who := actor.In(ctx, by, in.RequestID.String())
 	cols, err := who.Columns()
@@ -177,7 +184,14 @@ func foldIntoOpen(ctx context.Context, q *dbsqlc.Queries, in dashboards.ProposeI
 	if next.spec, next.base, err = foldOnto(ctx, q, in, saveBase, h); err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	return addRevision(ctx, q, locked.id, h.row.Title, in.DashboardID, next, who)
+	return addRevision(ctx, q, locked.id, h.row.Title, in.DashboardID, awaitsOf(in), next, who)
+}
+
+func awaitsOf(in dashboards.ProposeInput) dashboards.Awaits {
+	if in.Awaits == dashboards.AwaitsRequester {
+		return dashboards.AwaitsRequester
+	}
+	return dashboards.AwaitsEditors
 }
 
 type revisionContent struct {
@@ -223,6 +237,7 @@ func insertProposal(ctx context.Context, q *dbsqlc.Queries, in dashboards.Propos
 		Origin:       cols.Origin,
 		OriginClient: cols.Client,
 		RunID:        cols.RunID,
+		Awaits:       string(awaitsOf(in)),
 	})
 	if err != nil {
 		return dashboards.ProposalRef{}, fmt.Errorf("insert proposal: %w", err)
@@ -234,14 +249,14 @@ func insertProposal(ctx context.Context, q *dbsqlc.Queries, in dashboards.Propos
 	if err := appendEvent(ctx, q, activity.TypeProposalOpened, who, row.ID, in.DashboardID, eventData{Title: row.Title, Revision: int(row.Revision), BaseVersion: &base}); err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	return dashboards.ProposalRef{ID: row.ID.String(), Revision: int(row.Revision), Opened: true}, nil
+	return dashboards.ProposalRef{ID: row.ID.String(), Revision: int(row.Revision), Opened: true, Awaits: awaitsOf(in)}, nil
 }
 
-func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title string, dashboardID pgtype.UUID, next revisionContent, who actor.Actor) (dashboards.ProposalRef, error) {
+func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title string, dashboardID pgtype.UUID, awaits dashboards.Awaits, next revisionContent, who actor.Actor) (dashboards.ProposalRef, error) {
 	if summary := truncate(next.summary, maxTitleRunes); summary != "" {
 		title = summary
 	}
-	revision, err := q.AdvanceProposalRevision(ctx, dbsqlc.AdvanceProposalRevisionParams{ID: id, Title: title})
+	revision, err := q.AdvanceProposalRevision(ctx, dbsqlc.AdvanceProposalRevisionParams{ID: id, Title: title, Awaits: string(awaits)})
 	if err != nil {
 		return dashboards.ProposalRef{}, fmt.Errorf("advance proposal revision: %w", err)
 	}
@@ -252,7 +267,7 @@ func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title s
 	if err := appendEvent(ctx, q, activity.TypeProposalUpdated, who, id, dashboardID, eventData{Title: title, Revision: int(revision), BaseVersion: &base}); err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	return dashboards.ProposalRef{ID: id.String(), Revision: int(revision)}, nil
+	return dashboards.ProposalRef{ID: id.String(), Revision: int(revision), Awaits: awaits}, nil
 }
 
 func insertRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, revision int, next revisionContent) error {
@@ -313,6 +328,14 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		Diff:      spec.Diff(base, &headSpec),
 		Conflicts: []spec.Conflict{},
 	}
+	p.Panels, p.Counts = panelPreview(base, &headSpec, p.Changes, p.Diff)
+	p.Target = targetVersion(p.Item)
+	if p.Waiting, err = s.waitingFor(ctx, p.Item, h.row); err != nil {
+		return Proposal{}, err
+	}
+	if err := s.countComments(ctx, h.row.DashboardID, p.Panels); err != nil {
+		return Proposal{}, err
+	}
 	if p.State == StateOpen && p.Behind {
 		merge, err := spec.Merge3(base, latest.Spec, &headSpec)
 		if err != nil {
@@ -321,6 +344,23 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		p.Conflicts = append(p.Conflicts, merge.Conflicts...)
 	}
 	return p, nil
+}
+
+func (s *Service) countComments(ctx context.Context, dashboardID pgtype.UUID, changes []PanelChange) error {
+	removed := removedPanels(changes)
+	if len(removed) == 0 {
+		return nil
+	}
+	rows, err := s.db.Queries().CountPanelComments(ctx, dbsqlc.CountPanelCommentsParams{DashboardID: dashboardID, PanelIds: removed})
+	if err != nil {
+		return fmt.Errorf("count comments on removed panels: %w", err)
+	}
+	counts := make(map[string]int, len(rows))
+	for _, r := range rows {
+		counts[r.PanelID] = int(r.Comments)
+	}
+	withComments(changes, counts)
+	return nil
 }
 
 func (s *Service) List(ctx context.Context, by auth.Principal, q ListQuery) (Page, error) {

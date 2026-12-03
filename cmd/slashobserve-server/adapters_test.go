@@ -82,8 +82,13 @@ func TestShareAnswerErrorMapsEachRefusal(t *testing.T) {
 		{"thread not found", threads.ErrNotFound, revisions.ErrShareThread},
 		{"wrong thread", &threads.InvalidInputError{Code: threads.CodeWrongThread}, revisions.ErrShareThread},
 		{"target not found", threads.ErrTargetNotFound, revisions.ErrRequestNotFound},
+		{"already shared", threads.ErrAlreadyShared, revisions.ErrAlreadyShared},
 		{"wrapped", fmt.Errorf("share: %w", threads.ErrNotShareable), revisions.ErrNotShareable},
 	}, shareAnswerError)
+	var target *revisions.ShareTargetError
+	if err := shareAnswerError(&threads.InvalidInputError{Code: threads.CodeWrongThread, Message: "observation_id must be an observation you can comment in"}); !errors.As(err, &target) || target.Message != "observation_id must be an observation you can comment in" {
+		t.Errorf("a wrong target lost its reason: %v", err)
+	}
 }
 
 func TestShareAnswerErrorPassesOtherErrorsThrough(t *testing.T) {

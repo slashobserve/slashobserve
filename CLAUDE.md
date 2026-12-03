@@ -92,8 +92,8 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
   Only tool-saved Specs (in suggest mode one validated panel) leave a run; other writes go through registry tools and `runsession`, inside the write scope, as steps.
   The one exception is the hypothesis ledger, stored only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on and shown only to the requester and Admins.
   `live_text` stays in server memory and is shown as plain text; no path takes LLM-written HTML or JS into the UI.
-- `save_finding` ends a run with an answer: an investigation's goes into the observation it opened, a question's stays on the run until the requester saves it (`save_run_answer`).
-- The agent saves into a build one panel per save; only the finished build becomes a version, one per request.
+- `save_finding` ends a run with an answer: an investigation that names an observation writes into it, and a question's or a private investigation's (`kind` `investigate` from a chat with no `observation_id`) stays on the run until the requester saves it (`save_run_answer`).
+- The agent saves into a build one panel per save; only the finished build leaves it, one per request: a new dashboard's as its first version, a revise's as a proposal that becomes one version only when merged.
 - A build is visible only to its requester and, read only, to an Admin; for a revision only while the reader can view the dashboard.
 - Text panels render `markdown`, `html` or `code`; HTML is sanitized by one schema (`web/src/panels/text/html.tsx`), variables are escaped for the mode, and links and images allow only http(s), mailto and same-origin.
 - The agent and MCP never create or edit a placeholder panel, write HTML into a text panel, or change `actions` (`internal/agent/tools/importonly.go`).

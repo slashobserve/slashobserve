@@ -23,9 +23,9 @@ const (
 
 	descSaveRunAnswer = "Save the answer of a run as an observation: a plain question asked in chat or in a comment is answered in the chat only, and this files that answer as an observation, with its text and evidence, in the folder of the dashboard it was about, else in your default folder. Only the one who asked may. An answer whose run read data only Admins can query, such as the audit trail, is saved in the folder of the dashboard or observation it was about when only Admins can read that folder, else in the built-in Audit folder, and is refused with restricted_answer when neither is one only Admins can read. Returns the observation id, url and outcome: created, kept when the answer was only shown on an observation's page through a thread share and now stays there after a withdraw, or unchanged with replayed true for a repeat call."
 
-	descShareAnswer = "Share the answer of a private question with the people who can read what it was about. A question asked with start_run kind ask is read only by you and Admins; this posts the question and the agent's answer as a new comment thread on that dashboard or observation, at the same panel or block, and on an observation also writes the answer onto the page. With thread_id it adds both to that thread instead, which must be on the same dashboard or observation. Only the one who asked may, once the run has an answer; you need Comment there, and an answer whose evidence reads a datasource only Admins can query, or whose run read one such as the audit trail, can only be shared where only Admins can read (restricted_answer otherwise). A repeat call returns the same thread with replayed true."
+	descShareAnswer = "Share the answer of a private question with the people who can read what it was about. A question asked with start_run kind ask is read only by you and Admins; this posts the question and the agent's answer as a new comment thread on that dashboard or observation, at the same panel or block, and on an observation also writes the answer onto the page. With thread_id it adds both to that thread instead, which must be on the same dashboard or observation. A question asked on Home, about nothing, is shared only into an observation you can comment in: give observation_id, or thread_id of a thread on one; nothing is written onto that page. Only the one who asked may, once the run has an answer; you need Comment there, and an answer whose evidence reads a datasource only Admins can query, or whose run read one such as the audit trail, can only be shared where only Admins can read (restricted_answer otherwise). A repeat call returns the same thread with replayed true."
 
-	schemaShareAnswer = `{"type":"object","properties":{"run_id":{"type":"string","format":"uuid","description":"The run whose answer to share: the id of the request, from get_run or the chat."},"thread_id":{"type":"string","format":"uuid","description":"A comment thread on the same dashboard or observation to add the question and answer to; omit to start a new thread."}},"required":["run_id"],"additionalProperties":false}`
+	schemaShareAnswer = `{"type":"object","properties":{"run_id":{"type":"string","format":"uuid","description":"The run whose answer to share: the id of the request, from get_run or the chat."},"thread_id":{"type":"string","format":"uuid","description":"A comment thread on the same dashboard or observation to add the question and answer to; omit to start a new thread."},"observation_id":{"type":"string","format":"uuid","description":"For a question asked on Home only: the observation whose comments get the question and answer."}},"required":["run_id"],"additionalProperties":false}`
 
 	schemaSaveRunAnswer = `{"type":"object","properties":{"run_id":{"type":"string","format":"uuid","description":"The run whose answer to save: the id of the request, from get_run or the chat url."}},"required":["run_id"],"additionalProperties":false}`
 )
@@ -99,8 +99,9 @@ func (r *Registry) shareAnswer(ctx context.Context, input json.RawMessage) (Resu
 		return Result{}, errCommentsNotConfigured
 	}
 	var in struct {
-		RunID    string  `json:"run_id"`
-		ThreadID *string `json:"thread_id"`
+		RunID         string  `json:"run_id"`
+		ThreadID      *string `json:"thread_id"`
+		ObservationID *string `json:"observation_id"`
 	}
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
@@ -113,6 +114,11 @@ func (r *Registry) shareAnswer(ctx context.Context, input json.RawMessage) (Resu
 	if in.ThreadID != nil {
 		if share.ThreadID, err = db.ParseUUID(*in.ThreadID); err != nil {
 			return invalid("thread_id must be a UUID"), nil
+		}
+	}
+	if in.ObservationID != nil {
+		if share.ObservationID, err = db.ParseUUID(*in.ObservationID); err != nil {
+			return invalid("observation_id must be a UUID"), nil
 		}
 	}
 	principal, _ := auth.FromContext(ctx)
@@ -138,7 +144,9 @@ func shareRefusal(ctx context.Context, err error) (Result, bool) {
 		return toolError(codeNoAnswer, err.Error()), true
 	case errors.Is(err, threads.ErrNotShareable):
 		return toolError(codeNotShareable, err.Error()), true
-	case errors.Is(err, threads.ErrNotFound), errors.As(err, &wrong) && wrong.Code == threads.CodeWrongThread:
+	case errors.As(err, &wrong) && wrong.Code == threads.CodeWrongThread:
+		return toolError(codeWrongThread, wrong.Message), true
+	case errors.Is(err, threads.ErrNotFound):
 		return toolError(codeWrongThread, "thread_id must be a thread you can comment in, on the dashboard or observation the question was about"), true
 	case errors.Is(err, threads.ErrTargetNotFound):
 		return toolError(codeNotFound, "the dashboard or observation the question was about no longer exists"), true

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, type ReactNode } from "react"
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 
 import { CopyButton } from "@/components/copy-button"
@@ -7,6 +7,16 @@ import { buttonVariants } from "@/components/ui/button"
 import { observationLink } from "@/lib/links"
 import { describeRange } from "@/lib/time"
 import { cn } from "@/lib/utils"
+
+import {
+  Claims,
+  Coverage,
+  EvidenceFigure,
+  revealEvidence,
+  RuledOut,
+} from "@/bench/claims"
+import { evidenceItems } from "@/bench/claims-model"
+import { CreateObservation } from "@/conversation/answer-card"
 
 import { EvidencePanel } from "./evidence-panel"
 import { MakeDashboardAction, PinAction } from "./finding-actions"
@@ -41,38 +51,84 @@ export function FindingCard({
   chatId,
   actions,
   variant = "card",
+  canSave = false,
 }: {
   finding: Finding
   showOpenLink: boolean
   chatId?: string | undefined
   actions?: ReactNode
   variant?: FindingVariant | undefined
+  canSave?: boolean | undefined
 }) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
+  const items = useMemo(() => evidenceItems(finding), [finding])
+  const [picked, setPicked] = useState<string | null>(null)
   const layout = variants[variant]
   const observationId = finding.observation_id
+  const requestId = finding.agent_request_id ?? finding.id
+  const claims = finding.claims ?? []
+
+  function pick(id: string) {
+    setPicked(id)
+    revealEvidence(requestId, id)
+  }
+
+  const written = (
+    <Suspense
+      fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
+    >
+      <FindingMarkdown markdown={finding.markdown} agent />
+    </Suspense>
+  )
   return (
     <div className={cn("flex flex-col", layout.frame)}>
-      <div className={layout.text}>
-        <Suspense
-          fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
-        >
-          <FindingMarkdown markdown={finding.markdown} agent />
-        </Suspense>
-      </div>
+      {claims.length === 0 ? (
+        <div className={layout.text}>{written}</div>
+      ) : (
+        <>
+          <Claims
+            claims={claims}
+            items={items}
+            selected={picked}
+            onPick={pick}
+          />
+          <details className="text-[13px]">
+            <summary className="cursor-pointer text-muted-foreground">
+              Show the finding as written
+            </summary>
+            <div className={cn("pt-2", layout.text)}>{written}</div>
+          </details>
+        </>
+      )}
+      <RuledOut finding={finding} items={items} onPick={pick} />
+      <Coverage finding={finding} />
       {panels.length > 0 ? (
         <div className="@container">
           <div className={cn("grid grid-cols-1 gap-2.5", layout.grid)}>
-            {panels.map((panel) => (
-              <EvidencePanel
-                key={panel.id}
-                findingId={finding.id}
-                panel={panel}
-                from={finding.from}
-                to={finding.to}
-                height={evidenceHeight}
-              />
-            ))}
+            {panels.map((panel, index) => {
+              const item = items[index]
+              const chart = (
+                <EvidencePanel
+                  findingId={finding.id}
+                  panel={panel}
+                  from={item?.from ?? finding.from}
+                  to={item?.to ?? finding.to}
+                  height={evidenceHeight}
+                />
+              )
+              return item === undefined ? (
+                <div key={panel.id}>{chart}</div>
+              ) : (
+                <EvidenceFigure
+                  key={panel.id}
+                  item={item}
+                  requestId={requestId}
+                  selected={picked === item.id}
+                >
+                  {chart}
+                </EvidenceFigure>
+              )
+            })}
           </div>
         </div>
       ) : null}
@@ -87,6 +143,14 @@ export function FindingCard({
         )}
       </p>
       <div className="flex flex-wrap items-center gap-2">
+        {observationId === null &&
+        canSave &&
+        finding.agent_request_id !== null ? (
+          <CreateObservation
+            requestId={finding.agent_request_id}
+            variant="outline"
+          />
+        ) : null}
         {observationId !== null ? <PinAction finding={finding} /> : null}
         {panels.length > 0 && observationId !== null ? (
           <MakeDashboardAction finding={finding} chatId={chatId} />

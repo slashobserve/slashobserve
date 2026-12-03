@@ -25,11 +25,16 @@ const CodeWrongThread = "invalid_thread"
 
 var (
 	ErrRunNotFound  = errors.New("agent request not found")
-	ErrNotShareable = errors.New("only a private question about a dashboard or an observation, asked in a chat, can be shared")
+	ErrNotShareable = errors.New("only a private question asked in a chat can be shared, and one asked on Home only into an observation")
 	ErrNoAnswer     = errors.New("the request has no answer to share")
 
 	errAlreadyShared = errors.New("the request was shared by another call")
 	errWrongThread   = &InvalidInputError{Code: CodeWrongThread, Message: "thread_id must be a thread on the dashboard or observation the question was about"}
+	errSubjectTarget = &InvalidInputError{Code: CodeWrongThread, Message: "observation_id is only for an answer asked on Home; share a question about a dashboard or an observation there, or into one of its threads with thread_id"}
+	errBothTargets   = &InvalidInputError{Code: CodeWrongThread, Message: "send thread_id or observation_id, not both"}
+	errHomeThread    = &InvalidInputError{Code: CodeWrongThread, Message: "an answer asked on Home is shared into an observation: thread_id must be a thread on an observation you can comment in"}
+	errHomeTarget    = &InvalidInputError{Code: CodeWrongThread, Message: "an answer asked on Home is shared into an observation: send observation_id, or thread_id of a thread on an observation you can comment in"}
+	errObservation   = &InvalidInputError{Code: CodeWrongThread, Message: "observation_id must be an observation you can comment in"}
 )
 
 type AnswerShower func(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, requestID, observationID pgtype.UUID) error
@@ -41,8 +46,9 @@ func (s *Service) ShowAnswersWith(show AnswerShower, hide AnswerHider) {
 }
 
 type ShareInput struct {
-	RunID    pgtype.UUID
-	ThreadID pgtype.UUID
+	RunID         pgtype.UUID
+	ThreadID      pgtype.UUID
+	ObservationID pgtype.UUID
 }
 
 type Shared struct {
@@ -60,22 +66,30 @@ type share struct {
 	onThePage bool
 }
 
-func (s *Service) ShareRun(ctx context.Context, by auth.Principal, in ShareInput) (Shared, error) {
-	run, err := s.db.Queries().GetAgentRequestByID(ctx, in.RunID)
+func (s *Service) shareableRun(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.AgentRequest, error) {
+	run, err := s.db.Queries().GetAgentRequestByID(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return Shared{}, ErrRunNotFound
+		return dbsqlc.AgentRequest{}, ErrRunNotFound
 	case err != nil:
-		return Shared{}, fmt.Errorf("read agent request: %w", err)
+		return dbsqlc.AgentRequest{}, fmt.Errorf("read agent request: %w", err)
 	case run.RequestedByKind != string(by.Kind) || run.RequestedByID.String() != by.ID:
-		return Shared{}, ErrRunNotFound
+		return dbsqlc.AgentRequest{}, ErrRunNotFound
 	case !revisions.AskedPrivately(run):
-		return Shared{}, ErrNotShareable
+		return dbsqlc.AgentRequest{}, ErrNotShareable
+	}
+	return run, nil
+}
+
+func (s *Service) ShareRun(ctx context.Context, by auth.Principal, in ShareInput) (Shared, error) {
+	run, err := s.shareableRun(ctx, by, in.RunID)
+	if err != nil {
+		return Shared{}, err
 	}
 	if run.ThreadMessageID.Valid {
 		return s.sharedBefore(ctx, by, run)
 	}
-	sh, err := s.shareOf(ctx, by, run, !in.ThreadID.Valid)
+	sh, err := s.shareOf(ctx, by, run, in)
 	if err != nil {
 		return Shared{}, err
 	}
@@ -92,16 +106,11 @@ func (s *Service) ShareRun(ctx context.Context, by auth.Principal, in ShareInput
 	return Shared{Thread: w.thread, Message: w.message}, nil
 }
 
-func (s *Service) shareOf(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest, onTheSubject bool) (share, error) {
+func (s *Service) shareOf(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest, in ShareInput) (share, error) {
 	sh := share{by: by, run: run}
-	switch {
-	case run.DashboardID.Valid:
-		sh.subject = Target{Kind: KindDashboard, ID: run.DashboardID}
-	case run.SubjectObservationID.Valid:
-		sh.subject = Target{Kind: KindObservation, ID: run.SubjectObservationID}
-		sh.onThePage = onTheSubject
-	default:
-		return share{}, ErrNotShareable
+	var err error
+	if sh.subject, sh.onThePage, err = s.shareTarget(ctx, by, run, in); err != nil {
+		return share{}, err
 	}
 	if revisions.State(run.State) != revisions.StateSucceeded {
 		return share{}, ErrNoAnswer
@@ -115,6 +124,41 @@ func (s *Service) shareOf(ctx context.Context, by auth.Principal, run dbsqlc.Age
 	}
 	sh.finding, sh.evidence = found.Finding.ID, found.Finding.Evidence
 	return sh, nil
+}
+
+func (s *Service) shareTarget(ctx context.Context, by auth.Principal, run dbsqlc.AgentRequest, in ShareInput) (Target, bool, error) {
+	switch {
+	case in.ThreadID.Valid && in.ObservationID.Valid:
+		return Target{}, false, errBothTargets
+	case (run.DashboardID.Valid || run.SubjectObservationID.Valid) && in.ObservationID.Valid:
+		return Target{}, false, errSubjectTarget
+	case run.DashboardID.Valid:
+		return Target{Kind: KindDashboard, ID: run.DashboardID}, false, nil
+	case run.SubjectObservationID.Valid:
+		return Target{Kind: KindObservation, ID: run.SubjectObservationID}, !in.ThreadID.Valid, nil
+	case in.ObservationID.Valid:
+		target := Target{Kind: KindObservation, ID: in.ObservationID}
+		sc, err := s.scopeOf(ctx, by, target)
+		switch {
+		case errors.Is(err, ErrTargetNotFound), errors.Is(err, folders.ErrNotFound), errors.Is(err, folders.ErrNoAccess), errors.Is(err, folders.ErrForbidden):
+			return Target{}, false, errObservation
+		case err != nil:
+			return Target{}, false, err
+		case !sc.abilities.Comment:
+			return Target{}, false, errObservation
+		}
+		return target, false, nil
+	case in.ThreadID.Valid:
+		row, _, err := s.writableThread(ctx, by, in.ThreadID)
+		if err != nil {
+			return Target{}, false, err
+		}
+		if target := targetOf(row); target.Kind == KindObservation {
+			return target, false, nil
+		}
+		return Target{}, false, errHomeThread
+	}
+	return Target{}, false, errHomeTarget
 }
 
 func (s *Service) postShare(ctx context.Context, sh share, threadID pgtype.UUID) (written, error) {

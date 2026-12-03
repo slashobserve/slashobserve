@@ -172,8 +172,8 @@ A run does not save versions as it goes.
 Every accepted `create_dashboard`, `update_dashboard` or `update_panels` goes into a build, an unsaved copy of the dashboard that only the person who asked can watch.
 Each save into the build is checked like a version save, so every panel's queries are verified as the panel arrives.
 
-The build becomes one version when the agent finishes, either with `finish` set on its last save or with an answer that has no tool call.
-When the requester can no longer edit the dashboard, it becomes a [proposal](proposals.md) instead; see [When the requester cannot edit](#when-the-requester-cannot-edit).
+The build of a new dashboard becomes its version 1 when the agent finishes, either with `finish` set on its last save or with an answer that has no tool call.
+The build of a revision becomes a [proposal](proposals.md) instead, whoever asked for it; see [A revision ends in a proposal](#a-revision-ends-in-a-proposal).
 Nothing shows in the dashboard list, a folder or the history before that, and an intermediate panel never becomes a version.
 
 ### One panel per save
@@ -358,6 +358,8 @@ More details of a run:
 - While a run is in flight, the server renews its claim on the request every 5 seconds, so a long run is not picked up by a second worker.
 - A run that ends without an accepted save writes no version.
 - A run shows its most recent 1000 steps per attempt.
+- A step of `query_range` or `query_instant` that ran also holds the query: the datasource's uid and name, the query text as sent, the number of series, points and rows it returned, and `empty` when it returned nothing, which is a result like any other.
+  When the run saves a finding, each such step whose datasource and query text (spacing aside) match a query of an evidence panel names that panel in `evidence_id`, such as `evidence-1`, so the reads behind each panel can be found.
 
 ## What a save checks
 
@@ -465,6 +467,7 @@ A run never changes its own mode, and only a run on Home takes `ask_on_dashboard
   A person who can comment but not edit may ask, and their change becomes a [proposal](proposals.md) that someone who can edit merges; see [Folders and access](../teams/folders.md).
 - A [suggestion](../use/edit-panel.md) for one panel still needs Edit.
 - An investigation that writes into an observation needs the Editor role.
+  A private investigation, sent from a chat with no `observation_id`, opens no observation and needs what a private ask needs: Comment on the dashboard it is about, or only a signed-in member from Home.
   A question asked in a thread on an observation needs only Comment on it and is answered in the thread, writing nothing on the observation's page, whoever asks it.
 - These runs count toward the same limit as any other, at most 5 revisions queued or running on a dashboard.
 
@@ -508,16 +511,18 @@ On an observation the run and its answer leave the observation's lists, unless t
 The answer's text that was written onto the page stays there as page content until an editor removes it.
 No MCP tool withdraws, because none deletes.
 
-### When the requester cannot edit
+### A revision ends in a proposal
 
-The server checks the requester once more when the build commits.
-When they can still comment on the dashboard but can no longer edit it, or the run acts in propose mode, the build is saved as a [proposal](proposals.md) and not as a version.
+Every revision ends in a [proposal](proposals.md), so nothing changes on the dashboard until a person applies it.
+The server checks the requester once more when the build commits, and the requester must still be able to comment on the dashboard.
 
-- The proposal belongs to the run, so a second attempt of the same run adds a revision to it and does not open another.
-- The run succeeds with `result_kind: proposal` and no `result_version`.
+- The proposal builds on the version the run started from, holds the whole build, and belongs to the run, so a second attempt of the same run adds a revision to it and does not open another.
+- No query runs at the commit, because every save into the build was checked; applying it checks the change again on top of the latest version.
+- The run succeeds with `result_kind: proposal`, no `result_version` and `proposal_id` naming the proposal.
+- When the requester can edit the dashboard and the run does not act in propose mode, the proposal's `awaits` is `requester`: the requester applies it with **Apply as version N** (`POST /proposals/{id}/merge`), which saves exactly one version, or discards it.
+- When the requester can only comment, or the run acts in propose mode, `awaits` is `editors`: it waits for someone who can edit the dashboard to merge or discard it, and the requester may withdraw it by discarding it.
 - The comment that asked for it stays open, because nothing was saved.
-- Someone who can edit the dashboard merges or discards the proposal, and the run's last step says "Proposed for an Editor to merge".
-- **Save what was built** still needs Edit, so it is not offered to a requester who can only comment.
+- **Save what was built** on a stopped revision still needs Edit, so it is not offered to a requester who can only comment.
 
 ### Tools in a run
 
@@ -654,6 +659,7 @@ Every request records `trigger`, what started it: `person` when the requester as
 | `no_progress` | The run stopped making progress. |
 | `budget_exhausted` | The run reached the server's cost limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. |
+| `call_ceiling` | An investigation used every model call of its budget, grown to its ceiling, without saving a finding. |
 | `conflict` | The dashboard changed twice while the agent was revising it. |
 | `lease_expired` | The server lost track of the run, such as after a restart, or its save found its build taken over by a newer attempt. |
 

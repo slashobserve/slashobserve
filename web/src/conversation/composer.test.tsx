@@ -109,6 +109,8 @@ function renderComposer(
       provider: "anthropic",
       model: "claude-haiku-5-5",
       effort: "medium",
+      daily_max_cost_usd: null,
+      today_cost_usd: null,
     })
   }
   queryClient.setQueryData(datasourceKeys.list(), { datasources: [] })
@@ -233,9 +235,9 @@ describe("Composer in a chat", () => {
     ["admin", true],
     ["commenter", false],
     ["viewer", false],
-  ])("offers /investigate to a %s: %s", async (role, offered) => {
+  ])("offers /investigate in a chat to a %s: %s", async (role, offered) => {
     session.role = role
-    const { user } = renderComposer()
+    const { user } = renderComposer({ chatId: "c1" })
     await user.type(await box(), "/inv")
     const hint = screen.queryByText(
       "asks a question and answers with a finding"
@@ -243,6 +245,18 @@ describe("Composer in a chat", () => {
     if (offered) expect(hint).toBeInTheDocument()
     else expect(hint).not.toBeInTheDocument()
   })
+
+  it.each(["viewer", "commenter"])(
+    "offers /investigate on Home to a %s",
+    async (role) => {
+      session.role = role
+      const { user } = renderComposer()
+      await user.type(await box(), "/inv")
+      expect(
+        screen.getByText("asks a question and answers with a finding")
+      ).toBeInTheDocument()
+    }
+  )
 
   it("turns a typed /investigate into a chip and sends an investigation", async () => {
     const fetch = stubCreate()
@@ -386,6 +400,8 @@ describe("Composer in a chat", () => {
         provider: "anthropic",
         model: "claude-haiku-5-5",
         effort: "medium",
+        daily_max_cost_usd: null,
+        today_cost_usd: null,
       })
 
     afterEach(() => {

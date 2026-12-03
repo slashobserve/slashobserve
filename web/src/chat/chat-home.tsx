@@ -1,5 +1,11 @@
+import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouteContext } from "@tanstack/react-router"
+
+import { ScopeBar } from "@/bench/scope-bar"
+import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
+import { StartSignals, useStartFromHome } from "@/bench/start-signals"
+import { agentZone } from "@/lib/time"
 
 import { Button } from "@/components/ui/button"
 import { Composer } from "@/conversation/composer"
@@ -14,7 +20,6 @@ import { dashboardTitlesQuery } from "@/shell/palette-queries"
 import { useOpenSentTurn } from "./open-sent"
 import { composerPlaceholder } from "./prompt-length"
 import { RecentChats } from "./recent-chats"
-import { useChooseExample } from "./use-choose-example"
 import { useExamples } from "./use-examples"
 
 type Props = {
@@ -25,17 +30,20 @@ type Props = {
 function HomeComposer({
   initialPrompt,
   about,
+  scope,
   disabled,
   onRemoveDashboard,
 }: {
   initialPrompt?: string | undefined
   about: { id: string; title: string } | undefined
+  scope: ScopeDraft
   disabled: boolean
   onRemoveDashboard: () => void
 }) {
   const model = useComposer({
     subject: about === undefined ? null : { kind: "dashboard", id: about.id },
     place: { kind: "chat", chatId: null },
+    scope: turnScopeOf(scope),
     gate: ungated,
     initialText: initialPrompt,
     onSent: useOpenSentTurn(),
@@ -65,10 +73,12 @@ function HomeComposer({
 }
 
 export function ChatHome({ initialPrompt, dashboardId }: Props) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const [scope, setScope] = useState(() => draftOf(null, agentZone(undefined)))
   const { examples, agentReady, agentOff } = useExamples()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
-  const { choose, pending } = useChooseExample()
+  const { chooseExample, pending } = useStartFromHome(scope)
   const navigate = useNavigate()
 
   const listed = dashboards.data?.find(
@@ -104,11 +114,18 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
         What do you want to see?
       </h1>
       {agentOff ? <DashboardsSection /> : null}
-      <div className="w-full max-w-[720px] min-[1800px]:max-w-[960px]">
+      <div className="flex w-full max-w-[720px] flex-col gap-2 min-[1800px]:max-w-[960px]">
+        <ScopeBar
+          value={scope}
+          onChange={setScope}
+          editable
+          admin={principal.role === "admin"}
+        />
         <HomeComposer
           key={initialPrompt ?? ""}
           initialPrompt={initialPrompt}
           about={about}
+          scope={scope}
           disabled={resolving}
           onRemoveDashboard={() =>
             void navigate({ ...askLink(initialPrompt ?? ""), replace: true })
@@ -121,26 +138,33 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
           </p>
         )}
       </div>
-      {!agentReady || examples.length === 0 ? null : (
-        <div
-          role="group"
-          aria-label="Example prompts"
-          className="flex max-w-[720px] flex-wrap justify-center gap-2 min-[1800px]:max-w-[960px]"
-        >
-          {examples.map((example) => (
-            <Button
-              key={example.label}
-              type="button"
-              variant="outline"
-              className="font-normal text-muted-foreground"
-              disabled={pending}
-              onClick={() => choose(example)}
-            >
-              {example.label}
-            </Button>
-          ))}
-        </div>
-      )}
+      {agentReady ? (
+        <StartSignals
+          scope={scope}
+          examples={
+            examples.length === 0 ? null : (
+              <div
+                role="group"
+                aria-label="Example prompts"
+                className="flex max-w-[720px] flex-wrap justify-center gap-2 min-[1800px]:max-w-[960px]"
+              >
+                {examples.map((example) => (
+                  <Button
+                    key={example.label}
+                    type="button"
+                    variant="outline"
+                    className="font-normal text-muted-foreground"
+                    disabled={pending}
+                    onClick={() => chooseExample(example)}
+                  >
+                    {example.label}
+                  </Button>
+                ))}
+              </div>
+            )
+          }
+        />
+      ) : null}
       {agentReady ? <DashboardsSection /> : null}
       <SavedPrompts />
       <RecentChats />

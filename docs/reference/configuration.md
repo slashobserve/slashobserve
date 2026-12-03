@@ -291,6 +291,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | `SLASHOBSERVE_LLM_IDLE_TIMEOUT` | `180s` | Silence limit while a call streams, `10s` to `60m`, or `0` for none. |
 | `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | `0` | Cap on one agent run. `0` is no limit. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | `0` | Cost cap of a run in US dollars. `0` is no limit. |
+| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | unset | What the built-in agent may spend in one UTC day in US dollars. Unset or `0` is no limit. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Model calls one attempt of a built-in agent's run may make, `20` to `2000`. Unset is no limit. |
 | `SLASHOBSERVE_AGENT_WORKERS` | `8` | Agent requests this server runs at once, `1` to `64`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | unset: by task type, `12` to `30` | Model calls an investigation makes, `6` to `60`. |
@@ -358,6 +359,19 @@ See [Run cost](../connect/llm-providers.md#run-cost).
 The call that crosses the limit still finishes, so a run can pass the limit by one call.
 The server does not start when the value is set and the configured model has no price for every token class.
 
+### Details of `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`
+
+The value is a number of US dollars above 0, at most 1000000, and unset or `0` means no limit.
+It caps the instance's built-in agent spend per UTC day: the cost of every built-in agent run that finished since midnight UTC, across all servers.
+When the built-in agent claims a new request and that cost has reached the value, the request ends at once as `failed` with `daily_spend_limit` and no steps.
+Requests are still accepted, and they start again after midnight UTC.
+
+Runs still running count once they finish, and a run already started is not stopped, so a day can pass the limit by what the running runs cost.
+A retry or continue is a new request and is checked the same way; a run handed back after a lost lease is not checked again.
+A run with no price counts as nothing, which is why the server does not start when the value is set and the configured model has no price for every token class.
+Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`).
+Connected agents bring their own limits and are neither counted nor stopped.
+
 ### Details of `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`
 
 The value is a whole number from 20 to 2000, and unset means no limit.
@@ -407,6 +421,7 @@ The value is the ceiling the call limit of an investigation can grow to when `SL
 It must be at least `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is set, else at least `6`, and at most `60`, and the server refuses to start with a value outside that range.
 Unset, it is `40`, or `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is higher; a starting limit above the ceiling never grows.
 Without the loop setting it has no effect.
+An investigation that keeps reading at the ceiling without saving a finding fails as `call_ceiling`.
 The cost cap `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` and the run timeout still end an investigation at any limit.
 
 ### Details of `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`

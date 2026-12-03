@@ -110,18 +110,18 @@ Items are from the last 30 days, in folders you can see, and never your own acti
 
 | Reason | The item is |
 | --- | --- |
-| `proposal` | A [proposal](../concepts/proposals.md) that someone else opened on a dashboard in a folder you can edit, still open. |
+| `proposal` | A [proposal](../concepts/proposals.md) that someone else opened on a dashboard in a folder you can edit, or that a revise run you asked for opened for you to apply, still open. |
 | `requested_block` | A block someone requested on an observation you created and can edit, still waiting. |
 | `mention` | A comment by someone else that mentions you by name. |
 | `reply` | A reply in a thread you wrote in, or a reply an agent run wrote for your run. |
 | `run_failed` | A run you requested that failed and that nobody has continued. |
-| `repaired` | A health repair you started that saved a version. |
+| `repaired` | A health repair you started that saved a version; a repair now ends in a proposal, which is a `proposal` item until you merge it. |
 | `proposal_closed` | A proposal you opened that someone else merged or discarded. |
 | `access_request` | An open request for [comment access](../teams/folders.md#ask-for-comment-access). |
 
 Details of the rules:
 
-- A `proposal` item is one whose proposal is still open.
+- A `proposal` item is one whose proposal is still open: a proposal whose `awaits` is `requester` is its author's item alone, and one whose `awaits` is `editors` is the item of everyone else who can edit the dashboard.
 - A `requested_block` item is one whose block is waiting to be kept or discarded.
 - A `reply` by someone else counts when you wrote earlier in the thread, or when an agent run wrote it for a run you requested; the failure reply of a run you requested that failed is left out while the `run_failed` item stands for it, but an answer the run posted before it failed stays.
 - A `repaired` item comes from a health repair you started from a dashboard or the dashboards list.

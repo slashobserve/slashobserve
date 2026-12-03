@@ -49,6 +49,7 @@ Only packages whose purpose the name does not make obvious.
 - `tracecompare`: the pure ranking shared by `trace-compare` and `compare_traces`.
 - `lifecycle`: `Machine[S, A]`; a refused move answers 409 `invalid_transition` with `state` and `allowed_actions` (`AbortRefusal`); `TestStatesReferenceIsCurrent` keeps `docs/reference/states.md` rendered.
 - `proposals`: the one writer of `proposals` and `proposal_revisions`, moved only through `ProposalMachine`; `Merge` saves through `dashboards.Service.Save`.
+  `awaits` (`requester` or `editors`) decides whose inbox an open proposal is in (`inbox_reason`); access to merge or discard never reads it.
 - `grantmode`: the `direct` or `propose` mode of a connected agent's grant, set by `internal/server/mcp`, read with `grantmode.From`.
 - `presence`: `Of` is the one rule for `working`, `listening` and `offline`.
 - `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
@@ -66,6 +67,9 @@ Only packages whose purpose the name does not make obvious.
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
 - `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
+- `signals`: the chat's scope and start page reads under `/signals`, deterministic and model-free; it reads only `Visible` datasources and answers a failing source in `unavailable` with a fixed message, never the error's text.
+  `Changed` runs only queries it builds itself (no caller text), under `readLimits` with one upstream slot per query, and keeps each datasource's reading 5 minutes per window; `Rank` and its floors are the one rule for what counts as a move.
+  `Suggest` is the one builder of suggested questions, from template text with only names, times and titles filled in; a revise names only a dashboard the caller can comment on.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
 
 ## Import boundaries

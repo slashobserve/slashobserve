@@ -246,6 +246,7 @@ const listAgentRequestBuildState = `-- name: ListAgentRequestBuildState :many
 SELECT q.id::uuid AS id, b.saves, b.panels, b.planned_panels, coalesce(b.spec ->> 'title', '')::text AS title, b.updated_at,
   (SELECT c.id FROM agent_requests c WHERE c.continues_id = q.id) AS continued_by,
   (SELECT t.id FROM agent_requests t WHERE t.retries_id = q.id) AS retried_by,
+  (SELECT p.id FROM proposals p WHERE p.run_id = q.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS proposal_id,
   b.base_version,
   coalesce((SELECT d.latest_version FROM dashboards d WHERE d.id = b.dashboard_id), 0)::integer AS latest_version,
   r.state AS run_state, r.result_kind, r.committed_kind, r.committed_version, r.build_saved_at, r.finished_at
@@ -263,6 +264,7 @@ type ListAgentRequestBuildStateRow struct {
 	UpdatedAt        pgtype.Timestamptz
 	ContinuedBy      pgtype.UUID
 	RetriedBy        pgtype.UUID
+	ProposalID       pgtype.UUID
 	BaseVersion      pgtype.Int4
 	LatestVersion    int32
 	RunState         string
@@ -291,6 +293,7 @@ func (q *Queries) ListAgentRequestBuildState(ctx context.Context, ids []pgtype.U
 			&i.UpdatedAt,
 			&i.ContinuedBy,
 			&i.RetriedBy,
+			&i.ProposalID,
 			&i.BaseVersion,
 			&i.LatestVersion,
 			&i.RunState,
@@ -318,7 +321,7 @@ SET result_version = $1::integer,
   intent = 'apply',
   result_kind = 'partial_version'
 WHERE id = $3 AND state = ANY($4::text[]) AND build_saved_at IS NULL
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
 `
 
 type MarkAgentRequestBuildSavedParams struct {
@@ -403,6 +406,10 @@ func (q *Queries) MarkAgentRequestBuildSaved(ctx context.Context, arg MarkAgentR
 		&i.CommittedKind,
 		&i.CommittedVersion,
 		&i.CommittedDashboardID,
+		&i.Scope,
+		&i.RerunOf,
+		&i.ConcludeRequestedAt,
+		&i.ExtraCalls,
 	)
 	return i, err
 }

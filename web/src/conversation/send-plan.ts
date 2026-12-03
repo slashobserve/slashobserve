@@ -24,8 +24,14 @@ export type Draft = {
   target?: SpotTarget | undefined
   replyToId?: string | undefined
   range?: { from: string; to: string } | undefined
+  scope?: TurnScope | undefined
   toChosen?: boolean
 }
+
+export type TurnScope = Pick<
+  ObserveTurn,
+  "from" | "to" | "timeZone" | "asOf" | "datasourceUids" | "services"
+>
 
 export type Opens = "chat" | "same"
 
@@ -108,6 +114,7 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
   const chat = chatId === null ? {} : { chatId }
   const opens: Opens = chatId === null && subject === null ? "chat" : "same"
   const base = { prompt: draft.body, clientId: draft.clientId }
+  const scope = chatId === null ? (draft.scope ?? {}) : {}
   switch (draft.command ?? null) {
     case "import":
       return {
@@ -125,6 +132,7 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
           ? { panelId: draft.target.panelId }
           : {}),
         ...(draft.range ?? {}),
+        ...scope,
       }
       return { via: "chat.turn", input, opens }
     }
@@ -135,6 +143,7 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
         kind: "ask",
         ...subjectFields(subject),
         ...spotFields(subject, draft.target),
+        ...scope,
       }
       return { via: "chat.turn", input, opens }
     }

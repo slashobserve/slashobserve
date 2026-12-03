@@ -92,6 +92,7 @@ function request(overrides: Partial<Revision> & { id: string }): Revision {
   return {
     dashboard_id: "d1",
     allowed_actions: [],
+    proposal_id: null,
     intent: "apply",
     investigation: false,
     comment_id: null,

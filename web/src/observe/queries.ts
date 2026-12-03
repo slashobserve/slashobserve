@@ -25,7 +25,9 @@ import {
   dashboardKeys,
   observationKeys,
   observeKeys,
+  sharePreviewKeys,
   threadKeys,
+  type ShareTo,
 } from "@/api/keys"
 import type { components, paths } from "@/api/schema.gen"
 import type { StatusTone } from "@/components/status-label"
@@ -274,6 +276,9 @@ export type ObserveTurn = {
   from?: string
   to?: string
   timeZone?: string
+  asOf?: string
+  datasourceUids?: string[]
+  services?: string[]
 }
 
 type AppliedChange = {
@@ -314,6 +319,9 @@ export function useCreateObserveRequest() {
       from,
       to,
       timeZone,
+      asOf,
+      datasourceUids,
+      services,
       ...asked
     }: ObserveInput) =>
       resendOnceOffline(clientId, () =>
@@ -331,6 +339,13 @@ export function useCreateObserveRequest() {
             ...(blockId === undefined ? {} : { block_id: blockId }),
             ...(from === undefined ? {} : { from }),
             ...(to === undefined ? {} : { to }),
+            ...(asOf === undefined ? {} : { as_of: asOf }),
+            ...(datasourceUids === undefined || datasourceUids.length === 0
+              ? {}
+              : { datasource_uids: datasourceUids }),
+            ...(services === undefined || services.length === 0
+              ? {}
+              : { services }),
             ...(observationId === undefined
               ? {}
               : { observation_id: observationId }),
@@ -436,14 +451,39 @@ export function useSaveAnswer(id: string) {
   })
 }
 
+function shareBody(to: ShareTo) {
+  return {
+    ...(to.threadId === undefined ? {} : { thread_id: to.threadId }),
+    ...(to.observationId === undefined
+      ? {}
+      : { observation_id: to.observationId }),
+  }
+}
+
+export function sharePreviewQuery(id: string, to: ShareTo) {
+  return queryOptions({
+    queryKey: sharePreviewKeys.one(id, to),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/observe/{id}/share-preview", {
+          params: { path: { id }, query: shareBody(to) },
+          signal,
+        })
+        .then(unwrap),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  })
+}
+
 export function useShareAnswer(id: string, target: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (threadId?: string) =>
+    mutationFn: (to: ShareTo) =>
       api
         .POST("/observe/{id}/share", {
           params: { path: { id } },
-          body: threadId === undefined ? {} : { thread_id: threadId },
+          body: shareBody(to),
         })
         .then(unwrap),
     onSuccess: () => {
@@ -484,16 +524,83 @@ export function useRetryRequest(id: string) {
 export function useContinueRequest(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ note }: { note?: string }) => {
+    mutationFn: ({
+      note,
+      extraCalls,
+    }: {
+      note?: string
+      extraCalls?: number
+    }) => {
       const trimmed = note?.trim() ?? ""
+      const body = {
+        ...(trimmed === "" ? {} : { note: trimmed }),
+        ...(extraCalls === undefined ? {} : { extra_calls: extraCalls }),
+      }
       return api
         .POST("/observe/{id}/continue", {
           params: { path: { id } },
-          body: trimmed === "" ? undefined : { note: trimmed },
+          body: Object.keys(body).length === 0 ? undefined : body,
         })
         .then(unwrap)
         .then((body) => body.request)
     },
+    onSuccess: (request) => {
+      recordRequest(queryClient, request)
+      void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
+    },
+  })
+}
+
+export function useConcludeRequest(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api
+        .POST("/observe/{id}/conclude", { params: { path: { id } } })
+        .then(unwrap)
+        .then((body) => body.request),
+    onSuccess: (request) => recordRequest(queryClient, request),
+  })
+}
+
+export function useResumeRequest(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api
+        .POST("/observe/{id}/resume", { params: { path: { id } } })
+        .then(unwrap)
+        .then((body) => body.request),
+    onSuccess: (request) => {
+      recordRequest(queryClient, request)
+      void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
+    },
+  })
+}
+
+export type RerunInput = {
+  from: string
+  to: string
+  timeZone: string
+  asOf?: string | null
+}
+
+export function useRerunRequest(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ from, to, timeZone, asOf }: RerunInput) =>
+      api
+        .POST("/observe/{id}/rerun", {
+          params: { path: { id } },
+          body: {
+            from,
+            to,
+            time_zone: timeZone,
+            ...(asOf === undefined ? {} : { as_of: asOf }),
+          },
+        })
+        .then(unwrap)
+        .then((body) => body.request),
     onSuccess: (request) => {
       recordRequest(queryClient, request)
       void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })

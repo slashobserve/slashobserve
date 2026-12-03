@@ -12,7 +12,7 @@ import {
   newRecord,
   type Range,
 } from "./record"
-import { render } from "./render"
+import { citations, type Ledger, render, shown } from "./render"
 import { ledgerOf, missingAnswers, review } from "./review"
 import { parseTime } from "./time"
 
@@ -124,6 +124,44 @@ function scoreInto(c: Fields, scored: ScoredCause): void {
 
 const scoredKeys = ["signals", "score", "band", "queries"]
 
+export const maxClaimFigures = 6
+
+export type ClaimFigure = { text: string; value: number; unit?: string }
+
+export function claimFigures(ledger: Ledger, text: string): ClaimFigure[] {
+  const out: ClaimFigure[] = []
+  for (const c of citations(text)) {
+    const f = ledger.fact(c.id)
+    if (!f || f.kind === "trace_id" || out.length >= maxClaimFigures) {
+      continue
+    }
+    const s = shown(f, c.options)
+    if ("error" in s || s.value === undefined) {
+      continue
+    }
+    const figure: ClaimFigure = { text: s.text, value: s.value }
+    if (s.unit !== "") {
+      figure.unit = s.unit
+    }
+    if (!out.some((g) => g.text === figure.text)) {
+      out.push(figure)
+    }
+  }
+  return out
+}
+
+function itemsOf(finding: Fields, key: string): Fields[] {
+  const items: unknown = finding[key]
+  if (!Array.isArray(items)) {
+    return []
+  }
+  return Array.from(items, (c: unknown) => c).filter(isFields)
+}
+
+function claimsOf(finding: Fields): Fields[] {
+  return itemsOf(finding, "claims")
+}
+
 function withoutModelScores(finding: Fields): void {
   const causes: unknown = finding["causes"]
   const all = Array.isArray(causes)
@@ -135,6 +173,9 @@ function withoutModelScores(finding: Fields): void {
         Reflect.deleteProperty(cause, key)
       }
     }
+  }
+  for (const claim of claimsOf(finding)) {
+    Reflect.deleteProperty(claim, "figures")
   }
 }
 
@@ -174,6 +215,24 @@ export function savedFinding(
     const list = out[key]
     if (Array.isArray(list)) {
       out[key] = list.map(rendered)
+    }
+  }
+  for (const hypothesis of itemsOf(out, "hypotheses")) {
+    for (const key of ["text", "detail"]) {
+      if (key in hypothesis) {
+        hypothesis[key] = rendered(hypothesis[key])
+      }
+    }
+  }
+  for (const claim of claimsOf(out)) {
+    const text = claim["text"]
+    if (typeof text !== "string") {
+      continue
+    }
+    const figures = claimFigures(ledger, text)
+    claim["text"] = rendered(text)
+    if (figures.length > 0) {
+      claim["figures"] = figures
     }
   }
   const causes = out["causes"]

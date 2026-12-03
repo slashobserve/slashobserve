@@ -1,10 +1,11 @@
 ---
 title: Investigate
-description: Ask the agent a question about your data and get an answer in an observation, a short written conclusion with up to four evidence panels, that you can pin to a dashboard or turn into one.
+description: Ask the agent a question about your data and get a finding, a short written conclusion with up to eight evidence panels, that files into an observation you can pin to a dashboard or turn into one, or from a chat stays private until you save it.
 ---
 
 An investigation asks the agent a question instead of asking it for a dashboard, such as "why did checkout errors rise after 10:00?".
-The agent reads your datasources, then ends by saving its answer, a finding, into an [observation](observations.md).
+The agent reads your datasources, then ends by saving its answer, a finding.
+A finding from a chat stays private to you until you save it as an [observation](observations.md); one asked about an observation is written into it.
 It needs a model; see [LLM providers](../connect/llm-providers.md).
 
 A plain question sent without the command, such as "how many pods are up?", is answered in the chat without building a dashboard.
@@ -12,7 +13,7 @@ No observation is made until you choose **Create observation** on the answer, or
 
 ## Start an investigation
 
-You need the Editor role or above.
+Any signed-in member may start one from Home, and one about a dashboard needs Comment on its folder; see [Who can investigate](#who-can-investigate).
 
 1. Open a chat box.
    Use Home, or a chat about a dashboard.
@@ -24,9 +25,14 @@ You need the Editor role or above.
 In a chat about a dashboard, the investigation is about that dashboard and its answer appears in the same conversation.
 Without a dashboard, the send opens a new chat page for it.
 
-Every investigation also opens an observation.
+An investigation from a chat opens no observation: it is private.
+Its finding stays on the run, which only you and Admins can read, and appears in your chat.
+It still runs as an investigation, with the investigation loop and the limits below.
+Choose **Create observation** on the answer, or run `observe save-answer <request-id>`, to save it as an observation in the folder of the dashboard it was about, else in your default folder.
+
+An investigation sent with `observation_id`, as in a chat about an observation, writes into that observation as before.
 The observation shows the run while it works and receives the finding's conclusion and evidence when it is saved.
-[Investigations write into an observation](observations.md#investigations-write-into-an-observation) says where it goes and how to write into an existing one with `observation_id`.
+[Investigations write into an observation](observations.md#investigations-write-into-an-observation) says how.
 
 ### Ask about a panel
 
@@ -153,24 +159,28 @@ Every relative time in the run resolves to it.
 
 The agent is told the time, and the request and its finding carry it as `as_of`.
 A retry or continue keeps it for an Admin, so an Editor who retries the run gets `403` `forbidden_role`.
-Each turn of a chat passes `as_of` again; a later turn without it runs on the live clock.
+A chat keeps `as_of` in its [scope](chat.md#the-scope-of-a-chat), so its later turns replay the same moment until the scope changes.
 
 These cases answer `400` `invalid_request`:
 
 - a relative time;
 - a time in the future;
 - a `--to` later than it;
-- a run that builds or revises a dashboard.
+- a revise.
 
 Anyone below Admin gets `403` `forbidden_role`.
-`as_of` is for an investigation and for an ask about a dashboard or an observation.
+`as_of` is for an ask or an investigation; an ask from Home that builds a dashboard verifies its panels as of that time.
 
 ## Who can investigate
 
-Starting an investigation needs the Editor role or above, and view access on the dashboard it is about.
-Viewers can read the observations in the folders they can view.
+A private investigation, one from a chat that names no observation, needs what a private ask needs:
 
-Over the API, `POST /api/v1/observe` with `kind` `investigate` from a Viewer or Commenter answers `403` `forbidden_role` with `needed_role` `editor`.
+- from Home, or a chat about nothing, any signed-in member, Viewers included;
+- about a dashboard, Comment on its folder.
+
+An investigation that writes into an observation, one sent with `observation_id`, needs the Editor role or above, and view access on the dashboard it is about.
+Over the API, such a request from a Viewer or Commenter answers `403` `forbidden_role` with `needed_role` `editor`.
+Viewers can read the observations in the folders they can view.
 
 **Ask** in a panel's menu, the panel toolbar and the panel's header, and [Ask mode](ask-and-comment.md#ask-mode) in the bottom tool bar, ask a question as a private turn of your chat.
 They do not start an investigation, so they need only Comment on the dashboard and a connected model.
@@ -182,10 +192,12 @@ A Viewer does not see them.
 
 A finding is the agent's answer, written as Markdown of at most 400 words.
 An image in it shows as a link to its address, and the server never fetches it.
-It carries up to four evidence panels, each a panel whose query the server ran and checked before the finding was saved.
+It carries up to eight evidence panels, each a panel whose query the server ran and checked before the finding was saved.
 It covers one window of time, shown under the answer with when it was found.
+An evidence panel may have its own window, such as a baseline before the incident: the agent sends `from` and `to` on that panel, the server checks its query in that window, and the finding's `evidence_windows` lists the window of every panel.
 
 A finding starts with one plain sentence, names the window it used, and says what it did not check.
+It may also carry its answer as [claims](#claims), one sentence each with the evidence that shows it.
 When your request names a length or a form, such as two sentences or a list, the text is exactly that, with no extra evidence prose and no link to the page you asked on.
 A read that was refused, failed or empty still gets one short clause, so a short answer stays correct.
 The evidence panels are not part of that limit and still come with an answer that gives counts.
@@ -198,6 +210,33 @@ The observation is in a folder and follows that folder's access; see [Observatio
 An investigation about a dashboard files its observation in that dashboard's folder when you can edit it.
 Otherwise it files it in your My Dashboards, or in General when you have none.
 It stays there when the dashboard moves.
+
+### Claims
+
+`claims` splits the answer into up to 8 sentences of at most 300 characters, in the order of the Markdown, which stays the whole answer for any reader that does not show claims.
+Each claim has:
+
+- `text`: the sentence on one line, shown as plain text, never as Markdown or HTML.
+- `figures`: up to 6 numbers the sentence states, each with the `text` it shows (always a part of the sentence), its `value`, its `unit` and, from a connected agent, the `quantity` it measures; see [Claims](../concepts/investigate.md#claims) for how the built-in agent's figures are checked.
+- `evidence`: the ids of the finding's evidence panels that show it, such as `evidence-2`, which a reader numbers E2.
+- `inferred`: true when the claim cites no evidence panel, so the agent reasoned it rather than showing it.
+
+A claim that names a panel the finding does not have, a figure that is not in its sentence or more than 8 claims is refused with the reason, and the agent fixes it and saves again.
+Claims are a field of the run's `finding` in `GET /observe/{id}`, `get_run`, `get_chat` and `observe status --json`, and of `GET /findings/{id}`; a finding saved before claims existed has none.
+
+### Checked and not checked
+
+A finding says what it rests on and what it left out, in three fields next to the Markdown caveats:
+
+- `checked`: the uids of the datasources the answer was read from.
+  For the built-in agent these are the datasources whose reads returned during the run, whatever the model wrote; a connected agent lists its own.
+- `not_checked`: up to 8 items, each with a `name`, the `datasource` uid when it is one datasource, a `reason` and an optional one-line `note`.
+  The reason is `unreachable`, `no_access`, `no_match` (reads ran and nothing matched), `timed_out`, `out_of_scope` or `not_a_source`.
+  The agent lists what it chose not to read; the server adds each datasource whose read did not finish, unless that datasource is in `checked`.
+- `reads_refused`: how many reads were refused after the run reached its limit of model calls, so the counts may be partial.
+
+An unknown reason, a name on more than one line or more than 8 items is refused with the reason, and the agent fixes it and saves again.
+A finding saved before these fields existed has none, and its Markdown still carries the caveats.
 
 ### What the agent reads
 
@@ -261,11 +300,15 @@ The agent fills them when it saves an investigation, and they must agree with th
 - `impact` is one or two sentences with numbers.
 - `confidence` is `high`, `medium` or `low`.
 - `ruled_out` lists at most 5 causes that were checked and excluded, and `next_steps` lists at most 3 things to do.
+- `hypotheses` lists up to 6 possible causes the investigation settled, each with a `text` of at most 160 characters, a `status` of `confirmed` or `ruled_out`, the `evidence` panels that decided it (`evidence-2`) and an optional one-line `detail`.
+  When the agent sends no `ruled_out`, the server fills it with the text of each ruled-out hypothesis.
+- `strength` is not sent: the server returns the `reads` of the root cause, so a reader can show how many reads confirm it.
 - `no_incident` is true when nothing was wrong.
   It cannot be set together with `root_cause` or `causes`.
   In an incident investigation whose preflight brief listed candidates, it is accepted only when every candidate was closed as background, transient or unrelated; see [Closing every candidate](../concepts/investigate.md#closing-every-candidate).
 
 A component is at most 120 characters, a sentence at most 300 and a list line at most 200, each on one line.
+A cause or hypothesis that names an evidence panel the finding does not have is refused like a claim that does.
 A save that breaks a rule is refused with the reason, and the agent fixes it and saves again.
 The agent is offered these fields only in an investigation.
 A save outside an investigation that sets any of them is still saved, without them, and its result says they were dropped.
@@ -284,7 +327,8 @@ Each entry of `causes` has:
 - `onset`: optional, when this cause began, in RFC 3339.
 - `affected`: up to 8 components it affects, in the same form as `component`.
 - `relation` and `knock_on_of`: `knock_on` with the index of the listed cause it follows, or `independent`; a knock-on must follow an independent cause, never itself.
-- `evidence`: the `facts` (up to 12 fact ids of the run) and `trace_ids` (up to 4) the agent cited, and the `queries` those facts came from.
+- `evidence`: the `panels` of the finding that show the cause (`evidence-1` is the first), the `facts` (up to 12 fact ids of the run) and `trace_ids` (up to 4) the agent cited, and the `queries` those facts came from.
+- `reads`: how many distinct reads back the cause, counted when the finding is saved: each query its facts came from (each fact when the run kept no queries), each query of its panels not already counted, and each trace it cites; null on a finding saved before reads were counted.
 - `estimate`: the agent's own `high`, `medium` or `low`.
 - `confidence`, `band` and `stated`: the server's score from 0 to 1, its band and whether the finding states the cause; see [Causes and confidence](../concepts/investigate.md#causes-and-confidence).
 
@@ -301,7 +345,7 @@ Search finds an observation by the name of its root cause component.
 | --- | --- |
 | `--dashboard <id>` | The dashboard the question is about. |
 | `--panel <panel-id>` | One panel of `--dashboard`. |
-| `--observation <id>` | The observation to write into; without it a new observation is made. |
+| `--observation <id>` | The observation to write into; without it the finding stays private to you until you run `observe save-answer`. |
 | `--at <anchor>` | The spot the question is about; needs `--dashboard` or `--observation`. |
 | `--block <id>` | A block of `--observation` the question is about. |
 | `--from <time>` and `--to <time>` | The window to look at, such as `now-6h` and `now`; they go together. |

@@ -68,6 +68,9 @@ So renaming or removing a uid breaks the next save of every dashboard that uses 
    | `unknown` | The check failed for a reason the server could not classify. | Try again a few times, then report it; nothing says a retry will help. |
 
    A check that was cancelled, or a caller that left before the check answered, reads `unchecked` with `healthy: false` and no `failure_kind`, and the server does not keep that result.
+   Each checked one carries `latency_ms`, how long its last check took.
+   A healthy one whose check took 2 seconds or more also carries `slow: true`, so the chat's scope bar can show it as slow before a question waits on it.
+   A health check gives up after 5 seconds, so a datasource is either slow or failing, never both.
    `POST /api/v1/datasources/{uid}/recheck` runs a fresh check.
 
 `list_datasources` does the same over MCP and in the built-in agent, `recheck_datasource` over MCP, and `observe datasources recheck` from the CLI.

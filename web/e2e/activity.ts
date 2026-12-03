@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import type { Page } from "@playwright/test"
+import { expect, type Page } from "@playwright/test"
 
 import type { Spec } from "./api"
 
@@ -79,4 +79,16 @@ export async function holdRequestsRunning(page: Page) {
   return () => {
     held = false
   }
+}
+
+export async function mergeProposalFromActivity(
+  page: Page,
+  version: number,
+  timeout: number
+) {
+  const proposal = entries(page).filter({ hasText: "proposed a change" })
+  await expect(proposal).toHaveCount(1, { timeout })
+  await proposal.getByRole("link").first().click()
+  await page.getByRole("button", { name: "Merge", exact: true }).click()
+  await expect(page.getByText(`Merged as version ${version}`)).toBeVisible()
 }

@@ -24,6 +24,7 @@ type RunShape struct {
 	ObservationID   pgtype.UUID
 	SubjectID       pgtype.UUID
 	Investigation   bool
+	InChat          bool
 }
 
 func (r RunShape) Source() Source {
@@ -53,6 +54,7 @@ func shapeOfRow(row dbsqlc.AgentRequest) RunShape {
 		ObservationID:   row.ObservationID,
 		SubjectID:       row.SubjectObservationID,
 		Investigation:   row.Investigation,
+		InChat:          row.ChatID.Valid,
 	}
 }
 
@@ -75,6 +77,7 @@ func listedShape(row dbsqlc.ListAgentRequestsByRow) RunShape {
 		ObservationID:   row.ObservationID,
 		SubjectID:       row.SubjectObservationID,
 		Investigation:   row.Investigation,
+		InChat:          row.ChatID.Valid,
 	}
 }
 
@@ -91,8 +94,5 @@ func chatAsk(row dbsqlc.AgentRequest) bool {
 }
 
 func InvestigatesWithoutObservation(row dbsqlc.AgentRequest) bool {
-	if row.Kind != KindInvestigate || row.ObservationID.Valid || row.SubjectObservationID.Valid || row.ThreadMessageID.Valid {
-		return false
-	}
-	return !row.ChatID.Valid || !row.DashboardID.Valid
+	return row.Kind == KindInvestigate && !row.ObservationID.Valid && !row.SubjectObservationID.Valid && !row.ThreadMessageID.Valid && !row.ChatID.Valid
 }

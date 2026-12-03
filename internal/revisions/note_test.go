@@ -34,3 +34,16 @@ func TestCleanContinueNote(t *testing.T) {
 		})
 	}
 }
+
+func TestExtraCallsAreBetweenOneAndTheMaximum(t *testing.T) {
+	for _, tc := range []struct {
+		in   *int
+		want int
+		ok   bool
+	}{{nil, 0, true}, {new(1), 1, true}, {new(MaxExtraCalls), MaxExtraCalls, true}, {new(0), 0, false}, {new(MaxExtraCalls + 1), 0, false}} {
+		got, err := continueRequest{ExtraCalls: tc.in}.extraCalls()
+		if got != tc.want || (err == nil) != tc.ok {
+			t.Errorf("extra_calls %v = %d, %v", tc.in, got, err)
+		}
+	}
+}

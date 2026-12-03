@@ -1,0 +1,196 @@
+signals-services:
+  get:
+    operationId: listSignalServices
+    x-audit: { none: "datasource metadata for the chat's scope bar; carries no query from the caller" }
+    summary: List the services every datasource the caller can read has seen over a recent window, merged by name.
+    description: >-
+      The chat's scope bar reads it to offer the services of the whole workspace at once, such as "checkout +2", and to say where each one appears.
+      The server asks every datasource the caller can query that holds services, as `GET /datasources/{uid}/services` does for one, once per signal it holds (ClickHouse once for logs and once for traces), at most 4 at a time.
+      A datasource only Admins can query is read only for an Admin.
+      Services are merged by exact name: each entry lists the `signals` it was seen in (`metrics`, then `traces`, then `logs`) and the `sources`, each a datasource uid and signal.
+      Entries seen in the most signals come first, then those seen in the most sources, then by name.
+      At most 500 services come back; `truncated` is true when the list was cut there, or when a source cut its own list at 200.
+      `read` names every source that answered, with the label, attribute, column or field that holds the service (`field`, empty when the source has none), and `unavailable` every source that did not, with a fixed `code` and `message`, so a client can show the services while saying which sources are missing.
+      Each source's answer is cached for about a minute per datasource, signal and window and shared with the per-datasource route; the whole call gives up on a source after 8 seconds and lists it as `timeout`.
+      `window` is a duration such as `15m` or `1h`, from 1 minute to 6 hours, default 1 hour, ending now.
+      A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
+      Any query parameter not listed below, or one given twice, is a 400.
+      Viewers and above may call it, service-account keys included.
+    parameters:
+      - name: window
+        in: query
+        description: How far back the window reaches from now, as a duration such as `15m` or `1h`.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 16
+          default: 1h
+      - name: signal
+        in: query
+        description: Read only this signal; without it every signal each datasource holds is read.
+        schema:
+          type: string
+          enum: [logs, traces, metrics]
+    responses:
+      "200":
+        description: The services seen in the window, merged across datasources.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SignalServices"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+signals-changed:
+  get:
+    operationId: listChangedSignals
+    x-audit: { none: "server-built reads for the chat's start page; carries no query from the caller" }
+    summary: List the biggest moves per service in a window against the window before it.
+    description: >-
+      The chat's start page reads it to show what changed, such as "payments, errors per minute, up 6x", "checkout, p95 latency, up 1.8x" or "frontend, requests per second, down 30%".
+      The server reads OpenTelemetry server spans from every datasource the caller can query that holds them, and compares the window that ends now with the window of the same length before it.
+      On Prometheus it reads the span metrics of the OpenTelemetry Collector (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket`, or the other names the connector and the older processor write, with the labels `service_name`, `span_kind` and `status_code`): one query lists which are present, then one query each for calls, errors and p95 latency over both windows, and one range query for the error rate across the current window.
+      On ClickHouse it reads `otel_traces` with one query for both windows and one for the error rate across the current window.
+      Other datasource types are listed under `unavailable` as `unsupported`, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on.
+      Every query is built by the server, never from the caller, and runs under the server's limits (15 seconds, 400 series, 6000 rows and 100000 points), holding one of the shared upstream slots, for at most 200 services per datasource.
+      No model is called; the same readings always give the same moves.
+      Each measure has a floor so noise is not reported: requests per second moves when the busier window holds at least 60 calls and the change, with 10 calls added to both sides, is at least 1.25 times either way; errors per minute when the busier window holds at least 10 errors and the change, with 5 errors added to both sides, is at least 2 times; p95 latency when both windows hold at least 50 calls and the change is at least 1.5 times.
+      Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus before ClickHouse.
+      An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered.
+      Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken.
+      `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read.
+      A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
+      Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400.
+      Viewers and above may call it, service-account keys included.
+    parameters:
+      - name: window
+        in: query
+        description: The length of each window, from 5 minutes to 24 hours, as a duration such as `1h`; the current window ends now, aligned to the minute.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 16
+          default: 1h
+      - name: limit
+        in: query
+        description: How many moves to return.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+      - name: service
+        in: query
+        description: Rank only these services; repeat it for each, at most 50.
+        schema:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+      - name: datasource
+        in: query
+        description: Read only these datasources, by uid; repeat it for each, at most 50.
+        schema:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+    responses:
+      "200":
+        description: The biggest moves, and which datasources they were read from.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SignalChanges"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+signals-suggestions:
+  get:
+    operationId: listSuggestedQuestions
+    x-audit: { none: "template questions for the chat's start page; carries no query from the caller" }
+    summary: Suggest a few questions for a scope, each with the run kind to start it as, built from what changed and the services found.
+    description: >-
+      The chat's start page reads it to fill "Suggested for this scope" with questions that fit what the datasources hold right now.
+      Each suggestion is template text with a service name, a time or a dashboard title filled in; no model is called and nothing the agent wrote is returned.
+      The server reads `GET /signals/changed` for the scope (with up to 20 moves) and `GET /signals/services` (over the same window, at most 6 hours), sharing their caches, then builds in this order, skipping a question already listed:
+      an `investigate` for the biggest error rise ("Why did payments errors rise at 20:41?", with `at`, or "in the last hour" when the start is unknown);
+      an `ask` for the biggest p95 latency rise ("Which checkout routes are slowest right now?");
+      a `revise` that adds a panel for the measure that moved to a dashboard covering the service, the first service of the moves and then of the scope with one ("Add a p95 latency panel to Checkout overview", with `dashboard`);
+      an `ask` for the biggest traffic move ("Why are frontend requests per second down 30% against the hour before?");
+      then, from the scope's first service, "What is going on with checkout in the last hour?", "Which services had the most errors in the last hour?" and "Which checkout routes are slowest right now?";
+      and last "Which services are reporting right now?" when the caller can read any datasource.
+      A dashboard covers a service when its title holds the service's name, ignoring case, among the dashboards the caller can comment on, one they can edit first, because a revise needs Comment; at most 3 services are looked up.
+      `basis` says what a suggestion came from: `changed` (a move), `services` (the services found) or `start` (nothing found yet).
+      `service` scopes the moves and names the services to ask about, in the given order; without it the services found are used, those seen in the most signals first, narrowed to `datasource` when given.
+      Times are written in `tz`, an IANA zone such as `Asia/Kolkata` (default UTC), with the day added when it is not today there; `at` carries the same time in UTC for a client that formats its own.
+      A service name or dashboard title longer than 60 characters is cut there with `...`.
+      A caller with no readable datasource gets an empty list.
+      A caller may have 2 signal reads in flight; a third answers 429 `too_many_requests`.
+      Any query parameter not listed below, or one given twice other than `service` and `datasource`, is a 400.
+      Viewers and above may call it, service-account keys included.
+    parameters:
+      - name: window
+        in: query
+        description: The scope's window, from 5 minutes to 24 hours, as a duration such as `1h`.
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 16
+          default: 1h
+      - name: limit
+        in: query
+        description: How many suggestions to return.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 4
+      - name: service
+        in: query
+        description: The scope's services; repeat it for each, at most 50.
+        schema:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+      - name: datasource
+        in: query
+        description: The scope's datasources, by uid; repeat it for each, at most 50.
+        schema:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+      - name: tz
+        in: query
+        description: The IANA time zone to write times in.
+        schema:
+          type: string
+          maxLength: 64
+          default: UTC
+    responses:
+      "200":
+        description: The suggested questions, most telling first.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SuggestedQuestions"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "429":
+        $ref: "../openapi.yaml#/components/responses/TooManyRequests"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

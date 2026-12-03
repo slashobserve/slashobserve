@@ -17,7 +17,8 @@ const (
 	nameNoteHypotheses = "note_hypotheses"
 
 	MaxHypotheses        = 6
-	maxHypothesisID      = 16
+	MaxHypothesisIDRunes = 16
+	maxHypothesisID      = MaxHypothesisIDRunes
 	maxHypothesisText    = 160
 	maxHypothesisEvLines = 3
 	maxHypothesisEvLine  = 200

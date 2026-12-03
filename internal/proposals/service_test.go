@@ -1,6 +1,7 @@
 package proposals
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -856,5 +857,57 @@ func TestAnEditorsRunInProposeModeCommitsAsAProposal(t *testing.T) {
 	}
 	if got := r.latest(t, id); got != 1 {
 		t.Fatalf("latest = %d, want 1", got)
+	}
+}
+
+func TestAnEditorsRunCommitsAsAProposalThatWaitsForTheRequesterAndMergesAsOneVersion(t *testing.T) {
+	r := newRig(t)
+	id := r.createDashboard(t, steady, second)
+	run := r.runWithABuild(t, id, changed, second)
+
+	commit, err := r.dashboards.CommitBuild(reading(t.Context()), editor, run, runEpoch)
+	if err != nil || commit.Proposal == nil || commit.Version.Number != 0 {
+		t.Fatalf("commit = proposal %+v, version %d, err %v, want a proposal and no version", commit.Proposal, commit.Version.Number, err)
+	}
+	if got := r.latest(t, id); got != 1 {
+		t.Fatalf("latest = %d, want 1: nothing changes until the proposal is applied", got)
+	}
+	p, err := r.service.Get(reading(t.Context()), editor, proposalID(t, *commit.Proposal))
+	if err != nil || p.Awaits != dashboards.AwaitsRequester || p.RunID != run.String() {
+		t.Fatalf("proposal awaits %q for run %s, err %v, want the requester", p.Awaits, p.RunID, err)
+	}
+	merged, err := r.service.Merge(reading(t.Context()), editor, proposalID(t, *commit.Proposal), p.Revision, nil)
+	if err != nil || merged.MergedVersion == nil || *merged.MergedVersion != 2 {
+		t.Fatalf("merge = %+v, err %v, want version 2", merged.MergedVersion, err)
+	}
+	if _, err := r.service.Merge(reading(t.Context()), editor, proposalID(t, *commit.Proposal), p.Revision, nil); err == nil {
+		t.Fatal("a second apply was accepted")
+	}
+	if got := r.latest(t, id); got != 2 {
+		t.Fatalf("latest = %d, want exactly one new version", got)
+	}
+}
+
+func TestACommentersRunProposalWaitsForTheEditors(t *testing.T) {
+	r := newRig(t)
+	id := r.createDashboard(t, steady, second)
+	run := r.runWithABuild(t, id, changed, second)
+
+	commit, err := r.dashboards.CommitBuild(reading(t.Context()), commenter, run, runEpoch)
+	if err != nil || commit.Proposal == nil {
+		t.Fatalf("commit = %+v, err %v", commit, err)
+	}
+	r.service.LoadPrincipalsWith(func(_ context.Context, _ auth.PrincipalKind, id string) (auth.Principal, error) {
+		if id == editorID {
+			return editor, nil
+		}
+		return auth.Principal{}, auth.ErrPrincipalGone
+	})
+	p, err := r.service.Get(reading(t.Context()), commenter, proposalID(t, *commit.Proposal))
+	if err != nil || p.Awaits != dashboards.AwaitsEditors {
+		t.Fatalf("awaits = %q, err %v, want editors", p.Awaits, err)
+	}
+	if p.Waiting == nil || p.Waiting.Kind != dashboards.AwaitsEditors || p.Waiting.Person == nil || p.Waiting.Person.ID != editorID {
+		t.Fatalf("waiting for = %+v, want the editor who saved the last version", p.Waiting)
 	}
 }

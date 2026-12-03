@@ -38,6 +38,8 @@ test("shows a Claude Code dashboard waiting for Claude Code, then resolved over 
           provider: null,
           model: null,
           effort: null,
+          daily_max_cost_usd: null,
+          today_cost_usd: null,
         },
       })
     )

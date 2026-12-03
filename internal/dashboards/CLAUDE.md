@@ -22,7 +22,8 @@
 - `CommitBuild` writes the version and deletes the build in one transaction and runs no query.
   The delete matches the build it read (`DeleteCommittedAgentRequestBuild`), so a save that landed after the read rolls the commit back as `ErrBuildChanged` and `CommitBuild` reads the build again, three times in all.
   Build writes and `AgentRequestBuildHeld` also need a run with no committed version or proposal, so a save after the commit answers `ErrBuildLost` and writes no build.
-- When `mustPropose` holds and the requester can comment, `CommitBuild` proposes the build instead (`Commit.Proposal`); the proposal belongs to the run (`proposals.run_id`), so a retry folds into it.
+- `CommitBuild` proposes every revise build whose requester can comment (`Commit.Proposal`), with `Checked` set because the build's queries were checked as it was saved and a run session may run none; the proposal belongs to the run (`proposals.run_id`), so a retry folds into it.
+  It `awaits` the requester when they can edit and `mustPropose` does not hold, else the editors; only a new dashboard's build saves a version.
 - `commitBuild` is the one funnel of every commit path; only a create build passes through `closeLines` (`closelines.go`).
 - `RebaseBuild` (`build.go`) rebases only when `spec.Merge3` has no conflicts, checks changed panels, and moves the base with the epoch-fenced `RebaseAgentRequestBuild`.
   After a commit conflict a clean rebase retries `CommitBuild` once; otherwise the build is discarded and the run restarts once from the latest version.

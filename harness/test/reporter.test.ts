@@ -477,3 +477,35 @@ describe("Reporter lease", () => {
     expect(run.sent.map((s) => s.text)).toEqual([undefined, "last words"])
   })
 })
+
+describe("Reporter conclude", () => {
+  test("a conclude answer calls the hook and keeps the lease", async () => {
+    let concluded = 0
+    let ended = 0
+    const api = {
+      reportRun: () =>
+        Promise.resolve({ state: "running", stop: false, conclude: true }),
+    } as unknown as ClaimApi
+    const reporter = new Reporter(
+      api,
+      { run_id: "r", attempt: 1 },
+      { heartbeatMs: 1_000_000, textFlushMs: 1_000_000 },
+      {
+        onBuild: () => {},
+        onEnd: () => {
+          ended++
+        },
+        onConclude: () => {
+          concluded++
+        },
+      },
+      new AbortController().signal
+    )
+    reporter.startMessage()
+    reporter.push("Reading the error rate.")
+    await reporter.flush()
+    reporter.stop()
+    expect(concluded).toBe(1)
+    expect(ended).toBe(0)
+  })
+})

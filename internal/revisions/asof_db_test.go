@@ -70,20 +70,22 @@ func TestOnlyAnAdminRetriesAnAsOfRun(t *testing.T) {
 	}
 }
 
-func TestAsOfNeedsAnInvestigationNotABuild(t *testing.T) {
+func TestAsOfNeedsAnAskOrAnInvestigationNotARevise(t *testing.T) {
 	svc, _ := newService(t, succeedWith(2))
 	admin := user
 	admin.Role = auth.RoleAdmin
 	asOf := text("2026-11-20T10:30:00Z")
-	for name, req := range map[string]revisions.StartRequest{
-		"a new dashboard": {Prompt: text("a checkout dashboard"), AsOf: asOf},
-		"a revision":      {Prompt: text("add a panel"), Kind: text(revisions.KindRevise), DashboardID: text("11111111-1111-4111-8111-111111111111"), AsOf: asOf},
-	} {
-		_, err := svc.Start(reading(t.Context()), admin, req)
-		var invalid *revisions.StartError
-		if !errors.As(err, &invalid) {
-			t.Errorf("%s: err = %v, want a refusal", name, err)
-		}
+	revise := revisions.StartRequest{Prompt: text("add a panel"), Kind: text(revisions.KindRevise), DashboardID: text("11111111-1111-4111-8111-111111111111"), AsOf: asOf}
+	var invalid *revisions.StartError
+	if _, err := svc.Start(reading(t.Context()), admin, revise); !errors.As(err, &invalid) {
+		t.Errorf("a revision: err = %v, want a refusal", err)
+	}
+	asked, err := svc.Start(reading(t.Context()), admin, revisions.StartRequest{Prompt: text("what is going on with checkout"), AsOf: asOf})
+	if err != nil {
+		t.Fatalf("an ask from Home: %v", err)
+	}
+	if !asked.AsOf.Valid || !asked.AsOf.Time.Equal(time.Date(2026, 11, 20, 10, 30, 0, 0, time.UTC)) {
+		t.Errorf("an ask from Home ran as of %v, want 2026-11-20T10:30:00Z", asked.AsOf)
 	}
 }
 

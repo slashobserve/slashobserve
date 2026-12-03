@@ -14,7 +14,14 @@ import {
 } from "../src/guard"
 import { countClaim, doubtsTitleCause, findingOf } from "../src/guard/answer"
 import { callKey } from "../src/guard/key"
-import { provedSomething } from "../src/guard/loop"
+import {
+  focusOf,
+  growthStep,
+  noteLedger,
+  noteRead,
+  provedSomething,
+  startLoop,
+} from "../src/guard/loop"
 import * as text from "../src/guard/text"
 import { readsData } from "../src/phase"
 import type { AgentSettings } from "../src/protocol"
@@ -60,6 +67,7 @@ type TraceAdmission = {
   note?: string
   reads_refused?: number
   unchecked?: unknown[]
+  checked?: string[]
   reuse_of?: number
 }
 type TraceStop = Stop | null
@@ -205,6 +213,7 @@ function checkAdmission(at: string, adm: Admission, want: TraceAdmission) {
     note: adm.note ?? "",
     reads_refused: adm.readsRefused ?? 0,
     unchecked: adm.unchecked ?? [],
+    checked: adm.checked ?? [],
     reuse_of: adm.reuseOf ?? 0,
   }
   for (const [field, value] of Object.entries(want)) {
@@ -406,6 +415,61 @@ describe("guard cases", () => {
     }
   })
 
+  test("focus", () => {
+    const ledger = [
+      { id: "h1", text: "a", status: "ruled_out", evidence: ["x", "y"] },
+      { id: "h2", text: "b", status: "open" },
+      { id: "h3", text: "c", status: "open", evidence: ["z"] },
+      { id: "h4", text: "d", status: "open", evidence: ["w"] },
+    ]
+    expect(focusOf(ledger, "test")).toBe("h3")
+    expect(focusOf(ledger, "orient")).toBe("")
+    expect(focusOf(ledger.slice(0, 2), "hypothesize")).toBe("h2")
+    expect(focusOf(ledger.slice(0, 1), "conclude")).toBe("")
+  })
+
+  test("budget growth", () => {
+    const loop = startLoop(12, 20)
+    const prev = [
+      { id: "h1", text: "a", status: "open" },
+      { id: "h2", text: "b", status: "open" },
+    ]
+    const next = [
+      { id: "h1", text: "a", status: "supported", evidence: ["x"] },
+      { id: "h2", text: "b", status: "open" },
+    ]
+    expect(noteLedger(loop, prev, next).growth).toBeNull()
+    noteRead(loop)
+    noteRead(loop)
+    const noted = noteLedger(loop, prev, next)
+    expect(noted.growth).toEqual({
+      from: 12,
+      to: 15,
+      ceiling: 20,
+      reads: 2,
+      hypotheses: ["h1"],
+    })
+    expect(loop.limit).toBe(15)
+    if (noted.growth === null) {
+      throw new Error("no growth")
+    }
+    expect(growthStep(noted.growth)).toBe(
+      "Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20"
+    )
+    expect(
+      growthStep({
+        from: 18,
+        to: 20,
+        ceiling: 20,
+        reads: 1,
+        hypotheses: ["h1", "h2"],
+      })
+    ).toBe(
+      "Budget raised from 18 to 20 after 1 read moved 2 hypotheses forward; it is at its ceiling of 20"
+    )
+    expect(noteLedger(loop, next, next).growth).toBeNull()
+  })
+
   test("people text", () => {
     for (const c of cases.people_text) {
       expect(text.peopleText(c.reasons)).toBe(c.want)
@@ -444,6 +508,95 @@ describe("guard state", () => {
     const text = JSON.stringify(guard.snapshot())
     expect(text).not.toContain("input-text")
     expect(text).not.toContain("result-text")
+  })
+
+  test("a conclude request refuses further reads and asks for the finding once", () => {
+    const guard = Guard.create(
+      {
+        mode: "investigate",
+        agent: { ...serverAgent, loop: true, investigation_calls_max: 30 },
+        investigation: true,
+        building: false,
+      },
+      phaseOf
+    )
+    guard.beginTurn({ saves: 0 })
+    const first = { name: "list_metrics", input: '{"n":1}' }
+    expect(guard.admit(first).verdict).toBe("dispatch")
+    expect(guard.concludeNow()).toBe(true)
+    expect(guard.concludeNow()).toBe(false)
+    expect(guard.stage()).toBe("conclude")
+    expect(guard.usage().stage).toBe("conclude")
+    const end = guard.endTurn()
+    expect(end.nudge).toBe(text.messageConcludeAsked)
+    expect(end.stageStep).toBe(text.stepConcludeAsked)
+    guard.beginTurn({ saves: 0 })
+    const refused = guard.admit({ name: "list_metrics", input: '{"n":2}' })
+    expect(refused.verdict).toBe("refuse")
+    expect(guard.endTurn().nudge).not.toBe(text.messageConcludeAsked)
+  })
+
+  test("a continued investigation gets its extra calls past the calls it used", () => {
+    const guard = Guard.create(
+      {
+        mode: "investigate",
+        agent: {
+          ...serverAgent,
+          investigation_calls: 12,
+          loop: true,
+          investigation_calls_max: 12,
+        },
+        investigation: true,
+        building: false,
+      },
+      phaseOf
+    )
+    guard.state.window.calls = 12
+    guard.state.window.stalled = 1
+    guard.state.lastGuard = "finding_now"
+    expect(guard.continueWith(20)).toEqual({
+      from: 12,
+      to: 32,
+      ceiling: 32,
+      reads: 0,
+      hypotheses: [],
+    })
+    expect(guard.limit()).toBe(32)
+    expect(guard.state.window.stalled).toBe(0)
+    const lastGuard: string = guard.state.lastGuard
+    expect(lastGuard).toBe("")
+    guard.beginTurn({ saves: 0 })
+    expect(
+      guard.admit({ name: "list_metrics", input: '{"n":1}' }).verdict
+    ).toBe("dispatch")
+  })
+
+  test("a resumed investigation keeps its budget", () => {
+    const guard = Guard.create(
+      {
+        mode: "investigate",
+        agent: { ...serverAgent, investigation_calls: 12 },
+        investigation: true,
+        building: false,
+      },
+      phaseOf
+    )
+    guard.state.window.calls = 5
+    expect(guard.continueWith(0)).toBeNull()
+    expect(guard.limit()).toBe(12)
+  })
+
+  test("a conclude request changes nothing outside an investigation", () => {
+    const guard = Guard.create(
+      {
+        mode: "create",
+        agent: serverAgent,
+        investigation: false,
+        building: false,
+      },
+      phaseOf
+    )
+    expect(guard.concludeNow()).toBe(false)
   })
 
   test("takes the call limits from the claim's agent settings", () => {

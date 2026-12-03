@@ -30,6 +30,7 @@ type ReportInput struct {
 type ReportAnswer struct {
 	State      string  `json:"state"`
 	Stop       bool    `json:"stop"`
+	Conclude   bool    `json:"conclude,omitempty"`
 	LeaseUntil *string `json:"lease_until"`
 	ServerTime *string `json:"server_time"`
 }
@@ -58,7 +59,7 @@ func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (Report
 			return s.timeOut(ctx, row)
 		}
 	}
-	canceled, err := s.runs.RenewLease(ctx, row)
+	renewal, err := s.runs.RenewLease(ctx, row)
 	if errors.Is(err, revisions.ErrLeaseLost) {
 		return s.stopped(ctx, row)
 	}
@@ -71,10 +72,12 @@ func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (Report
 		}
 	}
 	s.recordNote(ctx, row, in.Note)
-	if canceled {
+	if renewal.Canceled {
 		return ReportAnswer{State: string(revisions.StateCanceling), Stop: true}, nil
 	}
-	return renewedAnswer(time.Now()), nil
+	answer := renewedAnswer(time.Now())
+	answer.Conclude = renewal.Conclude
+	return answer, nil
 }
 
 type ReleaseAnswer struct {

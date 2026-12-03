@@ -117,7 +117,7 @@ func (r *Registry) serviceTargets(ctx context.Context, uid, signal string) ([]se
 		return []serviceTarget{{uid: inst.UID, dsType: dsType, signal: signal}}, Result{}, true
 	}
 	var targets []serviceTarget
-	for _, inst := range r.deps.Datasources.VisibleToEveryone(ctx) {
+	for _, inst := range inRunScope(ctx, r.deps.Datasources.VisibleToEveryone(ctx), instanceUID) {
 		targets = append(targets, targetsOf(inst, signal)...)
 	}
 	return targets, Result{}, true

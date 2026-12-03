@@ -82,6 +82,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/server"
 	"github.com/slashobserve/slashobserve/internal/server/mcp"
+	"github.com/slashobserve/slashobserve/internal/signals"
 	"github.com/slashobserve/slashobserve/internal/stars"
 	"github.com/slashobserve/slashobserve/internal/tailhttp"
 	"github.com/slashobserve/slashobserve/internal/threads"
@@ -442,8 +443,10 @@ func run() error {
 	dashboardsService := dashboards.New(database, runner, folderAccess, logger)
 	proposalsService := proposals.New(database, folderAccess, dashboardsService, logger)
 	dashboardsService.SetProposer(proposalsService.Propose)
+	proposalsService.LoadPrincipalsWith(authService.Principal)
 	proxyRunner := queryproxy.NewRunner(registry, logger, queryproxy.WithSlots(slots), queryproxy.WithValueCache(), queryproxy.WithMetrics(serverMetrics.Proxy()))
 	proxyHandler := proxyhttp.NewHandler(proxyRunner, dashboardsService, dashboardsService, folderAccess, registry, logger)
+	signalsService := signals.New(signals.Deps{Datasources: registry, Runner: proxyRunner, Dashboards: signals.ListedDashboards{Lister: dashboardsService}, Logger: logger})
 
 	importsService := imports.New(database, dashboardsService, folderAccess, registry, logger)
 	annotationsService := annotations.New(database, folderAccess, annotations.WithPanels(dashboardsService))
@@ -476,6 +479,7 @@ func run() error {
 		Finding:            findingOfRequest(findingsService, findingURL),
 		SaveAnswer:         saveAnswerOf(findingsService),
 		ShareAnswer:        shareAnswerOf(threadsService),
+		PreviewShare:       previewShareOf(threadsService, findingsService),
 		LiveText:           liveText.Text,
 		ShareTitle:         observationsService.RenameFromChat,
 		ObservationVisible: observationsService.Visible,
@@ -489,6 +493,11 @@ func run() error {
 		revisions.WithAccess(folderAccess),
 		revisions.WithThreads(threads.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
+		revisions.WithDailySpendLimit(cfg.Agent.MaxDailyCostUSD),
+		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		}),
 	}
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
@@ -685,6 +694,7 @@ func run() error {
 			datasourceadmin.NewHandler(datasourceAdmin, logger),
 			inboundmcp.NewHandler(mcpSourcesService, logger),
 			tailhttp.NewHandler(registry, proxyRunner, authService, logger),
+			signals.NewHandler(signalsService, logger),
 			oauthServer,
 		},
 		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
@@ -785,8 +795,8 @@ func saveAnswerError(err error) error {
 }
 
 func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
-	return func(ctx context.Context, by auth.Principal, requestID, threadID pgtype.UUID) (revisions.SharedAnswer, error) {
-		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: threadID})
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (revisions.SharedAnswer, error) {
+		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
 		if err != nil {
 			return revisions.SharedAnswer{}, shareAnswerError(err)
 		}
@@ -794,9 +804,52 @@ func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
 	}
 }
 
+func previewShareOf(service *threads.Service, answers *findings.Service) revisions.SharePreviewer {
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
+		preview, err := service.PreviewShare(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+		if err != nil {
+			return nil, shareAnswerError(err)
+		}
+		f, err := answers.Get(ctx, by, preview.FindingID)
+		if errors.Is(err, findings.ErrNotFound) {
+			return nil, revisions.ErrNoAnswerToShare
+		}
+		if err != nil {
+			return nil, err
+		}
+		parts := findings.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
+		for _, panel := range f.Evidence {
+			raw, err := json.Marshal(panel)
+			if err != nil {
+				return nil, fmt.Errorf("encode evidence panel: %w", err)
+			}
+			if parts.Datasources[panel.ID], err = placement.PanelRefs(raw, nil); err != nil {
+				return nil, err
+			}
+		}
+		if r := preview.Restricted; r != nil {
+			parts.Restricted = &findings.ShareRestriction{RunRead: r.RunRead, Datasources: r.Datasources, Evidence: r.Evidence, Refused: r.Refused, ReadersWithoutAccess: r.ReadersWithoutAccess}
+		}
+		return json.Marshal(findings.SharePreviewJSONOf(f, parts))
+	}
+}
+
+func shareTargetJSON(p threads.SharePreview) findings.ShareTargetJSON {
+	out := findings.ShareTargetJSON{Kind: string(p.Target.Kind), ID: p.Target.ID.String(), NewThread: !p.ThreadID.Valid, OnThePage: p.OnThePage}
+	if p.ThreadID.Valid {
+		id := p.ThreadID.String()
+		out.ThreadID = &id
+	}
+	return out
+}
+
 func shareAnswerError(err error) error {
 	var invalid *threads.InvalidInputError
 	switch {
+	case errors.Is(err, threads.ErrAlreadyShared):
+		return revisions.ErrAlreadyShared
+	case errors.As(err, &invalid) && invalid.Code == threads.CodeWrongThread && !errors.Is(err, threads.ErrNotFound):
+		return &revisions.ShareTargetError{Message: invalid.Message}
 	case errors.Is(err, threads.ErrRunNotFound):
 		return revisions.ErrRequestNotFound
 	case errors.Is(err, threads.ErrNoAnswer):
@@ -941,11 +994,18 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 }
 
 func requirePricedModel(cfg config.Config, model string) error {
-	if model == "" || cfg.Agent.MaxRunCostUSD <= 0 {
+	setting := ""
+	switch {
+	case cfg.Agent.MaxRunCostUSD > 0:
+		setting = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
+	case cfg.Agent.MaxDailyCostUSD > 0:
+		setting = "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
+	}
+	if model == "" || setting == "" {
 		return nil
 	}
 	if price, ok := cfg.LLM.Prices.Lookup(model); !ok || !price.Complete() {
-		return fmt.Errorf("SLASHOBSERVE_AGENT_RUN_MAX_COST_USD is set but model %q has no price for every token class; add it to SLASHOBSERVE_LLM_PRICES_FILE", model)
+		return fmt.Errorf("%s is set but model %q has no price for every token class; add it to SLASHOBSERVE_LLM_PRICES_FILE", setting, model)
 	}
 	return nil
 }

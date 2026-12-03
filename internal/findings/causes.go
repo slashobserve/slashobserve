@@ -50,6 +50,7 @@ type Trigger struct {
 }
 
 type CauseEvidence struct {
+	Panels   []string `json:"panels,omitempty"`
 	Facts    []string `json:"facts,omitempty"`
 	TraceIDs []string `json:"trace_ids,omitempty"`
 	Queries  []string `json:"queries,omitempty"`
@@ -68,6 +69,7 @@ type Cause struct {
 	Score     *float64      `json:"score,omitempty"`
 	Band      string        `json:"band,omitempty"`
 	Stated    bool          `json:"stated"`
+	Reads     *int          `json:"reads,omitempty"`
 }
 
 func (c Cause) Relation() string {
@@ -94,6 +96,7 @@ type TriggerInput struct {
 }
 
 type EvidenceInput struct {
+	Panels   []string `json:"panels"`
 	Facts    []string `json:"facts"`
 	TraceIDs []string `json:"trace_ids"`
 }
@@ -296,6 +299,14 @@ func checkEvidence(at string, in EvidenceInput) (CauseEvidence, error) {
 	if len(in.TraceIDs) > MaxCauseTraceIDs {
 		return out, fmt.Errorf("%s.trace_ids takes at most %d trace ids", at, MaxCauseTraceIDs)
 	}
+	if len(in.Panels) > MaxEvidence {
+		return out, fmt.Errorf("%s.panels takes at most %d evidence ids", at, MaxEvidence)
+	}
+	panels, err := evidenceRefs(at+".panels", in.Panels)
+	if err != nil {
+		return out, err
+	}
+	out.Panels = panels
 	for _, id := range in.Facts {
 		id = strings.TrimSpace(id)
 		if !factID.MatchString(id) {

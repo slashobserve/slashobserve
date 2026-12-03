@@ -42,10 +42,16 @@ func cleanUsage(u revisions.Usage) revisions.Usage {
 		OnePanelRefusals:    max(u.OnePanelRefusals, 0),
 		RepairRounds:        max(u.RepairRounds, 0),
 		CallLimit:           min(max(u.CallLimit, 0), maxReportedCallLimit),
+		CallCeiling:         min(max(u.CallCeiling, 0), maxReportedCallLimit),
+		CallsUsed:           min(max(u.CallsUsed, 0), maxReportedCallLimit),
 		Hypotheses:          keptLedger(u.Hypotheses),
+		Focus:               claims.CleanText(u.Focus, tools.MaxHypothesisIDRunes),
 	}
 	if slices.Contains(reportedStages, u.StageAtSave) {
 		clean.StageAtSave = u.StageAtSave
+	}
+	if slices.Contains(reportedStages, u.Stage) {
+		clean.Stage = u.Stage
 	}
 	if cost := u.CostUSD; cost != nil && !math.IsNaN(*cost) && *cost >= 0 && *cost <= maxCostUSD {
 		kept := *cost
@@ -80,6 +86,12 @@ func (s *State) noteModel(u revisions.Usage) {
 	have.OnePanelRefusals = max(have.OnePanelRefusals, u.OnePanelRefusals)
 	have.RepairRounds = max(have.RepairRounds, u.RepairRounds)
 	have.CallLimit = max(have.CallLimit, u.CallLimit)
+	have.CallCeiling = max(have.CallCeiling, u.CallCeiling)
+	have.CallsUsed = u.CallsUsed
+	have.Focus = u.Focus
+	if u.Stage != "" {
+		have.Stage = u.Stage
+	}
 	if len(u.Hypotheses) > 0 {
 		have.Hypotheses = u.Hypotheses
 	}

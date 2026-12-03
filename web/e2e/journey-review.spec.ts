@@ -7,6 +7,7 @@ import {
   entryWith,
   fixturePrompt,
   holdRequestsRunning,
+  mergeProposalFromActivity,
 } from "./activity"
 import { createComment, createDashboard, uniqueTitle } from "./api"
 import {
@@ -133,9 +134,17 @@ test("reviews a dashboard, sends a comment to the agent and compares the result"
     await expect(
       own.getByText(`Revise the dashboard: ${p99Change}`)
     ).toBeVisible()
-    await expect(
-      own.getByText("Saved version 2 of this dashboard.")
-    ).toBeVisible({ timeout: agentTimeout })
+    await expect(own.getByText(/^Opened a proposal/)).toBeVisible({
+      timeout: agentTimeout,
+    })
+    await expect(versionEntry(page, 2)).toHaveCount(0)
+    await expect(versionButton(page)).toHaveText("Live · v1")
+  })
+
+  await test.step("apply the proposal", async () => {
+    await mergeProposalFromActivity(page, 2, agentTimeout)
+    await openDashboard(page, id)
+    await expect(card(page)).toBeVisible()
     await expect(versionEntry(page, 2)).toHaveCount(1)
     await expect(versionButton(page)).toHaveText("Live · v2")
     await expect(activityToggle(page, 2)).toBeVisible()

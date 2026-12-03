@@ -44,15 +44,24 @@ const (
 )
 
 type AgentState struct {
-	Session json.RawMessage `json:"session,omitempty"`
-	Carry   json.RawMessage `json:"carry,omitempty"`
+	Session   json.RawMessage `json:"session,omitempty"`
+	Carry     json.RawMessage `json:"carry,omitempty"`
+	Continued bool            `json:"continued,omitempty"`
 }
 
 type ReportedStep struct {
-	Phase   string `json:"phase"`
-	Tool    string `json:"tool"`
-	Status  string `json:"status"`
-	Message string `json:"message"`
+	Phase   string      `json:"phase"`
+	Tool    string      `json:"tool"`
+	Status  string      `json:"status"`
+	Message string      `json:"message"`
+	Budget  *StepBudget `json:"budget"`
+}
+
+type StepBudget struct {
+	From       int      `json:"from"`
+	To         int      `json:"to"`
+	Ceiling    int      `json:"ceiling"`
+	Hypotheses []string `json:"hypotheses"`
 }
 
 type AgentReport struct {
@@ -109,6 +118,10 @@ func Withheld(a datasource.Access) bool {
 	return a.By.Role == auth.RoleAdmin && a.Audience == datasource.AudienceEveryone
 }
 
+func privateInvestigation(req revisions.Request) bool {
+	return req.Investigation && req.ChatID != "" && req.ObservationID == "" && !req.ThreadAsk
+}
+
 func RunFor(req revisions.Request) (Run, error) {
 	run := Run{RequestID: req.ID, ClaimEpoch: req.ClaimEpoch, Prompt: req.Prompt, TimeZone: req.TimeZone, Investigation: req.Investigation, ChatID: req.ChatID, ThreadAsk: req.ThreadAsk, BuiltIn: req.Assignee == revisions.AssignBuiltin}
 	switch {
@@ -122,13 +135,15 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.Mode, run.Build = ModeCreate, true
 	default:
 		run.Mode, run.PanelID = ModeInvestigate, req.PanelID
-		if req.From != nil && req.To != nil {
-			run.From, run.To = *req.From, *req.To
-		}
+	}
+	if req.Intent == revisions.IntentAsk && req.From != nil && req.To != nil {
+		run.From, run.To = *req.From, *req.To
 	}
 	if req.AsOf != nil {
 		run.AsOf = *req.AsOf
 	}
+	run.Datasources, run.Services = req.DatasourceUIDs, req.Services
+	run.PrivateInvestigation = privateInvestigation(req)
 	if req.Investigation && req.ObservationID != "" {
 		run.Observations = append(run.Observations, req.ObservationID)
 	}

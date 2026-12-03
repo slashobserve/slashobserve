@@ -14,7 +14,7 @@ INSERT INTO agent_requests (
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   continues_id, continue_note, retries_id,
   assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
-  chat_id, anchor, block_id, client_id, applies_finding_id
+  chat_id, anchor, block_id, client_id, applies_finding_id, scope, rerun_of
 ) VALUES (
   coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), @dashboard_id, @intent, 'build', sqlc.narg('comment_id'), @prompt, sqlc.narg('panel_id'), @base_version::integer,
   @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('requested_by_email'),
@@ -23,7 +23,7 @@ INSERT INTO agent_requests (
   coalesce(sqlc.narg('assigned_kind')::text, 'builtin'), sqlc.narg('assigned_id')::uuid, coalesce(sqlc.narg('trigger')::text, 'person'),
   sqlc.narg('thread_message_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz,
   sqlc.narg('chat_id')::uuid, sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid, sqlc.narg('client_id')::uuid,
-  sqlc.narg('applies_finding_id')::uuid
+  sqlc.narg('applies_finding_id')::uuid, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
@@ -77,7 +77,13 @@ RETURNING sqlc.embed(agent_requests), picked.first_claim::boolean AS first_claim
 UPDATE agent_requests
 SET lease_until = clock_timestamp() + make_interval(secs => @lease_seconds::double precision)
 WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch
-RETURNING cancel_requested_at;
+RETURNING cancel_requested_at, conclude_requested_at;
+
+-- name: RequestAgentRequestConclude :one
+UPDATE agent_requests
+SET conclude_requested_at = coalesce(conclude_requested_at, clock_timestamp())
+WHERE id = @id AND state = ANY(@from_states::text[]) AND investigation AND cancel_requested_at IS NULL
+RETURNING *;
 
 -- name: FailExhaustedAgentRequests :many
 WITH target AS (
@@ -278,10 +284,11 @@ SELECT count(*) FROM agent_requests WHERE kind = 'build' AND intent = 'ask' AND 
   AND (chat_id IS NULL OR NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = chat_id AND c.observation_id IS NOT NULL));
 
 -- name: EnqueueObserveRequest :one
-INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id)
+INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of)
 VALUES (coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), 'ask', 'build', @prompt, @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('requested_by_email'),
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, sqlc.narg('retries_id')::uuid,
-  sqlc.narg('chat_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz, sqlc.narg('client_id')::uuid)
+  sqlc.narg('chat_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz, sqlc.narg('client_id')::uuid,
+  sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid)
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -316,6 +323,15 @@ SET steps = (
 ) || jsonb_build_array(@step::jsonb)
 WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch::integer;
 
+-- name: GetAgentRequestStepsForUpdate :one
+SELECT steps FROM agent_requests
+WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch::integer
+FOR UPDATE;
+
+-- name: SetAgentRequestSteps :execrows
+UPDATE agent_requests SET steps = @steps::jsonb
+WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch::integer;
+
 -- name: SeedAgentRequestStep :execrows
 UPDATE agent_requests
 SET steps = steps || jsonb_build_array(@step::jsonb)
@@ -327,7 +343,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   r.failure_code, r.build_saved_at, r.continues_id, r.continue_note,
   r.title, r.pinned_at, r.observation_id, r.chat_id,
   r.base_version, r.comment_id, r.thread_message_id, r.subject_observation_id,
-  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id,
+  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.conclude_requested_at,
   r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.anchor, r.block_id,
   ch.observation_id AS chat_observation_id,
   d.title AS dashboard_title,
@@ -366,7 +382,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   r.failure_code, r.build_saved_at, r.continues_id, r.continue_note,
   r.title, r.pinned_at, r.observation_id, r.chat_id,
   r.base_version, r.comment_id, r.thread_message_id, r.subject_observation_id,
-  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id,
+  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.conclude_requested_at,
   r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.anchor, r.block_id,
   ch.observation_id AS chat_observation_id,
   d.title AS dashboard_title,
@@ -474,7 +490,8 @@ INSERT INTO agent_requests (
   id, dashboard_id, intent, kind, prompt, panel_id, context_from, context_to,
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   retries_id, assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
-  chat_id, anchor, block_id, client_id, subject_observation_id, investigation
+  chat_id, anchor, block_id, client_id, subject_observation_id, investigation, scope, rerun_of,
+  continues_id, continue_note, extra_calls
 ) VALUES (
   coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('dashboard_id')::uuid, 'ask', 'investigate', @prompt, sqlc.narg('panel_id')::text,
   sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz,
@@ -483,7 +500,8 @@ INSERT INTO agent_requests (
   sqlc.narg('retries_id')::uuid, coalesce(sqlc.narg('assigned_kind')::text, 'builtin'), sqlc.narg('assigned_id')::uuid, coalesce(sqlc.narg('trigger')::text, 'person'),
   sqlc.narg('thread_message_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz,
   sqlc.narg('chat_id')::uuid, sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid, sqlc.narg('client_id')::uuid,
-  sqlc.narg('subject_observation_id')::uuid, @investigation::boolean
+  sqlc.narg('subject_observation_id')::uuid, @investigation::boolean, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid,
+  sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, @extra_calls::integer
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
@@ -634,3 +652,15 @@ LIMIT @row_limit;
 -- name: SetRequestThreadContext :exec
 UPDATE agent_requests SET thread_context = sqlc.narg('thread_context')::text
 WHERE id = @id AND thread_context IS NULL;
+
+-- name: ListRunVersions :many
+SELECT id, state, context_from, context_to, as_of, created_at
+FROM agent_requests
+WHERE (id = @root OR rerun_of = @root) AND chat_id = @chat_id
+ORDER BY created_at, id
+LIMIT 50;
+
+-- name: BuiltinSpendSince :one
+SELECT coalesce(sum((run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd
+FROM agent_requests
+WHERE assigned_kind = 'builtin' AND run_usage IS NOT NULL AND finished_at >= @since;

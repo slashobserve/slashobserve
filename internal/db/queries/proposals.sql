@@ -1,7 +1,7 @@
 -- name: InsertProposal :one
-INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id)
+INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
 VALUES (@dashboard_id, @title, @author_kind, @author_id, @author_name,
-  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid)
+  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('run_id')::uuid, @awaits)
 RETURNING *;
 
 -- name: InsertProposalRevision :exec
@@ -23,7 +23,7 @@ WHERE dashboard_id = @dashboard_id AND state = 'open' AND run_id = @run_id
 FOR UPDATE;
 
 -- name: AdvanceProposalRevision :one
-UPDATE proposals SET revision = revision + 1, title = @title, updated_at = clock_timestamp()
+UPDATE proposals SET revision = revision + 1, title = @title, awaits = @awaits, updated_at = clock_timestamp()
 WHERE id = @id AND state = 'open'
 RETURNING revision;
 
@@ -54,3 +54,20 @@ WHERE p.dashboard_id = @dashboard_id
     OR (p.created_at, p.id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT @row_limit;
+
+-- name: CountPanelComments :many
+SELECT t.panel_id::text AS panel_id, count(m.id)::int AS comments
+FROM threads t
+JOIN thread_messages m ON m.thread_id = t.id
+WHERE t.dashboard_id = @dashboard_id
+  AND t.proposal_id IS NULL
+  AND t.panel_id = ANY(@panel_ids::text[])
+GROUP BY t.panel_id;
+
+-- name: ProposalEditorCandidates :many
+SELECT v.author_id
+FROM dashboard_versions v
+WHERE v.dashboard_id = @dashboard_id AND v.author_kind = 'user' AND v.author_id <> @author_id
+GROUP BY v.author_id
+ORDER BY max(v.version) DESC, v.author_id
+LIMIT 5;

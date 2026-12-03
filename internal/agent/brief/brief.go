@@ -24,6 +24,7 @@ type Task struct {
 	ContinueNote  string
 	ThreadContext string
 	Continues     bool
+	ExtraCalls    int
 	Attempt       int
 	Investigation bool
 	Observations  []string
@@ -31,6 +32,9 @@ type Task struct {
 	AsOf          *time.Time
 	Withheld      bool
 	Pointer       Pointer
+
+	Datasources []string
+	Services    []string
 }
 
 type Pointer struct {

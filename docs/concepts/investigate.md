@@ -8,7 +8,7 @@ The agent reads your datasources with its read tools and ends the run by saving 
 The finding is the answer: the agent's final text is discarded, as it is in every run.
 
 For example, you ask "why did checkout errors rise after 10:00?" about the Checkout dashboard.
-The agent queries the error and latency series, then saves a short conclusion with up to four panels as evidence.
+The agent queries the error and latency series, then saves a short conclusion with up to eight panels as evidence.
 The conclusion and the panels appear in an observation at `/o/<id>`, filed in the dashboard's folder.
 
 [Investigate](../use/investigate.md) covers asking from the web app.
@@ -33,7 +33,7 @@ This page covers what an investigation is, what it may do, and how to start one 
    ```
 
 4. To write into an observation you already have, pass `--observation <id>`.
-   Without it, the server starts a new observation.
+   Without it, the investigation is private: its finding stays on the run until you save it with `observe save-answer <request-id>`.
 
 From the HTTP API, send `POST /api/v1/observe` with `kind` set to `investigate`:
 
@@ -46,7 +46,8 @@ curl -fsS -X POST -H "Authorization: Bearer $OBSERVE_TOKEN" \
 
 The answer is `202` with the request, and its `Location` header is `/api/v1/observe/{id}`.
 `GET /api/v1/observe/{id}` returns the finding once the run succeeds, and the request lists with `kind` `investigate`.
-The request carries the id of the observation it writes into as `observation_id`, or null when no folder allowed a new observation.
+The request carries the id of the observation it writes into as `observation_id`, or null for a private investigation, one sent with no `observation_id`.
+A private investigation keeps `investigation` true, opens no observation, and its finding stays on the run, read only by the requester and Admins, until the requester saves it with `POST /api/v1/observe/{id}/observation`.
 
 An MCP client investigates with its own model.
 It reads data with the read tools, saves the answer into an observation with `create_observation` and `add_block`, and reads earlier ones with `list_observations` and `get_observation`.
@@ -150,7 +151,7 @@ The block is sent to the LLM provider like any tool result and never written to 
 
 ### The hypothesis ledger
 
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`, the default, the built-in agent also gets `note_hypotheses`, and an investigation that opens an observation is told in its prompt to use it.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`, the default, the built-in agent also gets `note_hypotheses`, and an investigation, private or writing into an observation, is told in its prompt to use it.
 A plain question gets the tool but no prompt section and no `<hypotheses>` block.
 It writes down its candidate causes after its first look, 2 to 4 when the brief seeded none, and sends the whole list again with each batch of reads; the ledger holds at most 6 hypotheses, seeded candidates included.
 When the preflight brief lists candidates in an incident investigation, or one the built-in agent did not sort into a task type, the ledger starts with one open hypothesis per candidate, up to 5, with the candidate's id (`c1`, `c2`, ...), the service, what moved and the onset, and the agent sees it in a `<hypotheses>` block from its first message; it may add hypotheses of its own up to the limit of 6.
@@ -177,7 +178,7 @@ Details of the ledger:
 - A turn spent only on the ledger still uses a model call, and that call counts toward the model-call limit.
 - The run's steps show one line for each change, such as `3 hypotheses: 1 supported, 1 ruled out, 1 open`, under the label `ledger`.
 - When the conversation is shortened, the built-in agent puts the ledger in front of the model again in a `<hypotheses>` block.
-- The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read.
+- The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read; a running run's `usage.hypotheses` holds the current ledger with the same rule.
 - Without the setting, the tool, the prompt section and the block are absent.
 
 ### Closing every candidate
@@ -219,12 +220,27 @@ Details of the stages:
   When one ledger closes several candidates with evidence, it grows by 3 calls for each of them, so a run with five candidates is not cut off where a run with one would be.
   The move counts when the hypothesis carried evidence already or gains an evidence line that no hypothesis of the earlier ledger had, so renaming a hypothesis earns nothing.
   A ledger written without reading anything earns nothing, and a starting limit at or above the ceiling never grows.
+- Each growth records a step under the label `stage`, such as `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`, built only from numbers, never from the model's text.
+  The step's `budget` holds the old and new limit, the ceiling and the ids of the hypotheses that moved; the ids show only to the requester and Admins.
+- A run that keeps reading once its limit has reached the ceiling, without saving a finding, ends as `call_ceiling`, so it reads apart from a run that stopped making progress (`no_progress`).
 - When the stage becomes `conclude` because a hypothesis is supported and none is open, the agent is told at once to save the finding instead of waiting for the limit.
 - After a ledger exists, two turns in a row with reads and no ledger change get one reminder to update the ledger or save; it is a message, never a refusal, and a later change followed by two more quiet turns earns another.
   Send the ledger in the same call as reads: a turn with only ledger calls still counts as stalled.
 - Repeated reads, stalled turns, rejected findings, the cost limit and the run timeout are unchanged and end a run in any stage.
 - The finished run's `usage.call_limit` is the limit when it ended and `usage.stage_at_save` is the stage when it saved its finding.
+- While the run is running, its `usage` is live: after each report of the agent it shows the cost so far, the model and tool calls, `call_limit`, `call_ceiling` and `calls_used` (the budget track), `stage`, and, for the requester and Admins only, the ledger and `focus`, the id of the open hypothesis the agent is testing now (the open one with the most evidence lines).
+  The web app shows a `supported` hypothesis of a finished investigation as Confirmed.
 - Without the setting, none of this exists and the limit is the fixed one.
+
+### Conclude now
+
+The requester can tell a running investigation to stop exploring and answer with what it has: `POST /api/v1/observe/{id}/conclude`, offered as `conclude` in the run's `allowed_actions`.
+It sets `conclude_requested_at` and nothing else; the run keeps running and keeps everything it read.
+The agent learns it from its next report, within about 5 seconds, where `report_run` answers `conclude: true`.
+The built-in agent then refuses every further read, moves its stage to `conclude`, tells the model once to call `save_finding` with the evidence it already read and to say what it did not check, and records the step `Asked to conclude: saving the finding now`.
+The run then ends like any other: with the finding, or, if the model keeps reading instead, it stops after two refused turns.
+Unlike a cancel, a conclude keeps the run going to its answer; only the requester can ask, only while the run is `running`, and asking again changes nothing.
+A connected agent decides for itself what to do with the flag.
 
 ### The grounding check
 
@@ -273,7 +289,7 @@ A fact of `log_facets` or `log_patterns`, and of `measure_aggregate` on Loki, is
 A count the tool took from a sample of lines is a sampled fact: a `log_facets` count of a field that does not say `exact: true`, and the counts of `log_patterns` when it says `source: server`.
 A Loki index label's `log_facets` count is in bytes, as the tool says with `unit: bytes`, and renders with `bytes` after it.
 
-The finding cites a fact with a placeholder in place of the figure, `{{f3}}`, in its Markdown, title, impact, root cause summary, ruled-out items and next steps.
+The finding cites a fact with a placeholder in place of the figure, `{{f3}}`, in its Markdown, title, impact, root cause summary, ruled-out items, next steps and claims.
 The server writes the value into the text before the finding is stored, so the saved and shown finding holds the number and nobody downstream sees a placeholder.
 A placeholder takes options after colons, in any order:
 
@@ -300,6 +316,14 @@ These are problems with the finding, handled like any other item of the check:
 - Two entries name the same quantity (compared without case or punctuation) with facts whose values are more than 1% apart, or with two different trace ids.
 - An entry's fact is not given in the Markdown or the impact, cited or written within 1% of its value.
 - The Markdown or the impact cites two facts of one quantity with values more than 1% apart: the same tool, statistic and field for the same labels, window and asked query, such as one peak read at two steps, or two durations of one trace.
+
+### Claims
+
+`save_finding` also takes `claims`: the answer again as up to 8 sentences, each with the evidence panels that show it (`evidence-1` is the first panel the finding sends).
+Each claim's text is checked like the Markdown: a cited fact the run does not hold, a typed figure no read gave, a cut trace id and two facts of one quantity with different values are problems of the finding, sent back once with `enforce` and stored as `unverified` after that.
+The server writes each placeholder of a claim out as its value and stores the cited facts as the claim's `figures`, each with the text it shows, its value in the unit shown and that unit, so a reader can set the number apart and compare it with the same claim of another run.
+A figure the built-in agent sends itself is dropped, so every figure of its claims is a fact a read returned.
+A connected agent fills `figures` itself, and the server only checks that each figure's text is in its sentence.
 
 With `enforce`, a `measure`, `logs` or `traces` question (see [Task types](#task-types)) whose finding states a figure, cited or typed, but has no `answers` entry is also sent back once to list them; the item is only in the send-back, never stored, and the second save is accepted.
 The check runs on a finding saved in any of the built-in agent's runs that can save one, so a question asked on Home or in a revision's chat is checked like an investigation, and a suggestion has none.
@@ -392,6 +416,25 @@ The deprecated route `POST /api/v1/findings/{id}/dashboard` saves the evidence p
 A run that ends without saving a finding fails with the failure code `no_finding`.
 The agent is reminded once to save a finding before the run fails.
 Retry it with `POST /api/v1/observe/{id}/retry` or `observe retry`.
+A retry starts over: a new run with a fresh ledger that reads everything again.
+
+### Continue with more calls
+
+An investigation that stopped at its budget can go on from where it stopped instead.
+When it failed with `call_ceiling`, `model_call_limit` or `budget_exhausted`, its requester sees `continue` in `allowed_actions` and sends `POST /api/v1/observe/{id}/continue` with `extra_calls`, from 1 to 20, and an optional `note`.
+Without `extra_calls` the run gets 20 more calls.
+The continuation is a new run with `continues_id` set to the stopped one and `extra_calls` set to the calls asked for, filed into the same observation.
+It starts from the stopped run's last agent state and ledger, so it keeps every evidence line and does not route or sweep again.
+The built-in agent raises its call limit to the calls already made plus `extra_calls`, past the usual ceiling when needed, and records a `stage` step with `budget`, such as `Continued with 10 more model calls: the budget went from 20 to 30`.
+`extra_calls` is a model call budget, not a cost budget: the run's cost limit still applies to the continuation on its own.
+A run continues once; a continued or retried run offers neither again, and only the requester can continue it.
+
+### Resume
+
+An investigation that failed on the model provider, with `rate_limited`, `provider_error` or `call_timeout`, offers `resume` to its requester: `POST /api/v1/observe/{id}/resume` with an optional `note`.
+A resume is a continuation with no extra calls: the new run starts from the failed run's agent state and ledger, keeps the call limit it had, and records the step `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+Retry stays open for a fresh start.
+Continue and resume refuse a run that is not the requester's (403), and answer 409 with `allowed_actions` and a `reason` for any other run: `failure_code` when it failed for another reason, `continued` or `retried` when it already has a successor.
 
 ## Reference
 
@@ -418,7 +461,7 @@ Details of `observation_id`:
 
 - The answer is `404` `not_found` when you cannot see the observation.
 - The answer is `403` `forbidden_role` when you cannot comment on it.
-- Without it, the server starts a new observation.
+- Without it, the investigation is private and opens no observation.
 
 Details of `as_of`:
 
@@ -428,7 +471,9 @@ Details of `as_of`:
 
 ### Who may start one, and limits
 
-- Starting an investigation needs the Editor role or above, and view access on the dashboard when one is named.
+- An investigation that writes into an observation needs the Editor role or above, and view access on the dashboard when one is named.
+- A private investigation needs Comment on the dashboard when one is named, and otherwise only a signed-in member.
+- Private or not, an investigation counts toward the limits below.
 - A caller may have 3 investigations queued or running at once.
   The fourth answers `429` `too_many_requests`.
 - The instance may have 10.
@@ -443,7 +488,7 @@ Details of `as_of`:
 | Part | Limit |
 | --- | --- |
 | Markdown | At most 400 words and 4,000 characters, as plain Markdown with no HTML. |
-| Evidence | Up to 4 data panels, with ids `evidence-1` to `evidence-4` in the order the agent sent them. |
+| Evidence | Up to 8 data panels, with ids `evidence-1` to `evidence-8` in the order the agent sent them, each in the finding's window or its own. |
 | Window | The window the finding was made for. |
 
 Details of the evidence:

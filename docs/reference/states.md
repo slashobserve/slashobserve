@@ -13,11 +13,11 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | State | Meaning | Actions |
 | --- | --- | --- |
 | `queued` | Waiting for a worker. | `cancel`, `pin`, `archive` |
-| `running` | A worker holds its lease and runs the agent. | `cancel`, `pin`, `archive` |
+| `running` | A worker holds its lease and runs the agent. | `cancel`, `conclude`, `pin`, `archive` |
 | `canceling` | The requester canceled it and its worker is stopping. | `cancel`, `pin`, `archive` |
-| `succeeded` | It saved its result: a version, a suggestion, or a finding written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `pin`, `archive` |
-| `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `pin`, `archive` |
-| `canceled` | The requester canceled it; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `pin`, `archive` |
+| `succeeded` | It saved its result: a version, a suggestion, or a finding written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `rerun`, `pin`, `archive` |
+| `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `resume`, `retry`, `rerun`, `pin`, `archive` |
+| `canceled` | The requester canceled it; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `rerun`, `pin`, `archive` |
 
 | Action | From | To | Event | By |
 | --- | --- | --- | --- | --- |
@@ -25,6 +25,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `claim` | `queued`, `running` | `running` | `run.started` | server |
 | `release` | `running` | `queued` | `run.released` | server |
 | `cancel` | `queued`, `running`, `canceling` | `canceling`, `canceled`, `succeeded` | `run.canceling` or `run.canceled` or `run.succeeded` | requester |
+| `conclude` | `running` | - | - | requester |
 | `succeed` | `running`, `canceling` | `succeeded` | `run.succeeded` | server |
 | `fail` | `running` | `failed` | `run.failed` | server |
 | `settle` | `queued`, `canceling` | `canceled`, `succeeded` | `run.canceled` or `run.succeeded` | server |
@@ -32,7 +33,9 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `expire` | `queued`, `running` | `failed`, `succeeded` | `run.failed` or `run.succeeded` | server |
 | `keep_build` | `failed`, `canceled` | - | `run.kept` | requester |
 | `continue` | `failed`, `canceled` | - | - | requester |
+| `resume` | `failed` | - | - | requester |
 | `retry` | `succeeded`, `failed`, `canceled` | - | - | anyone who may start one |
+| `rerun` | `succeeded`, `failed`, `canceled` | - | - | requester |
 | `pin` | `queued`, `running`, `canceling`, `succeeded`, `failed`, `canceled` | - | - | requester |
 | `archive` | `queued`, `running`, `canceling`, `succeeded`, `failed`, `canceled` | - | - | requester |
 
@@ -134,7 +137,7 @@ A proposal is a change to a dashboard that someone who can edit merges or discar
 
 | State | Meaning | Actions |
 | --- | --- | --- |
-| `open` | Waiting for someone who can edit to merge or discard it. | `update`, `merge`, `discard` |
+| `open` | Waiting to be merged as the dashboard's next version or discarded: by its requester when `awaits` is `requester`, else by someone who can edit. | `update`, `merge`, `discard` |
 | `merged` | Its change was saved as a new version of the dashboard. Final. | - |
 | `discarded` | Closed without saving its change. Final. | - |
 
@@ -222,7 +225,7 @@ This state is computed from stored fields on every read; nothing stores it.
 | `running` | The repair run is running or stopping. |
 | `repaired` | The run saved a version that the health check has not checked yet, or that the check found without a `no_data`, `query_failed` or `variable_failed` problem. |
 | `still_failing` | The run saved a version and the check that ran on it, or on a later version, still finds a `no_data`, `query_failed` or `variable_failed` problem. |
-| `proposed` | The run succeeded with a proposal, which waits for an Editor to merge it. |
+| `proposed` | The run succeeded with a proposal, which changes nothing until its requester, or another Editor, merges it. |
 | `failed` | The run failed or was canceled. |
 
 ## Webhook

@@ -119,7 +119,11 @@ func (r *RunDesk) listBody(ctx context.Context, caller auth.Principal, filter Li
 			if err != nil {
 				return requestListJSON{}, fmt.Errorf("check who may keep a listed agent request's build: %w", err)
 			}
-			allowed = allowedActions(newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.AsOf, caller)))
+			facts := newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.AsOf, caller))
+			facts.concluding = row.ConcludeRequestedAt.Valid
+			facts.failure = FailureCode(row.FailureCode.String)
+			facts.inChat = row.ChatID.Valid
+			allowed = allowedActions(facts)
 		}
 		state := states[row.ID]
 		state.build = state.progressFor(requester, caller)
@@ -237,6 +241,7 @@ func (r *RunDesk) renderStored(ctx context.Context, row dbsqlc.AgentRequest, cal
 		allowed = allowedActions(facts)
 	}
 	out := r.view(ctx, row, caller, states[row.ID], allowed, position)
+	out.Usage = r.service.orLiveUsage(ctx, row, caller, out.Usage)
 	if view == viewRedacted {
 		out.redact()
 	}
@@ -368,22 +373,27 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		BuildState:   state.derived(),
 		Reply:        replyJSON{State: replyStateOf(row, time.Now())},
 
-		QueuePosition:     position,
-		CheckFailures:     int(row.CheckFailures),
-		CheckFailuresMax:  maxCheckFailures,
-		CancelRequestedAt: httpapi.FormatOptionalTime(optionalTime(row.CancelRequestedAt)),
-		CanCancel:         slices.Contains(allowed, ActionCancel),
-		AllowedActions:    actionStrings(allowed),
-		ContinuesID:       optionalUUID(row.ContinuesID),
-		ContinueNote:      httpapi.OptionalString(row.ContinueNote.String),
-		ContinuedBy:       state.continuedBy,
-		RetriedBy:         state.retriedBy,
+		QueuePosition:       position,
+		CheckFailures:       int(row.CheckFailures),
+		CheckFailuresMax:    maxCheckFailures,
+		CancelRequestedAt:   httpapi.FormatOptionalTime(optionalTime(row.CancelRequestedAt)),
+		ConcludeRequestedAt: httpapi.FormatOptionalTime(optionalTime(row.ConcludeRequestedAt)),
+		CanCancel:           slices.Contains(allowed, ActionCancel),
+		AllowedActions:      actionStrings(allowed),
+		ContinuesID:         optionalUUID(row.ContinuesID),
+		ContinueNote:        httpapi.OptionalString(row.ContinueNote.String),
+		ExtraCalls:          int(row.ExtraCalls),
+		ContinuedBy:         state.continuedBy,
+		RetriedBy:           state.retriedBy,
+		ProposalID:          state.proposalID,
 
 		PinnedAt:   httpapi.FormatOptionalTime(optionalTime(row.PinnedAt)),
 		ArchivedAt: httpapi.FormatOptionalTime(optionalTime(row.ArchivedAt)),
 		From:       httpapi.FormatOptionalTime(optionalTime(row.ContextFrom)),
 		To:         httpapi.FormatOptionalTime(optionalTime(row.ContextTo)),
 		AsOf:       httpapi.FormatOptionalTime(optionalTime(row.AsOf)),
+		Scope:      newScopeJSON(RunScopeOf(row)),
+		RerunOf:    optionalUUID(row.RerunOf),
 
 		ObservationID: optionalUUID(row.ObservationID),
 		SubjectID:     optionalUUID(row.SubjectObservationID),
@@ -422,6 +432,9 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		}
 		out.Steps = []Step{}
 	}
+	if !readsTheChat(row, caller) {
+		hideStepHypotheses(out.Steps)
+	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
 	out.LiveText = r.liveText(row)
 	return out
@@ -436,9 +449,9 @@ func pointShownTo(requesterKind string, requesterID pgtype.UUID, raw []byte, blo
 
 func (out *agentRequestJSON) redact() {
 	out.Redacted = true
-	out.Title, out.Prompt, out.LiveText, out.ContinueNote, out.SubjectID, out.Error = "", "", nil, nil, nil, nil
+	out.Title, out.Prompt, out.LiveText, out.ContinueNote, out.SubjectID, out.Error, out.Scope = "", "", nil, nil, nil, nil, nil
 	for i := range out.Steps {
-		out.Steps[i].Message = ""
+		out.Steps[i].Message, out.Steps[i].Query, out.Steps[i].Budget = "", nil, nil
 	}
 }
 
@@ -506,12 +519,46 @@ func chatShownTo(row dbsqlc.AgentRequest, caller auth.Principal) *string {
 	return &chat
 }
 
+func (s *Service) orLiveUsage(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal, stored *Usage) *Usage {
+	if stored != nil {
+		return stored
+	}
+	return usageShownTo(s.liveUsage(ctx, row), row, caller)
+}
+
+func (s *Service) liveUsage(ctx context.Context, row dbsqlc.AgentRequest) *Usage {
+	if len(row.RunUsage) > 0 || !holdsSession(State(row.State)) {
+		return nil
+	}
+	live, err := s.db.Queries().GetRunSessionLive(ctx, dbsqlc.GetRunSessionLiveParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			s.logger.WarnContext(ctx, "read a running agent request's usage", logattrs.Failure("agent_request_live_usage_failed", err, slog.String("agent_request_id", row.ID.String()))...)
+		}
+		return nil
+	}
+	if string(live) == "null" {
+		return nil
+	}
+	return s.decodeUsage(ctx, row.ID.String(), live)
+}
+
+func hideStepHypotheses(steps []Step) {
+	for i, step := range steps {
+		if step.Budget != nil && len(step.Budget.Hypotheses) > 0 {
+			hidden := *step.Budget
+			hidden.Hypotheses = nil
+			steps[i].Budget = &hidden
+		}
+	}
+}
+
 func usageShownTo(usage *Usage, row dbsqlc.AgentRequest, caller auth.Principal) *Usage {
-	if usage == nil || len(usage.Hypotheses) == 0 || readsTheChat(row, caller) {
+	if usage == nil || (len(usage.Hypotheses) == 0 && usage.Focus == "") || readsTheChat(row, caller) {
 		return usage
 	}
 	shown := *usage
-	shown.Hypotheses = nil
+	shown.Hypotheses, shown.Focus = nil, ""
 	return &shown
 }
 
@@ -564,6 +611,7 @@ func (r *RunDesk) summary(row dbsqlc.ListAgentRequestsByRow, caller auth.Princip
 		ContinuesID:  optionalUUID(row.ContinuesID),
 		ContinuedBy:  state.continuedBy,
 		RetriedBy:    state.retriedBy,
+		ProposalID:   state.proposalID,
 		ContinueNote: httpapi.OptionalString(row.ContinueNote.String),
 
 		ObservationID:    visibleObservationID(row),

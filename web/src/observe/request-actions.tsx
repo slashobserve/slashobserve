@@ -7,13 +7,189 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
+import { problemText } from "@/api/errors"
+import { RerunForm } from "@/bench/rerun-form"
+
 import { cancelErrorText, continueErrorText, continueNoteError } from "./build"
 import {
   observeRequestQuery,
   useCancelRequest,
+  useConcludeRequest,
   useContinueRequest,
+  useRerunRequest,
+  useResumeRequest,
   type ObserveRequest,
 } from "./queries"
+
+const extraCallsDefault = 20
+
+function runControlErrorText(error: unknown, fallback: string): string {
+  return problemText(error, {
+    codes: {
+      not_concludable: "The investigation is no longer running.",
+      not_continuable: "This investigation can no longer be continued.",
+      forbidden_role: "Only an Admin can continue a replay.",
+    },
+    fallback,
+  })
+}
+
+export function ConcludeButton({
+  request,
+}: {
+  request: Pick<
+    ObserveRequest,
+    "id" | "allowed_actions" | "conclude_requested_at"
+  >
+}) {
+  const conclude = useConcludeRequest(request.id)
+  const asked = request.conclude_requested_at !== null || conclude.isSuccess
+  if (!request.allowed_actions.includes("conclude") && !asked) return null
+  return (
+    <Button
+      variant="outline"
+      size="xs"
+      disabled={asked || conclude.isPending}
+      aria-busy={conclude.isPending}
+      onClick={() =>
+        conclude.mutate(undefined, {
+          onError: (error) =>
+            toast.error(
+              runControlErrorText(
+                error,
+                "The investigation could not conclude."
+              )
+            ),
+        })
+      }
+    >
+      {asked ? "Concluding" : "Conclude now"}
+    </Button>
+  )
+}
+
+export function MoreCallsButton({
+  request,
+  onContinued,
+}: {
+  request: Pick<ObserveRequest, "id" | "allowed_actions"> & {
+    kind?: ObserveRequest["kind"] | undefined
+  }
+  onContinued: (next: ObserveRequest) => void
+}) {
+  const proceed = useContinueRequest(request.id)
+  if (
+    request.kind !== "investigate" ||
+    !request.allowed_actions.includes("continue")
+  ) {
+    return null
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={proceed.isPending}
+      aria-busy={proceed.isPending}
+      onClick={() =>
+        proceed.mutate(
+          { extraCalls: extraCallsDefault },
+          {
+            onSuccess: onContinued,
+            onError: (error) =>
+              toast.error(
+                runControlErrorText(
+                  error,
+                  "The investigation could not be continued."
+                )
+              ),
+          }
+        )
+      }
+    >
+      Continue with {extraCallsDefault} more calls
+    </Button>
+  )
+}
+
+export function ResumeButton({
+  request,
+  onResumed,
+}: {
+  request: Pick<ObserveRequest, "id" | "allowed_actions">
+  onResumed: (next: ObserveRequest) => void
+}) {
+  const resume = useResumeRequest(request.id)
+  if (!request.allowed_actions.includes("resume")) return null
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={resume.isPending}
+      aria-busy={resume.isPending}
+      onClick={() =>
+        resume.mutate(undefined, {
+          onSuccess: onResumed,
+          onError: (error) =>
+            toast.error(
+              runControlErrorText(error, "The investigation could not resume.")
+            ),
+        })
+      }
+    >
+      Resume
+    </Button>
+  )
+}
+
+export function RerunControl({
+  request,
+  admin,
+  onRerun,
+}: {
+  request: Pick<
+    ObserveRequest,
+    "id" | "allowed_actions" | "from" | "to" | "as_of" | "scope"
+  >
+  admin: boolean
+  onRerun: (next: ObserveRequest) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rerun = useRerunRequest(request.id)
+  if (!request.allowed_actions.includes("rerun")) return null
+  if (!open) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        aria-expanded={false}
+        onClick={() => {
+          rerun.reset()
+          setOpen(true)
+        }}
+      >
+        Re-run
+      </Button>
+    )
+  }
+  return (
+    <RerunForm
+      request={request}
+      admin={admin}
+      pending={rerun.isPending}
+      problem={rerun.error}
+      onCancel={() => setOpen(false)}
+      onSubmit={(input) =>
+        rerun.mutate(input, {
+          onSuccess: (next) => {
+            setOpen(false)
+            onRerun(next)
+          },
+        })
+      }
+    />
+  )
+}
 
 function useCancelRun(id: string) {
   const cancel = useCancelRequest(id)
@@ -91,7 +267,9 @@ export function ContinueBuildButton({
   request,
   onContinued,
 }: {
-  request: Pick<ObserveRequest, "id" | "allowed_actions">
+  request: Pick<ObserveRequest, "id" | "allowed_actions"> & {
+    kind?: ObserveRequest["kind"] | undefined
+  }
   onContinued: (next: ObserveRequest) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -99,7 +277,9 @@ export function ContinueBuildButton({
   const noteId = useId()
   const errorId = useId()
   const proceed = useContinueRequest(request.id)
-  const allowed = request.allowed_actions.includes("continue")
+  const allowed =
+    request.kind !== "investigate" &&
+    request.allowed_actions.includes("continue")
   if (!allowed) return null
   const noteError = continueNoteError(note)
   const busy = proceed.isPending

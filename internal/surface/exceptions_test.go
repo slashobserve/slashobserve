@@ -44,12 +44,14 @@ var exceptions = map[string]exception{
 	"getAssetImage":   {MCP: personOnly, CLI: personOnly},
 	"getAssetGeojson": {MCP: personOnly, CLI: personOnly},
 
-	"authLogin":    {MCP: browserSignIn, CLI: browserSignIn},
-	"authCallback": {MCP: browserSignIn, CLI: browserSignIn},
-	"authLogout":   {MCP: browserSignIn, CLI: browserSignIn},
-	"authSession":  {MCP: browserSignIn, CLI: browserSignIn},
-	"getMe":        {MCP: notBuilt},
-	"getInstance":  {MCP: notBuilt},
+	"authLogin":           {MCP: browserSignIn, CLI: browserSignIn},
+	"authCallback":        {MCP: browserSignIn, CLI: browserSignIn},
+	"authLogout":          {MCP: browserSignIn, CLI: browserSignIn},
+	"authSession":         {MCP: browserSignIn, CLI: browserSignIn},
+	"setChatScope":        {MCP: notBuilt, CLI: notBuilt},
+	"rerunObserveRequest": {MCP: notBuilt, CLI: notBuilt},
+	"getMe":               {MCP: notBuilt},
+	"getInstance":         {MCP: notBuilt},
 
 	"createDashboard":        {CLI: viaApply},
 	"listDashboardTags":      {MCP: notBuilt},
@@ -62,10 +64,15 @@ var exceptions = map[string]exception{
 
 	"logVolume": {MCP: notBuilt},
 
-	"listFindings":           {MCP: notBuilt, CLI: notBuilt},
-	"getFinding":             {MCP: notBuilt, CLI: notBuilt},
-	"saveFindingAsDashboard": {MCP: notBuilt, CLI: notBuilt},
-	"getFindingPanelData":    {MCP: personOnly, CLI: personOnly},
+	"listSignalServices":     {MCP: notBuilt, CLI: notBuilt},
+	"listChangedSignals":     {MCP: notBuilt, CLI: notBuilt},
+	"listSuggestedQuestions": {MCP: notBuilt, CLI: notBuilt},
+
+	"listFindings":                     {MCP: notBuilt, CLI: notBuilt},
+	"getFinding":                       {MCP: notBuilt, CLI: notBuilt},
+	"previewObserveRequestAnswerShare": {MCP: notBuilt, CLI: notBuilt},
+	"saveFindingAsDashboard":           {MCP: notBuilt, CLI: notBuilt},
+	"getFindingPanelData":              {MCP: personOnly, CLI: personOnly},
 
 	"deleteObservation":      {MCP: noMCPDeletes},
 	"withdrawRca":            {MCP: noMCPDeletes},
@@ -126,6 +133,8 @@ var exceptions = map[string]exception{
 	"getAgent":                {MCP: notBuilt},
 	"saveObserveRequestBuild": {MCP: notBuilt, CLI: notBuilt},
 	"continueObserveRequest":  {MCP: notBuilt},
+	"concludeObserveRequest":  {MCP: notBuilt, CLI: notBuilt},
+	"resumeObserveRequest":    {MCP: notBuilt, CLI: notBuilt},
 	"getBuildPanelData":       {MCP: personOnly, CLI: personOnly},
 	"getBuildVariableValues":  {MCP: personOnly, CLI: personOnly},
 

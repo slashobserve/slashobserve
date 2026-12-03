@@ -127,3 +127,50 @@ chats-id:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+chats-id-scope:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    operationId: setChatScope
+    x-audit: { action: chat.scope, target: { kind: chat, id: path.id } }
+    summary: Set or clear the scope every run of one of your chats uses.
+    description: >-
+      The body replaces the chat's whole scope; a field left out is unset, and an empty object clears the scope.
+      Each later request in the chat takes, for every part of the scope it does not send itself, the chat's value: the window (`from` and `to`), `time_zone`, `as_of`, `datasource_uids` and `services`.
+      A `revise` takes only `time_zone`, `datasource_uids` and `services`, because a revision has no window and no replay time.
+      Runs already queued or finished keep the scope they started with; each run records it as its own `scope`.
+      A request that starts a new chat gives that chat its own scope, so the first question of a chat sets it until it is changed here.
+      `as_of` needs the Admin role (403 `forbidden_role`), and a later turn by an owner who is no longer an Admin is refused the same way until the scope is changed.
+      Only the chat's owner may change it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
+      A service name or datasource uid that breaks a text rule answers 400 `invalid_request` with a `reason`, as `docs/reference/text-rules.md` describes.
+      Each change is recorded in the audit trail as `chat.scope`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/ScopeInput"
+    responses:
+      "200":
+        description: The chat with its new scope.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Chat"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

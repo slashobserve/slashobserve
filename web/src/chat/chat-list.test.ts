@@ -10,6 +10,7 @@ function summary(
   return {
     anchor: null,
     block_id: null,
+    proposal_id: null,
     intent: "apply",
     investigation: false,
     base_version: null,

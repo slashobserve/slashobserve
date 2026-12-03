@@ -241,9 +241,14 @@ test("follows up in the same chat", async ({ page }) => {
     .getByRole("button", { name: "Revise the dashboard", exact: true })
     .click()
   expect((await revisionCreated).status()).toBe(202)
-  await expect(page.getByText("Saved as version 2")).toBeVisible({
+  const proposal = page.getByRole("region", { name: "Proposal" })
+  await expect(proposal.getByText("Proposal ready")).toBeVisible({
     timeout: 90_000,
   })
+  await proposal
+    .getByRole("button", { name: "Apply as version 2", exact: true })
+    .click()
+  await expect(proposal.getByText("Applied as version 2")).toBeVisible()
   await expect(page).toHaveURL(conversationUrl)
   await expect(promptBar).toHaveAttribute(
     "placeholder",

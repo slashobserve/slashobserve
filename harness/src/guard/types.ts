@@ -41,6 +41,7 @@ export type Admission = {
   note?: string
   readsRefused?: number
   unchecked?: Unchecked[]
+  checked?: string[]
 }
 
 export type CallResult = {
@@ -56,7 +57,17 @@ export type Stop = {
   message: string
 }
 
-export type Settled = { note?: string; stop?: Stop }
+export type Settled = {
+  note?: string
+  stop?: Stop
+  growth?: {
+    from: number
+    to: number
+    ceiling: number
+    reads: number
+    hypotheses: string[]
+  }
+}
 
 export type TurnEnd = {
   nudge: string
@@ -73,6 +84,10 @@ export type GuardUsage = {
   one_panel_refusals: number
   repair_rounds: number
   call_limit?: number
+  call_ceiling?: number
+  calls_used?: number
+  stage?: Stage
+  focus?: string
   stage_at_save?: Stage
   hypotheses?: Hypothesis[]
 }

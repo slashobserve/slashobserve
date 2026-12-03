@@ -52,6 +52,8 @@ function serve(items: RepairItem[], agentAvailable: boolean) {
           provider: null,
           model: null,
           effort: null,
+          daily_max_cost_usd: null,
+          today_cost_usd: null,
         })
       }
       return json({ error: { code: "not_found", message: "no" } }, 404)

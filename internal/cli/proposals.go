@@ -48,6 +48,39 @@ type proposalDetail struct {
 		ID      string `json:"id"`
 		Message string `json:"message"`
 	} `json:"conflicts"`
+	TargetVersion *int `json:"target_version"`
+	PanelCounts   *struct {
+		Added   int `json:"added"`
+		Changed int `json:"changed"`
+		Removed int `json:"removed"`
+		Moved   int `json:"moved"`
+	} `json:"panel_counts"`
+	PanelChanges []panelChange    `json:"panel_changes"`
+	WaitingFor   *proposalWaiting `json:"waiting_for"`
+}
+
+type proposalWaiting struct {
+	Kind   string `json:"kind"`
+	Person *struct {
+		Name string `json:"name"`
+	} `json:"person"`
+}
+
+func (w proposalWaiting) String() string {
+	switch {
+	case w.Person != nil && w.Kind == "requester":
+		return text(w.Person.Name) + ", who asked for it"
+	case w.Person != nil:
+		return text(w.Person.Name) + ", who can edit the dashboard"
+	}
+	return "an editor of the dashboard"
+}
+
+type panelChange struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Fields   []string `json:"fields"`
+	Comments *int     `json:"comments"`
 }
 
 type proposalListBody struct {
@@ -84,7 +117,7 @@ func (a *app) proposalsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "proposals",
 		Short: "List, read, merge and discard proposed changes to dashboards",
-		Long:  "proposals works the changes that someone who cannot edit a dashboard, or whose connection is in propose mode, saved for review.\nA person who can edit merges a proposal into the dashboard as a new version, or discards it.",
+		Long:  "proposals works the changes waiting to be merged into a dashboard: every revise run ends in one, and so does a save by someone who cannot edit it or whose connection is in propose mode.\nA person who can edit merges a proposal into the dashboard as a new version, or discards it.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
@@ -186,7 +219,16 @@ func printProposal(out *output, p proposalDetail) {
 		{"State", text(p.State)},
 		{"Revision", strconv.Itoa(p.Revision)},
 		{"Based on", base},
-		{"Author", text(p.Author.Name)},
+	}
+	if p.State == "open" && p.TargetVersion != nil {
+		pairs = append(pairs, [2]string{"Merges as", "version " + strconv.Itoa(*p.TargetVersion)})
+	}
+	if c := p.PanelCounts; c != nil {
+		pairs = append(pairs, [2]string{"Panels", strconv.Itoa(c.Added) + " added, " + strconv.Itoa(c.Changed) + " changed, " + strconv.Itoa(c.Removed) + " removed, " + strconv.Itoa(c.Moved) + " moved"})
+	}
+	pairs = append(pairs, [2]string{"Author", text(p.Author.Name)})
+	if w := p.WaitingFor; w != nil {
+		pairs = append(pairs, [2]string{"Waiting for", w.String()})
 	}
 	if p.OriginClient != nil {
 		pairs = append(pairs, [2]string{"Via", text(*p.OriginClient)})
@@ -199,13 +241,7 @@ func printProposal(out *output, p proposalDetail) {
 		pairs = append(pairs, [2]string{"Discarded because", text(*p.CloseReason)})
 	}
 	out.fields(pairs)
-	if len(p.Changes) > 0 {
-		out.line("")
-		out.line("Changes")
-		for _, c := range p.Changes {
-			out.line("  %s %s %s", text(c.Change), text(c.Kind), text(c.ID))
-		}
-	}
+	printProposalChanges(out, p)
 	if len(p.Conflicts) > 0 {
 		out.line("")
 		out.line("Conflicts")
@@ -219,6 +255,39 @@ func printProposal(out *output, p proposalDetail) {
 	}
 	out.line("")
 	out.line("Allowed actions: %s", allowed)
+}
+
+func printProposalChanges(out *output, p proposalDetail) {
+	if len(p.Changes) == 0 {
+		return
+	}
+	out.line("")
+	out.line("Changes")
+	panels := make(map[string]panelChange, len(p.PanelChanges))
+	for _, c := range p.PanelChanges {
+		panels[c.ID] = c
+	}
+	for _, c := range p.Changes {
+		detail := ""
+		if pc, ok := panels[c.ID]; ok && c.Kind == "panel" {
+			detail = panelDetail(pc)
+		}
+		out.line("  %s %s %s%s", text(c.Change), text(c.Kind), text(c.ID), detail)
+	}
+}
+
+func panelDetail(c panelChange) string {
+	var b strings.Builder
+	if c.Title != "" {
+		b.WriteString(" " + strconv.Quote(text(c.Title)))
+	}
+	if len(c.Fields) > 0 {
+		b.WriteString(" (" + text(strings.Join(c.Fields, ", ")) + ")")
+	}
+	if c.Comments != nil && *c.Comments > 0 {
+		b.WriteString(", " + strconv.Itoa(*c.Comments) + " comments stay on older versions")
+	}
+	return b.String()
 }
 
 func (a *app) proposalsMergeCommand() *cobra.Command {

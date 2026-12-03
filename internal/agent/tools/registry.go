@@ -142,6 +142,8 @@ type Result struct {
 	App        json.RawMessage
 	Ledger     []revisions.Hypothesis
 	AllTools   bool
+	Query      *revisions.StepQuery
+	Evidence   []revisions.EvidenceQuery
 }
 
 type Edits struct {
@@ -254,6 +256,10 @@ type Run struct {
 	Task          route.Task
 	AllTools      bool
 	BuiltIn       bool
+	Datasources   []string
+	Services      []string
+
+	PrivateInvestigation bool
 }
 
 func (run Run) asOf() *time.Time {

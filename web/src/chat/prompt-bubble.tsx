@@ -6,27 +6,56 @@ import { privateChatText } from "@/observe/run-words"
 
 import { isLongPrompt } from "./prompt-length"
 
-export function PromptBubble({ prompt }: { prompt: string | null }) {
+type Variant = "bubble" | "title"
+
+export function PromptBubble({
+  prompt,
+  variant = "bubble",
+}: {
+  prompt: string | null
+  variant?: Variant
+}) {
   if (prompt === null) {
     return (
-      <div className="max-w-[80%] self-end rounded-xl border px-3.5 py-2.5 text-sm text-muted-foreground">
+      <div
+        className={cn(
+          "text-sm text-muted-foreground",
+          variant === "bubble" &&
+            "max-w-[80%] self-end rounded-xl border px-3.5 py-2.5"
+        )}
+      >
         {privateChatText}
       </div>
     )
   }
-  return <ReadablePrompt prompt={prompt} />
+  return <ReadablePrompt prompt={prompt} variant={variant} />
 }
 
-function ReadablePrompt({ prompt }: { prompt: string }) {
+function ReadablePrompt({
+  prompt,
+  variant,
+}: {
+  prompt: string
+  variant: Variant
+}) {
   const bodyId = useId()
   const [expanded, setExpanded] = useState(false)
   const long = isLongPrompt(prompt)
+  const title = variant === "title"
   return (
-    <div className="group/bubble flex max-w-[80%] flex-col items-end gap-1 self-end">
+    <div
+      className={cn(
+        "group/bubble flex flex-col gap-1",
+        title ? "items-start" : "max-w-[80%] items-end self-end"
+      )}
+    >
       <div
         id={bodyId}
         className={cn(
-          "w-full rounded-xl border px-3.5 py-2.5 text-sm wrap-anywhere whitespace-pre-wrap",
+          "w-full wrap-anywhere whitespace-pre-wrap",
+          title
+            ? "text-[15px] font-medium"
+            : "rounded-xl border px-3.5 py-2.5 text-sm",
           long && !expanded && "line-clamp-6"
         )}
       >

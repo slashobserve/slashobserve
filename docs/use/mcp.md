@@ -295,10 +295,11 @@ After a scoped `list_metrics`, saves tell you which metric families no panel use
 ## Review a change with proposals and comments
 
 When an agent or person who can only comment changes a dashboard, the change waits as a [proposal](../concepts/proposals.md).
+Every revise run ends in one too, whoever asked for it: an Editor's own revise waits for that Editor to merge it, and a Commenter's for the dashboard's editors.
 An Editor reviews it:
 
 1. `list_proposals` shows the open proposals of a dashboard.
-2. `get_proposal` returns the proposal with its changes, the conflicts a merge would hit and the field-by-field diff.
+2. `get_proposal` returns the proposal with its changes and preview, the conflicts a merge would hit and the field-by-field diff.
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
@@ -426,6 +427,8 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 - The hypothesis ledger: with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, an investigate run has `note_hypotheses`, which a connected agent gets only in an investigate run with a run token, never outside a run; the run stores the ledger it was last given.
 - Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
 - The finding: in a run of SlashObserve's own agent, `save_finding` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
+  Both kinds of agent may send `claims`; a connected agent fills each claim's `figures` itself, and the built-in agent's are taken from the facts its claims cite.
+  Both may send `not_checked`, and a connected agent sends `checked` itself, while the built-in agent's `checked` is the datasources its data reads returned from; see [Checked and not checked](investigate.md#checked-and-not-checked).
 - Task types: SlashObserve's own agent sorts an investigation into a [task type](../concepts/investigate.md#task-types) and sends it once as `report_run`'s `task`; the run then lists only that type's tools, and a call to another tool answers `unknown_tool` with a line naming the run's tools; `list_more_tools`, offered only in such a run, offers every investigation tool for the rest of the run, so list the tools again after it.
 - The cost limit: when `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` is set and `report_run` or `finish_run` reports `usage` whose cost reaches it, the answer has `stop: true` and the run ends as `budget_exhausted`.
   Without `usage` the server cannot know the cost and never stops a run for it.
@@ -465,7 +468,8 @@ Some results also carry a note after the content, which an agent reads like any 
 `get_run_brief` takes `run_id`, `attempt`, an optional `claim_epoch` and an optional `reason` (`restart`, `output_limit`, `pending`, `conflict`, `continue`, `renewed`, `call_timeout`, `no_finding` or `no_answer`) and answers `reason`, `build`, `brief` and `agent_state`.
 `brief` holds what SlashObserve's own agent writes the system text and first message of a model session from, as fields:
 
-- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none) and `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`); an unset value is `null`.
+- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `extra_calls`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none), `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`), `datasource_uids` and `services` (the run's scope, empty when it has none); an unset value is `null`.
+  `extra_calls` is the model calls the requester added when continuing an investigation stopped at its budget, and 0 otherwise.
   `zone` is the `label` (such as `CET`, or `UTC-03:00` where the zone has no abbreviation) and `offset_seconds` east of UTC of `time_zone` at `as_of`, or at the time of the call without one, and `null` when `time_zone` is unset or not a known zone.
 - `current`: the dashboard version the run works on, with `dashboard_id`, `number`, `spec`, `unverified` and `conversion` (the import notes of that version), or `null`; for a suggest run it is the base version with the draft panel in it.
 - `build`: the saved build, with `base_version`, `spec`, `unverified` and `progress`, or `null`.
@@ -475,6 +479,7 @@ Some results also carry a note after the content, which an agent reads like any 
 - `draft`: the draft panel of a suggest run, or `null`.
 
 `agent_state` is what the agent last sent in `report_run`'s `agent_state`, or `null`.
+The first attempt of an investigation that continues or resumes another gets that run's last `agent_state` with `continued: true`, and the run's stored ledger starts as that run's, so the agent goes on from where it stopped; the flag is gone once the agent reports its own state.
 Calling it pins the parent version the run's saves are checked against.
 The server may replace `reason`, with `conflict` after a rebase and with the resume reason when the run has a build.
 An agent that never calls it works from the claim answer and the `observe` prompt.
@@ -486,20 +491,24 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 - `text`, at most 4,000 characters: the end of what the model is writing, shown on the run as live text while the run is running and never stored.
 - `usage`: the agent's model use so far, cumulative, with `provider`, `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `cost_usd`, `model_calls`, `failed_calls`, `retries`, `compactions`, `renewals`, `model_ms` and `max_save_output_tokens`.
   An agent that keeps guards of its own may add their counts: `nudges`, `save_now_refusals`, `stalled_turns`, `one_panel_refusals` and `repair_rounds`, `hypotheses` (its ledger, as `note_hypotheses` takes it, at most 6 and 4 KiB), `call_limit` and `stage_at_save` (`orient`, `hypothesize`, `test` or `conclude`).
-  The run stores the larger of each count and the server's own, and the server's ledger and stage when it has them.
+  An investigation may also send `call_ceiling` (the most its call limit can grow to), `calls_used` (model calls counted against the limit), `stage` (the stage it is in now) and `focus` (the id of the hypothesis it is testing now, at most 16 characters).
+  The run stores the larger of each count and the server's own, the latest `stage`, `focus` and `calls_used`, and the server's ledger and stage when it has them.
+  While the run is running, `GET /api/v1/observe/{id}` shows this usage as it stands after each report, with its cost, to the requester and Admins with the ledger and `focus`, and to other readers without them.
 - `agent_state`: `{"session", "carry"}`, any JSON of the agent's own, at most 1 MiB in all, which replaces the state sent before.
   The server keeps it with the run's session, never shows or logs it, and `get_run_brief` returns it.
   `session` is for this attempt; `carry` is also copied to the next attempt of the run, so a retry starts with it.
   A `null` part is left out.
 - `steps`: at most 20 steps of the agent's own, each with `phase` (`discover`, `lint`, `query`, `save`, `write`, `ledger`, `repair` or `stage`), an optional `tool` (at most 64 characters, `agent` when left out), `status` (`ok` or `error`) and `message` (at most 500 characters), recorded in the run's steps like the server's own.
+  A step that records a raised call limit may add `budget`: `from` and `to` (the limit before and after), `ceiling` (the most the limit may grow to, at most 1000), and `hypotheses`, at most 6 ids of at most 16 characters of the hypotheses that moved; a `budget` that does not raise the limit within its ceiling is dropped and the step kept.
 - `task`: SlashObserve's own agent only, in an investigate run: `measure`, `logs`, `traces`, `incident`, `inventory` or `explain`, kept from the first report that sends one (above); any other claimer's `task` is ignored.
 
 Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` progress and `server_time`, the server's clock when it renewed the lease.
+`conclude: true` means the requester asked the investigation to conclude: stop reading and save the finding with the evidence already read; the run is not canceled, and the flag stays on every later answer.
 `lease_until` minus `server_time` is how long the lease has left, so an agent can time it on its own clock from the moment it sent the report, whatever the difference between its clock and the server's.
 
 `finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
-An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress` or `restricted_answer`; the run then shows its `message`, or the server's text for the code when it sends none.
+An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.
 `usage` takes the fields above, and the run shows it as the agent reports it.
 The answer has `restarted`, true when the commit found a newer version and the run restarted from it: the run stays claimed, so call `get_run_brief` and go on.
@@ -952,6 +961,7 @@ Use it only to rewrite most of a dashboard; for anything smaller, use `update_pa
 - It saves a [proposal](../concepts/proposals.md) instead when the caller can comment but not edit, or when its connection is in propose mode.
   The answer is a success, not a tool error.
   Its code is `proposed`, and it carries `proposal_id`, `revision`, `opened` (false when the save added a revision to the caller's open proposal) and the dashboard's `url`.
+  The finishing save of a revise run's build answers `proposed` too, also for an Editor, whose step reads "Proposed for its requester to merge".
   A Viewer still gets `forbidden_role`.
 
 #### `update_panels`
@@ -1432,6 +1442,8 @@ Returns a proposal with these fields:
 - The `conflicts` a merge would hit while it is open and behind the dashboard.
 - Its `mergeability` while it is open: `current`, `behind_clean`, `behind_conflicting` (send a choice per conflict) or `blocked` (a conflict has the reason `invalid`, so no merge succeeds until the author saves a new revision).
 - The `allowed_actions` of the caller.
+- Its preview: `target_version`, the version a merge makes, `panel_counts`, and `panel_changes` with each changed panel's fields and, for a removed panel, the comments that stay on older versions.
+- `awaits` and `waiting_for`, the requester or the editor it waits for while it is open.
 - The field-by-field `diff`.
   The diff is left out, with the step saying so, when it would take the result over 128 KiB.
   A result over 128 KiB without it answers `too_large`.
@@ -1531,7 +1543,7 @@ An answer may carry `suggested_change`, one sentence on the change the person as
 
 - It takes `comment_id` and the answer's `finding_id` from `get_run`.
 - It posts "Revise the dashboard: <suggested change>" in that thread as you, and starts a run that makes the change.
-  The run saves a version when you can edit the dashboard and opens a proposal when you can only comment.
+  The run ends in a proposal: you merge it with `merge_proposal` when you can edit the dashboard, and it waits for someone who can when you can only comment.
 - The run is yours and goes to the agent that answered.
 - A repeat call while it is queued or running, or after it succeeded, posts nothing and returns that run with `replayed` true.
 - An id that is not an answer given in this thread answers `not_found`, and an answer without a suggested change `invalid_request`.
@@ -1710,7 +1722,7 @@ Follow it with `get_run`.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
 - Without a `dashboard_id`, an `ask` builds a new dashboard or answers in the chat.
-  `kind: revise` with a `dashboard_id` changes that dashboard and saves a version.
+  `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.
 - An `ask` with one of `dashboard_id` or `observation_id` is a [private ask](../concepts/agent.md#private-asks): it only answers, changes nothing, and is read only by you and Admins.
 - `kind: investigate` is refused, because an investigation is a person's decision.
 - An Admin may pass `as_of`, an RFC 3339 time or epoch milliseconds in the past, to run as of that time.
@@ -1745,6 +1757,7 @@ Reads one run of the built-in agent by the id of a `run.*` event from `list_acti
   It is null when the run is `redacted` or when you cannot open that observation.
 - The run's `investigation` field says whether it is an investigation.
 - The run's `finding` also carries the structured fields `causes`, `root_cause`, `onset`, `impact`, `confidence`, `ruled_out`, `next_steps` and `no_incident`, which the agent's `save_finding` sets; see [Investigate](investigate.md#structured-fields).
+  It carries the answer's `claims`, one sentence each with the evidence panels that show it; see [Claims](investigate.md#claims).
 - `anchor` and `block_id` are the spot a run points at, shaped as `start_run` takes it.
   They are filled only for the person who asked the run, and are `null` for anyone else and for a run that points at nothing.
   The turns of `get_chat` carry the same two fields under the same rule.
@@ -1854,6 +1867,8 @@ Shows the answer of a private question (`start_run` with `kind` `ask`) to the pe
   It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
   On an observation it also writes the answer onto the page.
 - With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
+- A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
+  A wrong target is refused with `invalid_thread` and the reason.
 - It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
   A run is shared once.
 - Only the one who asked can share it, and only when you can comment there.

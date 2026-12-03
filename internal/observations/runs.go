@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/placement"
@@ -36,6 +37,7 @@ type conclusion struct {
 	title    string
 	markdown string
 	evidence []json.RawMessage
+	windows  []findings.Window
 	from, to time.Time
 }
 
@@ -300,7 +302,11 @@ func conclusionPosition(ctx context.Context, q *dbsqlc.Queries, observationID, r
 func (s *Service) conclusionPanels(ctx context.Context, in conclusion) []preparedBlock {
 	var out []preparedBlock
 	for i, panel := range in.evidence {
-		raw, err := json.Marshal(PanelBody{Panel: panel, From: &in.from, To: &in.to})
+		from, to := in.from, in.to
+		if i < len(in.windows) {
+			from, to = in.windows[i].From, in.windows[i].To
+		}
+		raw, err := json.Marshal(PanelBody{Panel: panel, From: &from, To: &to})
 		if err == nil {
 			raw, err = normalBody(KindPanel, raw)
 		}

@@ -114,6 +114,10 @@ type AgentRequest struct {
 	CommittedKind          pgtype.Text
 	CommittedVersion       pgtype.Int4
 	CommittedDashboardID   pgtype.UUID
+	Scope                  []byte
+	RerunOf                pgtype.UUID
+	ConcludeRequestedAt    pgtype.Timestamptz
+	ExtraCalls             int32
 }
 
 type AgentRequestBuild struct {
@@ -228,6 +232,7 @@ type Chat struct {
 	ArchivedAt    pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	LastTurnAt    pgtype.Timestamptz
+	Scope         []byte
 }
 
 type Dashboard struct {
@@ -376,6 +381,10 @@ type Finding struct {
 	Unverified         []byte
 	Causes             []byte
 	KeptAt             pgtype.Timestamptz
+	Claims             []byte
+	EvidenceWindows    []byte
+	Coverage           []byte
+	Hypotheses         []byte
 }
 
 type Folder struct {
@@ -707,6 +716,7 @@ type Proposal struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	CloseReason  pgtype.Text
+	Awaits       string
 }
 
 type ProposalRevision struct {

@@ -26,6 +26,7 @@ export const guardFailureCodes = [
   "validation_exhausted",
   "no_progress",
   "restricted_answer",
+  "call_ceiling",
 ] as const
 export type GuardFailureCode = (typeof guardFailureCodes)[number]
 
@@ -188,6 +189,7 @@ export const runBrief = z.object({
     continue_note: z.string().nullish(),
     thread_context: z.string().nullish(),
     continues: z.boolean().default(false),
+    extra_calls: count.optional(),
     attempt: z.number().int().min(1),
     investigation: z.boolean().default(false),
     observations: z.array(z.string()).default([]),
@@ -197,6 +199,8 @@ export const runBrief = z.object({
       observation_id: z.string().nullish(),
       thread_ask: z.boolean().default(false),
     }),
+    datasource_uids: z.array(z.string()).default([]),
+    services: z.array(z.string()).default([]),
   }),
   current: z
     .object({
@@ -234,6 +238,7 @@ export type RunBrief = z.infer<typeof runBrief>
 export const agentState = z.object({
   session: z.unknown().optional(),
   carry: z.unknown().optional(),
+  continued: z.boolean().optional(),
 })
 export type AgentState = z.infer<typeof agentState>
 
@@ -248,6 +253,7 @@ export type BriefAnswer = z.infer<typeof briefAnswer>
 export const reportAnswer = z.object({
   state: z.string(),
   stop: z.boolean().default(false),
+  conclude: z.boolean().optional(),
   lease_until: z.string().nullish(),
   server_time: z.string().nullish(),
   build: buildProgress.nullish(),
@@ -304,6 +310,10 @@ export const usage = z.strictObject({
   stage_at_save: z
     .enum(["orient", "hypothesize", "test", "conclude"])
     .optional(),
+  call_ceiling: count.optional(),
+  calls_used: count.optional(),
+  stage: z.enum(["orient", "hypothesize", "test", "conclude"]).optional(),
+  focus: z.string().max(16).optional(),
 })
 export type Usage = z.infer<typeof usage>
 
@@ -355,6 +365,14 @@ export const reportedStep = z.strictObject({
   tool: z.string().max(64).optional(),
   status: z.enum(["ok", "error"]),
   message: z.string().max(500),
+  budget: z
+    .strictObject({
+      from: z.number().int().nonnegative(),
+      to: z.number().int().positive(),
+      ceiling: z.number().int().positive(),
+      hypotheses: z.array(z.string().max(16)).max(6).optional(),
+    })
+    .optional(),
 })
 export type ReportedStep = z.infer<typeof reportedStep>
 

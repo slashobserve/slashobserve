@@ -78,6 +78,7 @@ import {
   type Send,
   type SpotTarget,
   type Subject,
+  type TurnScope,
 } from "./send-plan"
 import {
   delivering,
@@ -104,6 +105,7 @@ export type ComposerInput = {
   people?: readonly MentionPerson[] | undefined
   replyToId?: string | undefined
   range?: { from: string; to: string }
+  scope?: TurnScope | undefined
   timeZone?: string
   runningRequestId?: string | undefined
 }
@@ -352,7 +354,10 @@ export function useComposer(input: ComposerInput): ComposerModel {
 
   const commands =
     place.kind === "chat"
-      ? chatCommands(roleAtLeast(principal.role, "editor"))
+      ? chatCommands(
+          roleAtLeast(principal.role, "editor") ||
+            (place.chatId === null && subject === null)
+        )
       : []
   const wire = picks.wire(cleanText(text))
   const delivery = chosenDelivery(place, wire, chosen)
@@ -569,6 +574,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
       target: input.target,
       replyToId: input.replyToId,
       range: input.range,
+      scope: input.scope,
       toChosen: chosen.to !== undefined,
     })
     if ("error" in plan) {

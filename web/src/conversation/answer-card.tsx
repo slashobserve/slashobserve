@@ -29,6 +29,16 @@ import {
   useWithdrawShare,
 } from "@/observe/queries"
 
+import {
+  Claims,
+  Coverage,
+  EvidenceFigure,
+  revealEvidence,
+} from "@/bench/claims"
+import { SharePreviewCard, type SharePick } from "@/bench/share-preview"
+import type { ShareTo } from "@/api/keys"
+import { evidenceItems } from "@/bench/claims-model"
+
 import { useRevisionsAsked } from "./revisions-asked"
 import { subjectOf } from "./send-plan"
 
@@ -43,6 +53,7 @@ const threadLabelLength = 60
 
 type AnswerMenu = {
   shareTarget: string | null
+  homeShare?: boolean | undefined
   sharedThreadId: string | null
   showToEveryone?: boolean | undefined
   subjectObservationId: string | null
@@ -91,7 +102,7 @@ function toastError(error: Error) {
   toast.error(problemText(error))
 }
 
-function CreateObservation({
+export function CreateObservation({
   requestId,
   variant,
 }: {
@@ -224,18 +235,22 @@ function AnswerMenuButton({
   finding,
   requestId,
   menu,
+  sharedHere,
+  setSharedHere,
+  onPreview,
 }: {
   finding: Finding
   requestId: string
   menu: AnswerMenu
+  sharedHere: string | null | undefined
+  setSharedHere: (threadId: string | null) => void
+  onPreview: (pick: SharePick) => void
 }) {
   const { shareTarget } = menu
-  const share = useShareAnswer(requestId, shareTarget ?? "")
   const withdraw = useWithdrawShare(requestId, shareTarget ?? "")
-  const [sharedHere, setSharedHere] = useState<string | null | undefined>()
   const sharedThreadId =
     sharedHere === undefined ? menu.sharedThreadId : sharedHere
-  const busy = share.isPending || withdraw.isPending
+  const busy = withdraw.isPending
   const shareable =
     finding.observation_id === null ||
     (menu.subjectObservationId !== null &&
@@ -244,19 +259,7 @@ function AnswerMenuButton({
     shareTarget !== null && subjectOf(shareTarget)?.kind === "observation"
 
   function shareIn(threadId?: string) {
-    share.mutate(threadId, {
-      onSuccess: (result) => {
-        setSharedHere(result.thread_id)
-        toast.success(
-          result.replayed
-            ? "This answer is already shared in its thread"
-            : threadId === undefined
-              ? "Everyone here can see this answer now"
-              : "Shared to the thread"
-        )
-      },
-      onError: toastError,
-    })
+    onPreview(threadId === undefined ? {} : { threadId })
   }
 
   function withdrawFrom(threadId: string) {
@@ -307,6 +310,19 @@ function AnswerMenuButton({
         <EllipsisIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[264px]">
+        {shareTarget === null &&
+        menu.homeShare === true &&
+        sharedThreadId === null &&
+        finding.observation_id === null ? (
+          <DropdownMenuItem
+            onClick={() => onPreview({ observation: "choose" })}
+          >
+            <Choice
+              title="Share into an observation"
+              detail="Adds your question and this answer to an observation's thread, after you see what people there will read."
+            />
+          </DropdownMenuItem>
+        ) : null}
         {shareTarget === null ? null : sharedThreadId !== null ? (
           <>
             <SharedThreadItem target={shareTarget} threadId={sharedThreadId} />
@@ -355,7 +371,29 @@ export function AnswerCard({
   actions,
 }: Props) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
+  const items = useMemo(() => evidenceItems(finding), [finding])
+  const claims = finding.claims ?? []
+  const [picked, setPicked] = useState<string | null>(null)
   const [unfolded, setUnfolded] = useState(false)
+  const [sharePick, setSharePick] = useState<SharePick | null>(null)
+  const [sharedHere, setSharedHere] = useState<string | null | undefined>()
+  const share = useShareAnswer(requestId, menu?.shareTarget ?? "")
+
+  function shareTo(to: ShareTo) {
+    share.mutate(to, {
+      onSuccess: (result) => {
+        setSharedHere(result.thread_id)
+        setSharePick(null)
+        toast.success(
+          result.replayed
+            ? "This answer is already shared in its thread"
+            : to.threadId === undefined && to.observationId === undefined
+              ? "Everyone here can see this answer now"
+              : "Shared to the thread"
+        )
+      },
+    })
+  }
   const [refusal, setRefusal] = useState<string | null>(null)
   const revisionAsked = useRevisionsAsked((state) =>
     state.findingIds.has(finding.id)
@@ -382,20 +420,46 @@ export function AnswerCard({
   const change = finding.suggested_change
   const observationId = finding.observation_id
   const createInRow = canSave && observationId === null && !unfolded
+
+  function pick(id: string) {
+    setPicked(id)
+    setUnfolded(true)
+    revealEvidence(requestId, id)
+  }
+
+  const written = (
+    <Suspense
+      fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
+    >
+      <FindingMarkdown markdown={finding.markdown} agent />
+    </Suspense>
+  )
   return (
     <div className="flex flex-col gap-2.5 rounded-card border px-3.5 py-3">
-      <div className="text-sm leading-normal">
-        <Suspense
-          fallback={<p className="whitespace-pre-wrap">{finding.markdown}</p>}
-        >
-          <FindingMarkdown markdown={finding.markdown} agent />
-        </Suspense>
-      </div>
+      {claims.length === 0 ? (
+        <div className="text-sm leading-normal">{written}</div>
+      ) : (
+        <>
+          <Claims
+            claims={claims}
+            items={items}
+            selected={picked}
+            onPick={pick}
+          />
+          <details className="text-[13px]">
+            <summary className="cursor-pointer text-muted-foreground">
+              Show the answer as written
+            </summary>
+            <div className="pt-2 text-sm leading-normal">{written}</div>
+          </details>
+        </>
+      )}
       {change === null ? null : (
         <p className="text-[13px] wrap-anywhere text-muted-foreground">
           Suggested change: {change}
         </p>
       )}
+      <Coverage finding={finding} />
       <div className="flex flex-wrap items-center gap-2">
         {panels.length === 0 ? null : (
           <Button
@@ -454,9 +518,25 @@ export function AnswerCard({
             finding={finding}
             requestId={requestId}
             menu={menu}
+            sharedHere={sharedHere}
+            setSharedHere={setSharedHere}
+            onPreview={(pick) => {
+              share.reset()
+              setSharePick(pick)
+            }}
           />
         )}
       </div>
+      {sharePick === null ? null : (
+        <SharePreviewCard
+          requestId={requestId}
+          pick={sharePick}
+          sharing={share.isPending}
+          problem={share.error}
+          onShare={shareTo}
+          onCancel={() => setSharePick(null)}
+        />
+      )}
       {offered === undefined || change === null ? null : (
         <span role="status" className="sr-only">
           {revisionAsked ? "The revision was asked for." : ""}
@@ -487,16 +567,30 @@ export function AnswerCard({
         <div id={evidenceId} className="flex flex-col gap-2.5">
           <div className="@container">
             <div className="grid grid-cols-1 gap-2.5 @[640px]:grid-cols-2">
-              {panels.map((panel) => (
-                <EvidencePanel
-                  key={panel.id}
-                  findingId={finding.id}
-                  panel={panel}
-                  from={finding.from}
-                  to={finding.to}
-                  height={evidenceHeight}
-                />
-              ))}
+              {panels.map((panel, index) => {
+                const item = items[index]
+                const chart = (
+                  <EvidencePanel
+                    findingId={finding.id}
+                    panel={panel}
+                    from={item?.from ?? finding.from}
+                    to={item?.to ?? finding.to}
+                    height={evidenceHeight}
+                  />
+                )
+                return item === undefined ? (
+                  <div key={panel.id}>{chart}</div>
+                ) : (
+                  <EvidenceFigure
+                    key={panel.id}
+                    item={item}
+                    requestId={requestId}
+                    selected={picked === item.id}
+                  >
+                    {chart}
+                  </EvidenceFigure>
+                )
+              })}
             </div>
           </div>
           {observationId === null && canSave ? (

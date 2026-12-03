@@ -210,6 +210,12 @@ paths:
     $ref: "./paths/names.yaml#/datasources-uid-labels-name-values"
   /datasources/{uid}/services:
     $ref: "./paths/names.yaml#/datasources-uid-services"
+  /signals/services:
+    $ref: "./paths/signals.yaml#/signals-services"
+  /signals/changed:
+    $ref: "./paths/signals.yaml#/signals-changed"
+  /signals/suggestions:
+    $ref: "./paths/signals.yaml#/signals-suggestions"
   /dashboards/{id}/revisions:
     $ref: "./paths/revisions.yaml#/dashboards-id-revisions"
   /dashboards/{id}/revisions/{revision_id}:
@@ -226,22 +232,32 @@ paths:
     $ref: "./paths/chats.yaml#/chats"
   /chats/{id}:
     $ref: "./paths/chats.yaml#/chats-id"
+  /chats/{id}/scope:
+    $ref: "./paths/chats.yaml#/chats-id-scope"
   /observe/{id}:
     $ref: "./paths/observe.yaml#/observe-id"
   /observe/{id}/build:
     $ref: "./paths/observe.yaml#/observe-id-build"
   /observe/{id}/cancel:
     $ref: "./paths/observe.yaml#/observe-id-cancel"
+  /observe/{id}/conclude:
+    $ref: "./paths/observe.yaml#/observe-id-conclude"
   /observe/{id}/continue:
     $ref: "./paths/observe.yaml#/observe-id-continue"
+  /observe/{id}/resume:
+    $ref: "./paths/observe.yaml#/observe-id-resume"
   /observe/{id}/retry:
     $ref: "./paths/observe.yaml#/observe-id-retry"
+  /observe/{id}/rerun:
+    $ref: "./paths/observe.yaml#/observe-id-rerun"
   /observe/{id}/build/save:
     $ref: "./paths/observe.yaml#/observe-id-build-save"
   /observe/{id}/observation:
     $ref: "./paths/observe.yaml#/observe-id-observation"
   /observe/{id}/share:
     $ref: "./paths/observe.yaml#/observe-id-share"
+  /observe/{id}/share-preview:
+    $ref: "./paths/observe.yaml#/observe-id-share-preview"
   /observe/{id}/build/panels/{panel_id}/data:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
@@ -1063,7 +1079,7 @@ components:
           description: "What the run may do: `ask` reads and answers, `apply` changes the dashboard, `suggest` proposes one panel. A run that saved a version is `apply`."
         investigation:
           type: boolean
-          description: "True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
+          description: "True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
         title:
           type: string
           description: The requester's title, else the first line of the prompt without `@observe`, cut at a word to 60 characters, else the intent word.
@@ -1162,7 +1178,7 @@ components:
                 enum: [ask, apply]
               investigation:
                 type: boolean
-                description: "True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
+                description: "True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
               state:
                 type: string
                 enum: [queued, running, canceling]
@@ -1744,6 +1760,17 @@ components:
           type: string
           format: date-time
           description: When the server last checked the datasource; checks are cached for 10 seconds, and `POST /datasources/{uid}/recheck` runs a new one.
+        latency_ms:
+          type: integer
+          minimum: 0
+          description: >-
+            How long the last check that answered took, in milliseconds, whether it passed or failed.
+            Absent when no check answered (`unchecked`), and after a query answered for a datasource whose last check failed.
+        slow:
+          type: boolean
+          description: >-
+            `true` when the datasource is `healthy` but its last check took 2 seconds or more, so its queries are likely to be slow too.
+            Absent otherwise; a failing datasource is never `slow`.
         dashboard_count:
           type: integer
           minimum: 0
@@ -1757,6 +1784,233 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/DatasourceStatus"
+    SignalUnavailable:
+      type: object
+      additionalProperties: false
+      required: [datasource, code, message]
+      properties:
+        datasource:
+          type: string
+        signal:
+          type: string
+          enum: [logs, traces, metrics]
+          description: The signal that was asked for; absent when the whole datasource was left out.
+        code:
+          type: string
+          enum: [busy, timeout, unavailable, credentials, refused, failed, no_span_data, unsupported]
+          description: >-
+            Why the source gave nothing.
+            `busy`: the server's shared upstream slots stayed busy.
+            `timeout`: the datasource did not answer in time.
+            `unavailable`: the datasource is not answering.
+            `credentials`: the datasource refused the credentials.
+            `refused`: the datasource refused the read or it hit a datasource limit.
+            `failed`: any other failure.
+            `no_span_data`: the datasource answered but holds no span metrics or spans to compare.
+            `unsupported`: the datasource's type is not read for this answer.
+        message:
+          type: string
+          description: A fixed sentence for the code; never the datasource's own error text.
+    SignalServices:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, services, truncated, read, unavailable]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 60
+        services:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, signals, sources]
+            properties:
+              name:
+                type: string
+              signals:
+                type: array
+                description: The signals the service was seen in, `metrics` first, then `traces`, then `logs`.
+                items:
+                  type: string
+                  enum: [logs, traces, metrics]
+              sources:
+                type: array
+                description: Every datasource and signal the service was seen in, sorted by uid.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [datasource, signal]
+                  properties:
+                    datasource:
+                      type: string
+                    signal:
+                      type: string
+                      enum: [logs, traces, metrics]
+        truncated:
+          type: boolean
+        read:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [datasource, type, signal, field, truncated]
+            properties:
+              datasource:
+                type: string
+              type:
+                type: string
+              signal:
+                type: string
+                enum: [logs, traces, metrics]
+              field:
+                type: string
+                description: The label, attribute, column or field that holds the service; empty when the source has none.
+              truncated:
+                type: boolean
+                description: "`true` when the source listed more than 200 services and only the first 200 were merged."
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalUnavailable"
+    SignalMove:
+      type: object
+      additionalProperties: false
+      required: [service, measure, label, datasource, previous, current, factor, direction, change]
+      properties:
+        service:
+          type: string
+        measure:
+          type: string
+          enum: [errors_per_minute, p95_latency_ms, requests_per_second]
+          description: What moved; `errors_per_minute` counts server spans with an error status.
+        label:
+          type: string
+          enum: [errors per minute, p95 latency, requests per second]
+          description: The measure in words, as the chat shows it.
+        datasource:
+          type: string
+          description: The uid of the datasource the move was read from.
+        previous:
+          type: number
+          description: The measure over the earlier window, in its unit (per minute, milliseconds or per second), rounded to 3 decimals.
+        current:
+          type: number
+          description: The measure over the current window, in the same unit.
+        factor:
+          type: number
+          nullable: true
+          description: "`current` divided by `previous`; null when `previous` is 0."
+        direction:
+          type: string
+          enum: [up, down]
+        change:
+          type: string
+          description: >-
+            The move in words: `up 6x` or `up 1.8x` from 1.5 times up, `up 30%` below that, `down 30%`, `down to 0` when the measure stopped, and `new` when it was 0 before.
+        since:
+          type: string
+          format: date-time
+          description: On an error rise only, about when it started; absent when the range read did not answer or found no clear start.
+    SignalChanges:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, refresh_seconds, moves, read, unavailable]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 300
+        refresh_seconds:
+          type: integer
+          description: How long each datasource's reading is kept before it is read again.
+        moves:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/SignalMove"
+        read:
+          type: array
+          description: Every datasource the moves were read from, Prometheus first, then ClickHouse, each by uid.
+          items:
+            type: object
+            additionalProperties: false
+            required: [datasource, type, source, from, to, read_at, services, truncated]
+            properties:
+              datasource:
+                type: string
+              type:
+                type: string
+                enum: [prometheus, clickhouse]
+              source:
+                type: string
+                description: The span metric (its calls counter) or the table the reading came from, such as `traces_span_metrics_calls_total` or `otel_traces`.
+              from:
+                type: string
+                format: date-time
+                description: The start of the current window; the earlier window ends here.
+              to:
+                type: string
+                format: date-time
+                description: The end of the current window.
+              read_at:
+                type: string
+                format: date-time
+              services:
+                type: integer
+                minimum: 0
+                description: The services the reading holds, after `service` narrowed it.
+              truncated:
+                type: boolean
+                description: "`true` when the datasource held more than 200 services and only the busiest were read."
+        unavailable:
+          type: array
+          items:
+            $ref: "#/components/schemas/SignalUnavailable"
+    SuggestedQuestions:
+      type: object
+      additionalProperties: false
+      required: [window_seconds, suggestions]
+      properties:
+        window_seconds:
+          type: integer
+          minimum: 300
+        suggestions:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, text, basis]
+            properties:
+              kind:
+                type: string
+                enum: [ask, investigate, revise]
+                description: The run kind to start the question as; a `revise` carries `dashboard`.
+              text:
+                type: string
+                description: The question or request, template text with names filled in, shown as plain text.
+              basis:
+                type: string
+                enum: [changed, services, start]
+              service:
+                type: string
+                description: The service the suggestion is about; absent on a question about every service.
+              dashboard:
+                type: object
+                additionalProperties: false
+                required: [id, title]
+                description: On a `revise`, the dashboard to change, one the caller can comment on.
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  title:
+                    type: string
+              at:
+                type: string
+                format: date-time
+                description: On an `investigate` of an error rise, about when it started; the text writes it in `tz`.
     DatasourceLimits:
       type: object
       additionalProperties: false
@@ -3221,7 +3475,7 @@ components:
     ProposalSummary:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions]
       description: A proposed change to a dashboard, without its document.
       properties:
         id:
@@ -3266,6 +3520,14 @@ components:
           format: uuid
           nullable: true
           description: The agent request whose saves the proposal holds; null for a proposal made by a person or an MCP client.
+        awaits:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            Who the proposal waits for, decided each time a revision is saved.
+            `requester` when its author could have saved the change: every revise run of a requester who can edit the dashboard ends in such a proposal, which the requester merges as the next version or discards, and only the author's inbox lists it.
+            `editors` when its author can only comment, or saved through a connection in propose mode: the inbox of everyone else who can edit the dashboard lists it.
+            Anyone who can edit may merge either kind; see `allowed_actions`.
         created_at:
           type: string
           format: date-time
@@ -3314,7 +3576,7 @@ components:
     Proposal:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes, waiting_for]
       description: A proposed change to a dashboard with its head revision's document and what it changes.
       properties:
         id:
@@ -3359,6 +3621,14 @@ components:
           format: uuid
           nullable: true
           description: The agent request whose saves the proposal holds; null for a proposal made by a person or an MCP client.
+        awaits:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            Who the proposal waits for, decided each time a revision is saved.
+            `requester` when its author could have saved the change: every revise run of a requester who can edit the dashboard ends in such a proposal, which the requester merges as the next version or discards, and only the author's inbox lists it.
+            `editors` when its author can only comment, or saved through a connection in propose mode: the inbox of everyone else who can edit the dashboard lists it.
+            Anyone who can edit may merge either kind; see `allowed_actions`.
         created_at:
           type: string
           format: date-time
@@ -3431,6 +3701,101 @@ components:
             `behind_conflicting` needs a choice for each conflict, and `blocked` has a conflict whose reason is `invalid`,
             which no choice resolves: a merge answers 409 `version_conflict` until the author saves a new revision.
             `allowed_actions` still lists `merge` in every one of them. See docs/reference/states.md.
+        target_version:
+          type: integer
+          minimum: 2
+          nullable: true
+          description: >-
+            The version a merge makes, for a preview such as "version 7 → 8" with `latest_version`:
+            `latest_version` plus one while the proposal is open, `merged_version` once it is merged, and null once it is discarded.
+        panel_counts:
+          $ref: "#/components/schemas/ProposalPanelCounts"
+        panel_changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalPanelChange"
+          description: >-
+            One entry per panel in `changes`, rows included and in the same order:
+            the panels of the head revision first, then the removed ones.
+        waiting_for:
+          allOf:
+            - $ref: "#/components/schemas/ProposalWaitingFor"
+          nullable: true
+          description: Who can act on the proposal now, for a line such as "Waiting for Priya" or "Waiting for an editor"; null once it is merged or discarded.
+    ProposalWaitingFor:
+      type: object
+      additionalProperties: false
+      required: [kind, person]
+      description: >-
+        Who an open proposal waits for, read from `awaits`.
+        It names who is expected to act, not who may: `allowed_actions` says what the caller may do.
+      properties:
+        kind:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            `requester` when the proposal waits for its author to merge it as the next version or discard it,
+            and `editors` when it waits for someone else who can edit the dashboard; its author may still withdraw it with the discard route.
+        person:
+          allOf:
+            - $ref: "#/components/schemas/Author"
+          nullable: true
+          description: >-
+            For `requester`, the author.
+            For `editors`, the person who saved the dashboard's most recent version among those who can edit it now, other than the author, checked at read time;
+            null when no such person is found, which reads "Waiting for an editor".
+    ProposalPanelCounts:
+      type: object
+      additionalProperties: false
+      required: [added, changed, removed, moved]
+      description: How many panels the head revision adds, changes, removes and only moves compared with `base_version`, counted from `changes`.
+      properties:
+        added:
+          type: integer
+          minimum: 0
+        changed:
+          type: integer
+          minimum: 0
+        removed:
+          type: integer
+          minimum: 0
+        moved:
+          type: integer
+          minimum: 0
+          description: Panels whose content is unchanged and whose position or row changed.
+    ProposalPanelChange:
+      type: object
+      additionalProperties: false
+      required: [id, title, type, change, fields, comments]
+      description: What the head revision does to one panel compared with `base_version`, computed from `changes` and `diff`.
+      properties:
+        id:
+          type: string
+          description: The panel id.
+        title:
+          type: string
+          description: The panel's title in the head revision, or in `base_version` for a removed panel; empty when the panel has none.
+        type:
+          type: string
+          description: The panel type in the head revision, or in `base_version` for a removed panel.
+        change:
+          type: string
+          enum: [added, changed, removed, moved]
+        fields:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+          description: >-
+            The panel's top-level Spec fields that `diff` changes, sorted, such as `title`, `queries` or `gridPos`;
+            empty for an added or removed panel and for a panel moved into another row.
+        comments:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: >-
+            For a removed panel, the comments in the dashboard's threads on that panel, which stay on the versions they were made on after a merge;
+            null for every other change.
     ProposalChange:
       type: object
       additionalProperties: false
@@ -4571,6 +4936,7 @@ components:
         - continues_id
         - continued_by
         - retried_by
+        - proposal_id
         - continue_note
         - redacted
         - requested_by
@@ -4625,13 +4991,13 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, resume, retry, rerun, pin, archive]
           description: What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's.
         result_version:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`.
+          description: "The version the revision saved, which a revise run never sets: its change waits as the proposal `proposal_id` names, and merging that proposal saves the version (the proposal's `merged_version`). Set only on older revisions that saved a version when they finished."
         error:
           type: string
           nullable: true
@@ -4670,6 +5036,11 @@ components:
           format: uuid
           nullable: true
           description: The request that retried this failed or stopped one. It cannot be retried again, so a second retry is refused instead of making a duplicate.
+        proposal_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
         continue_note:
           type: string
           nullable: true
@@ -4778,7 +5149,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know."
+          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `daily_spend_limit`. Clients must tolerate codes they do not know."
         usage:
           nullable: true
           allOf:
@@ -4810,7 +5181,7 @@ components:
     AgentInfo:
       type: object
       additionalProperties: false
-      required: [available, provider, model, effort]
+      required: [available, provider, model, effort, daily_max_cost_usd, today_cost_usd]
       properties:
         available:
           type: boolean
@@ -4827,6 +5198,16 @@ components:
           enum: [low, medium, high, xhigh, max]
           nullable: true
           description: Reasoning effort of the Anthropic provider; null otherwise.
+        daily_max_cost_usd:
+          type: number
+          format: double
+          nullable: true
+          description: The built-in agent's spend limit per UTC day in US dollars (`SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`). Null when no limit is set, and always null for anyone but an Admin.
+        today_cost_usd:
+          type: number
+          format: double
+          nullable: true
+          description: What the built-in agent's runs that finished since midnight UTC cost in US dollars, summed from each run's `usage.cost_usd`; a run still running counts once it finishes. Always null for anyone but an Admin.
     RunState:
       type: string
       enum: [queued, running, canceling, succeeded, failed, canceled]
@@ -4838,7 +5219,7 @@ components:
     RunResultKind:
       type: string
       enum: [none, version, partial_version, proposal, suggestion, observation, answer]
-      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written."
+      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (a revise run's change, waiting as the proposal `proposal_id` names until it is merged as the dashboard's next version or discarded; every finished revise run that changed the dashboard ends in one, whoever asked), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written."
     AgentStep:
       type: object
       additionalProperties: false
@@ -4868,6 +5249,77 @@ components:
         duration_ms:
           type: integer
           minimum: 0
+        budget:
+          $ref: "#/components/schemas/AgentStepBudget"
+        query:
+          $ref: "#/components/schemas/AgentStepQuery"
+    AgentStepQuery:
+      type: object
+      additionalProperties: false
+      required: [datasource_uid, datasource_name, text, rows, series, points, empty]
+      description: >-
+        Set on a step of `query_range` or `query_instant` that ran, and absent on every other step, a failed query included.
+        Hidden, with the message, on a `redacted` run.
+      properties:
+        datasource_uid:
+          type: string
+          description: The uid of the datasource the query ran on.
+        datasource_name:
+          type: string
+          description: The datasource's display name when the query ran.
+        text:
+          type: string
+          maxLength: 2000
+          description: The query as the agent sent it, before variables are replaced, cut to 2000 characters.
+        rows:
+          type: integer
+          minimum: 0
+          description: The table rows the query returned in all, 0 when it returned no table.
+        series:
+          type: integer
+          minimum: 0
+          description: The series the query returned.
+        points:
+          type: integer
+          minimum: 0
+          description: The points across those series.
+        empty:
+          type: boolean
+          description: True when the query returned no data; an empty read is a result, not a failure.
+        evidence_id:
+          type: string
+          description: >-
+            Set once the run saves a finding, on a step whose datasource and query text (spacing aside) match a query of one of the finding's evidence panels: that panel's id, such as `evidence-1`.
+            Absent when no evidence panel runs the same query.
+    AgentStepBudget:
+      type: object
+      additionalProperties: false
+      required: [from, to, ceiling]
+      description: >-
+        Set on a `stage` step that records an investigation's call limit growing, and absent on every other step.
+        The step's `message` says the same in words, built only from these numbers, for example `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`.
+      properties:
+        from:
+          type: integer
+          minimum: 0
+          description: The model-call limit before the growth.
+        to:
+          type: integer
+          minimum: 1
+          description: The model-call limit after the growth, above `from` and at most `ceiling`.
+        ceiling:
+          type: integer
+          minimum: 1
+          description: The most the limit can grow to, `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` for the built-in agent.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            type: string
+            maxLength: 16
+          description: >-
+            The ids of the hypotheses whose move earned the growth, such as `h1`.
+            Shown only to the requester and Admins, like the ledger; absent for anyone else.
     AgentUsage:
       type: object
       additionalProperties: false
@@ -4980,11 +5432,37 @@ components:
           maxItems: 6
           items:
             $ref: "#/components/schemas/AgentHypothesis"
-          description: The investigation's last hypothesis ledger, present only when the agent kept one (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`) and only for the requester and Admins, because it quotes data the run read.
+          description: >-
+            The investigation's hypothesis ledger, present only when the agent kept one (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`) and only for the requester and Admins, because it quotes data the run read.
+            The last one for a finished request, the current one while it runs.
+            A `supported` hypothesis of a finished investigation is the one its finding confirmed.
         call_limit:
           type: integer
           minimum: 1
-          description: The investigation's model-call limit when it ended, after any growth, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+          description: >-
+            The investigation's current model-call limit, after any growth (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, raised by the agent as hypotheses settle), or its limit when it ended; present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+        call_ceiling:
+          type: integer
+          minimum: 1
+          description: The most the call limit can grow to (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`), present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+        calls_used:
+          type: integer
+          minimum: 0
+          description: >-
+            Model calls counted against `call_limit` in the agent's current session, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+            It starts again from 0 when the agent compacts its session, so it can be lower than `model_calls`.
+        stage:
+          type: string
+          enum: [orient, hypothesize, test, conclude]
+          description: >-
+            The investigation's stage at its last report, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`:
+            `orient` before any hypothesis, `hypothesize` while no hypothesis has evidence, `test` while one is open, and `conclude` once every hypothesis is settled or the calls run out.
+        focus:
+          type: string
+          maxLength: 16
+          description: >-
+            The id of the open hypothesis the investigation is testing now: the open one with the most evidence lines, the first in the ledger on a tie.
+            Absent in the `orient` stage, when no hypothesis is open, and for anyone but the requester and Admins.
         stage_at_save:
           type: string
           enum: [orient, hypothesize, test, conclude]
@@ -5205,14 +5683,17 @@ components:
         - check_failures
         - check_failures_max
         - cancel_requested_at
+        - conclude_requested_at
         - canceled_by
         - can_cancel
         - read_only
         - redacted
         - continues_id
         - continue_note
+        - extra_calls
         - continued_by
         - retried_by
+        - proposal_id
         - requested_by
         - assigned_to
         - origin
@@ -5225,6 +5706,8 @@ components:
         - from
         - to
         - as_of
+        - scope
+        - rerun_of
         - observation_id
         - subject_observation_id
         - chat_id
@@ -5249,7 +5732,7 @@ components:
           description: "What the run may do: `ask` reads and answers, `apply` changes the dashboard, `suggest` proposes one panel. A run that saved a version is `apply`."
         investigation:
           type: boolean
-          description: "True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
+          description: "True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
         trigger:
           type: string
           enum: [person, mention, schedule, webhook, slack]
@@ -5293,13 +5776,13 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
-          description: What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`.
+            enum: [cancel, conclude, keep_build, continue, resume, retry, rerun, pin, archive]
+          description: What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. `rerun` is offered on a finished ask or investigation in a chat (`POST /observe/{id}/rerun`). The list comes from the same table as `docs/reference/states.md`.
         result_version:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`.
+          description: "The version the request saved, set when a build of a new dashboard succeeds unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. A revise run that finishes keeps it null: its change waits as the proposal `proposal_id` names until it is merged as the next version."
         url:
           type: string
           nullable: true
@@ -5312,7 +5795,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling` or `daily_spend_limit`. Clients must tolerate codes they do not know."
         steps:
           type: array
           maxItems: 2000
@@ -5327,7 +5810,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/AgentUsage"
-          description: Tokens, model calls, repair rounds and timings of the attempt that finished the request. Null when no model call was attempted.
+          description: >-
+            Tokens, model calls, repair rounds and timings of the attempt that finished the request. Null when no model call was attempted.
+            While the request is `running` or `canceling` it is the live usage of the current attempt, updated on each report of its worker: cost so far, model and tool calls, and for an investigation the call budget, the stage and the hypothesis ledger.
+            Null while the attempt has not reported yet.
         build:
           nullable: true
           allOf:
@@ -5380,6 +5866,13 @@ components:
           format: date-time
           nullable: true
           description: When the requester asked to cancel the request; null when they did not. A running request keeps running until its worker sees the flag, then ends `failed` with the `canceled` failure code and keeps its build.
+        conclude_requested_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`); null when they did not.
+            The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
         canceled_by:
           nullable: true
           allOf:
@@ -5393,7 +5886,7 @@ components:
           description: True when the caller sees this request only as an Admin, through a thread it was shared in, or `redacted`; nothing may be done with it.
         redacted:
           type: boolean
-          description: "True when the request came from someone's private chat and the caller is neither its requester nor an Admin, for example another Editor reading a dashboard change or an answer saved into an observation. `title`, `prompt` and every step `message` are then empty, and `live_text`, `continue_note` and `error` null; the status, times, requester, kind, `failure_code`, steps' tools and saved version stay. An investigation is never redacted, and an answer shared into a thread is not redacted for a caller who can read that thread; anyone else who reaches it, through its observation for example, reads it redacted."
+          description: "True when the request came from someone's private chat and the caller is neither its requester nor an Admin, for example another Editor reading a dashboard change or an answer saved into an observation. `title`, `prompt` and every step `message` are then empty, and `live_text`, `continue_note` and `error` null; the status, times, requester, kind, `failure_code`, steps' tools and saved version stay. An investigation that writes into an observation is never redacted, a private one is read only by its requester and Admins, and an answer shared into a thread is not redacted for a caller who can read that thread; anyone else who reaches it, through its observation for example, reads it redacted."
         continues_id:
           type: string
           format: uuid
@@ -5403,16 +5896,28 @@ components:
           type: string
           nullable: true
           description: The note given when continuing a stopped request, null when none was given or this request continues nothing.
+        extra_calls:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: >-
+            The model calls this request was given on top of the calls its predecessor used, when it continues an investigation that stopped at its call budget or cost limit; 0 otherwise, a resumed investigation included.
+            The live `usage.call_limit` of such a run starts at the predecessor's `calls_used` plus this number.
         continued_by:
           type: string
           format: uuid
           nullable: true
-          description: The request that continues this one; its build moved there.
+          description: The request that continues this one; its build moved there, or, for an investigation, it continues with what this one read.
         retried_by:
           type: string
           format: uuid
           nullable: true
           description: The request that retried this failed or stopped one. It cannot be retried again, so a second retry is refused instead of making a duplicate.
+        proposal_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
         requested_by:
           $ref: "#/components/schemas/Author"
         assigned_to:
@@ -5467,17 +5972,33 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: The start of the window an investigation was asked to look at; null when none was given.
+          description: The start of the window the run was asked to look at, resolved when it started; null when none was given.
         to:
           type: string
           format: date-time
           nullable: true
-          description: The end of the window an investigation was asked to look at; null when none was given.
+          description: The end of the window the run was asked to look at, resolved when it started; null when none was given.
         as_of:
           type: string
           format: date-time
           nullable: true
           description: The now the run resolved every relative time to, set by an Admin to replay a past incident; null for a run on the live clock.
+        scope:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Scope"
+          description: The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`.
+        rerun_of:
+          type: string
+          format: uuid
+          nullable: true
+          description: The first request of the question this request re-runs with another window, `as_of` or time zone (`POST /observe/{id}/rerun`); every re-run of a question names the same first request, so a question has one root. Null for a request that re-runs nothing, which is the root of its own question. A retry or continue of a re-run keeps its `rerun_of`.
+        versions:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/RunVersion"
+          description: Present only on `GET /observe/{id}` for the requester and Admins. The request's question in every window it ran in, oldest first, this request included, at most 50; only the requests in this request's chat are listed. Empty for a request in no chat.
         chat_id:
           type: string
           format: uuid
@@ -5487,7 +6008,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, and when no folder allowed a new observation.
+          description: The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, for a private investigation until its requester saves the finding as an observation, and when the observation it names had no room.
         subject_observation_id:
           type: string
           format: uuid
@@ -5512,7 +6033,7 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/Finding"
-          description: "The finding the run saved: an investigation's, or the answer a request gave instead of a dashboard or a version; null for other runs and until one is saved. The answer to a plain question has `observation_id` null until its requester saves it as an observation, and only the requester and an Admin read it."
+          description: "The finding the run saved: an investigation's, or the answer a request gave instead of a dashboard or a version; null for other runs and until one is saved. The answer to a plain question, and the finding of a private investigation, has `observation_id` null until its requester saves it as an observation, and only the requester and an Admin read it."
         observation_rename:
           type: string
           enum: [renamed, kept]
@@ -5520,6 +6041,108 @@ components:
         replayed:
           type: boolean
           description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued.
+    RunVersion:
+      type: object
+      additionalProperties: false
+      required: [id, state, from, to, as_of, created_at]
+      description: One run of a question, the root or one of its re-runs.
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/RunState"
+        from:
+          type: string
+          format: date-time
+          nullable: true
+          description: The start of the window the run read, resolved when it started; null when it had no window.
+        to:
+          type: string
+          format: date-time
+          nullable: true
+          description: The end of the window the run read, resolved when it started; null when it had no window.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The replay time the run resolved relative times to; null on the live clock.
+        created_at:
+          type: string
+          format: date-time
+    Scope:
+      type: object
+      additionalProperties: false
+      required: [from, to, time_zone, as_of, datasource_uids, services]
+      description: >-
+        What a chat or a run is about: a window, the time zone its times are read in, an optional replay time, and optional sets of datasources and services.
+        On a chat it is what each new run inherits; on a run it is what the run ran with.
+      properties:
+        from:
+          type: string
+          nullable: true
+          description: The start of the window as it was given, a relative time like `now-1h` or epoch milliseconds, resolved when each run starts; null when no window was given. A run's resolved window is its `from` and `to` fields.
+        to:
+          type: string
+          nullable: true
+          description: The end of the window as it was given, a relative time like `now` or epoch milliseconds; null when no window was given.
+        time_zone:
+          type: string
+          nullable: true
+          description: The IANA time zone the person reads times in; null for UTC.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The now every relative time resolves to, set by an Admin to replay a past incident; null for the live clock.
+        datasource_uids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: The only datasources the agent may read in the run; empty for every datasource the requester can read. A data tool asked for another one answers `out_of_scope_datasource`.
+        services:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them.
+    ScopeInput:
+      type: object
+      additionalProperties: false
+      description: >-
+        A scope to set: every field is optional, and a field left out is unset.
+        `from` and `to` go together, are relative times like `now-1h` or epoch milliseconds, `from` must be before `to`, and the window may be at most 400 days (400 `invalid_request`).
+        `as_of` is epoch milliseconds or an RFC 3339 time in the past, needs the Admin role (403 `forbidden_role`), and `to` must not resolve after it (400 `invalid_request`).
+        `time_zone` must be an IANA zone (400 `invalid_request`); `UTC` is the same as leaving it out.
+        `datasource_uids` and `services` take at most 20 names each, 1 to 200 characters, repeats dropped; a datasource you cannot read, or that does not exist, answers 400 `invalid_request` without saying which.
+      properties:
+        from:
+          type: string
+          maxLength: 64
+        to:
+          type: string
+          maxLength: 64
+        time_zone:
+          type: string
+          maxLength: 64
+        as_of:
+          type: string
+          maxLength: 64
+        datasource_uids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        services:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
     ChatTurnSummary:
       type: object
       additionalProperties: false
@@ -5534,7 +6157,7 @@ components:
           type: string
         investigation:
           type: boolean
-          description: "True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
+          description: "True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
         subject_observation_id:
           type: string
           format: uuid
@@ -5553,7 +6176,7 @@ components:
     Chat:
       type: object
       additionalProperties: false
-      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only]
+      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope]
       properties:
         id:
           type: string
@@ -5606,6 +6229,11 @@ components:
         read_only:
           type: boolean
           description: True when the caller reads the chat only as an Admin, so it sends no turn and takes no action on it.
+        scope:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Scope"
+          description: The scope every run of the chat uses unless a request gives its own, set by `PUT /chats/{id}/scope` or taken from the first request of the chat; null when the chat has none, so its runs use the live clock, every datasource the requester can read and no service focus.
     ChatList:
       type: object
       additionalProperties: false
@@ -5659,6 +6287,7 @@ components:
         - continues_id
         - continued_by
         - retried_by
+        - proposal_id
         - continue_note
         - observation_id
         - observation_title
@@ -5683,7 +6312,7 @@ components:
           description: "What the run may do: `ask` reads and answers, `apply` changes the dashboard, `suggest` proposes one panel. A run that saved a version is `apply`."
         investigation:
           type: boolean
-          description: "True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
+          description: "True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it."
         trigger:
           type: string
           enum: [person, mention, schedule, webhook, slack]
@@ -5701,7 +6330,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, resume, retry, rerun, pin, archive]
           description: What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin.
         dashboard_id:
           type: string
@@ -5779,6 +6408,11 @@ components:
           format: uuid
           nullable: true
           description: The request that retried this failed or stopped one. It cannot be retried again, so a second retry is refused instead of making a duplicate.
+        proposal_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
         continue_note:
           type: string
           nullable: true
@@ -5787,7 +6421,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, and when no folder allowed a new observation.
+          description: The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, for a private investigation until its requester saves the finding as an observation, and when the observation it names had no room.
         observation_title:
           type: string
           nullable: true
@@ -5835,6 +6469,22 @@ components:
           nullable: true
           maxLength: 4000
           description: An instruction for the continued run, trimmed; 1 to 4000 visible characters without control or bidirectional override characters, the same rule as a prompt.
+        extra_calls:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: >-
+            For an investigation only: how many more model calls the new run gets on top of the calls the stopped one used, 20 (the most) when left out.
+            Sending it to continue a build answers 400 `invalid_request`.
+    ResumeObserveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: An instruction for the resumed run, the same rule as a continue note.
     InvalidTransition:
       type: object
       additionalProperties: false
@@ -5858,14 +6508,14 @@ components:
       type: object
       additionalProperties: false
       required: [error, code, state, allowed_actions]
-      description: The answer to a cancel, continue or retry the request's state or history does not allow.
+      description: The answer to a cancel, conclude, continue, resume or retry the request's state or history does not allow.
       properties:
         error:
           type: string
         code:
           type: string
-          enum: [request_finished, not_continuable, invalid_transition]
-          description: "`request_finished` for a cancel, `not_continuable` for a continue and `invalid_transition` for a retry."
+          enum: [request_finished, not_concludable, not_continuable, invalid_transition]
+          description: "`request_finished` for a cancel, `not_concludable` for a conclude, `not_continuable` for a continue or a resume and `invalid_transition` for a retry."
         state:
           $ref: "#/components/schemas/RunState"
         allowed_actions:
@@ -5875,12 +6525,14 @@ components:
           description: The actions the caller may take now, as in the request's own `allowed_actions`.
         reason:
           type: string
-          enum: [no_build, kept, continued, retried, investigation, lost_race]
+          enum: [no_build, kept, continued, retried, investigation, not_investigation, failure_code, lost_race]
           description: >-
             Why the action is refused when the state alone does not say; absent otherwise.
             `no_build`: the request left no build. `kept`: its build was saved as a version.
             `continued`: another request already continues it. `retried`: it was already retried.
-            `investigation`: an investigation has no build to continue.
+            `investigation`: an investigation is continued only after it stopped at its call budget or cost limit (`call_ceiling`, `model_call_limit` or `budget_exhausted`).
+            `not_investigation`: only an investigation can be asked to conclude or be resumed.
+            `failure_code`: an investigation is resumed only after a model provider failure (`rate_limited`, `provider_error` or `call_timeout`).
             `lost_race`: another continue, retry or save took the build while this call ran.
     AgentRequestEnvelope:
       type: object
@@ -5995,6 +6647,13 @@ components:
           additionalProperties: false
           required: [facts, trace_ids, queries]
           properties:
+            panels:
+              type: array
+              maxItems: 8
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The finding's evidence panels that show this cause, `evidence-1` being the first; empty when the agent named none, and for a finding saved before cause panels existed.
             facts:
               type: array
               maxItems: 12
@@ -6033,6 +6692,13 @@ components:
         stated:
           type: boolean
           description: True when the finding states the cause, a medium or high one or any unscored one; false for an unconfirmed cause.
+        reads:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: >-
+            How many distinct reads back this cause, counted at save: each query its cited facts came from (each cited fact when the run kept no queries), each query of its cited evidence panels not already counted, and each cited trace.
+            Null for a finding saved before reads were counted.
     FindingUnverified:
       type: object
       additionalProperties: false
@@ -6098,12 +6764,294 @@ components:
         no_incident:
           type: boolean
           description: True when the investigation found nothing wrong.
+        strength:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: The `reads` of the root cause, the first stated cause that is not a knock-on, so a reader can show how many reads confirm it; null when there is no such cause or its reads were not counted.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/FindingHypothesis"
+          description: >-
+            The possible causes the investigation tested and settled, each `confirmed` or `ruled_out` with the evidence panels that decided it.
+            When the agent sent no `ruled_out`, that list holds the text of each ruled-out hypothesis for readers that do not show hypotheses.
+            Empty when the agent listed none, outside an investigation, and for a finding saved before hypotheses existed.
         unverified:
           type: array
           maxItems: 20
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    SharePreview:
+      type: object
+      additionalProperties: false
+      required: [run_id, finding_id, question, from, to, as_of, target, shared, not_shared, restricted]
+      description: Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written.
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        finding_id:
+          type: string
+          format: uuid
+          description: The answer that would be shared.
+        question:
+          type: string
+          description: The prompt, posted as the requester's message.
+        from:
+          type: string
+          format: date-time
+          description: The start of the answer's window.
+        to:
+          type: string
+          format: date-time
+          description: The end of the answer's window.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The time the answer was read at, when the run kept it.
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id, thread_id, new_thread, on_the_page]
+          properties:
+            kind:
+              type: string
+              enum: [dashboard, observation]
+              description: What the thread is on.
+            id:
+              type: string
+              format: uuid
+              description: The dashboard or observation.
+            thread_id:
+              type: string
+              format: uuid
+              nullable: true
+              description: The thread the question and answer would join; null when a new thread would be opened.
+            new_thread:
+              type: boolean
+              description: True when a new thread would be opened.
+            on_the_page:
+              type: boolean
+              description: True when the answer would also be written onto the observation's page, which only a question about that observation without `thread_id` does.
+        shared:
+          type: object
+          additionalProperties: false
+          required: [title, lead, claims, evidence, checked, not_checked]
+          description: The parts of the answer readers of the thread would see.
+          properties:
+            title:
+              type: string
+            lead:
+              type: string
+              description: The answer's first line, as plain text.
+            claims:
+              type: array
+              maxItems: 8
+              items:
+                $ref: "#/components/schemas/FindingClaim"
+            evidence:
+              type: array
+              maxItems: 8
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, title, datasources, from, to]
+                properties:
+                  id:
+                    type: string
+                    pattern: "^evidence-[1-8]$"
+                  title:
+                    type: string
+                  datasources:
+                    type: array
+                    items:
+                      type: string
+                    description: The uids of the datasources the panel's queries read.
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+              description: Every evidence panel, each in its window; readers run its queries under their own access.
+            checked:
+              type: array
+              items:
+                type: string
+            not_checked:
+              type: array
+              items:
+                $ref: "#/components/schemas/FindingNotChecked"
+        not_shared:
+          type: array
+          items:
+            type: string
+            enum: [chat, steps, ledger, unverified, usage]
+          description: >-
+            What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`.
+        restricted:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [code, run_read, datasources, evidence, refused, readers_without_access]
+          description: Null when the answer reads nothing only Admins can query; otherwise why it is kept with Admins.
+          properties:
+            code:
+              type: string
+              enum: [restricted_content, restricted_answer]
+              description: The code `POST /observe/{id}/share` answers when `refused` is true.
+            run_read:
+              type: boolean
+              description: True when the run read a datasource only Admins can query, so the answer's text may carry what it read even where no evidence panel does.
+            datasources:
+              type: array
+              items:
+                type: string
+              description: The uids of the Admins-only datasources the evidence reads.
+            evidence:
+              type: array
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The evidence panels that read them.
+            refused:
+              type: boolean
+              description: True when the share would be refused because the dashboard or observation is not in a folder only Admins can read; leaving evidence out does not change this, because the answer's text may carry the restricted figures.
+            readers_without_access:
+              type: integer
+              minimum: 0
+              description: How many people who are not Admins wrote in or were mentioned in the target thread, so could not read the restricted evidence; 0 for a new thread.
+    FindingHypothesis:
+      type: object
+      additionalProperties: false
+      required: [text, status, evidence, detail]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: The possible cause in a few words, as plain text.
+        status:
+          type: string
+          enum: [confirmed, ruled_out]
+          description: "`confirmed` when the reads support it, `ruled_out` when they exclude it."
+        evidence:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            pattern: "^evidence-[1-8]$"
+          description: The finding's evidence panels that decided it; empty when the agent named none.
+        detail:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: One plain line on what decided it; null when there is none.
+    FindingNotChecked:
+      type: object
+      additionalProperties: false
+      required: [name, datasource, reason, note]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: The store, signal or service not checked, such as payment logs; the datasource uid when the agent gave no name.
+        datasource:
+          type: string
+          nullable: true
+          maxLength: 40
+          description: The datasource uid, when the item is one datasource; null otherwise.
+        reason:
+          type: string
+          enum: [unreachable, no_access, no_match, timed_out, out_of_scope, not_a_source]
+          description: >-
+            Why it was not checked: `unreachable` (the datasource did not answer), `no_access` (the requester cannot query it), `no_match` (reads ran but no line or series matched), `timed_out` (a read did not finish in time, or the server was too busy to send it), `out_of_scope` (outside what the question asked), or `not_a_source` (it holds nothing about this question).
+        note:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: One plain line saying more, shown as text; null when there is none.
+    FindingEvidenceWindow:
+      type: object
+      additionalProperties: false
+      required: [panel_id, from, to, own]
+      properties:
+        panel_id:
+          type: string
+          pattern: "^evidence-[1-8]$"
+          description: The evidence panel, `evidence-1` for the first.
+        from:
+          type: string
+          format: date-time
+          description: The start of the window the panel's query was checked in.
+        to:
+          type: string
+          format: date-time
+          description: The end of that window.
+        own:
+          type: boolean
+          description: True when the agent gave this panel a window other than the finding's, such as a baseline before the incident; false when it is the finding's `from` and `to`.
+    FindingClaimFigure:
+      type: object
+      additionalProperties: false
+      required: [text, value, unit, quantity]
+      description: One number a claim states, so a reader can show it in a monospace face and line it up with the same figure of another run.
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The number exactly as the claim's `text` writes it, such as "37/min" or "at least 1250"; it always occurs in `text`.
+        value:
+          type: number
+          description: The value the figure stands for, in `unit`; for a built-in agent's claim it is the value of the fact the figure cites, converted to the unit it is shown in.
+        unit:
+          type: string
+          nullable: true
+          maxLength: 16
+          description: The unit of `value`, such as "ms", "%" or "/min"; null when the figure has none.
+        quantity:
+          type: string
+          nullable: true
+          maxLength: 80
+          description: What the figure measures in a few words, such as "checkout 5xx per minute", for matching it across runs; null when the agent named none, which the built-in agent never does.
+    FindingClaim:
+      type: object
+      additionalProperties: false
+      required: [text, figures, evidence, inferred]
+      description: >-
+        One sentence of the answer.
+        Claim text is agent text: render it as plain text, never as Markdown or HTML.
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: The sentence, one line with no Markdown; a built-in agent's citations of facts are already written out as their values.
+        figures:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/FindingClaimFigure"
+          description: >-
+            The numbers the sentence states, in the order the agent gave them.
+            The built-in agent's figures are exactly the facts the sentence cites, each read by the run and checked by its grounding; a connected agent's are its own.
+            Empty when the sentence states no number or the agent listed none.
+        evidence:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            pattern: "^evidence-[1-8]$"
+          description: The ids of the finding's evidence panels that show the claim, such as `evidence-1`; each is the `id` of a panel in `evidence`, numbered E1 to E8 in that order.
+        inferred:
+          type: boolean
+          description: True when the claim cites no evidence panel, so the agent reasoned it from what it read rather than showing it.
     FindingAskOn:
       type: object
       additionalProperties: false
@@ -6182,10 +7130,53 @@ components:
           description: The finding as Markdown of at most 400 words.
         evidence:
           type: array
-          maxItems: 4
+          maxItems: 8
           items:
             type: object
-          description: Up to 4 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-4`.
+          description: >-
+            Up to 8 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-8`, each in its window in `evidence_windows`.
+            A finding saved before evidence windows existed has at most 4.
+        evidence_windows:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingEvidenceWindow"
+          description: >-
+            The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`.
+            `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
+        claims:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingClaim"
+          description: >-
+            The answer as one-sentence claims, in the order of `markdown`, each with the evidence panels that show it.
+            `markdown` stays the whole answer for readers that do not show claims.
+            Empty when the agent listed none, and for every finding saved before claims existed.
+        checked:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: >-
+            The uids of the datasources the answer was read from.
+            For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own.
+            A uid may name a datasource the reader cannot query, or one since removed; show the uid then.
+            Empty when the agent listed none, and for every finding saved before coverage existed.
+        not_checked:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingNotChecked"
+          description: >-
+            What the answer did not check and why, the agent's own items first.
+            For the built-in agent the server adds each datasource whose read did not finish (`timed_out` or `unreachable`), unless it is in `checked` or already listed.
+            The Markdown still ends with the same caveat for readers that do not show this list.
+        reads_refused:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: How many of the built-in agent's reads were refused after the run reached its limit of model calls, so the counts may be partial; 0 for a connected agent and when none was refused.
         suggested_change:
           type: string
           nullable: true
@@ -6242,6 +7233,20 @@ components:
         no_incident:
           type: boolean
           description: True when the investigation found nothing wrong.
+        strength:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: The `reads` of the root cause, the first stated cause that is not a knock-on, so a reader can show how many reads confirm it; null when there is no such cause or its reads were not counted.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/FindingHypothesis"
+          description: >-
+            The possible causes the investigation tested and settled, each `confirmed` or `ruled_out` with the evidence panels that decided it.
+            When the agent sent no `ruled_out`, that list holds the text of each ruled-out hypothesis for readers that do not show hypotheses.
+            Empty when the agent listed none, outside an investigation, and for a finding saved before hypotheses existed.
         unverified:
           type: array
           maxItems: 20

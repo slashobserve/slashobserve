@@ -3,7 +3,6 @@ import { useRouteContext } from "@tanstack/react-router"
 import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
-import { AgentMark } from "@/components/agent-mark"
 import { AnswerCard } from "@/conversation/answer-card"
 import {
   defaultDelivery,
@@ -14,7 +13,7 @@ import {
 } from "@/conversation/delivery"
 import { threadTargetOf, type Subject } from "@/conversation/send-plan"
 import { useReviseAnswer } from "@/conversation/use-revise-answer"
-import { StatusIcon } from "@/components/status-label"
+import { StatusIcon, StatusLabel } from "@/components/status-label"
 import {
   buildStatusText,
   planChangeText,
@@ -29,13 +28,32 @@ import {
   useAgentInfo,
   usePollFailures,
 } from "@/observe/queries"
-import { CancelRequestButton } from "@/observe/request-actions"
+import {
+  CancelRequestButton,
+  ConcludeButton,
+  RerunControl,
+} from "@/observe/request-actions"
 import { requestOrigin, type OriginFields } from "@/observe/request-origin"
 import { runPage, sawWorking } from "@/observe/run-page"
 import { runWords } from "@/observe/run-words"
 import { useRunPageMove } from "@/observe/use-run-page-move"
 import { useSettledRefresh } from "@/observe/use-settled-refresh"
 
+import {
+  BudgetTrack,
+  Ledger,
+  QuerySteps,
+  RunKindChip,
+  StageTrack,
+} from "@/bench/run-parts"
+import { RunProposal } from "@/bench/run-proposal"
+import { VersionsStrip } from "@/bench/versions-strip"
+import {
+  runKindOf,
+  runMetaText,
+  runStateOf,
+  windowText,
+} from "@/bench/run-record"
 import { FindingCard } from "@/findings/finding-card"
 import type { Finding } from "@/findings/queries"
 
@@ -86,6 +104,7 @@ export type TurnSummary = OriginFields & {
   continued_by: string | null
   retried_by: string | null
   continue_note: string | null
+  proposal_id?: string | null | undefined
   from?: string | null
   to?: string | null
 }
@@ -174,6 +193,7 @@ export function ChatAnswer({
       actions={actions}
       menu={{
         shareTarget: own && asked !== null ? threadTargetOf(asked) : null,
+        homeShare: own && asked === null,
         sharedThreadId: request.shared_thread_id,
         showToEveryone,
         subjectObservationId: request.subject_observation_id,
@@ -299,21 +319,46 @@ export function RequestTurn({
     dashboardId: request.dashboard_id,
   })
 
+  const kind = runKindOf(request)
+  const state = runStateOf(detail ?? request, kind)
+  const usage = detail?.usage ?? null
+  const meta = runMetaText({
+    steps: steps.length,
+    running: active,
+    took: tookText(request.started_at, request.finished_at),
+    cost: costText(usage?.cost_usd),
+    window: detail === undefined ? null : windowText(detail),
+  })
+  const tracksStages = readsData && usage?.stage !== undefined
+
   return (
     <section
       data-request={summary.id}
       aria-label={`Request ${shortRequestId(summary.id)}`}
       aria-busy={active}
-      className="flex scroll-mt-4 flex-col gap-[18px]"
+      className="flex scroll-mt-4 flex-col gap-3 rounded-card border px-3.5 py-3"
     >
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
+        <RunKindChip kind={kind} />
+        <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
+        {detail === undefined ? null : (
+          <span className="ml-auto text-xs text-muted-foreground">{meta}</span>
+        )}
+      </div>
+      <div className="flex flex-col gap-1">
         <Sender summary={request} />
         <ContinuedFrom summary={request} />
-        <PromptBubble prompt={words} />
+        <PromptBubble prompt={words} variant="title" />
       </div>
-      <div className="flex gap-3">
-        <AgentMark variant="tile" />
-        <div className="flex min-w-0 flex-1 flex-col gap-3 pt-[3px]">
+      {tracksStages ? (
+        <div className="flex flex-col gap-2.5">
+          <StageTrack stage={usage.stage} finished={!active} />
+          {active ? <BudgetTrack usage={usage} steps={steps} /> : null}
+        </div>
+      ) : null}
+      {readsData ? <Ledger usage={usage} finished={!active} /> : null}
+      <div className="flex">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           {active ? (
             <div className="flex flex-col gap-2.5">
               {build !== null && !readsData ? (
@@ -342,11 +387,20 @@ export function RequestTurn({
                       : workingText(request, dashboardTitle)}
                 </span>
               )}
-              {detail?.can_cancel ? (
-                <div className="self-start">
-                  <CancelRequestButton request={detail} />
+              {detail !== undefined &&
+              (detail.can_cancel ||
+                detail.allowed_actions.includes("conclude") ||
+                detail.conclude_requested_at !== null) ? (
+                <div className="flex items-center gap-2 self-start">
+                  {detail.state === "running" ? (
+                    <ConcludeButton request={detail} />
+                  ) : null}
+                  {detail.can_cancel ? (
+                    <CancelRequestButton request={detail} />
+                  ) : null}
                 </div>
               ) : null}
+              <QuerySteps steps={steps} requestId={summary.id} latest={4} />
               <StepTimeline
                 steps={steps}
                 working={showsWorkingRow(request, stalled)}
@@ -383,15 +437,18 @@ export function RequestTurn({
               </summary>
               <div className="flex flex-col gap-2.5 pt-2.5 pl-0.5">
                 {detail !== undefined ? (
-                  <StepTimeline
-                    steps={steps}
-                    working={false}
-                    reconnecting={false}
-                    requestId={summary.id}
-                    pane={inPane}
-                    withMessages={words !== null}
-                    answer={answerTarget}
-                  />
+                  <>
+                    <QuerySteps steps={steps} requestId={summary.id} />
+                    <StepTimeline
+                      steps={steps}
+                      working={false}
+                      reconnecting={false}
+                      requestId={summary.id}
+                      pane={inPane}
+                      withMessages={words !== null}
+                      answer={answerTarget}
+                    />
+                  </>
                 ) : query.isError ? (
                   <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground">
                     <span>Steps could not be loaded.</span>
@@ -443,6 +500,7 @@ export function RequestTurn({
                     showOpenLink
                     chatId={detail.chat_id ?? undefined}
                     actions={answerActions}
+                    canSave={request.requested_by.id === principal.id}
                   />
                 )}
                 {detail.finding.ask_on !== null && words !== null ? (
@@ -459,6 +517,18 @@ export function RequestTurn({
               </p>
             ) : null
           ) : null}
+          {!active &&
+          detail !== undefined &&
+          detail.versions?.at(-1)?.id === detail.id ? (
+            <VersionsStrip request={detail} />
+          ) : null}
+          {!active && detail !== undefined ? (
+            <RerunControl
+              request={detail}
+              admin={principal.role === "admin"}
+              onRerun={(next) => void openNewRun(next)}
+            />
+          ) : null}
           {!answers &&
           (request.status === "succeeded" || savedBuild) &&
           request.result_version !== null &&
@@ -472,6 +542,13 @@ export function RequestTurn({
                 savedBuild && words !== null ? { prompt: words } : undefined
               }
               addMissing={latest}
+            />
+          ) : null}
+          {request.proposal_id != null &&
+          (request.status === "succeeded" || live?.settled === "proposed") ? (
+            <RunProposal
+              proposalId={request.proposal_id}
+              dashboardTitle={dashboardTitle}
             />
           ) : null}
           {request.status === "failed" && !savedBuild ? (

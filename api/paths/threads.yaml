@@ -93,7 +93,7 @@ threads:
       The agent a message asks becomes the thread's agent, so later plain replies ask it too.
       More than one agent in a message answers 422 `too_many_agents` and writes nothing, whatever `to` says.
       The agent asked gets one run in the same transaction as the message, with the message's text as the prompt (the agent's token removed) and the earlier messages of the thread, the last 20 and at most 8000 characters, as its context.
-      A dashboard thread starts a `comment` run on the thread's version and panel, which a Commenter may start and which ends in a proposal when the person cannot edit; an observation thread starts a read-only `investigate` run about the observation, which needs Comment on it, has no per-person cap and answers in the thread without writing on the page.
+      A dashboard thread starts a `comment` run on the thread's version and panel, which a Commenter may start and which ends in a proposal, as every revise does; an observation thread starts a read-only `investigate` run about the observation, which needs Comment on it, has no per-person cap and answers in the thread without writing on the page.
       An annotation or a proposal thread starts no run.
       A run that cannot start never fails the message: the message is stored and `message.run_refusal` says why, as `mention_target_unsupported`, `agent_unavailable` (`@observe` without a model provider, or a thread agent that was disconnected, which is then cleared), `agent_not_yours` (the thread's agent is someone else's connected agent), `forbidden_role` or `too_many_runs`.
       A started run is in `message.run`, and `to` in the answer says how the message was delivered.
@@ -450,7 +450,7 @@ threads-threadid-apply:
     description: >-
       An answer to a question about a dashboard may carry `suggested_change`, one sentence on the change the person asked for or the nearest safe one; the question's run never changes the dashboard itself.
       This posts the message "Revise the dashboard: <suggested change>" in the thread as the caller and starts a run that revises the dashboard, with the suggested change as its prompt and the thread's earlier messages as context, so the thread shows who asked for the change.
-      The run is the caller's and goes to the agent that wrote the answer; it saves a new version when the caller can edit the dashboard, and opens a proposal for someone who can edit to merge when the caller can only comment.
+      The run is the caller's and goes to the agent that wrote the answer; it ends in a proposal that changes nothing until it is merged: by the caller when they can edit the dashboard, else by someone who can.
       `finding_id` must be the answer of a run asked in this thread, on a dashboard; any other id answers 404, and an answer with no suggested change answers 422 `no_suggested_change`.
       A second call for the same answer while its run is queued or running, or after it succeeded, posts nothing and returns the first message and run with `replayed` true; after that run failed or was canceled, a call starts a new one.
       The run counts against the dashboard's limit of 5 waiting or running revisions (429 `too_many_revisions`), needs the model provider for the built-in agent (503 `agent_unavailable`), and refuses with 409 `assignee_unavailable` when the connected agent that answered is not the caller's live agent or the service account no longer takes runs.

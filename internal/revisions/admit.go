@@ -97,6 +97,10 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 			return Request{}, released
 		}
 	}
+	if s.overDailySpend(ctx, c, row) {
+		s.finishLogged(ctx, row, outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit})
+		return Request{}, settled
+	}
 	requester, err := s.Requester(ctx, row)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone):
@@ -167,17 +171,22 @@ func (s *Service) Release(ctx context.Context, row dbsqlc.AgentRequest) error {
 	return s.releaseLogged(ctx, row, false)
 }
 
-func (s *Service) RenewLease(ctx context.Context, row dbsqlc.AgentRequest) (canceled bool, err error) {
-	cancelRequestedAt, err := s.db.Queries().RenewAgentRequestLease(ctx, dbsqlc.RenewAgentRequestLeaseParams{
+type Renewal struct {
+	Canceled bool
+	Conclude bool
+}
+
+func (s *Service) RenewLease(ctx context.Context, row dbsqlc.AgentRequest) (Renewal, error) {
+	renewed, err := s.db.Queries().RenewAgentRequestLease(ctx, dbsqlc.RenewAgentRequestLeaseParams{
 		LeaseSeconds: s.leaseTTL.Seconds(), ID: row.ID, ClaimEpoch: row.ClaimEpoch,
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return false, ErrLeaseLost
+		return Renewal{}, ErrLeaseLost
 	case err != nil:
-		return false, fmt.Errorf("renew agent request lease: %w", err)
+		return Renewal{}, fmt.Errorf("renew agent request lease: %w", err)
 	}
-	return cancelRequestedAt.Valid, nil
+	return Renewal{Canceled: renewed.CancelRequestedAt.Valid, Conclude: renewed.ConcludeRequestedAt.Valid}, nil
 }
 
 func (s *Service) End(ctx context.Context, row dbsqlc.AgentRequest, e Ending) (dbsqlc.AgentRequest, error) {
@@ -336,6 +345,7 @@ func logAttrs(row dbsqlc.AgentRequest) []any {
 }
 
 func RequestOf(row dbsqlc.AgentRequest) Request {
+	scope := decodeScope(row.Scope)
 	return Request{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),
@@ -358,6 +368,7 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		Assignee:     AssigneeKind(row.AssignedKind),
 		Continues:    row.ContinuesID.Valid,
 		ContinueNote: row.ContinueNote.String,
+		ExtraCalls:   int(row.ExtraCalls),
 
 		ThreadContext: row.ThreadContext.String,
 		ThreadAsk:     row.ThreadMessageID.Valid,
@@ -371,6 +382,9 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		TimeZone: row.TimeZone.String,
 
 		AsOf: optionalTime(row.AsOf),
+
+		DatasourceUIDs: scope.DatasourceUIDs,
+		Services:       scope.Services,
 	}
 }
 

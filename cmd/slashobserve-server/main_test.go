@@ -176,6 +176,14 @@ func TestCostLimitNeedsAModelWithAFullPrice(t *testing.T) {
 			if err != nil && !strings.Contains(err.Error(), "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD") {
 				t.Errorf("error %q does not name the setting", err)
 			}
+			cfg.Agent.MaxRunCostUSD, cfg.Agent.MaxDailyCostUSD = 0, tt.limit
+			err = requirePricedModel(cfg, tt.model)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("with a daily limit, requirePricedModel = %v, want error %v", err, tt.wantErr)
+			}
+			if err != nil && !strings.Contains(err.Error(), "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD") {
+				t.Errorf("error %q does not name the daily setting", err)
+			}
 		})
 	}
 }

@@ -1,0 +1,53 @@
+import { useRouteContext } from "@tanstack/react-router"
+import { toast } from "sonner"
+
+import { loadProblemText } from "@/api/errors"
+import type { components } from "@/api/schema.gen"
+import { agentZone } from "@/lib/time"
+
+import { useSetChatScope } from "./queries"
+import { draftOf, scopeInputOf } from "./scope"
+import { ScopeBar } from "./scope-bar"
+
+export function ChatScope({
+  chatId,
+  scope,
+  editable,
+}: {
+  chatId: string
+  scope: components["schemas"]["Scope"] | null
+  editable: boolean
+}) {
+  const { principal } = useRouteContext({ from: "/_authed" })
+  const save = useSetChatScope(chatId)
+  const saved = draftOf(scope, agentZone(undefined))
+  const shown = save.isPending
+    ? draftOf(
+        {
+          from: save.variables.from ?? null,
+          to: save.variables.to ?? null,
+          time_zone: save.variables.time_zone ?? null,
+          as_of: save.variables.as_of ?? null,
+          datasource_uids: save.variables.datasource_uids ?? [],
+          services: save.variables.services ?? [],
+        },
+        saved.timeZone
+      )
+    : saved
+  return (
+    <ScopeBar
+      value={shown}
+      editable={editable}
+      pending={save.isPending}
+      admin={principal.role === "admin"}
+      onChange={(next) =>
+        save.mutate(scopeInputOf(next), {
+          onError: (error) =>
+            toast.error(
+              `Could not change the scope. ${loadProblemText(error)}`
+            ),
+        })
+      }
+    />
+  )
+}

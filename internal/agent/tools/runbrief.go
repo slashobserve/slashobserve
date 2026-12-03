@@ -33,10 +33,14 @@ type BriefRequest struct {
 	ContinueNote  *string      `json:"continue_note"`
 	ThreadContext *string      `json:"thread_context"`
 	Continues     bool         `json:"continues"`
+	ExtraCalls    int          `json:"extra_calls"`
 	Attempt       int          `json:"attempt"`
 	Investigation bool         `json:"investigation"`
 	Observations  []string     `json:"observations,omitempty"`
 	Pointer       BriefPointer `json:"pointer"`
+
+	DatasourceUIDs []string `json:"datasource_uids"`
+	Services       []string `json:"services"`
 }
 
 type BriefZone struct {

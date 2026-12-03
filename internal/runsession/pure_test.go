@@ -68,6 +68,40 @@ func TestNoteModelKeepsTheLargestOfEachCumulativeCount(t *testing.T) {
 	}
 }
 
+func TestNoteModelKeepsTheLatestStageFocusAndCallsUsed(t *testing.T) {
+	var s State
+	s.noteModel(revisions.Usage{Stage: "test", Focus: "h1", CallsUsed: 9, CallLimit: 24, CallCeiling: 40})
+	s.noteModel(revisions.Usage{Stage: "wander", Focus: "h2", CallsUsed: 3, CallLimit: 12, CallCeiling: 30})
+	got := s.Usage
+	if got.Stage != "test" || got.Focus != "h2" || got.CallsUsed != 3 || got.CallLimit != 24 || got.CallCeiling != 40 {
+		t.Fatalf("usage = %+v", got)
+	}
+	s.noteModel(revisions.Usage{Stage: "conclude"})
+	if s.Usage.Stage != "conclude" || s.Usage.Focus != "" {
+		t.Fatalf("usage = %+v, want the conclude stage and no focus", s.Usage)
+	}
+}
+
+func TestTheStoredSessionCarriesItsLiveUsage(t *testing.T) {
+	var s State
+	s.Counts.ToolCalls = 2
+	s.noteModel(revisions.Usage{ModelCalls: 3, Stage: "orient"})
+	s.Live = s.storedUsage(pricing.Table{})
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var live struct {
+		Live revisions.Usage `json:"live"`
+	}
+	if err := json.Unmarshal(raw, &live); err != nil {
+		t.Fatal(err)
+	}
+	if live.Live.ToolCalls != 2 || live.Live.ModelCalls != 3 || live.Live.Stage != "orient" {
+		t.Fatalf("live = %+v", live.Live)
+	}
+}
+
 func TestNoteModelKeepsTheLargestFailedCalls(t *testing.T) {
 	var s State
 	s.noteModel(revisions.Usage{FailedCalls: 2})
@@ -291,5 +325,46 @@ func TestARebaseThatFoundTheBuildChangedIsAStaleRebase(t *testing.T) {
 	rebased, err := sess.rebase(context.Background())
 	if rebased || err != nil || !sess.rebased.used {
 		t.Fatalf("rebased %v, err %v, used %v", rebased, err, sess.rebased.used)
+	}
+}
+
+func TestAReportedBudgetStepKeepsOnlyARaiseWithinItsCeiling(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		in   *tools.StepBudget
+		ok   bool
+	}{
+		{"a raise", &tools.StepBudget{From: 12, To: 15, Ceiling: 40, Hypotheses: []string{"h1", ""}}, true},
+		{"no raise", &tools.StepBudget{From: 12, To: 12, Ceiling: 40}, false},
+		{"past the ceiling", &tools.StepBudget{From: 12, To: 41, Ceiling: 40}, false},
+		{"none", nil, false},
+	} {
+		got := keptBudget(c.in)
+		if (got != nil) != c.ok {
+			t.Errorf("%s: kept %+v", c.name, got)
+		}
+		if got != nil && (len(got.Hypotheses) != 1 || got.Hypotheses[0] != "h1") {
+			t.Errorf("%s: hypotheses %v", c.name, got.Hypotheses)
+		}
+	}
+}
+
+func TestAContinuedInvestigationStartsFromItsPredecessorsStateAndLedger(t *testing.T) {
+	var p prior
+	if err := json.Unmarshal([]byte(`{"agent_state":{"session":{"guard":{}},"carry":{"triage":null}},"ledger":[{"id":"h1","text":"a","status":"open"}]}`), &p); err != nil {
+		t.Fatal(err)
+	}
+	var into State
+	p.seed(&into)
+	if into.Agent == nil || !into.Agent.Continued || string(into.Agent.Session) != `{"guard":{}}` || len(into.Ledger) != 1 {
+		t.Fatalf("seeded = %+v", into)
+	}
+	var empty State
+	prior{}.seed(&empty)
+	if empty.Agent != nil || empty.Ledger != nil {
+		t.Fatalf("an empty predecessor seeded %+v", empty)
+	}
+	if kept := keptAgentState(tools.AgentState{Session: json.RawMessage(`{}`), Continued: true}); kept.Continued {
+		t.Fatal("a reported agent state kept the server's continued mark")
 	}
 }

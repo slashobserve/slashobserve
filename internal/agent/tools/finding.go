@@ -34,13 +34,13 @@ const (
 
 	defaultWindow = time.Hour
 
-	descFindingBase     = "Save your answer as a finding and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 4 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
+	descFindingBase     = "Save your answer as a finding and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 8 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
 	descFindingAskOn    = " A request on Home to change an existing dashboard is made from its own chat: find it with list_dashboards; when exactly one matches, say so and pass its id as ask_on_dashboard_id, else list the candidates by title."
 	descFindingFields   = " For an investigation also fill causes, onset (absolute time), impact (with numbers), confidence, ruled_out and next_steps, each in one or two sentences, or set no_incident when nothing was wrong; they must agree with the markdown."
 	descSaveFinding     = descFindingBase + descFindingFields + descFindingAskOn
 	propFindingMarkdown = `"markdown":{"type":"string","minLength":1,"maxLength":4000,"description":"The finding as Markdown, at most 400 words: a one-sentence answer first, then the evidence unless the request names a length or form."}`
 	propFindingTitle    = `"title":{"type":"string","maxLength":120,"description":"Three to eight words naming the answer's subject, such as Checkout 5xx errors by pod; not the question."}`
-	propFindingEvidence = `"evidence":{"type":"array","maxItems":4,"items":{"type":"object"},"description":"1 to 4 data panels in ObserveSpec form whose queries returned data; gridPos and ids are set for you."}`
+	propFindingEvidence = `"evidence":{"type":"array","maxItems":8,"items":{"type":"object"},"description":"1 to 8 data panels in ObserveSpec form whose queries returned data; gridPos and ids are set for you. A panel may add its own from and to when it shows another window than the finding's."}`
 	propFindingFrom     = `"from":{"type":"string","description":"Start of the evidence window: now-1h or an RFC 3339 time."}`
 	propFindingTo       = `"to":{"type":"string","description":"End of the evidence window: now or an RFC 3339 time."}`
 
@@ -50,12 +50,17 @@ const (
 	propFindingObserveWorthy   = `"observe_worthy":{"type":"boolean","description":"True when the answer shows a jump, drop or error spike."}`
 	propFindingAnswers         = `"answers":{"type":"array","maxItems":10,"items":{"type":"object","properties":{"quantity":{"type":"string"},"fact":{"type":"string"}},"required":["quantity","fact"]},"description":"When results gave fact ids: each quantity asked, in a few words, with the one fact id answering it, cited in markdown as {{f1}}."}`
 
+	propFindingClaims = `"claims":{"type":"array","maxItems":8,"description":"The answer as claims, one sentence each, in the markdown's order, figures written as in the markdown. evidence lists the panels that show it, evidence-1 being the first you send; a claim with none is shown as Inferred.","items":{"type":"object","properties":{"text":{"type":"string","maxLength":300},"evidence":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}}{claim_figures_prop}},"required":["text"],"additionalProperties":false}}`
+
+	propFindingNotChecked = `"not_checked":{"type":"array","maxItems":8,"description":"Each store, signal or service the question touches that you did not read, or read without an answer, with why.","items":{"type":"object","properties":{"name":{"type":"string","maxLength":80},"datasource":{"type":"string","maxLength":40},"reason":{"type":"string","enum":["unreachable","no_access","no_match","timed_out","out_of_scope","not_a_source"]},"note":{"type":"string","maxLength":200}},"required":["reason"],"additionalProperties":false}}`
+
 	propFindingOnset    = `"onset":{"type":"string","description":"Absolute RFC 3339 time."}`
 	propFindingImpact   = `"impact":{"type":"string","maxLength":300}`
 	propFindingConf     = `"confidence":{"type":"string","enum":["high","medium","low"]}`
 	propFindingRuledOut = `"ruled_out":{"type":"array","maxItems":5,"items":{"type":"string","maxLength":200}}`
 	propFindingNext     = `"next_steps":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":200}}`
 	propFindingNoInc    = `"no_incident":{"type":"boolean"}`
+	propFindingHyps     = `"hypotheses":{"type":"array","maxItems":6,"description":"The possible causes you tested, confirmed or ruled out, each with the evidence panels that decided it; ruled_out is filled from them when left out.","items":{"type":"object","properties":{"text":{"type":"string","maxLength":160},"status":{"type":"string","enum":["confirmed","ruled_out"]},"evidence":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}},"detail":{"type":"string","maxLength":200}},"required":["text","status"],"additionalProperties":false}}`
 
 	propCauseComponent = `{"type":"object","properties":{"kind":{"type":"string","enum":["service","pod","deployment","config","flag","datastore","dependency","node","other"]},"name":{"type":"string","maxLength":120},"namespace":{"type":"string","maxLength":120}},"required":["kind","name"],"additionalProperties":false}`
 	propFindingCauses  = `"causes":{"type":"array","maxItems":6,"description":"Each cause the evidence supports, most confident first; none added to be safe. A service failing only on another listed cause's calls sets knock_on_of to that cause's index. estimate is your own confidence.","items":{"type":"object","properties":{` +
@@ -63,14 +68,14 @@ const (
 		`"mechanism":{"type":"string","maxLength":300,"description":"One sentence: how it failed, with the changed value."},` +
 		`"trigger":{"type":"object","properties":{"kind":{"type":"string","enum":["feature_flag","config_value","deploy","traffic","dependency","unknown"]},"key":{"type":"string","maxLength":200,"description":"Flag key, setting, version or name exactly as the system spells it."},"value":{"type":"string","maxLength":200}},"required":["kind","key"],"additionalProperties":false},` +
 		`"onset":{"type":"string"},"affected":{"type":"array","maxItems":8,"items":` + propCauseComponent + `},"knock_on_of":{"type":"integer","minimum":0,"maximum":5},` +
-		`"evidence":{"type":"object","properties":{"facts":{"type":"array","maxItems":12,"items":{"type":"string"}},"trace_ids":{"type":"array","maxItems":4,"items":{"type":"string"}}},"additionalProperties":false},` +
+		`"evidence":{"type":"object","properties":{"panels":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}},"facts":{"type":"array","maxItems":12,"items":{"type":"string"}},"trace_ids":{"type":"array","maxItems":4,"items":{"type":"string"}}},"additionalProperties":false},` +
 		`"estimate":{"type":"string","enum":["high","medium","low"]}{cause_agent_props}},"required":["component","kind","mechanism"],"additionalProperties":false}}`
 
 	maxSuggestedChangeRunes = 500
 
 	schemaFindingHead       = `{"type":"object","properties":{` + propFindingTitle + `,` + propFindingMarkdown + `,` + propFindingEvidence + `,` + propFindingFrom + `,` + propFindingTo + `,`
-	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `{finding_agent_props}`
-	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc
+	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `,` + propFindingClaims + `,` + propFindingNotChecked + `{checked_prop}{finding_agent_props}`
+	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc + `,` + propFindingHyps
 	schemaFindingEnd        = `},"required":["markdown"],"additionalProperties":false}`
 
 	schemaSaveFinding = schemaFindingHead + propFindingAskOn + `,` + schemaFindingPlain + schemaFindingStructured + schemaFindingEnd
@@ -114,9 +119,12 @@ type findingInput struct {
 	To       string            `json:"to"`
 	AskOn    string            `json:"ask_on_dashboard_id"`
 
-	SuggestedChange string            `json:"suggested_change"`
-	ObserveWorthy   bool              `json:"observe_worthy"`
-	Answers         []json.RawMessage `json:"answers"`
+	SuggestedChange string                     `json:"suggested_change"`
+	ObserveWorthy   bool                       `json:"observe_worthy"`
+	Answers         []json.RawMessage          `json:"answers"`
+	Claims          []findings.ClaimInput      `json:"claims"`
+	Checked         []string                   `json:"checked"`
+	NotChecked      []findings.NotCheckedInput `json:"not_checked"`
 
 	findings.StructuredInput
 	agentFinding
@@ -199,6 +207,10 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	save.SuggestedChange, save.ObserveWorthy = suggested, in.ObserveWorthy
 	scoreNote := scoredCauses(ctx, &extras.structured, agent)
 	save.Structured = extras.structured
+	if err := save.CheckEvidenceRefs(); err != nil {
+		return invalid("%s", err), nil
+	}
+	save.SettleReads()
 	if agent.hasUnverify {
 		save.Unverified = agent.unverified
 	}
@@ -220,7 +232,30 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	} else {
 		out.Note = scoreNote
 	}
-	return success(stepSavedAnswer, out), nil
+	res = success(stepSavedAnswer, out)
+	res.Evidence = r.evidenceQueries(ctx, f.Evidence)
+	return res, nil
+}
+
+func (r *Registry) evidenceQueries(ctx context.Context, panels []spec.Panel) []revisions.EvidenceQuery {
+	var out []revisions.EvidenceQuery
+	uids := map[string]string{}
+	for _, p := range panels {
+		for _, q := range p.Queries {
+			ref := cmp.Or(q.Datasource, p.Datasource)
+			if q.Query == "" || ref == "" {
+				continue
+			}
+			if _, seen := uids[ref]; !seen {
+				uids[ref] = ref
+				if inst, err := r.deps.Datasources.For(ctx, ref); err == nil {
+					uids[ref] = inst.UID
+				}
+			}
+			out = append(out, revisions.EvidenceQuery{PanelID: p.ID, DatasourceUID: uids[ref], Text: q.Query})
+		}
+	}
+	return out
 }
 
 func runWindow(ctx context.Context, run Run) (time.Time, time.Time) {
@@ -352,14 +387,59 @@ func (r *Registry) checkFinding(ctx context.Context, principal auth.Principal, i
 		return findings.SaveInput{}, res, false, nil
 	}
 	save := findings.SaveInput{Title: title, Markdown: markdown, From: from, To: to}
-	if len(in.Evidence) == 0 {
-		return save, Result{}, true, nil
+	evidence, windows, res, ok := evidenceWindows(in.Evidence, from, to, now)
+	if !ok {
+		return findings.SaveInput{}, res, false, nil
 	}
-	d, res, ok, err := r.evidenceDashboard(ctx, principal, save, in.Evidence, now)
+	save.Windows = windows
+	if len(evidence) > 0 {
+		d, res, ok, err := r.evidenceDashboard(ctx, principal, save, evidence, now)
+		if err != nil || !ok {
+			return findings.SaveInput{}, res, false, err
+		}
+		save.Evidence = d.Panels
+	}
+	save, res, ok, err := withClaims(save, in.Claims)
 	if err != nil || !ok {
 		return findings.SaveInput{}, res, false, err
 	}
-	save.Evidence = d.Panels
+	return withCoverage(ctx, save, in)
+}
+
+func withCoverage(ctx context.Context, save findings.SaveInput, in findingInput) (findings.SaveInput, Result, bool, error) {
+	coverage, err := findings.CheckCoverage(in.Checked, in.NotChecked)
+	if err != nil {
+		return findings.SaveInput{}, invalid("%s", err), false, nil
+	}
+	save.Coverage = coverage.WithUnfinished(unfinishedReads(UncheckedReads(ctx)))
+	save.Coverage.ReadsRefused = ReadsRefused(ctx)
+	return save, Result{}, true, nil
+}
+
+var unfinishedReasons = map[string]string{
+	string(queryproxy.CodeQueryTimeout):    findings.NotCheckedTimedOut,
+	string(queryproxy.CodeDatasourceDown):  findings.NotCheckedUnreachable,
+	string(queryproxy.CodeTooManyRequests): findings.NotCheckedTimedOut,
+}
+
+func unfinishedReads(unchecked []Unchecked) []findings.NotChecked {
+	out := make([]findings.NotChecked, 0, len(unchecked))
+	for _, u := range unchecked {
+		reason := cmp.Or(unfinishedReasons[u.Code], findings.NotCheckedUnreachable)
+		out = append(out, findings.NotChecked{Name: u.Datasource, Datasource: u.Datasource, Reason: reason, Note: cmp.Or(uncheckedReasons[u.Code], "a read failed")})
+	}
+	return out
+}
+
+func withClaims(save findings.SaveInput, raw []findings.ClaimInput) (findings.SaveInput, Result, bool, error) {
+	claims, err := findings.CheckClaims(raw)
+	if err == nil {
+		save.Claims = claims
+		err = save.CheckEvidenceRefs()
+	}
+	if err != nil {
+		return findings.SaveInput{}, invalid("%s", err), false, nil
+	}
 	return save, Result{}, true, nil
 }
 
@@ -422,6 +502,49 @@ func findingWindow(in findingInput, defaultFrom, defaultTo, now time.Time) (time
 	return window.From, window.To, res, ok
 }
 
+func evidenceWindows(evidence []json.RawMessage, from, to, now time.Time) ([]json.RawMessage, map[string]findings.Window, Result, bool) {
+	out := slices.Clone(evidence)
+	var windows map[string]findings.Window
+	for i, raw := range evidence {
+		var panel map[string]json.RawMessage
+		if json.Unmarshal(raw, &panel) != nil || (panel["from"] == nil && panel["to"] == nil) {
+			continue
+		}
+		var own struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		if err := json.Unmarshal(raw, &own); err != nil {
+			return nil, nil, invalid("evidence[%d].from and to must be time strings", i), false
+		}
+		if (own.From == "") != (own.To == "") {
+			return nil, nil, invalid("evidence[%d].from and to go together", i), false
+		}
+		delete(panel, "from")
+		delete(panel, "to")
+		stripped, err := json.Marshal(panel)
+		if err != nil {
+			return nil, nil, invalid("evidence[%d] must be a JSON object", i), false
+		}
+		out[i] = stripped
+		if own.From == "" {
+			continue
+		}
+		window, res, ok := resolveRange(own.From, own.To, now)
+		if !ok {
+			return nil, nil, res, false
+		}
+		if window.From.Equal(from) && window.To.Equal(to) {
+			continue
+		}
+		if windows == nil {
+			windows = map[string]findings.Window{}
+		}
+		windows[fmt.Sprintf("evidence-%d", i+1)] = findings.Window{From: window.From.UTC(), To: window.To.UTC()}
+	}
+	return out, windows, Result{}, true
+}
+
 func (r *Registry) evidenceDashboard(ctx context.Context, principal auth.Principal, save findings.SaveInput, evidence []json.RawMessage, now time.Time) (*spec.Dashboard, Result, bool, error) {
 	return r.evidenceDashboardWith(ctx, principal, save, evidence, nil, false, now)
 }
@@ -448,7 +571,7 @@ func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Pri
 	if issues := importOnlyIssues(d, nil); len(issues) > 0 {
 		return nil, suggestionRejected(issues), false, nil
 	}
-	issues, err := r.deps.Runner.CheckPanels(ctx, d, now, queryproxy.UserFor(principal), ids)
+	issues, err := r.checkEvidence(ctx, principal, d, save.Windows, ids, now)
 	if err != nil {
 		return nil, Result{}, false, err
 	}
@@ -456,6 +579,37 @@ func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Pri
 		return nil, evidenceRejected(issues, evidencePanelPointers(d)), false, nil
 	}
 	return d, Result{}, true, nil
+}
+
+func (r *Registry) checkEvidence(ctx context.Context, principal auth.Principal, d *spec.Dashboard, windows map[string]findings.Window, ids []string, now time.Time) ([]spec.Issue, error) {
+	groups := map[findings.Window][]string{}
+	var order []findings.Window
+	var shared []string
+	for _, id := range ids {
+		if w, own := windows[id]; own {
+			if groups[w] == nil {
+				order = append(order, w)
+			}
+			groups[w] = append(groups[w], id)
+		} else {
+			shared = append(shared, id)
+		}
+	}
+	user := queryproxy.UserFor(principal)
+	issues, err := r.deps.Runner.CheckPanels(ctx, d, now, user, shared)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range order {
+		inWindow := *d
+		inWindow.Time = w.Range()
+		more, err := r.deps.Runner.CheckPanels(ctx, &inWindow, now, user, groups[w])
+		if err != nil {
+			return nil, err
+		}
+		issues = append(issues, more...)
+	}
+	return issues, nil
 }
 
 func evidencePanelPointers(d *spec.Dashboard) map[string]string {
