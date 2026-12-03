@@ -24,6 +24,7 @@
   Build writes and `AgentRequestBuildHeld` also need a run with no committed version or proposal, so a save after the commit answers `ErrBuildLost` and writes no build.
 - `CommitBuild` proposes every revise build whose requester can comment (`Commit.Proposal`), with `Checked` set because the build's queries were checked as it was saved and a run session may run none; the proposal belongs to the run (`proposals.run_id`), so a retry folds into it.
   It `awaits` the requester when they can edit and `mustPropose` does not hold, else the editors; only a new dashboard's build saves a version.
+- `CheckOf` is the one rule for a proposal revision's `query_check`: the data panels `ChangedSince` the save's base, and those not in the save's `unverified`; a build proposal reads the build's list, any other proposal what `CheckProposal` ran.
 - `commitBuild` is the one funnel of every commit path; only a create build passes through `closeLines` (`closelines.go`).
 - `RebaseBuild` (`build.go`) rebases only when `spec.Merge3` has no conflicts, checks changed panels, and moves the base with the epoch-fenced `RebaseAgentRequestBuild`.
   After a commit conflict a clean rebase retries `CommitBuild` once; otherwise the build is discarded and the run restarts once from the latest version.

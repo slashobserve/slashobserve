@@ -366,6 +366,10 @@ func (s *Service) proposeBuild(ctx context.Context, by auth.Principal, build Bui
 	if err := s.refuseRemovals(ctx, build.DashboardID, build.BaseVersion, build.Spec); err != nil {
 		return Commit{}, err
 	}
+	base, err := s.VersionSpec(ctx, build.DashboardID, build.BaseVersion)
+	if err != nil {
+		return Commit{}, err
+	}
 	ref, err := s.proposer(ctx, by, ProposeInput{
 		DashboardID: build.DashboardID,
 		BaseVersion: build.BaseVersion,
@@ -374,6 +378,7 @@ func (s *Service) proposeBuild(ctx context.Context, by auth.Principal, build Bui
 		RequestID:   build.RequestID,
 		Partial:     true,
 		Checked:     true,
+		QueryCheck:  CheckOf(base, build.Spec, build.Unverified),
 		Awaits:      awaitsFor(ctx, access.Abilities),
 		InTx:        deleteBuild,
 	})

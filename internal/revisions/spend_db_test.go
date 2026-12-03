@@ -2,6 +2,7 @@ package revisions_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
@@ -43,6 +44,38 @@ func TestTheDailySpendCountsTheLiveCostOfRunningRuns(t *testing.T) {
 	row := storedRun(t, svc, next.ID)
 	if row.State != "failed" || row.FailureCode.String != string(revisions.FailureDailySpendLimit) {
 		t.Fatalf("run = %s %q, want failed with daily_spend_limit", row.State, row.FailureCode.String)
+	}
+}
+
+func TestOnlyAnAdminReadsTheDailySpendLimitOnARunItStopped(t *testing.T) {
+	svc, d := spendLimitedService(t, 1)
+	runningWithLiveCost(t, svc, d, "1.5")
+	stopped := submit(t, svc, seedDashboard(t, d, 1), "over the limit")
+	if _, found := claimAs(t, svc, builtinClaimant); found {
+		t.Fatal("the claim handed out a run over the daily limit")
+	}
+	type limitShown struct {
+		Request struct {
+			FailureCode *string  `json:"failure_code"`
+			Limit       *float64 `json:"daily_spend_limit_usd"`
+		} `json:"request"`
+	}
+
+	admin := decodeInto[limitShown](t, newDocumentedObserve(t, svc, bea, nil).call(t, http.MethodGet, "/api/v1/observe/"+stopped.ID, "", http.StatusOK).Body.Bytes())
+	if admin.Request.Limit == nil || *admin.Request.Limit != 1 {
+		t.Fatalf("an Admin read the limit as %v, want 1", admin.Request.Limit)
+	}
+	rec := call(observeRouterAs(svc, user), http.MethodGet, "/api/v1/observe/"+stopped.ID, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the requester's read answered %d: %s", rec.Code, rec.Body)
+	}
+	if got := decodeInto[limitShown](t, rec.Body.Bytes()); got.Request.Limit != nil || got.Request.FailureCode == nil || *got.Request.FailureCode != string(revisions.FailureDailySpendLimit) {
+		t.Fatalf("the requester read %+v, want the failure without the limit", got.Request)
+	}
+	other := submit(t, svc, seedDashboard(t, d, 1), "not stopped by the limit")
+	shown := decodeInto[limitShown](t, newDocumentedObserve(t, svc, bea, nil).call(t, http.MethodGet, "/api/v1/observe/"+other.ID, "", http.StatusOK).Body.Bytes())
+	if shown.Request.Limit != nil {
+		t.Fatalf("an Admin read the limit %v on a run the limit did not stop", *shown.Request.Limit)
 	}
 }
 

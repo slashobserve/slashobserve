@@ -235,6 +235,20 @@ type Chat struct {
 	Scope         []byte
 }
 
+type ChatQueuedTurn struct {
+	ChatID          pgtype.UUID
+	Prompt          string
+	Kind            string
+	ClientID        pgtype.UUID
+	RequestedByName string
+	Origin          pgtype.Text
+	DueAt           pgtype.Timestamptz
+	StartingUntil   pgtype.Timestamptz
+	StartAttempts   int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type Dashboard struct {
 	ID                     pgtype.UUID
 	Title                  string
@@ -733,12 +747,14 @@ type Proposal struct {
 }
 
 type ProposalRevision struct {
-	ProposalID  pgtype.UUID
-	Revision    int32
-	BaseVersion int32
-	Spec        []byte
-	Summary     string
-	CreatedAt   pgtype.Timestamptz
+	ProposalID     pgtype.UUID
+	Revision       int32
+	BaseVersion    int32
+	Spec           []byte
+	Summary        string
+	CreatedAt      pgtype.Timestamptz
+	CheckedPanels  pgtype.Int4
+	PanelsWithData pgtype.Int4
 }
 
 type ProvisionError struct {

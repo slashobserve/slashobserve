@@ -16,7 +16,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `running` | A worker holds its lease and runs the agent. | `cancel`, `conclude`, `pin`, `archive` |
 | `canceling` | The requester canceled it and its worker is stopping. | `cancel`, `pin`, `archive` |
 | `succeeded` | It saved its result: a version, a suggestion, or a finding written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `rerun`, `pin`, `archive` |
-| `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `resume`, `retry`, `rerun`, `pin`, `archive` |
+| `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `conclude`, `keep_build`, `continue`, `resume`, `retry`, `rerun`, `pin`, `archive` |
 | `canceled` | The requester canceled it; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `rerun`, `pin`, `archive` |
 
 | Action | From | To | Event | By |
@@ -25,7 +25,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `claim` | `queued`, `running` | `running` | `run.started` | server |
 | `release` | `running` | `queued` | `run.released` | server |
 | `cancel` | `queued`, `running`, `canceling` | `canceling`, `canceled`, `succeeded` | `run.canceling` or `run.canceled` or `run.succeeded` | requester |
-| `conclude` | `running` | - | - | requester |
+| `conclude` | `running`, `failed` | - | - | requester |
 | `succeed` | `running`, `canceling` | `succeeded` | `run.succeeded` | server |
 | `fail` | `running` | `failed` | `run.failed` | server |
 | `settle` | `queued`, `canceling` | `canceled`, `succeeded` | `run.canceled` or `run.succeeded` | server |
@@ -164,6 +164,16 @@ This state is computed from stored fields on every read; nothing stores it.
 | `moved` | Another run continues this one and took the build (`continued_by` names it). |
 | `committed` | The run's build became the version in `result_version`; a run still `running` or `canceling` reads it from the moment that version is saved. |
 | `proposed` | The run's build became a proposal; a run still `running` or `canceling` reads it from the moment that proposal is opened. |
+
+## Queued chat turn
+
+`GET /chats/{id}` returns the `queued_turn.state` of the one question a chat's owner queued with `PUT /chats/{id}/queued-turn` while a turn was queued or running.
+This state is computed from stored fields on every read; nothing stores it.
+
+| State | When |
+| --- | --- |
+| `waiting` | The chat's owner queued the question while a turn was queued or running; they can still replace or remove it. |
+| `starting` | Every turn of the chat ended, so the server is starting the question as the chat's next turn; it can no longer be changed, and it leaves the chat as a new turn, or as a failed turn when the checks of a new turn refuse it. |
 
 ## Thread reply
 

@@ -106,7 +106,7 @@ func (q *Queries) CountPanelComments(ctx context.Context, arg CountPanelComments
 }
 
 const getProposal = `-- name: GetProposal :one
-SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, p.awaits, r.base_version, r.summary, r.spec, v.version AS merged_version
+SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, p.awaits, r.base_version, r.summary, r.spec, r.checked_panels, r.panels_with_data, v.version AS merged_version
 FROM proposals p
 JOIN proposal_revisions r ON r.proposal_id = p.id AND r.revision = p.revision
 LEFT JOIN dashboard_versions v ON v.merged_proposal_id = p.id
@@ -114,11 +114,13 @@ WHERE p.id = $1
 `
 
 type GetProposalRow struct {
-	Proposal      Proposal
-	BaseVersion   int32
-	Summary       string
-	Spec          []byte
-	MergedVersion pgtype.Int4
+	Proposal       Proposal
+	BaseVersion    int32
+	Summary        string
+	Spec           []byte
+	CheckedPanels  pgtype.Int4
+	PanelsWithData pgtype.Int4
+	MergedVersion  pgtype.Int4
 }
 
 func (q *Queries) GetProposal(ctx context.Context, id pgtype.UUID) (GetProposalRow, error) {
@@ -147,6 +149,8 @@ func (q *Queries) GetProposal(ctx context.Context, id pgtype.UUID) (GetProposalR
 		&i.BaseVersion,
 		&i.Summary,
 		&i.Spec,
+		&i.CheckedPanels,
+		&i.PanelsWithData,
 		&i.MergedVersion,
 	)
 	return i, err
@@ -209,16 +213,18 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 }
 
 const insertProposalRevision = `-- name: InsertProposalRevision :exec
-INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO proposal_revisions (proposal_id, revision, base_version, spec, summary, checked_panels, panels_with_data)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertProposalRevisionParams struct {
-	ProposalID  pgtype.UUID
-	Revision    int32
-	BaseVersion int32
-	Spec        []byte
-	Summary     string
+	ProposalID     pgtype.UUID
+	Revision       int32
+	BaseVersion    int32
+	Spec           []byte
+	Summary        string
+	CheckedPanels  pgtype.Int4
+	PanelsWithData pgtype.Int4
 }
 
 func (q *Queries) InsertProposalRevision(ctx context.Context, arg InsertProposalRevisionParams) error {
@@ -228,6 +234,8 @@ func (q *Queries) InsertProposalRevision(ctx context.Context, arg InsertProposal
 		arg.BaseVersion,
 		arg.Spec,
 		arg.Summary,
+		arg.CheckedPanels,
+		arg.PanelsWithData,
 	)
 	return err
 }

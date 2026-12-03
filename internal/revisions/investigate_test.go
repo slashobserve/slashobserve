@@ -262,3 +262,24 @@ func TestTheWorkerFinishesAnAnsweredRequestByItsFinding(t *testing.T) {
 		})
 	}
 }
+
+func TestAnInvestigationStoppedAtItsCallCeilingConcludesInASuccessor(t *testing.T) {
+	svc, d := newService(t, succeedWith(2))
+	row := investigate(t, svc, revisions.InvestigateParams{})
+	d.Exec(t, "UPDATE agent_requests SET state = 'failed', status = 'failed', failure_code = 'call_ceiling' WHERE id = $1", row.ID)
+	next, err := svc.Conclude(reading(context.Background()), row.ID, user)
+	if err != nil {
+		t.Fatalf("conclude: %v", err)
+	}
+	if next.ID == row.ID || next.ContinuesID != row.ID || !next.ConcludeRequestedAt.Valid || next.ExtraCalls != revisions.ConcludeExtraCalls || revisions.SourceOf(next) != revisions.SourceInvestigate {
+		t.Fatalf("successor = %+v", next)
+	}
+	if _, err := svc.Conclude(reading(context.Background()), row.ID, user); !errors.Is(err, revisions.ErrNotConcludable) {
+		t.Fatalf("second conclude: %v", err)
+	}
+	other := investigate(t, svc, revisions.InvestigateParams{})
+	d.Exec(t, "UPDATE agent_requests SET state = 'failed', status = 'failed', failure_code = 'no_finding' WHERE id = $1", other.ID)
+	if _, err := svc.Conclude(reading(context.Background()), other.ID, user); !errors.Is(err, revisions.ErrNotConcludable) {
+		t.Fatalf("conclude of another failure: %v", err)
+	}
+}

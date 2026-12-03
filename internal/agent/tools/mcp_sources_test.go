@@ -168,8 +168,8 @@ func TestAContextResultIsLabelledAsOutsideTextNamingItsSourceAndTool(t *testing.
 			t.Errorf("notice %q lacks %q", out.Notice, want)
 		}
 	}
-	if res.Step != "Called read_file on code" {
-		t.Errorf("step = %q", res.Step)
+	if res.Step != "Called read_file on code" || res.Source != "code" {
+		t.Errorf("step = %q, source %q", res.Step, res.Source)
 	}
 	if strings.Contains(res.Step, "a.go") {
 		t.Errorf("the step carries an argument value: %q", res.Step)

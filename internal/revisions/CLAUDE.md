@@ -59,6 +59,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - Cancel is a state move: a queued run, or a running one with an expired lease, settles `canceled` at once; a live one moves to `canceling` and its worker finishes it.
 - The lease renewal returns `cancel_requested_at`, and the first report that sees it answers `canceling` with `stop`.
 - Conclude (`POST /observe/{id}/conclude`) only sets `conclude_requested_at` on a running investigation of its requester; the lease renewal returns it and every later report answers `conclude: true`, and the agent, not the server, stops reading and saves the finding.
+  On an investigation failed with a code in `moreCallsFailures` it is a continue (`continueInvestigation`) whose successor is inserted with `conclude_requested_at` set and `ConcludeExtraCalls`; `concludable` (`machine.go`) decides both cases.
 - The canceled outcome is recorded after the saved-version check (`endingOutcome`), so a version saved first still succeeds the run.
 - A run has one successor, held by the unique `agent_requests_successor_key` over `coalesce(retries_id, continues_id)` (`TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued`).
 - Retry is open to anyone who can see the run and may start that kind, and the new run is the caller's.
@@ -73,6 +74,10 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 ## Ending
 
 - `Service.recordEnded` is the one place a terminal move records its activity and calls `Threads.RunEnded`, inside a savepoint.
+- A chat holds at most one queued turn (`chat_queued_turns`, keyed by `chat_id`), written only by `queued.go`; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
+  Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, so a start retried after a crash replays instead of adding a turn.
+  A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`) in the transaction that deletes the queued row; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
+  Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.
 - `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`), and `MarkRunReplied` sets `thread_replied_at` in the reply's transaction.
 - No run resolves a thread.
 - Without an LLM provider comments do not enqueue, so turning an agent on never replays old comments.

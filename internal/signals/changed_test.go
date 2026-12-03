@@ -255,7 +255,8 @@ func TestTheChangedRouteAnswersMovesWithTheirWording(t *testing.T) {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)
 	}
 	want := `{"window_seconds":3600,"refresh_seconds":300,"moves":[{"service":"payment","measure":"errors_per_minute","label":"errors per minute","datasource":"prom",` +
-		`"previous":10,"current":36,"factor":3.6,"direction":"up","change":"up 3.6x","since":"2026-12-03T20:23:00Z"}],` +
+		`"previous":10,"current":36,"factor":3.6,"direction":"up","change":"up 3.6x","since":"2026-12-03T20:23:00Z",` +
+		`"points":[{"at":"2026-12-03T20:19:00Z","value":10},{"at":"2026-12-03T20:21:00Z","value":10},{"at":"2026-12-03T20:23:00Z","value":60},{"at":"2026-12-03T20:25:00Z","value":60}]}],` +
 		`"read":[{"datasource":"prom","type":"prometheus","source":"traces_span_metrics_calls_total","from":"2026-12-03T20:19:00Z","to":"2026-12-03T21:19:00Z","read_at":"2026-12-03T21:19:00Z","services":2,"truncated":false}],"unavailable":[]}`
 	if got := rec.Body.String(); got != want {
 		t.Errorf("body =\n%s\nwant\n%s", got, want)

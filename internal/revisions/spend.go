@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
@@ -17,6 +18,14 @@ func WithDailySpendLimit(usd float64) Option {
 
 func (s *Service) DailySpendLimit() (float64, bool) {
 	return s.dailyMaxCostUSD, s.dailyMaxCostUSD > 0
+}
+
+func (s *Service) spendLimitShownTo(row dbsqlc.AgentRequest, caller auth.Principal) *float64 {
+	limit, set := s.DailySpendLimit()
+	if !set || FailureCode(row.FailureCode.String) != FailureDailySpendLimit || !caller.Role.AtLeast(auth.RoleAdmin) {
+		return nil
+	}
+	return &limit
 }
 
 func utcDayStart(now time.Time) time.Time {

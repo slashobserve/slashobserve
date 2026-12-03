@@ -298,10 +298,14 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 }
 
 // Conclude asks a running investigation to stop reading and save its finding; its worker learns it from the next lease renewal.
+// An investigation that failed at its budget concludes in a successor that starts with the request already made, so the returned run is new.
 func (s *Service) Conclude(ctx context.Context, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, error) {
 	row, err := s.requesterRow(ctx, id, by)
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
+	}
+	if State(row.State) == StateFailed && SourceOf(row) == SourceInvestigate {
+		return s.continueInvestigation(ctx, row, by, ActionConclude, continuation{conclude: true, extraCalls: ConcludeExtraCalls})
 	}
 	if State(row.State) == StateRunning && row.ConcludeRequestedAt.Valid {
 		return row, nil
@@ -431,6 +435,7 @@ type continuation struct {
 	from       pgtype.UUID
 	note       string
 	extraCalls int
+	conclude   bool
 }
 
 func (s *Service) continueInvestigation(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, a Action, cont continuation) (dbsqlc.AgentRequest, error) {
@@ -536,6 +541,7 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 			ContinuesID:      cont.from,
 			ContinueNote:     cont.note,
 			ExtraCalls:       cont.extraCalls,
+			Conclude:         cont.conclude,
 
 			Assignee:        assignee,
 			ThreadMessageID: threadMessage,

@@ -457,12 +457,18 @@ func TestCheckProposalRunsTheQueriesTheProposalChanges(t *testing.T) {
 	}
 	p.setFail("y1", true)
 
-	if err := r.service.CheckProposal(reading(t.Context()), testUser, id, 1, parse("m0", "x1"), false); err != nil {
+	check, err := r.service.CheckProposal(reading(t.Context()), testUser, id, 1, parse("m0", "x1"), false)
+	if err != nil {
 		t.Fatalf("a proposal whose queries run: %v", err)
 	}
-	_ = wantInvalid(t, r.service.CheckProposal(reading(t.Context()), testUser, id, 1, parse("m0", "y1"), false))
-	_ = wantInvalid(t, r.service.CheckProposal(reading(t.Context()), testUser, id, 1, parse("m0", "y1"), true))
-	if err := r.service.CheckProposal(reading(t.Context()), testUser, id, 9, parse("m0", "x1"), false); !errors.Is(err, ErrNotFound) {
+	if check != (QueryCheck{Checked: 1, WithData: 1}) {
+		t.Fatalf("check = %+v, want the one changed panel checked with data", check)
+	}
+	_, err = r.service.CheckProposal(reading(t.Context()), testUser, id, 1, parse("m0", "y1"), false)
+	_ = wantInvalid(t, err)
+	_, err = r.service.CheckProposal(reading(t.Context()), testUser, id, 1, parse("m0", "y1"), true)
+	_ = wantInvalid(t, err)
+	if _, err := r.service.CheckProposal(reading(t.Context()), testUser, id, 9, parse("m0", "x1"), false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown base: err = %v, want not found", err)
 	}
 	if got := r.latestNumber(t, id); got != 1 {
