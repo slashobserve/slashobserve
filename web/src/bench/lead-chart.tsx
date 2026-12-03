@@ -40,7 +40,7 @@ import {
 } from "./lead-chart-model"
 import { useRailStore } from "./rail-store"
 
-const chartHeight = 200
+const chartHeight = 150
 const noVars = {}
 
 function ignoreRangeSelect() {}
