@@ -1,7 +1,9 @@
 import { screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { completing } from "@/test/api-fixtures"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { completing, fixture } from "@/test/api-fixtures"
+import { redactedRun } from "@/test/agent-request"
 import { renderWithProviders } from "@/test/render"
 
 import { RequestTurn, workingText, type TurnSummary } from "./request-turn"
@@ -175,6 +177,34 @@ describe("RequestTurn while a run settles", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.queryByText("No steps recorded")).toBeNull()
     expect(screen.queryByText(/finished without a dashboard/)).toBeNull()
+  })
+
+  it("offers Re-run once, on the answer card", async () => {
+    const detail = redactedRun({
+      id: "c4d5e6f7-1b2c-4d3e-8f4a-5b6c7d8e9f09",
+      kind: "build",
+      redacted: false,
+      dashboard_id: null,
+      status: "succeeded",
+      state: "succeeded",
+      result_kind: "answer",
+      allowed_actions: ["rerun"],
+      requested_by: { kind: "user", id: "viewer-1", name: "Ada" },
+      finished_at: "2026-11-21T10:01:00Z",
+      finding: fixture(componentSchemas.Finding, {
+        id: "f1",
+        title: "Checkout",
+        markdown: "Checkout is fine.",
+        from: "2026-11-21T09:00:00Z",
+        to: "2026-11-21T10:00:00Z",
+      }),
+    })
+    serve(detail)
+    renderTurn({ ...answered, ...detail })
+    expect(
+      await screen.findByRole("button", { name: "Re-run" })
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole("button", { name: "Re-run" })).toHaveLength(1)
   })
 
   it("waits for the answer instead of saying nothing was produced", async () => {

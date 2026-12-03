@@ -534,6 +534,11 @@ export function RequestTurn({
     !active && request.status === "succeeded" && !detailsOpen
       ? problemSteps(steps, partial)
       : []
+  const answerOffersRerun =
+    answers &&
+    request.status === "succeeded" &&
+    detail?.finding != null &&
+    !investigates
   const controls =
     detail !== undefined &&
     (detail.can_cancel ||
@@ -868,7 +873,7 @@ export function RequestTurn({
       detail.versions?.at(-1)?.id === detail.id ? (
         <VersionsStrip request={detail} />
       ) : null}
-      {!active && detail !== undefined ? (
+      {!active && detail !== undefined && !answerOffersRerun ? (
         <RerunControl
           request={detail}
           admin={principal.role === "admin"}
