@@ -40,8 +40,9 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); agent text renders backtick code spans as code and everything else literally, so links, images and headings never render.
 - Who made a change is the server's `actor.label` and `actor.client`; `src/lib/origin.ts` adds only the words Web, CLI and API.
 - `src/observe/request-actions.tsx` is the only place Cancel, Stop and Continue render, from `allowed_actions`, `can_cancel`, `state` and `result_kind`; the browser never derives them from other fields.
-- Every build read goes through `readBuild` (`src/observe/build.ts`), which treats a 404 `not_found` as a finished run when `buildBecameVersion` says the build is becoming a version.
+- Every build read goes through `readBuild` (`src/observe/build.ts`), which treats a 404 `not_found` as a finished run when `buildBecameVersion` says the build is becoming a version or a proposal.
 - `runPage` (`src/observe/run-page.ts`) is the one place that decides where a run's page goes as the run moves (its chat, its build page or the saved dashboard with the chat open), from `state`, `result_kind` and where the viewer is; every automatic navigation tied to a run goes through `useRunPageMove`, never an effect of its own.
+  A run that ends in a proposal stays on, or goes to, its chat, where the requester applies it; nothing opens the dashboard until it is applied.
 - `deliveryGate` (`src/conversation/delivery.ts`) is the one rule for when a composer may send to an agent, and `planSend` (`send-plan.ts`) the one rule for what a send does.
 - Shell pages read activity only through `useActivitySubscription` on the shell's one stream (`src/live/activity-stream.tsx`), never an EventSource of their own.
 - Keep long-lived streams per page few, because HTTP/1.1 allows 6 connections per origin.

@@ -251,7 +251,16 @@ describe("chatOutcome", () => {
       "Answered, dashboard unchanged",
     ],
     ["a suggestion", { result_kind: "suggestion" }, "Suggested a panel"],
-    ["a proposal", { result_kind: "proposal" }, "Opened a proposal"],
+    ["a proposal", { result_kind: "proposal" }, "Proposed a change"],
+    [
+      "a proposal on a dashboard",
+      {
+        result_kind: "proposal",
+        dashboard_id: "d1",
+        dashboard_title: "Checkout overview",
+      },
+      "Proposal for Checkout overview",
+    ],
     ["nothing", { result_kind: "none" }, "Nothing saved"],
   ] as const)("describes %s", (_name, overrides, text) => {
     expect(chatOutcome(summary(overrides))).toBe(text)

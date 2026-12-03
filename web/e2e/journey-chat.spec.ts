@@ -151,9 +151,14 @@ for (const colorScheme of ["light", "dark"] as const) {
         expect((await revisionCreated).status()).toBe(202)
 
         const turns = page.getByRole("region", { name: /^Request / })
-        await expect(turns.last().getByText(/Saved as version 2/)).toBeVisible({
+        const proposal = turns.last().getByRole("region", { name: "Proposal" })
+        await expect(proposal.getByText("Proposal ready")).toBeVisible({
           timeout: agentTimeout,
         })
+        await proposal
+          .getByRole("button", { name: "Apply as version 2", exact: true })
+          .click()
+        await expect(proposal.getByText("Applied as version 2")).toBeVisible()
         await expect(turns.last().getByText(/^Ran \d+ steps?/)).toBeVisible()
         await expect(page).toHaveURL(new RegExp(`/c/${firstId}$`))
         await expect(turns.first()).toContainText(askPrompt)

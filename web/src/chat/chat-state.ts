@@ -73,7 +73,9 @@ function succeededOutcome(request: RequestSummary): string {
     case "suggestion":
       return "Suggested a panel"
     case "proposal":
-      return "Opened a proposal"
+      return request.dashboard_title === null
+        ? "Proposed a change"
+        : `Proposal for ${request.dashboard_title}`
     case "none":
       return "Nothing saved"
   }

@@ -7,6 +7,7 @@ import {
   entryWith,
   fixturePrompt,
   holdRequestsRunning,
+  mergeProposalFromActivity,
 } from "./activity"
 import { createComment, createDashboard, loadSpec, uniqueTitle } from "./api"
 import {
@@ -204,10 +205,15 @@ test.describe("with the replay agent", () => {
     await expect(
       entry.getByText(`Revise the dashboard: ${perRouteChange}`)
     ).toBeVisible()
-    await expect(
-      entry.getByText("Saved version 2 of this dashboard.")
-    ).toBeVisible({ timeout: agentTimeout })
+    await expect(entry.getByText(/^Opened a proposal/)).toBeVisible({
+      timeout: agentTimeout,
+    })
     await expect(running).toHaveCount(0, { timeout: agentTimeout })
+    await expect(version).toHaveCount(0)
+    await expect(versionButton(page)).toHaveText("Live · v1")
+
+    await mergeProposalFromActivity(page, 2, agentTimeout)
+    await openCard(page, id)
     await expect(version).toHaveCount(1)
     await expect(
       version.getByRole("link", { name: /See changes/ })
@@ -249,9 +255,13 @@ test.describe("with the replay agent", () => {
     await expect(
       thread.getByText(`Revise the dashboard: ${p99Change}`)
     ).toBeVisible()
-    await expect(
-      thread.getByText("Saved version 2 of this dashboard.")
-    ).toBeVisible({ timeout: agentTimeout })
+    await expect(thread.getByText(/^Opened a proposal/)).toBeVisible({
+      timeout: agentTimeout,
+    })
+    await expect(versionButton(page)).toHaveText("Live · v1")
+
+    await mergeProposalFromActivity(page, 2, agentTimeout)
+    await openCard(page, id)
     await expect(promptEntries).toHaveCount(1)
     await expect(
       entryWith(page, 'Added "p99 latency"').filter({

@@ -56,11 +56,11 @@ export function savedDashboardOf(
   switch (run.result_kind) {
     case "version":
     case "partial_version":
-    case "proposal":
       return run.dashboard_id
     case "observation":
     case "answer":
       return run.result_version === null ? null : run.dashboard_id
+    case "proposal":
     case "suggestion":
     case "none":
       return null
@@ -148,7 +148,7 @@ export function buildBecameVersion(run: RunFacts): boolean {
       return run.build === null || finishingBuild(run)
     case "succeeded":
     case "stopped":
-      return savedDashboardOf(run) !== null
+      return savedDashboardOf(run) !== null || run.result_kind === "proposal"
   }
 }
 

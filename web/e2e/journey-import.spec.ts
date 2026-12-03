@@ -2,8 +2,8 @@ import { join } from "node:path"
 
 import type { Page } from "@playwright/test"
 
-import { card, entries, entryWith } from "./activity"
-import { panel } from "./dashboards"
+import { card, entries, entryWith, mergeProposalFromActivity } from "./activity"
+import { openDashboard, panel } from "./dashboards"
 import { expect, failedResourceLogged, test } from "./fixtures"
 
 const agentTimeout = 90_000
@@ -245,6 +245,16 @@ test("fixes an unverified panel with the agent", async ({ page, request }) => {
     await expect(
       thread.getByText(`Revise the dashboard: ${fixChange}`)
     ).toBeVisible()
+    await expect(thread.getByText(/^Opened a proposal/)).toBeVisible({
+      timeout: agentTimeout,
+    })
+    await expect(version).toHaveCount(0)
+  })
+
+  await test.step("apply the proposal", async () => {
+    await mergeProposalFromActivity(page, 2, agentTimeout)
+    await openDashboard(page, dashboardId)
+    await expect(card(page)).toBeVisible()
   })
 
   await test.step("see version 2", async () => {

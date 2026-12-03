@@ -36,6 +36,7 @@ import { runWords } from "@/observe/run-words"
 import { useRunPageMove } from "@/observe/use-run-page-move"
 import { useSettledRefresh } from "@/observe/use-settled-refresh"
 
+import { RunProposal } from "@/bench/run-proposal"
 import { FindingCard } from "@/findings/finding-card"
 import type { Finding } from "@/findings/queries"
 
@@ -86,6 +87,7 @@ export type TurnSummary = OriginFields & {
   continued_by: string | null
   retried_by: string | null
   continue_note: string | null
+  proposal_id?: string | null | undefined
   from?: string | null
   to?: string | null
 }
@@ -472,6 +474,13 @@ export function RequestTurn({
                 savedBuild && words !== null ? { prompt: words } : undefined
               }
               addMissing={latest}
+            />
+          ) : null}
+          {request.proposal_id != null &&
+          (request.status === "succeeded" || live?.settled === "proposed") ? (
+            <RunProposal
+              proposalId={request.proposal_id}
+              dashboardTitle={dashboardTitle}
             />
           ) : null}
           {request.status === "failed" && !savedBuild ? (

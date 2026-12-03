@@ -94,8 +94,12 @@ The dashboard changes only when you choose **Revise the dashboard** on an answer
 2. When a change fits, the answer offers it with **Revise the dashboard**.
 3. Choose **Revise the dashboard**.
    The chat starts its next turn as a revision that applies that answer, so the server takes the answer's suggested change as its prompt.
-4. The revision saves the result as the next version of the dashboard.
-   The turn reads "Saved as version N".
+4. The revision ends in a [proposal](../concepts/proposals.md): nothing on the dashboard changes yet.
+   The turn shows a proposal card that reads "Proposal ready", with the dashboard and "version 7 → 8", the panels added, changed, removed and moved, and one line per panel.
+   A removal is spelled out, such as "This removes the panel “Error spans” and its 2 comments. They stay in version 7."
+5. Choose **Apply as version N** to save it as the next version, or **Withdraw** to drop it.
+   The card then reads "Applied as version N" or "Withdrawn"; **Open proposal** opens its page with the field-by-field difference.
+   When the dashboard changed since, in a way that needs a choice, **Apply** stays off and the card sends you to the proposal page.
 
 Once the change is asked for, or was already applied from that answer, the button reads **Revision asked for**, in the chat and in any thread the answer is in.
 It stays off until you reload the page.
@@ -106,7 +110,8 @@ On a [starter dashboard](activity.md#audit-folder) the answer keeps its suggeste
 On an answer about a dashboard, the evidence chip and **Revise the dashboard** work as in a [comment thread](review.md#ask-the-agent-from-a-comment).
 
 You need Comment on the dashboard's folder, which Commenters, Editors and Admins have by default.
-With Comment but not Edit, a revise ends as a [proposal](../concepts/proposals.md) that someone with Edit merges.
+With Comment but not Edit, the proposal waits for someone with Edit: the card reads "Waiting for Priya", naming the editor who saved the latest version, or "Waiting for an editor", and the proposal goes to their Inbox.
+You can still withdraw it.
 It does not need to have been your dashboard.
 See [Roles](../teams/roles.md).
 
@@ -460,7 +465,8 @@ History says for each chat its state (Running, Stopped or Done) and then what it
 - "Saved part of `<dashboard>`" for a build that stopped and was saved in part;
 - "Answered, no dashboard" when you asked for a dashboard and the agent only answered;
 - "Answered, dashboard unchanged" for a question about a dashboard;
-- "Suggested a panel" or "Opened a proposal" for a run that ended on a suggested panel or a proposal;
+- "Suggested a panel" for a run that ended on a suggested panel;
+- "Proposal for `<dashboard>`" for a revise, which ends in a proposal, or "Proposed a change" when you cannot see the dashboard;
 - "Answered in `<title>`", with the observation it was saved to, for an investigation, as long as you can open that observation's folder;
 - "Saved an observation" for the same case when you cannot see its title;
 - "Answered, no observation" for an investigation whose answer stayed in the chat;
@@ -804,7 +810,8 @@ In the conversation, a turn sent from the dashboard shows "Sent from the dashboa
 
 While a request runs, its entry in the activity pane shows the latest three phases of its timeline, with **Show all steps** for the rest, how long it has been running, and **Cancel run** for the person who asked.
 While your own request runs, the same stop button sits next to the send button.
-When the request saves a version, its entry reads "Saved as version N" with a link to the change between that version and the one before, and says how long the run took.
+A revise ends in a proposal: in the Chat tab the turn shows the proposal card with **Apply as version N**, and in the activity pane the reply reads "Opened a proposal" and the proposal is listed until it is merged.
+When a version is saved, its entry reads "Saved as version N" with a link to the change between that version and the one before, and says how long the run took.
 The dashboard reloads the new version, and panels the version added fade in once.
 
 ### Who reads a chat

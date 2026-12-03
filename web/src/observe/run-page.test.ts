@@ -160,14 +160,15 @@ describe("runPage on the build page", () => {
     })
   })
 
-  it("opens the dashboard of a proposal", () => {
-    expect(
-      from(buildPage, {
-        ...saved,
-        result_kind: "proposal",
-        result_version: null,
-      })
-    ).toEqual(toDashboard)
+  it("sends a proposal to its chat page, where it is applied", () => {
+    const proposed = {
+      ...saved,
+      result_kind: "proposal" as const,
+      result_version: null,
+    }
+    expect(from(buildPage, proposed)).toEqual(toChat)
+    expect(from(watchingChat, proposed)).toEqual(stay)
+    expect(from(pane, proposed)).toEqual(stay)
   })
 
   it.each(["answer", "observation", "suggestion", "none"] as const)(
@@ -324,7 +325,7 @@ describe("savedDashboardOf", () => {
   it.each<[RunFacts["result_kind"], number | null, string | null]>([
     ["version", 1, "d1"],
     ["partial_version", 1, "d1"],
-    ["proposal", null, "d1"],
+    ["proposal", null, null],
     ["observation", 1, "d1"],
     ["answer", 1, "d1"],
     ["observation", null, null],
@@ -345,6 +346,11 @@ describe("buildBecameVersion", () => {
     ["a run that settled saved", { ...building, settled: "saved" }, true],
     ["a saved version", saved, true],
     ["an answer", answered, false],
+    [
+      "a proposal",
+      { ...saved, result_kind: "proposal", result_version: null },
+      true,
+    ],
     ["a stopped build", { ...building, state: "failed" }, false],
     [
       "a kept build",
