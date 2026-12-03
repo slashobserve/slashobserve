@@ -224,6 +224,7 @@ function NewChat({
           layout="page"
           rows={2}
           autoFocus
+          importLink={false}
           contextChips={[
             { id: "dashboard", label: dashboardTitle },
             ...panelChips(panel),
