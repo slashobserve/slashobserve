@@ -271,16 +271,19 @@ export function StartRail({
   caption,
   reading,
   pending,
+  closed,
   onStart,
+  onClosedChange: setClosed,
 }: {
   scope: ScopeDraft
   moves: readonly SignalMove[]
   caption: string
   reading: boolean
   pending: boolean
+  closed: boolean
   onStart: Start
+  onClosedChange: (closed: boolean) => void
 }) {
-  const [closed, setClosed] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)

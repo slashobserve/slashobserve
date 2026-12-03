@@ -7,15 +7,10 @@ import {
 } from "lucide-react"
 import { useRouteContext } from "@tanstack/react-router"
 
-import { draftOf, type ScopeDraft } from "@/bench/scope"
-import { followUpQuestions } from "@/bench/start-model"
-import {
-  SuggestionText,
-  useScopeSuggestions,
-  useStartFromHome,
-} from "@/bench/start-signals"
+import { draftOf, turnScopeOf, type ScopeDraft } from "@/bench/scope"
+import { followUpQuestions, scopePlaceholder } from "@/bench/start-model"
+import { useScopeSuggestions } from "@/bench/start-signals"
 import { useOpenSentTurn } from "@/chat/open-sent"
-import { composerPlaceholder } from "@/chat/prompt-length"
 import type { Example } from "@/chat/examples"
 import { useChooseExample } from "@/chat/use-choose-example"
 import { useExamples } from "@/chat/use-examples"
@@ -25,6 +20,7 @@ import { Composer } from "@/conversation/composer"
 import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
 import { agentZone } from "@/lib/time"
+import { useNarrow } from "@/lib/use-narrow"
 import { NewObservationForm } from "@/observations/new-observation-form"
 import { useCreateObservation } from "@/observations/queries"
 
@@ -33,6 +29,7 @@ import { ImportStart } from "./import-start"
 import { noDatasourcePlaceholder, useNoDatasource } from "./no-datasources"
 
 type Props = {
+  scope: ScopeDraft
   tab: HomeTab
   onTabChange: (tab: HomeTab) => void
   autoFocusTab: HomeTab | null
@@ -80,11 +77,19 @@ function NewObservationTab({ autoFocus }: { autoFocus: boolean }) {
   )
 }
 
-function AskTab({ autoFocus }: { autoFocus: boolean }) {
+function AskTab({
+  scope,
+  autoFocus,
+}: {
+  scope: ScopeDraft
+  autoFocus: boolean
+}) {
   const noDatasource = useNoDatasource()
+  const narrow = useNarrow()
   const model = useComposer({
     subject: null,
     place: { kind: "chat", chatId: null },
+    scope: turnScopeOf(scope),
     gate: ungated,
     onSent: useOpenSentTurn(),
   })
@@ -96,14 +101,16 @@ function AskTab({ autoFocus }: { autoFocus: boolean }) {
       importLink={false}
       rows={3}
       disabled={noDatasource}
-      placeholder={noDatasource ? noDatasourcePlaceholder : composerPlaceholder}
+      placeholder={
+        noDatasource ? noDatasourcePlaceholder : scopePlaceholder(scope, narrow)
+      }
       autoFocus={autoFocus}
       promptPicker
     />
   )
 }
 
-export function TaskCard({ tab, onTabChange, autoFocusTab }: Props) {
+export function TaskCard({ scope, tab, onTabChange, autoFocusTab }: Props) {
   return (
     <div className="rounded-card border bg-card focus-within:border-foreground">
       <Tabs
@@ -130,7 +137,7 @@ export function TaskCard({ tab, onTabChange, autoFocusTab }: Props) {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="ask">
-          <AskTab autoFocus={autoFocusTab === "ask"} />
+          <AskTab scope={scope} autoFocus={autoFocusTab === "ask"} />
         </TabsContent>
         <TabsContent value="observe">
           <NewObservationTab autoFocus={autoFocusTab === "observe"} />
@@ -163,35 +170,13 @@ export function ExampleChips({
   const suggested = useScopeSuggestions(
     draft,
     principal.role === "admin",
-    source.agentReady
+    source.agentReady && questionsOnly
   )
   const { choose, pending } = useChooseExample()
-  const starter = useStartFromHome(draft)
-  const busy = pending || starter.pending || disabled
   const questions = followUpQuestions(suggested)
   const fallback = questionsOnly ? source.questions : source.examples
   const shown = questionsOnly && questions.length > 0 ? questions : fallback
   if (!source.agentReady) return null
-
-  if (!questionsOnly && suggested.length > 0) {
-    return (
-      <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-        {suggested.map((suggestion) => (
-          <Button
-            key={`${suggestion.kind}:${suggestion.text}`}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-auto min-h-7 py-1 text-left font-normal whitespace-normal text-muted-foreground narrow:min-h-11"
-            disabled={busy}
-            onClick={() => starter.chooseSuggestion(suggestion)}
-          >
-            <SuggestionText suggestion={suggestion} />
-          </Button>
-        ))}
-      </div>
-    )
-  }
   if (shown.length === 0) return null
 
   return (
@@ -203,7 +188,7 @@ export function ExampleChips({
           variant="outline"
           size="sm"
           className="font-normal narrow:h-11"
-          disabled={busy}
+          disabled={pending || disabled}
           onClick={() => (onChoose ?? choose)(example)}
         >
           {example.label}
