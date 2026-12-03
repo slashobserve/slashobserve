@@ -439,6 +439,7 @@ function textsOf(in_: FindingInput): string[] {
     ...(in_.claims ?? []),
     ...(in_.ruled_out ?? []),
     ...(in_.next_steps ?? []),
+    ...(in_.hypotheses ?? []),
   ]
 }
 

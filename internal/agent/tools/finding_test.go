@@ -991,3 +991,33 @@ func TestSaveFindingKeepsWhatItCheckedAndWhatNot(t *testing.T) {
 		t.Errorf("coverage = %+v", f.Coverage)
 	}
 }
+
+func TestAnInvestigationKeepsItsHypothesesAndTheReadsBehindItsCause(t *testing.T) {
+	r := newFindingRig(t)
+	run := investigateRun(time.Time{}, time.Time{})
+	body := `{"markdown":"Cart failed after the deploy.","evidence":[` + evidencePanel("Errors", "up") + `],` +
+		`"causes":[{"component":{"kind":"service","name":"cart"},"kind":"deploy","mechanism":"Cart failed after the deploy.","evidence":{"panels":["evidence-1"]}}],` +
+		`"hypotheses":[{"text":"The deploy","status":"confirmed","evidence":["evidence-1"]},{"text":"Node pressure","status":"ruled_out"}]}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, body)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.Structured
+	if strength := s.Strength(); strength == nil || *strength != 1 || len(s.Hypotheses) != 2 || strings.Join(s.RuledOut, "|") != "Node pressure" {
+		t.Errorf("structured = %+v, want strength 1, two hypotheses and ruled_out filled", s)
+	}
+	bad := strings.Replace(body, `"panels":["evidence-1"]`, `"panels":["evidence-2"]`, 1)
+	res = r.callIn(t, &Run{Mode: ModeInvestigate, Prompt: "again", Investigation: true}, editorCaller, nameSaveFinding, bad)
+	if body, ok := res.Content.(errorBody); !res.IsError || !ok || !strings.Contains(body.Message, "causes[0].evidence.panels names evidence-2") {
+		t.Errorf("a cause citing a panel the finding lacks: %#v", res.Content)
+	}
+}

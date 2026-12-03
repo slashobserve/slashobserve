@@ -150,12 +150,16 @@ export function claimFigures(ledger: Ledger, text: string): ClaimFigure[] {
   return out
 }
 
-function claimsOf(finding: Fields): Fields[] {
-  const claims: unknown = finding["claims"]
-  if (!Array.isArray(claims)) {
+function itemsOf(finding: Fields, key: string): Fields[] {
+  const items: unknown = finding[key]
+  if (!Array.isArray(items)) {
     return []
   }
-  return Array.from(claims, (c: unknown) => c).filter(isFields)
+  return Array.from(items, (c: unknown) => c).filter(isFields)
+}
+
+function claimsOf(finding: Fields): Fields[] {
+  return itemsOf(finding, "claims")
 }
 
 function withoutModelScores(finding: Fields): void {
@@ -211,6 +215,13 @@ export function savedFinding(
     const list = out[key]
     if (Array.isArray(list)) {
       out[key] = list.map(rendered)
+    }
+  }
+  for (const hypothesis of itemsOf(out, "hypotheses")) {
+    for (const key of ["text", "detail"]) {
+      if (key in hypothesis) {
+        hypothesis[key] = rendered(hypothesis[key])
+      }
     }
   }
   for (const claim of claimsOf(out)) {

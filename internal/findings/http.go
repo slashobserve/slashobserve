@@ -58,6 +58,7 @@ type TriggerJSON struct {
 }
 
 type CauseEvidenceJSON struct {
+	Panels   []string `json:"panels"`
 	Facts    []string `json:"facts"`
 	TraceIDs []string `json:"trace_ids"`
 	Queries  []string `json:"queries"`
@@ -77,6 +78,7 @@ type CauseJSON struct {
 	Confidence *float64          `json:"confidence"`
 	Band       *string           `json:"band"`
 	Stated     bool              `json:"stated"`
+	Reads      *int              `json:"reads"`
 }
 
 func componentJSON(c Component) ComponentJSON {
@@ -90,11 +92,12 @@ func CausesJSON(causes []Cause) []CauseJSON {
 			Component: componentJSON(c.Component), Kind: c.Kind, Mechanism: c.Mechanism,
 			Onset: httpapi.FormatOptionalTime(c.Onset), Affected: []ComponentJSON{}, Relation: c.Relation(), KnockOnOf: c.KnockOnOf,
 			Evidence: CauseEvidenceJSON{
+				Panels:   append([]string{}, c.Evidence.Panels...),
 				Facts:    append([]string{}, c.Evidence.Facts...),
 				TraceIDs: append([]string{}, c.Evidence.TraceIDs...),
 				Queries:  append([]string{}, c.Evidence.Queries...),
 			},
-			Estimate: httpapi.OptionalString(c.Estimate), Confidence: c.Score, Band: httpapi.OptionalString(c.Band), Stated: c.Stated,
+			Estimate: httpapi.OptionalString(c.Estimate), Confidence: c.Score, Band: httpapi.OptionalString(c.Band), Stated: c.Stated, Reads: c.Reads,
 		}
 		if t := c.Trigger; t != nil {
 			j.Trigger = &TriggerJSON{Kind: t.Kind, Key: t.Key, Value: httpapi.OptionalString(t.Value)}
@@ -108,14 +111,31 @@ func CausesJSON(causes []Cause) []CauseJSON {
 }
 
 type StructuredJSON struct {
-	RootCause  *RootCauseJSON `json:"root_cause"`
-	Causes     []CauseJSON    `json:"causes"`
-	Onset      *string        `json:"onset"`
-	Impact     *string        `json:"impact"`
-	Confidence *string        `json:"confidence"`
-	RuledOut   []string       `json:"ruled_out"`
-	NextSteps  []string       `json:"next_steps"`
-	NoIncident bool           `json:"no_incident"`
+	RootCause  *RootCauseJSON   `json:"root_cause"`
+	Causes     []CauseJSON      `json:"causes"`
+	Onset      *string          `json:"onset"`
+	Impact     *string          `json:"impact"`
+	Confidence *string          `json:"confidence"`
+	RuledOut   []string         `json:"ruled_out"`
+	NextSteps  []string         `json:"next_steps"`
+	NoIncident bool             `json:"no_incident"`
+	Strength   *int             `json:"strength"`
+	Hypotheses []HypothesisJSON `json:"hypotheses"`
+}
+
+type HypothesisJSON struct {
+	Text     string   `json:"text"`
+	Status   string   `json:"status"`
+	Evidence []string `json:"evidence"`
+	Detail   *string  `json:"detail"`
+}
+
+func HypothesesJSON(hypotheses []Hypothesis) []HypothesisJSON {
+	out := make([]HypothesisJSON, len(hypotheses))
+	for i, h := range hypotheses {
+		out[i] = HypothesisJSON{Text: h.Text, Status: h.Status, Evidence: append([]string{}, h.Evidence...), Detail: httpapi.OptionalString(h.Detail)}
+	}
+	return out
 }
 
 func StructuredJSONOf(s Structured) StructuredJSON {
@@ -127,6 +147,8 @@ func StructuredJSONOf(s Structured) StructuredJSON {
 		NextSteps:  append([]string{}, s.NextSteps...),
 		NoIncident: s.NoIncident,
 		Causes:     CausesJSON(s.Causes),
+		Strength:   s.Strength(),
+		Hypotheses: HypothesesJSON(s.Hypotheses),
 	}
 	if s.RootCause != nil {
 		out.RootCause = &RootCauseJSON{Component: s.RootCause.Component, Kind: s.RootCause.Kind, Summary: s.RootCause.Summary}

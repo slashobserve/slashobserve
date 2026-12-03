@@ -14,7 +14,11 @@ END);
 ALTER TABLE findings ADD COLUMN coverage jsonb;
 ALTER TABLE findings ADD CONSTRAINT findings_coverage_check CHECK (coverage IS NULL OR jsonb_typeof(coverage) = 'object');
 
+ALTER TABLE findings ADD COLUMN hypotheses jsonb;
+ALTER TABLE findings ADD CONSTRAINT findings_hypotheses_check CHECK (hypotheses IS NULL OR (jsonb_typeof(hypotheses) = 'array' AND jsonb_array_length(hypotheses) <= 6));
+
 -- +goose Down
+ALTER TABLE findings DROP COLUMN hypotheses;
 ALTER TABLE findings DROP COLUMN coverage;
 ALTER TABLE findings DROP CONSTRAINT findings_evidence_check;
 ALTER TABLE findings ADD CONSTRAINT findings_evidence_check CHECK (

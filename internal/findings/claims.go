@@ -177,6 +177,16 @@ func (in SaveInput) CheckEvidenceRefs() error {
 			return err
 		}
 	}
+	for i, c := range in.Structured.Causes {
+		if err := checkRefs(fmt.Sprintf("causes[%d].evidence.panels", i), c.Evidence.Panels, len(in.Evidence)); err != nil {
+			return err
+		}
+	}
+	for i, h := range in.Structured.Hypotheses {
+		if err := checkRefs(fmt.Sprintf("hypotheses[%d].evidence", i), h.Evidence, len(in.Evidence)); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

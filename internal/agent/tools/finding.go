@@ -60,6 +60,7 @@ const (
 	propFindingRuledOut = `"ruled_out":{"type":"array","maxItems":5,"items":{"type":"string","maxLength":200}}`
 	propFindingNext     = `"next_steps":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":200}}`
 	propFindingNoInc    = `"no_incident":{"type":"boolean"}`
+	propFindingHyps     = `"hypotheses":{"type":"array","maxItems":6,"description":"The possible causes you tested, confirmed or ruled out, each with the evidence panels that decided it; ruled_out is filled from them when left out.","items":{"type":"object","properties":{"text":{"type":"string","maxLength":160},"status":{"type":"string","enum":["confirmed","ruled_out"]},"evidence":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}},"detail":{"type":"string","maxLength":200}},"required":["text","status"],"additionalProperties":false}}`
 
 	propCauseComponent = `{"type":"object","properties":{"kind":{"type":"string","enum":["service","pod","deployment","config","flag","datastore","dependency","node","other"]},"name":{"type":"string","maxLength":120},"namespace":{"type":"string","maxLength":120}},"required":["kind","name"],"additionalProperties":false}`
 	propFindingCauses  = `"causes":{"type":"array","maxItems":6,"description":"Each cause the evidence supports, most confident first; none added to be safe. A service failing only on another listed cause's calls sets knock_on_of to that cause's index. estimate is your own confidence.","items":{"type":"object","properties":{` +
@@ -67,14 +68,14 @@ const (
 		`"mechanism":{"type":"string","maxLength":300,"description":"One sentence: how it failed, with the changed value."},` +
 		`"trigger":{"type":"object","properties":{"kind":{"type":"string","enum":["feature_flag","config_value","deploy","traffic","dependency","unknown"]},"key":{"type":"string","maxLength":200,"description":"Flag key, setting, version or name exactly as the system spells it."},"value":{"type":"string","maxLength":200}},"required":["kind","key"],"additionalProperties":false},` +
 		`"onset":{"type":"string"},"affected":{"type":"array","maxItems":8,"items":` + propCauseComponent + `},"knock_on_of":{"type":"integer","minimum":0,"maximum":5},` +
-		`"evidence":{"type":"object","properties":{"facts":{"type":"array","maxItems":12,"items":{"type":"string"}},"trace_ids":{"type":"array","maxItems":4,"items":{"type":"string"}}},"additionalProperties":false},` +
+		`"evidence":{"type":"object","properties":{"panels":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}},"facts":{"type":"array","maxItems":12,"items":{"type":"string"}},"trace_ids":{"type":"array","maxItems":4,"items":{"type":"string"}}},"additionalProperties":false},` +
 		`"estimate":{"type":"string","enum":["high","medium","low"]}{cause_agent_props}},"required":["component","kind","mechanism"],"additionalProperties":false}}`
 
 	maxSuggestedChangeRunes = 500
 
 	schemaFindingHead       = `{"type":"object","properties":{` + propFindingTitle + `,` + propFindingMarkdown + `,` + propFindingEvidence + `,` + propFindingFrom + `,` + propFindingTo + `,`
 	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `,` + propFindingClaims + `,` + propFindingNotChecked + `{checked_prop}{finding_agent_props}`
-	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc
+	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc + `,` + propFindingHyps
 	schemaFindingEnd        = `},"required":["markdown"],"additionalProperties":false}`
 
 	schemaSaveFinding = schemaFindingHead + propFindingAskOn + `,` + schemaFindingPlain + schemaFindingStructured + schemaFindingEnd
@@ -206,6 +207,10 @@ func (r *Registry) saveFinding(ctx context.Context, input json.RawMessage) (Resu
 	save.SuggestedChange, save.ObserveWorthy = suggested, in.ObserveWorthy
 	scoreNote := scoredCauses(ctx, &extras.structured, agent)
 	save.Structured = extras.structured
+	if err := save.CheckEvidenceRefs(); err != nil {
+		return invalid("%s", err), nil
+	}
+	save.SettleReads()
 	if agent.hasUnverify {
 		save.Unverified = agent.unverified
 	}

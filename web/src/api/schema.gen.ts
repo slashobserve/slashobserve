@@ -7455,6 +7455,8 @@ export interface components {
             /** @description The index in `causes` of the cause this one follows; null for an independent cause. */
             knock_on_of: number | null;
             evidence: {
+                /** @description The finding's evidence panels that show this cause, `evidence-1` being the first; empty when the agent named none, and for a finding saved before cause panels existed. */
+                panels?: string[];
                 /** @description The ids of the run's facts the agent cited for this cause. */
                 facts: string[];
                 /** @description Trace ids the agent cited for this cause. */
@@ -7476,6 +7478,8 @@ export interface components {
             band: "high" | "medium" | "low" | null;
             /** @description True when the finding states the cause, a medium or high one or any unscored one; false for an unconfirmed cause. */
             stated: boolean;
+            /** @description How many distinct reads back this cause, counted at save: each query its cited facts came from (each cited fact when the run kept no queries), each query of its cited evidence panels not already counted, and each cited trace. Null for a finding saved before reads were counted. */
+            reads?: number | null;
         };
         FindingUnverified: {
             /**
@@ -7515,8 +7519,25 @@ export interface components {
             next_steps: string[];
             /** @description True when the investigation found nothing wrong. */
             no_incident: boolean;
+            /** @description The `reads` of the root cause, the first stated cause that is not a knock-on, so a reader can show how many reads confirm it; null when there is no such cause or its reads were not counted. */
+            strength?: number | null;
+            /** @description The possible causes the investigation tested and settled, each `confirmed` or `ruled_out` with the evidence panels that decided it. When the agent sent no `ruled_out`, that list holds the text of each ruled-out hypothesis for readers that do not show hypotheses. Empty when the agent listed none, outside an investigation, and for a finding saved before hypotheses existed. */
+            hypotheses?: components["schemas"]["FindingHypothesis"][];
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
+        };
+        FindingHypothesis: {
+            /** @description The possible cause in a few words, as plain text. */
+            text: string;
+            /**
+             * @description `confirmed` when the reads support it, `ruled_out` when they exclude it.
+             * @enum {string}
+             */
+            status: "confirmed" | "ruled_out";
+            /** @description The finding's evidence panels that decided it; empty when the agent named none. */
+            evidence: string[];
+            /** @description One plain line on what decided it; null when there is none. */
+            detail: string | null;
         };
         FindingNotChecked: {
             /** @description The store, signal or service not checked, such as payment logs; the datasource uid when the agent gave no name. */
@@ -7643,6 +7664,10 @@ export interface components {
             next_steps?: string[];
             /** @description True when the investigation found nothing wrong. */
             no_incident?: boolean;
+            /** @description The `reads` of the root cause, the first stated cause that is not a knock-on, so a reader can show how many reads confirm it; null when there is no such cause or its reads were not counted. */
+            strength?: number | null;
+            /** @description The possible causes the investigation tested and settled, each `confirmed` or `ruled_out` with the evidence panels that decided it. When the agent sent no `ruled_out`, that list holds the text of each ruled-out hypothesis for readers that do not show hypotheses. Empty when the agent listed none, outside an investigation, and for a finding saved before hypotheses existed. */
+            hypotheses?: components["schemas"]["FindingHypothesis"][];
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified?: components["schemas"]["FindingUnverified"][];
             /**

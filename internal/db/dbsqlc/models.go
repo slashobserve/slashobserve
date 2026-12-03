@@ -379,6 +379,7 @@ type Finding struct {
 	Claims             []byte
 	EvidenceWindows    []byte
 	Coverage           []byte
+	Hypotheses         []byte
 }
 
 type Folder struct {

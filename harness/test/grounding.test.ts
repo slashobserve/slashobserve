@@ -647,3 +647,45 @@ describe("claims", () => {
     })
   })
 })
+
+describe("hypotheses", () => {
+  test("a hypothesis cites facts like the rest of the finding", () => {
+    const r = startGrounding("enforce")
+    if (!r) {
+      throw new Error("enforce keeps a record")
+    }
+    addRead(r, `{"value":37}`, ["checkout"], [])
+    addFact(r, {
+      text: "37",
+      value: 37,
+      kind: "number",
+      of: "query_instant series[0] last",
+    })
+    const input = {
+      markdown: "Checkout 5xx reached {{f1}} per minute.",
+      answers: [{ quantity: "checkout 5xx per minute", fact: "f1" }],
+      hypotheses: [
+        {
+          text: "The payment flag",
+          status: "confirmed",
+          evidence: ["evidence-1"],
+          detail: "errors rose to {{f1}} a minute once it was on",
+        },
+        { text: "A bad deploy", status: "ruled_out", detail: "{{f7}} deploys" },
+      ],
+    }
+    const check = checkSave(r, input, "why is checkout failing", "incident")
+    expect(check.unverified).toContainEqual({ kind: "fact", text: "{{f7}}" })
+    expect(savedFinding(r, input, check)).toMatchObject({
+      hypotheses: [
+        {
+          text: "The payment flag",
+          status: "confirmed",
+          evidence: ["evidence-1"],
+          detail: "errors rose to 37 a minute once it was on",
+        },
+        { text: "A bad deploy", status: "ruled_out" },
+      ],
+    })
+  })
+})

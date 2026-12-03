@@ -26,7 +26,7 @@ type store struct {
 type conclude func(q *dbsqlc.Queries) (id pgtype.UUID, created bool, err error)
 
 type answerParts struct {
-	claims, windows, coverage []byte
+	claims, windows, coverage, hypotheses []byte
 }
 
 func encodeParts(in SaveInput) (answerParts, error) {
@@ -39,6 +39,9 @@ func encodeParts(in SaveInput) (answerParts, error) {
 		return answerParts{}, err
 	}
 	if out.coverage, err = encodeCoverage(in.Coverage); err != nil {
+		return answerParts{}, err
+	}
+	if out.hypotheses, err = encodeHypotheses(in.Structured.Hypotheses); err != nil {
 		return answerParts{}, err
 	}
 	return out, nil
@@ -107,6 +110,7 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 			Claims:             parts.claims,
 			EvidenceWindows:    parts.windows,
 			Coverage:           parts.coverage,
+			Hypotheses:         parts.hypotheses,
 		})
 		if err != nil {
 			return err
@@ -451,5 +455,6 @@ func StructuredOf(r dbsqlc.Finding) Structured {
 		s.RootCause = &RootCause{Component: r.RootCauseComponent.String, Kind: r.RootCauseKind.String, Summary: r.RootCauseSummary.String}
 	}
 	s.Causes = causesOf(r.Causes, s.RootCause, s.Onset, s.Confidence)
+	s.Hypotheses = hypothesesOf(r.Hypotheses)
 	return s
 }

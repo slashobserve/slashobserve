@@ -36,11 +36,12 @@ type Structured struct {
 	NextSteps  []string
 	NoIncident bool
 	Causes     []Cause
+	Hypotheses []Hypothesis
 }
 
 func (s Structured) Empty() bool {
 	return s.RootCause == nil && len(s.Causes) == 0 && s.Onset == nil && s.Impact == "" && s.Confidence == "" &&
-		len(s.RuledOut) == 0 && len(s.NextSteps) == 0 && !s.NoIncident
+		len(s.RuledOut) == 0 && len(s.NextSteps) == 0 && !s.NoIncident && len(s.Hypotheses) == 0
 }
 
 type RootCauseInput struct {
@@ -51,19 +52,20 @@ type RootCauseInput struct {
 }
 
 type StructuredInput struct {
-	RootCause  *RootCauseInput `json:"root_cause"`
-	Onset      string          `json:"onset"`
-	Impact     string          `json:"impact"`
-	Confidence string          `json:"confidence"`
-	RuledOut   []string        `json:"ruled_out"`
-	NextSteps  []string        `json:"next_steps"`
-	NoIncident bool            `json:"no_incident"`
-	Causes     []CauseInput    `json:"causes"`
+	RootCause  *RootCauseInput   `json:"root_cause"`
+	Onset      string            `json:"onset"`
+	Impact     string            `json:"impact"`
+	Confidence string            `json:"confidence"`
+	RuledOut   []string          `json:"ruled_out"`
+	NextSteps  []string          `json:"next_steps"`
+	NoIncident bool              `json:"no_incident"`
+	Causes     []CauseInput      `json:"causes"`
+	Hypotheses []HypothesisInput `json:"hypotheses"`
 }
 
 func (in StructuredInput) Provided() bool {
 	return in.RootCause != nil || len(in.Causes) > 0 || in.Onset != "" || in.Impact != "" || in.Confidence != "" ||
-		len(in.RuledOut) > 0 || len(in.NextSteps) > 0 || in.NoIncident
+		len(in.RuledOut) > 0 || len(in.NextSteps) > 0 || in.NoIncident || len(in.Hypotheses) > 0
 }
 
 func (in StructuredInput) Check() (Structured, error) {
@@ -98,6 +100,12 @@ func (in StructuredInput) Check() (Structured, error) {
 	}
 	if out.Causes, err = in.checkCauses(rootCause); err != nil {
 		return Structured{}, err
+	}
+	if out.Hypotheses, err = checkHypotheses(in.Hypotheses); err != nil {
+		return Structured{}, err
+	}
+	if len(out.RuledOut) == 0 {
+		out.RuledOut = ruledOutOf(out.Hypotheses)
 	}
 	out.settle()
 	return out, nil

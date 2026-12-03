@@ -290,11 +290,15 @@ The agent fills them when it saves an investigation, and they must agree with th
 - `impact` is one or two sentences with numbers.
 - `confidence` is `high`, `medium` or `low`.
 - `ruled_out` lists at most 5 causes that were checked and excluded, and `next_steps` lists at most 3 things to do.
+- `hypotheses` lists up to 6 possible causes the investigation settled, each with a `text` of at most 160 characters, a `status` of `confirmed` or `ruled_out`, the `evidence` panels that decided it (`evidence-2`) and an optional one-line `detail`.
+  When the agent sends no `ruled_out`, the server fills it with the text of each ruled-out hypothesis.
+- `strength` is not sent: the server returns the `reads` of the root cause, so a reader can show how many reads confirm it.
 - `no_incident` is true when nothing was wrong.
   It cannot be set together with `root_cause` or `causes`.
   In an incident investigation whose preflight brief listed candidates, it is accepted only when every candidate was closed as background, transient or unrelated; see [Closing every candidate](../concepts/investigate.md#closing-every-candidate).
 
 A component is at most 120 characters, a sentence at most 300 and a list line at most 200, each on one line.
+A cause or hypothesis that names an evidence panel the finding does not have is refused like a claim that does.
 A save that breaks a rule is refused with the reason, and the agent fixes it and saves again.
 The agent is offered these fields only in an investigation.
 A save outside an investigation that sets any of them is still saved, without them, and its result says they were dropped.
@@ -313,7 +317,8 @@ Each entry of `causes` has:
 - `onset`: optional, when this cause began, in RFC 3339.
 - `affected`: up to 8 components it affects, in the same form as `component`.
 - `relation` and `knock_on_of`: `knock_on` with the index of the listed cause it follows, or `independent`; a knock-on must follow an independent cause, never itself.
-- `evidence`: the `facts` (up to 12 fact ids of the run) and `trace_ids` (up to 4) the agent cited, and the `queries` those facts came from.
+- `evidence`: the `panels` of the finding that show the cause (`evidence-1` is the first), the `facts` (up to 12 fact ids of the run) and `trace_ids` (up to 4) the agent cited, and the `queries` those facts came from.
+- `reads`: how many distinct reads back the cause, counted when the finding is saved: each query its facts came from (each fact when the run kept no queries), each query of its panels not already counted, and each trace it cites; null on a finding saved before reads were counted.
 - `estimate`: the agent's own `high`, `medium` or `low`.
 - `confidence`, `band` and `stated`: the server's score from 0 to 1, its band and whether the finding states the cause; see [Causes and confidence](../concepts/investigate.md#causes-and-confidence).
 
