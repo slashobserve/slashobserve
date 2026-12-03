@@ -368,3 +368,21 @@ func TestAContinuedInvestigationStartsFromItsPredecessorsStateAndLedger(t *testi
 		t.Fatal("a reported agent state kept the server's continued mark")
 	}
 }
+
+func TestAFailedStepKeepsTheToolsRefusalCode(t *testing.T) {
+	cases := []struct {
+		content, want string
+	}{
+		{`{"code":"out_of_scope_datasource","message":"datasource \"loki\" is outside this run's scope"}`, "out_of_scope_datasource"},
+		{`{"code":"forbidden_role","message":"x","needed_role":"editor"}`, "forbidden_role"},
+		{`{"message":"no code"}`, ""},
+		{`{"code":"Not A Code"}`, ""},
+		{`"text"`, ""},
+		{``, ""},
+	}
+	for _, c := range cases {
+		if got := refusalCode([]byte(c.content)); got != c.want {
+			t.Errorf("refusalCode(%s) = %q, want %q", c.content, got, c.want)
+		}
+	}
+}

@@ -83,6 +83,8 @@ var exceptions = map[string]exception{
 	"viewPublicRca":          {MCP: publicView, CLI: publicView},
 	"viewPublicRcaSnapshot":  {MCP: publicView, CLI: publicView},
 
+	"listObserveRequestShareTargets": {MCP: notBuilt, CLI: notBuilt},
+
 	"getFolder":            {MCP: notBuilt, CLI: notBuilt},
 	"deleteFolder":         {MCP: noMCPDeletes},
 	"getFolderPermissions": {MCP: notBuilt},

@@ -258,6 +258,8 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-share"
   /observe/{id}/share-preview:
     $ref: "./paths/observe.yaml#/observe-id-share-preview"
+  /observe/{id}/share-targets:
+    $ref: "./paths/share-targets.yaml#/observe-id-share-targets"
   /observe/{id}/build/panels/{panel_id}/data:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
@@ -5151,7 +5153,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `daily_spend_limit`. Clients must tolerate codes they do not know."
+          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know."
         usage:
           nullable: true
           allOf:
@@ -5209,7 +5211,7 @@ components:
           type: number
           format: double
           nullable: true
-          description: What the built-in agent's runs that finished since midnight UTC cost in US dollars, summed from each run's `usage.cost_usd`; a run still running counts once it finishes. Always null for anyone but an Admin.
+          description: What the built-in agent's runs cost since midnight UTC in US dollars, each finished run's `usage.cost_usd` plus what each built-in run still running has cost so far. Runs of connected agents are not counted. Always null for anyone but an Admin.
     RunState:
       type: string
       enum: [queued, running, canceling, succeeded, failed, canceled]
@@ -5248,6 +5250,11 @@ components:
         message:
           type: string
           description: The tool's fixed progress text, for example `Listed 37 metrics on prom`.
+        code:
+          type: string
+          description: >-
+            Set on an `error` step whose tool refused the call with a code, such as `out_of_scope_datasource` for a datasource outside the chat's scope, `forbidden_role` or `invalid_request`; absent on every other step, on steps recorded before codes were kept, and, with the message, on a `redacted` run.
+            Clients must tolerate codes they do not know.
         duration_ms:
           type: integer
           minimum: 0
@@ -5797,7 +5804,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling` or `daily_spend_limit`. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know."
         steps:
           type: array
           maxItems: 2000
@@ -6415,6 +6422,19 @@ components:
           format: uuid
           nullable: true
           description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
+        proposal_state:
+          type: string
+          nullable: true
+          enum: [open, merged, discarded]
+          description: The `state` of the proposal named by `proposal_id`, as `GET /proposals/{proposal_id}` reads it now, so a run list can say whether the change waits to be applied, was applied or was withdrawn; null when `proposal_id` is null.
+        proposal_merged_version:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: The dashboard version the proposal became when it was applied; null while it is open, when it was discarded, when the version was deleted with its dashboard, and when there is no proposal.
+        proposal_withdrawn:
+          type: boolean
+          description: True when the proposal was discarded by its own author, the requester of the run, rather than by an editor; false otherwise.
         continue_note:
           type: string
           nullable: true
@@ -6786,6 +6806,64 @@ components:
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    ShareTargetList:
+      type: object
+      additionalProperties: false
+      required: [targets, next_cursor, restricted]
+      properties:
+        targets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [observation_id, title, state, folder_id, folder_title, updated_at, refused]
+            properties:
+              observation_id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              state:
+                $ref: "#/components/schemas/ObservationState"
+              folder_id:
+                type: string
+                format: uuid
+              folder_title:
+                type: string
+              updated_at:
+                type: string
+                format: date-time
+              refused:
+                type: boolean
+                description: True when sharing the answer into this observation would be refused with `restricted_answer` or `restricted_content`, because the answer is restricted and the observation is not in a folder only Admins can read.
+        next_cursor:
+          type: string
+          nullable: true
+        restricted:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [code, run_read, datasources, evidence]
+          description: Why the answer can be shared only where only Admins read; null when nothing in it is restricted.
+          properties:
+            code:
+              type: string
+              enum: [restricted_answer, restricted_content]
+              description: The code the share answers where it is refused, `restricted_content` when evidence reads a datasource only Admins can query.
+            run_read:
+              type: boolean
+              description: True when the run read data only Admins can query, such as the audit trail.
+            datasources:
+              type: array
+              items:
+                type: string
+              description: The uids of the datasources only Admins can query that the evidence reads.
+            evidence:
+              type: array
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The evidence panels that read them.
     SharePreview:
       type: object
       additionalProperties: false
@@ -6842,7 +6920,7 @@ components:
         shared:
           type: object
           additionalProperties: false
-          required: [title, lead, claims, evidence, checked, not_checked]
+          required: [title, lead, claims, evidence, checked, checked_datasources, not_checked]
           description: The parts of the answer readers of the thread would see.
           properties:
             title:
@@ -6884,6 +6962,11 @@ components:
               type: array
               items:
                 type: string
+            checked_datasources:
+              type: array
+              items:
+                $ref: "#/components/schemas/FindingCheckedDatasource"
+              description: "`checked` with the name of each datasource the caller can read."
             not_checked:
               type: array
               items:
@@ -6968,6 +7051,10 @@ components:
           nullable: true
           maxLength: 40
           description: The datasource uid, when the item is one datasource; null otherwise.
+        datasource_name:
+          type: string
+          nullable: true
+          description: The display name of `datasource` when the reader can read that datasource; null when there is no `datasource`, when the reader cannot read it, or when it was removed.
         reason:
           type: string
           enum: [unreachable, no_access, no_match, timed_out, out_of_scope, not_a_source]
@@ -6978,6 +7065,18 @@ components:
           nullable: true
           maxLength: 200
           description: One plain line saying more, shown as text; null when there is none.
+    FindingCheckedDatasource:
+      type: object
+      additionalProperties: false
+      required: [uid, name]
+      properties:
+        uid:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          nullable: true
+          description: The datasource's display name when the reader can read it; null when the reader cannot, or when it was removed, so show the uid.
     FindingEvidenceWindow:
       type: object
       additionalProperties: false
@@ -7165,6 +7264,14 @@ components:
             For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own.
             A uid may name a datasource the reader cannot query, or one since removed; show the uid then.
             Empty when the agent listed none, and for every finding saved before coverage existed.
+        checked_datasources:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/FindingCheckedDatasource"
+          description: >-
+            `checked` in the same order, each uid with its display name when the reader can read that datasource, so a client shows names without reading the datasource list.
+            The names are the reader's own: two readers of one answer may see different names, and none is stored with the answer.
         not_checked:
           type: array
           maxItems: 8

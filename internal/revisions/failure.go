@@ -39,4 +39,5 @@ const (
 	FailureRestrictedAnswer    FailureCode = "restricted_answer"
 	FailureCallCeiling         FailureCode = "call_ceiling"
 	FailureDailySpendLimit     FailureCode = "daily_spend_limit"
+	FailureDailySpendUnread    FailureCode = "daily_spend_unread"
 )

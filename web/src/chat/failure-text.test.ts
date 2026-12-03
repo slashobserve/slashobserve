@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { failureText, stepRefusalText } from "./failure-text"
+import { failureAdminLink, failureText, stepRefusalText } from "./failure-text"
 
 describe("failureText", () => {
   it("explains a known code and what to do next", () => {
@@ -98,5 +98,40 @@ describe("the bench failures", () => {
       /outside the scope of this chat/
     )
     expect(stepRefusalText("query_range")).toBeNull()
+  })
+
+  it("reads a failed step's code before its text", () => {
+    expect(
+      stepRefusalText({
+        message: "query_range",
+        code: "out_of_scope_datasource",
+      })
+    ).toMatch(/outside the scope of this chat/)
+    expect(
+      stepRefusalText({
+        message: "out_of_scope_datasource in the text",
+        code: "invalid_request",
+      })
+    ).toBeNull()
+    expect(
+      stepRefusalText({ message: "out_of_scope_datasource: datasource loki" })
+    ).toMatch(/outside the scope of this chat/)
+  })
+
+  it("explains a daily spend that could not be read", () => {
+    expect(failureText("daily_spend_unread")?.meaning).toMatch(
+      /could not read today's agent spend/
+    )
+  })
+
+  it("links only an Admin to the agent settings on the daily spend limit", () => {
+    expect(failureAdminLink("daily_spend_limit", true)).toEqual({
+      label: "Open settings",
+      to: "/settings",
+      hash: "server",
+    })
+    expect(failureAdminLink("daily_spend_limit", false)).toBeNull()
+    expect(failureAdminLink("daily_spend_unread", true)).toBeNull()
+    expect(failureAdminLink(null, true)).toBeNull()
   })
 })

@@ -197,6 +197,10 @@ type requestSummaryJSON struct {
 	ProposalID   *string            `json:"proposal_id"`
 	ContinueNote *string            `json:"continue_note"`
 
+	ProposalState         *string `json:"proposal_state"`
+	ProposalMergedVersion *int    `json:"proposal_merged_version"`
+	ProposalWithdrawn     bool    `json:"proposal_withdrawn"`
+
 	ObservationID    *string  `json:"observation_id"`
 	ObservationTitle *string  `json:"observation_title"`
 	ChatID           *string  `json:"chat_id"`

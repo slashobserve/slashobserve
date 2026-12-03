@@ -8,7 +8,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock.
 - `Service.admit` is the one place a claimed run is checked.
-- The daily spend limit (`spend.go`) is checked only in `admit`, at a built-in run's first claim (`checksDailySpend`), against `BuiltinSpendSince` from midnight UTC, the cost of finished built-in runs; over it the run fails with `daily_spend_limit` and no steps, and a failed sum lets the run through.
+- The daily spend limit (`spend.go`) is checked only in `admit`, at a built-in run's first claim (`checksDailySpend`), against `BuiltinSpendSince` from midnight UTC, the cost of finished built-in runs plus each running built-in run's live session cost (`run_sessions.state->'live'`, current attempt); over it the run fails with `daily_spend_limit` and no steps, and a failed sum fails it with `daily_spend_unread`, never lets it through, because a release would skip the check at the next claim.
 - `Service.sweep` runs in the `agent_requests_sweep` job and in a claim's transaction at most once every `ClaimSweepEvery` (5 s) on each server (`sweepGate`), so claim polls do not each sweep under the fleet-wide claim lock; it expires outside runs unheld for `UnclaimedFor` as `agent_unavailable`.
   The claim query itself skips exhausted, canceling and committed runs, so a skipped sweep only delays settling them; an outside run just past `UnclaimedFor` may still go to its own assignee's claim in that window.
 - `queue_position` is computed on read, never stored.
@@ -30,7 +30,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - The marker never sets `dashboard_id`, `result_version` or the state.
 - A marked run is final: never claimed or requeued again, and settled as succeeded once its lease expires (`TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded`).
 - `dashboard_versions.agent_request_id` is unique: a request commits at most one version.
-- A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`).
+- A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` with its `proposal_state`, merged version and `proposal_withdrawn` (discarded by its author) is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`), never stored on the run.
 
 ## Who may act
 

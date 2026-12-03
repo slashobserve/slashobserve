@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router"
+import { Link, useMatch, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "sonner"
 
@@ -6,6 +6,7 @@ import { sentence } from "@/api/errors"
 import { StatusIcon } from "@/components/status-label"
 import { useOnDashboard } from "@/dashboards/use-on-dashboard"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { roleAtLeast } from "@/lib/roles"
 import { cn } from "@/lib/utils"
 import {
   describeSubmitError,
@@ -20,7 +21,7 @@ import {
   type RequestOrigin,
 } from "@/observe/request-origin"
 
-import { failureText } from "./failure-text"
+import { failureAdminLink, failureText } from "./failure-text"
 
 export function RetryButton({
   busy,
@@ -183,6 +184,12 @@ export function TurnFailure({
     request.allowed_actions.includes("continue") ||
     request.allowed_actions.includes("keep_build")
   const explained = failureText(request.failure_code, buildLeft)
+  const role = useMatch({ from: "/_authed", shouldThrow: false })?.context
+    .principal.role
+  const adminLink = failureAdminLink(
+    request.failure_code,
+    role !== undefined && roleAtLeast(role, "admin")
+  )
   const detail = request.error === null ? null : sentence(request.error)
   const detailRepeatsMeaning =
     explained !== null &&
@@ -241,6 +248,15 @@ export function TurnFailure({
             </>
           )}
           {explained !== null ? <p>{explained.next}</p> : null}
+          {adminLink === null ? null : (
+            <Link
+              to={adminLink.to}
+              hash={adminLink.hash}
+              className="w-fit font-medium underline underline-offset-2"
+            >
+              {adminLink.label}
+            </Link>
+          )}
         </div>
         {followedUp ||
         canRetry ||

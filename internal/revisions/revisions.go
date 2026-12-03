@@ -321,6 +321,7 @@ type Step struct {
 	Tool       string      `json:"tool"`
 	Status     string      `json:"status"`
 	Message    string      `json:"message"`
+	Code       string      `json:"code,omitempty"`
 	DurationMS int64       `json:"duration_ms"`
 	Budget     *StepBudget `json:"budget,omitempty"`
 	Query      *StepQuery  `json:"query,omitempty"`

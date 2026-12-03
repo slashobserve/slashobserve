@@ -471,6 +471,7 @@ func run() error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
 	})
+	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
 	findingURL := savedFindingURL(cfg.PublicURL)
 	liveText := livetext.New(database, database.Listen, logger)
 	baseObserveOpts := revisions.ObserveOptions{
@@ -719,6 +720,16 @@ func run() error {
 		return described("http_setup_failed", err)
 	}
 	return serveRecorded(ctx, logger, phases, cfg.HTTPAddr, serverID, handler, broker.Close)
+}
+
+func readableDatasourceNames(registry *datasource.Registry) findings.DatasourceNames {
+	return func(ctx context.Context, by auth.Principal) map[string]string {
+		names := map[string]string{}
+		for _, in := range registry.Visible(datasource.WithAccess(ctx, datasource.Access{By: by})) {
+			names[in.UID] = in.Name
+		}
+		return names
+	}
 }
 
 func savedFindingURL(publicURL *url.URL) func(findings.Finding) string {

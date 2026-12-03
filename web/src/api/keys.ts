@@ -538,4 +538,6 @@ export type ShareTo = { threadId?: string; observationId?: string }
 export const sharePreviewKeys = {
   one: (requestId: string, to: ShareTo) =>
     ["share-preview", requestId, to] as const,
+  targets: (requestId: string) =>
+    ["share-preview", requestId, "targets"] as const,
 }

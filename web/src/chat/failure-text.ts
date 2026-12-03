@@ -99,6 +99,11 @@ const texts: Record<string, FailureText> = {
       "The workspace reached its daily spend limit for the agent, so the run did not start.",
     next: "Try again after midnight UTC, or ask an admin to raise the limit.",
   },
+  daily_spend_unread: {
+    meaning:
+      "The server could not read today's agent spend, so the run did not start.",
+    next: "Try again in a minute, and ask an admin to check the server if it keeps failing.",
+  },
   no_finding: {
     meaning: "The agent ended without writing a finding.",
     next: "Ask a narrower question, with the service and the time range.",
@@ -110,11 +115,36 @@ const stepRefusals: Record<string, string> = {
     "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it.",
 }
 
-export function stepRefusalText(message: string): string | null {
-  const code = Object.keys(stepRefusals).find((known) =>
-    message.includes(known)
-  )
-  return code === undefined ? null : (stepRefusals[code] ?? null)
+type RefusedStep = { message: string; code?: string | undefined }
+
+export function stepRefusalText(step: string | RefusedStep): string | null {
+  const { message, code } =
+    typeof step === "string" ? { message: step, code: undefined } : step
+  if (code !== undefined) {
+    return Object.hasOwn(stepRefusals, code)
+      ? (stepRefusals[code] ?? null)
+      : null
+  }
+  const known = Object.keys(stepRefusals).find((each) => message.includes(each))
+  return known === undefined ? null : (stepRefusals[known] ?? null)
+}
+
+type FailureLink = { label: string; to: "/settings"; hash: string }
+
+const adminLinks: Record<string, FailureLink> = {
+  daily_spend_limit: {
+    label: "Open settings",
+    to: "/settings",
+    hash: "server",
+  },
+}
+
+export function failureAdminLink(
+  code: string | null,
+  admin: boolean
+): FailureLink | null {
+  if (!admin || code === null || !Object.hasOwn(adminLinks, code)) return null
+  return adminLinks[code] ?? null
 }
 
 const withoutBuild: Record<string, string> = {

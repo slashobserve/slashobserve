@@ -18,6 +18,7 @@ It holds the run's lifecycle (build, settle, usage, the single `Finish`) and non
 - `NoteUsage` runs under its own `usageNoteTimeout`, below the harness's report timeout; when it expires the report still renews the lease.
 - The cost is computed once here from the configured model and `llm/pricing`; `overCostLimit` on each usage report ends the attempt as `budget_exhausted` with its build kept.
 - The ledger is replaced whole by each `note_hypotheses` and capped at `tools.MaxLedgerBytes` before it is stored.
-- `store` writes the run's usage as it stands, cost included, into the session state as `live`; it is the only source of a running run's `usage`.
+- `store` writes the run's usage as it stands, cost included, into the session state as `live`; it is the only source of a running run's `usage` and of its share of the daily spend (`BuiltinSpendSince`).
+- A failed call's step keeps the tool's refusal `code` only when it reads as a code (`refusalCode`), so clients never match the message text.
 - `dashboards.ErrBuildLost` is a lease loss: drop the attempt's work and write nothing more.
 - A shutdown release keeps the steps (the most recent `MaxSteps` per attempt).

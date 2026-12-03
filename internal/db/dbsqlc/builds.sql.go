@@ -246,33 +246,43 @@ const listAgentRequestBuildState = `-- name: ListAgentRequestBuildState :many
 SELECT q.id::uuid AS id, b.saves, b.panels, b.planned_panels, coalesce(b.spec ->> 'title', '')::text AS title, b.updated_at,
   (SELECT c.id FROM agent_requests c WHERE c.continues_id = q.id) AS continued_by,
   (SELECT t.id FROM agent_requests t WHERE t.retries_id = q.id) AS retried_by,
-  (SELECT p.id FROM proposals p WHERE p.run_id = q.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS proposal_id,
+  rp.id AS proposal_id, coalesce(rp.state, '')::text AS proposal_state, coalesce(rp.merged_version, 0)::integer AS proposal_merged_version,
+  coalesce(rp.withdrawn, false)::boolean AS proposal_withdrawn,
   b.base_version,
   coalesce((SELECT d.latest_version FROM dashboards d WHERE d.id = b.dashboard_id), 0)::integer AS latest_version,
   r.state AS run_state, r.result_kind, r.committed_kind, r.committed_version, r.build_saved_at, r.finished_at
 FROM unnest($1::uuid[]) AS q(id)
 JOIN agent_requests r ON r.id = q.id
 LEFT JOIN agent_request_builds b ON b.agent_request_id = q.id
+LEFT JOIN LATERAL (
+  SELECT p.id, p.state,
+    (SELECT v.version FROM dashboard_versions v WHERE v.merged_proposal_id = p.id) AS merged_version,
+    (p.state = 'discarded' AND p.closed_by_kind = p.author_kind AND p.closed_by_id = p.author_id) AS withdrawn
+  FROM proposals p WHERE p.run_id = q.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1
+) rp ON true
 `
 
 type ListAgentRequestBuildStateRow struct {
-	ID               pgtype.UUID
-	Saves            pgtype.Int4
-	Panels           pgtype.Int4
-	PlannedPanels    pgtype.Int4
-	Title            string
-	UpdatedAt        pgtype.Timestamptz
-	ContinuedBy      pgtype.UUID
-	RetriedBy        pgtype.UUID
-	ProposalID       pgtype.UUID
-	BaseVersion      pgtype.Int4
-	LatestVersion    int32
-	RunState         string
-	ResultKind       string
-	CommittedKind    pgtype.Text
-	CommittedVersion pgtype.Int4
-	BuildSavedAt     pgtype.Timestamptz
-	FinishedAt       pgtype.Timestamptz
+	ID                    pgtype.UUID
+	Saves                 pgtype.Int4
+	Panels                pgtype.Int4
+	PlannedPanels         pgtype.Int4
+	Title                 string
+	UpdatedAt             pgtype.Timestamptz
+	ContinuedBy           pgtype.UUID
+	RetriedBy             pgtype.UUID
+	ProposalID            pgtype.UUID
+	ProposalState         string
+	ProposalMergedVersion int32
+	ProposalWithdrawn     bool
+	BaseVersion           pgtype.Int4
+	LatestVersion         int32
+	RunState              string
+	ResultKind            string
+	CommittedKind         pgtype.Text
+	CommittedVersion      pgtype.Int4
+	BuildSavedAt          pgtype.Timestamptz
+	FinishedAt            pgtype.Timestamptz
 }
 
 func (q *Queries) ListAgentRequestBuildState(ctx context.Context, ids []pgtype.UUID) ([]ListAgentRequestBuildStateRow, error) {
@@ -294,6 +304,9 @@ func (q *Queries) ListAgentRequestBuildState(ctx context.Context, ids []pgtype.U
 			&i.ContinuedBy,
 			&i.RetriedBy,
 			&i.ProposalID,
+			&i.ProposalState,
+			&i.ProposalMergedVersion,
+			&i.ProposalWithdrawn,
 			&i.BaseVersion,
 			&i.LatestVersion,
 			&i.RunState,

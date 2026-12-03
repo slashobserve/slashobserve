@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest"
 
-import { domainsText, effortName, providerName, sessionLength } from "./format"
+import {
+  dailySpendText,
+  domainsText,
+  effortName,
+  providerName,
+  sessionLength,
+} from "./format"
 
 describe("providerName", () => {
   test("names the known providers", () => {
@@ -94,5 +100,22 @@ describe("domainsText", () => {
     expect(
       domainsText({ allowed_email_domains: [" "], any_email_domain: false })
     ).toBe("Not set")
+  })
+})
+
+describe("dailySpendText", () => {
+  test("says what the built-in agent spent against the limit", () => {
+    expect(
+      dailySpendText({ today_cost_usd: 12.5, daily_max_cost_usd: 50 })
+    ).toBe("$12.50 of $50.00 since midnight UTC")
+    expect(
+      dailySpendText({ today_cost_usd: 0.004, daily_max_cost_usd: null })
+    ).toBe("<$0.01 since midnight UTC, no daily limit")
+  })
+
+  test("shows nothing to anyone but an Admin", () => {
+    expect(
+      dailySpendText({ today_cost_usd: null, daily_max_cost_usd: null })
+    ).toBeNull()
   })
 })

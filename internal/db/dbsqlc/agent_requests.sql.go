@@ -99,9 +99,13 @@ func (q *Queries) ArchiveAgentRequest(ctx context.Context, id pgtype.UUID) (int6
 }
 
 const builtinSpendSince = `-- name: BuiltinSpendSince :one
-SELECT coalesce(sum((run_usage->>'cost_usd')::float8), 0)::float8 AS cost_usd
-FROM agent_requests
-WHERE assigned_kind = 'builtin' AND run_usage IS NOT NULL AND finished_at >= $1
+SELECT (
+  coalesce((SELECT sum((f.run_usage->>'cost_usd')::float8) FROM agent_requests f
+    WHERE f.assigned_kind = 'builtin' AND f.run_usage IS NOT NULL AND f.finished_at >= $1), 0)
+  + coalesce((SELECT sum((s.state->'live'->>'cost_usd')::float8) FROM agent_requests r
+    JOIN run_sessions s ON s.agent_request_id = r.id AND s.attempt = r.attempts
+    WHERE r.status = 'running' AND r.assigned_kind = 'builtin' AND r.run_usage IS NULL), 0)
+)::float8 AS cost_usd
 `
 
 func (q *Queries) BuiltinSpendSince(ctx context.Context, since pgtype.Timestamptz) (float64, error) {

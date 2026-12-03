@@ -212,7 +212,9 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lets you pick one of the open observations, then shows the same card.
+In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same card for the one you pick.
+An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
+`GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
 
 ### What a share shows
@@ -455,11 +457,14 @@ A run you stopped shows "You stopped this run" instead.
 | `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
 | `call_ceiling` | The investigation used every model call up to its ceiling before it concluded. Its evidence and hypotheses are kept. | Continue it with more calls, or ask a narrower question. |
 | `daily_spend_limit` | The workspace reached its daily spend limit for the agent, so the run did not start. | Try again after midnight UTC, or ask an admin to raise the limit. |
+| `daily_spend_unread` | The server could not read today's agent spend, so the run did not start. | Try again. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
+For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit.
 A code not in the table shows the server's reason alone.
+
 An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
 A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."

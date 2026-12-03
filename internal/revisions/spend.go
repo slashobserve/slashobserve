@@ -36,15 +36,18 @@ func checksDailySpend(c Claimant, row dbsqlc.AgentRequest) bool {
 	return c.Kind == AssignBuiltin && assigneeOf(row).builtin() && row.ClaimEpoch == 1
 }
 
-func (s *Service) overDailySpend(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) bool {
+func (s *Service) dailySpendRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (outcome, bool) {
 	limit, ok := s.DailySpendLimit()
 	if !ok || !checksDailySpend(c, row) {
-		return false
+		return outcome{}, false
 	}
 	spent, err := s.SpentToday(ctx)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "check the daily agent spend", logattrs.Failure("agent_daily_spend_failed", err, logAttrs(row)...)...)
-		return false
+		s.logger.ErrorContext(ctx, "check the daily agent spend; the run does not start", logattrs.Failure("agent_daily_spend_failed", err, logAttrs(row)...)...)
+		return outcome{message: FailureMessage(FailureDailySpendUnread, SourceOf(row)), code: "agent_daily_spend_unread", failure: FailureDailySpendUnread}, true
 	}
-	return spent >= limit
+	if spent < limit {
+		return outcome{}, false
+	}
+	return outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit}, true
 }

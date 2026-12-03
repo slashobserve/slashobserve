@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"time"
 
@@ -203,7 +204,7 @@ func (sess *session) settle(ctx context.Context, name string, a admitted, d disp
 		return Answer{}, nil
 	}
 	if d.res.IsError {
-		step.Status = "error"
+		step.Status, step.Code = "error", refusalCode(d.content)
 	}
 	step.Message = state.stepMessage(name, a, d)
 	if !d.res.IsError {
@@ -224,6 +225,18 @@ func (sess *session) settle(ctx context.Context, name string, a admitted, d disp
 	}
 	answer.Meta = state.meta(restarted && !sess.ended)
 	return answer, nil
+}
+
+var stepCode = regexp.MustCompile(`^[a-z][a-z0-9_]{1,63}$`)
+
+func refusalCode(content []byte) string {
+	var body struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(content, &body) != nil || !stepCode.MatchString(body.Code) {
+		return ""
+	}
+	return body.Code
 }
 
 func (s *State) stepMessage(name string, a admitted, d dispatched) string {

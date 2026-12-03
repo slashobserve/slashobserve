@@ -8,8 +8,9 @@ agent:
     description: >-
       Clients check this before offering the chat composer.
       Without a configured LLM provider `available` is false and `provider` and `model` are null.
-      For an Admin it also answers `today_cost_usd`, what the built-in agent's runs that finished since midnight UTC cost, and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else.
+      For an Admin it also answers `today_cost_usd`, what the built-in agent's runs cost since midnight UTC, finished runs and the live cost of running ones (connected agents are not counted), and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else.
       Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC.
+      When the server cannot read today's cost at that claim, the request ends the same way with `daily_spend_unread`.
     responses:
       "200":
         description: The agent configuration.

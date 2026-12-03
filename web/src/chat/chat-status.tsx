@@ -3,6 +3,7 @@ import type { RequestSummary } from "@/observe/queries"
 import { cn } from "@/lib/utils"
 
 import { chatOutcome, chatState } from "./chat-state"
+import { proposalOutcome } from "./proposal-outcome"
 
 export function ChatStatus({
   request,
@@ -12,7 +13,7 @@ export function ChatStatus({
   truncate?: boolean
 }) {
   const state = chatState(request.state)
-  const outcome = chatOutcome(request)
+  const outcome = proposalOutcome(request) ?? chatOutcome(request)
   return (
     <>
       <StatusLabel tone={state.tone}>{state.word}</StatusLabel>

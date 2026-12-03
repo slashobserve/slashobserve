@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -40,6 +41,7 @@ type Service struct {
 	observations Observations
 	threads      ThreadReader
 	answerReads  AnswerReadRecorder
+	names        DatasourceNames
 	logger       *slog.Logger
 }
 
@@ -56,6 +58,22 @@ func (s *Service) ReadThreadsWith(read ThreadReader) {
 
 func (s *Service) RecordAnswerReadsWith(record AnswerReadRecorder) {
 	s.answerReads = record
+}
+
+func (s *Service) NameDatasourcesWith(names DatasourceNames) {
+	s.names = names
+}
+
+func (s *Service) readableNames(ctx context.Context, by auth.Principal, found ...Finding) map[string]string {
+	if s.names == nil || !slices.ContainsFunc(found, func(f Finding) bool { return len(f.Coverage.datasources()) > 0 }) {
+		return nil
+	}
+	return s.names(ctx, by)
+}
+
+func (s *Service) named(ctx context.Context, by auth.Principal, f Finding) Finding {
+	f.Coverage = f.Coverage.WithNames(s.readableNames(ctx, by, f))
+	return f
 }
 
 type SaveInput struct {
@@ -255,7 +273,7 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (F
 		f.Folder = &folder
 	}
 	f.Abilities = abilities
-	return s.askOnIfViewable(ctx, by, f)
+	return s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
 }
 
 func (s *Service) Read(ctx context.Context, by auth.Principal, id pgtype.UUID) (Finding, error) {
@@ -299,7 +317,7 @@ func (s *Service) ForRequest(ctx context.Context, by auth.Principal, requestID p
 	case err != nil:
 		return Finding{}, false, err
 	}
-	f, err = s.askOnIfViewable(ctx, by, f)
+	f, err = s.askOnIfViewable(ctx, by, s.named(ctx, by, f))
 	return f, err == nil, err
 }
 
@@ -348,6 +366,10 @@ func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter
 	rows, err := s.listRows(ctx, by, filter, visible, after, limit+1)
 	if err != nil {
 		return nil, "", err
+	}
+	names := s.readableNames(ctx, by, rows...)
+	for i := range rows {
+		rows[i].Coverage = rows[i].Coverage.WithNames(names)
 	}
 	next := ""
 	if len(rows) > limit {

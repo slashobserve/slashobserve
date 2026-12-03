@@ -113,6 +113,7 @@ type ListFilter struct {
 	State       State
 	Query       string
 	CreatedByMe bool
+	Commentable bool
 	Sort        Sort
 	Ascending   bool
 }

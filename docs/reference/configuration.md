@@ -362,15 +362,16 @@ The server does not start when the value is set and the configured model has no 
 ### Details of `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`
 
 The value is a number of US dollars above 0, at most 1000000, and unset or `0` means no limit.
-It caps the instance's built-in agent spend per UTC day: the cost of every built-in agent run that finished since midnight UTC, across all servers.
+It caps the instance's built-in agent spend per UTC day: the cost of every built-in agent run that finished since midnight UTC, plus what each built-in run still running has cost so far, across all servers.
 When the built-in agent claims a new request and that cost has reached the value, the request ends at once as `failed` with `daily_spend_limit` and no steps.
 Requests are still accepted, and they start again after midnight UTC.
+When the server cannot read that cost at the claim, the request ends the same way with `daily_spend_unread` and the error is logged, so a broken read never lets a run past the limit.
 
-Runs still running count once they finish, and a run already started is not stopped, so a day can pass the limit by what the running runs cost.
+A run already started is not stopped, so a day can pass the limit by what the running runs go on to cost.
 A retry or continue is a new request and is checked the same way; a run handed back after a lost lease is not checked again.
 A run with no price counts as nothing, which is why the server does not start when the value is set and the configured model has no price for every token class.
-Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`).
-Connected agents bring their own limits and are neither counted nor stopped.
+Admins see the limit and today's spend on `GET /api/v1/agent` (`daily_max_cost_usd`, `today_cost_usd`) and as **Daily spend** in the Agent card of **Settings**, **Server**.
+Runs of connected agents are not counted in the spend, and they bring their own limits and are not stopped.
 
 ### Details of `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`
 

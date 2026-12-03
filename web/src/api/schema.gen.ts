@@ -2407,7 +2407,7 @@ export interface paths {
         };
         /**
          * Tell whether an agent is configured and which provider and model it uses.
-         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false and `provider` and `model` are null. For an Admin it also answers `today_cost_usd`, what the built-in agent's runs that finished since midnight UTC cost, and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else. Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC.
+         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false and `provider` and `model` are null. For an Admin it also answers `today_cost_usd`, what the built-in agent's runs cost since midnight UTC, finished runs and the live cost of running ones (connected agents are not counted), and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else. Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC. When the server cannot read today's cost at that claim, the request ends the same way with `daily_spend_unread`.
          */
         get: operations["getAgent"];
         put?: never;
@@ -2774,6 +2774,28 @@ export interface paths {
          * @description Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private. When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins. The refusal stands even when evidence is left out, because the answer's text may carry what the restricted reads returned; keep such an answer in the chat, or share it where only Admins read. Only the requester may call it, with Comment on the target; anyone else, an Admin included, gets 404. Nothing is written.
          */
         get: operations["previewObserveRequestAnswerShare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/share-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the observations the answer of a private question asked on Home can be shared into.
+         * @description A private question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in (`POST /observe/{id}/share` with `observation_id`). This lists exactly those observations, most recently changed first: every observation in a folder where the caller has Comment or more, and none other. Each says whether the share would be refused (`refused`), so a client can offer only the ones that take it. A share is refused where people who are not Admins read when the answer read data only Admins can query, such as the audit trail, or its evidence reads a datasource only Admins can query; `restricted` says which, and is null when nothing is restricted. `GET /observe/{id}/share-preview` with `observation_id` then shows what the share would show. Only the requester may call it; anyone else, an Admin included, gets 404. Nothing is written.
+         */
+        get: operations["listObserveRequestShareTargets"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7126,7 +7148,7 @@ export interface components {
             } | null;
             /** @description Why the suggestion failed, set only when the status is `failed`. */
             error: string | null;
-            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `daily_spend_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description Tokens, model calls and timings of the attempt that finished the suggestion. Null when no model call was attempted. */
             usage: components["schemas"]["AgentUsage"] | null;
@@ -7163,7 +7185,7 @@ export interface components {
             daily_max_cost_usd: number | null;
             /**
              * Format: double
-             * @description What the built-in agent's runs that finished since midnight UTC cost in US dollars, summed from each run's `usage.cost_usd`; a run still running counts once it finishes. Always null for anyone but an Admin.
+             * @description What the built-in agent's runs cost since midnight UTC in US dollars, each finished run's `usage.cost_usd` plus what each built-in run still running has cost so far. Runs of connected agents are not counted. Always null for anyone but an Admin.
              */
             today_cost_usd: number | null;
         };
@@ -7194,6 +7216,8 @@ export interface components {
             status: "ok" | "error";
             /** @description The tool's fixed progress text, for example `Listed 37 metrics on prom`. */
             message: string;
+            /** @description Set on an `error` step whose tool refused the call with a code, such as `out_of_scope_datasource` for a datasource outside the chat's scope, `forbidden_role` or `invalid_request`; absent on every other step, on steps recorded before codes were kept, and, with the message, on a `redacted` run. Clients must tolerate codes they do not know. */
+            code?: string;
             duration_ms: number;
             budget?: components["schemas"]["AgentStepBudget"];
             query?: components["schemas"]["AgentStepQuery"];
@@ -7455,7 +7479,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling` or `daily_spend_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps; `daily_spend_unread` means the server could not read today's cost then, so it ended the same way. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling`, `daily_spend_limit` or `daily_spend_unread`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */
@@ -7825,6 +7849,15 @@ export interface components {
              * @description The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version.
              */
             proposal_id: string | null;
+            /**
+             * @description The `state` of the proposal named by `proposal_id`, as `GET /proposals/{proposal_id}` reads it now, so a run list can say whether the change waits to be applied, was applied or was withdrawn; null when `proposal_id` is null.
+             * @enum {string|null}
+             */
+            proposal_state?: "open" | "merged" | "discarded" | null;
+            /** @description The dashboard version the proposal became when it was applied; null while it is open, when it was discarded, when the version was deleted with its dashboard, and when there is no proposal. */
+            proposal_merged_version?: number | null;
+            /** @description True when the proposal was discarded by its own author, the requester of the run, rather than by an editor; false otherwise. */
+            proposal_withdrawn?: boolean;
             /** @description The note given when continuing a stopped request, null when none was given or this request continues nothing. */
             continue_note: string | null;
             /**
@@ -8021,6 +8054,36 @@ export interface components {
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
         };
+        ShareTargetList: {
+            targets: {
+                /** Format: uuid */
+                observation_id: string;
+                title: string;
+                state: components["schemas"]["ObservationState"];
+                /** Format: uuid */
+                folder_id: string;
+                folder_title: string;
+                /** Format: date-time */
+                updated_at: string;
+                /** @description True when sharing the answer into this observation would be refused with `restricted_answer` or `restricted_content`, because the answer is restricted and the observation is not in a folder only Admins can read. */
+                refused: boolean;
+            }[];
+            next_cursor: string | null;
+            /** @description Why the answer can be shared only where only Admins read; null when nothing in it is restricted. */
+            restricted: {
+                /**
+                 * @description The code the share answers where it is refused, `restricted_content` when evidence reads a datasource only Admins can query.
+                 * @enum {string}
+                 */
+                code: "restricted_answer" | "restricted_content";
+                /** @description True when the run read data only Admins can query, such as the audit trail. */
+                run_read: boolean;
+                /** @description The uids of the datasources only Admins can query that the evidence reads. */
+                datasources: string[];
+                /** @description The evidence panels that read them. */
+                evidence: string[];
+            } | null;
+        };
         /** @description Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written. */
         SharePreview: {
             /** Format: uuid */
@@ -8086,6 +8149,8 @@ export interface components {
                     to: string;
                 }[];
                 checked: string[];
+                /** @description `checked` with the name of each datasource the caller can read. */
+                checked_datasources: components["schemas"]["FindingCheckedDatasource"][];
                 not_checked: components["schemas"]["FindingNotChecked"][];
             };
             /** @description What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`. */
@@ -8127,6 +8192,8 @@ export interface components {
             name: string;
             /** @description The datasource uid, when the item is one datasource; null otherwise. */
             datasource: string | null;
+            /** @description The display name of `datasource` when the reader can read that datasource; null when there is no `datasource`, when the reader cannot read it, or when it was removed. */
+            datasource_name?: string | null;
             /**
              * @description Why it was not checked: `unreachable` (the datasource did not answer), `no_access` (the requester cannot query it), `no_match` (reads ran but no line or series matched), `timed_out` (a read did not finish in time, or the server was too busy to send it), `out_of_scope` (outside what the question asked), or `not_a_source` (it holds nothing about this question).
              * @enum {string}
@@ -8134,6 +8201,11 @@ export interface components {
             reason: "unreachable" | "no_access" | "no_match" | "timed_out" | "out_of_scope" | "not_a_source";
             /** @description One plain line saying more, shown as text; null when there is none. */
             note: string | null;
+        };
+        FindingCheckedDatasource: {
+            uid: string;
+            /** @description The datasource's display name when the reader can read it; null when the reader cannot, or when it was removed, so show the uid. */
+            name: string | null;
         };
         FindingEvidenceWindow: {
             /** @description The evidence panel, `evidence-1` for the first. */
@@ -8215,6 +8287,8 @@ export interface components {
             claims?: components["schemas"]["FindingClaim"][];
             /** @description The uids of the datasources the answer was read from. For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own. A uid may name a datasource the reader cannot query, or one since removed; show the uid then. Empty when the agent listed none, and for every finding saved before coverage existed. */
             checked?: string[];
+            /** @description `checked` in the same order, each uid with its display name when the reader can read that datasource, so a client shows names without reading the datasource list. The names are the reader's own: two readers of one answer may see different names, and none is stored with the answer. */
+            checked_datasources?: components["schemas"]["FindingCheckedDatasource"][];
             /** @description What the answer did not check and why, the agent's own items first. For the built-in agent the server adds each datasource whose read did not finish (`timed_out` or `unreachable`), unless it is in `checked` or already listed. The Markdown still ends with the same caveat for readers that do not show this list. */
             not_checked?: components["schemas"]["FindingNotChecked"][];
             /** @description How many of the built-in agent's reads were refused after the run reached its limit of model calls, so the counts may be partial; 0 for a connected agent and when none was refused. */
@@ -17249,6 +17323,57 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description The request is not a private question asked in a chat (`not_shareable`), has not finished with an answer (`no_answer`), or is already shared (`already_shared`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listObserveRequestShareTargets: {
+        parameters: {
+            query?: {
+                /** @description Keep only `open` or only `resolved` observations; both when absent. */
+                state?: "open" | "resolved";
+                /** @description Title text to look for, at most 200 characters; `%` and `_` match themselves. */
+                q?: string;
+                limit?: number;
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the observations the answer can be shared into. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareTargetList"];
+                };
+            };
+            /** @description A parameter is not valid (`invalid_request`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is not a private question asked in a chat, or it was asked about a dashboard or observation and is shared only there (`not_shareable`). Or it has not finished with an answer (`no_answer`), or the answer is already shared (`already_shared`). */
             409: {
                 headers: {
                     [name: string]: unknown;
