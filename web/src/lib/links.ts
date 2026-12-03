@@ -91,6 +91,13 @@ export function proposalLink(proposalId: string) {
   return { to: "/proposals/$proposalId", params: { proposalId } } as const
 }
 
+export function proposalPreviewLink(proposalId: string) {
+  return {
+    to: "/proposals/$proposalId/preview",
+    params: { proposalId },
+  } as const
+}
+
 export function logsLink(uid: string, search: LogsSearch = {}) {
   return {
     to: "/logs/$datasourceUid",

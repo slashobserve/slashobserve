@@ -28,6 +28,12 @@ An Editor opens it, reads the changes, and chooses **Merge**, which saves versio
    A toast reads "Merged as version N" with **Open dashboard**.
 
 A link on the page opens the dashboard at the version the proposal builds on, or at the merged version once it is merged.
+Before it is merged, **Preview version N** opens `/proposals/<id>/preview`, the dashboard as the proposal would make it, with live data.
+The preview draws the proposal's latest revision read only, outlines the panels it adds or changes, and says how many panels it removes.
+Anyone who can view the dashboard can open it, and nothing is saved until someone merges the proposal.
+A discarded proposal keeps the link as **Preview the proposed dashboard**; a merged one has none, because its version is on the dashboard.
+The chat's proposal card has the same link next to the dashboard's name.
+
 The proposal's discussion, a comment thread on the proposal, sits beside the page on a wide window and below it on a narrow one.
 The count in the top row follows the `proposal.updated` event of the dashboard's event stream, sent when a proposal is opened, gets a revision, is merged or is discarded, so every open copy of the dashboard updates it without a reload.
 A discarded proposal's page shows its reason under the state line.

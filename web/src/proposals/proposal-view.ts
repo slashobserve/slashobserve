@@ -197,3 +197,59 @@ export function dashboardLinkOf(proposal: ProposalSummary): {
     label: `Open the dashboard at version ${proposal.base_version}`,
   }
 }
+
+export function previewLinkText(
+  proposal: Pick<Proposal, "state" | "target_version">
+): string | null {
+  if (proposal.state === "merged") return null
+  if (proposal.state === "open" && proposal.target_version !== null) {
+    return `Preview version ${proposal.target_version}`
+  }
+  return "Preview the proposed dashboard"
+}
+
+export function previewedPanelIds(
+  proposal: Pick<Proposal, "panel_changes">
+): ReadonlySet<string> {
+  return new Set(
+    proposal.panel_changes
+      .filter(({ change }) => change === "added" || change === "changed")
+      .map(({ id }) => id)
+  )
+}
+
+export function previewNote(
+  proposal: Pick<
+    Proposal,
+    "state" | "target_version" | "merged_version" | "panel_counts"
+  >
+): string[] {
+  const lines: string[] = []
+  if (proposal.state === "open") {
+    lines.push(
+      proposal.target_version === null
+        ? "The dashboard as this proposal would make it. Nothing is saved until someone applies it."
+        : `Version ${proposal.target_version} as this proposal would make it. Nothing is saved until someone applies it.`
+    )
+  } else if (proposal.state === "discarded") {
+    lines.push(
+      "This proposal was discarded, so this dashboard was never saved."
+    )
+  } else {
+    lines.push(
+      proposal.merged_version === null
+        ? "This proposal was applied."
+        : `This proposal was applied as version ${proposal.merged_version}.`
+    )
+  }
+  lines.push("Outlined panels are added or changed by the proposal.")
+  const removed = proposal.panel_counts.removed
+  if (removed > 0) {
+    lines.push(
+      removed === 1
+        ? "1 panel it removes is not shown."
+        : `${removed} panels it removes are not shown.`
+    )
+  }
+  return lines
+}

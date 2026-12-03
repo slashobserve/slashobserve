@@ -2,6 +2,7 @@ import {
   dashboardKeys,
   observationKeys,
   observeKeys,
+  proposalKeys,
   publicKeys,
   type PanelDataParams,
   type Selections,
@@ -14,6 +15,7 @@ export type PanelSource =
   | { kind: "build"; requestId: string; saves: number }
   | { kind: "public"; token: string; version: number }
   | { kind: "block"; observationId: string; blockId: string; version: number }
+  | { kind: "proposal"; proposalId: string; revision: number }
 
 export type VariableSource = Exclude<PanelSource, { kind: "block" }>
 
@@ -31,6 +33,8 @@ export function sourceScope(source: PanelSource): string {
       return `public:${source.token}:${source.version}`
     case "block":
       return `block:${source.blockId}:${source.version}`
+    case "proposal":
+      return `proposal:${source.proposalId}:${source.revision}`
   }
 }
 
@@ -53,6 +57,8 @@ export function stateScope(source: PanelSource): string {
       return `public:${source.token}`
     case "block":
       return `block:${source.blockId}`
+    case "proposal":
+      return `proposal:${source.proposalId}`
   }
 }
 
@@ -103,6 +109,13 @@ export function panelDataKey(
       return publicKeys.panelData(source.token, source.version, panelId, params)
     case "block":
       return observationKeys.blockData(source.blockId, source.version, params)
+    case "proposal":
+      return proposalKeys.previewPanelData(
+        source.proposalId,
+        source.revision,
+        panelId,
+        params
+      )
   }
 }
 
@@ -147,6 +160,13 @@ export function variableValuesKey(
         name,
         params
       )
+    case "proposal":
+      return proposalKeys.previewVariableValues(
+        source.proposalId,
+        source.revision,
+        name,
+        params
+      )
   }
 }
 
@@ -172,6 +192,11 @@ export function keepsPreviousData(
     case "block":
       return (
         previousKey[2] === source.blockId && previousKey[3] === source.version
+      )
+    case "proposal":
+      return (
+        previousKey[1] === source.proposalId &&
+        previousKey[2] === source.revision
       )
   }
 }

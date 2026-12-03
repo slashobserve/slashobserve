@@ -8,6 +8,8 @@ import {
   dashboardLinkOf,
   droppedText,
   mergeHint,
+  previewedPanelIds,
+  previewLinkText,
   stateLine,
   unitKey,
 } from "./proposal-view"
@@ -340,5 +342,50 @@ describe("dashboardLinkOf", () => {
     ],
   ])("points %#", (item, version, label) => {
     expect(dashboardLinkOf(item)).toEqual({ version, label })
+  })
+})
+
+describe("previewLinkText", () => {
+  it("names the version an open proposal would make", () => {
+    expect(previewLinkText(proposal())).toBe("Preview version 4")
+  })
+
+  it("offers a discarded proposal's dashboard without a version", () => {
+    expect(
+      previewLinkText(proposal({ state: "discarded", target_version: null }))
+    ).toBe("Preview the proposed dashboard")
+  })
+
+  it("offers nothing once the proposal is a version", () => {
+    expect(
+      previewLinkText(proposal({ state: "merged", target_version: 4 }))
+    ).toBeNull()
+  })
+})
+
+describe("previewedPanelIds", () => {
+  it("outlines only the panels the proposal adds or changes", () => {
+    const change = (
+      id: string,
+      kind: "added" | "changed" | "removed" | "moved"
+    ) => ({
+      id,
+      title: id,
+      type: "timeseries",
+      change: kind,
+      fields: [],
+      comments: null,
+    })
+    const ids = previewedPanelIds(
+      proposal({
+        panel_changes: [
+          change("a", "added"),
+          change("b", "changed"),
+          change("c", "removed"),
+          change("d", "moved"),
+        ],
+      })
+    )
+    expect([...ids]).toEqual(["a", "b"])
   })
 })

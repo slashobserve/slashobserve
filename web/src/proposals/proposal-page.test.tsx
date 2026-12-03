@@ -220,6 +220,11 @@ describe("ProposalPage", () => {
     expect(
       screen.getByRole("link", { name: "Open the dashboard at version 3" })
     ).toBeTruthy()
+    expect(
+      screen
+        .getByRole("link", { name: "Preview version 5" })
+        .getAttribute("href")
+    ).toBe(`/proposals/${proposalId}/preview`)
   })
 
   it("shows what the proposal changes, field by field", async () => {
@@ -265,6 +270,7 @@ describe("ProposalPage", () => {
         name: "Open the dashboard at version 5",
       })
     ).toBeTruthy()
+    expect(screen.queryByRole("link", { name: /^Preview/ })).toBeNull()
   })
 
   it("keeps Merge disabled until a side is picked, then sends the choice", async () => {

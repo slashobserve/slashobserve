@@ -395,7 +395,7 @@ export const PanelContainer = memo(function PanelContainer({
   const onTimeRangeSelect = useCallback(
     (fromMs: number, toMs: number) => {
       if (sourceKind === "block") onPinRange?.(fromMs, toMs)
-      if (sourceKind === "build" || sourceKind === "block") return
+      if (sourceKind !== "version" && sourceKind !== "public") return
       setSearch((state) => ({
         ...state,
         from: String(Math.round(fromMs)),

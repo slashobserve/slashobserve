@@ -145,6 +145,14 @@ export function useVariables({
                   },
                   signal,
                 })
+              case "proposal":
+                return api.GET("/proposals/{id}/variables/{name}/values", {
+                  params: {
+                    path: { id: source.proposalId, name: variable.name },
+                    query: params,
+                  },
+                  signal,
+                })
             }
           }
           const read = () =>

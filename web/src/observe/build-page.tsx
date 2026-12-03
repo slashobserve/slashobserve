@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useMemo, useState } from "react"
 import {
   keepPreviousData,
   useQuery,
@@ -8,21 +8,17 @@ import { useRouteContext } from "@tanstack/react-router"
 
 import { useChatPaneLayout } from "@/activity/activity-store"
 import { ChatPane } from "@/chat/chat-pane"
-import { DashboardGrid } from "@/dashboards/dashboard-grid"
 import { pageClass } from "@/dashboards/dashboard-page-skeleton"
 import { DashboardTopRow } from "@/dashboards/dashboard-top-row"
-import { PanelContainer } from "@/dashboards/panel-container"
-import { mixesDatasources } from "@/dashboards/panel-datasources"
 import type { VariableSource } from "@/dashboards/panel-source"
+import { ReadOnlyGrid } from "@/dashboards/read-only-grid"
 import { asDashboardSpec, latestDashboardQuery } from "@/dashboards/queries"
-import { useVariables } from "@/dashboards/use-variables"
 import { useDocumentTitle } from "@/lib/document-title"
-import { createSharedCursor } from "@/panels/shared-cursor"
 import { InboxPanel } from "@/inbox/inbox-panel"
 import { CommandPalette } from "@/shell/command-palette"
 import { PhoneBar } from "@/shell/phone-bar"
 import { Sidebar } from "@/shell/sidebar"
-import { isDataPanel, sourcePanelOf, type Dashboard } from "@/spec"
+import type { Dashboard } from "@/spec"
 import { cn } from "@/lib/utils"
 
 import { buildQuery, newPanelIds } from "./build"
@@ -37,9 +33,6 @@ import { runPage } from "./run-page"
 import { useRunPageMove } from "./use-run-page-move"
 
 const noPanels: ReadonlySet<string> = new Set()
-const noUrlVars: Record<string, string[]> = {}
-
-function ignoreFocus() {}
 
 function BuildGrid({
   requestId,
@@ -56,77 +49,12 @@ function BuildGrid({
     () => ({ kind: "build", requestId, saves }),
     [requestId, saves]
   )
-  const variables = useMemo(() => spec.variables ?? [], [spec])
-  const { selections, values, ready, blocking } = useVariables({
-    source,
-    variables,
-    from: spec.time.from,
-    to: spec.time.to,
-    ...(spec.timezone === undefined ? {} : { timezone: spec.timezone }),
-    urlVars: noUrlVars,
-  })
-  const mixedDatasources = useMemo(
-    () => mixesDatasources(spec, selections),
-    [spec, selections]
-  )
-  const [cursor] = useState(createSharedCursor)
-  const composerRef = useRef<HTMLTextAreaElement>(null)
-  const retryBlocking = useRef<(() => void) | undefined>(undefined)
-  useEffect(() => {
-    retryBlocking.current = blocking?.retry
-  })
-  const onRetryBlocked = useCallback(() => retryBlocking.current?.(), [])
-  const blockedBy = blocking
-    ? (blocking.variable.label ?? blocking.variable.name)
-    : undefined
-
   return (
-    <DashboardGrid
-      dashboardId={`build:${requestId}`}
+    <ReadOnlyGrid
+      gridId={`build:${requestId}`}
+      source={source}
       spec={spec}
-      selections={selections}
-      values={values}
-      newPanelIds={fresh}
-      renderPanel={(item, size) => (
-        <PanelContainer
-          source={source}
-          cursor={cursor}
-          panel={item.panel}
-          reused={
-            isDataPanel(item.panel)
-              ? sourcePanelOf(spec, item.panel)
-              : undefined
-          }
-          variables={variables}
-          title={item.title}
-          repeatOf={item.key === item.panel.id ? undefined : item.panel.id}
-          width={size.width}
-          height={size.height}
-          from={spec.time.from}
-          to={spec.time.to}
-          timezone={spec.timezone}
-          rangeFrom={spec.time.from}
-          rangeTo={spec.time.to}
-          selections={item.selections}
-          selectionsReady={ready}
-          blockedBy={blockedBy}
-          onRetryBlocked={onRetryBlocked}
-          refreshMs={null}
-          mixedDatasources={mixedDatasources}
-          editable={false}
-          layoutSession={false}
-          openComments={0}
-          unverifiedReason={undefined}
-          highlighted={false}
-          editingPanel={false}
-          canComment={false}
-          canEdit={false}
-          canPropose={false}
-          focusOnRender={false}
-          onFocused={ignoreFocus}
-          composerRef={composerRef}
-        />
-      )}
+      fresh={fresh}
     />
   )
 }
