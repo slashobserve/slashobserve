@@ -55,6 +55,7 @@ import {
   evidenceRead,
   ledgerRows,
   liveRunId,
+  railDiff,
   railDocks,
   railFigureId,
   railRun,
@@ -274,7 +275,7 @@ function SavedEvidence({
                 ? cn(
                     "border-b px-4 py-1",
                     item.id === expanded &&
-                      "border-l-2 border-l-selection-strong bg-selection pl-3.5 [&>figure]:bg-transparent"
+                      "border-l-2 border-l-selection-strong bg-selection pl-3.5 [&>figure]:border-l-0 [&>figure]:bg-transparent [&>figure]:pl-2"
                   )
                 : undefined
             }
@@ -724,8 +725,7 @@ export function EvidenceRail({
     liveView !== null && pickedRun === liveView.id
       ? liveView
       : railRun(finished, pickedRun)
-  const diff =
-    diffs.find((entry) => entry.requestId === run?.id) ?? diffs.at(-1) ?? null
+  const diff = railDiff(diffs, pickedRun, run?.id ?? null)
   const chatPins = useChatPinsValue(turns)
   const hasContent = run !== null || diff !== null
   const offered = enabled && docks && hasContent
@@ -743,7 +743,7 @@ export function EvidenceRail({
 
   const route = useMemo<RailRoute>(
     () => ({
-      docked: docked || sheet,
+      routed: docked || sheet,
       pick: (runId, evidenceId) => {
         setHistoryOpen(false)
         closeInboxIfOpen()

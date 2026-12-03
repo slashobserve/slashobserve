@@ -43,6 +43,7 @@ import {
   useSaveAnswer,
   useShareAnswer,
   useWithdrawShare,
+  type ShareInput,
 } from "@/observe/queries"
 
 import { InvestigateMoment, RerunPanel } from "@/bench/answer-actions"
@@ -54,7 +55,6 @@ import {
   revealEvidence,
 } from "@/bench/claims"
 import { SharePreviewCard, type SharePick } from "@/bench/share-preview"
-import type { ShareTo } from "@/api/keys"
 import {
   evidenceItems,
   leadItem,
@@ -84,7 +84,6 @@ const threadLabelLength = 60
 
 type AnswerMenu = {
   shareTarget: string | null
-  homeShare?: boolean | undefined
   sharedThreadId: string | null
   showToEveryone?: boolean | undefined
   subjectObservationId: string | null
@@ -404,19 +403,6 @@ function AnswerMenuButton({
         <EllipsisIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[264px]">
-        {shareTarget === null &&
-        menu.homeShare === true &&
-        sharedThreadId === null &&
-        finding.observation_id === null ? (
-          <DropdownMenuItem
-            onClick={() => onPreview({ observation: "choose" })}
-          >
-            <Choice
-              title="Share into an observation"
-              detail="Adds your question and this answer to an observation's thread, after you see what people there will read."
-            />
-          </DropdownMenuItem>
-        ) : null}
         {shareTarget === null ? null : sharedThreadId !== null ? (
           <>
             <SharedThreadItem target={shareTarget} threadId={sharedThreadId} />
@@ -510,7 +496,7 @@ export function AnswerCard({
   const [sharedHere, setSharedHere] = useState<string | null | undefined>()
   const share = useShareAnswer(requestId, menu?.shareTarget ?? "")
 
-  function shareTo(to: ShareTo) {
+  function shareTo(to: ShareInput) {
     share.mutate(to, {
       onSuccess: (result) => {
         setSharedHere(result.thread_id)

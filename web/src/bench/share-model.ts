@@ -226,3 +226,10 @@ export function headerShare(
       finding.observation_id !== request.subject_observation_id)
   return shareable ? { pick: {}, target: threadTargetOf(asked) } : saved
 }
+
+export const shareNoteLimit = 500
+
+export function shareNote(text: string): { note?: string } {
+  const note = text.replace(/\s+/g, " ").trim()
+  return note === "" ? {} : { note }
+}

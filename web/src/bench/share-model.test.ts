@@ -9,6 +9,7 @@ import {
   refusedTargetsText,
   restrictedText,
   sharedSummary,
+  shareNote,
   shareTargetChoices,
   shareTargetText,
 } from "./share-model"
@@ -251,5 +252,13 @@ describe("the header Share button", () => {
       reason:
         "This answer is saved in an observation, where the team reads it.",
     })
+  })
+})
+
+describe("shareNote", () => {
+  it("sends a trimmed line, and nothing for an empty one", () => {
+    expect(shareNote("  Paging on this  ")).toEqual({ note: "Paging on this" })
+    expect(shareNote("a\nb")).toEqual({ note: "a b" })
+    expect(shareNote("   ")).toEqual({})
   })
 })

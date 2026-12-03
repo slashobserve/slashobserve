@@ -315,3 +315,24 @@ export function sameWindowDayBefore(
   if (Number.isNaN(from) || Number.isNaN(to)) return null
   return { from: String(from - dayMs), to: String(to - dayMs) }
 }
+
+const workingStates: readonly RunVersion["state"][] = [
+  "queued",
+  "running",
+  "canceling",
+]
+
+type VersionState = Pick<RunVersion, "id" | "state">
+
+export function newerVersion(
+  id: string,
+  versions: readonly VersionState[] | undefined
+): VersionState | null {
+  const newest = versions?.at(-1)
+  if (newest === undefined || newest.id === id) return null
+  return versions?.some((version) => version.id === id) === true ? newest : null
+}
+
+export function foldsIntoNewer(newestState: RunVersion["state"]): boolean {
+  return !workingStates.includes(newestState)
+}

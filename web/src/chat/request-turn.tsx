@@ -79,7 +79,12 @@ import {
 import { evidenceItems } from "@/bench/claims-model"
 import { EditRequestForm, type RequestEdit } from "@/bench/edit-request"
 import { RunProposal } from "@/bench/run-proposal"
-import { VersionsStrip } from "@/bench/versions-strip"
+import {
+  useFoldsIntoNewer,
+  useVersionsView,
+  VersionsStrip,
+  VersionTabs,
+} from "@/bench/versions-strip"
 import {
   evidenceSoFar,
   hypothesisLabel,
@@ -233,7 +238,6 @@ export function ChatAnswer({
       actions={actions}
       menu={{
         shareTarget: own && asked !== null ? threadTargetOf(asked) : null,
-        homeShare: own && asked === null,
         sharedThreadId: request.shared_thread_id,
         showToEveryone,
         subjectObservationId: request.subject_observation_id,
@@ -534,6 +538,17 @@ export function RequestTurn({
     !active && request.status === "succeeded" && !detailsOpen
       ? problemSteps(steps, partial)
       : []
+  const answerOffersRerun =
+    answers &&
+    request.status === "succeeded" &&
+    detail?.finding != null &&
+    !investigates
+  const folded = useFoldsIntoNewer(summary.id, detail?.versions)
+  const versions = useVersionsView(
+    !active && detail?.versions?.at(-1)?.id === detail?.id
+      ? (detail ?? null)
+      : null
+  )
   const controls =
     detail !== undefined &&
     (detail.can_cancel ||
@@ -541,6 +556,8 @@ export function RequestTurn({
       detail.conclude_requested_at !== null)
       ? detail
       : null
+
+  if (folded) return null
 
   return (
     <section
@@ -555,7 +572,10 @@ export function RequestTurn({
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <RunKindChip kind={kind} />
-          {shownState(kind, state) ? <RunStateChip state={state} /> : null}
+          {shownState(kind, state) ? (
+            <RunStateChip state={state} proposalId={request.proposal_id} />
+          ) : null}
+          {versions === null ? null : <VersionTabs versions={versions} />}
         </div>
         <div className="ml-auto flex flex-none items-center gap-1">
           {active && controls !== null ? (
@@ -865,12 +885,8 @@ export function RequestTurn({
           </p>
         ) : null
       ) : null}
-      {!active &&
-      detail !== undefined &&
-      detail.versions?.at(-1)?.id === detail.id ? (
-        <VersionsStrip request={detail} />
-      ) : null}
-      {!active && detail !== undefined ? (
+      {versions === null ? null : <VersionsStrip versions={versions} />}
+      {!active && detail !== undefined && !answerOffersRerun ? (
         <RerunControl
           request={detail}
           admin={principal.role === "admin"}

@@ -1,3 +1,4 @@
+import { selectedRangeId } from "@/annotations/markers"
 import type { Annotation } from "@/annotations/queries"
 import type { Finding } from "@/findings/queries"
 import { browserZoneName } from "@/lib/time"
@@ -45,7 +46,7 @@ export function momentAnnotation(
 
 export function brushAnnotation(brush: Brush): Annotation {
   return drawn(
-    "selected-range",
+    selectedRangeId,
     brush.from,
     brush.to,
     "Your selection",

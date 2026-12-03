@@ -7,6 +7,7 @@ import {
   changedCaption,
   followUpQuestions,
   movePrompts,
+  moveSpark,
   moveTone,
   scopePlaceholder,
   signalReadOf,
@@ -210,5 +211,37 @@ describe("recent chats", () => {
     expect(benchState("succeeded").word).toBe("Answered")
     expect(benchState("canceling").word).toBe("Running")
     expect(benchState("failed").word).toBe("Stopped")
+  })
+})
+
+describe("moveSpark", () => {
+  const points = [
+    { at: "2026-11-14T20:00:00Z", value: 1 },
+    { at: "2026-11-14T20:30:00Z", value: 2 },
+    { at: "2026-11-14T21:00:00Z", value: 12 },
+  ]
+
+  it("draws the points and places the start of the rise", () => {
+    expect(moveSpark({ points, since: "2026-11-14T20:15:00Z" })).toEqual({
+      points: [
+        [Date.parse("2026-11-14T20:00:00Z"), 1],
+        [Date.parse("2026-11-14T20:30:00Z"), 2],
+        [Date.parse("2026-11-14T21:00:00Z"), 12],
+      ],
+      since: 0.25,
+    })
+  })
+
+  it("leaves out a start outside the points", () => {
+    expect(
+      moveSpark({ points, since: "2026-11-14T19:00:00Z" })?.since
+    ).toBeNull()
+    expect(moveSpark({ points })?.since).toBeNull()
+  })
+
+  it("draws nothing without two points in time", () => {
+    expect(moveSpark({})).toBeNull()
+    expect(moveSpark({ points: [] })).toBeNull()
+    expect(moveSpark({ points: points.slice(0, 1) })).toBeNull()
   })
 })

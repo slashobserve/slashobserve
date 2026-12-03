@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
@@ -97,12 +98,14 @@ export function RunAnswer({
   thread,
   gate,
   builtinRunId,
+  actions,
 }: {
   answer: MessageAnswer
   target: string
   thread: Thread
   gate: AgentGate
   builtinRunId: string | null
+  actions?: ReactNode
 }) {
   const subject = subjectOf(target)
   const findingId = answer.finding.id
@@ -129,7 +132,9 @@ export function RunAnswer({
       finding={answer.finding}
       requestId={runId}
       run={run}
+      summary={answer.run}
       openable={builtinRunId !== null}
+      actions={actions}
       canSave={answer.can_save && subject?.kind !== "observation"}
       revise={
         mayRevise

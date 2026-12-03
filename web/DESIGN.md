@@ -705,7 +705,7 @@ Breakpoints:
 | 1192px of content and wider | The chat page docks its evidence rail as the side panel: the 760px chat column, the page gutters and the 384px side panel fit side by side, which takes a 1440px window with the sidebar open. Narrower, evidence stays inline under each answer |
 | Under 1200px                | The sidebar folds to an icon rail (`rail-collapsed`, 52px)                                                                                                                                                                                       |
 | Under 1100px                | The side panel and margin comments drop below the content. Inbox shows the list alone                                                                                                                                                            |
-| Under 900px                 | The sidebar becomes a top bar. Stat tiles go two across, panels go full width, floating notes sit under their chart                                                                                                                              |
+| Under 900px                 | The sidebar becomes a top bar. Stat tiles go two across, panels go full width, floating notes sit under their chart. The chat page opens evidence in the phone evidence sheet, from a citation chip or an "Evidence N" button                    |
 
 No page scrolls sideways at 390px. Tables scroll inside their own container.
 

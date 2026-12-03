@@ -11,6 +11,7 @@ import type { components } from "@/api/schema.gen"
 import { AuthorMark } from "@/components/author-mark"
 import { StatusLabel } from "@/components/status-label"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Select,
   SelectContent,
@@ -25,6 +26,7 @@ import {
   sharePreviewQuery,
   useShareAnswer,
   type ObserveRequest,
+  type ShareInput,
 } from "@/observe/queries"
 import { PanelHostContext, SidePanel } from "@/shell/side-panel"
 
@@ -36,6 +38,8 @@ import {
   previewSummary,
   refusedTargetsText,
   restrictedText,
+  shareNote,
+  shareNoteLimit,
   shareTargetChoices,
   shareTargetText,
   type SharePick,
@@ -282,10 +286,12 @@ export function SharePreviewCard({
   pick: SharePick
   sharing: boolean
   problem: unknown
-  onShare: (to: ShareTo) => void
+  onShare: (share: ShareInput) => void
   onCancel: () => void
 }) {
   const host = useContext(PanelHostContext)
+  const noteId = useId()
+  const [note, setNote] = useState("")
   const historyOpen = useHistoryPanel((state) => state.open)
   const [observationId, setObservationId] = useState<string | null>(null)
   const to: ShareTo | null =
@@ -314,6 +320,19 @@ export function SharePreviewCard({
           <Preview requestId={requestId} to={to} />
         </>
       )}
+      <div className="flex flex-col gap-2">
+        <label htmlFor={noteId} className="text-[13px] font-medium">
+          Note (optional)
+        </label>
+        <Input
+          id={noteId}
+          value={note}
+          maxLength={shareNoteLimit}
+          placeholder="Add a line for the thread"
+          autoComplete="off"
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </div>
       {problem === null || problem === undefined ? null : (
         <p role="alert" className="text-xs text-destructive">
           {problemText(problem, shareProblems)}
@@ -332,7 +351,7 @@ export function SharePreviewCard({
         focusableWhenDisabled
         aria-busy={sharing || undefined}
         onClick={() => {
-          if (to !== null) onShare(to)
+          if (to !== null) onShare({ ...to, ...shareNote(note) })
         }}
       >
         <ShareIcon aria-hidden="true" />

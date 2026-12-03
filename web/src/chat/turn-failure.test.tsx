@@ -223,6 +223,33 @@ describe("TurnFailure", () => {
     expect(screen.queryByRole("button", { name: "Details" })).toBeNull()
   })
 
+  it("offers to conclude an investigation stopped at its ceiling beside more calls", async () => {
+    renderFailure("call_ceiling", {
+      intent: "ask",
+      kind: "investigate",
+      allowed_actions: ["continue", "conclude"],
+    })
+    await screen.findByRole("alert")
+    expect(
+      screen.getByRole("button", { name: "Conclude with what it has" })
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Continue with 20 more calls" })
+    ).toBeVisible()
+  })
+
+  it("offers no conclude while the server does not list it", async () => {
+    renderFailure("call_ceiling", {
+      intent: "ask",
+      kind: "investigate",
+      allowed_actions: ["continue"],
+    })
+    await screen.findByRole("alert")
+    expect(
+      screen.queryByRole("button", { name: "Conclude with what it has" })
+    ).toBeNull()
+  })
+
   it("keeps the dashboard title for an ask that built panels, whatever the viewer may do", async () => {
     renderFailure("no_progress", {
       intent: "ask",

@@ -48,6 +48,7 @@ Until the server has suggestions, or when it has none, the rows show the [exampl
 On a wide window a side panel beside the page has two tabs.
 **Changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments errors per minute, up 6x", under a line such as "The biggest moves in the last 1h, against the hour before. Read from prom and ch every 5 minutes."
 A rise in errors is marked red, and a rise in latency or a drop in traffic amber.
+An errors-per-minute move draws a sparkline of the current window from its `points`, with a dashed line where the rise started; a move without points draws none.
 Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed; both start a new chat with the scope.
 **Datasources** lists each datasource in the scope with its health and when it was last checked.
 **What changed** in the top bar closes the panel and opens it again; closed, and on a narrower window or a phone, the moves are listed under the suggestions.
@@ -122,7 +123,7 @@ An answer without claims shows the written answer as before.
 
 Under the claims the answer draws its lead chart: the panel its cause cites, else the first panel a claim cites.
 When the answer names when the problem started, a line marks that moment on the chart, such as "deploy 2.14.0 at 20:41".
-Drag across the chart to select a range, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
+Drag across the chart to select a range, shaded in the accent colour, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
 
 Every answer then ends with one line on what it rests on, such as "✓ Checked prom, ch, tempo · ◎ Not checked loki (unreachable)":
 
@@ -194,6 +195,7 @@ The dashboard changes only when you choose **Revise the dashboard** on an answer
    A tile notes what changed, read from the change itself, such as "Threshold 20 added", "Renamed from “Errors”" or "Queries changed".
    A removal is spelled out in an amber box, such as "This removes the panel “Error spans” and its 2 comments. They stay in version 7."
    **Spec diff** shows what the proposal changes in the dashboard's Spec, field by field, against the version it builds on, in the [evidence rail](#the-evidence-rail) where the page has one and in the turn otherwise.
+   Under the diff, a line such as "Every new query ran once before the proposal was made: 2 of 2 returned data." counts the added or changed data panels whose queries returned data, from the proposal's `query_check`.
    The difference is the server's, as on the proposal page.
 5. Choose **Apply as version N** to save it as the next version, **Discard** to drop it, or **Edit the request** to send a changed prompt as a new run.
    "Nothing changes until you apply." stands beside the buttons: nothing is applied until you choose **Apply**.
@@ -209,7 +211,7 @@ On a [starter dashboard](activity.md#audit-folder) the answer keeps its suggeste
 On an answer about a dashboard, the evidence chip and **Revise the dashboard** work as in a [comment thread](review.md#ask-the-agent-from-a-comment).
 
 You need Comment on the dashboard's folder, which Commenters, Editors and Admins have by default.
-With Comment but not Edit, the proposal waits for someone with Edit: the turn reads "Waiting for Priya", naming the editor who saved the latest version, or "Waiting for an editor", and the proposal goes to their Inbox.
+With Comment but not Edit, the proposal waits for someone with Edit: the turn's state reads "Waiting for Priya" with a clock, naming the editor who saved the latest version, or "Waiting for an editor", and the proposal goes to their Inbox.
 The card says why, as in "You can comment on Payments but not edit it, so the proposal went to Priya, its editor, and to their Inbox.", with **Open proposal** and **Withdraw**.
 It does not need to have been your dashboard.
 See [Roles](../teams/roles.md).
@@ -248,6 +250,7 @@ Either share choice first opens a **Share this answer** panel at the side of the
 **Share into** names the place, such as "Observation: Checkout errors after 20:41".
 **What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
 **Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
+**Note (optional)** takes one line for the thread, up to 500 characters, posted before your question in the same message.
 **Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
 On a dashboard's chat pane, which has no side panel, the same preview opens under the answer.
 
@@ -260,7 +263,7 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same panel for the one you pick.
+In the web app, **Share** in the top bar opens the panel with **Share into** listing the open observations you can comment in, and shows what people there will read for the one you pick.
 An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
 `GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
@@ -551,13 +554,15 @@ A run you stopped shows "You stopped this run." instead.
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
 For `call_ceiling`, the sentence names the ceiling, the stage and the open hypotheses, and counts the evidence lines of the ledger, each when the run has it; with none it reads "Its evidence and hypotheses are kept."
-For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
+For `daily_spend_limit`, an Admin reads the limit in the sentence, such as "($20.00)", and also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
 A code not in the table shows the server's reason alone.
 
-An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, with **Conclude with what it has** before it when the run offers `conclude`, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+**Conclude with what it has** starts a new run in the same chat that reads nothing more and saves the finding from the evidence the stopped run kept, with 5 more model calls; the chat shows that run as it starts.
 A question asked in a chat with no dashboard that left no build shows **Resume** after it read something and then stopped on the provider (`rate_limited`, `provider_error`, `call_timeout`) or at a limit (`model_call_limit`, `budget_exhausted`, `run_timeout`): the new run keeps the question, the scope, the window and what it read, and starts with fresh limits.
 A question that stopped before its first read, was refused, or whose requester lost access shows **Try again** instead.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
+
 A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.
 `GET /api/v1/observe/{id}` counts those failures in `check_failures`, with the limit in `check_failures_max`, so a run that keeps going back to the queue can be told from one waiting for a worker.
@@ -1004,8 +1009,10 @@ In the chat, **Re-run** under a finished run opens a small form with one row of 
 **Custom…** also sets the time zone its window is read in; otherwise the re-run keeps the run's time zone.
 **Re-run** starts it, and the re-run stacks on the card as a version of the question.
 
-The latest run of a question then shows "2 runs of this question" and one switch with a choice per run, named by the end of the window it read, such as "14:05 today" and "14:05 yesterday", and **Compare**.
+The latest run of a question then carries one switch in its card's header, with a choice per run, named by the end of the window it read, such as "14:05 today" and "14:05 yesterday", and **Compare**, and its card reads "2 runs of this question".
+Once the latest run has finished, the older runs fold into its card instead of showing as cards of their own.
 Choosing another run shows that run's claims.
+
 Compare shows a table with a column per run, newest window first, headed by the day and window, such as "Yesterday · 13:05 to 14:05 IST".
 Each row pairs the claims that state the same figure, such as checkout 5xx per minute, wherever each answer put them, so a claim only one run made gets a row of its own.
 A row is tinted when one of its figures changed by a fifth or more, or changed unit, with a line such as "2 claims' numbers moved."
@@ -1239,14 +1246,15 @@ The rail is a side panel titled **Evidence** with up to four tabs:
 
 - **Evidence** shows the panels of one answer, the latest with evidence unless you pick another.
   When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.
-  The panel you picked is tinted and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  The panel you picked is tinted, with an accent edge on its left, and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  The caption names the panel once, so the chart under it has no title of its own.
   A table shows five rows, as in "5 of 11 rows · 182ms", until you choose **Show all 11**.
   Every other panel folds to its caption, with a sparkline for a time series; choose it to open it.
 - While an answer is running, **Evidence** shows that run's reads as they arrive, each with its datasource, query and result, and "Waiting on the next read" below them; once the answer is saved, the reads it cites become its evidence.
 - **Ledger**, on an investigation, lists the hypotheses H1, H2 and on, under "Ruled-out rows stay: what it is not is part of the answer."
   Each is Testing, Open, Supported, Confirmed or Ruled out, struck through, with the evidence lines the agent wrote and a chip for each panel of the answer that decided it; a chip moves to that panel.
   While the run works it follows the live ledger, which only you and Admins see, as the server returns it; for anyone else it lists the hypotheses the saved answer names, each Confirmed or Ruled out.
-- **Spec diff**, while a revise's proposal is ready, shows what it changes in the dashboard's Spec, field by field, under a line such as "ObserveSpec · checkout-overview · v7 → v8"; **Spec diff** on the proposal opens this tab.
+- **Spec diff**, while a revise's proposal is ready, shows what it changes in the dashboard's Spec, field by field, under a line such as "ObserveSpec · checkout-overview · v7 → v8"; **Spec diff** on a proposal opens this tab with that proposal's diff, so with two ready proposals in a chat each opens its own.
 - **Pinned** lists the evidence of this chat that was put on a dashboard or an observation, newest first; see [Pinned evidence](#pinned-evidence).
 
 Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".

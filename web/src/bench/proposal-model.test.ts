@@ -6,9 +6,11 @@ import {
   panelCountParts,
   proposalPreview,
   proposalView,
+  queryCheckText,
   removalText,
   specDiffHeader,
   versionStepText,
+  waitingStatus,
 } from "./proposal-model"
 
 const author = { kind: "user" as const, id: "u1", name: "Ishan" }
@@ -290,5 +292,42 @@ describe("applyLabel and applyHint", () => {
     expect(applyHint({ mergeability: "behind_conflicting" })).toMatch(
       /choose what to keep/
     )
+  })
+})
+
+describe("waitingStatus", () => {
+  it("names the editor an open proposal waits for, and nothing otherwise", () => {
+    const waiting = {
+      state: "open" as const,
+      waiting_for: { kind: "editors" as const, person: priya },
+    }
+    expect(waitingStatus(waiting)).toBe("Waiting for Priya")
+    expect(
+      waitingStatus({
+        ...waiting,
+        waiting_for: { kind: "editors", person: null },
+      })
+    ).toBe("Waiting for an editor")
+    expect(waitingStatus(open)).toBeNull()
+    expect(waitingStatus({ ...waiting, state: "merged" })).toBeNull()
+  })
+})
+
+describe("queryCheckText", () => {
+  it("counts the new queries that returned data", () => {
+    expect(queryCheckText({ checked_panels: 2, panels_with_data: 2 })).toBe(
+      "Every new query ran once before the proposal was made: 2 of 2 returned data."
+    )
+    expect(queryCheckText({ checked_panels: 3, panels_with_data: 1 })).toBe(
+      "Every new query ran once before the proposal was made: 1 of 3 returned data."
+    )
+  })
+
+  it("says nothing without a check or with no panel checked", () => {
+    expect(queryCheckText(null)).toBeNull()
+    expect(queryCheckText(undefined)).toBeNull()
+    expect(
+      queryCheckText({ checked_panels: 0, panels_with_data: 0 })
+    ).toBeNull()
   })
 })

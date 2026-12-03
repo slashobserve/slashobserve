@@ -380,7 +380,7 @@ describe("AnswerCard", () => {
     const answer = finding()
     const pick = vi.fn()
     const { user } = renderWithProviders(
-      <EvidenceRailContext value={{ docked: true, pick }}>
+      <EvidenceRailContext value={{ routed: true, pick }}>
         <RunEvidenceContext
           value={{
             requestId: "r1",

@@ -1,5 +1,6 @@
 import {
   CheckIcon,
+  ClockIcon,
   LayoutDashboardIcon,
   PanelsTopLeftIcon,
   SearchIcon,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { useId, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 
 import type { components } from "@/api/schema.gen"
 import { AuthorMark } from "@/components/author-mark"
@@ -21,6 +23,7 @@ import { privateChatText } from "@/observe/run-words"
 import { markOfAuthor } from "@/lib/author"
 import { cn } from "@/lib/utils"
 import { costText } from "@/observe/conversation"
+import { proposalQuery } from "@/proposals/queries"
 
 import {
   budgetOf,
@@ -37,6 +40,7 @@ import {
   type RunKind,
   type RunStateView,
 } from "./run-record"
+import { waitingStatus } from "./proposal-model"
 import { useRailStore } from "./rail-store"
 
 type AgentStep = components["schemas"]["AgentStep"]
@@ -78,20 +82,33 @@ const stateIcons: Partial<Record<RunStateView["tone"], LucideIcon>> = {
   critical: XIcon,
 }
 
-export function RunStateChip({ state }: { state: RunStateView }) {
-  const Icon = stateIcons[state.tone]
+export function RunStateChip({
+  state,
+  proposalId,
+}: {
+  state: RunStateView
+  proposalId?: string | null | undefined
+}) {
+  const proposal = useQuery({
+    ...proposalQuery(proposalId ?? ""),
+    enabled: proposalId != null,
+  }).data
+  const waiting = proposal === undefined ? null : waitingStatus(proposal)
+  const shown: RunStateView =
+    waiting === null ? state : { word: waiting, tone: "none" }
+  const Icon = waiting === null ? stateIcons[shown.tone] : ClockIcon
   return (
     <span
-      data-status={state.tone}
+      data-status={shown.tone}
       className={cn(
         "inline-flex h-6 items-center gap-1 rounded-chip px-1.5 text-[13px]",
-        stateClasses[state.tone]
+        stateClasses[shown.tone]
       )}
     >
       {Icon === undefined ? null : (
         <Icon aria-hidden="true" className="size-3.5" />
       )}
-      {state.word}
+      {shown.word}
     </span>
   )
 }
@@ -123,7 +140,9 @@ export function RunHeaderLine({
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
       <RunKindChip kind={kind} />
-      {shownState(kind, state) ? <RunStateChip state={state} /> : null}
+      {shownState(kind, state) ? (
+        <RunStateChip state={state} proposalId={detail?.proposal_id} />
+      ) : null}
       {meta === null ? null : (
         <span className="ml-auto font-mono text-xs text-muted-foreground">
           {meta}

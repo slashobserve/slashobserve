@@ -343,6 +343,7 @@ export function DiscussionFeed({
                     thread={answerThread}
                     gate={{ kind: "allowed" }}
                     builtinRunId={message.actor.run_id ?? null}
+                    actions={actions}
                   />
                 )}
                 {waitingOn === null ? null : (
@@ -363,7 +364,7 @@ export function DiscussionFeed({
                     </EntryAction>
                   </EntryMeta>
                 )}
-                {actions ? (
+                {actions && (answer === null || answerThread === undefined) ? (
                   <span className="flex flex-wrap items-center gap-0.5">
                     {actions}
                   </span>

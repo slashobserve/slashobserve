@@ -214,6 +214,7 @@ export type FailureFacts = {
   buildLeft: boolean
   admin: boolean
   ceiling: Ceiling | null
+  spendLimitUsd?: number | null | undefined
 }
 
 function listed(names: readonly string[]): string {
@@ -246,10 +247,17 @@ function ceilingText(ceiling: Ceiling | null): string {
   return `${where}${stage}. ${rest}`
 }
 
-function spendText(admin: boolean): string {
-  return admin
-    ? "The workspace reached its daily agent spend limit. An admin can raise it in Settings."
-    : "The workspace reached its daily agent spend limit. An admin can raise it in Settings, or try again after midnight UTC."
+const dollars = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+})
+
+function spendText(admin: boolean, limitUsd: number | null): string {
+  if (!admin) {
+    return "The workspace reached its daily agent spend limit. An admin can raise it in Settings, or try again after midnight UTC."
+  }
+  const limit = limitUsd === null ? "" : ` (${dollars.format(limitUsd)})`
+  return `The workspace reached its daily agent spend limit${limit}. An admin can raise it in Settings.`
 }
 
 export type FailureSentence = { where: string; next: string }
@@ -260,7 +268,10 @@ export function failureSentence(facts: FailureFacts): FailureSentence | null {
     return { where: ceilingText(facts.ceiling), next: "" }
   }
   if (code === "daily_spend_limit")
-    return { where: spendText(facts.admin), next: "" }
+    return {
+      where: spendText(facts.admin, facts.spendLimitUsd ?? null),
+      next: "",
+    }
   const text = failureText(code, facts.buildLeft)
   if (code === null || text === null) return null
   const next = facts.keepsEvidence ? "Evidence so far is kept." : text.next

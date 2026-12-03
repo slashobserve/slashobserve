@@ -1,6 +1,6 @@
 import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { SquareIcon } from "lucide-react"
+import { PlayIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -67,6 +67,38 @@ export function ConcludeButton({
       }
     >
       {asked ? "Concluding" : "Conclude now"}
+    </Button>
+  )
+}
+
+export function ConcludeStoppedButton({
+  request,
+  onConcluded,
+}: {
+  request: Pick<ObserveRequest, "id" | "allowed_actions">
+  onConcluded: (next: ObserveRequest) => void
+}) {
+  const conclude = useConcludeRequest(request.id)
+  if (!request.allowed_actions.includes("conclude")) return null
+  return (
+    <Button
+      size="sm"
+      disabled={conclude.isPending}
+      aria-busy={conclude.isPending}
+      onClick={() =>
+        conclude.mutate(undefined, {
+          onSuccess: onConcluded,
+          onError: (error) =>
+            toast.error(
+              runControlErrorText(
+                error,
+                "The investigation could not conclude."
+              )
+            ),
+        })
+      }
+    >
+      Conclude with what it has
     </Button>
   )
 }
@@ -139,6 +171,7 @@ export function ResumeButton({
         })
       }
     >
+      <PlayIcon aria-hidden="true" />
       Resume
     </Button>
   )
