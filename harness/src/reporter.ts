@@ -252,7 +252,7 @@ export class Reporter {
     if (!this.signal.aborted) {
       log("warn", msg, {
         run_id: this.run.run_id,
-        error: error instanceof Error ? error.message : "unknown",
+        error: error instanceof Error ? error.name : "unknown",
       })
     }
   }

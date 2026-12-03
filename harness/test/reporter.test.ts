@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js"
+import { configureLog } from "../src/log"
 import type { ClaimApi } from "../src/mcp"
 import { ToolError, type Usage } from "../src/protocol"
 import { Reporter, RunEnded, chunkText } from "../src/reporter"
@@ -107,6 +108,39 @@ describe("Reporter live text", () => {
     await reporter.flush()
     reporter.stop()
     expect(sent).toEqual(["Half of the", "\n\nWhole answer."])
+  })
+
+  test("a failed live text report logs the error's name, never its text", async () => {
+    const api = {
+      reportRun: () => Promise.reject(new TypeError("server said SECRET")),
+    } as unknown as ClaimApi
+    const reporter = new Reporter(
+      api,
+      { run_id: "r", attempt: 1 },
+      { heartbeatMs: 1_000_000, textFlushMs: 1_000_000 },
+      { onBuild: () => {}, onEnd: () => {} },
+      new AbortController().signal
+    )
+    const lines: string[] = []
+    const stderr = spyOn(process.stderr, "write").mockImplementation(
+      (line) => lines.push(String(line)) > 0
+    )
+    configureLog("warn")
+    try {
+      reporter.push("text")
+      await reporter.flush()
+    } finally {
+      configureLog("info")
+      stderr.mockRestore()
+      reporter.stop()
+    }
+    expect(lines.join("")).not.toContain("SECRET")
+    expect(lines.map((line): unknown => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        msg: "live text report failed",
+        error: "TypeError",
+      }),
+    ])
   })
 
   test("adds nothing before the first message or after a silent turn", async () => {
