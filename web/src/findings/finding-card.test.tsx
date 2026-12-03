@@ -260,6 +260,34 @@ describe("FindingCard table", () => {
       )
     ).toBeInTheDocument()
   })
+
+  it("leaves Share into a thread out until it is switched on", async () => {
+    renderWithProviders(
+      <FindingCard finding={investigated()} showOpenLink={false} canSave />,
+      { route: { path: "/", url: "/" } }
+    )
+    await screen.findByRole("button", { name: "Create observation" })
+    expect(
+      screen.queryByRole("button", { name: "Share into a thread" })
+    ).toBeNull()
+  })
+
+  it("offers Share into a thread when it is switched on", async () => {
+    const onShare = vi.fn()
+    const { user } = renderWithProviders(
+      <FindingCard
+        finding={investigated()}
+        showOpenLink={false}
+        canSave
+        onShareIntoThread={onShare}
+      />,
+      { route: { path: "/", url: "/" } }
+    )
+    await user.click(
+      await screen.findByRole("button", { name: "Share into a thread" })
+    )
+    expect(onShare).toHaveBeenCalled()
+  })
 })
 
 describe("FindingCard copy", () => {

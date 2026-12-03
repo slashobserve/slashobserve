@@ -13,6 +13,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   EllipsisIcon,
+  ShareIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -255,6 +256,7 @@ export function FindingCard({
   actions,
   variant = "card",
   canSave = false,
+  onShareIntoThread,
 }: {
   finding: Finding
   showOpenLink: boolean
@@ -262,6 +264,7 @@ export function FindingCard({
   actions?: ReactNode
   variant?: FindingVariant | undefined
   canSave?: boolean | undefined
+  onShareIntoThread?: (() => void) | undefined
 }) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
   const items = useMemo(() => evidenceItems(finding), [finding])
@@ -361,6 +364,17 @@ export function FindingCard({
             className="narrow:basis-full!"
           />
         ) : null}
+        {onShareIntoThread === undefined || observationId !== null ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onShareIntoThread}
+          >
+            <ShareIcon aria-hidden="true" />
+            Share into a thread
+          </Button>
+        )}
         {inRun ? <PinEvidence requestId={requestId} items={items} /> : null}
         {inlinePanels.length === 0 || inRail ? null : (
           <Button
