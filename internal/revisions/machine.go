@@ -233,16 +233,22 @@ const (
 	ReasonNoCalls            = "no_calls"
 )
 
-func (f runFacts) reasonAgainst(a Action) string {
-	_, movable := RunMachine.Find(f.state, a)
-	if movable && a == ActionConclude && f.source != SourceInvestigate {
-		return ReasonNotAnInvestigation
-	}
-	if movable && a == ActionResume && f.source != SourceInvestigate && !f.chatQuestion(f.buildPanels >= 1 && !f.buildSaved) {
-		return ReasonNotAnInvestigation
-	}
-	if !movable {
+func (f runFacts) kindReason(a Action) string {
+	switch {
+	case f.source == SourceInvestigate:
 		return ""
+	case a == ActionConclude, a == ActionResume && !f.chatQuestion(f.buildPanels >= 1 && !f.buildSaved):
+		return ReasonNotAnInvestigation
+	}
+	return ""
+}
+
+func (f runFacts) reasonAgainst(a Action) string {
+	if _, movable := RunMachine.Find(f.state, a); !movable {
+		return ""
+	}
+	if reason := f.kindReason(a); reason != "" {
+		return reason
 	}
 	switch a {
 	case ActionContinue:
@@ -256,17 +262,21 @@ func (f runFacts) reasonAgainst(a Action) string {
 		}
 		return f.successorReason()
 	case ActionResume:
-		if !slices.Contains(f.resumeFailures(), f.failure) {
-			return ReasonFailureCode
-		}
-		if reason := f.successorReason(); reason != "" || f.source == SourceInvestigate || f.madeCalls {
-			return reason
-		}
-		return ReasonNoCalls
+		return f.resumeReason()
 	case ActionRetry:
 		return f.successorReason()
 	}
 	return ""
+}
+
+func (f runFacts) resumeReason() string {
+	if !slices.Contains(f.resumeFailures(), f.failure) {
+		return ReasonFailureCode
+	}
+	if reason := f.successorReason(); reason != "" || f.source == SourceInvestigate || f.madeCalls {
+		return reason
+	}
+	return ReasonNoCalls
 }
 
 func (f runFacts) continueReason() string {
