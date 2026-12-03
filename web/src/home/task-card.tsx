@@ -151,7 +151,7 @@ export function ExampleChips({
   label?: string
   onChoose?: (example: Example) => void
   disabled?: boolean
-  scope?: ScopeDraft
+  scope?: ScopeDraft | undefined
 }) {
   const source = useExamples()
   const { principal } = useRouteContext({ from: "/_authed" })

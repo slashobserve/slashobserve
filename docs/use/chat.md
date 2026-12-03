@@ -858,6 +858,7 @@ The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the 
 
 Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
 The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
+They are read for that chat's own scope, its window, datasources, services and **As of**, so they ask about what the chat is about; a chat with no scope set reads the last hour across everything, as Home does.
 
 ### The scope of a chat
 
