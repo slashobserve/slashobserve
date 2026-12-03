@@ -238,6 +238,7 @@ Details of the checks:
   A local build such as `dev` never warns.
 - `datasource` is one row per datasource with its health, and a warning when there are none.
 - `model` fails when the server has no model configured, because prompts cannot run.
+  Otherwise it names the provider, the default model and its effort, and the other models `--model` takes, if any.
 
 ## Open an address
 
@@ -289,6 +290,10 @@ Three flags scope any prompt:
 - `--service <name>` names a service the run focuses on; repeat it for more, at most 20.
 - `--from` and `--to`, together, set the window of a question about no dashboard, such as `--from now-6h --to now`.
   They exit 2 with `--dashboard`, or one without the other.
+
+`--model <name>` runs the prompt on another model of the built-in agent, one an Admin allows in `SLASHOBSERVE_LLM_MODELS`; without it the run uses the server's default.
+`observe doctor` lists the others on its `model` row, and a model outside the list fails with the server's `model_not_allowed` message, which names the allowed ones.
+`observe status` prints the model a request runs on.
 
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
@@ -577,6 +582,7 @@ These flags narrow what the investigation looks at:
   The server refuses it without `--dashboard` or `--observation`.
 - `--block <block-id>` with `--observation` puts that spot in one of its blocks, or without `--at` points the question at that whole block.
 - `--datasource <uid>` and `--service <name>` limit the datasources it reads and name the services it focuses on, as they do for a prompt.
+- `--model <name>` picks the model it runs on, as it does for a prompt.
 - `--open`, `--no-wait` and `--timeout` work as they do for a prompt.
 
 The command exits 2 for these mistakes:
@@ -615,7 +621,7 @@ A preview of an answer that is already shared is refused with `already_shared`.
 ## Run a saved prompt
 
 `observe run <name>` runs a saved prompt that someone shared with everyone on the server.
-It waits like a prompt does and prints the dashboard address, and it accepts `--no-wait`, `--timeout` and `--open`.
+It waits like a prompt does and prints the dashboard address, and it accepts `--model`, `--no-wait`, `--timeout` and `--open`.
 The name ignores case and its words need no quotes.
 
 ```sh

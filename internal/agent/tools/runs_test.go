@@ -274,6 +274,9 @@ func TestStartRunPassesWhatTheTurnIsAbout(t *testing.T) {
 		{"a new chat", `{"prompt":"a latency panel","kind":"revise","dashboard_id":"` + runID + `","new_chat":true}`, func(got revisions.StartRequest) bool {
 			return got.NewChat != nil && *got.NewChat
 		}},
+		{"a model", `{"prompt":"a latency panel","model":"other-m"}`, func(got revisions.StartRequest) bool {
+			return got.Model != nil && *got.Model == "other-m"
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -311,6 +314,7 @@ func TestRunToolsMapTheServicesRefusals(t *testing.T) {
 		"not the requester":  {revisions.ErrNotRequester, "forbidden"},
 		"no role":            {revisions.ErrForbidden, codeForbiddenRole},
 		"assignee gone":      {revisions.ErrAssigneeUnavailable, "assignee_unavailable"},
+		"unlisted model":     {revisions.ErrModelNotAllowed, revisions.CodeModelNotAllowed},
 		"wrong state":        {&lifecycle.Refusal{Machine: "run", State: "running", Action: "retry", Allowed: []string{"cancel"}}, codeInvalidTransition},
 	}
 	for name, tc := range cases {
