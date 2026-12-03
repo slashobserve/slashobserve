@@ -11,7 +11,7 @@ type RailState = {
   summoned: boolean
   picked: Picked | null
   holds: number
-  tab: RailTab
+  tab: RailTab | null
   setClosed: (closed: boolean) => void
   pick: (runId: string, evidenceId: string | null) => void
   setTab: (tab: RailTab) => void
@@ -27,7 +27,7 @@ export const useRailStore = create<RailState>((set) => ({
   summoned: false,
   picked: null,
   holds: 0,
-  tab: "evidence",
+  tab: null,
   setClosed: (closed) => set(closed ? { closed, summoned: false } : { closed }),
   pick: (runId, evidenceId) =>
     set(

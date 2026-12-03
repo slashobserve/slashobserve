@@ -1243,7 +1243,7 @@ On a phone the top bar is a back arrow to Chats, the title with "Only you" under
 ### The evidence rail
 
 On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
-The rail is a side panel titled **Evidence** with up to four tabs:
+The rail is a side panel headed by up to four tabs and a close button, and opens on **Ledger** for an investigation and on **Evidence** otherwise:
 
 - **Evidence** shows the panels of one answer, the latest with evidence unless you pick another.
   When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.

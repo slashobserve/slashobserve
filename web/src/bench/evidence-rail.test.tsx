@@ -111,12 +111,24 @@ afterEach(() => {
     picked: null,
     closed: false,
     summoned: false,
-    tab: "evidence",
+    tab: null,
   })
   document.body.replaceChildren()
 })
 
 describe("EvidenceRail", () => {
+  it("opens an investigation on its ledger, under a header of tabs that closes the rail", async () => {
+    useRailStore.setState({ summoned: true })
+    const { user, host } = renderRail([turn])
+
+    const panel = within(host)
+    expect(
+      await panel.findByRole("tab", { name: "Ledger 2", selected: true })
+    ).toBeInTheDocument()
+    await user.click(panel.getByRole("button", { name: "Close" }))
+    expect(useRailStore.getState().closed).toBe(true)
+  })
+
   it("shows a running answer's reads and its ledger when a tab is opened", async () => {
     const { user, host } = renderRail([turn])
     act(() => useRailStore.getState().openTab("ledger"))

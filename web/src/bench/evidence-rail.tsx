@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { PanelRightIcon } from "lucide-react"
+import { PanelRightIcon, XIcon } from "lucide-react"
 
 import { useViewportWidth } from "@/activity/activity-store"
 import { Button } from "@/components/ui/button"
@@ -371,6 +371,7 @@ function RailTabs({
   onDiffTarget,
   summary: { items, rows, count },
   layout,
+  onClose,
 }: {
   run: RailRunView | null
   runs: readonly RailRunView[]
@@ -379,6 +380,7 @@ function RailTabs({
   onDiffTarget: (element: HTMLElement | null) => void
   summary: RailSummary
   layout: RailLayout
+  onClose?: () => void
 }) {
   const chosenTab = useRailStore((state) => state.tab)
   const setTab = useRailStore((state) => state.setTab)
@@ -397,17 +399,12 @@ function RailTabs({
         return true
     }
   })
-  const tab = available.includes(chosenTab)
-    ? chosenTab
-    : (available[0] ?? "pinned")
-  const trigger = sheet ? cn(tabTriggerClass, "h-11 pb-0") : tabTriggerClass
+  const wanted = chosenTab ?? (rows.length > 0 ? "ledger" : "evidence")
+  const tab = available.includes(wanted) ? wanted : (available[0] ?? "pinned")
+  const trigger = cn(tabTriggerClass, "h-11 pb-0")
   const picker =
-    run === null ? null : runs.length > 1 ? (
+    run === null || runs.length < 2 ? null : (
       <RunPicker runs={runs} value={run.id} />
-    ) : sheet ? null : (
-      <p className="line-clamp-2 text-[13px] wrap-anywhere text-muted-foreground">
-        {run.title}
-      </p>
     )
   const padded = sheet ? "px-4 py-3" : null
   const contents = (
@@ -481,7 +478,7 @@ function RailTabs({
         className={
           sheet
             ? "w-full flex-none touch-none justify-start gap-[18px] border-b p-0 pr-14 pl-4 group-data-horizontal/tabs:h-11"
-            : "mb-1 h-auto w-full justify-start gap-[18px] border-b p-0"
+            : "sticky top-0 z-10 -mx-4 w-auto flex-none justify-start gap-[18px] border-b bg-background p-0 pr-12 pl-4 group-data-horizontal/tabs:h-11"
         }
       >
         {run === null ? null : (
@@ -503,6 +500,17 @@ function RailTabs({
           Pinned <TabCount count={pins.length} />
         </TabsTrigger>
       </TabsList>
+      {onClose === undefined ? null : (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          onClick={onClose}
+          className="absolute top-2 right-3 z-20"
+        >
+          <XIcon aria-hidden="true" className="size-[15px]" />
+        </Button>
+      )}
       {sheet ? (
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {contents}
@@ -543,8 +551,14 @@ function RailPanel({
       {...(focusHeading ? {} : { initialFocus: focusWhereItIs })}
       trigger={trigger}
       onClose={() => setClosed(true)}
+      headless
     >
-      <RailTabs {...content} summary={summary} layout="panel" />
+      <RailTabs
+        {...content}
+        summary={summary}
+        layout="panel"
+        onClose={() => setClosed(true)}
+      />
     </SidePanel>
   )
 }

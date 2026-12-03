@@ -13,6 +13,7 @@ import { createPortal } from "react-dom"
 import { useActivityStore, usePanelLayout } from "@/activity/activity-store"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
+import { cn } from "@/lib/utils"
 
 export const PanelHostContext = createContext<HTMLElement | null>(null)
 
@@ -27,6 +28,7 @@ type Props = {
   initialFocus?: RefObject<HTMLElement | null>
   trigger?: RefObject<HTMLElement | null> | undefined
   titleRef?: RefObject<HTMLHeadingElement | null>
+  headless?: boolean
   children: ReactNode
 }
 
@@ -47,6 +49,7 @@ function PanelCard({
   initialFocus,
   trigger,
   titleRef: titleRefProp,
+  headless = false,
   children,
 }: Props) {
   const titleId = useId()
@@ -98,16 +101,30 @@ function PanelCard({
       onWidthChange={setPanelWidth}
       stacked={layout.stacked}
     >
-      <DockHeader
-        headingId={titleId}
-        headingRef={titleRef}
-        title={title}
-        description={description}
-        onClose={onClose}
-        closeLabel="Close"
-        closeDisabled={closeDisabled}
-      />
-      <div className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4">
+      {headless ? (
+        <div className="sr-only">
+          <h2 id={titleId} ref={titleRef} tabIndex={-1}>
+            {title}
+          </h2>
+          {description ? <p>{description}</p> : null}
+        </div>
+      ) : (
+        <DockHeader
+          headingId={titleId}
+          headingRef={titleRef}
+          title={title}
+          description={description}
+          onClose={onClose}
+          closeLabel="Close"
+          closeDisabled={closeDisabled}
+        />
+      )}
+      <div
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4",
+          headless && "pt-0"
+        )}
+      >
         {children}
       </div>
       {footer ? (

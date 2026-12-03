@@ -201,7 +201,7 @@ function mockServer(shown: Proposal) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useRailStore.setState({ tab: "evidence", summoned: false, closed: false })
+  useRailStore.setState({ tab: null, summoned: false, closed: false })
 })
 
 describe("RunProposal", () => {
