@@ -13,21 +13,24 @@ The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) 
 
 ## Set the scope
 
-A bar above the box holds the chat's scope: the window, the time zone, the datasources with their health, and the services.
+A bar above the box holds the chat's scope as three pills: the window, the datasources with their health, and the services, such as "Last 1h 20:19 to 21:19 IST", "Datasources 5 of 5" and "Services checkout +2".
 Every run in the chat uses it, so you set it once instead of writing it into each question.
 
-- The window opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
-- Each datasource in scope shows its name and health, such as "prom, healthy", "ch, slow" or "loki, unreachable", with "3 of 5 healthy" after them.
+- The window pill names the window and its times, with the date only when the window is not today.
+  It opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
+- The datasources pill shows a dot per datasource in scope, coloured by its health, and how many of them are healthy, such as "3 of 5".
+  It opens the list with each one's health, such as "healthy", "slow" or "unreachable".
   "slow" means its last check took 2 seconds or more, and hovering a datasource shows how long that check took.
   Choose datasources from the list to limit the agent to them; none chosen means every datasource you can read.
+  A datasource in scope that does not answer is also named in red after the pills, such as "loki unreachable".
 - **Services** lists the services your datasources saw in the window, read from [Signals for the scope](#signals-for-the-scope), and shows the choice briefly, such as "checkout +2".
   The agent focuses on them and may still read others when the question needs them.
-- An Admin also sees **As of now**, which replays a past moment: enter a time and every run reads data up to it.
-  A note under the bar then reads "Replaying as of 14 Nov 09:00 IST" with **Back to now**.
+- For an Admin the window pill also holds **Replay as of a time**, which replays a past moment: enter a time and every run reads data up to it.
+  The window pill then reads "As of 14 Nov 09:00 08:00 to 09:00 IST", an amber **As of** pill follows the others, and a banner under them reads "Replaying as of 14 Nov 09:00 IST. Every query reads data up to that moment; nothing after it exists for this chat." with **Back to now**.
 
 On the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
-In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees it as text.
-On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources · checkout +2", that opens when you tap it.
+In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees the pills as text.
+On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "checkout +2", and each opens the same choices.
 [The scope of a chat](#the-scope-of-a-chat) has the details.
 
 ### Start from what changed
