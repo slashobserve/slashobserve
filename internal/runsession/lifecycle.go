@@ -37,6 +37,7 @@ var (
 	loopFailures = []revisions.FailureCode{
 		revisions.FailureCallTimeout, revisions.FailureRateLimited, revisions.FailureProviderError, revisions.FailureOutputLimit,
 		revisions.FailureNoToolCall, revisions.FailureNoFinding, revisions.FailureRefused, revisions.FailureNoFixture, revisions.FailureInternal,
+		revisions.FailureModelCallLimit,
 	}
 	guardFailures = []revisions.FailureCode{revisions.FailureValidationExhausted, revisions.FailureNoProgress, revisions.FailureRestrictedAnswer}
 )

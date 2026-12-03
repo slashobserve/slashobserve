@@ -4,10 +4,10 @@
 
 ## Runs and models
 
-- The run loop settings (`SLASHOBSERVE_AGENT_INVESTIGATION_*`, `SLASHOBSERVE_AGENT_FINDING_GROUNDING`, `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB`) reach the harness only as `agent` in the built-in claimer's offer (`agentSettingsOf`).
+- The run loop settings (`SLASHOBSERVE_AGENT_INVESTIGATION_*`, `SLASHOBSERVE_AGENT_FINDING_GROUNDING`, `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`) reach the harness only as `agent` in the built-in claimer's offer (`agentSettingsOf`).
 - The session renew default lives only in the harness (`defaultSessionRenewBytes`); add no Go default.
 - `SLASHOBSERVE_AGENT_FINDING_GROUNDING` accepts `off` or `enforce`; `report` is refused at start-up.
-- `SLASHOBSERVE_AGENT_RUN_TIMEOUT` defaults to no limit and a set value is at least `1m`; a run has no model-call cap.
+- `SLASHOBSERVE_AGENT_RUN_TIMEOUT` defaults to no limit and a set value is at least `1m`; a run has no model-call cap unless `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000) is set, and unset reaches the harness as `max_model_calls` 0.
 - `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` is a spend limit; the server refuses to start with a limit and an unpriced model.
 - `SLASHOBSERVE_AGENT_WORKERS` (default 8, 1 to 64) sets the pool floor (`TestPoolFloorGrowsWithTheWorkers`).
 - `SLASHOBSERVE_LLM_EFFORT` is validated per provider and reaches an OpenAI-compatible provider only when set.

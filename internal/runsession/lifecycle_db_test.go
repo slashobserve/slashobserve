@@ -339,6 +339,23 @@ func TestFinishRefusesInputTheLoopNeverSends(t *testing.T) {
 	}
 }
 
+func TestAModelCallLimitFailsTheRunAndKeepsItsBuild(t *testing.T) {
+	r := newRig(t)
+	req := r.revise()
+	r.startBuild(req, "a")
+	out, err := r.svc.Finish(context.Background(), req, tools.RunFinish{Outcome: "failed", FailureCode: "model_call_limit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := r.stored(req)
+	if out.State != "failed" || out.FailureCode == nil || *out.FailureCode != "model_call_limit" || row.Error.String != "the run reached its limit of model calls" {
+		t.Fatalf("out %+v, error %q", out, row.Error.String)
+	}
+	if _, found, _ := r.store.Build(context.Background(), mustUUID(t, req.ID)); !found || r.store.discards != 0 {
+		t.Fatalf("build found %v, discards %d", found, r.store.discards)
+	}
+}
+
 func TestFinishFailedWithALoopCodeStoresTheSharedMessage(t *testing.T) {
 	r := newRig(t)
 	req := r.revise()

@@ -207,6 +207,7 @@ class RunLoop {
   private readonly mode: Mode
   private readonly runRef: RunRef
   private readonly renewBytes: number
+  private readonly maxModelCalls: number
   private specs: ToolSpec[] = []
   private state: RunState | undefined
   private inWriteWindow = false
@@ -258,6 +259,7 @@ class RunLoop {
       claimed.model.session_renew_bytes > 0
         ? claimed.model.session_renew_bytes
         : defaultSessionRenewBytes
+    this.maxModelCalls = claimed.agent.max_model_calls
     this.tools = claim.openRun(claimed.session)
     this.reporter = new Reporter(
       claim,
@@ -541,6 +543,12 @@ class RunLoop {
     session: Session,
     results: ToolResult[] | undefined
   ): Promise<TurnStep> {
+    if (
+      this.maxModelCalls > 0 &&
+      this.modelCalls + this.failedCalls >= this.maxModelCalls
+    ) {
+      throw new Failure("model_call_limit")
+    }
     await this.reporter.report(this.usageBody(), this.notes())
     const started = Date.now()
     let answer

@@ -319,7 +319,7 @@ The run itself goes on server-side either way.
 A failed request shows "The dashboard could not be built" (or "The dashboard could not be updated" for a follow-up).
 Below it you see what the failure means, the reason the server stored, and what to do next.
 The advice to save or continue a build shows only while a build is left to save or continue.
-Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` "Ask an admin about the limit, or try again."
+Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` and `model_call_limit` "Ask an admin about the limit, or try again."
 A run you stopped shows "You stopped this run" instead.
 
 | Code | What it means | What to do |
@@ -339,6 +339,7 @@ A run you stopped shows "You stopped this run" instead.
 | `crashed`, `lease_expired` | The server stopped while it ran this request. | Try again. |
 | `no_finding` | The agent ended without writing a finding. | Ask a narrower question, with the service and the time range. |
 | `budget_exhausted` | The run reached the server's cost limit. | Save what was built or continue it, or ask an admin about the limit. |
+| `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
@@ -621,7 +622,7 @@ Queries the agent runs while drafting are capped at 15 seconds, 200 series, 100,
 A run has no cap on model calls and no time limit by default.
 It stops after three rejected saves in a row, when it stops making progress, or when the person who asked cancels it.
 Reading past the limit of model calls without a save, or repeating a save, are examples of no progress.
-An administrator can set a time limit and a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`), and a run stops when it reaches either.
+An administrator can set a time limit, a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`) and a limit of model calls (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`), and a run stops when it reaches any of them.
 When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with "The question could not be answered" when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
 
 When the agent answers a question after its reads were refused at its limit of model calls, the answer ends with a line saying reading stopped early and the counts may be partial.

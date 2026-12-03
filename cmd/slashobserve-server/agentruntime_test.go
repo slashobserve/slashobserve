@@ -74,9 +74,9 @@ func TestModelSettingsCarryTheConfiguredModelAndAFreshCopyEachCall(t *testing.T)
 func TestAgentSettingsCarryTheConfigAndTheGuardDefaults(t *testing.T) {
 	got := agentSettingsOf(config.Agent{
 		InvestigationCalls: 20, InvestigationCallsMax: 50, InvestigationLoop: true, FindingGrounding: "enforce",
-		InvestigationBrief: true, SessionRenewBytes: 65536,
+		InvestigationBrief: true, SessionRenewBytes: 65536, MaxRunModelCalls: 300,
 	})
-	if got.InvestigationCalls != 20 || got.InvestigationCallsMax != 50 || !got.Loop || got.Grounding != "enforce" || !got.BriefSweep || got.SessionRenewBytes != 65536 {
+	if got.InvestigationCalls != 20 || got.InvestigationCallsMax != 50 || !got.Loop || got.Grounding != "enforce" || !got.BriefSweep || got.SessionRenewBytes != 65536 || got.MaxModelCalls != 300 {
 		t.Fatalf("settings = %+v", got)
 	}
 	if got.DefaultCalls != 30 || got.ChatCalls != 12 || got.SaveCalls != 6 || got.SuggestCalls != 12 {

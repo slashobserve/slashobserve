@@ -30,6 +30,16 @@ describe("failureText", () => {
     })
   })
 
+  it("explains a run that reached the limit of model calls", () => {
+    expect(failureText("model_call_limit")).toEqual({
+      meaning: "The run reached the server's limit of model calls.",
+      next: "Save what was built or continue it, or ask an admin about the limit.",
+    })
+    expect(failureText("model_call_limit", false)?.next).toBe(
+      "Ask an admin about the limit, or try again."
+    )
+  })
+
   it("does not offer a build that is gone", () => {
     expect(failureText("canceled", false)?.next).toBe("Try again.")
     expect(failureText("canceled")?.next).toBe(

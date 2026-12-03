@@ -249,6 +249,56 @@ describe("cut-offs", () => {
     expect(claim.finishes[0]?.message).toBeUndefined()
   })
 
+  test("a run at its limit of model calls fails with model_call_limit before the next call", async () => {
+    const claim = new FakeClaim()
+    await drive(
+      claim,
+      claimed("max tokens twice", { agent: { max_model_calls: 1 } })
+    )
+    expect(claim.finishes).toHaveLength(1)
+    expect(claim.finishes[0]).toMatchObject({
+      outcome: "failed",
+      failure_code: "model_call_limit",
+    })
+    expect(claim.finishes[0]?.usage).toMatchObject({ model_calls: 1 })
+    expect(claim.finishes[0]?.commit).toBeUndefined()
+  })
+
+  test("a failed model call counts toward the limit of model calls", async () => {
+    const claim = new FakeClaim()
+    await drive(
+      claim,
+      claimed("timeout once", { agent: { max_model_calls: 1 } })
+    )
+    expect(claim.finishes[0]).toMatchObject({
+      outcome: "failed",
+      failure_code: "model_call_limit",
+    })
+    expect(claim.finishes[0]?.usage).toMatchObject({
+      model_calls: 0,
+      failed_calls: 1,
+    })
+  })
+
+  test("a run whose settings set no limit of model calls has none", async () => {
+    const claim = new FakeClaim()
+    claim.tools.handler = (call) =>
+      Promise.resolve(
+        call.name === "create_dashboard"
+          ? reply({ meta: meta("saved", progress(1)) })
+          : reply()
+      )
+    await drive(
+      claim,
+      claimed("timeout once", { agent: { max_model_calls: 0 } })
+    )
+    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
+    expect(claim.finishes[0]?.usage).toMatchObject({
+      model_calls: 2,
+      failed_calls: 1,
+    })
+  })
+
   test("a suggest run stops at the first max_tokens", async () => {
     const claim = new FakeClaim()
     await drive(

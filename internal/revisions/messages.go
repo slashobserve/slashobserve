@@ -27,6 +27,7 @@ var failureMessages = map[FailureCode]string{
 	FailureNotFound:         "the dashboard no longer exists",
 	FailureNoProgress:       "the agent stopped making progress",
 	FailureBudgetExhausted:  "the run reached the server's cost limit",
+	FailureModelCallLimit:   "the run reached its limit of model calls",
 	FailureRestrictedAnswer: "the run read data only Admins can read, so what it saved cannot go where people who are not Admins read",
 }
 

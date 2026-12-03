@@ -7,7 +7,7 @@ Session rules (retry in one place, append-only provider history, reasoning parts
 ## Layout
 
 - `src/protocol.ts`: the claim tools and `_meta` keys as zod schemas.
-- `src/run.ts`: one run's loop (brief, `RunState.start`, task type reported before the tools are listed, one model session per pass); a guard stop fails the run with the guard's code.
+- `src/run.ts`: one run's loop (brief, `RunState.start`, task type reported before the tools are listed, one model session per pass); a guard stop fails the run with the guard's code, and when the offer sets `max_model_calls` (0 is no limit), an attempt that has made that many model calls, failed ones included, fails with `model_call_limit` before the next.
 - `src/runstate.ts`: the agent's own state for a run, kept in `agent_state`, so a resumed attempt neither routes nor sweeps again.
 - `src/turn.ts`: one model turn: reads in parallel (at most 4), then saves one at a time, each through a `Watch`; a refused call never reaches the server.
 - `src/phase.ts`: the one list of save, query and data-reading tools (`readsData`); `read_series` is for the sweep only and never offered to the model.
