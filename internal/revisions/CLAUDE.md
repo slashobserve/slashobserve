@@ -30,7 +30,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - The marker never sets `dashboard_id`, `result_version` or the state.
 - A marked run is final: never claimed or requeued again, and settled as succeeded once its lease expires (`TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded`).
 - `dashboard_versions.agent_request_id` is unique: a request commits at most one version.
-- A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`).
+- A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` with its `proposal_state`, merged version and `proposal_withdrawn` (discarded by its author) is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`), never stored on the run.
 
 ## Who may act
 

@@ -7827,6 +7827,15 @@ export interface components {
              * @description The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version.
              */
             proposal_id: string | null;
+            /**
+             * @description The `state` of the proposal named by `proposal_id`, as `GET /proposals/{proposal_id}` reads it now, so a run list can say whether the change waits to be applied, was applied or was withdrawn; null when `proposal_id` is null.
+             * @enum {string|null}
+             */
+            proposal_state?: "open" | "merged" | "discarded" | null;
+            /** @description The dashboard version the proposal became when it was applied; null while it is open, when it was discarded, when the version was deleted with its dashboard, and when there is no proposal. */
+            proposal_merged_version?: number | null;
+            /** @description True when the proposal was discarded by its own author, the requester of the run, rather than by an editor; false otherwise. */
+            proposal_withdrawn?: boolean;
             /** @description The note given when continuing a stopped request, null when none was given or this request continues nothing. */
             continue_note: string | null;
             /**

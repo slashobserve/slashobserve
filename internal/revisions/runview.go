@@ -614,6 +614,10 @@ func (r *RunDesk) summary(row dbsqlc.ListAgentRequestsByRow, caller auth.Princip
 		ProposalID:   state.proposalID,
 		ContinueNote: httpapi.OptionalString(row.ContinueNote.String),
 
+		ProposalState:         state.proposal.state,
+		ProposalMergedVersion: state.proposal.mergedVersion,
+		ProposalWithdrawn:     state.proposal.withdrawn,
+
 		ObservationID:    visibleObservationID(row),
 		ObservationTitle: optionalText(row.ObservationTitle),
 		ChatID:           optionalUUID(row.ChatID),

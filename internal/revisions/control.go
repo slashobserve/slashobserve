@@ -30,6 +30,13 @@ type buildState struct {
 	continuedBy *string
 	retriedBy   *string
 	proposalID  *string
+	proposal    proposalOutcome
+}
+
+type proposalOutcome struct {
+	state         *string
+	mergedVersion *int
+	withdrawn     bool
 }
 
 func newBuildState(row dbsqlc.ListAgentRequestBuildStateRow) buildState {
@@ -56,8 +63,21 @@ func newBuildState(row dbsqlc.ListAgentRequestBuildStateRow) buildState {
 	if row.ProposalID.Valid {
 		id := row.ProposalID.String()
 		state.proposalID = &id
+		state.proposal = proposalOutcomeOf(row)
 	}
 	return state
+}
+
+func proposalOutcomeOf(row dbsqlc.ListAgentRequestBuildStateRow) proposalOutcome {
+	out := proposalOutcome{withdrawn: row.ProposalWithdrawn}
+	if row.ProposalState != "" {
+		out.state = &row.ProposalState
+	}
+	if row.ProposalMergedVersion > 0 {
+		v := int(row.ProposalMergedVersion)
+		out.mergedVersion = &v
+	}
+	return out
 }
 
 func (s buildState) progressFor(requester, caller auth.Principal) *buildProgressJSON {

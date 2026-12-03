@@ -120,3 +120,43 @@ func TestAnExhaustedRunThatHadProposedSucceedsWithAProposal(t *testing.T) {
 
 	assertSucceededWithProposal(t, svc, id)
 }
+
+func TestTheBuildStateReadsWhatBecameOfTheRunsProposal(t *testing.T) {
+	svc, d := newService(t, succeedWith(2))
+	closed := "UPDATE proposals SET state = $2, closed_at = now(), closed_by_kind = 'user', closed_by_id = $3, closed_by_name = 'Ada' WHERE run_id = $1"
+	author := mustUUID(t, userID)
+	editor := mustUUID(t, "cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+	cases := []struct {
+		name      string
+		state     string
+		closedBy  pgtype.UUID
+		version   int32
+		withdrawn bool
+	}{
+		{"open", "open", pgtype.UUID{}, 0, false},
+		{"withdrawn by its author", "discarded", author, 0, true},
+		{"discarded by an editor", "discarded", editor, 0, false},
+		{"applied", "merged", editor, 2, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dash := seedDashboard(t, d, 1)
+			run := mustUUID(t, submit(t, svc, dash, c.name).ID)
+			proposeFor(t, d, dash, run)
+			if c.closedBy.Valid {
+				d.Exec(t, closed, run, c.state, c.closedBy)
+			}
+			if c.version > 0 {
+				d.Exec(t, "INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name, merged_proposal_id) SELECT $1, $2, 1, '{}', 's', 'user', $3, 'Ada', id FROM proposals WHERE run_id = $4", dash, c.version, author, run)
+			}
+			rows, err := d.Queries().ListAgentRequestBuildState(reading(context.Background()), []pgtype.UUID{run})
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("rows = %+v, %v", rows, err)
+			}
+			got := rows[0]
+			if !got.ProposalID.Valid || got.ProposalState != c.state || got.ProposalMergedVersion != c.version || got.ProposalWithdrawn != c.withdrawn {
+				t.Fatalf("proposal = %v %q v%d withdrawn %v, want %q v%d withdrawn %v", got.ProposalID.Valid, got.ProposalState, got.ProposalMergedVersion, got.ProposalWithdrawn, c.state, c.version, c.withdrawn)
+			}
+		})
+	}
+}
