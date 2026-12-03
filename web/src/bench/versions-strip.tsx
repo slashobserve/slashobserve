@@ -1,35 +1,124 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 
 import { loadProblemText } from "@/api/errors"
-import { StatusLabel } from "@/components/status-label"
-import { Button } from "@/components/ui/button"
+import type { components } from "@/api/schema.gen"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { cn } from "@/lib/utils"
 import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 
-import { compareClaims, movedCountText, versionText } from "./versions"
+import { Claims, revealEvidence } from "./claims"
+import {
+  claimEvidenceLabel,
+  evidenceItems,
+  type EvidenceItem,
+} from "./claims-model"
+import { useRailRoute } from "./evidence-context"
+import {
+  clockRange,
+  compareClaims,
+  dayWord,
+  figureParts,
+  movedCountText,
+  newestWindowFirst,
+  versionLabel,
+} from "./versions"
+import { VersionsOverlay } from "./versions-overlay"
 
-function CompareRows({
-  current,
-  againstId,
-  againstText,
-}: {
-  current: ObserveRequest
-  againstId: string
-  againstText: string
-}) {
-  const against = useQuery(observeRequestQuery(againstId))
-  if (against.data === undefined) {
-    return (
-      <p className="text-[13px] text-muted-foreground">
-        {against.isError
-          ? loadProblemText(against.error)
-          : "Loading the other version..."}
-      </p>
-    )
+type Claim = components["schemas"]["FindingClaim"]
+type RunVersion = components["schemas"]["RunVersion"]
+
+const compareView = "compare"
+
+function usePickEvidence() {
+  const rail = useRailRoute()
+  return (runId: string, evidenceId: string) => {
+    if (rail === null) revealEvidence(runId, evidenceId)
+    else rail.pick(runId, evidenceId)
   }
-  const before = against.data.finding?.claims ?? []
-  const after = current.finding?.claims ?? []
-  if (before.length === 0 && after.length === 0) {
+}
+
+function ClaimCell({
+  claim,
+  runId,
+  items,
+}: {
+  claim: Claim | null
+  runId: string
+  items: readonly EvidenceItem[]
+}) {
+  const pick = usePickEvidence()
+  if (claim === null) {
+    return <span className="text-muted-foreground">No matching claim</span>
+  }
+  return (
+    <span className="wrap-anywhere">
+      {figureParts(claim.text, claim.figures).map((part, index) =>
+        part.figure ? (
+          <span key={index} className="font-mono font-semibold">
+            {part.text}
+          </span>
+        ) : (
+          <span key={index}>{part.text}</span>
+        )
+      )}
+      {claim.evidence.map((id) => {
+        const label = claimEvidenceLabel(id, items)
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-label={`Evidence ${label}`}
+            onClick={() => pick(runId, id)}
+            className="ml-1.5 rounded-chip border bg-background px-1 align-baseline font-mono text-[11px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {label}
+          </button>
+        )
+      })}
+    </span>
+  )
+}
+
+function ColumnHeading({
+  version,
+  now,
+  zone,
+}: {
+  version: RunVersion
+  now: Date
+  zone: string | undefined
+}) {
+  const end = version.to ?? version.created_at
+  return (
+    <span role="columnheader" className="px-3.5 py-2">
+      {dayWord(end, now, zone)} ·{" "}
+      <span className="font-mono">
+        {version.from === null || version.to === null
+          ? "no window"
+          : clockRange(version.from, version.to, zone)}
+      </span>
+      {version.as_of === null ? null : ", replayed"}
+    </span>
+  )
+}
+
+type Side = { version: RunVersion; request: ObserveRequest }
+
+function CompareTable({
+  left,
+  right,
+  now,
+  zone,
+}: {
+  left: Side
+  right: Side
+  now: Date
+  zone: string | undefined
+}) {
+  const leftClaims = left.request.finding?.claims ?? []
+  const rightClaims = right.request.finding?.claims ?? []
+  if (leftClaims.length === 0 && rightClaims.length === 0) {
     return (
       <p className="text-[13px] text-muted-foreground">
         Neither version listed its answer as claims, so there is nothing to line
@@ -37,104 +126,233 @@ function CompareRows({
       </p>
     )
   }
-  const rows = compareClaims(before, after)
+  const rows = compareClaims(leftClaims, rightClaims)
+  const leftItems =
+    left.request.finding == null ? [] : evidenceItems(left.request.finding)
+  const rightItems =
+    right.request.finding == null ? [] : evidenceItems(right.request.finding)
   return (
-    <div className="flex flex-col gap-2 text-[13px]">
-      <p className="text-muted-foreground">{movedCountText(rows)}</p>
-      <div className="grid grid-cols-2 gap-x-3 text-xs text-muted-foreground">
-        <span>{againstText}</span>
-        <span>This run</span>
-      </div>
-      <ul aria-label="Claims compared" className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-1.5">
+      <div
+        role="table"
+        aria-label="Claims compared"
+        className="overflow-hidden rounded-card border text-[13px]"
+      >
+        <div
+          role="row"
+          className="grid grid-cols-2 bg-canvas text-xs text-muted-foreground [&>*+*]:border-l"
+        >
+          <ColumnHeading version={left.version} now={now} zone={zone} />
+          <ColumnHeading version={right.version} now={now} zone={zone} />
+        </div>
         {rows.map((row, index) => (
-          <li
+          <div
             key={index}
-            className="grid grid-cols-2 gap-x-3 border-t pt-1.5 wrap-anywhere"
+            role="row"
+            className={cn(
+              "grid grid-cols-2 border-t [&>*+*]:border-l",
+              row.moved && "bg-status-warning-container"
+            )}
           >
-            <span
-              className={row.before === null ? "text-muted-foreground" : ""}
-            >
-              {row.before?.text ?? "No claim"}
-            </span>
-            <span className="flex flex-col gap-0.5">
-              <span
-                className={row.after === null ? "text-muted-foreground" : ""}
-              >
-                {row.after?.text ?? "No claim"}
-              </span>
+            <span role="cell" className="px-3.5 py-2.5">
               {row.moved ? (
-                <StatusLabel tone="warning">
-                  <span className="text-xs">Moved</span>
-                </StatusLabel>
+                <span className="sr-only">Numbers moved: </span>
               ) : null}
+              <ClaimCell
+                claim={row.left}
+                runId={left.request.id}
+                items={leftItems}
+              />
             </span>
-          </li>
+            <span role="cell" className="px-3.5 py-2.5">
+              <ClaimCell
+                claim={row.right}
+                runId={right.request.id}
+                items={rightItems}
+              />
+            </span>
+          </div>
         ))}
-      </ul>
+      </div>
+      <p className="text-xs text-muted-foreground">{movedCountText(rows)}</p>
     </div>
   )
 }
 
+function Loaded({
+  id,
+  children,
+}: {
+  id: string
+  children: (request: ObserveRequest) => ReactNode
+}) {
+  const query = useQuery(observeRequestQuery(id))
+  if (query.data === undefined) {
+    return (
+      <p className="text-[13px] text-muted-foreground">
+        {query.isError
+          ? loadProblemText(query.error)
+          : "Loading the other version..."}
+      </p>
+    )
+  }
+  return <>{children(query.data)}</>
+}
+
+function OtherVersion({
+  request,
+  version,
+  now,
+  zone,
+}: {
+  request: ObserveRequest
+  version: RunVersion
+  now: Date
+  zone: string | undefined
+}) {
+  const pick = usePickEvidence()
+  const finding = request.finding
+  const end = version.to ?? version.created_at
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs text-muted-foreground">
+        The answer of the run that read {lowerDay(dayWord(end, now, zone))}
+        {version.from === null || version.to === null ? null : (
+          <>
+            {" · "}
+            <span className="font-mono">
+              {clockRange(version.from, version.to, zone)}
+            </span>
+          </>
+        )}
+      </p>
+      {finding == null ? (
+        <p className="text-[13px] text-muted-foreground">
+          This version saved no answer.
+        </p>
+      ) : (
+        <Claims
+          claims={finding.claims ?? []}
+          items={evidenceItems(finding)}
+          selected={null}
+          onPick={(evidenceId) => pick(request.id, evidenceId)}
+        />
+      )}
+    </div>
+  )
+}
+
+function lowerDay(label: string): string {
+  return label === "Today" || label === "Yesterday"
+    ? label.toLowerCase()
+    : label
+}
+
 export function VersionsStrip({ request }: { request: ObserveRequest }) {
   const versions = request.versions ?? []
-  const others = versions.filter((version) => version.id !== request.id)
+  const [view, setView] = useState<string>(request.id)
   const [againstId, setAgainstId] = useState<string | null>(null)
-  const [comparing, setComparing] = useState(false)
-  if (versions.length < 2 || others.length === 0) return null
+  const others = versions.filter((version) => version.id !== request.id)
+  const current = versions.find((version) => version.id === request.id)
+  if (current === undefined || others.length === 0) return null
   const zone = request.scope?.time_zone ?? undefined
   const now = new Date()
-  const chosen =
+  const ordered = newestWindowFirst(versions)
+  const against =
     others.find((version) => version.id === againstId) ?? others.at(-1)
+  const shown = others.find((version) => version.id === view)
   return (
     <section
       aria-label="Versions of this question"
-      className="flex flex-col gap-2 border-t pt-2.5"
+      className="flex flex-col gap-3 border-t pt-3"
     >
-      <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span className="text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-mono text-xs text-muted-foreground">
           {versions.length} runs of this question
         </span>
-        <ul className="contents">
-          {versions.map((version) => {
-            const current = version.id === request.id
-            return (
-              <li key={version.id}>
-                <Button
-                  variant="outline"
-                  size="xs"
-                  aria-pressed={current ? undefined : chosen?.id === version.id}
-                  aria-current={current || undefined}
-                  disabled={current}
-                  className="aria-pressed:bg-muted"
-                  onClick={() => {
-                    setAgainstId(version.id)
-                    setComparing(true)
-                  }}
-                >
-                  {current
-                    ? `This run · ${versionText(version, now, zone)}`
-                    : versionText(version, now, zone)}
-                </Button>
-              </li>
-            )
-          })}
-        </ul>
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-expanded={comparing}
-          onClick={() => setComparing(!comparing)}
+        <Tabs
+          value={view}
+          onValueChange={(next) => {
+            if (typeof next !== "string") return
+            setView(next)
+            if (next !== compareView && next !== request.id) setAgainstId(next)
+          }}
         >
-          {comparing ? "Hide comparison" : "Compare"}
-        </Button>
+          <TabsList
+            aria-label="Versions"
+            className="h-7! max-w-full flex-wrap rounded-control p-0.5 narrow:h-auto!"
+          >
+            {ordered.map((version) => (
+              <TabsTrigger
+                key={version.id}
+                value={version.id}
+                className="rounded-chip text-[13px] narrow:min-h-10"
+              >
+                {versionLabel(version, now, zone)}
+              </TabsTrigger>
+            ))}
+            <TabsTrigger
+              value={compareView}
+              className="rounded-chip text-[13px] narrow:min-h-10"
+            >
+              Compare
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </div>
-      {comparing && chosen !== undefined ? (
-        <CompareRows
-          current={request}
-          againstId={chosen.id}
-          againstText={versionText(chosen, now, zone)}
-        />
+      {view === compareView && against !== undefined ? (
+        <Loaded id={against.id}>
+          {(other) => {
+            const sides = newestWindowFirst([
+              { ...current, side: { version: current, request } },
+              { ...against, side: { version: against, request: other } },
+            ]).map((entry) => entry.side)
+            const [left, right] = sides
+            if (left === undefined || right === undefined) return null
+            const names = sides.map((side) =>
+              lowerDay(
+                dayWord(side.version.to ?? side.version.created_at, now, zone)
+              )
+            )
+            const distinct = names[0] !== names[1]
+            const name = (side: Side, index: number) =>
+              distinct
+                ? (names[index] ?? "")
+                : versionLabel(side.version, now, zone)
+            return (
+              <div className="flex flex-col gap-3">
+                <CompareTable left={left} right={right} now={now} zone={zone} />
+                {left.request.finding == null ||
+                right.request.finding == null ? null : (
+                  <VersionsOverlay
+                    left={{
+                      finding: left.request.finding,
+                      name: name(left, 0),
+                    }}
+                    right={{
+                      finding: right.request.finding,
+                      name: name(right, 1),
+                    }}
+                    zone={zone}
+                  />
+                )}
+              </div>
+            )
+          }}
+        </Loaded>
       ) : null}
+      {shown === undefined ? null : (
+        <Loaded id={shown.id}>
+          {(other) => (
+            <OtherVersion
+              request={other}
+              version={shown}
+              now={now}
+              zone={zone}
+            />
+          )}
+        </Loaded>
+      )}
     </section>
   )
 }

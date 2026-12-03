@@ -60,6 +60,13 @@ import {
 import { maxPromptLength } from "@/prompts/rules"
 
 import {
+  allowedKinds,
+  asRevise,
+  chosenKind,
+  sentCommand,
+  type RunKind,
+} from "./composer-kind"
+import {
   agentLoadOf,
   defaultDelivery,
   deliveryGate,
@@ -108,6 +115,7 @@ export type ComposerInput = {
   scope?: TurnScope | undefined
   timeZone?: string
   runningRequestId?: string | undefined
+  defaultKind?: RunKind | undefined
 }
 
 export type Failure = { text: string; invalid: boolean }
@@ -126,6 +134,9 @@ export type ComposerModel = {
   commands: readonly PageCommand[]
   command: PageCommand | null
   clearCommand: () => void
+  kind: RunKind | null
+  kinds: readonly RunKind[]
+  setKind: (kind: RunKind) => void
   mention: InlineMention
   picks: MentionPicks
   agents: readonly MentionAgent[]
@@ -317,6 +328,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const text = input.draft?.value ?? localText
   const writeText = input.draft?.onChange ?? setLocalText
   const [command, setCommand] = useState<PageCommand | null>(null)
+  const [picked, setPicked] = useState<RunKind | null>(null)
   const [chosen, setChosen] = useState<Partial<Delivery>>({})
   const [cursor, setCursor] = useState<HistoryCursor>(freshCursor)
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 })
@@ -343,6 +355,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   if (seenKey !== key) {
     setSeenKey(key)
     setChosen({})
+    setPicked(null)
   }
   const field = useRef<HTMLTextAreaElement | null>(null)
   const mention = useInlineMention()
@@ -359,6 +372,18 @@ export function useComposer(input: ComposerInput): ComposerModel {
             (place.chatId === null && subject === null)
         )
       : []
+  const kinds =
+    place.kind === "chat"
+      ? allowedKinds({
+          canInvestigate: commands.includes("investigate"),
+          onDashboard: subject?.kind === "dashboard",
+        })
+      : []
+  const kind =
+    kinds.length === 0
+      ? null
+      : chosenKind(picked, input.defaultKind ?? "ask", kinds)
+  const effectiveCommand = sentCommand(kind, command)
   const wire = picks.wire(cleanText(text))
   const delivery = chosenDelivery(place, wire, chosen)
   const gate = deliveryGate(input.gate, delivery)
@@ -420,10 +445,19 @@ export function useComposer(input: ComposerInput): ComposerModel {
     setAnnouncement((current) => ({ text: next, count: current.count + 1 }))
   }
 
+  function takeTyped(next: PageCommand) {
+    if (next === "investigate") {
+      setPicked("investigate")
+      setCommand(null)
+    } else {
+      setCommand(next)
+    }
+  }
+
   function setText(value: string, caret?: number) {
     const taken = takeCommand(value, commands)
     if (taken !== null) {
-      setCommand(taken.command)
+      takeTyped(taken.command)
       announce(`${commandLabels[taken.command]} on`)
       writeText(taken.rest)
     } else {
@@ -446,6 +480,11 @@ export function useComposer(input: ComposerInput): ComposerModel {
     announce("")
   }
 
+  function setKind(next: RunKind) {
+    setPicked(next)
+    setCommand(null)
+  }
+
   function turnTo() {
     setChosen((current) => ({
       ...current,
@@ -465,14 +504,15 @@ export function useComposer(input: ComposerInput): ComposerModel {
       history.entries,
       cursor,
       direction,
-      withCommand(command, text)
+      withCommand(effectiveCommand, text)
     )
     if (step === null) return false
     setCursor(step.cursor)
     setCommand(null)
+    setPicked(null)
     const restored = picks.adopt(step.text)
     const taken = takeCommand(restored, commands)
-    if (taken !== null) setCommand(taken.command)
+    if (taken !== null) takeTyped(taken.command)
     writeText(taken?.rest ?? restored)
     dispatch({ type: "edited", place: key })
     requestAnimationFrame(() => {
@@ -499,9 +539,12 @@ export function useComposer(input: ComposerInput): ComposerModel {
   }
 
   function sent() {
-    if (delivery.to === "agent") history.record(withCommand(command, wire))
+    if (delivery.to === "agent") {
+      history.record(withCommand(effectiveCommand, wire))
+    }
     writeText("")
     setCommand(null)
+    setPicked(null)
     setChosen({})
     setCursor(freshCursor)
     returnFocus()
@@ -521,6 +564,27 @@ export function useComposer(input: ComposerInput): ComposerModel {
       clientId: newClientId(),
     })
     returnFocus()
+  }
+
+  function planTurn(turn: {
+    body: string
+    clientId: string
+    kind: RunKind | null
+    command: PageCommand | null
+  }) {
+    const plan = planSend(place, subject, delivery, {
+      body: turn.body,
+      clientId: turn.clientId,
+      command: turn.command,
+      target: input.target,
+      replyToId: input.replyToId,
+      range: input.range,
+      scope: input.scope,
+      toChosen: chosen.to !== undefined,
+    })
+    return "error" in plan || turn.kind !== "revise" || turn.command !== null
+      ? plan
+      : asRevise(plan)
   }
 
   async function submit() {
@@ -567,15 +631,11 @@ export function useComposer(input: ComposerInput): ComposerModel {
       fail({ text: liveBlock, invalid: false })
       return
     }
-    const plan = planSend(place, subject, delivery, {
+    const plan = planTurn({
       body: wire,
       clientId: store.getState().clientId,
-      command,
-      target: input.target,
-      replyToId: input.replyToId,
-      range: input.range,
-      scope: input.scope,
-      toChosen: chosen.to !== undefined,
+      kind,
+      command: effectiveCommand,
     })
     if ("error" in plan) {
       fail({ text: plan.error, invalid: true })
@@ -658,6 +718,9 @@ export function useComposer(input: ComposerInput): ComposerModel {
     commands,
     command,
     clearCommand,
+    kind,
+    kinds,
+    setKind,
     mention,
     picks,
     agents,

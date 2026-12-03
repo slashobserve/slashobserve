@@ -347,6 +347,19 @@ type DraftQuerySpend struct {
 	Calls        int32
 }
 
+type EvidencePin struct {
+	ID               pgtype.UUID
+	ChatID           pgtype.UUID
+	AgentRequestID   pgtype.UUID
+	EvidenceID       string
+	DashboardID      pgtype.UUID
+	DashboardVersion pgtype.Int4
+	ObservationID    pgtype.UUID
+	BlockID          pgtype.UUID
+	PinnedByID       pgtype.UUID
+	PinnedAt         pgtype.Timestamptz
+}
+
 type Finding struct {
 	ID                 pgtype.UUID
 	AgentRequestID     pgtype.UUID

@@ -61,7 +61,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - A chat with `read_only` or `redacted` shows no composer, loads no dashboard history and offers no build action.
 - A shell route declares `staticData.crumbs`, sets its title with `useDocumentTitle` and never renders `<main>`.
 - Side panels are `SidePanel` columns, never dialogs or sheets; the one sheet is the dashboard's narrow-screen "Controls", mounted once.
-  The chat page's evidence rail (`src/bench/evidence-rail.tsx`) is one of them, docked only while `railDocks` says the 760 px chat column still fits beside it; History, the prompt panel and the rail's own add panels hide it while open, so the page shows one column, and below that width evidence stays inline under each answer.
+  The chat page's evidence rail (`src/bench/evidence-rail.tsx`) is one of them, docked only while `railDocks` says the 760 px chat column still fits beside it; History, the prompt panel, the share panel and the rail's own add panels hide it while open, so the page shows one column, and below that width evidence stays inline under each answer.
+  The Ask page's signals rail (`src/bench/start-rail.tsx`) docks by the same `railDocks` rule and hides while History or the prompt panel is open; when it does not dock, its moves are listed under the suggestions.
 - Inspect (`src/inspect/`) sends no request of its own; it reads what `PanelContainer` publishes.
 - Panel PNGs use `html-to-image`, loaded only by the dynamic import in `src/inspect/png.ts`.
 - A lazy module that fails to load offers "Reload page", never "Retry", because the browser caches the failed fetch.

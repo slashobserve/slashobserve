@@ -64,6 +64,7 @@ Only packages whose purpose the name does not make obvious.
 - `public`: public links, `EffectiveSelections` and the stored RCA view, which never touches the live observation.
   Creating, listing and revoking a link needs Manage on the folder and `public.Service` decides: a personal folder answers 409 `personal_folder`, a version reading `${__user.*}` 422 `user_scoped`.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
+- `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
 - `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
