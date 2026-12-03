@@ -18,6 +18,11 @@ import {
   threadLabel,
 } from "./answer-card"
 import { must } from "@/test/must"
+import {
+  EvidenceRailContext,
+  RunEvidenceContext,
+} from "@/bench/evidence-context"
+import { evidencePanels } from "@/findings/queries"
 
 vi.mock("@/findings/evidence-panel", () => ({
   EvidencePanel: ({ panel }: { panel: { title: string } }) => (
@@ -340,6 +345,36 @@ describe("AnswerCard", () => {
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
+  })
+
+  it("leaves its evidence to the docked rail and points there", async () => {
+    const answer = finding()
+    const pick = vi.fn()
+    const { user } = renderWithProviders(
+      <EvidenceRailContext value={{ docked: true, pick }}>
+        <RunEvidenceContext
+          value={{
+            requestId: "r1",
+            finding: answer,
+            panels: evidencePanels(answer),
+          }}
+        >
+          <AnswerCard finding={answer} requestId="r1" canSave={false} />
+        </RunEvidenceContext>
+      </EvidenceRailContext>,
+      { route: { path: "/", url: "/" } }
+    )
+    expect(await screen.findByText("doubled")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "2 evidence panels" })
+    ).toBeNull()
+    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show 2 evidence panels in the rail",
+      })
+    )
+    expect(pick).toHaveBeenCalledWith("r1", "e1")
   })
 
   it("shows no chip for an answer without evidence", async () => {

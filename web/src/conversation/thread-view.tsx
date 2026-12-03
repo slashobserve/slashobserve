@@ -81,7 +81,7 @@ function MessageRow({
         queryKey={threadKeys.list(target)}
         bodyHidden={answerCoversBody(message, answer)}
       />
-      {builtinRunId === null ? null : (
+      {builtinRunId === null || answer !== null ? null : (
         <p className="text-xs text-muted-foreground">
           <RunLink runId={builtinRunId} />
         </p>
@@ -92,6 +92,7 @@ function MessageRow({
           target={target}
           thread={entry.thread}
           gate={gate}
+          builtinRunId={builtinRunId}
         />
       )}
       {pending === null ? null : (

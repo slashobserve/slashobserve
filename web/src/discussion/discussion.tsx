@@ -335,6 +335,7 @@ export function DiscussionFeed({
                     target={target}
                     thread={answerThread}
                     gate={{ kind: "allowed" }}
+                    builtinRunId={message.actor.run_id ?? null}
                   />
                 )}
                 {waitingOn === null ? null : (

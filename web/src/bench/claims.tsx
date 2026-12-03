@@ -1,11 +1,13 @@
-import { useMemo, type ReactNode } from "react"
+import { useContext, useMemo, type ReactNode } from "react"
 
 import type { components } from "@/api/schema.gen"
 import { useQuery } from "@tanstack/react-query"
 
+import { Button } from "@/components/ui/button"
 import { datasourcesQuery } from "@/datasources/queries"
 import { describeRange } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import type { Panel } from "@/spec"
 
 import {
   checkedText,
@@ -15,6 +17,14 @@ import {
   strengthText,
   type EvidenceItem,
 } from "./claims-model"
+import { EvidenceActions } from "./evidence-actions"
+import {
+  RunEvidenceContext,
+  useEvidenceTarget,
+  useRailPicked,
+  useRailRoute,
+} from "./evidence-context"
+import { evidenceDataPanel, railFigureId } from "./evidence-rail-model"
 import { evidenceElementId } from "./run-record"
 
 type Finding = components["schemas"]["Finding"]
@@ -33,14 +43,15 @@ export function revealEvidence(requestId: string, evidenceId: string) {
 export function Claims({
   claims,
   items,
-  selected,
-  onPick,
+  selected: ownSelected,
+  onPick: ownPick,
 }: {
   claims: components["schemas"]["FindingClaim"][]
   items: readonly EvidenceItem[]
   selected: string | null
   onPick: (evidenceId: string) => void
 }) {
+  const { selected, onPick } = useEvidenceTarget(ownSelected, ownPick)
   return (
     <ol aria-label="Claims" className="flex flex-col gap-1.5 text-sm">
       {claims.map((claim, index) => (
@@ -78,38 +89,103 @@ export function Claims({
   )
 }
 
+function EvidenceCaption({
+  item,
+  zone,
+  children,
+}: {
+  item: EvidenceItem
+  zone?: string | undefined
+  children?: ReactNode
+}) {
+  return (
+    <figcaption className="flex flex-wrap items-center gap-x-2 text-xs">
+      <span className="font-mono font-medium">{item.label}</span>
+      <span className="min-w-0 wrap-anywhere">{item.title}</span>
+      <span className="text-muted-foreground">
+        {describeRange(item.from, item.to, [], zone)}
+        {item.own ? ", its own window" : ""}
+      </span>
+      {children}
+    </figcaption>
+  )
+}
+
+const figureClass =
+  "flex min-w-0 scroll-mt-4 flex-col gap-1 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
+const selectedClass =
+  "ring-2 ring-foreground ring-offset-2 ring-offset-background"
+
+export function ShowEvidenceInRail({
+  requestId,
+  items,
+}: {
+  requestId: string
+  items: readonly EvidenceItem[]
+}) {
+  const rail = useRailRoute()
+  const first = items[0]
+  if (rail === null || first === undefined) return null
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => rail.pick(requestId, first.id)}
+    >
+      {items.length === 1
+        ? "Show the evidence in the rail"
+        : `Show ${String(items.length)} evidence panels in the rail`}
+    </Button>
+  )
+}
+
 export function EvidenceFigure({
   item,
   requestId,
   selected,
   zone,
+  placement = "inline",
+  panel,
   children,
 }: {
   item: EvidenceItem
   requestId: string
   selected: boolean
   zone?: string | undefined
+  placement?: "inline" | "rail"
+  panel?: Panel | undefined
   children: ReactNode
 }) {
+  const run = useContext(RunEvidenceContext)
+  const railPicked = useRailPicked(requestId) === item.id
+  const inRail = placement === "rail"
+  const dataPanel =
+    run === null
+      ? null
+      : evidenceDataPanel(panel === undefined ? run.panels : [panel], item.id)
+  const shown = inRail ? railPicked : selected
   return (
     <figure
-      id={evidenceElementId(requestId, item.id)}
+      id={
+        inRail
+          ? railFigureId(requestId, item.id)
+          : evidenceElementId(requestId, item.id)
+      }
       tabIndex={-1}
-      aria-current={selected || undefined}
-      className={cn(
-        "flex min-w-0 scroll-mt-4 flex-col gap-1 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        selected &&
-          "ring-2 ring-foreground ring-offset-2 ring-offset-background"
-      )}
+      aria-current={shown || undefined}
+      className={cn(figureClass, shown && selectedClass)}
     >
-      <figcaption className="flex flex-wrap items-baseline gap-x-2 text-xs">
-        <span className="font-mono font-medium">{item.label}</span>
-        <span className="min-w-0 wrap-anywhere">{item.title}</span>
-        <span className="text-muted-foreground">
-          {describeRange(item.from, item.to, [], zone)}
-          {item.own ? ", its own window" : ""}
-        </span>
-      </figcaption>
+      <EvidenceCaption item={item} zone={zone}>
+        {run === null || dataPanel === null ? null : (
+          <EvidenceActions
+            panel={dataPanel}
+            item={item}
+            finding={run.finding}
+          />
+        )}
+      </EvidenceCaption>
       {children}
     </figure>
   )
@@ -181,12 +257,13 @@ export function Coverage({
 export function RuledOut({
   finding,
   items,
-  onPick,
+  onPick: ownPick,
 }: {
   finding: Pick<Finding, "hypotheses">
   items: readonly EvidenceItem[]
   onPick: (evidenceId: string) => void
 }) {
+  const { onPick } = useEvidenceTarget(null, ownPick)
   const hypotheses = finding.hypotheses ?? []
   if (hypotheses.length === 0) return null
   return (

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { AnswerCard } from "@/conversation/answer-card"
@@ -13,7 +13,7 @@ import {
 } from "@/conversation/delivery"
 import { threadTargetOf, type Subject } from "@/conversation/send-plan"
 import { useReviseAnswer } from "@/conversation/use-revise-answer"
-import { StatusIcon, StatusLabel } from "@/components/status-label"
+import { StatusIcon } from "@/components/status-label"
 import {
   buildStatusText,
   planChangeText,
@@ -43,19 +43,20 @@ import {
   BudgetTrack,
   Ledger,
   QuerySteps,
-  RunKindChip,
+  RunHeaderLine,
   StageTrack,
 } from "@/bench/run-parts"
+import {
+  EditRequestButton,
+  EditRequestForm,
+  type RequestEdit,
+} from "@/bench/edit-request"
 import { RunProposal } from "@/bench/run-proposal"
 import { VersionsStrip } from "@/bench/versions-strip"
-import {
-  runKindOf,
-  runMetaText,
-  runStateOf,
-  windowText,
-} from "@/bench/run-record"
+import { runKindOf } from "@/bench/run-record"
+import { RunEvidenceContext } from "@/bench/evidence-context"
 import { FindingCard } from "@/findings/finding-card"
-import type { Finding } from "@/findings/queries"
+import { evidencePanels, type Finding } from "@/findings/queries"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
 import { BuildCard } from "./build-card"
@@ -119,6 +120,7 @@ type Props = {
   latest?: boolean
   answerActions?: ReactNode
   about?: Subject | null
+  edit?: RequestEdit | undefined
 }
 
 export function ChatAnswer({
@@ -202,6 +204,23 @@ export function ChatAnswer({
   )
 }
 
+function RunEvidence({
+  requestId,
+  finding,
+  children,
+}: {
+  requestId: string
+  finding: Finding
+  children: ReactNode
+}) {
+  const panels = useMemo(() => evidencePanels(finding), [finding])
+  const value = useMemo(
+    () => ({ requestId, finding, panels }),
+    [requestId, finding, panels]
+  )
+  return <RunEvidenceContext value={value}>{children}</RunEvidenceContext>
+}
+
 function isActive(status: TurnSummary["status"]): boolean {
   return status === "queued" || status === "running"
 }
@@ -258,9 +277,11 @@ export function RequestTurn({
   latest = true,
   answerActions,
   about = null,
+  edit,
 }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const query = useQuery({
     ...observeRequestQuery(summary.id),
     enabled:
@@ -320,16 +341,19 @@ export function RequestTurn({
   })
 
   const kind = runKindOf(request)
-  const state = runStateOf(detail ?? request, kind)
   const usage = detail?.usage ?? null
-  const meta = runMetaText({
-    steps: steps.length,
-    running: active,
-    took: tookText(request.started_at, request.finished_at),
-    cost: costText(usage?.cost_usd),
-    window: detail === undefined ? null : windowText(detail),
-  })
   const tracksStages = readsData && usage?.stage !== undefined
+  const editable =
+    edit !== undefined &&
+    !active &&
+    words !== null &&
+    request.requested_by.id === principal.id
+      ? edit
+      : undefined
+  const stepRange = {
+    from: detail?.from ?? null,
+    to: detail?.to ?? null,
+  }
 
   return (
     <section
@@ -338,17 +362,20 @@ export function RequestTurn({
       aria-busy={active}
       className="flex scroll-mt-4 flex-col gap-3 rounded-card border px-3.5 py-3"
     >
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
-        <RunKindChip kind={kind} />
-        <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
-        {detail === undefined ? null : (
-          <span className="ml-auto text-xs text-muted-foreground">{meta}</span>
-        )}
-      </div>
+      <RunHeaderLine run={request} detail={detail} />
       <div className="flex flex-col gap-1">
         <Sender summary={request} />
         <ContinuedFrom summary={request} />
-        <PromptBubble prompt={words} variant="title" />
+        {editing && editable !== undefined && words !== null ? (
+          <EditRequestForm
+            run={{ kind, dashboardId: request.dashboard_id }}
+            prompt={words}
+            edit={editable}
+            onDone={() => setEditing(false)}
+          />
+        ) : (
+          <PromptBubble prompt={words} variant="title" />
+        )}
       </div>
       {tracksStages ? (
         <div className="flex flex-col gap-2.5">
@@ -400,7 +427,12 @@ export function RequestTurn({
                   ) : null}
                 </div>
               ) : null}
-              <QuerySteps steps={steps} requestId={summary.id} latest={4} />
+              <QuerySteps
+                steps={steps}
+                requestId={summary.id}
+                range={stepRange}
+                latest={4}
+              />
               <StepTimeline
                 steps={steps}
                 working={showsWorkingRow(request, stalled)}
@@ -438,7 +470,11 @@ export function RequestTurn({
               <div className="flex flex-col gap-2.5 pt-2.5 pl-0.5">
                 {detail !== undefined ? (
                   <>
-                    <QuerySteps steps={steps} requestId={summary.id} />
+                    <QuerySteps
+                      steps={steps}
+                      requestId={summary.id}
+                      range={stepRange}
+                    />
                     <StepTimeline
                       steps={steps}
                       working={false}
@@ -480,36 +516,38 @@ export function RequestTurn({
           ) : null}
           {answers && request.status === "succeeded" ? (
             detail?.finding != null ? (
-              <div
-                id={answerElementId}
-                tabIndex={-1}
-                className="flex scroll-mt-4 flex-col gap-3 outline-none"
-              >
-                {!investigates ? (
-                  <ChatAnswer
-                    request={detail}
-                    finding={detail.finding}
-                    own={request.requested_by.id === principal.id}
-                    about={about}
-                    onRevised={openNewRun}
-                    actions={answerActions}
-                  />
-                ) : (
-                  <FindingCard
-                    finding={detail.finding}
-                    showOpenLink
-                    chatId={detail.chat_id ?? undefined}
-                    actions={answerActions}
-                    canSave={request.requested_by.id === principal.id}
-                  />
-                )}
-                {detail.finding.ask_on !== null && words !== null ? (
-                  <AskOnDashboard
-                    askOn={detail.finding.ask_on}
-                    prompt={words}
-                  />
-                ) : null}
-              </div>
+              <RunEvidence requestId={summary.id} finding={detail.finding}>
+                <div
+                  id={answerElementId}
+                  tabIndex={-1}
+                  className="flex scroll-mt-4 flex-col gap-3 outline-none"
+                >
+                  {!investigates ? (
+                    <ChatAnswer
+                      request={detail}
+                      finding={detail.finding}
+                      own={request.requested_by.id === principal.id}
+                      about={about}
+                      onRevised={openNewRun}
+                      actions={answerActions}
+                    />
+                  ) : (
+                    <FindingCard
+                      finding={detail.finding}
+                      showOpenLink
+                      chatId={detail.chat_id ?? undefined}
+                      actions={answerActions}
+                      canSave={request.requested_by.id === principal.id}
+                    />
+                  )}
+                  {detail.finding.ask_on !== null && words !== null ? (
+                    <AskOnDashboard
+                      askOn={detail.finding.ask_on}
+                      prompt={words}
+                    />
+                  ) : null}
+                </div>
+              </RunEvidence>
             ) : detail !== undefined &&
               (request.result_kind === "none" || !query.isFetching) ? (
               <p className="text-[13px] text-muted-foreground">
@@ -528,6 +566,14 @@ export function RequestTurn({
               admin={principal.role === "admin"}
               onRerun={(next) => void openNewRun(next)}
             />
+          ) : null}
+          {editable !== undefined && !editing ? (
+            <div className="flex">
+              <EditRequestButton
+                disabled={editable.disabled}
+                onClick={() => setEditing(true)}
+              />
+            </div>
           ) : null}
           {!answers &&
           (request.status === "succeeded" || savedBuild) &&
