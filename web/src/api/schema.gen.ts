@@ -13944,6 +13944,8 @@ export interface operations {
                     client_id?: string | null;
                     /** @description The IANA time zone the person reads times in, such as `Asia/Kolkata`; a run this message starts writes its times in it, labelled. Without it, with `UTC`, or with a zone the server does not know, they are UTC; the message is posted either way. */
                     time_zone?: string;
+                    /** @description The model the built-in agent runs on when this message asks `@observe`, one of `models` from `GET /agent`; any other answers 400 `model_not_allowed` and posts nothing. Without it, or when the message asks no one or another agent, the default model. */
+                    model?: string;
                 };
             };
         };
@@ -14051,6 +14053,8 @@ export interface operations {
                     client_id?: string | null;
                     /** @description The IANA time zone the person reads times in, such as `Asia/Kolkata`; a run this message starts writes its times in it, labelled. Without it, with `UTC`, or with a zone the server does not know, they are UTC; the message is posted either way. */
                     time_zone?: string;
+                    /** @description The model the built-in agent runs on when this message asks `@observe`, one of `models` from `GET /agent`; any other answers 400 `model_not_allowed` and posts nothing. Without it, or when the message asks no one or another agent, the default model. */
+                    model?: string;
                 };
             };
         };

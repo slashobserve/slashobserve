@@ -2,7 +2,6 @@ import { useEffect, useId, type KeyboardEvent, type ReactNode } from "react"
 import { useRouteContext } from "@tanstack/react-router"
 import { ArrowUpIcon } from "lucide-react"
 
-import { agentLabel } from "@/chat/agent-label"
 import { ContextChips, type ContextChip } from "@/chat/context-chips"
 import { ImportLink } from "@/chat/import-link"
 import { NoAgentNote } from "@/chat/no-agent-note"
@@ -29,6 +28,7 @@ import { usePromptPicker } from "@/prompts/use-prompt-picker"
 
 import {
   ComposerFooter,
+  DockedModel,
   PhoneModelPicker,
   RunKindControl,
 } from "./composer-parts"
@@ -295,8 +295,6 @@ function DockedComposer({
 }: ComposerProps) {
   const { field } = model
   const errorId = useId()
-  const agent = useAgentInfo()
-  const modelName = agentLabel(agent.data)
   const onKeyDown = useKeyDown(
     model,
     () => void model.submit(),
@@ -386,11 +384,7 @@ function DockedComposer({
           <SendHint />
         </>
       )}
-      {model.delivery.to === "agent" && modelName !== null ? (
-        <span className="truncate text-xs text-muted-foreground">
-          {modelName}
-        </span>
-      ) : null}
+      {model.delivery.to === "agent" ? <DockedModel /> : null}
       {counter === null ? null : (
         <span
           className={cn(

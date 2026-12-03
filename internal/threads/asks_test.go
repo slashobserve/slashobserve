@@ -691,6 +691,39 @@ func TestHTTPPostsAMessageWhoseTimeZoneTheServerDoesNotKnowAndLeavesTheRunsZoneN
 	}
 }
 
+func TestAThreadAskRunsOnTheModelItNamesAndRefusesOneNotListed(t *testing.T) {
+	r := newAgentRig(t, true)
+	id := r.createObservation(t, testUser, pgtype.UUID{})
+
+	refused := r.call(t, testUser, http.MethodPost, "/threads", map[string]any{"target": "observation:" + id.String(), "body": "@observe what changed?", "to": "agent", "model": "model-unknown"})
+	refused.expect(t, http.StatusBadRequest, "model_not_allowed")
+	if runs := r.queuedRuns(t); len(runs) != 0 {
+		t.Fatalf("a refused model started %d runs", len(runs))
+	}
+
+	started := r.call(t, testUser, http.MethodPost, "/threads", map[string]any{"target": "observation:" + id.String(), "body": "@observe what changed?", "to": "agent", "model": "model-other"})
+	started.expect(t, http.StatusCreated, "")
+	threadID := started.at(t, "thread", "id").(string)
+	r.call(t, testUser, http.MethodPost, "/threads/"+threadID+"/messages", map[string]any{"body": "@observe and now?", "to": "agent"}).expect(t, http.StatusCreated, "")
+
+	rows, err := r.db.SQLDB(t).QueryContext(reading(t.Context()), `SELECT coalesce(model, '') FROM agent_requests ORDER BY created_at, id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var models []string
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		models = append(models, m)
+	}
+	if want := []string{"model-other", "model-default"}; !slices.Equal(models, want) {
+		t.Fatalf("run models %q, want %q", models, want)
+	}
+}
+
 func TestAMentionRunCarriesTheOriginAndAssigneeTheWritesOfItsRunRead(t *testing.T) {
 	r := newAgentRig(t, true)
 	dash := r.createDashboard(t)

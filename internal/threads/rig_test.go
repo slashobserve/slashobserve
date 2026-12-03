@@ -106,6 +106,8 @@ func newRig(t *testing.T) *rig {
 	return newAgentRig(t, false)
 }
 
+var rigModels = []string{"model-default", "model-other"}
+
 func newAgentRig(t *testing.T, agent bool) *rig {
 	t.Helper()
 	database := dbtest.New(t)
@@ -124,7 +126,7 @@ func newAgentRig(t *testing.T, agent bool) *rig {
 	}
 	revisionOpts := []revisions.Option{revisions.WithAccess(access), revisions.WithObservations(runObservations{observationService})}
 	if agent {
-		revisionOpts = append(revisionOpts, revisions.WithBuiltInAgent())
+		revisionOpts = append(revisionOpts, revisions.WithBuiltInAgent(), revisions.WithModels(rigModels))
 	}
 	queue := revisions.NewService(database.DB, logger, revisionOpts...)
 	proposalService := proposals.New(database.DB, access, dashboardService, logger)

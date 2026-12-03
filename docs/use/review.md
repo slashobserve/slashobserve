@@ -252,6 +252,10 @@ A thread whose agent is someone else's connected agent saves your message and st
 The agent answers in the thread and changes nothing: it reads the latest version, your message and the panel you chose, and its data.
 It saves no version and opens no observation.
 
+When the box asks Observe Agent, its model shows under the box.
+When an Admin allows more than one model with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models)), the model is a menu labelled "Model" that lists the server's default first, marked "default".
+The choice is the same one the chat box keeps, and the run of that message uses it; a connected agent runs on its own model.
+
 ### From the form
 
 Write your question, mention `@observe`, and send.

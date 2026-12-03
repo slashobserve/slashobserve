@@ -36,7 +36,8 @@ type Post = { path: string; body: Record<string, unknown> }
 
 function stubServer(
   sent: Record<string, unknown> = {},
-  postHeld: () => Promise<void> = () => Promise.resolve()
+  postHeld: () => Promise<void> = () => Promise.resolve(),
+  models?: string[]
 ) {
   const posts: Post[] = []
   vi.stubGlobal(
@@ -68,6 +69,7 @@ function stubServer(
             effort: null,
             daily_max_cost_usd: null,
             today_cost_usd: null,
+            ...(models === undefined ? {} : { models }),
           })
         }
         if (pathname === "/api/v1/agents") {
@@ -185,6 +187,24 @@ describe("ActivityComposer", () => {
         panel_id: "latency",
       },
     })
+  })
+
+  it("asks the agent on the model picked beside the box", async () => {
+    const posts = stubServer({}, () => Promise.resolve(), [
+      "claude-haiku-5-5",
+      "claude-sonnet-5-5",
+    ])
+    const { user } = renderComposer({ draft: "@observe why the spike?" })
+    await user.click(
+      await within(await form()).findByRole("combobox", { name: "Model" })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: /claude-sonnet-5-5/ })
+    )
+    await user.click(await field())
+    await user.keyboard("{Enter}")
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(must(posts[0]).body.model).toBe("claude-sonnet-5-5")
   })
 
   it("sends on Enter and adds a line on Shift+Enter", async () => {

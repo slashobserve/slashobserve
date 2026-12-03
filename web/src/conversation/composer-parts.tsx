@@ -2,6 +2,7 @@ import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { CpuIcon, LockIcon, UsersIcon } from "lucide-react"
 
+import { agentLabel } from "@/chat/agent-label"
 import { AgentMark } from "@/components/agent-mark"
 import {
   Select,
@@ -128,6 +129,30 @@ export function ComposerFooter({
         </>
       )}
     </p>
+  )
+}
+
+export function DockedModel() {
+  const agent = useAgentInfo()
+  const choice = useModelChoice()
+  const name = agentLabel(
+    agent.data === undefined
+      ? undefined
+      : { model: choice.model ?? agent.data.model, effort: agent.data.effort }
+  )
+  if (name === null) return null
+  if (choice.models.length < 2 || choice.model === null) {
+    return (
+      <span className="truncate text-xs text-muted-foreground">{name}</span>
+    )
+  }
+  return (
+    <ModelPicker
+      models={choice.models}
+      value={choice.model}
+      text={name}
+      onChange={choice.choose}
+    />
   )
 }
 
