@@ -26,7 +26,7 @@ import type { RunKind } from "@/conversation/composer-kind"
 import {
   defaultKindAfter,
   followUpPlaceholder,
-  sendingDuringRun,
+  runHint,
 } from "@/conversation/composer-run"
 import { ungated } from "@/conversation/delivery"
 import type { Opens, Subject } from "@/conversation/send-plan"
@@ -44,6 +44,8 @@ import { collapsesTurn } from "./collapsed-model"
 import { CollapsedRun } from "./collapsed-run"
 import { useOpenSent } from "./open-sent"
 import { useChatScroll, usePinnedPadding } from "./chat-scroll"
+import { QueuedTurnRow } from "./queued-row"
+import type { QueuedTurn } from "./queued-turn"
 import { RequestNotFound } from "./request-not-found"
 import { RequestTurn, type TurnSummary } from "./request-turn"
 import { offersFollowUps } from "./turn-model"
@@ -153,6 +155,7 @@ type ComposerState = {
   replaying: boolean
   afterFinding: boolean
   scoped: boolean
+  queued: boolean
 }
 
 function ConversationComposer({
@@ -180,11 +183,12 @@ function ConversationComposer({
     gate: ungated,
     runningRequestId,
     defaultKind: state.defaultKind,
+    queues: state.active,
     onSent: (sent) =>
       sent.via === "chat" ? onSent(sent.request, sent.opens) : undefined,
   })
   useFocusOnPanel(panel, model.field)
-  const during = sendingDuringRun(state.active, subject?.kind === "dashboard")
+  const hint = runHint(state.active, state.queued)
   const about =
     subject?.kind === "dashboard" || subject?.kind === "observation"
       ? subject.kind
@@ -195,12 +199,7 @@ function ConversationComposer({
       layout="page"
       rows={2}
       importLink={false}
-      disabled={!during.sends}
-      run={
-        during.hint === null
-          ? undefined
-          : { hint: during.hint, sends: during.sends }
-      }
+      run={hint === null ? undefined : { hint }}
       contextChips={[
         ...(dashboardTitle === undefined
           ? []
@@ -216,7 +215,7 @@ function ConversationComposer({
         afterFinding: state.afterFinding,
         scoped: state.scoped,
         narrow,
-        sendsDuringRun: during.sends,
+        queued: state.queued,
       })}
     />
   )
@@ -236,6 +235,7 @@ type ViewProps = {
   readOnly: boolean
   panel: ChatPanel | null
   scope: Scope | null | undefined
+  queued: QueuedTurn | null
   onSent: (request: ObserveRequest) => void
 }
 
@@ -268,6 +268,7 @@ function ConversationView({
   readOnly,
   panel,
   scope,
+  queued,
   onSent,
 }: ViewProps) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -334,6 +335,7 @@ function ConversationView({
       latestTurn?.summary.kind === "investigate" &&
       latestTurn.summary.status === "succeeded",
     scoped: scope != null,
+    queued: queued?.state === "waiting",
   }
   const loadFrom = Math.max(0, turns.length - stepsLoadedTurns)
   const suggestsFollowUps =
@@ -447,6 +449,9 @@ function ConversationView({
               </div>
             )
           )
+        )}
+        {queued === null || chatId === null || readOnly ? null : (
+          <QueuedTurnRow chatId={chatId} queued={queued} />
         )}
       </div>
     </>
@@ -632,6 +637,7 @@ export function Conversation({
       historyBusy={revisions.isFetching}
       panel={panel}
       scope={chat.data?.chat.scope}
+      queued={chat.data?.chat.queued_turn ?? null}
       onSent={(request) => {
         setSent((previous) => [...previous, request])
         onSent?.(request)

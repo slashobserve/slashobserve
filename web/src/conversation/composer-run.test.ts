@@ -4,8 +4,8 @@ import {
   defaultKindAfter,
   followUpPlaceholder,
   queueHint,
-  sendingDuringRun,
-  waitHint,
+  replaceHint,
+  runHint,
 } from "./composer-run"
 
 const turn = {
@@ -14,24 +14,11 @@ const turn = {
   comment_id: null,
 }
 
-describe("sendingDuringRun", () => {
-  it("sends freely with no run", () => {
-    expect(sendingDuringRun(false, false)).toEqual({ sends: true, hint: null })
-  })
-
-  it("waits in a chat about nothing and sends behind the run on a dashboard", () => {
-    expect(sendingDuringRun(true, false, false)).toEqual({
-      sends: false,
-      hint: waitHint,
-    })
-    expect(sendingDuringRun(true, true, false)).toEqual({
-      sends: true,
-      hint: queueHint,
-    })
-    expect(sendingDuringRun(true, false, true)).toEqual({
-      sends: true,
-      hint: queueHint,
-    })
+describe("runHint", () => {
+  it("says nothing with no run, and queues a follow-up behind one", () => {
+    expect(runHint(false, false)).toBeNull()
+    expect(runHint(true, false)).toBe(queueHint)
+    expect(runHint(true, true)).toBe(replaceHint)
   })
 })
 
@@ -75,14 +62,15 @@ describe("followUpPlaceholder", () => {
     afterFinding: false,
     scoped: true,
     narrow: false,
-    sendsDuringRun: false,
+    queued: false,
   }
 
   it.each([
     [{}, "Ask a follow-up about the same scope"],
     [{ narrow: true }, "Ask a follow-up"],
-    [{ active: true }, "Ask a follow-up when this run ends"],
-    [{ active: true, sendsDuringRun: true }, "Queue a follow-up"],
+    [{ active: true }, "Queue a follow-up"],
+    [{ active: true, queued: true }, "Replace the queued follow-up"],
+    [{ active: true, queued: true, narrow: true }, "Replace the queued one"],
     [{ afterFinding: true }, "Ask about this finding"],
     [
       { kind: "revise", about: "dashboard", dashboardTitle: "Checkout" },

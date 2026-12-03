@@ -76,6 +76,12 @@ describe("failureText", () => {
     })
   })
 
+  it("explains a queued follow-up refused at a cap", () => {
+    expect(failureText("too_many_requests")?.meaning).toContain(
+      "queued follow-up did not start"
+    )
+  })
+
   it.each([null, "internal", "toString", "something_new"])(
     "returns null for %s so the server sentence shows",
     (code) => {

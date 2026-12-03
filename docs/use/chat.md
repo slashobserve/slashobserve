@@ -305,9 +305,6 @@ After an investigation's finding it reads "Ask about this finding", and while an
 The follow-up continues the same chat, below the earlier turns.
 Above the box, **Ask**, **Investigate** and **Revise** pick the kind of the next run; [Run kind](#run-kind) has the details.
 
-While the latest turn still runs, the box reads "Ask a follow-up when this run ends", shows a stop button, and its footer reads "Run in progress. Ask a follow-up when it ends, or stop it." in a chat with no dashboard, where the box is disabled.
-In a chat about a dashboard the box stays open: it reads "Queue a follow-up", the footer reads "Run in progress. You can queue a follow-up; it starts when this run ends.", and the server starts your message once the run ends, because the turns of one chat run one at a time.
-
 An empty follow-up says "Describe the change you want first." on a dashboard and "Ask a question or describe a dashboard first." without one.
 A message that got no answer, because the connection dropped or the server failed, is safe to send again, edited or not: the box sends it with the same message id, so the server never starts a second run for it.
 When you edited it and the first message had in fact arrived, the box keeps your edit, shows the first message in the conversation and says "Your first message was sent. Send again to post this edit."
@@ -324,6 +321,21 @@ On a dashboard you can also ask from the side panel.
 [Ask mode](ask-and-comment.md#ask-mode) asks about one spot of a panel as a turn of the chat open in the Chat tab, or of a new chat when none is open.
 Its answer and follow-ups show both in the box at that spot and in the Chat tab, and each follow-up there carries the same spot.
 
+### Queue a follow-up
+
+While the latest turn still runs, the box stays open: it reads "Queue a follow-up", shows a stop button, and its footer reads "Run in progress. You can queue a follow-up; it starts when this run ends."
+Sending then queues your message on the server with the kind picked above the box and the model you chose, and the server starts it as the next turn of the chat once the run ends, whether the run answered, failed or was stopped.
+A chat holds one queued follow-up: while one waits, the box reads "Replace the queued follow-up", the footer reads "Run in progress. Sending replaces the queued follow-up.", and sending replaces it.
+
+The queued follow-up shows under the running turn as a row with its kind, "Queued" and its text.
+
+- **Edit** opens its text in the row; **Save** replaces it, and **Cancel** or Escape keeps it as it was.
+- **Remove** takes it off the chat, so nothing starts after the run.
+- Once the run ends the row reads "Starting" and "It can no longer change.", and a moment later the follow-up shows as the chat's next turn.
+- When the run ended before your change arrived, the row or the box says so in one line and the page reads the chat again; a message the box could not queue stays in the box, so you can send it again as a turn.
+
+A queued follow-up that cannot start, because you lost access, reached a request cap or no model is connected, shows as a failed turn of the chat with the reason, never silently.
+
 ## Watch the build
 
 A large dashboard is not written in one model call.
@@ -335,7 +347,7 @@ A chat page you open yourself while the build runs, from **Open the chat page** 
 
 Until the first panel is saved, the status line reads "Working on your request" and the steps list what the agent is doing.
 Opening `/b/<request id>` of a request that has not saved a panel yet, from a bookmark or a reload, takes you to its chat page instead of an empty canvas.
-While the agent keeps the message box disabled, its footer says to ask a follow-up when the run ends, or stop it.
+While the agent works, the message box queues a follow-up; see [Queue a follow-up](#queue-a-follow-up).
 
 While the agent works, the Working row shows what it is writing: one short sentence before a group of tool calls, saying what it is about to do and why.
 The running entry in a dashboard's activity pane shows the same text.
@@ -532,6 +544,7 @@ A run you stopped shows "You stopped this run." instead.
 | `call_ceiling` | Stopped at the 30-call ceiling in Test. H1 is still open; 4 pieces of evidence are kept. | Continue it with more calls, or ask a narrower question. |
 | `daily_spend_limit` | The workspace reached its daily agent spend limit. An admin can raise it in Settings. | Try again after midnight UTC, or ask an admin to raise the limit. |
 | `daily_spend_unread` | The server could not read today's agent spend, so the run did not start. | Try again. |
+| `too_many_requests` | Your queued follow-up did not start, because too many of your runs were queued or running. | Ask it again when one of them ends. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 

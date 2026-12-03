@@ -67,6 +67,7 @@ function chatAbout(
       owner: { kind: "user", name: "Ada" },
       read_only: false,
       scope,
+      queued_turn: null as components["schemas"]["QueuedTurn"] | null,
     },
     turns: [] as ObserveRequest[],
   }
@@ -92,6 +93,28 @@ function stubServer(
       )
       if (request.method === "GET" && known !== undefined) {
         return Response.json(known)
+      }
+      if (
+        chat !== null &&
+        url.pathname === `/api/v1/chats/${rootId}/queued-turn`
+      ) {
+        if (request.method === "DELETE") {
+          return new Response(null, { status: 204 })
+        }
+        const body = (await request.clone().json()) as {
+          prompt: string
+          kind: "ask" | "investigate" | "revise"
+        }
+        return Response.json({
+          ...chat.chat,
+          queued_turn: {
+            prompt: body.prompt,
+            kind: body.kind,
+            state: "waiting",
+            created_at: "2026-11-21T10:01:00Z",
+            updated_at: "2026-11-21T10:01:00Z",
+          },
+        })
       }
       if (request.method === "POST" && url.pathname === "/api/v1/observe") {
         if (observe !== undefined) {
@@ -745,34 +768,148 @@ describe("Conversation", () => {
     ).toBeNull()
   })
 
-  it("keeps the box closed while a run in a chat about nothing works, with Stop and the reason", async () => {
-    const running = {
-      ...root,
-      kind: "build",
-      dashboard_id: null,
-      status: "running",
-      state: "running",
-      can_cancel: true,
-      build: null,
-    } as ObserveRequest
-    stubServer(chatAbout({}), undefined, [running])
-    renderConversation(running)
+  const running = {
+    ...root,
+    kind: "build",
+    dashboard_id: null,
+    status: "running",
+    state: "running",
+    can_cancel: true,
+    build: null,
+  } as ObserveRequest
+
+  it("queues a follow-up on the chat while a run works, with Stop", async () => {
+    const fetch = stubServer(chatAbout({}), undefined, [running])
+    const { user } = renderConversation(running)
     const box = await screen.findByRole("textbox", {
       name: "Message the agent",
     })
-    expect(box).toBeDisabled()
-    expect(box).toHaveAttribute(
-      "placeholder",
-      "Ask a follow-up when this run ends"
-    )
+    expect(box).toBeEnabled()
+    expect(box).toHaveAttribute("placeholder", "Queue a follow-up")
     expect(
       screen.getByText(
-        "Run in progress. Ask a follow-up when it ends, or stop it."
+        "Run in progress. You can queue a follow-up; it starts when this run ends."
       )
     ).toBeVisible()
     expect(
       await screen.findByRole("button", { name: "Stop the run" })
     ).toBeInTheDocument()
+    await user.type(box, "and the error rate?")
+    await user.click(screen.getByRole("button", { name: "Queue a follow-up" }))
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(
+          ([request]) =>
+            request.method === "PUT" &&
+            request.url.endsWith(`/chats/${rootId}/queued-turn`)
+        )
+      ).toBe(true)
+    )
+    const put = must(
+      fetch.mock.calls.find(([request]) => request.method === "PUT")
+    )[0]
+    expect(await put.json()).toEqual({
+      prompt: "and the error rate?",
+      kind: "ask",
+    })
+    expect(
+      fetch.mock.calls.some(
+        ([request]) =>
+          request.method === "POST" && request.url.endsWith("/observe")
+      )
+    ).toBe(false)
+  })
+
+  it("shows the queued follow-up with Edit and Remove, and nothing to change once it starts", async () => {
+    const queued = {
+      prompt: "and the error rate?",
+      kind: "investigate" as const,
+      state: "waiting" as const,
+      created_at: "2026-11-21T10:01:00Z",
+      updated_at: "2026-11-21T10:01:00Z",
+    }
+    const chat = chatAbout({})
+    const fetch = stubServer(
+      { ...chat, chat: { ...chat.chat, queued_turn: queued } },
+      undefined,
+      [running]
+    )
+    const { user } = renderConversation(running)
+    const row = await screen.findByRole("region", {
+      name: "Queued follow-up",
+    })
+    expect(row).toHaveTextContent("Investigate")
+    expect(row).toHaveTextContent("Queued")
+    expect(row).toHaveTextContent("and the error rate?")
+    expect(
+      screen.getByRole("textbox", { name: "Message the agent" })
+    ).toHaveAttribute("placeholder", "Replace the queued follow-up")
+    await user.click(screen.getByRole("button", { name: "Remove" }))
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) => request.method === "DELETE")
+      ).toBe(true)
+    )
+  })
+
+  it("edits the queued follow-up in place", async () => {
+    const queued = {
+      prompt: "and the error rate?",
+      kind: "ask" as const,
+      state: "waiting" as const,
+      created_at: "2026-11-21T10:01:00Z",
+      updated_at: "2026-11-21T10:01:00Z",
+    }
+    const chat = chatAbout({})
+    const fetch = stubServer(
+      { ...chat, chat: { ...chat.chat, queued_turn: queued } },
+      undefined,
+      [running]
+    )
+    const { user } = renderConversation(running)
+    await user.click(await screen.findByRole("button", { name: "Edit" }))
+    const field = screen.getByRole("textbox", { name: "Queued follow-up" })
+    await user.clear(field)
+    await user.type(field, "and latency?")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) => request.method === "PUT")
+      ).toBe(true)
+    )
+    const put = must(
+      fetch.mock.calls.find(([request]) => request.method === "PUT")
+    )[0]
+    expect(await put.json()).toEqual({ prompt: "and latency?", kind: "ask" })
+  })
+
+  it("shows a follow-up that is starting without Edit or Remove", async () => {
+    const chat = chatAbout({})
+    stubServer(
+      {
+        ...chat,
+        chat: {
+          ...chat.chat,
+          queued_turn: {
+            prompt: "and the error rate?",
+            kind: "ask",
+            state: "starting",
+            created_at: "2026-11-21T10:01:00Z",
+            updated_at: "2026-11-21T10:01:00Z",
+          },
+        },
+      },
+      undefined,
+      [running]
+    )
+    renderConversation(running)
+    const row = await screen.findByRole("region", {
+      name: "Queued follow-up",
+    })
+    expect(row).toHaveTextContent("Starting")
+    expect(row).toHaveTextContent("It can no longer change.")
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
   })
 
   it("folds an earlier answered run to one line until it is expanded", async () => {

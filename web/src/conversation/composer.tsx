@@ -73,7 +73,7 @@ type ComposerProps = {
   showVisibility?: boolean
   fill?: boolean
   runShown?: (runId: string) => boolean
-  run?: { hint: string; sends: boolean } | undefined
+  run?: { hint: string } | undefined
 }
 
 const keyboardHint =
@@ -547,7 +547,7 @@ function PageComposer({
       {showsSend ? (
         <SendArrow
           model={model}
-          label={run?.sends === true ? "Queue a follow-up" : "Send"}
+          label={run === undefined ? "Send" : "Queue a follow-up"}
           size={narrow ? "touch" : "icon"}
           disabled={busy || disabled}
         />

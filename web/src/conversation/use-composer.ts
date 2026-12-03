@@ -60,6 +60,13 @@ import {
 import { maxPromptLength } from "@/prompts/rules"
 
 import {
+  queuedTurnProblem,
+  refreshQueuedChat,
+  useQueueTurn,
+  type QueuedTurn,
+} from "@/chat/queued-turn"
+
+import {
   allowedKinds,
   chosenKind,
   sentCommand,
@@ -100,6 +107,7 @@ import {
 export type SentResult =
   | { via: "thread"; sent: SentMessage }
   | { via: "chat"; request: ObserveRequest; opens: Opens }
+  | { via: "queued"; queued: QueuedTurn | null }
 
 export type ComposerInput = {
   subject: Subject | null
@@ -116,6 +124,7 @@ export type ComposerInput = {
   timeZone?: string
   runningRequestId?: string | undefined
   defaultKind?: RunKind | undefined
+  queues?: boolean
 }
 
 export type Failure = { text: string; invalid: boolean }
@@ -262,6 +271,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
   const replyToThread = useReplyToThread(target)
   const applyChange = useApplySuggestedChange(target)
   const createRequest = useCreateObserveRequest()
+  const queueTurn = useQueueTurn()
   const chosenModel = useSentModel()
 
   async function deliver(send: Send): Promise<SentResult> {
@@ -314,6 +324,15 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
           ),
           opens: send.opens,
         }
+      case "chat.queue": {
+        const chat = await queueTurn.mutateAsync(
+          withModel(
+            { chatId: send.chatId, prompt: send.prompt, kind: send.kind },
+            chosenModel()
+          )
+        )
+        return { via: "queued", queued: chat.queued_turn }
+      }
     }
   }
 
@@ -323,7 +342,8 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       openThread.isPending ||
       replyToThread.isPending ||
       applyChange.isPending ||
-      createRequest.isPending,
+      createRequest.isPending ||
+      queueTurn.isPending,
   }
 }
 
@@ -559,7 +579,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   function supersede(via: Send["via"]) {
     void queryClient.invalidateQueries({
       queryKey:
-        via === "chat.turn"
+        via === "chat.turn" || via === "chat.queue"
           ? observeKeys.mineAll()
           : threadKeys.list(mentionTarget ?? ""),
     })
@@ -570,6 +590,21 @@ export function useComposer(input: ComposerInput): ComposerModel {
       clientId: newClientId(),
     })
     returnFocus()
+  }
+
+  function sendFailure(plan: Send, error: unknown): Failure | null {
+    switch (plan.via) {
+      case "chat.turn":
+        return chatFailureText(error)
+      case "chat.queue": {
+        const problem = queuedTurnProblem(error)
+        if (problem === null) return chatFailureText(error)
+        void refreshQueuedChat(queryClient, plan.chatId)
+        return { text: problem, invalid: false }
+      }
+      default:
+        return threadFailureText(error)
+    }
   }
 
   function planTurn(turn: {
@@ -583,6 +618,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
       clientId: turn.clientId,
       command: turn.command,
       kind: turn.kind,
+      queues: input.queues === true,
       target: input.target,
       replyToId: input.replyToId,
       range: input.range,
@@ -660,11 +696,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
         supersede(plan.via)
         return
       }
-      fail(
-        plan.via === "chat.turn"
-          ? chatFailureText(error)
-          : threadFailureText(error)
-      )
+      fail(sendFailure(plan, error))
       return
     }
     if (
@@ -691,7 +723,9 @@ export function useComposer(input: ComposerInput): ComposerModel {
         result.sent.to === "agent" ? "Sent to the agent" : "Comment added"
       )
     } else {
-      announce("Sent to the agent")
+      announce(
+        result.via === "queued" ? "Follow-up queued" : "Sent to the agent"
+      )
     }
     try {
       await input.onSent(result)

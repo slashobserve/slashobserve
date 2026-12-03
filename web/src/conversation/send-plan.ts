@@ -23,6 +23,7 @@ export type Draft = {
   clientId: string
   command?: PageCommand | null
   kind?: RunKind | null
+  queues?: boolean
   target?: SpotTarget | undefined
   replyToId?: string | undefined
   range?: { from: string; to: string } | undefined
@@ -59,6 +60,7 @@ export type Send =
     }
   | { via: "thread.apply"; threadId: string; findingId: string }
   | { via: "chat.turn"; input: ObserveInput; opens: Opens }
+  | { via: "chat.queue"; chatId: string; prompt: string; kind: RunKind }
 
 export type Planned = Send | { error: string }
 
@@ -172,10 +174,25 @@ function asRevise(send: Send): Send {
 }
 
 function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
+  const command = draft.command ?? null
   const turn = turnInput(place, subject, draft)
-  return draft.kind === "revise" && (draft.command ?? null) === null
-    ? asRevise(turn)
-    : turn
+  const send =
+    draft.kind === "revise" && command === null ? asRevise(turn) : turn
+  const chatId = chatOf(place)
+  if (
+    draft.queues !== true ||
+    chatId === null ||
+    command === "import" ||
+    send.via !== "chat.turn"
+  ) {
+    return send
+  }
+  return {
+    via: "chat.queue",
+    chatId,
+    prompt: draft.body,
+    kind: send.input.kind,
+  }
 }
 
 function namedRecipient(

@@ -222,6 +222,46 @@ describe("planSend with Revise chosen", () => {
   })
 })
 
+describe("planSend while a run of the chat is active", () => {
+  it("queues the follow-up on the chat with its kind", () => {
+    expect(
+      planSend(openChat, null, privately, { ...draft, queues: true })
+    ).toEqual({ via: "chat.queue", chatId: "c1", prompt: "why", kind: "ask" })
+    expect(
+      planSend(openChat, dashboard, privately, {
+        ...draft,
+        queues: true,
+        kind: "revise",
+      })
+    ).toEqual({
+      via: "chat.queue",
+      chatId: "c1",
+      prompt: "why",
+      kind: "revise",
+    })
+    expect(
+      planSend(openChat, null, privately, {
+        ...draft,
+        queues: true,
+        command: "investigate",
+      })
+    ).toMatchObject({ via: "chat.queue", kind: "investigate" })
+  })
+
+  it("sends a turn when there is no chat yet, and imports into a new chat", () => {
+    expect(
+      planSend(newChat, dashboard, privately, { ...draft, queues: true })
+    ).toMatchObject({ via: "chat.turn" })
+    expect(
+      planSend(openChat, null, privately, {
+        ...draft,
+        queues: true,
+        command: "import",
+      })
+    ).toMatchObject({ via: "chat.turn", opens: "chat" })
+  })
+})
+
 describe("planSend investigating the observation a chat is about", () => {
   it("names the observation with the chat", () => {
     expect(

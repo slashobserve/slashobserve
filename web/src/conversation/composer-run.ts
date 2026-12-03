@@ -2,22 +2,14 @@ import { requestOrigin, type OriginFields } from "@/observe/request-origin"
 
 import type { RunKind } from "./composer-kind"
 
-const queuesFollowUps = false
-
 export const queueHint =
   "Run in progress. You can queue a follow-up; it starts when this run ends."
-export const waitHint =
-  "Run in progress. Ask a follow-up when it ends, or stop it."
+export const replaceHint =
+  "Run in progress. Sending replaces the queued follow-up."
 
-export function sendingDuringRun(
-  active: boolean,
-  onDashboard: boolean,
-  queues: boolean = queuesFollowUps
-): { sends: boolean; hint: string | null } {
-  if (!active) return { sends: true, hint: null }
-  return queues || onDashboard
-    ? { sends: true, hint: queueHint }
-    : { sends: false, hint: waitHint }
+export function runHint(active: boolean, queued: boolean): string | null {
+  if (!active) return null
+  return queued ? replaceHint : queueHint
 }
 
 type LatestTurn = OriginFields & {
@@ -48,13 +40,14 @@ export function followUpPlaceholder(input: {
   afterFinding: boolean
   scoped: boolean
   narrow: boolean
-  sendsDuringRun: boolean
+  queued: boolean
 }): string {
   const dashboard = input.dashboardTitle ?? "this dashboard"
   if (input.active) {
-    return input.sendsDuringRun
-      ? "Queue a follow-up"
-      : "Ask a follow-up when this run ends"
+    if (!input.queued) return "Queue a follow-up"
+    return input.narrow
+      ? "Replace the queued one"
+      : "Replace the queued follow-up"
   }
   if (input.kind === "revise") return `Describe another change to ${dashboard}`
   if (input.kind === "investigate") {

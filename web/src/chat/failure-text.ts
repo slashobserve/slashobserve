@@ -104,6 +104,11 @@ const texts: Record<string, FailureText> = {
       "The server could not read today's agent spend, so the run did not start.",
     next: "Try again in a minute, and ask an admin to check the server if it keeps failing.",
   },
+  too_many_requests: {
+    meaning:
+      "Your queued follow-up did not start, because too many of your runs were queued or running.",
+    next: "Ask it again when one of them ends.",
+  },
   no_finding: {
     meaning: "The agent ended without writing a finding.",
     next: "Ask a narrower question, with the service and the time range.",
