@@ -134,8 +134,10 @@ describe("ChatHome", () => {
       await screen.findByRole("textbox", { name: "Message the agent" })
     ).toHaveValue("Add a latency row to Payments")
     const chips = screen.getByRole("list", { name: "Context" })
-    expect(chips).toHaveTextContent("Payments")
-    await user.click(screen.getByRole("button", { name: "Remove Payments" }))
+    expect(chips).toHaveTextContent("Dashboard: Payments")
+    await user.click(
+      screen.getByRole("button", { name: "Remove Dashboard: Payments" })
+    )
     expect(navigate).toHaveBeenCalledWith({
       to: "/ask",
       search: { prompt: "Add a latency row to Payments" },
