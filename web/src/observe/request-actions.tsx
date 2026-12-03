@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
 import { problemText } from "@/api/errors"
+import { RerunForm } from "@/bench/rerun-form"
 
 import { cancelErrorText, continueErrorText, continueNoteError } from "./build"
 import {
@@ -15,6 +16,7 @@ import {
   useCancelRequest,
   useConcludeRequest,
   useContinueRequest,
+  useRerunRequest,
   useResumeRequest,
   type ObserveRequest,
 } from "./queries"
@@ -136,6 +138,56 @@ export function ResumeButton({
     >
       Resume
     </Button>
+  )
+}
+
+export function RerunControl({
+  request,
+  admin,
+  onRerun,
+}: {
+  request: Pick<
+    ObserveRequest,
+    "id" | "allowed_actions" | "from" | "to" | "as_of" | "scope"
+  >
+  admin: boolean
+  onRerun: (next: ObserveRequest) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rerun = useRerunRequest(request.id)
+  if (!request.allowed_actions.includes("rerun")) return null
+  if (!open) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        aria-expanded={false}
+        onClick={() => {
+          rerun.reset()
+          setOpen(true)
+        }}
+      >
+        Re-run
+      </Button>
+    )
+  }
+  return (
+    <RerunForm
+      request={request}
+      admin={admin}
+      pending={rerun.isPending}
+      problem={rerun.error}
+      onCancel={() => setOpen(false)}
+      onSubmit={(input) =>
+        rerun.mutate(input, {
+          onSuccess: (next) => {
+            setOpen(false)
+            onRerun(next)
+          },
+        })
+      }
+    />
   )
 }
 

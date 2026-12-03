@@ -60,7 +60,7 @@ function zoneChoices(current: string): string[] {
   return choices.includes(current) ? choices : [current, ...choices]
 }
 
-function ZoneControl({
+export function ZoneControl({
   value,
   disabled,
   onChange,

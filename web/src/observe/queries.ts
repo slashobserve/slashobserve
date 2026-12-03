@@ -551,6 +551,36 @@ export function useResumeRequest(id: string) {
   })
 }
 
+export type RerunInput = {
+  from: string
+  to: string
+  timeZone: string
+  asOf?: string | null
+}
+
+export function useRerunRequest(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ from, to, timeZone, asOf }: RerunInput) =>
+      api
+        .POST("/observe/{id}/rerun", {
+          params: { path: { id } },
+          body: {
+            from,
+            to,
+            time_zone: timeZone,
+            ...(asOf === undefined ? {} : { as_of: asOf }),
+          },
+        })
+        .then(unwrap)
+        .then((body) => body.request),
+    onSuccess: (request) => {
+      recordRequest(queryClient, request)
+      void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
+    },
+  })
+}
+
 export function useCreatePending(): boolean {
   return useIsMutating({ mutationKey: observeKeys.create() }) > 0
 }

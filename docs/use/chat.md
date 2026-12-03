@@ -826,6 +826,13 @@ Each run records the scope it ran with as `scope`, so a reader sees what it was 
 ### Ask again in another window
 
 A finished question in a chat can be asked again over another window, at another replay time or in another time zone, so you can compare the answers side by side.
+
+In the chat, **Re-run** under a finished run opens a small form: **Last 1 hour**, **Same window the day before**, **Last 6 hours** or **Custom**, the time zone, and for an Admin the clock, **Live** or **As of a past time**.
+The re-run joins the chat as a new run of the same question.
+The latest run of a question then shows "2 runs of this question" with a button per run, such as "Yesterday · Dec 2, 20:19 to 21:19 IST", and **Compare**.
+Compare lines up the claims of this run against the run you pick, in order, and marks with "Moved" each claim whose numbers changed, with a line such as "2 claims' numbers moved."
+The button shows only when the run offers `rerun`.
+
 Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `time_zone`; whatever you leave out keeps the original's value, and its datasources and services always stay.
 `as_of: null` runs the question on the live clock, and only Admins may set a replay time.
 

@@ -28,7 +28,11 @@ import {
   useAgentInfo,
   usePollFailures,
 } from "@/observe/queries"
-import { CancelRequestButton, ConcludeButton } from "@/observe/request-actions"
+import {
+  CancelRequestButton,
+  ConcludeButton,
+  RerunControl,
+} from "@/observe/request-actions"
 import { requestOrigin, type OriginFields } from "@/observe/request-origin"
 import { runPage, sawWorking } from "@/observe/run-page"
 import { runWords } from "@/observe/run-words"
@@ -43,6 +47,7 @@ import {
   StageTrack,
 } from "@/bench/run-parts"
 import { RunProposal } from "@/bench/run-proposal"
+import { VersionsStrip } from "@/bench/versions-strip"
 import {
   runKindOf,
   runMetaText,
@@ -510,6 +515,18 @@ export function RequestTurn({
                 {noFindingText(detail)}
               </p>
             ) : null
+          ) : null}
+          {!active &&
+          detail !== undefined &&
+          detail.versions?.at(-1)?.id === detail.id ? (
+            <VersionsStrip request={detail} />
+          ) : null}
+          {!active && detail !== undefined ? (
+            <RerunControl
+              request={detail}
+              admin={principal.role === "admin"}
+              onRerun={(next) => void openNewRun(next)}
+            />
           ) : null}
           {!answers &&
           (request.status === "succeeded" || savedBuild) &&
