@@ -106,19 +106,23 @@ function replayedChanges(params: SignalParams, asOf: string) {
   })
 }
 
-function useScopeSuggestions(scope: ScopeDraft, admin: boolean): Suggested[] {
+export function useScopeSuggestions(
+  scope: ScopeDraft,
+  admin: boolean,
+  wanted = true
+): Suggested[] {
   const read = signalReadOf(scope, admin)
   const live = suggestionsQuery(read?.params ?? {})
   const suggested = useQuery({
     ...(read === null || read.asOf === null
       ? live
       : replayedSuggestions(read.params, read.asOf)),
-    enabled: read !== null,
+    enabled: wanted && read !== null,
   })
-  return read === null ? [] : (suggested.data?.suggestions ?? [])
+  return !wanted || read === null ? [] : (suggested.data?.suggestions ?? [])
 }
 
-function SuggestionText({ suggestion }: { suggestion: Suggested }) {
+export function SuggestionText({ suggestion }: { suggestion: Suggested }) {
   const word = suggestionWord(suggestion)
   return (
     <>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   changedHeading,
+  followUpQuestions,
   movePrompts,
   moveText,
   signalQueryOf,
@@ -101,9 +102,21 @@ describe("start page signals", () => {
     ).toEqual({ kind: "ask", prompt: "Add a panel" })
   })
 
-  it("says each kind", () => {
+  it("says each kind and keeps only questions for a follow-up", () => {
     expect(suggestionWord({ kind: "ask" })).toBeNull()
     expect(suggestionWord({ kind: "investigate" })).toBe("Investigate")
     expect(suggestionWord({ kind: "revise" })).toBe("Change")
+    expect(
+      followUpQuestions([
+        { kind: "investigate", text: "Why did payment errors rise?" },
+        { kind: "ask", text: "Which checkout routes are slowest right now?" },
+        { kind: "revise", text: "Add a panel" },
+      ])
+    ).toEqual([
+      {
+        label: "Which checkout routes are slowest right now?",
+        prompt: "Which checkout routes are slowest right now?",
+      },
+    ])
   })
 })

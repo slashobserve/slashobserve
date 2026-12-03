@@ -11,8 +11,8 @@ Below that, it lists what needs you, what agents are running and what you opened
 
 1. Choose **Home** in the sidebar.
    The **Ask Observe Agent** tab is open.
-2. Type a question or a request for a dashboard, or choose one of the example prompts under the card.
-   An example is a button, such as "Which services had the most errors in the last hour?".
+2. Type a question or a request for a dashboard, or choose one of the suggestions under the card.
+   A suggestion is a button built from your data, such as "Investigate Why did payments errors rise at 20:41?", and starts its run at once.
 3. Send it.
    The chat opens with the answer.
    You can save an answer as an observation; see [Chat and follow-ups](chat.md).
@@ -20,6 +20,10 @@ Below that, it lists what needs you, what agents are running and what you opened
 Under the card, **Recent chats** lists your five latest chats.
 Each row shows how many turns the chat has and the dashboard it is about.
 **All chats** opens the Chats page at `/chats`.
+
+The suggestions are the ones the Ask page shows for every datasource and service over the last hour; see [Start from what changed](chat.md#start-from-what-changed).
+An Investigate or an Ask starts the run with that scope, and a Change opens the box with the text and the dashboard as a chip.
+Until the server has suggestions, or when it has none, the example prompts show instead.
 
 The example prompts follow your datasources, and at most four show.
 Up to two ask a question about the system.

@@ -107,6 +107,14 @@ export function suggestionWord(suggestion: Pick<Suggested, "kind">) {
   return kindWords[suggestion.kind]
 }
 
+export function followUpQuestions(
+  suggestions: readonly Pick<Suggested, "kind" | "text">[]
+): { label: string; prompt: string }[] {
+  return suggestions
+    .filter((suggestion) => suggestion.kind === "ask")
+    .map((suggestion) => ({ label: suggestion.text, prompt: suggestion.text }))
+}
+
 export type SuggestionStart =
   | { kind: "ask" | "investigate"; prompt: string }
   | { kind: "revise"; prompt: string; dashboardId: string }

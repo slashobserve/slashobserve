@@ -841,6 +841,9 @@ Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a
 While an Admin replays a past moment with **As of** on the Ask page, the page passes that time, so the suggestions and **What changed** still show, read as of it.
 The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the list reads "What changed · Last 1 hour as of 14 Nov 09:00 IST against the window before".
 
+Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
+The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
+
 ### The scope of a chat
 
 A chat holds one scope that every run in it uses: a window, the time zone you read times in, an optional replay time for Admins, and optional sets of datasources and services.
