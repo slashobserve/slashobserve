@@ -538,17 +538,18 @@ export function RequestTurn({
     !active && request.status === "succeeded" && !detailsOpen
       ? problemSteps(steps, partial)
       : []
-  const answerOffersRerun =
-    answers &&
-    request.status === "succeeded" &&
-    detail?.finding != null &&
-    !investigates
   const folded = useFoldsIntoNewer(summary.id, detail?.versions)
   const versions = useVersionsView(
     !active && detail?.versions?.at(-1)?.id === detail?.id
       ? (detail ?? null)
       : null
   )
+  const showsAnswer =
+    answers &&
+    request.status === "succeeded" &&
+    (versions === null || versions.view === versions.request.id)
+  const answerOffersRerun =
+    showsAnswer && detail?.finding != null && !investigates
   const controls =
     detail !== undefined &&
     (detail.can_cancel ||
@@ -845,9 +846,7 @@ export function RequestTurn({
           version {request.result_version}.
         </p>
       ) : null}
-      {answers &&
-      request.status === "succeeded" &&
-      (versions === null || versions.view === versions.request.id) ? (
+      {showsAnswer ? (
         detail?.finding != null ? (
           <RunEvidence requestId={summary.id} finding={detail.finding}>
             <div

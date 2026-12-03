@@ -239,6 +239,7 @@ describe("RequestTurn while a run settles", () => {
         result_kind: "answer",
         requested_by: { kind: "user", id: "viewer-1", name: "Ada" },
         finished_at: "2026-11-21T10:01:00Z",
+        allowed_actions: ["rerun"],
         versions,
         finding: fixture(componentSchemas.Finding, {
           id: `f-${id}`,
@@ -271,6 +272,7 @@ describe("RequestTurn while a run settles", () => {
 
     await user.click(within(tabs).getByRole("tab", { name: "Compare" }))
     expect(screen.queryByText("Checkout is fine.")).toBeNull()
+    expect(screen.getByRole("button", { name: "Re-run" })).toBeInTheDocument()
   })
 
   it("waits for the answer instead of saying nothing was produced", async () => {
