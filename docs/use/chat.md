@@ -31,6 +31,7 @@ Every run in the chat uses it, so you set it once instead of writing it into eac
 
 On Home and the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
 On the chat page the bar stays pinned under the top bar while the turns scroll, and a turn the page scrolls to, from a link or a step, stops below it.
+A chat opens at the start of its finished latest turn, so a long answer shows its question and first lines; while that turn still runs, the page follows its end.
 In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees the pills as text.
 On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "checkout +2", and each opens the same choices.
 [The scope of a chat](#the-scope-of-a-chat) has the details.

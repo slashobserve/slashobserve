@@ -281,7 +281,12 @@ function ConversationView({
   )
   if (ready && initialTarget === null) {
     setEarlierOnLoad(new Set(turns.slice(0, -1).map((turn) => turn.id)))
-    setInitialTarget(turns.at(-1)?.id === requestId ? "" : requestId)
+    const last = turns.at(-1)
+    setInitialTarget(
+      last?.id === requestId && isActiveStatus(last.summary.status)
+        ? ""
+        : requestId
+    )
   }
   const pinToEnd = useChatScroll(list, initialTarget)
 

@@ -33,6 +33,7 @@ export function useChatScroll(
     let lastTop = parent.scrollTop
     const measure = () => {
       const top = parent.scrollTop
+      if (top === lastTop) return
       if (atEnd()) pinned.current = true
       else if (top < lastTop) pinned.current = false
       lastTop = top
@@ -55,7 +56,7 @@ export function useChatScroll(
         margin
     }
     lastTop = parent.scrollTop
-    pinned.current = atEnd()
+    pinned.current = section === undefined && atEnd()
     parent.addEventListener("scroll", measure, { passive: true })
     let lastTurn = element.lastElementChild
     let lastHeight = lastTurn?.getBoundingClientRect().height ?? 0
