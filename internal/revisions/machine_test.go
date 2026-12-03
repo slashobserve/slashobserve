@@ -63,7 +63,7 @@ func TestRunMachineEventsAreKnownActivityTypes(t *testing.T) {
 }
 
 func TestRunMachineOffersOnlyWhatTheWireDocuments(t *testing.T) {
-	want := []Action{ActionCancel, ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}
+	want := []Action{ActionCancel, ActionConclude, ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}
 	if got := RunMachine.Offered(); !slices.Equal(got, want) {
 		t.Errorf("Offered = %v, want %v", got, want)
 	}
@@ -113,6 +113,15 @@ func TestAllowedActions(t *testing.T) {
 		{"failed prompt without a dashboard", base(func(f *runFacts) { f.onDashboard = false; f.buildPanels = 0 }), []Action{ActionPin, ActionArchive}},
 		{"succeeded observe retries", base(func(f *runFacts) { f.state = StateSucceeded; f.source = SourceObserve; f.buildPanels = 0 }), []Action{ActionRetry, ActionPin, ActionArchive}},
 		{"failed suggest", base(func(f *runFacts) { f.source = SourceSuggest; f.buildPanels = 0 }), []Action{ActionPin, ActionArchive}},
+		{"running investigation concludes for its requester", base(func(f *runFacts) { f.state = StateRunning; f.source = SourceInvestigate; f.buildPanels = 0 }), []Action{ActionCancel, ActionConclude, ActionPin, ActionArchive}},
+		{"running investigation already asked to conclude", base(func(f *runFacts) {
+			f.state = StateRunning
+			f.source = SourceInvestigate
+			f.buildPanels = 0
+			f.concluding = true
+		}), []Action{ActionCancel, ActionPin, ActionArchive}},
+		{"running investigation for a non-requester", base(func(f *runFacts) { f.state = StateRunning; f.source = SourceInvestigate; f.requester = false }), []Action{}},
+		{"running prompt takes no conclude", base(func(f *runFacts) { f.state = StateRunning; f.buildPanels = 0 }), []Action{ActionCancel, ActionPin, ActionArchive}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

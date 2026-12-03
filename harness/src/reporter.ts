@@ -70,6 +70,7 @@ function leaseEndFrom(sent: Instant, answer: ReportAnswer): number | undefined {
 export type ReporterHooks = {
   onBuild: (build: BuildProgress) => void
   onEnd: (ended: RunEnded) => void
+  onConclude?: () => void
 }
 
 export function chunkText(text: string, size: number): string[] {
@@ -275,6 +276,9 @@ export class Reporter {
     if (answer.stop) {
       this.end({ state: "stop_told", ended: new RunEnded(answer.state) })
       return
+    }
+    if (answer.conclude === true) {
+      this.hooks.onConclude?.()
     }
     const monotonicEnd = leaseEndFrom(sent, answer)
     if (this.lease.state === "renewed" && monotonicEnd !== undefined) {

@@ -91,6 +91,8 @@ export type GuardState = {
   watch: { ledger: boolean; grounding: boolean }
   ledger: Hypothesis[]
   loop: Loop | null
+  concludeAsked?: boolean
+  concludeTold?: boolean
   turn: TurnState
   counts: {
     nudges: number
@@ -374,7 +376,22 @@ export class Guard {
 
   stage(): Stage | "" {
     const loop = this.state.loop
-    return loop === null ? "" : stageOf(loop, this.state.window.calls)
+    return loop === null ? "" : this.loopStage(loop)
+  }
+
+  concludeNow(): boolean {
+    const s = this.state
+    if (s.mode !== "investigate" || s.concludeAsked === true) {
+      return false
+    }
+    s.concludeAsked = true
+    return true
+  }
+
+  private loopStage(loop: Loop): Stage {
+    return this.state.concludeAsked === true
+      ? "conclude"
+      : stageOf(loop, this.state.window.calls)
   }
 
   usage(): GuardUsage {
@@ -390,7 +407,7 @@ export class Guard {
       usage.call_limit = s.loop.limit
       usage.call_ceiling = s.loop.max
       usage.calls_used = s.window.calls
-      const stage = stageOf(s.loop, s.window.calls)
+      const stage = this.loopStage(s.loop)
       usage.stage = stage
       const focus = focusOf(s.ledger, stage)
       if (focus !== "") {
@@ -565,7 +582,16 @@ export class Guard {
       }
     }
     const stageLine = this.stageLine()
-    const stageStep = stageLine === "" ? "" : this.stageChange()
+    let stageStep = stageLine === "" ? "" : this.stageChange()
+    if (s.concludeAsked === true && s.concludeTold !== true) {
+      s.concludeTold = true
+      nudge = text.messageConcludeAsked
+      stageStep = text.stepConcludeAsked
+      if (s.loop !== null) {
+        s.loop.shown = "conclude"
+        s.loop.concludeSent = true
+      }
+    }
     return {
       nudge,
       stageLine,
@@ -594,7 +620,13 @@ export class Guard {
 
   private readRefusal(hasSave: boolean): text.GuardName | "" {
     const s = this.state
-    if (hasSave || s.window.diagnose || s.window.calls < this.limit()) {
+    if (hasSave || s.window.diagnose) {
+      return ""
+    }
+    if (s.concludeAsked === true && s.mode === "investigate") {
+      return "conclude_now"
+    }
+    if (s.window.calls < this.limit()) {
       return ""
     }
     switch (s.mode) {

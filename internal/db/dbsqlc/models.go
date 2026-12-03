@@ -114,6 +114,7 @@ type AgentRequest struct {
 	CommittedKind          pgtype.Text
 	CommittedVersion       pgtype.Int4
 	CommittedDashboardID   pgtype.UUID
+	ConcludeRequestedAt    pgtype.Timestamptz
 }
 
 type AgentRequestBuild struct {

@@ -249,6 +249,7 @@ export type BriefAnswer = z.infer<typeof briefAnswer>
 export const reportAnswer = z.object({
   state: z.string(),
   stop: z.boolean().default(false),
+  conclude: z.boolean().optional(),
   lease_until: z.string().nullish(),
   server_time: z.string().nullish(),
   build: buildProgress.nullish(),

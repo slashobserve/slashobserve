@@ -523,6 +523,10 @@ export class RunState implements Watch {
     return { refused: false, args: sent, hints }
   }
 
+  concludeNow(): void {
+    this.guard.concludeNow()
+  }
+
   settle(
     call: ToolCall,
     args: Args,

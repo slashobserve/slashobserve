@@ -47,6 +47,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 
 - Cancel is a state move: a queued run, or a running one with an expired lease, settles `canceled` at once; a live one moves to `canceling` and its worker finishes it.
 - The lease renewal returns `cancel_requested_at`, and the first report that sees it answers `canceling` with `stop`.
+- Conclude (`POST /observe/{id}/conclude`) only sets `conclude_requested_at` on a running investigation of its requester; the lease renewal returns it and every later report answers `conclude: true`, and the agent, not the server, stops reading and saves the finding.
 - The canceled outcome is recorded after the saved-version check (`endingOutcome`), so a version saved first still succeeds the run.
 - A run has one successor, held by the unique `agent_requests_successor_key` over `coalesce(retries_id, continues_id)` (`TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued`).
 - Retry is open to anyone who can see the run and may start that kind, and the new run is the caller's.

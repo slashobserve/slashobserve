@@ -41,6 +41,9 @@ export const messageFindingNext =
   "One more read at most, then call save_finding."
 export const messageConclude =
   "Your ledger has a supported cause and nothing open. Call save_finding now with the evidence you read, and say what you did not read."
+export const messageConcludeAsked =
+  "The person who asked wants the answer now. Stop reading and call save_finding with the evidence you already read; say what you did not check."
+export const stepConcludeAsked = "Asked to conclude: saving the finding now"
 export const messageReminder =
   "You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_finding."
 
@@ -78,6 +81,7 @@ export type GuardName =
   | "too_many_writes"
   | "repeated_write"
   | "read_in_flight"
+  | "conclude_now"
 
 export type Rule = { message: string; refused: string; stopped: string }
 
@@ -107,6 +111,13 @@ const fixedRules: Record<
     refused: "a read from the same call was still running",
     stopped:
       "Stopped: every change was refused because a read from the same call was still running",
+  },
+  conclude_now: {
+    message:
+      "The person who asked wants the answer now; only save_finding can run. Save what you found and the evidence you checked, and say in it what you did not read.",
+    refused: "the requester asked the run to conclude",
+    stopped:
+      "Stopped: the model kept reading after the requester asked it to conclude",
   },
   repeated_write: {
     message:

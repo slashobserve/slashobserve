@@ -119,7 +119,9 @@ func (r *RunDesk) listBody(ctx context.Context, caller auth.Principal, filter Li
 			if err != nil {
 				return requestListJSON{}, fmt.Errorf("check who may keep a listed agent request's build: %w", err)
 			}
-			allowed = allowedActions(newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.AsOf, caller)))
+			facts := newFacts(State(row.State), listedSource(row), row.DashboardID, row.BuildSavedAt.Valid, states[row.ID], mine, mayStart, mayEdit, asOfBars(row.AsOf, caller))
+			facts.concluding = row.ConcludeRequestedAt.Valid
+			allowed = allowedActions(facts)
 		}
 		state := states[row.ID]
 		state.build = state.progressFor(requester, caller)
@@ -369,16 +371,17 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		BuildState:   state.derived(),
 		Reply:        replyJSON{State: replyStateOf(row, time.Now())},
 
-		QueuePosition:     position,
-		CheckFailures:     int(row.CheckFailures),
-		CheckFailuresMax:  maxCheckFailures,
-		CancelRequestedAt: httpapi.FormatOptionalTime(optionalTime(row.CancelRequestedAt)),
-		CanCancel:         slices.Contains(allowed, ActionCancel),
-		AllowedActions:    actionStrings(allowed),
-		ContinuesID:       optionalUUID(row.ContinuesID),
-		ContinueNote:      httpapi.OptionalString(row.ContinueNote.String),
-		ContinuedBy:       state.continuedBy,
-		RetriedBy:         state.retriedBy,
+		QueuePosition:       position,
+		CheckFailures:       int(row.CheckFailures),
+		CheckFailuresMax:    maxCheckFailures,
+		CancelRequestedAt:   httpapi.FormatOptionalTime(optionalTime(row.CancelRequestedAt)),
+		ConcludeRequestedAt: httpapi.FormatOptionalTime(optionalTime(row.ConcludeRequestedAt)),
+		CanCancel:           slices.Contains(allowed, ActionCancel),
+		AllowedActions:      actionStrings(allowed),
+		ContinuesID:         optionalUUID(row.ContinuesID),
+		ContinueNote:        httpapi.OptionalString(row.ContinueNote.String),
+		ContinuedBy:         state.continuedBy,
+		RetriedBy:           state.retriedBy,
 
 		PinnedAt:   httpapi.FormatOptionalTime(optionalTime(row.PinnedAt)),
 		ArchivedAt: httpapi.FormatOptionalTime(optionalTime(row.ArchivedAt)),

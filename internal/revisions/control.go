@@ -102,6 +102,7 @@ func newFacts(state State, source Source, dashboardID pgtype.UUID, buildSaved bo
 func factsOf(row dbsqlc.AgentRequest, build buildState, by auth.Principal, mayStart, mayEdit bool) runFacts {
 	f := newFacts(State(row.State), SourceOf(row), row.DashboardID, row.BuildSavedAt.Valid, build, isRequester(row, by), mayStart, mayEdit, asOfBars(row.AsOf, by))
 	f.archived = row.ArchivedAt.Valid
+	f.concluding = row.ConcludeRequestedAt.Valid
 	return f
 }
 
@@ -265,6 +266,28 @@ func (s *Service) Cancel(ctx context.Context, id pgtype.UUID, by auth.Principal)
 	}
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
+	}
+	return out, nil
+}
+
+// Conclude asks a running investigation to stop reading and save its finding; its worker learns it from the next lease renewal.
+func (s *Service) Conclude(ctx context.Context, id pgtype.UUID, by auth.Principal) (dbsqlc.AgentRequest, error) {
+	row, err := s.requesterRow(ctx, id, by)
+	if err != nil {
+		return dbsqlc.AgentRequest{}, err
+	}
+	if State(row.State) == StateRunning && row.ConcludeRequestedAt.Valid {
+		return row, nil
+	}
+	if !slices.Contains(allowedActions(factsOf(row, buildState{}, by, false, true)), ActionConclude) {
+		return dbsqlc.AgentRequest{}, s.refusalNow(ctx, row.ID, by, ActionConclude, "")
+	}
+	out, err := s.db.Queries().RequestAgentRequestConclude(ctx, dbsqlc.RequestAgentRequestConcludeParams{ID: row.ID, FromStates: RunMachine.From(ActionConclude)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return dbsqlc.AgentRequest{}, s.refusalNow(ctx, row.ID, by, ActionConclude, "")
+	}
+	if err != nil {
+		return dbsqlc.AgentRequest{}, fmt.Errorf("ask agent request to conclude: %w", err)
 	}
 	return out, nil
 }

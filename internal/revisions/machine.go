@@ -58,6 +58,7 @@ const (
 	ActionRetry     Action = "retry"
 	ActionPin       Action = "pin"
 	ActionArchive   Action = "archive"
+	ActionConclude  Action = "conclude"
 )
 
 var allStates = []State{StateQueued, StateRunning, StateCanceling, StateSucceeded, StateFailed, StateCanceled}
@@ -87,6 +88,7 @@ var RunMachine = lifecycle.Machine[State, Action]{
 		{Action: ActionClaim, From: []State{StateQueued, StateRunning}, To: []State{StateRunning}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionRelease, From: []State{StateRunning}, To: []State{StateQueued}, Event: activity.TypeRunReleased, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionCancel, From: []State{StateQueued, StateRunning, StateCanceling}, To: []State{StateCanceling, StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.Requester}},
+		{Action: ActionConclude, From: []State{StateRunning}, Who: []lifecycle.Who{lifecycle.Requester}},
 		{Action: ActionSucceed, From: []State{StateRunning, StateCanceling}, To: []State{StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionFail, From: []State{StateRunning}, To: []State{StateFailed}, Who: []lifecycle.Who{lifecycle.System}},
 		{Action: ActionSettle, From: []State{StateQueued, StateCanceling}, To: []State{StateCanceled, StateSucceeded}, Who: []lifecycle.Who{lifecycle.System}},
@@ -130,10 +132,15 @@ type runFacts struct {
 	archived    bool
 	continued   bool
 	retried     bool
+	concluding  bool
 }
 
 func (f runFacts) retryable() bool {
 	return !f.continued && !f.retried && (f.source == SourceObserve || f.source == SourceInvestigate || (f.source == SourcePrompt && f.onDashboard))
+}
+
+func (f runFacts) concludable() bool {
+	return f.source == SourceInvestigate && !f.concluding
 }
 
 func (f runFacts) refuses(a Action) bool {
@@ -141,6 +148,8 @@ func (f runFacts) refuses(a Action) bool {
 	switch a {
 	case ActionCancel:
 		return f.source == SourceSuggest
+	case ActionConclude:
+		return !f.concludable()
 	case ActionPin:
 		return f.archived
 	case ActionKeepBuild:
@@ -154,16 +163,21 @@ func (f runFacts) refuses(a Action) bool {
 }
 
 const (
-	ReasonNoBuild       = "no_build"
-	ReasonKept          = "kept"
-	ReasonContinued     = "continued"
-	ReasonRetried       = "retried"
-	ReasonInvestigation = "investigation"
-	ReasonLostRace      = "lost_race"
+	ReasonNoBuild            = "no_build"
+	ReasonKept               = "kept"
+	ReasonContinued          = "continued"
+	ReasonRetried            = "retried"
+	ReasonInvestigation      = "investigation"
+	ReasonLostRace           = "lost_race"
+	ReasonNotAnInvestigation = "not_investigation"
 )
 
 func (f runFacts) reasonAgainst(a Action) string {
-	if _, movable := RunMachine.Find(f.state, a); !movable || (a != ActionContinue && a != ActionRetry) {
+	_, movable := RunMachine.Find(f.state, a)
+	if movable && a == ActionConclude && f.source != SourceInvestigate {
+		return ReasonNotAnInvestigation
+	}
+	if !movable || (a != ActionContinue && a != ActionRetry) {
 		return ""
 	}
 	continuing := a == ActionContinue
@@ -190,6 +204,7 @@ type refusalWire struct {
 var refusalWires = map[Action]refusalWire{
 	ActionCancel:   {CodeRequestFinished, ErrRequestFinished},
 	ActionContinue: {CodeNotContinuable, ErrNotContinuable},
+	ActionConclude: {CodeNotConcludable, ErrNotConcludable},
 }
 
 func refusalOf(f runFacts, a Action, reason string) *lifecycle.Refusal {

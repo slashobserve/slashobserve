@@ -274,6 +274,19 @@ func (h *ObserveHandler) cancelObserve(c *gin.Context) {
 	h.replyRequest(c, http.StatusOK, row, false)
 }
 
+func (h *ObserveHandler) concludeObserve(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	row, err := h.service.Conclude(c.Request.Context(), id, httpapi.Caller(c))
+	if err != nil {
+		h.failBuild(c, "ask agent request to conclude", err, slog.String("agent_request_id", id.String()))
+		return
+	}
+	h.replyRequest(c, http.StatusOK, row, false)
+}
+
 func (h *ObserveHandler) retryObserve(c *gin.Context) {
 	id, ok := httpapi.UUIDParam(c, "id")
 	if !ok {

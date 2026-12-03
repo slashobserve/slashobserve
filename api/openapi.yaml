@@ -232,6 +232,8 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-build"
   /observe/{id}/cancel:
     $ref: "./paths/observe.yaml#/observe-id-cancel"
+  /observe/{id}/conclude:
+    $ref: "./paths/observe.yaml#/observe-id-conclude"
   /observe/{id}/continue:
     $ref: "./paths/observe.yaml#/observe-id-continue"
   /observe/{id}/retry:
@@ -4625,7 +4627,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, retry, pin, archive]
           description: What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's.
         result_version:
           type: integer
@@ -5302,6 +5304,7 @@ components:
         - check_failures
         - check_failures_max
         - cancel_requested_at
+        - conclude_requested_at
         - canceled_by
         - can_cancel
         - read_only
@@ -5390,7 +5393,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, retry, pin, archive]
           description: What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`.
         result_version:
           type: integer
@@ -5480,6 +5483,13 @@ components:
           format: date-time
           nullable: true
           description: When the requester asked to cancel the request; null when they did not. A running request keeps running until its worker sees the flag, then ends `failed` with the `canceled` failure code and keeps its build.
+        conclude_requested_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`); null when they did not.
+            The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
         canceled_by:
           nullable: true
           allOf:
@@ -5801,7 +5811,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, retry, pin, archive]
           description: What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin.
         dashboard_id:
           type: string
@@ -5958,14 +5968,14 @@ components:
       type: object
       additionalProperties: false
       required: [error, code, state, allowed_actions]
-      description: The answer to a cancel, continue or retry the request's state or history does not allow.
+      description: The answer to a cancel, conclude, continue or retry the request's state or history does not allow.
       properties:
         error:
           type: string
         code:
           type: string
-          enum: [request_finished, not_continuable, invalid_transition]
-          description: "`request_finished` for a cancel, `not_continuable` for a continue and `invalid_transition` for a retry."
+          enum: [request_finished, not_concludable, not_continuable, invalid_transition]
+          description: "`request_finished` for a cancel, `not_concludable` for a conclude, `not_continuable` for a continue and `invalid_transition` for a retry."
         state:
           $ref: "#/components/schemas/RunState"
         allowed_actions:
@@ -5975,12 +5985,13 @@ components:
           description: The actions the caller may take now, as in the request's own `allowed_actions`.
         reason:
           type: string
-          enum: [no_build, kept, continued, retried, investigation, lost_race]
+          enum: [no_build, kept, continued, retried, investigation, not_investigation, lost_race]
           description: >-
             Why the action is refused when the state alone does not say; absent otherwise.
             `no_build`: the request left no build. `kept`: its build was saved as a version.
             `continued`: another request already continues it. `retried`: it was already retried.
             `investigation`: an investigation has no build to continue.
+            `not_investigation`: only an investigation can be asked to conclude.
             `lost_race`: another continue, retry or save took the build while this call ran.
     AgentRequestEnvelope:
       type: object

@@ -201,6 +201,7 @@ var catalog = map[Action]Spec{
 	"run.start":       change(CategoryAgent, runKeys),
 	"run.finish":      change(CategoryAgent, runKeys, usageKeys),
 	"run.cancel":      change(CategoryAgent, runKeys),
+	"run.conclude":    change(CategoryAgent, runKeys),
 	"run.release":     change(CategoryAgent, runKeys),
 	"run.keep":        change(CategoryAgent, runKeys),
 	"run.retry":       change(CategoryAgent),

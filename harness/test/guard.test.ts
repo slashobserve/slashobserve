@@ -508,6 +508,45 @@ describe("guard state", () => {
     expect(text).not.toContain("result-text")
   })
 
+  test("a conclude request refuses further reads and asks for the finding once", () => {
+    const guard = Guard.create(
+      {
+        mode: "investigate",
+        agent: { ...serverAgent, loop: true, investigation_calls_max: 30 },
+        investigation: true,
+        building: false,
+      },
+      phaseOf
+    )
+    guard.beginTurn({ saves: 0 })
+    const first = { name: "list_metrics", input: '{"n":1}' }
+    expect(guard.admit(first).verdict).toBe("dispatch")
+    expect(guard.concludeNow()).toBe(true)
+    expect(guard.concludeNow()).toBe(false)
+    expect(guard.stage()).toBe("conclude")
+    expect(guard.usage().stage).toBe("conclude")
+    const end = guard.endTurn()
+    expect(end.nudge).toBe(text.messageConcludeAsked)
+    expect(end.stageStep).toBe(text.stepConcludeAsked)
+    guard.beginTurn({ saves: 0 })
+    const refused = guard.admit({ name: "list_metrics", input: '{"n":2}' })
+    expect(refused.verdict).toBe("refuse")
+    expect(guard.endTurn().nudge).not.toBe(text.messageConcludeAsked)
+  })
+
+  test("a conclude request changes nothing outside an investigation", () => {
+    const guard = Guard.create(
+      {
+        mode: "create",
+        agent: serverAgent,
+        investigation: false,
+        building: false,
+      },
+      phaseOf
+    )
+    expect(guard.concludeNow()).toBe(false)
+  })
+
   test("takes the call limits from the claim's agent settings", () => {
     const limit = (mode: Mode, agent: Partial<AgentSettings>, task?: string) =>
       Guard.create(

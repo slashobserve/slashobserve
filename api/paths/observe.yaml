@@ -683,6 +683,50 @@ observe-id-cancel:
               $ref: "../openapi.yaml#/components/schemas/RunRefusal"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+observe-id-conclude:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: concludeObserveRequest
+    x-audit: { action: run.conclude, target: { kind: run, id: path.id } }
+    summary: Ask a running investigation to stop exploring and save its finding now.
+    description: >-
+      Sets `conclude_requested_at` on the request; the request keeps running.
+      The agent learns it from its next lease renewal (within about 5 seconds), where `report_run` answers `conclude: true`: the built-in agent then refuses every further read, moves to the `conclude` stage, tells the model once to save its finding with the evidence it already read, and records the step `Asked to conclude: saving the finding now`.
+      The run ends as any run does: `succeeded` with the finding, or failed with a failure code when the model saves no finding after that.
+      Nothing is canceled and no evidence is lost; a connected agent that ignores the flag runs on until its own end.
+      Only the principal that made the request may call it, and only on a `running` investigation, which lists `conclude` in its `allowed_actions` until the request is made.
+      Someone else gets 403 `forbidden` on a revision they can see, and 404 on a new-dashboard request.
+      Asking again while the run is still running answers 200 with the request.
+      A request that is not running, is canceling, or is not an investigation answers 409 `not_concludable` with its `state`, the `allowed_actions` the caller has and, for a running request that is not an investigation, the `reason` `not_investigation`.
+    responses:
+      "200":
+        description: The request, with `conclude_requested_at` set.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The request cannot be asked to conclude (`not_concludable`, with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/RunRefusal"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
 observe-id-continue:
   parameters:
     - name: id

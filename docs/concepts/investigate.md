@@ -231,6 +231,16 @@ Details of the stages:
   The web app shows a `supported` hypothesis of a finished investigation as Confirmed.
 - Without the setting, none of this exists and the limit is the fixed one.
 
+### Conclude now
+
+The requester can tell a running investigation to stop exploring and answer with what it has: `POST /api/v1/observe/{id}/conclude`, offered as `conclude` in the run's `allowed_actions`.
+It sets `conclude_requested_at` and nothing else; the run keeps running and keeps everything it read.
+The agent learns it from its next report, within about 5 seconds, where `report_run` answers `conclude: true`.
+The built-in agent then refuses every further read, moves its stage to `conclude`, tells the model once to call `save_finding` with the evidence it already read and to say what it did not check, and records the step `Asked to conclude: saving the finding now`.
+The run then ends like any other: with the finding, or, if the model keeps reading instead, it stops after two refused turns.
+Unlike a cancel, a conclude keeps the run going to its answer; only the requester can ask, only while the run is `running`, and asking again changes nothing.
+A connected agent decides for itself what to do with the flag.
+
 ### The grounding check
 
 With `SLASHOBSERVE_AGENT_FINDING_GROUNDING` set to `enforce`, the default, the built-in agent checks each finding against what the run read before it saves it.

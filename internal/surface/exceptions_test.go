@@ -126,6 +126,7 @@ var exceptions = map[string]exception{
 	"getAgent":                {MCP: notBuilt},
 	"saveObserveRequestBuild": {MCP: notBuilt, CLI: notBuilt},
 	"continueObserveRequest":  {MCP: notBuilt},
+	"concludeObserveRequest":  {MCP: notBuilt, CLI: notBuilt},
 	"getBuildPanelData":       {MCP: personOnly, CLI: personOnly},
 	"getBuildVariableValues":  {MCP: personOnly, CLI: personOnly},
 

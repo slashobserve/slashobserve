@@ -77,7 +77,13 @@ RETURNING sqlc.embed(agent_requests), picked.first_claim::boolean AS first_claim
 UPDATE agent_requests
 SET lease_until = clock_timestamp() + make_interval(secs => @lease_seconds::double precision)
 WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch
-RETURNING cancel_requested_at;
+RETURNING cancel_requested_at, conclude_requested_at;
+
+-- name: RequestAgentRequestConclude :one
+UPDATE agent_requests
+SET conclude_requested_at = coalesce(conclude_requested_at, clock_timestamp())
+WHERE id = @id AND state = ANY(@from_states::text[]) AND investigation AND cancel_requested_at IS NULL
+RETURNING *;
 
 -- name: FailExhaustedAgentRequests :many
 WITH target AS (
@@ -336,7 +342,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   r.failure_code, r.build_saved_at, r.continues_id, r.continue_note,
   r.title, r.pinned_at, r.observation_id, r.chat_id,
   r.base_version, r.comment_id, r.thread_message_id, r.subject_observation_id,
-  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id,
+  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.conclude_requested_at,
   r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.anchor, r.block_id,
   ch.observation_id AS chat_observation_id,
   d.title AS dashboard_title,
@@ -375,7 +381,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   r.failure_code, r.build_saved_at, r.continues_id, r.continue_note,
   r.title, r.pinned_at, r.observation_id, r.chat_id,
   r.base_version, r.comment_id, r.thread_message_id, r.subject_observation_id,
-  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id,
+  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.conclude_requested_at,
   r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.anchor, r.block_id,
   ch.observation_id AS chat_observation_id,
   d.title AS dashboard_title,

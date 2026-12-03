@@ -2502,6 +2502,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observe/{id}/conclude": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a running investigation to stop exploring and save its finding now.
+         * @description Sets `conclude_requested_at` on the request; the request keeps running. The agent learns it from its next lease renewal (within about 5 seconds), where `report_run` answers `conclude: true`: the built-in agent then refuses every further read, moves to the `conclude` stage, tells the model once to save its finding with the evidence it already read, and records the step `Asked to conclude: saving the finding now`. The run ends as any run does: `succeeded` with the finding, or failed with a failure code when the model saves no finding after that. Nothing is canceled and no evidence is lost; a connected agent that ignores the flag runs on until its own end. Only the principal that made the request may call it, and only on a `running` investigation, which lists `conclude` in its `allowed_actions` until the request is made. Someone else gets 403 `forbidden` on a revision they can see, and 404 on a new-dashboard request. Asking again while the run is still running answers 200 with the request. A request that is not running, is canceling, or is not an investigation answers 409 `not_concludable` with its `state`, the `allowed_actions` the caller has and, for a running request that is not an investigation, the `reason` `not_investigation`.
+         */
+        post: operations["concludeObserveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}/continue": {
         parameters: {
             query?: never;
@@ -6686,7 +6708,7 @@ export interface components {
             result_kind: components["schemas"]["RunResultKind"];
             attempts: number;
             /** @description What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's. */
-            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
             /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`. */
             result_version: number | null;
             /** @description Why the revision failed, set when the status is `failed`. */
@@ -7080,7 +7102,7 @@ export interface components {
             /** @description The attempt number of the worker that holds or last held the request; equal to `attempts`. */
             attempt: number;
             /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`. */
-            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
             /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. */
             result_version: number | null;
             /** @description The address of the dashboard, or of the observation for an investigation or for a question whose answer was saved as an observation, set when the status is `succeeded`; null while an answer is only on the request. */
@@ -7130,6 +7152,11 @@ export interface components {
              * @description When the requester asked to cancel the request; null when they did not. A running request keeps running until its worker sees the flag, then ends `failed` with the `canceled` failure code and keeps its build.
              */
             cancel_requested_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`); null when they did not. The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
+             */
+            conclude_requested_at: string | null;
             /** @description Who asked to cancel the request; the email is never set. */
             canceled_by: components["schemas"]["Author"] | null;
             /** @description Whether the caller may cancel this request now; the same as `cancel` in `allowed_actions`. Only the requester may, while it is queued, running or canceling, and never a suggestion. */
@@ -7325,7 +7352,7 @@ export interface components {
             state: components["schemas"]["RunState"];
             result_kind: components["schemas"]["RunResultKind"];
             /** @description What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin. */
-            allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
             /** Format: uuid */
             dashboard_id: string | null;
             /** @description The dashboard's current title; null when the request has no dashboard or the dashboard is in a folder you cannot see. */
@@ -7424,22 +7451,22 @@ export interface components {
             /** @description The actions the caller may take in that state, as in the object's own `allowed_actions`. */
             allowed_actions: string[];
         };
-        /** @description The answer to a cancel, continue or retry the request's state or history does not allow. */
+        /** @description The answer to a cancel, conclude, continue or retry the request's state or history does not allow. */
         RunRefusal: {
             error: string;
             /**
-             * @description `request_finished` for a cancel, `not_continuable` for a continue and `invalid_transition` for a retry.
+             * @description `request_finished` for a cancel, `not_concludable` for a conclude, `not_continuable` for a continue and `invalid_transition` for a retry.
              * @enum {string}
              */
-            code: "request_finished" | "not_continuable" | "invalid_transition";
+            code: "request_finished" | "not_concludable" | "not_continuable" | "invalid_transition";
             state: components["schemas"]["RunState"];
             /** @description The actions the caller may take now, as in the request's own `allowed_actions`. */
             allowed_actions: string[];
             /**
-             * @description Why the action is refused when the state alone does not say; absent otherwise. `no_build`: the request left no build. `kept`: its build was saved as a version. `continued`: another request already continues it. `retried`: it was already retried. `investigation`: an investigation has no build to continue. `lost_race`: another continue, retry or save took the build while this call ran.
+             * @description Why the action is refused when the state alone does not say; absent otherwise. `no_build`: the request left no build. `kept`: its build was saved as a version. `continued`: another request already continues it. `retried`: it was already retried. `investigation`: an investigation has no build to continue. `not_investigation`: only an investigation can be asked to conclude. `lost_race`: another continue, retry or save took the build while this call ran.
              * @enum {string}
              */
-            reason?: "no_build" | "kept" | "continued" | "retried" | "investigation" | "lost_race";
+            reason?: "no_build" | "kept" | "continued" | "retried" | "investigation" | "not_investigation" | "lost_race";
         };
         AgentRequestEnvelope: {
             request: components["schemas"]["AgentRequest"];
@@ -15963,6 +15990,42 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description The request already finished and was not canceled (`request_finished`, with its `state` and the `allowed_actions` the caller has). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRefusal"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    concludeObserveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request, with `conclude_requested_at` set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequestEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request cannot be asked to conclude (`not_concludable`, with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`). */
             409: {
                 headers: {
                     [name: string]: unknown;

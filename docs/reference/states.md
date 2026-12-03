@@ -13,7 +13,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | State | Meaning | Actions |
 | --- | --- | --- |
 | `queued` | Waiting for a worker. | `cancel`, `pin`, `archive` |
-| `running` | A worker holds its lease and runs the agent. | `cancel`, `pin`, `archive` |
+| `running` | A worker holds its lease and runs the agent. | `cancel`, `conclude`, `pin`, `archive` |
 | `canceling` | The requester canceled it and its worker is stopping. | `cancel`, `pin`, `archive` |
 | `succeeded` | It saved its result: a version, a suggestion, or a finding written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `pin`, `archive` |
 | `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `pin`, `archive` |
@@ -25,6 +25,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `claim` | `queued`, `running` | `running` | `run.started` | server |
 | `release` | `running` | `queued` | `run.released` | server |
 | `cancel` | `queued`, `running`, `canceling` | `canceling`, `canceled`, `succeeded` | `run.canceling` or `run.canceled` or `run.succeeded` | requester |
+| `conclude` | `running` | - | - | requester |
 | `succeed` | `running`, `canceling` | `succeeded` | `run.succeeded` | server |
 | `fail` | `running` | `failed` | `run.failed` | server |
 | `settle` | `queued`, `canceling` | `canceled`, `succeeded` | `run.canceled` or `run.succeeded` | server |
