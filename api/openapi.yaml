@@ -4868,6 +4868,37 @@ components:
         duration_ms:
           type: integer
           minimum: 0
+        budget:
+          $ref: "#/components/schemas/AgentStepBudget"
+    AgentStepBudget:
+      type: object
+      additionalProperties: false
+      required: [from, to, ceiling]
+      description: >-
+        Set on a `stage` step that records an investigation's call limit growing, and absent on every other step.
+        The step's `message` says the same in words, built only from these numbers, for example `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`.
+      properties:
+        from:
+          type: integer
+          minimum: 0
+          description: The model-call limit before the growth.
+        to:
+          type: integer
+          minimum: 1
+          description: The model-call limit after the growth, above `from` and at most `ceiling`.
+        ceiling:
+          type: integer
+          minimum: 1
+          description: The most the limit can grow to, `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` for the built-in agent.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            type: string
+            maxLength: 16
+          description: >-
+            The ids of the hypotheses whose move earned the growth, such as `h1`.
+            Shown only to the requester and Admins, like the ledger; absent for anyone else.
     AgentUsage:
       type: object
       additionalProperties: false
@@ -5338,7 +5369,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `call_ceiling`. Clients must tolerate codes they do not know."
         steps:
           type: array
           maxItems: 2000

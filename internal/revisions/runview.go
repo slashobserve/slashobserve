@@ -423,6 +423,9 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		}
 		out.Steps = []Step{}
 	}
+	if !readsTheChat(row, caller) {
+		hideStepHypotheses(out.Steps)
+	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
 	out.LiveText = r.liveText(row)
 	return out
@@ -529,6 +532,16 @@ func (s *Service) liveUsage(ctx context.Context, row dbsqlc.AgentRequest) *Usage
 		return nil
 	}
 	return s.decodeUsage(ctx, row.ID.String(), live)
+}
+
+func hideStepHypotheses(steps []Step) {
+	for i, step := range steps {
+		if step.Budget != nil && len(step.Budget.Hypotheses) > 0 {
+			hidden := *step.Budget
+			hidden.Hypotheses = nil
+			steps[i].Budget = &hidden
+		}
+	}
 }
 
 func usageShownTo(usage *Usage, row dbsqlc.AgentRequest, caller auth.Principal) *Usage {

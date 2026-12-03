@@ -24,6 +24,7 @@ import {
   type Call,
   Guard,
   type GuardState,
+  growthStep,
   type Mode,
   toolPhase,
 } from "./guard"
@@ -567,6 +568,15 @@ export class RunState implements Watch {
     const notes = [state.admission.note, settled.note].filter(
       (note): note is string => note !== undefined && note !== ""
     )
+    if (settled.growth !== undefined) {
+      const { from, to, ceiling, hypotheses } = settled.growth
+      this.steps.push({
+        phase: "stage",
+        status: "ok",
+        message: growthStep(settled.growth),
+        budget: { from, to, ceiling, hypotheses },
+      })
+    }
     if (settled.stop !== undefined) {
       this.noteStop(settled.stop)
     }

@@ -327,3 +327,24 @@ func TestARebaseThatFoundTheBuildChangedIsAStaleRebase(t *testing.T) {
 		t.Fatalf("rebased %v, err %v, used %v", rebased, err, sess.rebased.used)
 	}
 }
+
+func TestAReportedBudgetStepKeepsOnlyARaiseWithinItsCeiling(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		in   *tools.StepBudget
+		ok   bool
+	}{
+		{"a raise", &tools.StepBudget{From: 12, To: 15, Ceiling: 40, Hypotheses: []string{"h1", ""}}, true},
+		{"no raise", &tools.StepBudget{From: 12, To: 12, Ceiling: 40}, false},
+		{"past the ceiling", &tools.StepBudget{From: 12, To: 41, Ceiling: 40}, false},
+		{"none", nil, false},
+	} {
+		got := keptBudget(c.in)
+		if (got != nil) != c.ok {
+			t.Errorf("%s: kept %+v", c.name, got)
+		}
+		if got != nil && (len(got.Hypotheses) != 1 || got.Hypotheses[0] != "h1") {
+			t.Errorf("%s: hypotheses %v", c.name, got.Hypotheses)
+		}
+	}
+}

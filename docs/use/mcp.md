@@ -494,6 +494,7 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
   `session` is for this attempt; `carry` is also copied to the next attempt of the run, so a retry starts with it.
   A `null` part is left out.
 - `steps`: at most 20 steps of the agent's own, each with `phase` (`discover`, `lint`, `query`, `save`, `write`, `ledger`, `repair` or `stage`), an optional `tool` (at most 64 characters, `agent` when left out), `status` (`ok` or `error`) and `message` (at most 500 characters), recorded in the run's steps like the server's own.
+  A step that records a raised call limit may add `budget`: `from` and `to` (the limit before and after), `ceiling` (the most the limit may grow to, at most 1000), and `hypotheses`, at most 6 ids of at most 16 characters of the hypotheses that moved; a `budget` that does not raise the limit within its ceiling is dropped and the step kept.
 - `task`: SlashObserve's own agent only, in an investigate run: `measure`, `logs`, `traces`, `incident`, `inventory` or `explain`, kept from the first report that sends one (above); any other claimer's `task` is ignored.
 
 Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` progress and `server_time`, the server's clock when it renewed the lease.
@@ -501,7 +502,7 @@ Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` pro
 
 `finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
-An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress` or `restricted_answer`; the run then shows its `message`, or the server's text for the code when it sends none.
+An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress`, `restricted_answer` or `call_ceiling` (an investigation that used its whole grown call budget without a finding); the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.
 `usage` takes the fields above, and the run shows it as the agent reports it.
 The answer has `restarted`, true when the commit found a newer version and the run restarted from it: the run stays claimed, so call `get_run_brief` and go on.

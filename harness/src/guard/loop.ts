@@ -10,6 +10,7 @@ export type Loop = {
   max: number
   base: Stage | ""
   readSinceGrowth: boolean
+  readsSinceGrowth?: number
   quietTurns: number
   reminded: boolean
   concludeSent: boolean
@@ -71,14 +72,29 @@ export function baseStage(ledger: readonly Hypothesis[]): Stage {
   return supported && !open ? "conclude" : "test"
 }
 
+export type Growth = {
+  from: number
+  to: number
+  ceiling: number
+  reads: number
+  hypotheses: string[]
+}
+
 export function provedSomething(
   prev: readonly Hypothesis[],
   next: readonly Hypothesis[]
 ): boolean {
+  return movedForward(prev, next).length > 0
+}
+
+export function movedForward(
+  prev: readonly Hypothesis[],
+  next: readonly Hypothesis[]
+): string[] {
   const known = new Set(prev.flatMap((p) => p.evidence ?? []))
   const newLine = (h: Hypothesis) =>
     (h.evidence ?? []).some((line) => !known.has(line))
-  return next.some((h) => {
+  const moved = next.filter((h) => {
     if (h.status === statusOpen) {
       return false
     }
@@ -90,6 +106,7 @@ export function provedSomething(
       before.status === statusOpen || (before.status !== h.status && newLine(h))
     )
   })
+  return moved.map((h) => h.id)
 }
 
 function closedCandidates(
@@ -108,25 +125,54 @@ function closedCandidates(
   return candidates.filter((id) => closed(next, id) && !closed(prev, id)).length
 }
 
+export function noteRead(loop: Loop): void {
+  loop.readSinceGrowth = true
+  loop.readsSinceGrowth = (loop.readsSinceGrowth ?? 0) + 1
+}
+
 export function noteLedger(
   loop: Loop,
   prev: readonly Hypothesis[],
   next: readonly Hypothesis[]
-): boolean {
+): { changed: boolean; growth: Growth | null } {
   loop.base = baseStage(next)
   if (sameLedger(prev, next)) {
-    return false
+    return { changed: false, growth: null }
   }
-  if (loop.readSinceGrowth && provedSomething(prev, next)) {
-    const step =
-      limitGrowth * Math.max(1, closedCandidates(loop.candidates, prev, next))
-    const grown = Math.min(loop.limit + step, loop.max)
-    if (grown > loop.limit) {
-      loop.limit = grown
-      loop.readSinceGrowth = false
-    }
+  const moved = movedForward(prev, next)
+  if (!loop.readSinceGrowth || moved.length === 0) {
+    return { changed: true, growth: null }
   }
-  return true
+  const step =
+    limitGrowth * Math.max(1, closedCandidates(loop.candidates, prev, next))
+  const grown = Math.min(loop.limit + step, loop.max)
+  if (grown <= loop.limit) {
+    return { changed: true, growth: null }
+  }
+  const growth: Growth = {
+    from: loop.limit,
+    to: grown,
+    ceiling: loop.max,
+    reads: Math.max(1, loop.readsSinceGrowth ?? 0),
+    hypotheses: moved,
+  }
+  loop.limit = grown
+  loop.readSinceGrowth = false
+  loop.readsSinceGrowth = 0
+  return { changed: true, growth }
+}
+
+export function growthStep(growth: Growth): string {
+  const reads = growth.reads === 1 ? "1 read" : `${String(growth.reads)} reads`
+  const moved =
+    growth.hypotheses.length === 1
+      ? "1 hypothesis"
+      : `${String(growth.hypotheses.length)} hypotheses`
+  const ceiling =
+    growth.to >= growth.ceiling
+      ? `; it is at its ceiling of ${String(growth.ceiling)}`
+      : `; the ceiling is ${String(growth.ceiling)}`
+  return `Budget raised from ${String(growth.from)} to ${String(growth.to)} after ${reads} moved ${moved} forward${ceiling}`
 }
 
 export function focusOf(ledger: readonly Hypothesis[], stage: Stage): string {

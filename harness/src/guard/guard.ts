@@ -7,8 +7,10 @@ import { callKey } from "./key"
 import {
   baseStage,
   focusOf,
+  type Growth,
   type Loop,
   noteLedger,
+  noteRead,
   startLoop,
   stageOf,
   statusOpen,
@@ -515,10 +517,12 @@ export class Guard {
       case "ledger":
         if (result.isError) {
           s.turn.ledgerSentBack = true
-        } else {
-          this.noteLedger(ledgerOf(call.input))
+          return {}
         }
-        return {}
+        {
+          const growth = this.noteLedger(ledgerOf(call.input))
+          return growth === null ? {} : { growth }
+        }
       case "save":
         return this.settleSave(result)
     }
@@ -536,7 +540,7 @@ export class Guard {
         stageStep: "",
         notes: [],
         stop: {
-          failure: "no_progress",
+          failure: this.atCeiling() ? "call_ceiling" : "no_progress",
           step: this.stalledReason(),
           message: "",
         },
@@ -817,19 +821,23 @@ export class Guard {
     return out
   }
 
-  private noteLedger(next: Hypothesis[]): void {
+  private noteLedger(next: Hypothesis[]): Growth | null {
     const s = this.state
-    if (s.loop !== null && noteLedger(s.loop, s.ledger, next)) {
-      s.turn.ledgerChanged = true
+    let growth: Growth | null = null
+    if (s.loop !== null) {
+      const noted = noteLedger(s.loop, s.ledger, next)
+      s.turn.ledgerChanged ||= noted.changed
+      growth = noted.growth
     }
     s.ledger = next
+    return growth
   }
 
   private settleRead(call: Call, adm: Admission, result: CallResult): void {
     const s = this.state
     const phase = this.phaseOf(call.name)
     if (s.loop !== null && !result.isError) {
-      s.loop.readSinceGrowth = true
+      noteRead(s.loop)
     }
     if (phase !== "lint") {
       this.noteChecked(call, result)
@@ -970,6 +978,16 @@ export class Guard {
       turn.noted &&
       !turn.rejected &&
       !Object.values(turn.keys).some((key) => key.refused)
+    )
+  }
+
+  private atCeiling(): boolean {
+    const s = this.state
+    return (
+      s.loop !== null &&
+      s.loop.limit >= s.loop.max &&
+      s.lastGuard === "finding_now" &&
+      !(s.window.noted > 0 && s.window.noted === s.window.stalled)
     )
   }
 

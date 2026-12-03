@@ -80,3 +80,15 @@ func TestUsageKeepsTheHypothesisLedgerOnlyForItsRequesterAndAdmins(t *testing.T)
 		t.Error("no usage became some")
 	}
 }
+
+func TestBudgetStepsNameTheirHypothesesOnlyToTheRequesterAndAdmins(t *testing.T) {
+	steps := []Step{{Phase: "stage", Message: "Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward", Budget: &StepBudget{From: 12, To: 15, Ceiling: 40, Hypotheses: []string{"h1"}}}, {Phase: "query"}}
+	stored := steps[0].Budget
+	hideStepHypotheses(steps)
+	if steps[0].Budget.Hypotheses != nil || steps[0].Budget.To != 15 || steps[0].Budget.Ceiling != 40 {
+		t.Fatalf("budget = %+v", steps[0].Budget)
+	}
+	if len(stored.Hypotheses) != 1 {
+		t.Fatal("hiding the hypotheses changed the stored step")
+	}
+}

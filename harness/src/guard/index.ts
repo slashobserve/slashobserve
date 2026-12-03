@@ -7,6 +7,7 @@ export {
   toolPhase,
 } from "./guard"
 export { callKey } from "./key"
+export { growthStep } from "./loop"
 export type {
   Admission,
   Call,

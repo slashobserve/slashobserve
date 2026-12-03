@@ -6827,6 +6827,18 @@ export interface components {
             /** @description The tool's fixed progress text, for example `Listed 37 metrics on prom`. */
             message: string;
             duration_ms: number;
+            budget?: components["schemas"]["AgentStepBudget"];
+        };
+        /** @description Set on a `stage` step that records an investigation's call limit growing, and absent on every other step. The step's `message` says the same in words, built only from these numbers, for example `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`. */
+        AgentStepBudget: {
+            /** @description The model-call limit before the growth. */
+            from: number;
+            /** @description The model-call limit after the growth, above `from` and at most `ceiling`. */
+            to: number;
+            /** @description The most the limit can grow to, `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` for the built-in agent. */
+            ceiling: number;
+            /** @description The ids of the hypotheses whose move earned the growth, such as `h1`. Shown only to the requester and Admins, like the ledger; absent for anyone else. */
+            hypotheses?: string[];
         };
         AgentUsage: {
             provider: string;
@@ -7055,7 +7067,7 @@ export interface components {
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `call_ceiling`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */

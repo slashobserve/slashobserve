@@ -445,7 +445,7 @@ var agentToolTextAllowances = map[string]int{
 	nameFinishRun:     4000,
 	nameListActivity:  3600,
 	nameQueryInstant:  2300,
-	nameReportRun:     4400,
+	nameReportRun:     4800,
 	nameSaveFinding:   6700,
 	nameStartRun:      2200,
 	nameUpdatePanels:  3700,

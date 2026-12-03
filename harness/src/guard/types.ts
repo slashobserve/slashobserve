@@ -56,7 +56,17 @@ export type Stop = {
   message: string
 }
 
-export type Settled = { note?: string; stop?: Stop }
+export type Settled = {
+  note?: string
+  stop?: Stop
+  growth?: {
+    from: number
+    to: number
+    ceiling: number
+    reads: number
+    hypotheses: string[]
+  }
+}
 
 export type TurnEnd = {
   nudge: string

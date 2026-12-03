@@ -88,7 +88,10 @@ const (
 		`"steps":{"type":"array","maxItems":20,"items":{"type":"object","properties":{` +
 		`"phase":{"type":"string","enum":["discover","lint","query","save","write","ledger","repair","stage"]},` +
 		`"tool":{"type":"string","maxLength":64},"status":{"type":"string","enum":["ok","error"]},` +
-		`"message":{"type":"string","maxLength":500}},"required":["phase","status","message"],"additionalProperties":false},` +
+		`"message":{"type":"string","maxLength":500},` +
+		`"budget":{"type":"object","description":"A call limit raised: from, to, ceiling and the hypotheses that moved.","properties":{"from":{"type":"integer","minimum":0},"to":{"type":"integer","minimum":1},"ceiling":{"type":"integer","minimum":1},` +
+		`"hypotheses":{"type":"array","maxItems":6,"items":{"type":"string","maxLength":16}}},"required":["from","to","ceiling"],"additionalProperties":false}},` +
+		`"required":["phase","status","message"],"additionalProperties":false},` +
 		`"description":"Steps of your own for the run's steps."},` +
 		`"task":{"type":"string","description":"Server's own agent only: the investigation's task type."}},` +
 		`"required":["run_id","attempt"],"additionalProperties":false}`
@@ -105,7 +108,7 @@ const (
 		`"claim_epoch":{"type":"integer","minimum":1,"description":"The claim_epoch from claim_run."},` +
 		`"outcome":{"type":"string","enum":["succeeded","failed"],"description":"succeeded once saved, failed when you could not."},` +
 		`"message":{"type":"string","maxLength":500,"description":"Why the run failed, shown on the run."},` +
-		`"failure_code":{"type":"string","description":"Model-side failure: call_timeout, rate_limited, provider_error, output_limit, no_tool_call, no_finding, refused, no_fixture, internal or model_call_limit; or a guard of your own: validation_exhausted, no_progress or restricted_answer, with message."},` +
+		`"failure_code":{"type":"string","description":"Model-side failure: call_timeout, rate_limited, provider_error, output_limit, no_tool_call, no_finding, refused, no_fixture, internal or model_call_limit; or a guard of your own: validation_exhausted, no_progress, restricted_answer or call_ceiling, with message."},` +
 		`"commit":{"type":"boolean","description":"Save the finished dashboard first."},` +
 		`"usage":` + schemaRunUsage + `},` +
 		`"required":["run_id","attempt","outcome"],"additionalProperties":false}`

@@ -219,6 +219,9 @@ Details of the stages:
   When one ledger closes several candidates with evidence, it grows by 3 calls for each of them, so a run with five candidates is not cut off where a run with one would be.
   The move counts when the hypothesis carried evidence already or gains an evidence line that no hypothesis of the earlier ledger had, so renaming a hypothesis earns nothing.
   A ledger written without reading anything earns nothing, and a starting limit at or above the ceiling never grows.
+- Each growth records a step under the label `stage`, such as `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`, built only from numbers, never from the model's text.
+  The step's `budget` holds the old and new limit, the ceiling and the ids of the hypotheses that moved; the ids show only to the requester and Admins.
+- A run that keeps reading once its limit has reached the ceiling, without saving a finding, ends as `call_ceiling`, so it reads apart from a run that stopped making progress (`no_progress`).
 - When the stage becomes `conclude` because a hypothesis is supported and none is open, the agent is told at once to save the finding instead of waiting for the limit.
 - After a ledger exists, two turns in a row with reads and no ledger change get one reminder to update the ledger or save; it is a message, never a refusal, and a later change followed by two more quiet turns earns another.
   Send the ledger in the same call as reads: a turn with only ledger calls still counts as stalled.

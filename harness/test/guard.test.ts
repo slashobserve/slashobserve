@@ -14,7 +14,14 @@ import {
 } from "../src/guard"
 import { countClaim, doubtsTitleCause, findingOf } from "../src/guard/answer"
 import { callKey } from "../src/guard/key"
-import { focusOf, provedSomething } from "../src/guard/loop"
+import {
+  focusOf,
+  growthStep,
+  noteLedger,
+  noteRead,
+  provedSomething,
+  startLoop,
+} from "../src/guard/loop"
 import * as text from "../src/guard/text"
 import { readsData } from "../src/phase"
 import type { AgentSettings } from "../src/protocol"
@@ -417,6 +424,48 @@ describe("guard cases", () => {
     expect(focusOf(ledger, "orient")).toBe("")
     expect(focusOf(ledger.slice(0, 2), "hypothesize")).toBe("h2")
     expect(focusOf(ledger.slice(0, 1), "conclude")).toBe("")
+  })
+
+  test("budget growth", () => {
+    const loop = startLoop(12, 20)
+    const prev = [
+      { id: "h1", text: "a", status: "open" },
+      { id: "h2", text: "b", status: "open" },
+    ]
+    const next = [
+      { id: "h1", text: "a", status: "supported", evidence: ["x"] },
+      { id: "h2", text: "b", status: "open" },
+    ]
+    expect(noteLedger(loop, prev, next).growth).toBeNull()
+    noteRead(loop)
+    noteRead(loop)
+    const noted = noteLedger(loop, prev, next)
+    expect(noted.growth).toEqual({
+      from: 12,
+      to: 15,
+      ceiling: 20,
+      reads: 2,
+      hypotheses: ["h1"],
+    })
+    expect(loop.limit).toBe(15)
+    if (noted.growth === null) {
+      throw new Error("no growth")
+    }
+    expect(growthStep(noted.growth)).toBe(
+      "Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20"
+    )
+    expect(
+      growthStep({
+        from: 18,
+        to: 20,
+        ceiling: 20,
+        reads: 1,
+        hypotheses: ["h1", "h2"],
+      })
+    ).toBe(
+      "Budget raised from 18 to 20 after 1 read moved 2 hypotheses forward; it is at its ceiling of 20"
+    )
+    expect(noteLedger(loop, next, next).growth).toBeNull()
   })
 
   test("people text", () => {

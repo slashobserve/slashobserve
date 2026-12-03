@@ -26,6 +26,7 @@ export const guardFailureCodes = [
   "validation_exhausted",
   "no_progress",
   "restricted_answer",
+  "call_ceiling",
 ] as const
 export type GuardFailureCode = (typeof guardFailureCodes)[number]
 
@@ -359,6 +360,14 @@ export const reportedStep = z.strictObject({
   tool: z.string().max(64).optional(),
   status: z.enum(["ok", "error"]),
   message: z.string().max(500),
+  budget: z
+    .strictObject({
+      from: z.number().int().nonnegative(),
+      to: z.number().int().positive(),
+      ceiling: z.number().int().positive(),
+      hypotheses: z.array(z.string().max(16)).max(6).optional(),
+    })
+    .optional(),
 })
 export type ReportedStep = z.infer<typeof reportedStep>
 

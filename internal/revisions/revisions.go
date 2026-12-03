@@ -305,13 +305,21 @@ type Usage struct {
 }
 
 type Step struct {
-	At         time.Time `json:"at"`
-	Attempt    int       `json:"attempt"`
-	Phase      string    `json:"phase"`
-	Tool       string    `json:"tool"`
-	Status     string    `json:"status"`
-	Message    string    `json:"message"`
-	DurationMS int64     `json:"duration_ms"`
+	At         time.Time   `json:"at"`
+	Attempt    int         `json:"attempt"`
+	Phase      string      `json:"phase"`
+	Tool       string      `json:"tool"`
+	Status     string      `json:"status"`
+	Message    string      `json:"message"`
+	DurationMS int64       `json:"duration_ms"`
+	Budget     *StepBudget `json:"budget,omitempty"`
+}
+
+type StepBudget struct {
+	From       int      `json:"from"`
+	To         int      `json:"to"`
+	Ceiling    int      `json:"ceiling"`
+	Hypotheses []string `json:"hypotheses,omitempty"`
 }
 
 type StepRecorder interface {

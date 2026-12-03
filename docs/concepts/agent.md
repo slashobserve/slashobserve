@@ -654,6 +654,7 @@ Every request records `trigger`, what started it: `person` when the requester as
 | `no_progress` | The run stopped making progress. |
 | `budget_exhausted` | The run reached the server's cost limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. |
+| `call_ceiling` | An investigation used every model call of its budget, grown to its ceiling, without saving a finding. |
 | `conflict` | The dashboard changed twice while the agent was revising it. |
 | `lease_expired` | The server lost track of the run, such as after a restart, or its save found its build taken over by a newer attempt. |
 
