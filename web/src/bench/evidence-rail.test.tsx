@@ -138,6 +138,8 @@ describe("EvidenceRail", () => {
     )
 
     await user.click(panel.getByRole("tab", { name: "Evidence 1" }))
+    const steps = within(panel.getByRole("list", { name: "Steps" }))
+    await user.click(steps.getByRole("button", { expanded: false }))
     expect(
       panel.getByText("sum(rate(http_requests_total[1m]))")
     ).toBeInTheDocument()

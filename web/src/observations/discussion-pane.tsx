@@ -12,7 +12,11 @@ import { observationKeys } from "@/api/keys"
 import { DockHeader } from "@/components/dock/dock-header"
 import { DockPanel } from "@/components/dock/dock-panel"
 import { useDatasources } from "@/datasources/queries"
-import { BlockSelect, DiscussionFeed } from "@/discussion/discussion"
+import {
+  BlockSelect,
+  DiscussionFeed,
+  DiscussionParticipants,
+} from "@/discussion/discussion"
 import { noFilter, type DiscussionFilter } from "@/discussion/discussion-filter"
 import type { DiscussionShow } from "@/discussion/discussion-model"
 import { PanelHostContext } from "@/shell/side-panel"
@@ -188,6 +192,9 @@ export function DiscussionPane({
         headingRef={headingRef}
         title="Discussion"
         description="Messages, agent answers and changes to the page."
+        controls={
+          <DiscussionParticipants target={`observation:${observation.id}`} />
+        }
         onClose={onClose}
         closeLabel="Close panel"
       />
@@ -211,7 +218,7 @@ export function DiscussionPane({
       </div>
       <DiscussionFeed
         target={`observation:${observation.id}`}
-        hint="Messages stay here until someone adds them to the page"
+        hint="Everyone on this observation sees it"
         emptyText="No messages yet. Ask a question or leave a note."
         changes={{ entries, onSelect: onShowBlock }}
         blocks={{

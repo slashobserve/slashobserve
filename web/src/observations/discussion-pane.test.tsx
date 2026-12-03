@@ -15,6 +15,7 @@ type FeedProps = {
 }
 
 vi.mock("@/discussion/discussion", () => ({
+  DiscussionParticipants: () => null,
   BlockSelect: ({
     label,
     onChange,
