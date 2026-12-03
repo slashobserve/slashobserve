@@ -1,10 +1,11 @@
 ---
 title: Investigate
-description: Ask the agent a question about your data and get an answer in an observation, a short written conclusion with up to four evidence panels, that you can pin to a dashboard or turn into one.
+description: Ask the agent a question about your data and get a finding, a short written conclusion with up to four evidence panels, kept private until you save it as an observation you can pin to a dashboard or turn into one.
 ---
 
 An investigation asks the agent a question instead of asking it for a dashboard, such as "why did checkout errors rise after 10:00?".
-The agent reads your datasources, then ends by saving its answer, a finding, into an [observation](observations.md).
+The agent reads your datasources, then ends by saving its answer, a finding.
+A finding from a chat stays private to you until you save it as an [observation](observations.md); one asked about an observation is written into it.
 It needs a model; see [LLM providers](../connect/llm-providers.md).
 
 A plain question sent without the command, such as "how many pods are up?", is answered in the chat without building a dashboard.
@@ -12,7 +13,7 @@ No observation is made until you choose **Create observation** on the answer, or
 
 ## Start an investigation
 
-You need the Editor role or above.
+Any signed-in member may start one from Home, and one about a dashboard needs Comment on its folder; see [Who can investigate](#who-can-investigate).
 
 1. Open a chat box.
    Use Home, or a chat about a dashboard.
@@ -24,9 +25,14 @@ You need the Editor role or above.
 In a chat about a dashboard, the investigation is about that dashboard and its answer appears in the same conversation.
 Without a dashboard, the send opens a new chat page for it.
 
-Every investigation also opens an observation.
+An investigation from a chat opens no observation: it is private.
+Its finding stays on the run, which only you and Admins can read, and appears in your chat.
+It still runs as an investigation, with the investigation loop and the limits below.
+Choose **Create observation** on the answer, or run `observe save-answer <request-id>`, to save it as an observation in the folder of the dashboard it was about, else in your default folder.
+
+An investigation sent with `observation_id`, as in a chat about an observation, writes into that observation as before.
 The observation shows the run while it works and receives the finding's conclusion and evidence when it is saved.
-[Investigations write into an observation](observations.md#investigations-write-into-an-observation) says where it goes and how to write into an existing one with `observation_id`.
+[Investigations write into an observation](observations.md#investigations-write-into-an-observation) says how.
 
 ### Ask about a panel
 
@@ -167,10 +173,14 @@ Anyone below Admin gets `403` `forbidden_role`.
 
 ## Who can investigate
 
-Starting an investigation needs the Editor role or above, and view access on the dashboard it is about.
-Viewers can read the observations in the folders they can view.
+A private investigation, one from a chat that names no observation, needs what a private ask needs:
 
-Over the API, `POST /api/v1/observe` with `kind` `investigate` from a Viewer or Commenter answers `403` `forbidden_role` with `needed_role` `editor`.
+- from Home, or a chat about nothing, any signed-in member, Viewers included;
+- about a dashboard, Comment on its folder.
+
+An investigation that writes into an observation, one sent with `observation_id`, needs the Editor role or above, and view access on the dashboard it is about.
+Over the API, such a request from a Viewer or Commenter answers `403` `forbidden_role` with `needed_role` `editor`.
+Viewers can read the observations in the folders they can view.
 
 **Ask** in a panel's menu, the panel toolbar and the panel's header, and [Ask mode](ask-and-comment.md#ask-mode) in the bottom tool bar, ask a question as a private turn of your chat.
 They do not start an investigation, so they need only Comment on the dashboard and a connected model.
@@ -301,7 +311,7 @@ Search finds an observation by the name of its root cause component.
 | --- | --- |
 | `--dashboard <id>` | The dashboard the question is about. |
 | `--panel <panel-id>` | One panel of `--dashboard`. |
-| `--observation <id>` | The observation to write into; without it a new observation is made. |
+| `--observation <id>` | The observation to write into; without it the finding stays private to you until you run `observe save-answer`. |
 | `--at <anchor>` | The spot the question is about; needs `--dashboard` or `--observation`. |
 | `--block <id>` | A block of `--observation` the question is about. |
 | `--from <time>` and `--to <time>` | The window to look at, such as `now-6h` and `now`; they go together. |

@@ -431,7 +431,8 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 			ThreadContext:   threadContext,
 			Point:           pointAgain(row, by),
 			Ask:             threadMessage.Valid,
-			Private:         AskedPrivately(row),
+			Private:         AskedPrivately(row) || PrivateAsk(row),
+			Investigate:     row.Investigation,
 
 			chat: againChat(row, by),
 		}

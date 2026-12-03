@@ -54,8 +54,9 @@ A request the server cannot do, such as an alert, a notification or a schedule, 
 It builds nothing.
 
 An answer stays in the chat, and no [observation](observations.md) is created, until you choose **Create observation** on it.
-An `/investigate` request always opens an observation, and in a chat about an observation it writes into that observation.
-When there is none to write into, because no folder can take a new one or the one it names is full, the run's first step reads "No observation to write into; the answer stays on this run", and the answer stays in the chat like any other.
+An `/investigate` request in a chat about an observation writes into that observation.
+Anywhere else it is private: it opens no observation, and its finding stays in the chat, read only by you and Admins, until you choose **Create observation** on it.
+When the observation it names is full, the run's first step reads "No observation to write into; the answer stays on this run", and the answer stays in the chat like any other.
 
 An answer, the observation saved from it and a dashboard saved from it take a short title the agent writes, three to eight words.
 An answer without one is titled `Answer`, or `Finding` for an investigation, and never takes words from your message.
@@ -534,7 +535,7 @@ Type the command and a space, and it turns into a chip above the box.
 - Remove the chip with its button, or press Backspace in the empty box.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
-- `/investigate` is offered to Editors and Admins only, because starting an investigation needs the Editor role.
+- `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
 - In a chat about a dashboard, a second chip names that dashboard.
 
 #### Footer, chips and examples

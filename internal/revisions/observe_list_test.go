@@ -537,7 +537,10 @@ func TestCreateObserveChecksTheInvestigateFields(t *testing.T) {
 		t.Fatalf("an investigation: %d %s", rec.Code, rec.Body)
 	}
 	viewer := observeRouterAs(svc, auth.Principal{Kind: auth.KindUser, ID: strangerID, Name: "Vic", Role: auth.RoleViewer})
-	if rec := call(viewer, http.MethodPost, "/api/v1/observe", `{"prompt":"why","kind":"investigate"}`); rec.Code != http.StatusForbidden {
-		t.Errorf("a viewer: %d %s", rec.Code, rec.Body)
+	if rec := call(viewer, http.MethodPost, "/api/v1/observe", `{"prompt":"why","kind":"investigate","observation_id":"00000000-0000-4000-8000-000000000000"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("a viewer filing into an observation: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(viewer, http.MethodPost, "/api/v1/observe", `{"prompt":"why","kind":"investigate"}`); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"observation_id":null`) {
+		t.Errorf("a viewer's private investigation: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -21,6 +21,11 @@ type RunTarget struct {
 	DashboardID   pgtype.UUID
 	ObservationID pgtype.UUID
 	Files         bool
+	Private       bool
+}
+
+func (t RunTarget) needsCreate() bool {
+	return !t.DashboardID.Valid && !t.ObservationID.Valid && !t.Files && !t.Private
 }
 
 func targetOf(row dbsqlc.AgentRequest) RunTarget {
@@ -28,8 +33,11 @@ func targetOf(row dbsqlc.AgentRequest) RunTarget {
 }
 
 func (r RunShape) target() RunTarget {
-	if r.Investigation {
+	switch {
+	case r.Investigation && (r.ObservationID.Valid || !r.InChat):
 		return RunTarget{Intent: r.Intent, DashboardID: r.DashboardID, ObservationID: r.ObservationID, Files: true}
+	case r.Investigation:
+		return RunTarget{Intent: r.Intent, DashboardID: r.DashboardID, ObservationID: r.SubjectID, Private: true}
 	}
 	return RunTarget{Intent: r.Intent, DashboardID: r.DashboardID, ObservationID: r.SubjectID}
 }
@@ -70,6 +78,8 @@ func runAllowed(r runRule) bool {
 		return r.observation.Comment
 	case t.DashboardID.Valid:
 		return r.dashboard.Comment
+	case t.Private:
+		return r.role.AtLeast(auth.RoleViewer)
 	}
 	return r.canCreate
 }
@@ -113,7 +123,7 @@ func (s *Service) checkRun(ctx context.Context, target RunTarget, by auth.Princi
 		}
 		rule.observation, title = abilities, folder
 	}
-	if !target.DashboardID.Valid && !target.ObservationID.Valid && !target.Files {
+	if target.needsCreate() {
 		levels, err := s.access.Levels(ctx, by)
 		switch {
 		case errors.Is(err, folders.ErrForbidden):

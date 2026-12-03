@@ -28,6 +28,8 @@ func TestRunAllowed(t *testing.T) {
 	filesOnDashboard := RunTarget{Intent: IntentAsk, DashboardID: dash, Files: true}
 	onObservation := RunTarget{Intent: IntentAsk, ObservationID: obs}
 	onDashboard := RunTarget{Intent: IntentAsk, DashboardID: dash}
+	privateHome := RunTarget{Intent: IntentAsk, Private: true}
+	privateOnDashboard := RunTarget{Intent: IntentAsk, DashboardID: dash, Private: true}
 
 	cases := []struct {
 		name string
@@ -52,6 +54,9 @@ func TestRunAllowed(t *testing.T) {
 		{"an ask on an observation by an Editor who may only view it", runRule{target: onObservation, role: auth.RoleEditor, observation: viewOnly}, false},
 		{"an ask on a dashboard by a Commenter", runRule{target: onDashboard, role: auth.RoleCommenter, dashboard: withoutEdit}, true},
 		{"an ask on a dashboard with View only", runRule{target: onDashboard, role: auth.RoleEditor, dashboard: viewOnly}, false},
+		{"a private investigation from Home by a Viewer who cannot create", runRule{target: privateHome, role: auth.RoleViewer}, true},
+		{"a private investigation on a dashboard by a Commenter", runRule{target: privateOnDashboard, role: auth.RoleCommenter, dashboard: withoutEdit}, true},
+		{"a private investigation on a dashboard with View only", runRule{target: privateOnDashboard, role: auth.RoleEditor, dashboard: viewOnly}, false},
 		{"a run with no intent", runRule{target: RunTarget{DashboardID: dash}, role: auth.RoleAdmin, dashboard: withEdit, canCreate: true}, false},
 	}
 	for _, tc := range cases {
@@ -60,6 +65,26 @@ func TestRunAllowed(t *testing.T) {
 				t.Fatalf("runAllowed(%+v) = %v, want %v", tc.rule, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAnInvestigationInAChatWithNoObservationTargetsItsSubjectPrivately(t *testing.T) {
+	id := pgtype.UUID{Bytes: [16]byte{3}, Valid: true}
+	cases := []struct {
+		name  string
+		shape RunShape
+		want  RunTarget
+	}{
+		{"private from Home", RunShape{Intent: IntentAsk, Investigation: true, InChat: true}, RunTarget{Intent: IntentAsk, Private: true}},
+		{"private about a dashboard", RunShape{Intent: IntentAsk, Investigation: true, InChat: true, DashboardID: id}, RunTarget{Intent: IntentAsk, DashboardID: id, Private: true}},
+		{"filing into an observation", RunShape{Intent: IntentAsk, Investigation: true, InChat: true, ObservationID: id}, RunTarget{Intent: IntentAsk, ObservationID: id, Files: true}},
+		{"outside a chat", RunShape{Intent: IntentAsk, Investigation: true}, RunTarget{Intent: IntentAsk, Files: true}},
+		{"a private ask", RunShape{Intent: IntentAsk, InChat: true, SubjectID: id}, RunTarget{Intent: IntentAsk, ObservationID: id}},
+	}
+	for _, tc := range cases {
+		if got := tc.shape.target(); got != tc.want {
+			t.Errorf("%s: target = %+v, want %+v", tc.name, got, tc.want)
+		}
 	}
 }
 
@@ -98,5 +123,24 @@ func TestFailAnswersAForbiddenRunWithItsNeed(t *testing.T) {
 	want := `{"error":"your role does not allow this","code":"forbidden_role","needed_role":"editor"}`
 	if rec.Code != http.StatusForbidden || rec.Body.String() != want {
 		t.Fatalf("got %d %s, want 403 %s", rec.Code, rec.Body.String(), want)
+	}
+}
+
+func TestAPrivateInvestigationOpensNothingAndCountsAsAnInvestigation(t *testing.T) {
+	dash := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	cases := []struct {
+		name                   string
+		params                 InvestigateParams
+		opens, counts, private bool
+	}{
+		{"a private investigation", InvestigateParams{DashboardID: dash, Private: true, Investigate: true}, false, true, true},
+		{"a private ask", InvestigateParams{DashboardID: dash, Private: true}, false, false, false},
+		{"an investigation filing into an observation", InvestigateParams{Investigate: true}, true, true, false},
+	}
+	for _, tc := range cases {
+		target := tc.params.target()
+		if tc.params.opensObservation() != tc.opens || tc.params.investigation() != tc.counts || target.Private != tc.private || target.Files == tc.params.Private {
+			t.Errorf("%s: opens %v, counts %v, target %+v", tc.name, tc.params.opensObservation(), tc.params.investigation(), target)
+		}
 	}
 }

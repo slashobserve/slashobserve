@@ -101,8 +101,9 @@ func TestAnInvestigationOpensAnObservationWithItsRunBlock(t *testing.T) {
 
 func TestTheRunsJSONCarriesItsObservationId(t *testing.T) {
 	r := newObservationRig(t)
+	named := r.observation(t, user, pgtype.UUID{})
 	router := observeRouterAs(r.svc, user)
-	rec := call(router, http.MethodPost, "/api/v1/observe", `{"prompt":"why","kind":"investigate","from":"now-2h","to":"now"}`)
+	rec := call(router, http.MethodPost, "/api/v1/observe", `{"prompt":"why","kind":"investigate","observation_id":"`+named.ID+`","from":"now-2h","to":"now"}`)
 	var created struct {
 		Request struct {
 			ID            string  `json:"id"`
@@ -117,6 +118,10 @@ func TestTheRunsJSONCarriesItsObservationId(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"observation_id":"`+*created.Request.ObservationID+`"`) {
 			t.Errorf("GET %s: %d %s", path, rec.Code, rec.Body)
 		}
+	}
+	private := call(router, http.MethodPost, "/api/v1/observe", `{"prompt":"why","kind":"investigate","from":"now-2h","to":"now"}`)
+	if private.Code != http.StatusAccepted || !strings.Contains(private.Body.String(), `"observation_id":null`) || !strings.Contains(private.Body.String(), `"investigation":true`) {
+		t.Errorf("a private investigation: %d %s", private.Code, private.Body)
 	}
 	build := call(router, http.MethodPost, "/api/v1/observe", `{"prompt":"a dashboard"}`)
 	if build.Code != http.StatusAccepted || !strings.Contains(build.Body.String(), `"observation_id":null`) {

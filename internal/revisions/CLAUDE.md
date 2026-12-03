@@ -35,7 +35,9 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 
 - `runAllowed` is the one rule for who may start a run, keyed by `intent` (`ask`, `apply`, `suggest`); `source` is only a label.
   `apply` needs Comment (a Commenter's run commits as a proposal), `suggest` needs Edit, an investigation filing into an observation needs the Editor role, and any other `ask` needs Comment on its subject or the create rule.
-- A private ask (a chat `ask` with no `observation_id`) opens no observation, skips the investigation caps, has no activity owner, and is read only by its requester and Admins.
+- A private ask (a chat `ask` with no `observation_id`, `PrivateAsk`) opens no observation, has no activity owner, and is read only by its requester and Admins; one that is not an investigation skips the investigation caps.
+- A private investigation (`kind` `investigate` from `Start` with no `observation_id`) is a private ask that keeps `investigation` true, so the caps, the loop and the structured finding apply; `RunTarget.Private` lets it through with what a private ask needs on its subject, and with only the Viewer role from Home (`runAllowed`).
+  Only an investigation that files into an observation (`RunTarget.Files`) needs the Editor role, and `SubmitInvestigate` callers other than `Start` still open one.
 - A chat ask that is not an investigation (`AskedPrivately`) reached through its observation is `redacted` for anyone but the requester and Admins, until `ShareRun` shares it into a thread they can read; a failed thread read counts as unreadable.
 - Only the requester may cancel or continue: `allowedActions` (`machine.go`) is the one rule, and `requesterRow` answers others 403 (404 for an unseen new-dashboard request).
   Add no way for anyone else to stop a run.

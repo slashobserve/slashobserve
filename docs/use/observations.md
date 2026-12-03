@@ -586,17 +586,16 @@ A person who finds a link to a superseded revision can revoke it, or withdraw th
 
 ## Investigations write into an observation
 
-An [investigation](investigate.md) opens an observation when it is queued, and its run shows there as a `run` block while the agent works.
-`POST /api/v1/observe` with `kind` `investigate`, and `observe investigate`, both do this.
-
-`POST /api/v1/observe` takes an optional `observation_id` for an investigation, the observation to write into, and `observe investigate` takes it as `--observation`.
+An [investigation](investigate.md) that names an observation writes into it, and its run shows there as a `run` block while the agent works.
+`POST /api/v1/observe` takes that observation as `observation_id` with `kind` `investigate`, and `observe investigate` takes it as `--observation`.
+Without one, an investigation from a chat is private: it opens no observation, and its finding stays on the run until its requester saves it with **Create observation** or `POST /api/v1/observe/{id}/observation`.
 It must be an observation you can see, or the answer is 404 `not_found`.
 It must also be one you may comment on, or the answer is 403 `forbidden_role`.
 An investigation that names an observation with 100 blocks already gets no run block and no `observation_id`, because the page has no room.
 
 ### The observation a run creates
 
-Without `observation_id`, the server makes a new observation:
+When a retry of an investigation cannot write into the original's observation, such as a retry by someone who cannot see it, the server makes a new observation:
 
 - Its title is the first non-empty line of the prompt without `@observe`, cut at a word to about 60 characters with "...", or "Investigation" when no line is left or the first line has fewer than 3 characters.
 - Its range is the window of the investigation, and it has none when the investigation was given no `from` and `to`.
@@ -643,9 +642,9 @@ Folding is only how the page is drawn, so the stored block, a published revision
 ### Runs over the API and the CLI
 
 `observation_id` on a run is the observation it writes into, and `GET /api/v1/observe/{id}` and `observe investigate --json` carry it.
-`observe investigate --observation <id>` names the observation to write into, and without it a terminal starts a new one.
-Starting an investigation again, with `POST /api/v1/observe/{id}/retry` or `observe retry`, writes into the observation of the run when you may comment on it.
-Otherwise, or when that run had none, the rules for a new observation apply to you.
+`observe investigate --observation <id>` names the observation to write into, and without it the investigation is private until you run `observe save-answer`.
+Starting an investigation again, with `POST /api/v1/observe/{id}/retry` or `observe retry`, writes into the observation of the run when you may comment on it, and otherwise the rules for a new observation apply to you.
+A private investigation retried stays private.
 
 ## Work on one from MCP and the CLI
 

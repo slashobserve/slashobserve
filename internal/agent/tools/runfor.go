@@ -109,6 +109,10 @@ func Withheld(a datasource.Access) bool {
 	return a.By.Role == auth.RoleAdmin && a.Audience == datasource.AudienceEveryone
 }
 
+func privateInvestigation(req revisions.Request) bool {
+	return req.Investigation && req.ChatID != "" && req.ObservationID == "" && !req.ThreadAsk
+}
+
 func RunFor(req revisions.Request) (Run, error) {
 	run := Run{RequestID: req.ID, ClaimEpoch: req.ClaimEpoch, Prompt: req.Prompt, TimeZone: req.TimeZone, Investigation: req.Investigation, ChatID: req.ChatID, ThreadAsk: req.ThreadAsk, BuiltIn: req.Assignee == revisions.AssignBuiltin}
 	switch {
@@ -130,6 +134,7 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.AsOf = *req.AsOf
 	}
 	run.Datasources, run.Services = req.DatasourceUIDs, req.Services
+	run.PrivateInvestigation = privateInvestigation(req)
 	if req.Investigation && req.ObservationID != "" {
 		run.Observations = append(run.Observations, req.ObservationID)
 	}

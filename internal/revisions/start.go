@@ -186,11 +186,11 @@ func (s *Service) startKind(ctx context.Context, by auth.Principal, req StartReq
 	case kind == KindAsk && req.DashboardID == nil && req.ObservationID == nil:
 		return s.startBuild(ctx, by, req, prompt, turn)
 	case kind == KindAsk:
-		return s.startInvestigation(ctx, by, req, prompt, turn, true)
+		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: true})
 	case kind == KindRevise:
 		return s.startBuild(ctx, by, req, prompt, turn)
 	case kind == KindInvestigate:
-		return s.startInvestigation(ctx, by, req, prompt, turn, false)
+		return s.startInvestigation(ctx, by, req, prompt, turn, investigateParams{private: req.ObservationID == nil, investigate: true})
 	}
 	return dbsqlc.AgentRequest{}, refused("kind must be ask, revise or investigate")
 }
@@ -341,11 +341,15 @@ func askFieldConflict(req StartRequest, private bool) string {
 	return ""
 }
 
-func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput, private bool) (dbsqlc.AgentRequest, error) {
-	if msg := askFieldConflict(req, private); msg != "" {
+type investigateParams struct {
+	private, investigate bool
+}
+
+func (s *Service) startInvestigation(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput, how investigateParams) (dbsqlc.AgentRequest, error) {
+	if msg := askFieldConflict(req, how.private && !how.investigate); msg != "" {
 		return dbsqlc.AgentRequest{}, refused("%s", msg)
 	}
-	params := InvestigateParams{Prompt: prompt, By: by, Point: turn.point, Private: private, clientID: turn.clientID}
+	params := InvestigateParams{Prompt: prompt, By: by, Point: turn.point, Private: how.private, Investigate: how.investigate, clientID: turn.clientID}
 	var err error
 	if params.chat, err = investigationChat(req); err != nil {
 		return dbsqlc.AgentRequest{}, err

@@ -347,6 +347,7 @@ type InvestigateParams struct {
 	Point           Point
 	Ask             bool
 	Private         bool
+	Investigate     bool
 
 	chat     chatChoice
 	clientID pgtype.UUID
@@ -391,7 +392,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if !p.Ask && !p.Private {
+	if p.investigation() {
 		if err := checkInvestigateCaps(ctx, q, requesterID); err != nil {
 			return dbsqlc.AgentRequest{}, err
 		}
@@ -424,7 +425,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ClientID:         p.clientID,
 
 		SubjectObservationID: p.subject(),
-		Investigation:        p.opensObservation(),
+		Investigation:        p.investigation(),
 		Scope:                scopeColumn(ctx),
 		RerunOf:              rerunOf(ctx),
 	})
@@ -515,6 +516,10 @@ func (p InvestigateParams) opensObservation() bool {
 	return !p.Private && !p.ThreadMessageID.Valid
 }
 
+func (p InvestigateParams) investigation() bool {
+	return p.opensObservation() || p.Private && p.Investigate
+}
+
 func (p InvestigateParams) subject() pgtype.UUID {
 	if p.opensObservation() {
 		return pgtype.UUID{}
@@ -523,7 +528,7 @@ func (p InvestigateParams) subject() pgtype.UUID {
 }
 
 func (p InvestigateParams) target() RunTarget {
-	return RunTarget{Intent: IntentAsk, DashboardID: p.DashboardID, ObservationID: p.ObservationID, Files: !p.Ask && !p.Private}
+	return RunTarget{Intent: IntentAsk, DashboardID: p.DashboardID, ObservationID: p.ObservationID, Files: !p.Ask && !p.Private, Private: p.Private && p.Investigate}
 }
 
 func (s *Service) checkInvestigate(ctx context.Context, p InvestigateParams) error {

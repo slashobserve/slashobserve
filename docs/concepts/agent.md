@@ -465,6 +465,7 @@ A run never changes its own mode, and only a run on Home takes `ask_on_dashboard
   A person who can comment but not edit may ask, and their change becomes a [proposal](proposals.md) that someone who can edit merges; see [Folders and access](../teams/folders.md).
 - A [suggestion](../use/edit-panel.md) for one panel still needs Edit.
 - An investigation that writes into an observation needs the Editor role.
+  A private investigation, sent from a chat with no `observation_id`, opens no observation and needs what a private ask needs: Comment on the dashboard it is about, or only a signed-in member from Home.
   A question asked in a thread on an observation needs only Comment on it and is answered in the thread, writing nothing on the observation's page, whoever asks it.
 - These runs count toward the same limit as any other, at most 5 revisions queued or running on a dashboard.
 

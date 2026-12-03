@@ -31,7 +31,7 @@
 - A tool's `MinRole` is the lowest role the web app needs for the same work: Viewer for every tool except `save_finding` (Editor); `TestToolRoles` enforces it.
 - `MinRole` is checked on every call, inside runs too except for `Answers` tools, against the reloaded requester; the run transports hide tools above the requester's role.
 - Every offered write names its target in `writeTargets`, and `writeScopeViolation` refuses with `out_of_scope` a write outside the run's subject, its own creations, its committed build and its own chat's runs, or with an empty target id.
-- `personStateWrites` are offered only in a chat run, and a private ask writes nothing else.
+- `personStateWrites` are offered only in a chat run, and a private ask writes nothing else; `Run.privateAsk` covers a private investigation (`Run.PrivateInvestigation`), which writes nothing shared either.
 - A run that read Admin-only data creates, renames or moves nothing into a folder others read: `placement.RunWrite` and the folder writes read the run from the actor or `actor.RunIn` and answer `ErrRestrictedAnswer`.
 - A comment write inside a run is refused with `invalid_request`; comment tools ask an agent only with `to: agent`, through `threads.Asks`.
 - An agent or MCP block write passes the same evidence checks as a finding's panels (`checkPanel`), and a snapshot or RCA never carries query text (`splitQueries`).

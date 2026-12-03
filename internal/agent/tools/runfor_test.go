@@ -40,6 +40,10 @@ func TestRunForMapsEachSourceToItsMode(t *testing.T) {
 			req:  revisions.Request{ID: runForRequestID, Intent: revisions.IntentAsk, Source: revisions.SourceInvestigate, ObservationID: runForObservationID, SubjectObservationID: runForSubjectID, Prompt: "why", Attempt: 2, ClaimEpoch: 5},
 			want: Run{Mode: ModeInvestigate, RequestID: runForRequestID, ClaimEpoch: 5, Prompt: "why", Observations: []string{runForSubjectID}},
 		},
+		"an investigation from a chat that names no observation is private": {
+			req:  revisions.Request{ID: runForRequestID, Intent: revisions.IntentAsk, Source: revisions.SourceInvestigate, Investigation: true, ChatID: runForRequestID, DashboardID: runForDashboardID, Prompt: "why", Attempt: 1, ClaimEpoch: 4, DatasourceUIDs: []string{"prom"}, Services: []string{"checkout"}},
+			want: Run{Mode: ModeInvestigate, RequestID: runForRequestID, ClaimEpoch: 4, Prompt: "why", Investigation: true, ChatID: runForRequestID, DashboardID: runForDashboardID, PrivateInvestigation: true, Datasources: []string{"prom"}, Services: []string{"checkout"}},
+		},
 		"a private ask about an observation with half a window has none": {
 			req:  revisions.Request{ID: runForRequestID, Intent: revisions.IntentAsk, Source: revisions.SourceInvestigate, SubjectObservationID: runForObservationID, Prompt: "why", Attempt: 1, ClaimEpoch: 4, From: &from},
 			want: Run{Mode: ModeInvestigate, RequestID: runForRequestID, ClaimEpoch: 4, Prompt: "why", Observations: []string{runForObservationID}},
