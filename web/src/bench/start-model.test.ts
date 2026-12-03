@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  benchKind,
+  benchState,
+  benchWindow,
   changedHeading,
   followUpQuestions,
   movePrompts,
@@ -108,5 +111,49 @@ describe("start page signals", () => {
         prompt: "Which checkout routes are slowest right now?",
       },
     ])
+  })
+})
+
+describe("recent benches", () => {
+  const now = Date.parse("2026-11-14T21:00:00Z")
+  const live = {
+    from: "now-1h",
+    to: "now",
+    time_zone: "UTC",
+    as_of: null,
+  }
+
+  it("says the window, with when it ends unless it ends now", () => {
+    expect(benchWindow(null, now)).toBeNull()
+    expect(benchWindow(live, now)).toBe("1h")
+    expect(benchWindow({ ...live, from: "now-24h" }, now)).toBe("24h")
+    expect(benchWindow({ ...live, as_of: "2026-11-14T19:02:00Z" }, now)).toBe(
+      "1h · 19:02"
+    )
+    expect(benchWindow({ ...live, as_of: "2026-11-12T19:02:00Z" }, now)).toBe(
+      "1h · 12 Nov 19:02"
+    )
+    expect(
+      benchWindow(
+        {
+          ...live,
+          from: String(Date.parse("2026-11-14T13:00:00Z")),
+          to: String(Date.parse("2026-11-14T19:00:00Z")),
+          time_zone: "Asia/Kolkata",
+        },
+        now
+      )
+    ).toBe("6h · 00:30")
+  })
+
+  it("names the kind and the state of a bench", () => {
+    expect(
+      benchKind({ dashboard_id: null, last_turn: { investigation: true } })
+    ).toBe("investigate")
+    expect(benchKind({ dashboard_id: "d1", last_turn: null })).toBe("dashboard")
+    expect(benchKind({ dashboard_id: null, last_turn: null })).toBe("ask")
+    expect(benchState("succeeded").word).toBe("Answered")
+    expect(benchState("canceling").word).toBe("Running")
+    expect(benchState("failed").word).toBe("Stopped")
   })
 })

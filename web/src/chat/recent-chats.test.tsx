@@ -6,15 +6,10 @@ import { renderWithProviders } from "@/test/render"
 
 import { RecentChats } from "./recent-chats"
 
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  useNavigate: () => vi.fn(),
-}))
-
 afterEach(() => vi.unstubAllGlobals())
 
 describe("RecentChats", () => {
-  it("lists one row per chat with its turns and dashboard", async () => {
+  it("lists one row per chat with its kind, window and state", async () => {
     const urls: string[] = []
     vi.stubGlobal(
       "fetch",
@@ -35,9 +30,22 @@ describe("RecentChats", () => {
                 created_at: "2026-11-01T10:00:00Z",
                 last_turn_at: "2026-11-02T10:00:00Z",
                 turns: 3,
-                last_turn: { id: "t3", state: "succeeded", prompt: "x" },
+                last_turn: {
+                  id: "t3",
+                  state: "succeeded",
+                  prompt: "x",
+                  investigation: true,
+                },
                 owner: { kind: "user", name: "Ada" },
                 read_only: false,
+                scope: {
+                  from: "now-6h",
+                  to: "now",
+                  time_zone: "UTC",
+                  as_of: null,
+                  datasource_uids: [],
+                  services: [],
+                },
               },
             ],
             next_cursor: null,
@@ -55,8 +63,18 @@ describe("RecentChats", () => {
     expect(
       await screen.findByText("Checkout health dashboard")
     ).toBeInTheDocument()
-    expect(screen.getByText("3 turns")).toBeInTheDocument()
-    expect(await screen.findByText("Checkout health")).toBeInTheDocument()
+    expect(
+      screen.getByRole("heading", { name: "Your recent benches" })
+    ).toBeVisible()
+    expect(screen.getByRole("link", { name: "All chats" })).toHaveAttribute(
+      "href",
+      "/chats"
+    )
+    const row = screen.getByRole("link", { name: /Checkout health dashboard/ })
+    expect(row).toHaveAttribute("href", "/c/t1")
+    expect(row).toHaveTextContent("6h")
+    expect(row).toHaveTextContent("Answered")
+    expect(screen.getByRole("img", { name: "Investigation" })).toBeVisible()
     expect(urls.some((url) => url.includes("/api/v1/chats?limit=5"))).toBe(true)
   })
 })

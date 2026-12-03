@@ -497,8 +497,8 @@ A run that a server shutdown interrupts goes back to the queue and starts again,
 ## Find, rename, pin and delete your chats
 
 Home's **Recent chats** lists the five chats you asked in most recently, and **All chats** opens the Chats page at `/chats`.
-The Ask page's Recent chats shows the same rows.
 A chat is one row however many turns it has: its title, how many turns it has, and the dashboard it is about, if any, with the time of its last message.
+The Ask page's **Your recent benches** lists the same five chats, each with an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
 
 On the Chats page:
 

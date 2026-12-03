@@ -4,6 +4,8 @@ import type { components } from "@/api/schema.gen"
 import { asOfText, signalWindowOf, windowText, type ScopeDraft } from "./scope"
 
 type SignalMove = components["schemas"]["SignalMove"]
+type Scope = components["schemas"]["Scope"]
+type RunState = components["schemas"]["RunState"]
 type Suggested =
   components["schemas"]["SuggestedQuestions"]["suggestions"][number]
 
@@ -113,4 +115,86 @@ export function suggestionStart(suggestion: Suggested): SuggestionStart {
         }
   }
   return { kind: suggestion.kind, prompt: suggestion.text }
+}
+
+export type BenchKind = "ask" | "investigate" | "dashboard"
+
+export function benchKind(chat: {
+  dashboard_id: string | null
+  last_turn: { investigation: boolean } | null
+}): BenchKind {
+  if (chat.last_turn?.investigation === true) return "investigate"
+  return chat.dashboard_id === null ? "ask" : "dashboard"
+}
+
+export function benchState(state: RunState): {
+  word: "Answered" | "Running" | "Stopped"
+  tone: "ok" | "running" | "warning"
+} {
+  switch (state) {
+    case "queued":
+    case "running":
+    case "canceling":
+      return { word: "Running", tone: "running" }
+    case "succeeded":
+      return { word: "Answered", tone: "ok" }
+    case "failed":
+    case "canceled":
+      return { word: "Stopped", tone: "warning" }
+  }
+}
+
+const relativeLength = /^now-([1-9][0-9]*[mhd])$/
+
+function instantMs(value: string): number {
+  return /^[0-9]+$/.test(value) ? Number(value) : Date.parse(value)
+}
+
+function compactLength(ms: number): string {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes % 1440 === 0) return `${minutes / 1440}d`
+  if (minutes % 60 === 0) return `${minutes / 60}h`
+  return `${minutes}m`
+}
+
+function dayKey(at: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(at)
+}
+
+function benchClock(ms: number, zone: string, now: number): string {
+  const at = new Date(ms)
+  const clock = clockText(at.toISOString(), zone)
+  if (dayKey(at, zone) === dayKey(new Date(now), zone)) return clock
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zone,
+    day: "numeric",
+    month: "short",
+  }).format(at)
+  return `${day} ${clock}`
+}
+
+export function benchWindow(
+  scope: Pick<Scope, "from" | "to" | "time_zone" | "as_of"> | null,
+  now: number = Date.now()
+): string | null {
+  if (scope === null || scope.from === null || scope.to === null) return null
+  const zone = scope.time_zone ?? "UTC"
+  const relative = scope.to === "now" ? relativeLength.exec(scope.from) : null
+  if (relative !== null) {
+    const length = relative[1] ?? ""
+    if (scope.as_of === null) return length
+    const asOf = Date.parse(scope.as_of)
+    return Number.isNaN(asOf)
+      ? length
+      : `${length} · ${benchClock(asOf, zone, now)}`
+  }
+  const from = instantMs(scope.from)
+  const to = instantMs(scope.to)
+  if (Number.isNaN(from) || Number.isNaN(to) || to <= from) return null
+  return `${compactLength(to - from)} · ${benchClock(to, zone, now)}`
 }

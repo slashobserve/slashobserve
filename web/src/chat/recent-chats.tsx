@@ -1,17 +1,59 @@
-import { useNavigate } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
+import { PanelsTopLeftIcon, SearchIcon, TargetIcon } from "lucide-react"
 import { useId } from "react"
 
+import { benchKind, benchState, benchWindow } from "@/bench/start-model"
 import { RelativeTime } from "@/components/relative-time"
-import { Button } from "@/components/ui/button"
+import { StatusLabel } from "@/components/status-label"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 
-import { ChatRowMeta } from "./chat-row-meta"
-import { useChats } from "./chats-queries"
+import { useChats, type Chat } from "./chats-queries"
 
 const recentLimit = 5
 
+const kindIcons = {
+  ask: { Icon: SearchIcon, label: "Ask" },
+  investigate: { Icon: TargetIcon, label: "Investigation" },
+  dashboard: { Icon: PanelsTopLeftIcon, label: "About a dashboard" },
+}
+
+function BenchRow({ chat }: { chat: Chat }) {
+  const { Icon, label } = kindIcons[benchKind(chat)]
+  const window = benchWindow(chat.scope)
+  const state =
+    chat.last_turn === null ? null : benchState(chat.last_turn.state)
+  return (
+    <Link
+      to="/c/$requestId"
+      params={{ requestId: chat.id }}
+      className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-control px-3 py-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:px-0"
+    >
+      <Icon
+        role="img"
+        aria-label={label}
+        className="size-3.5 flex-none text-muted-foreground"
+      />
+      <span className="min-w-0 flex-1 truncate text-sm">{chat.title}</span>
+      <span className="flex flex-none items-center gap-3 text-xs text-muted-foreground narrow:basis-full narrow:pl-[26px]">
+        {window === null ? null : (
+          <span className="font-mono text-[11px]">{window}</span>
+        )}
+        {state === null ? null : (
+          <span className="w-[86px] narrow:w-auto">
+            <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
+          </span>
+        )}
+        <span className="w-[60px] text-right narrow:ml-auto narrow:w-auto">
+          <RelativeTime iso={chat.last_turn_at} />
+        </span>
+      </span>
+    </Link>
+  )
+}
+
 export function RecentChats() {
-  const navigate = useNavigate()
   const headingId = useId()
   const { chats, query } = useChats({}, recentLimit)
 
@@ -20,15 +62,20 @@ export function RecentChats() {
   if (query.data !== undefined && chats.length === 0) return null
 
   return (
-    <section aria-labelledby={headingId} className="mt-7 w-full max-w-[720px]">
-      <h2
-        id={headingId}
-        className="px-0.5 pb-2 text-[13px] font-medium text-muted-foreground"
-      >
-        Recent chats
-      </h2>
+    <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
+      <div className="flex items-center px-3 narrow:px-0">
+        <h2 id={headingId} className="flex-1 text-[13px] font-medium">
+          Your recent benches
+        </h2>
+        <Link
+          to="/chats"
+          className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+        >
+          All chats
+        </Link>
+      </div>
       {failed ? (
-        <div className="flex items-center gap-3 rounded-card border bg-background px-3.5 py-2.5">
+        <div className="flex items-center gap-3 px-3 py-2.5 narrow:px-0">
           <p className="text-xs text-muted-foreground">
             Could not load recent chats.
           </p>
@@ -43,42 +90,18 @@ export function RecentChats() {
           </Button>
         </div>
       ) : (
-        <ul
-          aria-busy={query.isPending}
-          className="overflow-hidden rounded-card border bg-background"
-        >
+        <ul aria-busy={query.isPending} className="flex flex-col">
           {query.isPending
-            ? Array.from({ length: 4 }, (_, index) => (
-                <li key={index} className="border-b last:border-b-0">
-                  <Skeleton className="h-[39px] rounded-none" />
+            ? Array.from({ length: 3 }, (_, index) => (
+                <li key={index} className="px-3 py-1 narrow:px-0">
+                  <Skeleton className="h-8" />
                 </li>
               ))
-            : chats.map((chat) => {
-                return (
-                  <li key={chat.id} className="border-b last:border-b-0">
-                    <button
-                      type="button"
-                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-0.5 px-3.5 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                      onClick={() =>
-                        void navigate({
-                          to: "/c/$requestId",
-                          params: { requestId: chat.id },
-                        })
-                      }
-                    >
-                      <span className="min-w-0 flex-1 truncate text-[13px] narrow:basis-full">
-                        {chat.title}
-                      </span>
-                      <span className="flex max-w-[260px] min-w-0 flex-none items-center gap-x-2 text-xs text-muted-foreground">
-                        <ChatRowMeta chat={chat} />
-                      </span>
-                      <span className="w-20 flex-none text-right text-xs text-muted-foreground narrow:ml-auto narrow:w-auto">
-                        <RelativeTime iso={chat.last_turn_at} />
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
+            : chats.map((chat) => (
+                <li key={chat.id}>
+                  <BenchRow chat={chat} />
+                </li>
+              ))}
         </ul>
       )}
     </section>
