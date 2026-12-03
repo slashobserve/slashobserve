@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import {
@@ -200,6 +200,7 @@ export function StartSignals({
   const datasources = useDatasources().data ?? []
   const narrow = useNarrow()
   const docks = useRailFits()
+  const [railClosed, setRailClosed] = useState(false)
   const moves = read === null ? [] : (changed.data?.moves ?? [])
   const names = (changed.data?.read ?? []).map(
     (entry) =>
@@ -251,10 +252,12 @@ export function StartSignals({
           caption={caption}
           reading={changed.isPending}
           pending={pending}
+          closed={railClosed}
           onStart={(kind, prompt) => void start(kind, prompt)}
+          onClosedChange={setRailClosed}
         />
       ) : null}
-      {!listed || docks || moves.length === 0 ? null : (
+      {!listed || (docks && !railClosed) || moves.length === 0 ? null : (
         <section aria-label="What changed" className="flex flex-col gap-1.5">
           <p className="flex flex-col gap-0.5 px-3 narrow:px-0">
             <span className="text-[13px] font-medium">What changed</span>

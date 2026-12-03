@@ -26,7 +26,7 @@ Until the server has suggestions, or when it has none, the rows show the example
 On a wide window the Ask page's side panel sits beside Home, whichever tab is open.
 Its **Changed** tab lists the biggest moves per service in the last hour against the hour before, each with **Investigate** and **Ask**, and its **Datasources** tab lists each datasource with its health.
 **What changed** in the top bar closes the panel and opens it again.
-On a narrower window or a phone, the moves are listed under the suggestions on the **Ask Observe Agent** tab.
+On a narrower window or a phone, and while the panel is closed, the moves are listed under the suggestions on the **Ask Observe Agent** tab.
 
 Below them, **Recent chats** lists your five latest chats as the Ask page does, with **All chats**, which opens the Chats page at `/chats`.
 Each row shows an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
