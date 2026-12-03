@@ -14,6 +14,7 @@ import {
   refusedText,
   strengthText,
   type EvidenceItem,
+  datasourceNames,
 } from "./claims-model"
 import { evidenceElementId } from "./run-record"
 
@@ -138,12 +139,21 @@ export function Coverage({
 }: {
   finding: Pick<
     Finding,
-    "checked" | "not_checked" | "reads_refused" | "strength" | "confidence"
+    | "checked"
+    | "checked_datasources"
+    | "not_checked"
+    | "reads_refused"
+    | "strength"
+    | "confidence"
   >
 }) {
   const checked = finding.checked ?? []
   const notChecked = finding.not_checked ?? []
-  const names = useDatasourceNames(checked.length + notChecked.length > 0)
+  const fallback = useDatasourceNames(checked.length + notChecked.length > 0)
+  const names = useMemo(
+    () => datasourceNames(finding, fallback),
+    [finding, fallback]
+  )
   const refused = refusedText(finding.reads_refused ?? 0)
   const strength = strengthText(finding)
   if (

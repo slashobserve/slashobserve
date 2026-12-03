@@ -203,7 +203,7 @@ function QueryStep({
 }) {
   const query = step.query
   const failed = step.status === "error"
-  const refusal = failed ? stepRefusalText(step.message) : null
+  const refusal = failed ? stepRefusalText(step) : null
   return (
     <li className="flex items-start gap-2 text-[13px]">
       <span className="flex h-[1.45em] items-center">
@@ -267,7 +267,7 @@ function shownSteps(steps: readonly AgentStep[]): AgentStep[] {
     (step) =>
       step.query !== undefined ||
       (step.status === "error" &&
-        (step.phase === "query" || stepRefusalText(step.message) !== null))
+        (step.phase === "query" || stepRefusalText(step) !== null))
   )
 }
 
