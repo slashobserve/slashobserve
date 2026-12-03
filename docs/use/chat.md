@@ -548,6 +548,7 @@ An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhaus
 A question asked in a chat with no dashboard that left no build shows **Resume** after it read something and then stopped on the provider (`rate_limited`, `provider_error`, `call_timeout`) or at a limit (`model_call_limit`, `budget_exhausted`, `run_timeout`): the new run keeps the question, the scope, the window and what it read, and starts with fresh limits.
 A question that stopped before its first read, was refused, or whose requester lost access shows **Try again** instead.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
+
 A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.
 `GET /api/v1/observe/{id}` counts those failures in `check_failures`, with the limit in `check_failures_max`, so a run that keeps going back to the queue can be told from one waiting for a worker.
@@ -996,6 +997,7 @@ In the chat, **Re-run** under a finished run opens a small form with one row of 
 The latest run of a question then carries one switch in its card's header, with a choice per run, named by the end of the window it read, such as "14:05 today" and "14:05 yesterday", and **Compare**, and its card reads "2 runs of this question".
 Once the latest run has finished, the older runs fold into its card instead of showing as cards of their own.
 Choosing another run shows that run's claims.
+
 Compare shows a table with a column per run, newest window first, headed by the day and window, such as "Yesterday · 13:05 to 14:05 IST".
 Each row pairs the claims that state the same figure, such as checkout 5xx per minute, wherever each answer put them, so a claim only one run made gets a row of its own.
 A row is tinted when one of its figures changed by a fifth or more, or changed unit, with a line such as "2 claims' numbers moved."

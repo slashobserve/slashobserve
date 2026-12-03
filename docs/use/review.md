@@ -304,6 +304,7 @@ When the run left an answer, the reply shows it as a compact answer card.
 For the built-in agent it starts with the kind of run, such as Ask or Investigate, and its steps and time, such as "9 steps · 21s", once the run loads.
 For a connected agent or a service account it starts with the kind and the run's calls and who worked it, such as "14 MCP calls · connected agent", and a line under the claims names the tools it read through MCP with each MCP source, such as "Read through MCP: query_traces, call_mcp_tool (source code)".
 Someone who cannot read the run sees none of this.
+
 Then come the answer's title and its claims, each followed by the numbers of the evidence panels that show it.
 Choosing a number shows that panel in place, and choosing it again hides it.
 An answer without claims shows its text, and a chip such as "2 evidence panels" unfolds all its panels in place and folds them again.
