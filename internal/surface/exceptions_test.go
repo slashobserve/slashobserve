@@ -48,6 +48,7 @@ var exceptions = map[string]exception{
 	"authCallback": {MCP: browserSignIn, CLI: browserSignIn},
 	"authLogout":   {MCP: browserSignIn, CLI: browserSignIn},
 	"authSession":  {MCP: browserSignIn, CLI: browserSignIn},
+	"setChatScope": {MCP: notBuilt, CLI: notBuilt},
 	"getMe":        {MCP: notBuilt},
 	"getInstance":  {MCP: notBuilt},
 

@@ -165,9 +165,12 @@ observe:
       A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`).
       An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply.
       A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins, until you share the answer into a comment thread, whose readers then read both, read only.
-      `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `from` and `to` on an `ask` need `dashboard_id` or `observation_id`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`.
+      `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`.
+      An `ask` without `dashboard_id` and `observation_id`, from Home or a chat about nothing, takes a window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range.
+      `datasource_uids` limits the run to those datasources: each must be one you can read (400 `invalid_request`), and the agent's data tools answer `out_of_scope_datasource` for any other one; `services` names the services the agent is told to focus on. Each takes at most 20 names of 1 to 200 characters.
+      In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`.
       `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`.
-      `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `kind` that builds or revises a dashboard answers 400 `invalid_request`, it is for `investigate` and for an `ask` with `dashboard_id` or `observation_id`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again.
+      `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope.
       The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text.
       Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`).
       A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`).
@@ -207,10 +210,26 @@ observe:
                 description: The panel an investigation is about; needs `dashboard_id`.
               from:
                 type: string
-                description: The start of the window an investigation looks at, a relative time like `now-1h` or epoch milliseconds.
+                description: The start of the window the run looks at, a relative time like `now-1h` or epoch milliseconds; not with `revise`.
               to:
                 type: string
-                description: The end of the window an investigation looks at, a relative time like `now` or epoch milliseconds.
+                description: The end of the window the run looks at, a relative time like `now` or epoch milliseconds; not with `revise`.
+              datasource_uids:
+                type: array
+                maxItems: 20
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description: The only datasources the agent may read in this run; without it, the chat's, else every datasource you can read.
+              services:
+                type: array
+                maxItems: 20
+                items:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                description: The services the agent is told to focus on; without it, the chat's, else none.
               chat_id:
                 type: string
                 format: uuid
@@ -229,7 +248,7 @@ observe:
               as_of:
                 type: string
                 maxLength: 64
-                description: The run's now, as epoch milliseconds or an RFC 3339 time in the past; relative times in the run resolve to it. Admin only; for an investigation or an ask about a dashboard or observation, not a build or a revise.
+                description: The run's now, as epoch milliseconds or an RFC 3339 time in the past; relative times in the run resolve to it. Admin only; for an ask or an investigation, not a revise.
               client_id:
                 type: string
                 format: uuid

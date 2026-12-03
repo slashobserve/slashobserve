@@ -489,6 +489,10 @@ func run() error {
 		revisions.WithAccess(folderAccess),
 		revisions.WithThreads(threads.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
+		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		}),
 	}
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)

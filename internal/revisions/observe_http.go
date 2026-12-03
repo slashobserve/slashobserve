@@ -128,6 +128,7 @@ type agentRequestJSON struct {
 	From          *string         `json:"from"`
 	To            *string         `json:"to"`
 	AsOf          *string         `json:"as_of"`
+	Scope         *scopeJSON      `json:"scope"`
 	ObservationID *string         `json:"observation_id"`
 	SubjectID     *string         `json:"subject_observation_id"`
 	ChatID        *string         `json:"chat_id"`
@@ -226,6 +227,7 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.POST("/observe/:id/retry", auth.RoleViewer, h.retryObserve)
 	api.GET("/chats", auth.RoleViewer, h.listChats)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)
+	api.PUT("/chats/:id/scope", auth.RoleViewer, h.setChatScope)
 	api.DELETE("/chats/:id", auth.RoleViewer, h.archiveChat)
 }
 

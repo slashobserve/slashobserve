@@ -336,6 +336,7 @@ func logAttrs(row dbsqlc.AgentRequest) []any {
 }
 
 func RequestOf(row dbsqlc.AgentRequest) Request {
+	scope := decodeScope(row.Scope)
 	return Request{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),
@@ -371,6 +372,9 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		TimeZone: row.TimeZone.String,
 
 		AsOf: optionalTime(row.AsOf),
+
+		DatasourceUIDs: scope.DatasourceUIDs,
+		Services:       scope.Services,
 	}
 }
 

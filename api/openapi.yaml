@@ -226,6 +226,8 @@ paths:
     $ref: "./paths/chats.yaml#/chats"
   /chats/{id}:
     $ref: "./paths/chats.yaml#/chats-id"
+  /chats/{id}/scope:
+    $ref: "./paths/chats.yaml#/chats-id-scope"
   /observe/{id}:
     $ref: "./paths/observe.yaml#/observe-id"
   /observe/{id}/build:
@@ -5225,6 +5227,7 @@ components:
         - from
         - to
         - as_of
+        - scope
         - observation_id
         - subject_observation_id
         - chat_id
@@ -5467,17 +5470,22 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: The start of the window an investigation was asked to look at; null when none was given.
+          description: The start of the window the run was asked to look at, resolved when it started; null when none was given.
         to:
           type: string
           format: date-time
           nullable: true
-          description: The end of the window an investigation was asked to look at; null when none was given.
+          description: The end of the window the run was asked to look at, resolved when it started; null when none was given.
         as_of:
           type: string
           format: date-time
           nullable: true
           description: The now the run resolved every relative time to, set by an Admin to replay a past incident; null for a run on the live clock.
+        scope:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Scope"
+          description: The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`.
         chat_id:
           type: string
           format: uuid
@@ -5520,6 +5528,79 @@ components:
         replayed:
           type: boolean
           description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued.
+    Scope:
+      type: object
+      additionalProperties: false
+      required: [from, to, time_zone, as_of, datasource_uids, services]
+      description: >-
+        What a chat or a run is about: a window, the time zone its times are read in, an optional replay time, and optional sets of datasources and services.
+        On a chat it is what each new run inherits; on a run it is what the run ran with.
+      properties:
+        from:
+          type: string
+          nullable: true
+          description: The start of the window as it was given, a relative time like `now-1h` or epoch milliseconds, resolved when each run starts; null when no window was given. A run's resolved window is its `from` and `to` fields.
+        to:
+          type: string
+          nullable: true
+          description: The end of the window as it was given, a relative time like `now` or epoch milliseconds; null when no window was given.
+        time_zone:
+          type: string
+          nullable: true
+          description: The IANA time zone the person reads times in; null for UTC.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The now every relative time resolves to, set by an Admin to replay a past incident; null for the live clock.
+        datasource_uids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: The only datasources the agent may read in the run; empty for every datasource the requester can read. A data tool asked for another one answers `out_of_scope_datasource`.
+        services:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them.
+    ScopeInput:
+      type: object
+      additionalProperties: false
+      description: >-
+        A scope to set: every field is optional, and a field left out is unset.
+        `from` and `to` go together, are relative times like `now-1h` or epoch milliseconds, `from` must be before `to`, and the window may be at most 400 days (400 `invalid_request`).
+        `as_of` is epoch milliseconds or an RFC 3339 time in the past, needs the Admin role (403 `forbidden_role`), and `to` must not resolve after it (400 `invalid_request`).
+        `time_zone` must be an IANA zone (400 `invalid_request`); `UTC` is the same as leaving it out.
+        `datasource_uids` and `services` take at most 20 names each, 1 to 200 characters, repeats dropped; a datasource you cannot read, or that does not exist, answers 400 `invalid_request` without saying which.
+      properties:
+        from:
+          type: string
+          maxLength: 64
+        to:
+          type: string
+          maxLength: 64
+        time_zone:
+          type: string
+          maxLength: 64
+        as_of:
+          type: string
+          maxLength: 64
+        datasource_uids:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        services:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
     ChatTurnSummary:
       type: object
       additionalProperties: false
@@ -5553,7 +5634,7 @@ components:
     Chat:
       type: object
       additionalProperties: false
-      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only]
+      required: [id, title, dashboard_id, dashboard_title, observation_id, pinned_at, created_at, last_turn_at, turns, last_turn, owner, read_only, scope]
       properties:
         id:
           type: string
@@ -5606,6 +5687,11 @@ components:
         read_only:
           type: boolean
           description: True when the caller reads the chat only as an Admin, so it sends no turn and takes no action on it.
+        scope:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Scope"
+          description: The scope every run of the chat uses unless a request gives its own, set by `PUT /chats/{id}/scope` or taken from the first request of the chat; null when the chat has none, so its runs use the live clock, every datasource the requester can read and no service focus.
     ChatList:
       type: object
       additionalProperties: false

@@ -308,7 +308,7 @@ func (s *Service) Continue(ctx context.Context, id pgtype.UUID, by auth.Principa
 		var err error
 		threadMessage, threadContext := threadOf(row)
 		if row.DashboardID.Valid {
-			next, err = s.Enqueue(ctx, q, EnqueueParams{
+			next, err = s.Enqueue(againScope(ctx, row), q, EnqueueParams{
 				DashboardID:  row.DashboardID,
 				CommentID:    row.CommentID,
 				Prompt:       row.Prompt,
@@ -327,7 +327,7 @@ func (s *Service) Continue(ctx context.Context, id pgtype.UUID, by auth.Principa
 				chat: againChat(row, by),
 			})
 		} else {
-			next, err = s.enqueueObserve(ctx, q, by, row.Prompt, row.ID, note, observeTurn{chat: againChat(row, by)})
+			next, err = s.enqueueObserve(againScope(ctx, row), q, by, row.Prompt, row.ID, note, observeTurn{chat: againChat(row, by), from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 		}
 		if err != nil {
 			return err
@@ -408,11 +408,10 @@ func isRetriesConflict(err error) bool {
 
 func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, assignee Assignee, retries pgtype.UUID) (dbsqlc.AgentRequest, error) {
 	threadMessage, threadContext := threadOf(row)
-	ctx = WithTimeZone(ctx, row.TimeZone.String)
-	ctx = WithAsOf(ctx, row.AsOf.Time)
+	ctx = againScope(ctx, row)
 	switch SourceOf(row) {
 	case SourceObserve:
-		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries})
+		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 	case SourceInvestigate:
 		p := InvestigateParams{
 			Prompt:      row.Prompt,
@@ -459,6 +458,12 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 			chat: againChat(row, by),
 		}, nil)
 	}
+}
+
+func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
+	ctx = WithTimeZone(ctx, row.TimeZone.String)
+	ctx = WithAsOf(ctx, row.AsOf.Time)
+	return WithScope(ctx, RunScopeOf(row))
 }
 
 func (p InvestigateParams) again(row dbsqlc.AgentRequest, inThread bool) InvestigateParams {

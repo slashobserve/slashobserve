@@ -114,6 +114,7 @@ type AgentRequest struct {
 	CommittedKind          pgtype.Text
 	CommittedVersion       pgtype.Int4
 	CommittedDashboardID   pgtype.UUID
+	Scope                  []byte
 }
 
 type AgentRequestBuild struct {
@@ -228,6 +229,7 @@ type Chat struct {
 	ArchivedAt    pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	LastTurnAt    pgtype.Timestamptz
+	Scope         []byte
 }
 
 type Dashboard struct {

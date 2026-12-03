@@ -122,9 +122,9 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.Mode, run.Build = ModeCreate, true
 	default:
 		run.Mode, run.PanelID = ModeInvestigate, req.PanelID
-		if req.From != nil && req.To != nil {
-			run.From, run.To = *req.From, *req.To
-		}
+	}
+	if req.Intent == revisions.IntentAsk && req.From != nil && req.To != nil {
+		run.From, run.To = *req.From, *req.To
 	}
 	if req.AsOf != nil {
 		run.AsOf = *req.AsOf

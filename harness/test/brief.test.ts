@@ -81,6 +81,42 @@ describe("render", () => {
   }
 })
 
+describe("the window of a question that is not an investigation", () => {
+  const fresh = goldens.find((g) => g.name === "create-fresh")
+  test("is stated when the run has one", () => {
+    if (!fresh) {
+      throw new Error("the create-fresh golden is missing")
+    }
+    const raw = structuredClone(fresh.brief) as {
+      request: Record<string, unknown>
+    }
+    raw.request["from"] = "2026-12-02T14:49:00Z"
+    raw.request["to"] = "2026-12-02T15:49:00Z"
+    const state: BriefState = {
+      ...fresh.state,
+      ledger: fresh.state.ledger ?? [],
+      digest: fresh.state.digest ?? [],
+    }
+    const got = render(
+      runBrief.parse(raw),
+      fresh.reason,
+      state,
+      new Date(fresh.now)
+    )
+    expect(got.context).toContain(
+      "Window: the person asked about 2026-12-02T14:49:00Z to 2026-12-02T15:49:00Z;"
+    )
+    expect(
+      render(
+        runBrief.parse(fresh.brief),
+        fresh.reason,
+        state,
+        new Date(fresh.now)
+      ).context
+    ).not.toContain("Window:")
+  })
+})
+
 describe("describeAnchor", () => {
   type AnchorCase = { name: string; anchor: Anchor; describe: string }
   const cases = (

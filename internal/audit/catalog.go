@@ -192,6 +192,7 @@ var catalog = map[Action]Spec{
 	"chat.create":                 change(CategoryConversation),
 	"chat.turn":                   change(CategoryConversation, messageKeys),
 	"chat.archive":                change(CategoryConversation),
+	"chat.scope":                  change(CategoryConversation),
 	"run.share":                   change(CategoryConversation, []string{"finding_id", "on_the_page"}),
 	"run.withdraw":                change(CategoryConversation, []string{"finding_id"}),
 	"finding.apply":               change(CategoryConversation, []string{"run_id"}),

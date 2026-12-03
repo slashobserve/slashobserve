@@ -33,6 +33,7 @@ type Chat struct {
 	LastTurn       *ChatTurn
 	Owner          ChatOwner
 	ReadOnly       bool
+	Scope          []byte
 }
 
 type ChatOwner struct {
@@ -169,6 +170,7 @@ func (s *Service) Chats(ctx context.Context, by auth.Principal, f ChatFilter, li
 			Turns:          int(row.Turns),
 			Owner:          ChatOwner{Kind: row.OwnerKind, ID: row.OwnerID, Name: row.OwnerName},
 			ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
+			Scope:          row.Scope,
 		}
 		if row.LastTurnID.Valid {
 			chats[i].LastTurn = &ChatTurn{ID: row.LastTurnID, State: State(row.LastTurnState), Prompt: row.LastTurnPrompt, Investigation: row.LastTurnInvestigation, Subject: row.LastTurnSubjectObservationID}
@@ -214,6 +216,7 @@ func (s *Service) Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (
 		Turns:          len(turns),
 		Owner:          ChatOwner{Kind: row.OwnerKind, ID: row.OwnerID, Name: row.OwnerName},
 		ReadOnly:       !reader.owns(row.OwnerKind, row.OwnerID),
+		Scope:          row.Scope,
 	}
 	first := ""
 	if len(turns) > 0 {

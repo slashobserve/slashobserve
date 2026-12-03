@@ -255,6 +255,9 @@ type Request struct {
 	TimeZone string
 
 	AsOf *time.Time
+
+	DatasourceUIDs []string
+	Services       []string
 }
 
 func (r Request) Investigates() bool {

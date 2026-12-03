@@ -24,6 +24,7 @@ function chat(id: string, overrides: Partial<Chat> = {}): Chat {
     last_turn: null,
     owner: { kind: "user", name: "Ada" },
     read_only: false,
+    scope: null,
     ...overrides,
   }
 }

@@ -661,6 +661,29 @@ The earlier turns are read when a turn starts running, so a follow-up sent while
 - `GET /chats` lists your chats, `GET /chats/{id}` reads one with every turn, and `DELETE /chats/{id}` archives it with its turns.
 - A chat is pinned with `PATCH /observe/{id}` on its first request, which MCP `pin_run` and `unpin_run` call.
 
+### The scope of a chat
+
+A chat holds one scope that every run in it uses: a window, the time zone you read times in, an optional replay time for Admins, and optional sets of datasources and services.
+Change it once and every later run in the chat uses it.
+
+- The window is a `from` and `to` pair, relative like `now-1h` or epoch milliseconds, at most 400 days long.
+  It is kept as you gave it and resolved again when each run starts, so `now-1h` always means the hour before that run.
+- `time_zone` is the IANA zone the answers write times in, such as `Asia/Kolkata`.
+- `as_of` replays a past moment: every relative time resolves to it, and only Admins may set it, as for a single request.
+- `datasource_uids` limits the agent to those datasources.
+  Each must be one you can read, and the agent's data tools refuse any other with `out_of_scope_datasource`.
+  Empty means every datasource you can read; datasources only Admins can query stay refused for everyone else as before.
+- `services` names the services the agent is told to focus on.
+  The agent may still read others when the question needs them, and says so.
+
+A question on Home, or in a chat about nothing, takes the window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range.
+
+Set or clear the scope with `PUT /api/v1/chats/{id}/scope`; the body replaces the whole scope, and an empty object clears it.
+Only the chat's owner may change it.
+The first request of a new chat gives the chat that request's scope.
+A later request takes, for each part it does not send itself, the chat's value, except that a `revise` takes no window and no `as_of`.
+Each run records the scope it ran with as `scope`, so a reader sees what it was about even after the chat's scope changes, and the chat returns its own as `scope`.
+
 ### In the dashboard's Chat tab
 
 A dashboard's side panel has a **Chat** tab next to **Activity**, which shows your own chats about that dashboard.

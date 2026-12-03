@@ -43,6 +43,12 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - `ReadObserve` (`service.go`) is the one place an Admin reads a request it could not otherwise see, `read_only` with no actions; write and build-save routes use `GetObserve`.
 - A dashboard runs one non-suggest request at a time, queuing up to `MaxActive`.
 
+## Scope
+
+- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat` stores the request's scope).
+- `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
+- A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry and continue copy all of them (`againScope`).
+
 ## Cancel, retry, continue
 
 - Cancel is a state move: a queued run, or a running one with an expired lease, settles `canceled` at once; a live one moves to `canceling` and its worker finishes it.

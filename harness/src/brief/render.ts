@@ -66,6 +66,10 @@ export function clockNote(
   return `${note}, which is ${utc} UTC; ${windowAdvice}`
 }
 
+function windowNote(from: string, to: string): string {
+  return `Window: the person asked about ${formatRFC3339(unixSeconds(from))} to ${formatRFC3339(unixSeconds(to))}; read data in this window unless the request names another, and state the window in the answer.`
+}
+
 function asOfNote(at: number): string {
   return `Now is ${formatRFC3339(at)} for this run: every relative time, such as now-1h, resolves to it, and the data may end there.`
 }
@@ -148,6 +152,9 @@ export function render(
     })
   }
   const at = r.as_of ? unixSeconds(r.as_of) : Math.floor(now.getTime() / 1000)
+  if (r.mode !== "investigate" && r.mode !== "suggest" && r.from && r.to) {
+    context += "\n\n" + windowNote(r.from, r.to)
+  }
   if (r.mode !== "suggest") {
     context += "\n\n" + clockNote(r.time_zone ?? "", r.zone, at)
     if (state.facts && r.mode !== "investigate") {

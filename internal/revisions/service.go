@@ -49,6 +49,8 @@ type Service struct {
 	leaseTTL     time.Duration
 	reads        *audit.Repeats
 	claimSweep   *sweepGate
+
+	datasourceReadable DatasourceReadable
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
@@ -174,6 +176,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		BlockID:          p.Point.BlockID,
 		ClientID:         p.clientID,
 		AppliesFindingID: p.AppliesFindingID,
+		Scope:            scopeColumn(ctx),
 	})
 	if db.ViolatedUnique(err) == appliesFindingIndex {
 		return dbsqlc.AgentRequest{}, ErrFindingApplied
@@ -243,6 +246,7 @@ type observeTurn struct {
 	chat     chatChoice
 	retries  pgtype.UUID
 	clientID pgtype.UUID
+	from, to *time.Time
 }
 
 func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
@@ -304,6 +308,9 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		TimeZone:         timeZoneColumn(ctx),
 		AsOf:             asOfColumn(ctx),
 		ClientID:         turn.clientID,
+		ContextFrom:      timestamp(turn.from),
+		ContextTo:        timestamp(turn.to),
+		Scope:            scopeColumn(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
@@ -416,6 +423,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 
 		SubjectObservationID: p.subject(),
 		Investigation:        p.opensObservation(),
+		Scope:                scopeColumn(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue investigate request")

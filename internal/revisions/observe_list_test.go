@@ -511,7 +511,7 @@ func TestCreateObserveChecksTheInvestigateFields(t *testing.T) {
 		name, body, message string
 	}{
 		{"panel about nothing", `{"prompt":"p","panel_id":"a"}`, "panel_id needs dashboard_id"},
-		{"window about nothing", `{"prompt":"p","from":"now-1h","to":"now"}`, "from and to need dashboard_id, observation_id or kind investigate"},
+		{"reversed Home window", `{"prompt":"p","from":"now","to":"now-1h"}`, "from must be before to"},
 		{"window on a revise", `{"prompt":"p","kind":"revise",` + dashboard + `,"from":"now-1h","to":"now"}`, "panel_id, from and to are not allowed for kind revise"},
 		{"unknown kind", `{"prompt":"p","kind":"explain"}`, "kind must be ask, revise or investigate"},
 		{"base version", `{"prompt":"p","kind":"investigate",` + dashboard + `,"base_version":1}`, "base_version needs kind revise"},

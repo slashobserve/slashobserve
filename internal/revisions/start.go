@@ -34,6 +34,9 @@ type StartRequest struct {
 	TimeZone      *string        `json:"time_zone"`
 	AsOf          *string        `json:"as_of"`
 
+	DatasourceUIDs *[]string `json:"datasource_uids"`
+	Services       *[]string `json:"services"`
+
 	AppliesFindingID *string `json:"applies_finding_id"`
 }
 
@@ -67,6 +70,9 @@ type turnInput struct {
 }
 
 func (s *Service) Start(ctx context.Context, by auth.Principal, req StartRequest) (Started, error) {
+	if err := s.inheritChatScope(ctx, by, &req); err != nil {
+		return Started{}, err
+	}
 	ctx, prompt, turn, err := s.turnOf(ctx, by, req)
 	if err != nil {
 		return Started{}, err
@@ -104,6 +110,9 @@ func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartReques
 			return ctx, "", turnInput{}, &StartError{Message: err.Error(), Cause: err}
 		}
 		ctx = WithAsOf(ctx, at)
+	}
+	if ctx, err = s.startScope(ctx, by, req); err != nil {
+		return ctx, "", turnInput{}, err
 	}
 	var turn turnInput
 	if turn.clientID, err = uuidField("client_id", req.ClientID); err != nil {
@@ -242,8 +251,8 @@ func pointOf(req StartRequest) (Point, error) {
 }
 
 func (s *Service) startBuild(ctx context.Context, by auth.Principal, req StartRequest, prompt string, turn turnInput) (dbsqlc.AgentRequest, error) {
-	if req.AsOf != nil {
-		return dbsqlc.AgentRequest{}, refused("as_of needs an investigation or an ask about a dashboard or an observation, not a dashboard build or revision")
+	if req.AsOf != nil && req.DashboardID != nil {
+		return dbsqlc.AgentRequest{}, refused("as_of needs an ask or an investigation, not a revise")
 	}
 	if message := buildShapeConflict(req); message != "" {
 		return dbsqlc.AgentRequest{}, refused("%s", message)
@@ -259,13 +268,20 @@ func (s *Service) startBuild(ctx context.Context, by auth.Principal, req StartRe
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
+	observe := observeTurn{chat: chat, clientID: turn.clientID}
+	if !dashboardID.Valid {
+		_, pinned := asOfOf(ctx)
+		if observe.from, observe.to, err = investigateWindow(req.From, req.To, clockOf(ctx), pinned); err != nil {
+			return dbsqlc.AgentRequest{}, refused("%s", err.Error())
+		}
+	}
 	if !s.Available() {
 		return dbsqlc.AgentRequest{}, ErrUnavailable
 	}
 	if dashboardID.Valid {
 		return s.submitFollowUp(ctx, EnqueueParams{DashboardID: dashboardID, Prompt: prompt, By: by, Point: turn.point, AppliesFindingID: turn.applies, chat: chat, clientID: turn.clientID}, req.BaseVersion)
 	}
-	return s.submitObserve(ctx, by, prompt, observeTurn{chat: chat, clientID: turn.clientID})
+	return s.submitObserve(ctx, by, prompt, observe)
 }
 
 func buildChat(req StartRequest) (chatChoice, error) {
@@ -298,8 +314,6 @@ func createFieldConflict(req StartRequest) string {
 	switch {
 	case req.PanelID != nil:
 		return "panel_id needs dashboard_id"
-	case req.From != nil || req.To != nil:
-		return "from and to need dashboard_id, observation_id or kind investigate"
 	case req.BaseVersion != nil:
 		return "base_version needs kind revise"
 	}
