@@ -358,6 +358,8 @@ More details of a run:
 - While a run is in flight, the server renews its claim on the request every 5 seconds, so a long run is not picked up by a second worker.
 - A run that ends without an accepted save writes no version.
 - A run shows its most recent 1000 steps per attempt.
+- A step of `query_range` or `query_instant` that ran also holds the query: the datasource's uid and name, the query text as sent, the number of series, points and rows it returned, and `empty` when it returned nothing, which is a result like any other.
+  When the run saves a finding, each such step whose datasource and query text (spacing aside) match a query of an evidence panel names that panel in `evidence_id`, such as `evidence-1`, so the reads behind each panel can be found.
 
 ## What a save checks
 
@@ -656,6 +658,7 @@ Every request records `trigger`, what started it: `person` when the requester as
 | `no_progress` | The run stopped making progress. |
 | `budget_exhausted` | The run reached the server's cost limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. |
+| `call_ceiling` | An investigation used every model call of its budget, grown to its ceiling, without saving a finding. |
 | `conflict` | The dashboard changed twice while the agent was revising it. |
 | `lease_expired` | The server lost track of the run, such as after a restart, or its save found its build taken over by a newer attempt. |
 

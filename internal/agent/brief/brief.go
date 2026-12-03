@@ -24,6 +24,7 @@ type Task struct {
 	ContinueNote  string
 	ThreadContext string
 	Continues     bool
+	ExtraCalls    int
 	Attempt       int
 	Investigation bool
 	Observations  []string

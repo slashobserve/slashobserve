@@ -34,6 +34,8 @@ export function redactedRun(patch: Partial<ObserveRequest>): ObserveRequest {
     check_failures: 0,
     check_failures_max: 3,
     cancel_requested_at: null,
+    conclude_requested_at: null,
+    extra_calls: 0,
     canceled_by: null,
     can_cancel: false,
     read_only: false,

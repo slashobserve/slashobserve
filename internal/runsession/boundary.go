@@ -206,6 +206,10 @@ func (sess *session) settle(ctx context.Context, name string, a admitted, d disp
 		step.Status = "error"
 	}
 	step.Message = state.stepMessage(name, a, d)
+	if !d.res.IsError {
+		step.Query = d.res.Query
+		sess.evidence = append(sess.evidence, d.res.Evidence...)
+	}
 	sess.record(step)
 	answer := Answer{Content: d.content, IsError: d.res.IsError}
 	restarted, err := sess.settleOutcome(ctx, name, d)

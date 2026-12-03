@@ -407,6 +407,7 @@ The value is the ceiling the call limit of an investigation can grow to when `SL
 It must be at least `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is set, else at least `6`, and at most `60`, and the server refuses to start with a value outside that range.
 Unset, it is `40`, or `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` when that is higher; a starting limit above the ceiling never grows.
 Without the loop setting it has no effect.
+An investigation that keeps reading at the ceiling without saving a finding fails as `call_ceiling`.
 The cost cap `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` and the run timeout still end an investigation at any limit.
 
 ### Details of `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`

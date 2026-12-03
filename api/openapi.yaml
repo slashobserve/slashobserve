@@ -238,8 +238,12 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-build"
   /observe/{id}/cancel:
     $ref: "./paths/observe.yaml#/observe-id-cancel"
+  /observe/{id}/conclude:
+    $ref: "./paths/observe.yaml#/observe-id-conclude"
   /observe/{id}/continue:
     $ref: "./paths/observe.yaml#/observe-id-continue"
+  /observe/{id}/resume:
+    $ref: "./paths/observe.yaml#/observe-id-resume"
   /observe/{id}/retry:
     $ref: "./paths/observe.yaml#/observe-id-retry"
   /observe/{id}/build/save:
@@ -4981,7 +4985,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, resume, retry, pin, archive]
           description: What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's.
         result_version:
           type: integer
@@ -5229,6 +5233,77 @@ components:
         duration_ms:
           type: integer
           minimum: 0
+        budget:
+          $ref: "#/components/schemas/AgentStepBudget"
+        query:
+          $ref: "#/components/schemas/AgentStepQuery"
+    AgentStepQuery:
+      type: object
+      additionalProperties: false
+      required: [datasource_uid, datasource_name, text, rows, series, points, empty]
+      description: >-
+        Set on a step of `query_range` or `query_instant` that ran, and absent on every other step, a failed query included.
+        Hidden, with the message, on a `redacted` run.
+      properties:
+        datasource_uid:
+          type: string
+          description: The uid of the datasource the query ran on.
+        datasource_name:
+          type: string
+          description: The datasource's display name when the query ran.
+        text:
+          type: string
+          maxLength: 2000
+          description: The query as the agent sent it, before variables are replaced, cut to 2000 characters.
+        rows:
+          type: integer
+          minimum: 0
+          description: The table rows the query returned in all, 0 when it returned no table.
+        series:
+          type: integer
+          minimum: 0
+          description: The series the query returned.
+        points:
+          type: integer
+          minimum: 0
+          description: The points across those series.
+        empty:
+          type: boolean
+          description: True when the query returned no data; an empty read is a result, not a failure.
+        evidence_id:
+          type: string
+          description: >-
+            Set once the run saves a finding, on a step whose datasource and query text (spacing aside) match a query of one of the finding's evidence panels: that panel's id, such as `evidence-1`.
+            Absent when no evidence panel runs the same query.
+    AgentStepBudget:
+      type: object
+      additionalProperties: false
+      required: [from, to, ceiling]
+      description: >-
+        Set on a `stage` step that records an investigation's call limit growing, and absent on every other step.
+        The step's `message` says the same in words, built only from these numbers, for example `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`.
+      properties:
+        from:
+          type: integer
+          minimum: 0
+          description: The model-call limit before the growth.
+        to:
+          type: integer
+          minimum: 1
+          description: The model-call limit after the growth, above `from` and at most `ceiling`.
+        ceiling:
+          type: integer
+          minimum: 1
+          description: The most the limit can grow to, `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` for the built-in agent.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            type: string
+            maxLength: 16
+          description: >-
+            The ids of the hypotheses whose move earned the growth, such as `h1`.
+            Shown only to the requester and Admins, like the ledger; absent for anyone else.
     AgentUsage:
       type: object
       additionalProperties: false
@@ -5341,11 +5416,37 @@ components:
           maxItems: 6
           items:
             $ref: "#/components/schemas/AgentHypothesis"
-          description: The investigation's last hypothesis ledger, present only when the agent kept one (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`) and only for the requester and Admins, because it quotes data the run read.
+          description: >-
+            The investigation's hypothesis ledger, present only when the agent kept one (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`) and only for the requester and Admins, because it quotes data the run read.
+            The last one for a finished request, the current one while it runs.
+            A `supported` hypothesis of a finished investigation is the one its finding confirmed.
         call_limit:
           type: integer
           minimum: 1
-          description: The investigation's model-call limit when it ended, after any growth, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+          description: >-
+            The investigation's current model-call limit, after any growth (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, raised by the agent as hypotheses settle), or its limit when it ended; present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+        call_ceiling:
+          type: integer
+          minimum: 1
+          description: The most the call limit can grow to (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`), present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+        calls_used:
+          type: integer
+          minimum: 0
+          description: >-
+            Model calls counted against `call_limit` in the agent's current session, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`.
+            It starts again from 0 when the agent compacts its session, so it can be lower than `model_calls`.
+        stage:
+          type: string
+          enum: [orient, hypothesize, test, conclude]
+          description: >-
+            The investigation's stage at its last report, present only with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`:
+            `orient` before any hypothesis, `hypothesize` while no hypothesis has evidence, `test` while one is open, and `conclude` once every hypothesis is settled or the calls run out.
+        focus:
+          type: string
+          maxLength: 16
+          description: >-
+            The id of the open hypothesis the investigation is testing now: the open one with the most evidence lines, the first in the ledger on a tie.
+            Absent in the `orient` stage, when no hypothesis is open, and for anyone but the requester and Admins.
         stage_at_save:
           type: string
           enum: [orient, hypothesize, test, conclude]
@@ -5566,12 +5667,14 @@ components:
         - check_failures
         - check_failures_max
         - cancel_requested_at
+        - conclude_requested_at
         - canceled_by
         - can_cancel
         - read_only
         - redacted
         - continues_id
         - continue_note
+        - extra_calls
         - continued_by
         - retried_by
         - proposal_id
@@ -5655,7 +5758,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, resume, retry, pin, archive]
           description: What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`.
         result_version:
           type: integer
@@ -5674,7 +5777,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `call_ceiling`. Clients must tolerate codes they do not know."
         steps:
           type: array
           maxItems: 2000
@@ -5689,7 +5792,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/AgentUsage"
-          description: Tokens, model calls, repair rounds and timings of the attempt that finished the request. Null when no model call was attempted.
+          description: >-
+            Tokens, model calls, repair rounds and timings of the attempt that finished the request. Null when no model call was attempted.
+            While the request is `running` or `canceling` it is the live usage of the current attempt, updated on each report of its worker: cost so far, model and tool calls, and for an investigation the call budget, the stage and the hypothesis ledger.
+            Null while the attempt has not reported yet.
         build:
           nullable: true
           allOf:
@@ -5742,6 +5848,13 @@ components:
           format: date-time
           nullable: true
           description: When the requester asked to cancel the request; null when they did not. A running request keeps running until its worker sees the flag, then ends `failed` with the `canceled` failure code and keeps its build.
+        conclude_requested_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`); null when they did not.
+            The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
         canceled_by:
           nullable: true
           allOf:
@@ -5765,11 +5878,18 @@ components:
           type: string
           nullable: true
           description: The note given when continuing a stopped request, null when none was given or this request continues nothing.
+        extra_calls:
+          type: integer
+          minimum: 0
+          maximum: 20
+          description: >-
+            The model calls this request was given on top of the calls its predecessor used, when it continues an investigation that stopped at its call budget or cost limit; 0 otherwise, a resumed investigation included.
+            The live `usage.call_limit` of such a run starts at the predecessor's `calls_used` plus this number.
         continued_by:
           type: string
           format: uuid
           nullable: true
-          description: The request that continues this one; its build moved there.
+          description: The request that continues this one; its build moved there, or, for an investigation, it continues with what this one read.
         retried_by:
           type: string
           format: uuid
@@ -6069,7 +6189,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [cancel, keep_build, continue, retry, pin, archive]
+            enum: [cancel, conclude, keep_build, continue, resume, retry, pin, archive]
           description: What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin.
         dashboard_id:
           type: string
@@ -6208,6 +6328,22 @@ components:
           nullable: true
           maxLength: 4000
           description: An instruction for the continued run, trimmed; 1 to 4000 visible characters without control or bidirectional override characters, the same rule as a prompt.
+        extra_calls:
+          type: integer
+          minimum: 1
+          maximum: 20
+          description: >-
+            For an investigation only: how many more model calls the new run gets on top of the calls the stopped one used, 20 (the most) when left out.
+            Sending it to continue a build answers 400 `invalid_request`.
+    ResumeObserveRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          nullable: true
+          maxLength: 4000
+          description: An instruction for the resumed run, the same rule as a continue note.
     InvalidTransition:
       type: object
       additionalProperties: false
@@ -6231,14 +6367,14 @@ components:
       type: object
       additionalProperties: false
       required: [error, code, state, allowed_actions]
-      description: The answer to a cancel, continue or retry the request's state or history does not allow.
+      description: The answer to a cancel, conclude, continue, resume or retry the request's state or history does not allow.
       properties:
         error:
           type: string
         code:
           type: string
-          enum: [request_finished, not_continuable, invalid_transition]
-          description: "`request_finished` for a cancel, `not_continuable` for a continue and `invalid_transition` for a retry."
+          enum: [request_finished, not_concludable, not_continuable, invalid_transition]
+          description: "`request_finished` for a cancel, `not_concludable` for a conclude, `not_continuable` for a continue or a resume and `invalid_transition` for a retry."
         state:
           $ref: "#/components/schemas/RunState"
         allowed_actions:
@@ -6248,12 +6384,14 @@ components:
           description: The actions the caller may take now, as in the request's own `allowed_actions`.
         reason:
           type: string
-          enum: [no_build, kept, continued, retried, investigation, lost_race]
+          enum: [no_build, kept, continued, retried, investigation, not_investigation, failure_code, lost_race]
           description: >-
             Why the action is refused when the state alone does not say; absent otherwise.
             `no_build`: the request left no build. `kept`: its build was saved as a version.
             `continued`: another request already continues it. `retried`: it was already retried.
-            `investigation`: an investigation has no build to continue.
+            `investigation`: an investigation is continued only after it stopped at its call budget or cost limit (`call_ceiling`, `model_call_limit` or `budget_exhausted`).
+            `not_investigation`: only an investigation can be asked to conclude or be resumed.
+            `failure_code`: an investigation is resumed only after a model provider failure (`rate_limited`, `provider_error` or `call_timeout`).
             `lost_race`: another continue, retry or save took the build while this call ran.
     AgentRequestEnvelope:
       type: object

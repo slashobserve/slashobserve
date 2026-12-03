@@ -39,7 +39,7 @@ var (
 		revisions.FailureNoToolCall, revisions.FailureNoFinding, revisions.FailureRefused, revisions.FailureNoFixture, revisions.FailureInternal,
 		revisions.FailureModelCallLimit,
 	}
-	guardFailures = []revisions.FailureCode{revisions.FailureValidationExhausted, revisions.FailureNoProgress, revisions.FailureRestrictedAnswer}
+	guardFailures = []revisions.FailureCode{revisions.FailureValidationExhausted, revisions.FailureNoProgress, revisions.FailureRestrictedAnswer, revisions.FailureCallCeiling}
 )
 
 type endSpec struct {
@@ -308,7 +308,7 @@ func briefTask(req revisions.Request, mode tools.Mode) brief.Task {
 		Observations: observations,
 		Mode:         mode, Source: req.Source, Prompt: strings.TrimSpace(req.Prompt), PanelID: req.PanelID,
 		From: req.From, To: req.To, ContinueNote: req.ContinueNote, ThreadContext: req.ThreadContext, Continues: req.Continues, Attempt: req.Attempt,
-		Investigation: req.Investigation, TimeZone: req.TimeZone, AsOf: req.AsOf,
+		ExtraCalls: req.ExtraCalls, Investigation: req.Investigation, TimeZone: req.TimeZone, AsOf: req.AsOf,
 		Pointer: brief.Pointer{Anchor: req.Anchor, BlockID: req.BlockID, ObservationID: observationOf(req), ThreadAsk: req.ThreadAsk},
 	}
 }
@@ -421,7 +421,7 @@ func (s *Service) NoteAgent(ctx context.Context, req revisions.Request, in tools
 		for _, step := range in.Steps {
 			if message := claims.CleanText(step.Message, maxMessageRunes); message != "" {
 				tool := cmp.Or(claims.CleanText(step.Tool, maxStepToolRunes), stopTool)
-				sess.record(revisions.Step{At: time.Now(), Phase: step.Phase, Tool: tool, Status: step.Status, Message: message})
+				sess.record(revisions.Step{At: time.Now(), Phase: step.Phase, Tool: tool, Status: step.Status, Message: message, Budget: keptBudget(step.Budget)})
 			}
 		}
 		return nil
@@ -430,6 +430,19 @@ func (s *Service) NoteAgent(ctx context.Context, req revisions.Request, in tools
 		return tools.ErrRunEnded
 	}
 	return err
+}
+
+func keptBudget(in *tools.StepBudget) *revisions.StepBudget {
+	if in == nil || in.From < 0 || in.To <= in.From || in.Ceiling < in.To || in.Ceiling > maxReportedCallLimit {
+		return nil
+	}
+	kept := &revisions.StepBudget{From: in.From, To: in.To, Ceiling: in.Ceiling}
+	for _, id := range in.Hypotheses {
+		if id = claims.CleanText(id, tools.MaxHypothesisIDRunes); id != "" && len(kept.Hypotheses) < tools.MaxHypotheses {
+			kept.Hypotheses = append(kept.Hypotheses, id)
+		}
+	}
+	return kept
 }
 
 func keptAgentState(in tools.AgentState) *tools.AgentState {

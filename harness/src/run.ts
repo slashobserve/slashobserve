@@ -215,6 +215,7 @@ class RunLoop {
   private inWriteWindow = false
   private session: Session | undefined
   private build: BuildProgress | null = null
+  private concludeAsked = false
   private buildSaves = 0
   private sessionBytes = 0
   private cutOffs = 0
@@ -274,6 +275,10 @@ class RunLoop {
         },
         onEnd: (ended) => {
           this.cancel.abort(ended)
+        },
+        onConclude: () => {
+          this.concludeAsked = true
+          this.state?.concludeNow()
         },
       },
       outer
@@ -389,6 +394,9 @@ class RunLoop {
       signal: this.cancel.signal,
     })
     this.state = state
+    if (this.concludeAsked) {
+      state.concludeNow()
+    }
     if (state.startedWork()) {
       await this.reporter.report(this.usageBody(), state.notes())
     }

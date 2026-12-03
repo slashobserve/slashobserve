@@ -66,7 +66,9 @@ const (
 		`"nudges":{"type":"integer","minimum":0},"save_now_refusals":{"type":"integer","minimum":0},"stalled_turns":{"type":"integer","minimum":0},` +
 		`"one_panel_refusals":{"type":"integer","minimum":0},"repair_rounds":{"type":"integer","minimum":0},` +
 		`"hypotheses":{"type":"array","maxItems":6,"items":` + schemaHypothesis + `,"description":"Your hypothesis ledger, as note_hypotheses takes it."},` +
-		`"call_limit":{"type":"integer","minimum":0},"stage_at_save":{"type":"string","enum":["orient","hypothesize","test","conclude"]}},"additionalProperties":false}`
+		`"call_limit":{"type":"integer","minimum":0},"stage_at_save":{"type":"string","enum":["orient","hypothesize","test","conclude"]},` +
+		`"call_ceiling":{"type":"integer","minimum":0},"calls_used":{"type":"integer","minimum":0},` +
+		`"stage":{"type":"string"},"focus":{"type":"string","maxLength":16}},"additionalProperties":false}`
 
 	schemaGetRunBrief = `{"type":"object","properties":{` +
 		`"run_id":{"type":"string","format":"uuid","description":"The run id from claim_run."},` +
@@ -86,7 +88,10 @@ const (
 		`"steps":{"type":"array","maxItems":20,"items":{"type":"object","properties":{` +
 		`"phase":{"type":"string","enum":["discover","lint","query","save","write","ledger","repair","stage"]},` +
 		`"tool":{"type":"string","maxLength":64},"status":{"type":"string","enum":["ok","error"]},` +
-		`"message":{"type":"string","maxLength":500}},"required":["phase","status","message"],"additionalProperties":false},` +
+		`"message":{"type":"string","maxLength":500},` +
+		`"budget":{"type":"object","description":"A call limit raised: from, to, ceiling and the hypotheses that moved.","properties":{"from":{"type":"integer","minimum":0},"to":{"type":"integer","minimum":1},"ceiling":{"type":"integer","minimum":1},` +
+		`"hypotheses":{"type":"array","maxItems":6,"items":{"type":"string","maxLength":16}}},"required":["from","to","ceiling"],"additionalProperties":false}},` +
+		`"required":["phase","status","message"],"additionalProperties":false},` +
 		`"description":"Steps of your own for the run's steps."},` +
 		`"task":{"type":"string","description":"Server's own agent only: the investigation's task type."}},` +
 		`"required":["run_id","attempt"],"additionalProperties":false}`
@@ -103,7 +108,7 @@ const (
 		`"claim_epoch":{"type":"integer","minimum":1,"description":"The claim_epoch from claim_run."},` +
 		`"outcome":{"type":"string","enum":["succeeded","failed"],"description":"succeeded once saved, failed when you could not."},` +
 		`"message":{"type":"string","maxLength":500,"description":"Why the run failed, shown on the run."},` +
-		`"failure_code":{"type":"string","description":"Model-side failure: call_timeout, rate_limited, provider_error, output_limit, no_tool_call, no_finding, refused, no_fixture, internal or model_call_limit; or a guard of your own: validation_exhausted, no_progress or restricted_answer, with message."},` +
+		`"failure_code":{"type":"string","description":"Model-side failure: call_timeout, rate_limited, provider_error, output_limit, no_tool_call, no_finding, refused, no_fixture, internal or model_call_limit; or a guard of your own: validation_exhausted, no_progress, restricted_answer or call_ceiling, with message."},` +
 		`"commit":{"type":"boolean","description":"Save the finished dashboard first."},` +
 		`"usage":` + schemaRunUsage + `},` +
 		`"required":["run_id","attempt","outcome"],"additionalProperties":false}`
@@ -167,6 +172,10 @@ type runUsage struct {
 	Hypotheses       []hypothesisInput `json:"hypotheses"`
 	CallLimit        int               `json:"call_limit"`
 	StageAtSave      string            `json:"stage_at_save"`
+	CallCeiling      int               `json:"call_ceiling"`
+	CallsUsed        int               `json:"calls_used"`
+	Stage            string            `json:"stage"`
+	Focus            string            `json:"focus"`
 }
 
 func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
@@ -183,6 +192,12 @@ func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
 	if !slices.Contains(reportedStages, u.StageAtSave) {
 		return nil, invalid("usage.stage_at_save must be one of %s", strings.Join(reportedStages[1:], ", ")), false
 	}
+	if !slices.Contains(reportedStages, u.Stage) {
+		return nil, invalid("usage.stage must be one of %s", strings.Join(reportedStages[1:], ", ")), false
+	}
+	if utf8.RuneCountInString(u.Focus) > maxHypothesisID {
+		return nil, invalid("usage.focus must be at most %d characters", maxHypothesisID), false
+	}
 	return &revisions.Usage{
 		Provider: u.Provider, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostUSD: u.CostUSD,
@@ -190,6 +205,7 @@ func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
 		ModelMS: u.ModelMS, MaxSaveOutputTokens: u.MaxSaveOutputTokens,
 		Nudges: u.Nudges, SaveNowRefusals: u.SaveNowRefusals, StalledTurns: u.StalledTurns, OnePanelRefusals: u.OnePanelRefusals,
 		RepairRounds: u.RepairRounds, Hypotheses: ledger, CallLimit: u.CallLimit, StageAtSave: u.StageAtSave,
+		CallCeiling: u.CallCeiling, CallsUsed: u.CallsUsed, Stage: u.Stage, Focus: u.Focus,
 	}, Result{}, true
 }
 

@@ -111,18 +111,20 @@ type agentRequestJSON struct {
 	StartedAt      *string            `json:"started_at"`
 	FinishedAt     *string            `json:"finished_at"`
 
-	QueuePosition     *int        `json:"queue_position"`
-	CancelRequestedAt *string     `json:"cancel_requested_at"`
-	CanceledBy        *authorJSON `json:"canceled_by"`
-	CanCancel         bool        `json:"can_cancel"`
-	ReadOnly          bool        `json:"read_only"`
-	Redacted          bool        `json:"redacted"`
-	AllowedActions    []string    `json:"allowed_actions"`
-	ContinuesID       *string     `json:"continues_id"`
-	ContinueNote      *string     `json:"continue_note"`
-	ContinuedBy       *string     `json:"continued_by"`
-	RetriedBy         *string     `json:"retried_by"`
-	ProposalID        *string     `json:"proposal_id"`
+	QueuePosition       *int        `json:"queue_position"`
+	CancelRequestedAt   *string     `json:"cancel_requested_at"`
+	ConcludeRequestedAt *string     `json:"conclude_requested_at"`
+	CanceledBy          *authorJSON `json:"canceled_by"`
+	CanCancel           bool        `json:"can_cancel"`
+	ReadOnly            bool        `json:"read_only"`
+	Redacted            bool        `json:"redacted"`
+	AllowedActions      []string    `json:"allowed_actions"`
+	ContinuesID         *string     `json:"continues_id"`
+	ContinueNote        *string     `json:"continue_note"`
+	ExtraCalls          int         `json:"extra_calls"`
+	ContinuedBy         *string     `json:"continued_by"`
+	RetriedBy           *string     `json:"retried_by"`
+	ProposalID          *string     `json:"proposal_id"`
 
 	PinnedAt      *string         `json:"pinned_at"`
 	ArchivedAt    *string         `json:"archived_at"`
@@ -224,7 +226,9 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.POST("/observe/:id/observation", auth.RoleViewer, h.saveAnswer)
 	api.POST("/observe/:id/share", auth.RoleViewer, h.shareAnswer)
 	api.POST("/observe/:id/cancel", auth.RoleViewer, h.cancelObserve)
+	api.POST("/observe/:id/conclude", auth.RoleViewer, h.concludeObserve)
 	api.POST("/observe/:id/continue", auth.RoleViewer, h.continueObserve)
+	api.POST("/observe/:id/resume", auth.RoleViewer, h.resumeObserve)
 	api.POST("/observe/:id/retry", auth.RoleViewer, h.retryObserve)
 	api.GET("/chats", auth.RoleViewer, h.listChats)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)

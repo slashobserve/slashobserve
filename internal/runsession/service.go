@@ -123,6 +123,7 @@ type session struct {
 	state    State
 	loaded   []byte
 	steps    []revisions.Step
+	evidence []revisions.EvidenceQuery
 	ended    bool
 	endedBy  *endSpec
 	endedRow dbsqlc.AgentRequest
@@ -163,6 +164,7 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 	access := tools.RunAccess(req, writes)
 	runCtx := datasource.WithAccess(ctx, access)
 	var steps []revisions.Step
+	var evidence []revisions.EvidenceQuery
 	var done *rebaseResult
 	for rebases := 0; ; rebases++ {
 		err = s.db.InTx(runCtx, func(q *dbsqlc.Queries) error {
@@ -176,7 +178,7 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 				return err
 			}
 			sess.noteUnusedRebase()
-			steps = sess.steps
+			steps, evidence = sess.steps, sess.evidence
 			return sess.store(runCtx)
 		})
 		if !errors.Is(err, errRebaseOutside) {
@@ -192,6 +194,7 @@ func (s *Service) with(ctx context.Context, req revisions.Request, fn func(ctx c
 	for _, step := range steps {
 		s.steps.RecordStep(context.WithoutCancel(ctx), req, step)
 	}
+	s.steps.LinkEvidence(context.WithoutCancel(ctx), req, evidence)
 	return nil
 }
 
@@ -240,6 +243,11 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 		return none, err
 	}
 	initial.Agent = before.carried()
+	if req.Attempt == 1 && req.Continues && revisions.SourceOf(row) == revisions.SourceInvestigate {
+		if err := continuedFrom(ctx, q, id, &initial); err != nil {
+			return none, err
+		}
+	}
 	raw, err := json.Marshal(initial)
 	if err != nil {
 		return none, fmt.Errorf("encode run session: %w", err)
@@ -297,6 +305,7 @@ func (sess *session) store(ctx context.Context) error {
 		}
 		return nil
 	}
+	sess.state.Live = sess.state.storedUsage(sess.s.prices)
 	raw, err := json.Marshal(sess.state)
 	if err != nil {
 		return fmt.Errorf("encode run session: %w", err)

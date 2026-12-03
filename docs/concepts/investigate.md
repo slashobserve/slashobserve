@@ -177,7 +177,7 @@ Details of the ledger:
 - A turn spent only on the ledger still uses a model call, and that call counts toward the model-call limit.
 - The run's steps show one line for each change, such as `3 hypotheses: 1 supported, 1 ruled out, 1 open`, under the label `ledger`.
 - When the conversation is shortened, the built-in agent puts the ledger in front of the model again in a `<hypotheses>` block.
-- The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read.
+- The finished run's `usage.hypotheses` holds the last ledger with each closing, in the run API and in `get_run`, for the requester and Admins only, because the ledger quotes data the run read; a running run's `usage.hypotheses` holds the current ledger with the same rule.
 - Without the setting, the tool, the prompt section and the block are absent.
 
 ### Closing every candidate
@@ -219,12 +219,27 @@ Details of the stages:
   When one ledger closes several candidates with evidence, it grows by 3 calls for each of them, so a run with five candidates is not cut off where a run with one would be.
   The move counts when the hypothesis carried evidence already or gains an evidence line that no hypothesis of the earlier ledger had, so renaming a hypothesis earns nothing.
   A ledger written without reading anything earns nothing, and a starting limit at or above the ceiling never grows.
+- Each growth records a step under the label `stage`, such as `Budget raised from 12 to 15 after 2 reads moved 1 hypothesis forward; the ceiling is 20`, built only from numbers, never from the model's text.
+  The step's `budget` holds the old and new limit, the ceiling and the ids of the hypotheses that moved; the ids show only to the requester and Admins.
+- A run that keeps reading once its limit has reached the ceiling, without saving a finding, ends as `call_ceiling`, so it reads apart from a run that stopped making progress (`no_progress`).
 - When the stage becomes `conclude` because a hypothesis is supported and none is open, the agent is told at once to save the finding instead of waiting for the limit.
 - After a ledger exists, two turns in a row with reads and no ledger change get one reminder to update the ledger or save; it is a message, never a refusal, and a later change followed by two more quiet turns earns another.
   Send the ledger in the same call as reads: a turn with only ledger calls still counts as stalled.
 - Repeated reads, stalled turns, rejected findings, the cost limit and the run timeout are unchanged and end a run in any stage.
 - The finished run's `usage.call_limit` is the limit when it ended and `usage.stage_at_save` is the stage when it saved its finding.
+- While the run is running, its `usage` is live: after each report of the agent it shows the cost so far, the model and tool calls, `call_limit`, `call_ceiling` and `calls_used` (the budget track), `stage`, and, for the requester and Admins only, the ledger and `focus`, the id of the open hypothesis the agent is testing now (the open one with the most evidence lines).
+  The web app shows a `supported` hypothesis of a finished investigation as Confirmed.
 - Without the setting, none of this exists and the limit is the fixed one.
+
+### Conclude now
+
+The requester can tell a running investigation to stop exploring and answer with what it has: `POST /api/v1/observe/{id}/conclude`, offered as `conclude` in the run's `allowed_actions`.
+It sets `conclude_requested_at` and nothing else; the run keeps running and keeps everything it read.
+The agent learns it from its next report, within about 5 seconds, where `report_run` answers `conclude: true`.
+The built-in agent then refuses every further read, moves its stage to `conclude`, tells the model once to call `save_finding` with the evidence it already read and to say what it did not check, and records the step `Asked to conclude: saving the finding now`.
+The run then ends like any other: with the finding, or, if the model keeps reading instead, it stops after two refused turns.
+Unlike a cancel, a conclude keeps the run going to its answer; only the requester can ask, only while the run is `running`, and asking again changes nothing.
+A connected agent decides for itself what to do with the flag.
 
 ### The grounding check
 
@@ -392,6 +407,25 @@ The deprecated route `POST /api/v1/findings/{id}/dashboard` saves the evidence p
 A run that ends without saving a finding fails with the failure code `no_finding`.
 The agent is reminded once to save a finding before the run fails.
 Retry it with `POST /api/v1/observe/{id}/retry` or `observe retry`.
+A retry starts over: a new run with a fresh ledger that reads everything again.
+
+### Continue with more calls
+
+An investigation that stopped at its budget can go on from where it stopped instead.
+When it failed with `call_ceiling`, `model_call_limit` or `budget_exhausted`, its requester sees `continue` in `allowed_actions` and sends `POST /api/v1/observe/{id}/continue` with `extra_calls`, from 1 to 20, and an optional `note`.
+Without `extra_calls` the run gets 20 more calls.
+The continuation is a new run with `continues_id` set to the stopped one and `extra_calls` set to the calls asked for, filed into the same observation.
+It starts from the stopped run's last agent state and ledger, so it keeps every evidence line and does not route or sweep again.
+The built-in agent raises its call limit to the calls already made plus `extra_calls`, past the usual ceiling when needed, and records a `stage` step with `budget`, such as `Continued with 10 more model calls: the budget went from 20 to 30`.
+`extra_calls` is a model call budget, not a cost budget: the run's cost limit still applies to the continuation on its own.
+A run continues once; a continued or retried run offers neither again, and only the requester can continue it.
+
+### Resume
+
+An investigation that failed on the model provider, with `rate_limited`, `provider_error` or `call_timeout`, offers `resume` to its requester: `POST /api/v1/observe/{id}/resume` with an optional `note`.
+A resume is a continuation with no extra calls: the new run starts from the failed run's agent state and ledger, keeps the call limit it had, and records the step `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+Retry stays open for a fresh start.
+Continue and resume refuse a run that is not the requester's (403), and answer 409 with `allowed_actions` and a `reason` for any other run: `failure_code` when it failed for another reason, `continued` or `retried` when it already has a successor.
 
 ## Reference
 

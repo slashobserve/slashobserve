@@ -47,10 +47,12 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 
 - Cancel is a state move: a queued run, or a running one with an expired lease, settles `canceled` at once; a live one moves to `canceling` and its worker finishes it.
 - The lease renewal returns `cancel_requested_at`, and the first report that sees it answers `canceling` with `stop`.
+- Conclude (`POST /observe/{id}/conclude`) only sets `conclude_requested_at` on a running investigation of its requester; the lease renewal returns it and every later report answers `conclude: true`, and the agent, not the server, stops reading and saves the finding.
 - The canceled outcome is recorded after the saved-version check (`endingOutcome`), so a version saved first still succeeds the run.
 - A run has one successor, held by the unique `agent_requests_successor_key` over `coalesce(retries_id, continues_id)` (`TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued`).
 - Retry is open to anyone who can see the run and may start that kind, and the new run is the caller's.
 - Continue moves the stopped build with `MoveAgentRequestBuild` in the insert's transaction; the stopped request stays `failed`, so its epoch never moves.
+- An investigation has no build: it continues only when it failed with a code in `moreCallsFailures` (with `extra_calls`, 1 to `MaxExtraCalls`, default the maximum) and resumes only with one in `resumeFailures`; both are a successor with `continues_id` filed into the same observation, and `continuable` and `resumable` (`machine.go`) decide, so `allowed_actions` stays the one source of what is offered.
 - The build row keeps Continue and save exclusive: `MoveAgentRequestBuild` needs `build_saved_at IS NULL` and `SaveStoppedBuild` needs its delete to remove exactly one row.
 - The continue note passes `CheckContinueNote` and is stored only in `continue_note`.
 - Retry and Continue copy the thread message, context and assignee, and refuse 409 `assignee_unavailable` when the assignee is gone (`checkAssignee`); never hand the run to the built-in agent instead.
@@ -69,7 +71,9 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - `ListAgentRequestBuildState` is the only reader of build progress, `continued_by` and `retried_by`, one batch per page.
 - `buildState.progressFor` is the one place that nulls the build `title` for anyone but the requester.
 - `settled` reads `GetRunSessionSettled` only at the rendered row's claim epoch, without locking the session.
+- A running run's `usage` is the session's `live` usage read by `GetRunSessionLive` at the same epoch, and `usageShownTo` keeps its ledger and `focus` for the requester and Admins only.
 - A commit and the run's success are two transactions, so between them reads take the result from the marker: `PendingResultOf` (`pending.go`) is the one rule, for the request read and list, the dashboard revisions view and `GET /agents`, that gives a `running` or `canceling` marked run its `settled`, `result_kind`, `result_version`, `intent`, `dashboard_id` and `build_state` (`committed` or `proposed`); its `state`, `url` and `finished_at` wait for the success, and a `version` marker whose version was deleted with its dashboard reports nothing.
+- A query step's `evidence_id` is set only by `Steps.LinkEvidence` (`evidence.go`), after a saved finding, fenced on `claim_epoch`; matching is by datasource uid and query text with spacing collapsed.
 - Each `admissionCheck` (`outcome.go`) has its own failure message, so `check_failed` names the check.
 - `revisions.Request.WriteOrigin` is the one decision of the origin a run's writes record.
 - `AssigneeActor` is the one actor derived from a run's assignee.

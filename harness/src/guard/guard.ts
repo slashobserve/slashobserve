@@ -6,8 +6,11 @@ import { type Churn, noteChurn } from "./churn"
 import { callKey } from "./key"
 import {
   baseStage,
+  focusOf,
+  type Growth,
   type Loop,
   noteLedger,
+  noteRead,
   startLoop,
   stageOf,
   statusOpen,
@@ -88,6 +91,8 @@ export type GuardState = {
   watch: { ledger: boolean; grounding: boolean }
   ledger: Hypothesis[]
   loop: Loop | null
+  concludeAsked?: boolean
+  concludeTold?: boolean
   turn: TurnState
   counts: {
     nudges: number
@@ -371,7 +376,49 @@ export class Guard {
 
   stage(): Stage | "" {
     const loop = this.state.loop
-    return loop === null ? "" : stageOf(loop, this.state.window.calls)
+    return loop === null ? "" : this.loopStage(loop)
+  }
+
+  continueWith(extra: number): Growth | null {
+    const s = this.state
+    s.window.stalled = 0
+    s.window.noted = 0
+    s.window.ledgerTurns = 0
+    s.window.diagnose = false
+    s.lastGuard = ""
+    s.streak = null
+    s.concludeAsked = false
+    s.concludeTold = false
+    if (extra <= 0 || s.mode !== "investigate") {
+      return null
+    }
+    const from = this.limit()
+    const to = s.window.calls + extra
+    if (s.loop !== null) {
+      s.loop.limit = to
+      s.loop.max = Math.max(s.loop.max, to)
+      s.loop.readSinceGrowth = false
+      s.loop.readsSinceGrowth = 0
+      s.loop.concludeSent = false
+      return { from, to, ceiling: s.loop.max, reads: 0, hypotheses: [] }
+    }
+    s.calls.answer = to
+    return { from, to, ceiling: to, reads: 0, hypotheses: [] }
+  }
+
+  concludeNow(): boolean {
+    const s = this.state
+    if (s.mode !== "investigate" || s.concludeAsked === true) {
+      return false
+    }
+    s.concludeAsked = true
+    return true
+  }
+
+  private loopStage(loop: Loop): Stage {
+    return this.state.concludeAsked === true
+      ? "conclude"
+      : stageOf(loop, this.state.window.calls)
   }
 
   usage(): GuardUsage {
@@ -385,6 +432,14 @@ export class Guard {
     }
     if (s.loop !== null) {
       usage.call_limit = s.loop.limit
+      usage.call_ceiling = s.loop.max
+      usage.calls_used = s.window.calls
+      const stage = this.loopStage(s.loop)
+      usage.stage = stage
+      const focus = focusOf(s.ledger, stage)
+      if (focus !== "") {
+        usage.focus = focus
+      }
       if (s.loop.savedStage !== "") {
         usage.stage_at_save = s.loop.savedStage
       }
@@ -506,10 +561,12 @@ export class Guard {
       case "ledger":
         if (result.isError) {
           s.turn.ledgerSentBack = true
-        } else {
-          this.noteLedger(ledgerOf(call.input))
+          return {}
         }
-        return {}
+        {
+          const growth = this.noteLedger(ledgerOf(call.input))
+          return growth === null ? {} : { growth }
+        }
       case "save":
         return this.settleSave(result)
     }
@@ -527,7 +584,7 @@ export class Guard {
         stageStep: "",
         notes: [],
         stop: {
-          failure: "no_progress",
+          failure: this.atCeiling() ? "call_ceiling" : "no_progress",
           step: this.stalledReason(),
           message: "",
         },
@@ -552,7 +609,16 @@ export class Guard {
       }
     }
     const stageLine = this.stageLine()
-    const stageStep = stageLine === "" ? "" : this.stageChange()
+    let stageStep = stageLine === "" ? "" : this.stageChange()
+    if (s.concludeAsked === true && s.concludeTold !== true) {
+      s.concludeTold = true
+      nudge = text.messageConcludeAsked
+      stageStep = text.stepConcludeAsked
+      if (s.loop !== null) {
+        s.loop.shown = "conclude"
+        s.loop.concludeSent = true
+      }
+    }
     return {
       nudge,
       stageLine,
@@ -581,7 +647,13 @@ export class Guard {
 
   private readRefusal(hasSave: boolean): text.GuardName | "" {
     const s = this.state
-    if (hasSave || s.window.diagnose || s.window.calls < this.limit()) {
+    if (hasSave || s.window.diagnose) {
+      return ""
+    }
+    if (s.concludeAsked === true && s.mode === "investigate") {
+      return "conclude_now"
+    }
+    if (s.window.calls < this.limit()) {
       return ""
     }
     switch (s.mode) {
@@ -808,19 +880,23 @@ export class Guard {
     return out
   }
 
-  private noteLedger(next: Hypothesis[]): void {
+  private noteLedger(next: Hypothesis[]): Growth | null {
     const s = this.state
-    if (s.loop !== null && noteLedger(s.loop, s.ledger, next)) {
-      s.turn.ledgerChanged = true
+    let growth: Growth | null = null
+    if (s.loop !== null) {
+      const noted = noteLedger(s.loop, s.ledger, next)
+      s.turn.ledgerChanged ||= noted.changed
+      growth = noted.growth
     }
     s.ledger = next
+    return growth
   }
 
   private settleRead(call: Call, adm: Admission, result: CallResult): void {
     const s = this.state
     const phase = this.phaseOf(call.name)
     if (s.loop !== null && !result.isError) {
-      s.loop.readSinceGrowth = true
+      noteRead(s.loop)
     }
     if (phase !== "lint") {
       this.noteChecked(call, result)
@@ -961,6 +1037,16 @@ export class Guard {
       turn.noted &&
       !turn.rejected &&
       !Object.values(turn.keys).some((key) => key.refused)
+    )
+  }
+
+  private atCeiling(): boolean {
+    const s = this.state
+    return (
+      s.loop !== null &&
+      s.loop.limit >= s.loop.max &&
+      s.lastGuard === "finding_now" &&
+      !(s.window.noted > 0 && s.window.noted === s.window.stalled)
     )
   }
 

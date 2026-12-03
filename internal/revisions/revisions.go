@@ -38,6 +38,8 @@ const (
 	MaxDraftBytes                    = 64 << 10
 	MaxSteps                         = 1000
 	MaxStepMessageRunes              = 200
+	MaxStepQueryRunes                = 2000
+	MaxExtraCalls                    = 20
 	BuildRetentionDays               = 7
 	UnclaimedFor                     = 10 * time.Minute
 	ReplyRetryFor                    = 24 * time.Hour
@@ -88,6 +90,9 @@ var (
 	ErrUnknownPanel      = errors.New("panel does not exist in the latest version of the dashboard")
 	ErrRequestFinished   = errors.New("the request already finished")
 	ErrNotContinuable    = errors.New("the request has no stopped build to continue")
+	ErrNotConcludable    = errors.New("only a running investigation can be asked to conclude")
+
+	ErrExtraCallsNotInvestigation = errors.New("extra_calls applies only to an investigation")
 
 	ErrAssigneeUnavailable = errors.New("the agent this run was assigned to cannot take it again: its connection was revoked, expired or is not yours, or the service account no longer takes runs")
 
@@ -110,6 +115,7 @@ const (
 	CodeChatReadOnly    = "chat_read_only"
 	CodeRequestFinished = "request_finished"
 	CodeNotContinuable  = "not_continuable"
+	CodeNotConcludable  = "not_concludable"
 )
 
 type PanelChecker interface {
@@ -243,6 +249,7 @@ type Request struct {
 
 	Continues    bool
 	ContinueNote string
+	ExtraCalls   int
 
 	ThreadContext string
 	ThreadAsk     bool
@@ -297,20 +304,52 @@ type Usage struct {
 	Hypotheses  []Hypothesis `json:"hypotheses,omitempty"`
 	CallLimit   int          `json:"call_limit,omitempty"`
 	StageAtSave string       `json:"stage_at_save,omitempty"`
+
+	CallCeiling int    `json:"call_ceiling,omitempty"`
+	CallsUsed   int    `json:"calls_used,omitempty"`
+	Stage       string `json:"stage,omitempty"`
+	Focus       string `json:"focus,omitempty"`
 }
 
 type Step struct {
-	At         time.Time `json:"at"`
-	Attempt    int       `json:"attempt"`
-	Phase      string    `json:"phase"`
-	Tool       string    `json:"tool"`
-	Status     string    `json:"status"`
-	Message    string    `json:"message"`
-	DurationMS int64     `json:"duration_ms"`
+	At         time.Time   `json:"at"`
+	Attempt    int         `json:"attempt"`
+	Phase      string      `json:"phase"`
+	Tool       string      `json:"tool"`
+	Status     string      `json:"status"`
+	Message    string      `json:"message"`
+	DurationMS int64       `json:"duration_ms"`
+	Budget     *StepBudget `json:"budget,omitempty"`
+	Query      *StepQuery  `json:"query,omitempty"`
+}
+
+type StepBudget struct {
+	From       int      `json:"from"`
+	To         int      `json:"to"`
+	Ceiling    int      `json:"ceiling"`
+	Hypotheses []string `json:"hypotheses,omitempty"`
+}
+
+type StepQuery struct {
+	DatasourceUID  string `json:"datasource_uid"`
+	DatasourceName string `json:"datasource_name"`
+	Text           string `json:"text"`
+	Rows           int    `json:"rows"`
+	Series         int    `json:"series"`
+	Points         int    `json:"points"`
+	Empty          bool   `json:"empty"`
+	EvidenceID     string `json:"evidence_id,omitempty"`
+}
+
+type EvidenceQuery struct {
+	PanelID       string
+	DatasourceUID string
+	Text          string
 }
 
 type StepRecorder interface {
 	RecordStep(ctx context.Context, req Request, s Step)
+	LinkEvidence(ctx context.Context, req Request, evidence []EvidenceQuery)
 }
 
 type Revision struct {

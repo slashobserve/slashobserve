@@ -45,6 +45,8 @@ type State struct {
 	AllTools bool       `json:"all_tools,omitempty"`
 
 	Agent *tools.AgentState `json:"agent_state,omitempty"`
+
+	Live *revisions.Usage `json:"live,omitempty"`
 }
 
 type Counts struct {

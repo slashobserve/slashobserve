@@ -24,7 +24,10 @@ import {
   type Call,
   Guard,
   type GuardState,
+  growthStep,
   type Mode,
+  stepContinued,
+  stepResumed,
   toolPhase,
 } from "./guard"
 import { log } from "./log"
@@ -221,6 +224,9 @@ export class RunState implements Watch {
       this.digest = stored.digest
       this.dataReads = stored.dataReads
       this.transientAt = stored.transientAt
+      if (input.answer.agent_state?.continued === true) {
+        this.continued(brief?.request.extra_calls ?? 0)
+      }
       return
     }
     this.task =
@@ -376,6 +382,18 @@ export class RunState implements Watch {
     if (g.call_limit !== undefined) {
       out.call_limit = g.call_limit
     }
+    if (g.call_ceiling !== undefined) {
+      out.call_ceiling = g.call_ceiling
+    }
+    if (g.calls_used !== undefined) {
+      out.calls_used = g.calls_used
+    }
+    if (g.stage !== undefined) {
+      out.stage = g.stage
+    }
+    if (g.focus !== undefined) {
+      out.focus = g.focus
+    }
     if (g.stage_at_save !== undefined) {
       out.stage_at_save = g.stage_at_save
     }
@@ -510,6 +528,25 @@ export class RunState implements Watch {
     return { refused: false, args: sent, hints }
   }
 
+  private continued(extra: number): void {
+    this.reportTask = this.task
+    const grown = this.guard.continueWith(extra)
+    if (grown === null) {
+      this.steps.push({ phase: "stage", status: "ok", message: stepResumed })
+      return
+    }
+    this.steps.push({
+      phase: "stage",
+      status: "ok",
+      message: stepContinued(extra, grown.from, grown.to),
+      budget: { from: grown.from, to: grown.to, ceiling: grown.ceiling },
+    })
+  }
+
+  concludeNow(): void {
+    this.guard.concludeNow()
+  }
+
   settle(
     call: ToolCall,
     args: Args,
@@ -555,6 +592,15 @@ export class RunState implements Watch {
     const notes = [state.admission.note, settled.note].filter(
       (note): note is string => note !== undefined && note !== ""
     )
+    if (settled.growth !== undefined) {
+      const { from, to, ceiling, hypotheses } = settled.growth
+      this.steps.push({
+        phase: "stage",
+        status: "ok",
+        message: growthStep(settled.growth),
+        budget: { from, to, ceiling, hypotheses },
+      })
+    }
     if (settled.stop !== undefined) {
       this.noteStop(settled.stop)
     }

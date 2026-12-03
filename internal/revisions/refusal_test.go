@@ -38,6 +38,12 @@ func TestARefusedContinueOrRetryNamesItsReason(t *testing.T) {
 		{"retry after a retry", with(func(f *runFacts) { f.retried = true }), ActionRetry, ReasonRetried},
 		{"retry of a queued run", with(func(f *runFacts) { f.state, f.retried = StateQueued, true }), ActionRetry, ""},
 		{"cancel has no reason beyond the state", with(func(f *runFacts) { f.continued = true }), ActionCancel, ""},
+		{"conclude of a running prompt", with(func(f *runFacts) { f.state = StateRunning }), ActionConclude, ReasonNotAnInvestigation},
+		{"conclude of a finished investigation", with(func(f *runFacts) { f.source = SourceInvestigate }), ActionConclude, ""},
+		{"continue of an investigation that stopped for another reason", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureNoFinding }), ActionContinue, ReasonInvestigation},
+		{"resume of a build run", with(func(f *runFacts) { f.failure = FailureProviderError }), ActionResume, ReasonNotAnInvestigation},
+		{"resume of an investigation that hit its budget", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureCallCeiling }), ActionResume, ReasonFailureCode},
+		{"resume of a continued investigation", with(func(f *runFacts) { f.source, f.failure, f.continued = SourceInvestigate, FailureProviderError, true }), ActionResume, ReasonContinued},
 	}
 	for _, tc := range tests {
 		if got := tc.facts.reasonAgainst(tc.action); got != tc.want {
@@ -66,6 +72,8 @@ func TestRunRefusalsKeepTheirCodesAndAddStateActionsAndReason(t *testing.T) {
 			`{"error":"the request has no stopped build to continue","code":"not_continuable","state":"failed","allowed_actions":["retry","pin","archive"],"reason":"kept"}`},
 		{"continue that lost to another continue", refusalOf(retried, ActionContinue, ReasonLostRace), ErrNotContinuable,
 			`{"error":"the request has no stopped build to continue","code":"not_continuable","state":"failed","allowed_actions":["keep_build","pin","archive"],"reason":"lost_race"}`},
+		{"conclude of a running prompt", refusalOf(runFacts{state: StateRunning, source: SourcePrompt, onDashboard: true, requester: true}, ActionConclude, ""), ErrNotConcludable,
+			`{"error":"only a running investigation can be asked to conclude","code":"not_concludable","state":"running","allowed_actions":["cancel","pin","archive"],"reason":"not_investigation"}`},
 		{"retry of a retried run", refusalOf(retried, ActionRetry, ""), nil,
 			`{"error":"retry is not allowed while the run is failed","code":"invalid_transition","state":"failed","allowed_actions":["keep_build","pin","archive"],"reason":"retried"}`},
 	}

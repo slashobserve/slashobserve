@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -249,7 +250,7 @@ func (r *Registry) runPage(ctx context.Context, in instantInput) (Result, error)
 	if summary.Empty && page == 1 && emptyDiagnosable(inst) {
 		summary.Note = explainedNote(r.explainEmpty(ctx, inst, in.Query, rng), summary.Note)
 	}
-	return success("Ran a query on "+inst.UID+": "+summary.describe(), summary), nil
+	return summary.ranOn(inst, in.Query), nil
 }
 
 func pageOutOf(out queryproxy.PageResult) *pageOut {
@@ -302,7 +303,7 @@ func (r *Registry) runAdhoc(ctx context.Context, panelType spec.PanelType, in in
 	if summary.Empty && emptyDiagnosable(inst) {
 		summary.Note = explainedNote(r.explainEmpty(ctx, inst, executedText(summary, in.Query), rng), summary.Note)
 	}
-	return success("Ran a query on "+inst.UID+": "+summary.describe(), summary), nil
+	return summary.ranOn(inst, in.Query), nil
 }
 
 func resolveRunRange(ctx context.Context, from, to string) (datasource.TimeRange, Result, bool) {
@@ -504,6 +505,23 @@ func executedOf(queries []queryproxy.QueryResult) []executedQuery {
 		}
 	}
 	return out
+}
+
+func (s querySummary) ranOn(inst datasource.Instance, text string) Result {
+	res := success("Ran a query on "+inst.UID+": "+s.describe(), s)
+	res.Query = s.stepQuery(inst, text)
+	return res
+}
+
+func (s querySummary) stepQuery(inst datasource.Instance, text string) *revisions.StepQuery {
+	q := &revisions.StepQuery{DatasourceUID: inst.UID, DatasourceName: inst.Name, Text: text, Series: len(s.Series), Empty: s.Empty}
+	for _, series := range s.Series {
+		q.Points += series.Points
+	}
+	if s.Table != nil {
+		q.Rows = s.Table.TotalRows
+	}
+	return q
 }
 
 func (s querySummary) describe() string {

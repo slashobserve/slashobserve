@@ -29,6 +29,7 @@ var failureMessages = map[FailureCode]string{
 	FailureBudgetExhausted:  "the run reached the server's cost limit",
 	FailureModelCallLimit:   "the run reached its limit of model calls",
 	FailureRestrictedAnswer: "the run read data only Admins can read, so what it saved cannot go where people who are not Admins read",
+	FailureCallCeiling:      "the investigation used every model call of its budget without saving a finding",
 }
 
 func noResultMessage(source Source) string {

@@ -12,10 +12,12 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 type prior struct {
-	Agent *tools.AgentState `json:"agent_state"`
+	Agent  *tools.AgentState      `json:"agent_state"`
+	Ledger []revisions.Hypothesis `json:"ledger,omitempty"`
 }
 
 func priorSession(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, attempt int32) (prior, error) {
@@ -31,6 +33,32 @@ func priorSession(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, attemp
 		return prior{}, fmt.Errorf("decode the prior run session: %w", err)
 	}
 	return p, nil
+}
+
+// continuedFrom seeds the first session of an investigation that continues or resumes another with that run's last agent state and ledger, so the agent picks up where it stopped.
+func continuedFrom(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, into *State) error {
+	raw, err := q.GetContinuedRunSession(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get the continued run's session: %w", err)
+	}
+	var p prior
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return fmt.Errorf("decode the continued run's session: %w", err)
+	}
+	p.seed(into)
+	return nil
+}
+
+func (p prior) seed(into *State) {
+	if p.Agent != nil && (!isNull(p.Agent.Session) || !isNull(p.Agent.Carry)) {
+		into.Agent = &tools.AgentState{Session: p.Agent.Session, Carry: p.Agent.Carry, Continued: true}
+	}
+	if len(p.Ledger) > 0 {
+		into.Ledger = p.Ledger
+	}
 }
 
 func (p prior) carried() *tools.AgentState {

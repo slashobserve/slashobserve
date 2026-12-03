@@ -44,15 +44,24 @@ const (
 )
 
 type AgentState struct {
-	Session json.RawMessage `json:"session,omitempty"`
-	Carry   json.RawMessage `json:"carry,omitempty"`
+	Session   json.RawMessage `json:"session,omitempty"`
+	Carry     json.RawMessage `json:"carry,omitempty"`
+	Continued bool            `json:"continued,omitempty"`
 }
 
 type ReportedStep struct {
-	Phase   string `json:"phase"`
-	Tool    string `json:"tool"`
-	Status  string `json:"status"`
-	Message string `json:"message"`
+	Phase   string      `json:"phase"`
+	Tool    string      `json:"tool"`
+	Status  string      `json:"status"`
+	Message string      `json:"message"`
+	Budget  *StepBudget `json:"budget"`
+}
+
+type StepBudget struct {
+	From       int      `json:"from"`
+	To         int      `json:"to"`
+	Ceiling    int      `json:"ceiling"`
+	Hypotheses []string `json:"hypotheses"`
 }
 
 type AgentReport struct {
