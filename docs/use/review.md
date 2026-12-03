@@ -77,7 +77,10 @@ An agent request sent from a comment shows inside its thread, as one status line
 - "`<name>` was asked" for a connected agent.
 - The agent's reply once it ends.
 
-**View the run** opens the run's conversation at `/c/<id>`, and the built-in agent's reply carries the same link.
+While the built-in agent runs an investigation, the line sits in a card that also shows the kind, the stage it is in, such as "Testing", the question, the stage track (Orient, Hypothesize, Test, Conclude) and a mark for each step.
+The card never shows the hypothesis ledger, which only the person who asked and Admins read in the run.
+
+**View the run** opens the run's conversation at `/c/<id>`, and a reply of the built-in agent that carries no answer has the same link.
 
 A request that no loaded thread holds shows "`<name>` asked the agent" and one of these states:
 
@@ -297,10 +300,17 @@ An external agent can pick the comment up over [MCP](mcp.md).
 
 ### Read and use the answer
 
-When the run left an answer, the reply shows it as an answer card: the answer, and a chip such as "2 evidence panels" that unfolds the evidence panels in place and folds them again.
+When the run left an answer, the reply shows it as a compact answer card.
+For the built-in agent it starts with the kind of run, such as Ask or Investigate, and its steps and time, such as "9 steps · 21s", once the run loads; someone who cannot read the run sees neither.
+Then come the answer's title and its claims, each followed by the numbers of the evidence panels that show it.
+Choosing a number shows that panel in place, and choosing it again hides it.
+An answer without claims shows its text, and a chip such as "2 evidence panels" unfolds all its panels in place and folds them again.
+A line under the claims reads, for example, "Window 20:19 to 20:52 · Checked prom, ch · Not checked loki".
+**Open chat** opens the built-in agent's run at `/c/<id>`.
 The reply's own text is "Answered.", which the thread shows only when you cannot see the answer; otherwise the answer card stands in its place, so everyone who can read the thread reads what was found without opening the run.
-When the built-in agent answered, a line above the card reads as the run's header does in its chat: the kind of run, its status, and its steps, time and cost once the run loads, with **View the run**, which opens that chat.
-The line shows the kind, status and cost only to someone who can read the run; everyone else sees only the link.
+
+An answer someone shared from their own chat shows "Shared from a private ask:" above their question, and its card reads **Shared ask** with "answer and evidence only, not the conversation".
+It shows the claims and their evidence, with no steps, coverage line or **Open chat**.
 
 When the answer suggests a change to the dashboard, every reader sees "Suggested change: `<change>`".
 Someone who may reply in the thread also gets **Revise the dashboard**.
@@ -326,7 +336,6 @@ A revision the server still refuses as `provisioned` shows "This starter dashboa
 
 The person who asked gets **Create observation**, which saves the answer as an observation and opens it.
 In the web app it sits in the action row of every answer you may save that is not yet in an observation, whether or not the agent marked it worth keeping.
-Once you unfold the evidence, it moves under the evidence instead of staying in the row.
 `observe save-answer` and `save_run_answer` save it the same way.
 
 A question asked in an observation's discussion writes nothing on that observation's page, so its **Create observation** files a new observation, and the reply in the discussion stays.

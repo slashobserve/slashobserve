@@ -34,6 +34,7 @@ import {
   shownAnswer,
 } from "@/conversation/run-answer"
 import { subjectOf } from "@/conversation/send-plan"
+import { SharedAskCaption } from "@/conversation/thread-answer"
 import { askedAgentName, unansweredRun } from "@/conversation/thread-state"
 import { useComposer } from "@/conversation/use-composer"
 import { markOf } from "@/lib/author"
@@ -321,6 +322,7 @@ export function DiscussionFeed({
                     {quotedText(message.reply_to.excerpt)}
                   </p>
                 )}
+                <SharedAskCaption run={message.run ?? null} />
                 <MessageText
                   message={message}
                   people={people}
