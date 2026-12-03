@@ -69,7 +69,6 @@ var exceptions = map[string]exception{
 	"listSuggestedQuestions": {MCP: notBuilt, CLI: notBuilt},
 
 	"listFindings":                     {MCP: notBuilt, CLI: notBuilt},
-	"listObserveRequestShareTargets":   {MCP: notBuilt, CLI: notBuilt},
 	"getFinding":                       {MCP: notBuilt, CLI: notBuilt},
 	"previewObserveRequestAnswerShare": {MCP: notBuilt, CLI: notBuilt},
 	"saveFindingAsDashboard":           {MCP: notBuilt, CLI: notBuilt},
@@ -85,6 +84,8 @@ var exceptions = map[string]exception{
 	"deleteRcaPublicLink":    {MCP: publicLink, CLI: publicLink},
 	"viewPublicRca":          {MCP: publicView, CLI: publicView},
 	"viewPublicRcaSnapshot":  {MCP: publicView, CLI: publicView},
+
+	"listObserveRequestShareTargets": {MCP: notBuilt, CLI: notBuilt},
 
 	"getFolder":            {MCP: notBuilt, CLI: notBuilt},
 	"deleteFolder":         {MCP: noMCPDeletes},
