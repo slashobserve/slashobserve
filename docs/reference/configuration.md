@@ -282,6 +282,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | --- | --- | --- |
 | `SLASHOBSERVE_LLM_PROVIDER` | unset | `anthropic`, `openai` or `replay`, in any case. |
 | `SLASHOBSERVE_LLM_MODEL` | `claude-sonnet-5-5` for `anthropic` | Model name. Required for `openai`. |
+| `SLASHOBSERVE_LLM_MODELS` | unset | Comma-separated models of the same provider that people may pick for a run, besides `SLASHOBSERVE_LLM_MODEL`. |
 | `SLASHOBSERVE_LLM_API_KEY` | unset | Provider credential. |
 | `SLASHOBSERVE_LLM_API_KEY_FILE` | unset | File that holds the credential. |
 | `SLASHOBSERVE_LLM_BASE_URL` | the provider's endpoint | Endpoint URL, with a path if needed. |
@@ -315,6 +316,16 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 - Set at most one of `SLASHOBSERVE_LLM_API_KEY` and `SLASHOBSERVE_LLM_API_KEY_FILE`.
   The file's contents are trimmed of whitespace, and an empty or unreadable file stops the server at startup.
 - The server never logs the credential or echoes it in an error.
+
+### Details of `SLASHOBSERVE_LLM_MODELS`
+
+- `SLASHOBSERVE_LLM_MODEL` is the default and is always allowed, so the list never needs to repeat it.
+- Each name is trimmed, must not be empty, holds only printable ASCII with no space, and is at most 200 bytes; a repeated name counts once.
+- At most 19 models besides the default.
+- The list needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`; every model uses the same provider, credential, base URL, effort and limits.
+- Unset, every run uses the default.
+- Each run's cost comes from the price of the model it ran on.
+  With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
 
 ### Details of `SLASHOBSERVE_LLM_BASE_URL`
 

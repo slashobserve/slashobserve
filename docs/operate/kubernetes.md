@@ -87,6 +87,7 @@ Set these values to enable the built-in agent:
 
 - `llm.provider`
 - `llm.model`, when the provider needs one
+- `llm.models`, the other models people may pick for a run, if any
 - `llm.apiKey.existingSecret`
 - `llm.effort`, if you want a different effort level
 

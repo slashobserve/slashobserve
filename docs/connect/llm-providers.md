@@ -157,6 +157,7 @@ It also holds a `replay` model, priced at zero, for the replay provider that tes
 | --- | --- | --- |
 | `SLASHOBSERVE_LLM_PROVIDER` | unset | `anthropic`, `openai` or `replay`. Unset turns the agent off. |
 | `SLASHOBSERVE_LLM_MODEL` | `claude-sonnet-5-5` for `anthropic` | Required for `openai`. |
+| `SLASHOBSERVE_LLM_MODELS` | unset | Other models of the same provider that people may pick for a run; see [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models). |
 | `SLASHOBSERVE_LLM_API_KEY` | none | Required for `anthropic`. |
 | `SLASHOBSERVE_LLM_API_KEY_FILE` | none | A file holding the key. Not with `SLASHOBSERVE_LLM_API_KEY`. |
 | `SLASHOBSERVE_LLM_BASE_URL` | the provider's own | Without `/v1` for `anthropic`, with it for `openai`. |

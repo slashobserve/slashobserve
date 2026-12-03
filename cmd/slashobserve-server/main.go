@@ -1002,8 +1002,10 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 		return false, nil
 	}
 	logger.Info("llm provider configured", slog.String("provider", provider), slog.String("model", model))
-	if err := requirePricedModel(cfg, model); err != nil {
-		return false, described("invalid_config", err)
+	for _, name := range append([]string{model}, cfg.LLM.Models...) {
+		if err := requirePricedModel(cfg, name); err != nil {
+			return false, described("invalid_config", err)
+		}
 	}
 	return true, nil
 }
