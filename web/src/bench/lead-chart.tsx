@@ -18,6 +18,7 @@ import { createFieldResolver } from "@/panels/field-config"
 import { PanelBody } from "@/panels/panel-body"
 import { panelHasData } from "@/panels/panel-has-data"
 import { createSharedCursor } from "@/panels/shared-cursor"
+import { useNarrow } from "@/lib/use-narrow"
 import { SidePanel } from "@/shell/side-panel"
 import type { DataPanel } from "@/spec"
 
@@ -40,7 +41,8 @@ import {
 } from "./lead-chart-model"
 import { useRailStore } from "./rail-store"
 
-const chartHeight = 150
+const wideChartHeight = 150
+const phoneChartHeight = 110
 const noVars = {}
 
 function ignoreRangeSelect() {}
@@ -189,6 +191,7 @@ function ChartBody({
   const chat = useChatPins()
   const ask = chat?.ask ?? null
   const chartWidth = Math.floor(width)
+  const chartHeight = useNarrow() ? phoneChartHeight : wideChartHeight
   const query = useFindingPanelData({
     findingId: finding.id,
     panel,
