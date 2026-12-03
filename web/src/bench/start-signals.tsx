@@ -1,8 +1,11 @@
 import type { ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
+import { queryOptions, useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { toast } from "sonner"
 
+import { api } from "@/api/client"
+import { unwrap } from "@/api/errors"
+import type { SignalParams } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { useOpenSent } from "@/chat/open-sent"
 import type { Example } from "@/chat/examples"
@@ -15,13 +18,17 @@ import {
 } from "@/observe/queries"
 
 import { signalChangesQuery, suggestionsQuery } from "./queries"
-import { turnScopeOf, windowText, type ScopeDraft } from "./scope"
+import { turnScopeOf, type ScopeDraft } from "./scope"
 import {
+  changedHeading,
   clockText,
-  liveSignalWindow,
   movePrompts,
   moveText,
+  signalQueryOf,
+  signalReadOf,
+  suggestedCaption,
   suggestionStart,
+  suggestionWord,
 } from "./start-model"
 
 type Suggested =
@@ -64,47 +71,103 @@ export function useStartFromHome(scope: ScopeDraft) {
   return { start, chooseExample, chooseSuggestion, pending }
 }
 
-const kindWords = { ask: null, investigate: "Investigate", revise: "Change" }
+// A replay keys its reads by as_of, so live and replayed answers never share a cache entry, and leaves out limit, whose server defaults are the live reads' limits.
+function replayedSuggestions(params: SignalParams, asOf: string) {
+  const keyed = { ...params, asOf }
+  return queryOptions({
+    ...suggestionsQuery(keyed),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/signals/suggestions", {
+          params: {
+            query: {
+              ...signalQueryOf(params, asOf),
+              ...(params.tz === undefined ? {} : { tz: params.tz }),
+            },
+          },
+          signal,
+        })
+        .then(unwrap),
+  })
+}
+
+function replayedChanges(params: SignalParams, asOf: string) {
+  const keyed = { ...params, asOf }
+  return queryOptions({
+    ...signalChangesQuery(keyed),
+    queryFn: ({ signal }) =>
+      api
+        .GET("/signals/changed", {
+          params: { query: signalQueryOf(params, asOf) },
+          signal,
+        })
+        .then(unwrap),
+    refetchInterval: false,
+  })
+}
+
+function useScopeSuggestions(scope: ScopeDraft, admin: boolean): Suggested[] {
+  const read = signalReadOf(scope, admin)
+  const live = suggestionsQuery(read?.params ?? {})
+  const suggested = useQuery({
+    ...(read === null || read.asOf === null
+      ? live
+      : replayedSuggestions(read.params, read.asOf)),
+    enabled: read !== null,
+  })
+  return read === null ? [] : (suggested.data?.suggestions ?? [])
+}
+
+function SuggestionText({ suggestion }: { suggestion: Suggested }) {
+  const word = suggestionWord(suggestion)
+  return (
+    <>
+      {word === null ? null : (
+        <span className="font-medium text-foreground">{word}</span>
+      )}
+      {word === null ? null : " "}
+      {suggestion.text}
+    </>
+  )
+}
 
 export function StartSignals({
   scope,
+  admin,
   examples,
 }: {
   scope: ScopeDraft
+  admin: boolean
   examples: ReactNode
 }) {
-  const window = liveSignalWindow(scope)
-  const params = {
-    ...(window === null ? {} : { window }),
-    services: scope.services,
-    datasources: scope.datasourceUids,
-    tz: scope.timeZone,
-  }
-  const suggested = useQuery({
-    ...suggestionsQuery(params),
-    enabled: window !== null,
-  })
+  const read = signalReadOf(scope, admin)
+  const live = signalChangesQuery(read?.params ?? {})
   const changed = useQuery({
-    ...signalChangesQuery(params),
-    enabled: window !== null,
+    ...(read === null || read.asOf === null
+      ? live
+      : replayedChanges(read.params, read.asOf)),
+    enabled: read !== null,
   })
+  const suggestions = useScopeSuggestions(scope, admin)
   const { start, chooseSuggestion, pending } = useStartFromHome(scope)
-  const suggestions = window === null ? [] : (suggested.data?.suggestions ?? [])
-  const moves = window === null ? [] : (changed.data?.moves ?? [])
+  const moves = read === null ? [] : (changed.data?.moves ?? [])
+  const caption = suggestedCaption(scope)
 
   return (
     <>
       {suggestions.length === 0 ? (
         examples
       ) : (
-        <div
-          role="group"
-          aria-label="Suggested questions"
-          className="flex max-w-[720px] flex-wrap justify-center gap-2 min-[1800px]:max-w-[960px]"
-        >
-          {suggestions.map((suggestion) => {
-            const word = kindWords[suggestion.kind]
-            return (
+        <div className="flex max-w-[720px] flex-col items-center gap-1.5 min-[1800px]:max-w-[960px]">
+          {caption === null ? null : (
+            <p className="text-xs text-muted-foreground">{caption}</p>
+          )}
+          <div
+            role="group"
+            aria-label={caption ?? "Suggested questions"}
+            className="flex flex-wrap justify-center gap-2"
+          >
+            {suggestions.map((suggestion) => (
               <Button
                 key={`${suggestion.kind}:${suggestion.text}`}
                 type="button"
@@ -113,14 +176,10 @@ export function StartSignals({
                 disabled={pending}
                 onClick={() => chooseSuggestion(suggestion)}
               >
-                {word === null ? null : (
-                  <span className="font-medium text-foreground">{word}</span>
-                )}
-                {word === null ? null : " "}
-                {suggestion.text}
+                <SuggestionText suggestion={suggestion} />
               </Button>
-            )
-          })}
+            ))}
+          </div>
         </div>
       )}
       {moves.length === 0 ? null : (
@@ -129,7 +188,7 @@ export function StartSignals({
           className="flex w-full max-w-[720px] flex-col gap-1.5 min-[1800px]:max-w-[960px]"
         >
           <h2 className="text-xs text-muted-foreground">
-            What changed · {windowText(scope)} against the window before
+            {changedHeading(scope)}
           </h2>
           <ul className="flex flex-col divide-y rounded-card border">
             {moves.map((move) => {

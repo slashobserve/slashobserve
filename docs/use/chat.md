@@ -838,6 +838,9 @@ What changed compares the window ending there with the window before it, and the
 A replayed time keeps its own cached readings, apart from the live ones.
 Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a time in the future answers 400.
 
+While an Admin replays a past moment with **As of** on the Ask page, the page passes that time, so the suggestions and **What changed** still show, read as of it.
+The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the list reads "What changed · Last 1 hour as of 14 Nov 09:00 IST against the window before".
+
 ### The scope of a chat
 
 A chat holds one scope that every run in it uses: a window, the time zone you read times in, an optional replay time for Admins, and optional sets of datasources and services.
