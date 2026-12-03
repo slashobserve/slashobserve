@@ -28,7 +28,7 @@ The browser and API suites are not part of `make ci`; see [Run the API suite](#r
 - the web Vitest suite
 - `bun test` for `slashobserve-harness`
 - the Python unit tests of the benchmark adapter, which need `uv`; see [Running benchmarks](benchmarks.md)
-- the tests of the release, install, docs lint, CI change, Astronomy Shop and replicas scripts
+- the tests of the shell scripts under `scripts/`
 
 Run one part with `make test-go`, `make test-web`, `make test-harness`, `make test-benchmarks` or `make test-scripts`.
 `make test-go GO_TEST_PKGS=./internal/db/...` narrows the Go packages.
@@ -55,10 +55,10 @@ They run in the same `bun run test` as the unit tests.
 
 ## Run the API suite
 
-The API suite checks the HTTP API, the MCP endpoint, the CLI and the shop's telemetry with real requests, against a full stack.
+The API suite checks the server with real requests, against a full stack.
 
 1. Run `make e2e`.
-   It resets the isolated `slashobserve-e2e` compose stack, builds the server image from your checkout, boots the stack, and runs `scripts/e2e.sh`.
+   It resets the isolated `slashobserve-e2e` compose stack, builds the server image from your checkout, boots the stack, and runs the checks in `scripts/e2e.sh`.
 2. Read the output.
    Each check prints a `PASS` line, and the first failure prints a `FAIL` line and stops the run.
 3. Leave the stack running if you want the browser suite next.
@@ -69,36 +69,22 @@ The server answers on http://localhost:18080, and the shop on http://localhost:1
 The shop's images are the ones `make demo` pulls, so the first run downloads them.
 The stack has its own compose project, ports and state, so it runs beside your `make demo` stack and never touches it.
 
-The suite runs the replay model provider, so it never calls a live model.
+The stack runs the replay model provider, so it never calls a live model.
 Replay answers each prompt from a fixture in `e2e/fixtures/llm/`; `e2e/CLAUDE.md` describes the fixture format.
-
-The suite checks:
-
-- the API, the MCP endpoint and the CLI
-- that every datasource the stack provisions reports healthy
-- the shop's span metrics, container metrics and host metrics in Prometheus
-- the shop's logs and traces in ClickHouse, and that the ClickHouse user is read-only
-- the Grafana imports
-- a `paymentFailure` fault, which has to show in metrics, traces and logs
-- that every API call matched the OpenAPI contract, which the server checks while the suite runs
-- that the server log holds no service-account key
-
-The fault checks read only the last two minutes of data, so an error from an earlier run does not satisfy them.
 
 ## Run the browser suite
 
 The browser suite runs the Playwright specs in `web/e2e` against the e2e stack.
-It holds only the journeys a unit test cannot see break, each walked through the real stack: sign-in, dashboards and their data, live updates, layout and versions, the panel editor, comments with the agent, the Observe chat, the review, Claude Code and Grafana import journeys, and a sweep of the shell pages.
+It holds only the journeys a unit test cannot see break, each walked through the real stack.
 
 1. Run `make e2e-browser`.
    It reuses the running, healthy e2e stack, or boots one, installs Chromium, and runs the specs.
-2. When the specs finish, it also checks the OpenAPI contract and the server log, as the API suite does.
-3. After a code change, run `make e2e` again first, because reuse does not rebuild the server image.
+2. After a code change, run `make e2e` again first, because reuse does not rebuild the server image.
 
 The browser suite needs no API suite first and no more history than the boot waits for.
 `make e2e-up` does only the boot, which is what a job wants while it installs the browsers.
 `make e2e-all` runs the API suite and then the browser suite.
-Run the two one after the other and never at the same time against one stack, because both set the `paymentFailure` flag and reset it when they finish.
+Run the two one after the other and never at the same time against one stack.
 
 Specs import `test` and `expect` from `web/e2e/fixtures.ts`, which fails a test whose page logs a console error.
 The `setup` project signs in through Dex once and saves `web/e2e/.auth/user.json`.
@@ -239,16 +225,6 @@ Details of `make lint`, whose parts run alone as `make lint-go`, `make lint-web`
 
 `make audit` runs `govulncheck`, then `bun audit --prod` and `bun audit --audit-level=high` for the web and `harness/` lockfiles; the web check skips the advisories listed in `WEB_AUDIT_IGNORE` and the `harness/` checks those in `HARNESS_AUDIT_IGNORE`, both in the `Makefile`.
 
-Details of `make test-scripts`:
-
-- `scripts/release-scripts-test.sh` tests the release tag and notes scripts.
-- `scripts/install-test.sh` tests `install.sh` against fake release assets.
-- `scripts/docs-lint-test.sh` tests the docs lint rules against fixture pages.
-- `scripts/ci-changes-test.sh` tests which CI jobs a set of changed files needs.
-- `scripts/astronomy-test.sh` tests the Astronomy Shop's flag target against a fixture flag file.
-- `scripts/replicas-test.sh` tests the replicas stack's wait for a request rate in Prometheus, against a stubbed `curl`.
-- `scripts/redact-test.sh` tests `scripts/redact.sh`, the one rule that keeps every token the server mints and other secrets out of the e2e and replicas stacks' failure output.
-
 ### E2E stack settings
 
 | Variable | Default | What it sets |
@@ -269,7 +245,6 @@ Details of the e2e stack:
 - The shop's flag file and key live in `deploy/astronomy/.state/<project>`, apart from the demo's, so parallel stacks never share a flag file or a key.
 - With `SLASHOBSERVE_IMAGE` set, `deploy/astronomy/compose.prebuilt.yaml` replaces the build layer, and compose pulls the image when it is missing.
 - All ports bind to 127.0.0.1.
-- A direct `bun run e2e live-fault` reads the project from `SLASHOBSERVE_E2E_PROJECT`, so it edits the e2e stack's flag file and never the demo's.
 
 ### Waits and locks
 
@@ -279,7 +254,6 @@ Details of the e2e stack:
 | The server answering `/readyz` after that | 60 seconds |
 | Prometheus holding the shop's span metrics | 5 minutes |
 | ClickHouse holding log and trace rows | 3 minutes |
-| Prometheus holding 4 minutes of span metrics, before the import checks | 5 minutes |
 | `make e2e-up` or `make e2e-browser` finding data on a running stack | 30 seconds, then it reboots |
 | A warm stack that can be adopted | 30 minutes old at most |
 | `run`, `up` and `browser` waiting for a live `warm` | 10 minutes |

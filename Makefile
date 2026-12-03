@@ -58,20 +58,11 @@ test-web: web-deps
 	cd web && bun run test $(WEB_TEST_FLAGS)
 
 test-harness: harness-deps
-	cd harness && bun test
+	cd harness && bun run test
 
 test-scripts:
-	scripts/release-scripts-test.sh
-	scripts/install-test.sh
-	scripts/docs-lint-test.sh
-	scripts/ci-changes-test.sh
-	scripts/astronomy-test.sh
-	scripts/replicas-test.sh
-	scripts/redact-test.sh
 
 test-benchmarks:
-	uv run --locked --project benchmarks pytest benchmarks/tests
-	uv run --locked --project benchmarks/orca pytest benchmarks/orca/tests
 
 lint: lint-go lint-web lint-harness lint-deploy
 

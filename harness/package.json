@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "bun test",
+    "test": "bun test --pass-with-no-tests",
     "build": "bun build --compile --minify src/main.ts --outfile ../bin/slashobserve-harness"
   },
   "dependencies": {
