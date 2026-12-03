@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 
 import type { InboxItem } from "./inbox-item"
 
-type Decision = "grant" | "decline"
+export type Decision = "grant" | "decline"
 
 export function decisionText(decision: Decision, name: string): string {
   return decision === "grant"
@@ -28,9 +28,11 @@ export function decidedText(error: unknown): string {
 export function DatasourceAccessDecision({
   requestId,
   name,
+  onDecided,
 }: {
   requestId: string
   name: string
+  onDecided?: (decision: Decision) => void
 }) {
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
@@ -53,7 +55,10 @@ export function DatasourceAccessDecision({
 
   function run(decision: Decision) {
     decide.mutate(decision, {
-      onSuccess: () => setDone(decisionText(decision, name)),
+      onSuccess: () => {
+        setDone(decisionText(decision, name))
+        onDecided?.(decision)
+      },
       onError: (error) => setDone(decidedText(error)),
     })
   }

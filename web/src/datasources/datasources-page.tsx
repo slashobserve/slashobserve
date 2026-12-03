@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
+import { AccessRequestsSection } from "./access-requests"
 import { mcpSourcesQuery } from "./mcp-sources/queries"
 import { McpSourcesSection } from "./mcp-sources/sources-table"
 import type { DatasourceType } from "./draft"
@@ -21,6 +22,7 @@ type Props = { focusMcpSources?: boolean }
 export function DatasourcesPage({ focusMcpSources = false }: Props) {
   const [target, setTarget] = useState<Target | null>(null)
   const [addingMcp, setAddingMcp] = useState(false)
+  const [granted, setGranted] = useState(0)
   const trigger = useRef<HTMLElement | null>(null)
   const mcpHeading = useRef<HTMLHeadingElement>(null)
 
@@ -80,6 +82,13 @@ export function DatasourcesPage({ focusMcpSources = false }: Props) {
           </div>
         }
       />
+      <AccessRequestsSection
+        onGranted={(uid) => {
+          if (target?.mode === "edit" && target.uid === uid) {
+            setGranted((count) => count + 1)
+          }
+        }}
+      />
       <section aria-labelledby="datasources-heading">
         <h2 id="datasources-heading" className="mb-3 text-base font-semibold">
           Datasources
@@ -103,7 +112,7 @@ export function DatasourcesPage({ focusMcpSources = false }: Props) {
       </div>
       {target === null ? null : (
         <DatasourcePanel
-          key={target.mode === "edit" ? target.uid : "create"}
+          key={target.mode === "edit" ? `${target.uid}:${granted}` : "create"}
           target={target}
           trigger={trigger}
           onClose={() => setTarget(null)}

@@ -187,6 +187,7 @@ Every other role, key and public link gets the same answer for it as for a datas
 
 The audience is returned with the rest of the definition on `GET /api/v1/datasources/{uid}/config`, which only Admins can call.
 The Datasources page shows an **Admins only** badge on a datasource with the `admins` audience.
+Above the table, **Access requests** lists the open [requests for read access](../teams/roles.md#ask-for-read-access-to-a-datasource) to those datasources, newest first, each with the person, the reason and when they asked, and **Grant** or **Decline**; it shows only while one is open.
 For an Admin, each row of the MCP tool `list_datasources` also carries `audience`.
 Other callers never see an `admins` datasource, so their rows leave it out.
 
