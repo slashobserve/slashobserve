@@ -107,7 +107,8 @@ A person who can only comment suggests that snapshot, as with any other block.
 
 An editor's block goes on the page as `live`.
 A commenter's block is `requested`.
-It shows with a dashed border and the caption "`<name>` suggests this block", or "Observe Agent suggests this block" when an agent run wrote it.
+It shows with a dashed border and the caption "`<name>` suggests this block".
+When an agent run wrote it, the caption names the agent and the person it ran for, and the time of the run once the run loads, such as "Requested by Observe Agent for Ishan · from the run at 20:53".
 
 **Keep** makes it live and **Discard** removes it.
 Both show to an editor, and only **Discard** shows to the person who asked for the block.
