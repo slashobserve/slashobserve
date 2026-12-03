@@ -2,14 +2,16 @@ type Entry = { start: () => void }
 
 export type Limiter = {
   run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T>
+  reserve(): () => void
 }
 
 export function createLimiter(max: number): Limiter {
   let active = 0
+  let reserved = 0
   const queue: Entry[] = []
 
   function drain() {
-    while (active < max) {
+    while (active < Math.max(1, max - reserved)) {
       const entry = queue.shift()
       if (!entry) return
       entry.start()
@@ -44,6 +46,16 @@ export function createLimiter(max: number): Limiter {
         queue.push(entry)
         drain()
       })
+    },
+    reserve() {
+      reserved++
+      let held = true
+      return () => {
+        if (!held) return
+        held = false
+        reserved--
+        drain()
+      }
     },
   }
 }

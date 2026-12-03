@@ -81,6 +81,47 @@ describe("createLimiter", () => {
   })
 })
 
+describe("reserve", () => {
+  function counting(limiter: ReturnType<typeof createLimiter>) {
+    const gate = deferred()
+    let started = 0
+    const run = () =>
+      limiter.run(() => {
+        started++
+        return gate.promise
+      })
+    return { run, started: () => started, open: gate.resolve }
+  }
+
+  it("lowers the tasks run at once while held and drains when released", async () => {
+    const limiter = createLimiter(4)
+    const release = limiter.reserve()
+    const tasks = counting(limiter)
+    const runs = Array.from({ length: 4 }, tasks.run)
+    expect(tasks.started()).toBe(3)
+    release()
+    expect(tasks.started()).toBe(4)
+    tasks.open()
+    await Promise.all(runs)
+  })
+
+  it("counts a release once and never stops every task", async () => {
+    const limiter = createLimiter(2)
+    const first = limiter.reserve()
+    const second = limiter.reserve()
+    const tasks = counting(limiter)
+    const runs = Array.from({ length: 3 }, tasks.run)
+    expect(tasks.started()).toBe(1)
+    first()
+    first()
+    expect(tasks.started()).toBe(1)
+    second()
+    expect(tasks.started()).toBe(2)
+    tasks.open()
+    await Promise.all(runs)
+  })
+})
+
 describe("panelRequestLimiter", () => {
   it("runs four panel requests at once, leaving the sixth HTTP/1.1 connection for saves beside one dashboard stream", async () => {
     const gate = deferred()

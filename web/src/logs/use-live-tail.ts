@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { ApiError, toApiError } from "@/api/errors"
 import { withApiSchemas } from "@/api/schemas"
+import { panelRequestLimiter } from "@/dashboards/limiter"
 import { backoffDelay } from "@/dashboards/live/reconnect"
 import type { WireFrame } from "@/dashboards/queries"
 import { closeWhileCached } from "@/lib/page-cache"
@@ -80,6 +81,7 @@ export function useLiveTail({
     let hiddenTimer: ReturnType<typeof setTimeout> | undefined
     let attempt = 0
     let resumeFrom: string | undefined
+    let releaseConnection: (() => void) | undefined
 
     const update = (change: Partial<Held>) =>
       setHeld((current) =>
@@ -94,6 +96,8 @@ export function useLiveTail({
     const fail = (error: ApiError) => {
       source?.close()
       source = undefined
+      releaseConnection?.()
+      releaseConnection = undefined
       enter("failed", { error })
       reportFailed.current()
     }
@@ -136,6 +140,7 @@ export function useLiveTail({
       if (closed()) return
       const from = resumeFrom ?? tailStartFrom(newest.current, Date.now())
       const url = tailUrl(uid, query, from, requestZone("browser"))
+      releaseConnection ??= panelRequestLimiter.reserve()
       const stream = new EventSource(url)
       source = stream
       let ready = false
@@ -199,6 +204,8 @@ export function useLiveTail({
       probe?.abort()
       source?.close()
       source = undefined
+      releaseConnection?.()
+      releaseConnection = undefined
     }
 
     function suspend() {
