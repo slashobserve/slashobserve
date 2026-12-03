@@ -58,9 +58,17 @@ export function result(
 
 export function io(
   signal: AbortSignal = new AbortController().signal
-): TurnIO & { texts: string[] } {
+): TurnIO & { texts: string[]; attempts: number[] } {
   const texts: string[] = []
-  return { signal, tools, onText: (text) => texts.push(text), texts }
+  const attempts: number[] = []
+  return {
+    signal,
+    tools,
+    onText: (text) => texts.push(text),
+    onAttempt: () => attempts.push(texts.length),
+    texts,
+    attempts,
+  }
 }
 
 export function freshEnv(): RetryEnv & { waits: number[] } {

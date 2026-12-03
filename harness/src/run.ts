@@ -40,6 +40,7 @@ import {
   SessionError,
   type Session,
   type SessionFactory,
+  type Spend,
   type ToolCall,
   type ToolResult,
   type ToolSpec,
@@ -207,6 +208,7 @@ class RunLoop {
   private readonly mode: Mode
   private readonly runRef: RunRef
   private readonly renewBytes: number
+  private readonly maxModelCalls: number
   private readonly codeMode: boolean
   private specs: ToolSpec[] = []
   private state: RunState | undefined
@@ -260,6 +262,7 @@ class RunLoop {
       claimed.model.session_renew_bytes > 0
         ? claimed.model.session_renew_bytes
         : defaultSessionRenewBytes
+    this.maxModelCalls = claimed.agent.max_model_calls
     this.tools = claim.openRun(claimed.session)
     this.reporter = new Reporter(
       claim,
@@ -522,6 +525,13 @@ class RunLoop {
     }
   }
 
+  private spend(usage: Spend): void {
+    this.inputTokens += usage.inputTokens
+    this.outputTokens += usage.outputTokens
+    this.cacheReadTokens += usage.cacheReadTokens
+    this.cacheWriteTokens += usage.cacheWriteTokens
+  }
+
   private throwIfQuiet(error: unknown): void {
     const reason: unknown = this.cancel.signal.reason
     if (this.cancel.signal.aborted && reason instanceof RunEnded) {
@@ -536,6 +546,12 @@ class RunLoop {
     session: Session,
     results: ToolResult[] | undefined
   ): Promise<TurnStep> {
+    if (
+      this.maxModelCalls > 0 &&
+      this.modelCalls + this.failedCalls >= this.maxModelCalls
+    ) {
+      throw new Failure("model_call_limit")
+    }
     await this.reporter.report(this.usageBody(), this.notes())
     const started = Date.now()
     let answer
@@ -547,9 +563,15 @@ class RunLoop {
         onText: (text) => {
           this.reporter.push(text)
         },
+        onAttempt: () => {
+          this.reporter.restartMessage()
+        },
       })
     } catch (error) {
       this.modelMs += Date.now() - started
+      if (error instanceof CallError) {
+        this.spend(error.spent)
+      }
       this.throwIfQuiet(error)
       this.failedCalls++
       if (error instanceof CallError) {
@@ -571,10 +593,7 @@ class RunLoop {
     this.modelCalls++
     this.retries += Math.max(0, answer.attempts - 1)
     const { turn } = answer
-    this.inputTokens += turn.usage.inputTokens
-    this.outputTokens += turn.usage.outputTokens
-    this.cacheReadTokens += turn.usage.cacheReadTokens
-    this.cacheWriteTokens += turn.usage.cacheWriteTokens
+    this.spend(turn.usage)
     if (turn.toolCalls.some((call) => isSave(call.name))) {
       this.maxSaveOutputTokens = Math.max(
         this.maxSaveOutputTokens,

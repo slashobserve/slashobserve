@@ -29,10 +29,14 @@ import {
 import { IdleWatch } from "./mechanics/idle"
 import { realEnv, retry, type RetryEnv } from "./mechanics/retry"
 import { parseToolSchema } from "./mechanics/schema"
+import { estimateTokens } from "./mechanics/tokens"
 import { cutOffEarly, forCall, type Tuning } from "./mechanics/tuning"
 import {
+  addSpend,
   CallError,
+  noSpend,
   type Compaction,
+  type Spend,
   type Session,
   type Start,
   type StopReason,
@@ -71,7 +75,8 @@ export type Adapter = {
     refused: boolean
   ) => StopReason
   refusalOf?: (raw: unknown) => string
-  usage: (usage: LanguageModelUsage) => Omit<TurnUsage, "calls">
+  usageOf?: (raw: unknown) => Partial<Spend>
+  usage: (usage: LanguageModelUsage) => Spend
 }
 
 export type SessionConfig = {
@@ -114,15 +119,14 @@ function mergeMetadata(
   }
 }
 
-function addUsage(a: TurnUsage, b: TurnUsage): TurnUsage {
-  return {
-    inputTokens: a.inputTokens + b.inputTokens,
-    outputTokens: a.outputTokens + b.outputTokens,
-    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
-    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
-    calls: a.calls + b.calls,
+function charged(error: unknown, spend: Spend): unknown {
+  if (error instanceof CallError) {
+    error.spent = addSpend(error.spent, spend)
   }
+  return error
 }
+
+type Spent = { spend: Spend }
 
 function buildTools(specs: readonly ToolSpec[]): ToolSet {
   const tools: ToolSet = {}
@@ -143,6 +147,7 @@ export class ModelSession implements Session {
   private readonly config: SessionConfig
   private readonly env: RetryEnv
   private readonly instructions: Instructions | undefined
+  private readonly system: string
   private readonly buildSaves: number
   private readonly logFields: Fields
   private readonly pruner: Pruner
@@ -161,6 +166,7 @@ export class ModelSession implements Session {
     this.config = config
     this.env = env
     this.instructions = adapter.instructions(start.system)
+    this.system = start.system
     this.buildSaves = start.buildSaves
     this.logFields = start.logFields
     this.pruner = new Pruner(start.pruning)
@@ -201,7 +207,9 @@ export class ModelSession implements Session {
       call,
       deadline,
       onText: io.onText,
+      onAttempt: io.onAttempt,
       tools: buildTools(io.tools),
+      specs: io.tools,
     }
 
     const configured: Tuning = {
@@ -216,10 +224,14 @@ export class ModelSession implements Session {
     let exchange = await this.exchange(sent, tuning, scope)
     if (cutOffEarly(configured, tuning, exchange.stop)) {
       const cutOff = exchange
-      exchange = await this.exchange(sent, configured, scope)
+      exchange = await this.exchange(sent, configured, scope).catch(
+        (error: unknown) => {
+          throw charged(error, cutOff.usage)
+        }
+      )
       exchange = {
         ...exchange,
-        usage: { ...addUsage(cutOff.usage, exchange.usage), calls: 1 },
+        usage: { ...addSpend(cutOff.usage, exchange.usage), calls: 1 },
         attempts: cutOff.attempts + exchange.attempts,
       }
     }
@@ -276,36 +288,69 @@ export class ModelSession implements Session {
     scope: Scope
   ): Promise<Exchange> {
     const sent = this.adapter.breakpoint(messages)
+    const failed: Spent = { spend: noSpend }
     const retried = await retry(
-      () => this.streamOnce(sent, tuning, scope),
+      () => this.streamOnce(sent, tuning, scope, failed),
       scope.call,
       scope.deadline === undefined
         ? { env: this.env, logFields: this.logFields }
         : { deadline: scope.deadline, env: this.env, logFields: this.logFields }
     ).catch((error: unknown) => {
       scope.turn.throwIfAborted()
-      throw error
+      throw charged(error, failed.spend)
     })
     const { value: streamed, attempts } = retried
-    const stop = this.adapter.stopReason(
-      streamed.finish,
-      streamed.calls.length > 0,
-      streamed.refusal !== ""
-    )
+    const usage = addSpend(this.adapter.usage(streamed.usage), failed.spend)
+    let stop: StopReason
+    try {
+      stop = this.adapter.stopReason(
+        streamed.finish,
+        streamed.calls.length > 0,
+        streamed.refusal !== ""
+      )
+    } catch (error) {
+      throw charged(error, usage)
+    }
+    return { streamed, stop, attempts, usage: { ...usage, calls: 1 } }
+  }
+
+  private spendOf(
+    usage: LanguageModelUsage | undefined,
+    reported: Partial<Spend>,
+    started: boolean,
+    messages: ModelMessage[],
+    scope: Scope
+  ): Spend {
+    if (
+      usage !== undefined &&
+      (usage.inputTokens !== undefined || usage.outputTokens !== undefined)
+    ) {
+      return this.adapter.usage(usage)
+    }
+    if (Object.keys(reported).length > 0) {
+      return { ...noSpend, ...reported }
+    }
+    if (!started) {
+      return noSpend
+    }
     return {
-      streamed,
-      stop,
-      attempts,
-      usage: { ...this.adapter.usage(streamed.usage), calls: 1 },
+      ...noSpend,
+      inputTokens: estimateTokens([
+        this.system,
+        JSON.stringify(messages),
+        JSON.stringify(scope.specs),
+      ]),
     }
   }
 
   private async streamOnce(
     messages: ModelMessage[],
     tuning: Tuning,
-    scope: Scope
+    scope: Scope,
+    failed: Spent
   ): Promise<Streamed> {
     const { adapter } = this
+    scope.onAttempt()
     const watch = new IdleWatch(this.config.idleTimeoutMs)
     watch.touch()
     const signal = AbortSignal.any([scope.call, watch.signal])
@@ -331,13 +376,16 @@ export class ModelSession implements Session {
     const open = new Map<string, TextPart | ReasoningPart>()
     let finish: Finish | undefined
     let usage: LanguageModelUsage | undefined
-    let failed = false
+    let reported: Partial<Spend> = {}
+    let started = false
+    let broken = false
     let failure: unknown
     try {
       for await (const part of result.stream) {
         watch.touch()
         switch (part.type) {
           case "text-start": {
+            started = true
             const textPart: TextPart = { type: "text", text: "" }
             open.set(part.id, textPart)
             parts.push(textPart)
@@ -355,6 +403,7 @@ export class ModelSession implements Session {
             break
           }
           case "reasoning-start": {
+            started = true
             const reasoning: ReasoningPart = {
               type: "reasoning",
               text: "",
@@ -385,9 +434,12 @@ export class ModelSession implements Session {
             break
           }
           case "raw":
+            started = true
             refusal += adapter.refusalOf?.(part.rawValue) ?? ""
+            reported = { ...reported, ...adapter.usageOf?.(part.rawValue) }
             break
           case "tool-call": {
+            started = true
             if (part.providerExecuted === true) {
               break
             }
@@ -410,25 +462,36 @@ export class ModelSession implements Session {
             usage = part.totalUsage
             break
           case "error":
-            if (!failed) {
-              failed = true
+            if (!broken) {
+              broken = true
               failure = part.error
             }
             break
           case "abort":
-            failed = true
+            broken = true
             break
         }
       }
     } catch (error) {
-      failed = true
+      broken = true
       failure = error
     } finally {
       watch.stop()
     }
 
     const context = this.errorContext(scope)
-    if (failed || signal.aborted) {
+    if (
+      broken ||
+      signal.aborted ||
+      finish === undefined ||
+      usage === undefined
+    ) {
+      failed.spend = addSpend(
+        failed.spend,
+        this.spendOf(usage, reported, started, messages, scope)
+      )
+    }
+    if (broken || signal.aborted) {
       throw toCallError(
         failure,
         context,
@@ -467,5 +530,7 @@ type Scope = {
   call: AbortSignal
   deadline: number | undefined
   onText: (text: string) => void
+  onAttempt: () => void
   tools: ToolSet
+  specs: readonly ToolSpec[]
 }

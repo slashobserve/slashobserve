@@ -1,16 +1,10 @@
 import { screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { OriginFields } from "@/observe/request-origin"
 import { completing } from "@/test/api-fixtures"
 import { renderWithProviders } from "@/test/render"
 
-import {
-  opensBuildPage,
-  RequestTurn,
-  workingText,
-  type TurnSummary,
-} from "./request-turn"
+import { RequestTurn, workingText, type TurnSummary } from "./request-turn"
 
 const fetchMock = vi.hoisted(() => vi.fn())
 
@@ -189,56 +183,115 @@ describe("RequestTurn while a run settles", () => {
   })
 })
 
-const building: OriginFields &
-  Pick<TurnSummary, "status" | "dashboard_id" | "build"> = {
-  intent: "apply",
-  base_version: null,
-  comment_id: null,
-  status: "running",
-  dashboard_id: null,
-  build: {
-    saves: 1,
-    panels: 1,
-    planned_panels: 4,
-    title: "Checkout",
-    updated_at: "2026-11-06T10:00:30Z",
-  },
+const build: TurnSummary["build"] = {
+  saves: 1,
+  panels: 1,
+  planned_panels: 4,
+  title: "Checkout",
+  updated_at: "2026-11-06T10:00:30Z",
 }
 
-describe("opensBuildPage", () => {
-  it("opens the canvas once a new dashboard has a saved panel", () => {
-    expect(
-      opensBuildPage({ request: building, own: true, onChatPage: true })
-    ).toBe(true)
+describe("RequestTurn moving the chat page with its run", () => {
+  const requestId = "b1c2d3e4-1b2c-4d3e-8f4a-5b6c7d8e9f02"
+  const dashboardId = "d1c2d3e4-1b2c-4d3e-8f4a-5b6c7d8e9f03"
+  const chatId = "c1c2d3e4-1b2c-4d3e-8f4a-5b6c7d8e9f04"
+  const queued: TurnSummary = {
+    ...failed,
+    id: requestId,
+    intent: "ask",
+    base_version: null,
+    requested_by: { id: "viewer-1", name: "Ada" },
+    status: "queued",
+    state: "queued",
+    allowed_actions: [],
+    error: null,
+    failure_code: null,
+    finished_at: null,
+  }
+
+  function serveRun(run: object) {
+    fetchMock.mockImplementation((input: Request | string) => {
+      const path = new URL(
+        input instanceof Request ? input.url : input,
+        "http://localhost"
+      ).pathname
+      const body = path.startsWith("/api/v1/chats/")
+        ? { chat: { id: chatId, dashboard_id: dashboardId }, turns: [] }
+        : { request: { ...queued, steps: [], chat_id: chatId, ...run } }
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        })
+      )
+    })
+  }
+
+  function renderOnChatPage(summary: TurnSummary) {
+    return renderWithProviders(
+      <RequestTurn summary={summary} loadSteps={false} onRetried={vi.fn()} />,
+      {
+        route: {
+          path: "/c/$requestId",
+          url: `/c/${requestId}`,
+        },
+      }
+    )
+  }
+
+  it("opens the build page when the run it watched saves a first panel", async () => {
+    serveRun({ status: "running", state: "running", build })
+    const { router } = renderOnChatPage(queued)
+    await waitFor(() =>
+      expect(router?.state.location.pathname).toBe(`/b/${requestId}`)
+    )
   })
 
-  it("keeps a question on the chat page until a build exists", () => {
-    expect(
-      opensBuildPage({
-        request: { ...building, build: null },
-        own: true,
-        onChatPage: true,
-      })
-    ).toBe(false)
+  it("opens the saved dashboard with its chat when the run it watched finished a build", async () => {
+    serveRun({
+      status: "succeeded",
+      state: "succeeded",
+      intent: "apply",
+      result_kind: "answer",
+      result_version: 1,
+      dashboard_id: dashboardId,
+    })
+    const { router } = renderOnChatPage(queued)
+    await waitFor(() =>
+      expect(router?.state.location.pathname).toMatch(
+        new RegExp(`^/d/${dashboardId}`)
+      )
+    )
+    expect(router?.state.location.search).toEqual({
+      tab: "chat",
+      chat: chatId,
+    })
   })
 
-  it("stays put for a finished run, another person's run and the pane", () => {
-    const base = { request: building, own: true, onChatPage: true }
-    expect(
-      opensBuildPage({ ...base, request: { ...building, status: "failed" } })
-    ).toBe(false)
-    expect(opensBuildPage({ ...base, own: false })).toBe(false)
-    expect(opensBuildPage({ ...base, onChatPage: false })).toBe(false)
+  it("stays on a chat page the person opened while the build runs", async () => {
+    serveRun({ status: "running", state: "running", build })
+    const { router } = renderOnChatPage({
+      ...queued,
+      status: "running",
+      state: "running",
+      build,
+    })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await new Promise((settle) => setTimeout(settle, 20))
+    expect(router?.state.location.pathname).toBe(`/c/${requestId}`)
   })
 
-  it("never moves a revision of an existing dashboard", () => {
-    expect(
-      opensBuildPage({
-        request: { ...building, dashboard_id: "d1" },
-        own: true,
-        onChatPage: true,
-      })
-    ).toBe(false)
+  it("keeps an answer on the chat page", async () => {
+    serveRun({
+      status: "succeeded",
+      state: "succeeded",
+      result_kind: "answer",
+      finding: null,
+    })
+    const { router } = renderOnChatPage(queued)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await new Promise((settle) => setTimeout(settle, 20))
+    expect(router?.state.location.pathname).toBe(`/c/${requestId}`)
   })
 })
 
@@ -250,9 +303,9 @@ describe("workingText", () => {
   })
 
   it("names the dashboard being built or revised", () => {
-    expect(
-      workingText({ dashboard_id: null, build: building.build }, undefined)
-    ).toBe("Building the dashboard")
+    expect(workingText({ dashboard_id: null, build }, undefined)).toBe(
+      "Building the dashboard"
+    )
     expect(workingText({ dashboard_id: "d1", build: null }, undefined)).toBe(
       "Revising the dashboard"
     )

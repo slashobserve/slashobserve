@@ -38,6 +38,7 @@ describe("createSession", () => {
       signal: live,
       tools: [],
       onText: () => {},
+      onAttempt: () => {},
     })
     expect(answer.turn.toolCalls.map((c) => c.name)).toEqual([
       "list_datasources",

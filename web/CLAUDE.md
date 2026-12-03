@@ -27,7 +27,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - Responses are checked against the generated zod schemas in `validateResponses`; a mismatch throws `ApiError` `unexpected_response`, which names the route and never the data.
   A member the document does not declare is only reported in development and passed through, so a tab left open across a server upgrade that adds a field keeps working; fixtures stay strict.
   The middleware parses a success body once and hands openapi-fetch that value.
-- Every other boundary (storage, stream payloads, `postMessage`, address parameters) parses with zod through `parseJson` or `validItems` (`src/lib/parse.ts`) and falls back to the reader's default.
+- Every other boundary (storage, `postMessage`, address parameters) parses with zod through `parseJson` or `validItems` (`src/lib/parse.ts`) and falls back to the reader's default.
+  Stream payloads parse through `parsePayload`, which drops the members the document does not declare, as `validateResponses` passes them, and falls back the same way on any other problem.
 - Test fakes match the API document: build them with `fixture` or `completing` (`src/test/api-fixtures.ts`), never loosen a schema.
 - Zustand holds UI-only state; never copy server data into a store, and events only invalidate query keys.
 - The browser never calls a datasource: query lint comes only from `POST /api/v1/datasources/{uid}/lint`, and codemirror-promql never gets a `remote`.
@@ -39,11 +40,13 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); agent text renders backtick code spans as code and everything else literally, so links, images and headings never render.
 - Who made a change is the server's `actor.label` and `actor.client`; `src/lib/origin.ts` adds only the words Web, CLI and API.
 - `src/observe/request-actions.tsx` is the only place Cancel, Stop and Continue render, from `allowed_actions`, `can_cancel`, `state` and `result_kind`; the browser never derives them from other fields.
-- Every build read goes through `readBuild` (`src/observe/build.ts`), which treats a 404 `not_found` as a finished run.
+- Every build read goes through `readBuild` (`src/observe/build.ts`), which treats a 404 `not_found` as a finished run when `buildBecameVersion` says the build is becoming a version.
+- `runPage` (`src/observe/run-page.ts`) is the one place that decides where a run's page goes as the run moves (its chat, its build page or the saved dashboard with the chat open), from `state`, `result_kind` and where the viewer is; every automatic navigation tied to a run goes through `useRunPageMove`, never an effect of its own.
 - `deliveryGate` (`src/conversation/delivery.ts`) is the one rule for when a composer may send to an agent, and `planSend` (`send-plan.ts`) the one rule for what a send does.
 - Shell pages read activity only through `useActivitySubscription` on the shell's one stream (`src/live/activity-stream.tsx`), never an EventSource of their own.
 - Keep long-lived streams per page few, because HTTP/1.1 allows 6 connections per origin.
   A shell page has the shell's activity stream and at most one stream of its own (the logs live tail or the audit log's follow); a dashboard has only its own event stream.
+  The live tail holds `panelRequestLimiter.reserve()` while its stream is open, so the logs page runs three panel requests at once beside the two streams and a write still finds a connection.
   The shell stream closes while the tab is hidden, the dashboard stream and the live tail after 15 seconds hidden, and the audit follow stays open until it is switched off.
 - Pins change only through `usePinMutation`.
 - `src/shortcuts/chords.ts` is the one list of key bindings, and `docs/use/keyboard-shortcuts.md` mirrors it.

@@ -82,6 +82,7 @@ func (e *PanelFailedError) Issue() spec.Issue {
 type RCABlock struct {
 	Kind       Kind            `json:"kind"`
 	Markdown   string          `json:"markdown"`
+	AgentText  bool            `json:"agent_text"`
 	SnapshotID string          `json:"snapshot_id"`
 	Title      string          `json:"title"`
 	Panel      json.RawMessage `json:"panel"`
@@ -92,10 +93,11 @@ type RCABlock struct {
 func (b RCABlock) MarshalJSON() ([]byte, error) {
 	if b.Kind == KindText {
 		return json.Marshal(struct {
-			Kind     Kind   `json:"kind"`
-			Markdown string `json:"markdown"`
-			Width    Width  `json:"width"`
-		}{b.Kind, b.Markdown, b.Width})
+			Kind      Kind   `json:"kind"`
+			Markdown  string `json:"markdown"`
+			AgentText bool   `json:"agent_text,omitempty"`
+			Width     Width  `json:"width"`
+		}{b.Kind, b.Markdown, b.AgentText, b.Width})
 	}
 	return json.Marshal(struct {
 		Kind       Kind            `json:"kind"`
@@ -195,7 +197,7 @@ func rcaBlocks(blocks []dbsqlc.ObservationBlock, refs map[pgtype.UUID]snapshotRe
 			if err := json.Unmarshal(b.Body, &body); err != nil {
 				return nil, fmt.Errorf("decode text block: %w", err)
 			}
-			item.Markdown = body.Markdown
+			item.Markdown, item.AgentText = body.Markdown, b.AgentText
 			out = append(out, item)
 			continue
 		}

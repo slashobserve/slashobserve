@@ -8,7 +8,8 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock.
 - `Service.admit` is the one place a claimed run is checked.
-- `Service.sweep` runs in the claim transaction and in the `agent_requests_sweep` job; it expires outside runs unheld for `UnclaimedFor` as `agent_unavailable`.
+- `Service.sweep` runs in the `agent_requests_sweep` job and in a claim's transaction at most once every `ClaimSweepEvery` (5 s) on each server (`sweepGate`), so claim polls do not each sweep under the fleet-wide claim lock; it expires outside runs unheld for `UnclaimedFor` as `agent_unavailable`.
+  The claim query itself skips exhausted, canceling and committed runs, so a skipped sweep only delays settling them; an outside run just past `UnclaimedFor` may still go to its own assignee's claim in that window.
 - `queue_position` is computed on read, never stored.
 - An observe request has no dashboard until it finishes; look up a saved version by request id only.
 
@@ -68,6 +69,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - `ListAgentRequestBuildState` is the only reader of build progress, `continued_by` and `retried_by`, one batch per page.
 - `buildState.progressFor` is the one place that nulls the build `title` for anyone but the requester.
 - `settled` reads `GetRunSessionSettled` only at the rendered row's claim epoch, without locking the session.
+- A commit and the run's success are two transactions, so between them reads take the result from the marker: `PendingResultOf` (`pending.go`) is the one rule, for the request read and list, the dashboard revisions view and `GET /agents`, that gives a `running` or `canceling` marked run its `settled`, `result_kind`, `result_version`, `intent`, `dashboard_id` and `build_state` (`committed` or `proposed`); its `state`, `url` and `finished_at` wait for the success, and a `version` marker whose version was deleted with its dashboard reports nothing.
 - Each `admissionCheck` (`outcome.go`) has its own failure message, so `check_failed` names the check.
 - `revisions.Request.WriteOrigin` is the one decision of the origin a run's writes record.
 - `AssigneeActor` is the one actor derived from a run's assignee.

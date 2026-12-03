@@ -181,7 +181,7 @@ func TestRevisionsCarryTheActionsTheCallerMayTake(t *testing.T) {
 	dash := seedDashboard(t, d, 1)
 	stopped := submit(t, svc, dash, "fails with a build")
 	claimed, _ := claimOne(t, svc)
-	if _, err := d.Queries().UpsertAgentRequestBuild(reading(context.Background()), dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(reading(context.Background()), dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: claimed.ID, DashboardID: dash, BaseVersion: pgtype.Int4{Int32: 1, Valid: true}, Spec: []byte(`{}`), Panels: 1, ClaimEpoch: claimed.ClaimEpoch,
 	}); err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ func TestAStoppedBuildOnAStarterDashboardIsNotOfferedKeepBuild(t *testing.T) {
 	dash := seedDashboard(t, d, 1)
 	stopped := submit(t, svc, dash, "fails with a build")
 	claimed, _ := claimOne(t, svc)
-	if _, err := d.Queries().UpsertAgentRequestBuild(reading(context.Background()), dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(reading(context.Background()), dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: claimed.ID, DashboardID: dash, BaseVersion: pgtype.Int4{Int32: 1, Valid: true}, Spec: []byte(`{}`), Panels: 1, ClaimEpoch: claimed.ClaimEpoch,
 	}); err != nil {
 		t.Fatal(err)

@@ -328,7 +328,7 @@ func citeBlocks(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observatio
 	}
 	updated, err := q.UpdateBlock(ctx, dbsqlc.UpdateBlockParams{
 		ID: run.ID, Version: run.Version, FromStates: BlockMachine.From(BlockUpdate),
-		Body: body, Width: run.Width, Position: run.Position,
+		Body: body, Width: run.Width, Position: run.Position, AgentText: true,
 	})
 	if err != nil {
 		return fmt.Errorf("update run block: %w", err)

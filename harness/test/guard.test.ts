@@ -162,6 +162,7 @@ const serverAgent: AgentSettings = {
   grounding: "off",
   brief_sweep: false,
   session_renew_bytes: 0,
+  max_model_calls: 0,
   code_mode: false,
 }
 

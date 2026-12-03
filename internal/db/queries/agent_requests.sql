@@ -80,45 +80,69 @@ WHERE id = @id AND status = 'running' AND claim_epoch = @claim_epoch
 RETURNING cancel_requested_at;
 
 -- name: FailExhaustedAgentRequests :many
-UPDATE agent_requests r
-SET state = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'failed' ELSE 'succeeded' END,
-  status = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'failed' ELSE 'succeeded' END,
-  result_kind = CASE WHEN (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') THEN 'observation' WHEN coalesce(saved.version, r.committed_version) IS NOT NULL THEN 'version' WHEN (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') THEN 'proposal' ELSE r.result_kind END,
-  result_version = coalesce(saved.version, r.committed_version),
-  intent = CASE WHEN coalesce(saved.version, r.committed_version) IS NOT NULL THEN 'apply' ELSE r.intent END,
-  dashboard_id = coalesce(r.dashboard_id, saved.dashboard_id, r.committed_dashboard_id),
-  error = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'agent run did not finish' END,
-  failure_code = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'lease_expired' END,
+WITH target AS (
+  SELECT r.id, coalesce(saved.version, r.committed_version) AS saved_version,
+    coalesce(r.dashboard_id, saved.dashboard_id, r.committed_dashboard_id) AS dashboard_id,
+    (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AS has_finding,
+    (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') AS has_proposal,
+    (coalesce(saved.version, r.committed_version) IS NOT NULL OR f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding'
+      OR pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') AS kept,
+    r.result_kind, r.intent
+  FROM agent_requests r
+  LEFT JOIN dashboard_versions saved ON saved.agent_request_id = r.id AND (r.dashboard_id IS NULL OR saved.dashboard_id = r.dashboard_id)
+  LEFT JOIN findings f ON f.agent_request_id = r.id
+  LEFT JOIN LATERAL (SELECT p.id FROM proposals p WHERE p.run_id = r.id LIMIT 1) pr ON true
+  WHERE r.status = 'running' AND r.state = ANY(@from_states::text[])
+    AND r.lease_until < clock_timestamp() AND (r.attempts >= @max_attempts::integer OR r.committed_kind IS NOT NULL)
+  FOR NO KEY UPDATE OF r
+)
+UPDATE agent_requests
+SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
+  status = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
+  result_kind = CASE WHEN t.has_finding THEN 'observation' WHEN t.saved_version IS NOT NULL THEN 'version' WHEN t.has_proposal THEN 'proposal' ELSE t.result_kind END,
+  result_version = t.saved_version,
+  intent = CASE WHEN t.saved_version IS NOT NULL THEN 'apply' ELSE t.intent END,
+  dashboard_id = t.dashboard_id,
+  error = CASE WHEN NOT t.kept THEN 'agent run did not finish' END,
+  failure_code = CASE WHEN NOT t.kept THEN 'lease_expired' END,
   lease_until = NULL,
   finished_at = clock_timestamp()
-FROM agent_requests e
-LEFT JOIN dashboard_versions saved ON saved.agent_request_id = e.id AND (e.dashboard_id IS NULL OR saved.dashboard_id = e.dashboard_id)
-LEFT JOIN findings f ON f.agent_request_id = e.id
-LEFT JOIN LATERAL (SELECT p.id FROM proposals p WHERE p.run_id = e.id LIMIT 1) pr ON true
-WHERE r.id = e.id AND r.status = 'running' AND r.state = ANY(@from_states::text[])
-  AND r.lease_until < clock_timestamp() AND (r.attempts >= @max_attempts::integer OR r.committed_kind IS NOT NULL)
-RETURNING r.*;
+FROM target t
+WHERE agent_requests.id = t.id
+RETURNING agent_requests.*;
 
 -- name: SettleCanceledAgentRequests :many
-UPDATE agent_requests r
-SET state = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'canceled' ELSE 'succeeded' END,
-  status = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'failed' ELSE 'succeeded' END,
-  result_kind = CASE WHEN (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') THEN 'observation' WHEN coalesce(saved.version, r.committed_version) IS NOT NULL THEN 'version' WHEN (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') THEN 'proposal' ELSE r.result_kind END,
-  result_version = coalesce(saved.version, r.committed_version),
-  intent = CASE WHEN coalesce(saved.version, r.committed_version) IS NOT NULL THEN 'apply' ELSE r.intent END,
-  dashboard_id = coalesce(r.dashboard_id, saved.dashboard_id, r.committed_dashboard_id),
-  error = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN @message::text END,
-  failure_code = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'canceled' END,
+WITH target AS (
+  SELECT r.id, coalesce(saved.version, r.committed_version) AS saved_version,
+    coalesce(r.dashboard_id, saved.dashboard_id, r.committed_dashboard_id) AS dashboard_id,
+    (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AS has_finding,
+    (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') AS has_proposal,
+    (coalesce(saved.version, r.committed_version) IS NOT NULL OR f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding'
+      OR pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') AS kept,
+    r.result_kind, r.intent
+  FROM agent_requests r
+  LEFT JOIN dashboard_versions saved ON saved.agent_request_id = r.id AND (r.dashboard_id IS NULL OR saved.dashboard_id = r.dashboard_id)
+  LEFT JOIN findings f ON f.agent_request_id = r.id
+  LEFT JOIN LATERAL (SELECT p.id FROM proposals p WHERE p.run_id = r.id LIMIT 1) pr ON true
+  WHERE r.status IN ('queued', 'running') AND r.state = ANY(@from_states::text[])
+    AND r.cancel_requested_at IS NOT NULL
+    AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
+  FOR NO KEY UPDATE OF r
+)
+UPDATE agent_requests
+SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'canceled' END,
+  status = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
+  result_kind = CASE WHEN t.has_finding THEN 'observation' WHEN t.saved_version IS NOT NULL THEN 'version' WHEN t.has_proposal THEN 'proposal' ELSE t.result_kind END,
+  result_version = t.saved_version,
+  intent = CASE WHEN t.saved_version IS NOT NULL THEN 'apply' ELSE t.intent END,
+  dashboard_id = t.dashboard_id,
+  error = CASE WHEN NOT t.kept THEN @message::text END,
+  failure_code = CASE WHEN NOT t.kept THEN 'canceled' END,
   lease_until = NULL,
   finished_at = clock_timestamp()
-FROM agent_requests e
-LEFT JOIN dashboard_versions saved ON saved.agent_request_id = e.id AND (e.dashboard_id IS NULL OR saved.dashboard_id = e.dashboard_id)
-LEFT JOIN findings f ON f.agent_request_id = e.id
-LEFT JOIN LATERAL (SELECT p.id FROM proposals p WHERE p.run_id = e.id LIMIT 1) pr ON true
-WHERE r.id = e.id AND r.status IN ('queued', 'running') AND r.state = ANY(@from_states::text[])
-  AND r.cancel_requested_at IS NOT NULL
-  AND (r.state = 'queued' OR r.lease_until IS NULL OR r.lease_until < clock_timestamp())
-RETURNING r.*;
+FROM target t
+WHERE agent_requests.id = t.id
+RETURNING agent_requests.*;
 
 -- name: SettleAgentRequest :one
 WITH target AS (
@@ -303,7 +327,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   r.failure_code, r.build_saved_at, r.continues_id, r.continue_note,
   r.title, r.pinned_at, r.observation_id, r.chat_id,
   r.base_version, r.comment_id, r.thread_message_id, r.subject_observation_id,
-  r.as_of,
+  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id,
   r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.anchor, r.block_id,
   ch.observation_id AS chat_observation_id,
   d.title AS dashboard_title,
@@ -342,7 +366,7 @@ SELECT r.id, r.intent, r.kind, r.investigation, r.trigger, r.prompt, r.dashboard
   r.failure_code, r.build_saved_at, r.continues_id, r.continue_note,
   r.title, r.pinned_at, r.observation_id, r.chat_id,
   r.base_version, r.comment_id, r.thread_message_id, r.subject_observation_id,
-  r.as_of,
+  r.as_of, r.committed_kind, r.committed_version, r.committed_dashboard_id,
   r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.anchor, r.block_id,
   ch.observation_id AS chat_observation_id,
   d.title AS dashboard_title,
@@ -537,29 +561,40 @@ SELECT coalesce(
 )::text AS name;
 
 -- name: ExpireUnclaimedAgentRequests :many
-UPDATE agent_requests r
-SET state = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'failed' ELSE 'succeeded' END,
-  status = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'failed' ELSE 'succeeded' END,
-  result_kind = CASE WHEN (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') THEN 'observation' WHEN coalesce(saved.version, r.committed_version) IS NOT NULL THEN 'version' WHEN (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') THEN 'proposal' ELSE r.result_kind END,
-  result_version = coalesce(saved.version, r.committed_version),
-  intent = CASE WHEN coalesce(saved.version, r.committed_version) IS NOT NULL THEN 'apply' ELSE r.intent END,
-  dashboard_id = coalesce(r.dashboard_id, saved.dashboard_id, r.committed_dashboard_id),
-  error = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN @message::text END,
-  failure_code = CASE WHEN (coalesce(saved.version, r.committed_version) IS NULL AND NOT (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AND NOT (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal')) THEN 'agent_unavailable' END,
+WITH target AS (
+  SELECT r.id, coalesce(saved.version, r.committed_version) AS saved_version,
+    coalesce(r.dashboard_id, saved.dashboard_id, r.committed_dashboard_id) AS dashboard_id,
+    (f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding') AS has_finding,
+    (pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') AS has_proposal,
+    (coalesce(saved.version, r.committed_version) IS NOT NULL OR f.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'finding'
+      OR pr.id IS NOT NULL OR r.committed_kind IS NOT DISTINCT FROM 'proposal') AS kept,
+    r.result_kind, r.intent
+  FROM agent_requests r
+  LEFT JOIN dashboard_versions saved ON saved.agent_request_id = r.id AND (r.dashboard_id IS NULL OR saved.dashboard_id = r.dashboard_id)
+  LEFT JOIN findings f ON f.agent_request_id = r.id
+  LEFT JOIN LATERAL (SELECT p.id FROM proposals p WHERE p.run_id = r.id LIMIT 1) pr ON true
+  WHERE r.status IN ('queued', 'running')
+    AND r.state = ANY(@from_states::text[])
+    AND r.assigned_kind <> 'builtin'
+    AND r.cancel_requested_at IS NULL
+    AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
+    AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => @unclaimed_seconds::double precision)
+  FOR NO KEY UPDATE OF r
+)
+UPDATE agent_requests
+SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
+  status = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
+  result_kind = CASE WHEN t.has_finding THEN 'observation' WHEN t.saved_version IS NOT NULL THEN 'version' WHEN t.has_proposal THEN 'proposal' ELSE t.result_kind END,
+  result_version = t.saved_version,
+  intent = CASE WHEN t.saved_version IS NOT NULL THEN 'apply' ELSE t.intent END,
+  dashboard_id = t.dashboard_id,
+  error = CASE WHEN NOT t.kept THEN @message::text END,
+  failure_code = CASE WHEN NOT t.kept THEN 'agent_unavailable' END,
   lease_until = NULL,
   finished_at = clock_timestamp()
-FROM agent_requests e
-LEFT JOIN dashboard_versions saved ON saved.agent_request_id = e.id AND (e.dashboard_id IS NULL OR saved.dashboard_id = e.dashboard_id)
-LEFT JOIN findings f ON f.agent_request_id = e.id
-LEFT JOIN LATERAL (SELECT p.id FROM proposals p WHERE p.run_id = e.id LIMIT 1) pr ON true
-WHERE r.id = e.id
-  AND r.status IN ('queued', 'running')
-  AND r.state = ANY(@from_states::text[])
-  AND r.assigned_kind <> 'builtin'
-  AND r.cancel_requested_at IS NULL
-  AND (r.state = 'queued' OR r.lease_until < clock_timestamp())
-  AND greatest(r.created_at, coalesce(r.lease_until, r.created_at)) < clock_timestamp() - make_interval(secs => @unclaimed_seconds::double precision)
-RETURNING r.*;
+FROM target t
+WHERE agent_requests.id = t.id
+RETURNING agent_requests.*;
 
 -- name: SetRequestObservation :one
 UPDATE agent_requests SET observation_id = @observation_id WHERE id = @id

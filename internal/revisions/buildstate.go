@@ -37,8 +37,8 @@ var BuildStates = lifecycle.Derived{Name: "build", States: []lifecycle.DerivedSt
 	{Name: string(BuildStale), When: "A stopped build whose dashboard has a newer version than the one it started from: it can no longer be kept, and Continue moves it onto the newer version."},
 	{Name: string(BuildKept), When: "The requester saved the stopped build as a version (`build_saved_at` is set)."},
 	{Name: string(BuildMoved), When: "Another run continues this one and took the build (`continued_by` names it)."},
-	{Name: string(BuildCommitted), When: "The run finished and its build became the version in `result_version`."},
-	{Name: string(BuildProposed), When: "The run finished and its build became a proposal."},
+	{Name: string(BuildCommitted), When: "The run's build became the version in `result_version`; a run still `running` or `canceling` reads it from the moment that version is saved."},
+	{Name: string(BuildProposed), When: "The run's build became a proposal; a run still `running` or `canceling` reads it from the moment that proposal is opened."},
 }}
 
 type buildFacts struct {
@@ -81,9 +81,13 @@ func stoppedBuildState(f buildFacts) BuildState {
 }
 
 func buildFactsOf(row dbsqlc.ListAgentRequestBuildStateRow) buildFacts {
+	result := ResultKind(row.ResultKind)
+	if pending, ok := PendingResultOf(CommitMarker{State: State(row.RunState), Kind: row.CommittedKind, Version: row.CommittedVersion}); ok {
+		result = pending.Kind
+	}
 	return buildFacts{
 		run:    State(row.RunState),
-		result: ResultKind(row.ResultKind),
+		result: result,
 		held:   row.Saves.Valid,
 		panels: int(row.Panels.Int32),
 		stale:  row.BaseVersion.Valid && row.LatestVersion > row.BaseVersion.Int32,

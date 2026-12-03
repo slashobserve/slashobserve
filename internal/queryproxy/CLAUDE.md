@@ -21,7 +21,7 @@ The proxy accepts no query text (403 `query_not_in_spec`) except these seven, al
 4. `GET /findings/{id}/panels/{panel_id}/data` (`finding.go`): only a query checked when the finding was saved, under the finding's access; refuses a bearer key.
 5. `GET /public/{token}/...` (`public.go`): no session, latest version only, slots keyed `public:<link id>`; a free variable value is accepted only when `public.EffectiveSelections` finds it among the computed options, and a version reading `${__user.*}` answers 404.
    `GET /public/{token}` empties every `query` and drops `tags` and `links`.
-   A datasource variable stays frozen on every link, so a viewer never points the queries at another datasource; `public.CheckStored` checks a free link's stored datasource at create.
+   A datasource variable stays frozen on every link, so a viewer never points the queries at another datasource, and its values route lists only that frozen value (`Runner.Selected`); `public.CheckStored` checks a free link's stored datasource at create.
    An error on these routes keeps its status, code and ref with a fixed message per code (`publicFailureMessages`), never the datasource's text.
 6. `POST /datasources/{uid}/trace-logs` (`tracelogs.go`): the adapter builds the query from hex-checked ids, so no query text crosses the API.
 7. `show_panel`'s ad hoc chart (`proxyhttp.PanelData`, no route), capped at `MaxAppDataBytes`; a saved panel uses `ResolvePanelWindow` (`TestPanelWindowMatchesTheDashboardRoute`).

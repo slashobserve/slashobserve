@@ -30,6 +30,7 @@ type probe struct {
 	fail       map[string]bool
 	slow       map[string]bool
 	emptyBelow map[string]time.Duration
+	during     map[string]func()
 }
 
 func (p *probe) reset() {
@@ -72,7 +73,28 @@ func (p *probe) setEmptyBelow(text string, d time.Duration) {
 	p.emptyBelow[text] = d
 }
 
+func (p *probe) setDuring(text string, fn func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.during[text] = fn
+}
+
+func (p *probe) takeDuring(text string) func() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for part, fn := range p.during {
+		if strings.Contains(text, part) {
+			delete(p.during, part)
+			return fn
+		}
+	}
+	return nil
+}
+
 func (p *probe) answer(text string, rng datasource.TimeRange) ([]datasource.Frame, error) {
+	if fn := p.takeDuring(text); fn != nil {
+		fn()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.ran = append(p.ran, text)
@@ -111,7 +133,7 @@ func (p *probe) VariableValues(_ context.Context, q datasource.Query, rng dataso
 
 func newProbeRig(t *testing.T) (*rig, *probe) {
 	t.Helper()
-	p := &probe{fail: map[string]bool{}, slow: map[string]bool{}, emptyBelow: map[string]time.Duration{}}
+	p := &probe{fail: map[string]bool{}, slow: map[string]bool{}, emptyBelow: map[string]time.Duration{}, during: map[string]func(){}}
 	database := dbtest.New(t)
 	logger := slog.New(slog.DiscardHandler)
 	registry, err := datasource.NewRegistry(logger, datasource.Instance{UID: "prom", Datasource: p})

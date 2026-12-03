@@ -192,6 +192,7 @@ export async function runDraft(
           signal: controller.signal,
           tools,
           onText: () => {},
+          onAttempt: () => {},
         })
         report = turnReport(job.id, turn, Date.now() - turnStarted)
       } catch (error) {

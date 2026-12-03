@@ -36,6 +36,10 @@ const texts: Record<string, FailureText> = {
     meaning: "The run reached the server's cost limit.",
     next: "Save what was built or continue it, or ask an admin about the limit.",
   },
+  model_call_limit: {
+    meaning: "The run reached the server's limit of model calls.",
+    next: "Save what was built or continue it, or ask an admin about the limit.",
+  },
   validation_exhausted: {
     meaning: "The agent could not get its queries past the checks.",
     next: retryWithNames,
@@ -94,6 +98,7 @@ const texts: Record<string, FailureText> = {
 const withoutBuild: Record<string, string> = {
   run_timeout: "Try again with a narrower prompt.",
   budget_exhausted: "Ask an admin about the limit, or try again.",
+  model_call_limit: "Ask an admin about the limit, or try again.",
   canceled: "Try again.",
 }
 

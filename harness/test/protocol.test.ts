@@ -247,11 +247,16 @@ describe("protocol", () => {
         grounding: "enforce",
         brief_sweep: true,
         session_renew_bytes: 0,
+        max_model_calls: 300,
         code_mode: true,
       },
     })
     expect(parsed.agent?.task_calls.measure).toBe(16)
+    expect(parsed.agent?.max_model_calls).toBe(300)
     expect(parsed.agent?.code_mode).toBe(true)
+    expect(
+      claimAnswer.parse({ ...claimed, model, agent: {} }).agent?.max_model_calls
+    ).toBe(0)
     expect(parsed.agent?.grounding).toBe("enforce")
     expect(claimAnswer.parse({ ...claimed, model }).agent).toBeUndefined()
     expect(

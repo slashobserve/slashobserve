@@ -4027,7 +4027,7 @@ export interface paths {
         };
         /**
          * List the values of one variable of a public link's dashboard.
-         * @description Needs no session or key: the token in the path is the only credential. Behaves like the variable values of a dashboard version, for the link's latest version. The `var-<name>` selections of earlier variables follow the link's rule, as for panel data, and a selection for the listed variable or a later one is ignored. An error keeps its code and answers a fixed text per code, as for panel data.
+         * @description Needs no session or key: the token in the path is the only credential. Behaves like the variable values of a dashboard version, for the link's latest version. The `var-<name>` selections of earlier variables follow the link's rule, as for panel data, and a selection for the listed variable or a later one is ignored. A datasource variable lists only the datasource the link uses, the stored one or the dashboard's default, never the other datasources of its type. An error keeps its code and answers a fixed text per code, as for panel data.
          */
         get: operations["getPublicVariableValues"];
         put?: never;
@@ -4800,7 +4800,7 @@ export interface components {
             };
             /** @description True when the caller requested the run, the only case in which its run page opens for them. */
             openable: boolean;
-            /** @description Null when the run has no dashboard or the caller cannot see its folder. */
+            /** @description Null when the run has no dashboard or the caller cannot see its folder. A `running` or `canceling` run shows the dashboard it saved a version to from the moment that version is saved. */
             dashboard: {
                 /** Format: uuid */
                 id: string;
@@ -6687,7 +6687,7 @@ export interface components {
             attempts: number;
             /** @description What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's. */
             allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
-            /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding. */
+            /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`. */
             result_version: number | null;
             /** @description Why the revision failed, set when the status is `failed`. */
             error: string | null;
@@ -6768,7 +6768,7 @@ export interface components {
             } | null;
             /** @description Why the suggestion failed, set only when the status is `failed`. */
             error: string | null;
-            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer` or `budget_exhausted`. Clients must tolerate codes they do not know. */
+            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description Tokens, model calls and timings of the attempt that finished the suggestion. Null when no model call was attempted. */
             usage: components["schemas"]["AgentUsage"] | null;
@@ -6810,7 +6810,7 @@ export interface components {
          */
         RunStatus: "queued" | "running" | "succeeded" | "failed";
         /**
-         * @description What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version.
+         * @description What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written.
          * @enum {string}
          */
         RunResultKind: "none" | "version" | "partial_version" | "proposal" | "suggestion" | "observation" | "answer";
@@ -7022,7 +7022,7 @@ export interface components {
             prompt: string;
             /**
              * Format: uuid
-             * @description The dashboard the request targets; for a new-dashboard request it is null until the request has succeeded.
+             * @description The dashboard the request targets; for a new-dashboard request it is null until the request has saved its version, which a `running` or `canceling` request shows with `settled` set to `saved`.
              */
             dashboard_id: string | null;
             /** @description The version a revision was requested against; null for a new-dashboard request. */
@@ -7038,13 +7038,13 @@ export interface components {
             attempt: number;
             /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`. */
             allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
-            /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding and, once the requester saved a stopped build, when it is `failed`. */
+            /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. */
             result_version: number | null;
             /** @description The address of the dashboard, or of the observation for an investigation or for a question whose answer was saved as an observation, set when the status is `succeeded`; null while an answer is only on the request. */
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer` or `budget_exhausted`. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */
@@ -7074,7 +7074,7 @@ export interface components {
             /** @description 1-based place among queued requests in claim order, null unless queued. The worker skips a request whose dashboard already has a running revision, so the order can shift. */
             queue_position: number | null;
             /**
-             * @description What a `running` or `canceling` request has already settled, before its state changes: `saved` (a version), `proposed` (a proposal), `finding` (an answer or finding), `suggested` (a panel suggestion) or `ended` (the agent stopped and the request is about to finish). Null while the agent is still working and for a queued or finished request, whose `result_kind` says what it produced.
+             * @description What a `running` or `canceling` request has already settled, before its state changes: `saved` (a version), `proposed` (a proposal), `finding` (an answer or finding), `suggested` (a panel suggestion) or `ended` (the agent stopped and the request is about to finish). Once its version, proposal or finding is written, `result_kind`, `result_version`, `intent` and `dashboard_id` already read what the request succeeds with, and `build_state` reads `committed` or `proposed`. Null while the agent is still working and for a queued or finished request, whose `result_kind` says what it produced.
              * @enum {string|null}
              */
             settled: "saved" | "proposed" | "finding" | "suggested" | "ended" | null;
@@ -8668,6 +8668,8 @@ export interface components {
             /** Format: uuid */
             run_id: string | null;
             created_by: components["schemas"]["Actor"];
+            /** @description True once a run, an MCP client or a service-account key has written this block's content, by adding it or by changing it, and it stays true after a person edits it. Its Markdown then renders without raw HTML and shows each image as a link to its address. */
+            agent_text: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -8837,6 +8839,8 @@ export interface components {
             /** @enum {string} */
             kind: "text";
             markdown: string;
+            /** @description True when a run, an MCP client or a service-account key had written the block this text was published from, so it renders as agent text: no raw HTML, and each image as a link to its address. Absent for a person's text, and on revisions published before it was recorded. */
+            agent_text?: boolean;
             width: components["schemas"]["ObservationBlockWidth"];
         } | {
             /** @enum {string} */

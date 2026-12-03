@@ -3,7 +3,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react"
 import { withApiSchemas } from "@/api/schemas"
 import { afterClosed, backoffDelay } from "@/dashboards/live/reconnect"
 import { closeWhileCached } from "@/lib/page-cache"
-import { parseJson } from "@/lib/parse"
+import { parsePayload } from "@/lib/parse"
 
 import type { ActivityEvent } from "./activity-match"
 
@@ -72,7 +72,7 @@ export function useActivityStream({
         const data = messageData(message)
         withApiSchemas(({ componentSchemas }) => {
           if (source !== stream) return
-          const event = parseJson(componentSchemas.ActivityEvent, data, null)
+          const event = parsePayload(componentSchemas.ActivityEvent, data, null)
           if (event !== null) handlers.current.onEvent(event)
         })
       })

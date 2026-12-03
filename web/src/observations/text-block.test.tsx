@@ -30,6 +30,7 @@ function textBlock(overrides: Partial<Block> = {}): Block {
     snapshot_id: null,
     run_id: null,
     created_by: author,
+    agent_text: false,
     created_at: "2026-11-12T10:00:00Z",
     updated_at: "2026-11-12T10:00:00Z",
     allowed_actions: ["update", "remove"],
@@ -67,6 +68,7 @@ const paragraph = "Latency rose after the deploy. ".repeat(12).trim()
 function longAnswer(overrides: Partial<Block> = {}): Block {
   return textBlock({
     run_id: "run-1",
+    agent_text: true,
     body: {
       markdown: `## Checkout 5xx\n\nFirst paragraph.\n\n${paragraph}\n\nLast paragraph ${paragraph}`,
     },
@@ -75,6 +77,30 @@ function longAnswer(overrides: Partial<Block> = {}): Block {
 }
 
 describe("TextBlock", () => {
+  const image = "![p99](https://charts.example.com/p99.png)"
+
+  it("shows an image as a link once an agent has written a person's block", () => {
+    const { container } = renderWithProviders(
+      <TextBlock
+        block={textBlock({ body: { markdown: image }, agent_text: true })}
+      />
+    )
+    expect(container.querySelector("img")).toBeNull()
+    expect(screen.getByRole("link", { name: "p99" })).toHaveAttribute(
+      "href",
+      "https://charts.example.com/p99.png"
+    )
+  })
+
+  it("loads the image of a block only people wrote", () => {
+    const { container } = renderWithProviders(
+      <TextBlock block={textBlock({ body: { markdown: image } })} />
+    )
+    expect(container.querySelector("img")?.getAttribute("src")).toContain(
+      "/api/v1/assets/image?url="
+    )
+  })
+
   it("folds all but the first paragraph of a long answer behind a button", async () => {
     const { user } = renderWithProviders(<TextBlock block={longAnswer()} />)
     expect(screen.getByText("First paragraph.")).toBeInTheDocument()

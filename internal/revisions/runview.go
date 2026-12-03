@@ -207,6 +207,10 @@ func (r *RunDesk) render(ctx context.Context, row dbsqlc.AgentRequest, caller au
 		return agentRequestJSON{}, err
 	}
 	out.Settled, err = r.service.settled(ctx, row)
+	if pending, ok := PendingResultOf(MarkerOf(row)); ok {
+		pending.applyTo(pendingView{intent: &out.Intent, resultKind: &out.ResultKind, resultVersion: &out.ResultVersion, dashboardID: &out.DashboardID}, row.ObservationID)
+		out.Settled = &pending.Settled
+	}
 	return out, err
 }
 
@@ -584,6 +588,9 @@ func (r *RunDesk) summary(row dbsqlc.ListAgentRequestsByRow, caller auth.Princip
 	if row.ResultVersion.Valid {
 		n := int(row.ResultVersion.Int32)
 		out.ResultVersion = &n
+	}
+	if pending, ok := PendingResultOf(CommitMarker{State: State(row.State), Kind: row.CommittedKind, Version: row.CommittedVersion, DashboardID: row.CommittedDashboardID}); ok {
+		pending.applyTo(pendingView{intent: &out.Intent, resultKind: &out.ResultKind, resultVersion: &out.ResultVersion, dashboardID: &out.DashboardID}, row.ObservationID)
 	}
 	return out
 }

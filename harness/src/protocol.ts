@@ -18,6 +18,7 @@ export const loopFailureCodes = [
   "refused",
   "no_fixture",
   "internal",
+  "model_call_limit",
 ] as const
 export type FailureCode = (typeof loopFailureCodes)[number]
 
@@ -151,6 +152,7 @@ export const agentSettings = z.object({
   grounding: z.enum(["off", "enforce"]).default("enforce"),
   brief_sweep: z.boolean().default(false),
   session_renew_bytes: count.default(0),
+  max_model_calls: count.default(0),
   code_mode: z.boolean().default(false),
 })
 export type AgentSettings = z.infer<typeof agentSettings>

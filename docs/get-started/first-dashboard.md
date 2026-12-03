@@ -65,8 +65,8 @@ Its footer reads "Saved as version 1", with when it was saved.
 
 ## Open the dashboard
 
-1. Choose **Open dashboard** on the result card.
-   The dashboard opens in the same tab, and its version button reads "Live · v1".
+1. When the build ends, the dashboard opens in the same tab with the conversation in the Chat tab of its side panel, and its version button reads "Live · v1".
+   If you opened the chat page yourself while it was building, choose **Open dashboard** on the result card.
 2. Choose **Activity** at the top right to open the activity card.
    It lists the saved version, with the agent's one-sentence summary, next to any comments and requests.
 

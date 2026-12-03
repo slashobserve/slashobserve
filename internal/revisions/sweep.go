@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
@@ -82,6 +83,7 @@ func stateNames(states []State) []string {
 }
 
 func (s *Service) Sweep(ctx context.Context) error {
+	started := time.Now()
 	var abandoned int64
 	err := s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		if err := q.LockAgentRequestClaims(ctx); err != nil {
@@ -97,6 +99,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.claimSweep.swept(started)
 	if abandoned > 0 {
 		s.metrics.ThreadRepliesAbandoned(int(abandoned))
 		s.logger.WarnContext(ctx, "gave up posting thread replies of finished agent requests", slog.Int64("replies", abandoned), slog.String("reply_state", string(ReplyAbandoned)))

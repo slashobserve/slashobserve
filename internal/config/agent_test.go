@@ -309,3 +309,42 @@ func TestAQuestionRunsAtHighEffortOnAnthropicUnlessTheEffortIsSet(t *testing.T) 
 		})
 	}
 }
+
+func TestRunMaxModelCallsSetting(t *testing.T) {
+	const message = envAgentRunMaxModelCalls + ": must be a whole number from 20 to 2000"
+	tests := []struct {
+		name    string
+		set     string
+		want    int
+		wantErr string
+	}{
+		{name: "unset is no limit", want: 0},
+		{name: "lowest", set: "20", want: 20},
+		{name: "highest", set: "2000", want: 2000},
+		{name: "below the lowest", set: "19", wantErr: message},
+		{name: "above the highest", set: "2001", wantErr: message},
+		{name: "zero is not no limit", set: "0", wantErr: message},
+		{name: "not a number", set: "many", wantErr: message},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			set := map[string]string{}
+			if tt.set != "" {
+				set[envAgentRunMaxModelCalls] = tt.set
+			}
+			cfg, err := Load(envOf(llmEnv(set)))
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Load error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.Agent.MaxRunModelCalls != tt.want {
+				t.Fatalf("MaxRunModelCalls = %d, want %d", cfg.Agent.MaxRunModelCalls, tt.want)
+			}
+		})
+	}
+}

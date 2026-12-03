@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { panelRequestLimiter } from "@/dashboards/limiter"
 import type { WireFrame } from "@/dashboards/queries"
 
 import { rowCount } from "./frames"
@@ -98,6 +99,26 @@ describe("useLiveTail", () => {
       '{service_name="frontend"} |= "error"'
     )
     expect(url.searchParams.get("from")).toBe("2026-11-07T12:00:20.000Z")
+  })
+
+  it("takes one connection from the page's panel requests while the stream is open", async () => {
+    const view = mount()
+    let release = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let started = 0
+    const runs = Array.from({ length: 4 }, () =>
+      panelRequestLimiter.run(() => {
+        started++
+        return gate
+      })
+    )
+    expect(started).toBe(3)
+    view.rerender({ running: false })
+    expect(started).toBe(4)
+    release()
+    await Promise.all(runs)
   })
 
   it("does not open a stream while the tail is not running", () => {

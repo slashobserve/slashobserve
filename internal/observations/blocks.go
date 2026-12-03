@@ -1,6 +1,7 @@
 package observations
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -409,6 +410,7 @@ func (s *Service) insertBlock(ctx context.Context, q *dbsqlc.Queries, parent dbs
 		Origin:        cols.Origin,
 		OriginClient:  cols.Client,
 		RunID:         cols.RunID,
+		AgentText:     agentWriter(by),
 	})
 	if err != nil {
 		return dbsqlc.ObservationBlock{}, fmt.Errorf("insert observation block: %w", err)
@@ -455,6 +457,10 @@ func (s *Service) changeContentBlock(ctx context.Context, by auth.Principal, blo
 	})
 }
 
+func agentWriter(who actor.Actor) bool {
+	return who.RunID != "" || who.Origin.Kind == origin.MCP || who.Kind == auth.KindServiceAccount
+}
+
 func authored(row dbsqlc.ObservationBlock, who actor.Actor) bool {
 	return row.CreatedByKind == string(who.Kind) && row.CreatedByID.String() == who.ID
 }
@@ -498,6 +504,7 @@ func (s *Service) UpdateBlock(ctx context.Context, by auth.Principal, blockID pg
 		if err != nil {
 			return err
 		}
+		params.AgentText = agentWriter(by) && !bytes.Equal(params.Body, current.Body)
 		if err := s.placeBlock(ctx, q, parent, Kind(current.Kind), params.Body, nil); err != nil {
 			return err
 		}

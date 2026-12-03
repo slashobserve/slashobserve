@@ -127,6 +127,19 @@ describe("tuning per call", () => {
     expect(answer.attempts).toBe(2)
   })
 
+  test("each attempt of a turn starts with onAttempt, after the text of the attempt before it", async () => {
+    const { session: s } = session([
+      toolTurn("c1"),
+      { text: ["partial"], raw: "max_tokens", unified: "length" },
+      { text: ["full"], raw: "end_turn" },
+    ])
+    await s.next(undefined, io())
+    const sink = io()
+    await s.next([result("c1")], sink)
+    expect(sink.texts).toEqual(["partial", "full"])
+    expect(sink.attempts).toEqual([0, 1])
+  })
+
   test("a cut-off at the configured limit does not resend and is not added to the history", async () => {
     const { session: s, model } = session([
       { text: ["partial"], raw: "max_tokens", unified: "length" },
@@ -490,8 +503,10 @@ describe("failures", () => {
       [apiError(429, { "retry-after": "7" }), toolTurn("c1")],
       { env }
     )
-    const answer = await s.next(undefined, io())
+    const sink = io()
+    const answer = await s.next(undefined, sink)
     expect(answer.attempts).toBe(2)
+    expect(sink.attempts).toHaveLength(2)
     expect(model.doStreamCalls).toHaveLength(2)
     expect(env.waits).toHaveLength(1)
     expect(env.waits[0]).toBeGreaterThanOrEqual(7_000)

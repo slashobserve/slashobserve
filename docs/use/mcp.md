@@ -377,7 +377,7 @@ The loop of an agent that takes runs:
    - `lease_seconds` (60).
    - `session`, with a `url`, a `token` (starting `sot_`) and `expires_at`.
    - `system_prompt`, the prompt to read with the run's `kind`: its `name` (`observe`) and `arguments`.
-   - Only in a claim of SlashObserve's own agent, `model`, its model provider settings, and `agent`, the settings its run loop reads: `investigation_calls` (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, 0 when unset), `investigation_calls_max`, `default_calls`, `task_calls` (each task type's call limit), `chat_calls`, `save_calls`, `suggest_calls`, `loop` (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`), `grounding` (`SLASHOBSERVE_AGENT_FINDING_GROUNDING`), `brief_sweep` (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`), `code_mode` (`SLASHOBSERVE_AGENT_CODE_MODE`) and `session_renew_bytes` (0 for the default).
+   - Only in a claim of SlashObserve's own agent, `model`, its model provider settings, and `agent`, the settings its run loop reads: `investigation_calls` (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, 0 when unset), `investigation_calls_max`, `default_calls`, `task_calls` (each task type's call limit), `chat_calls`, `save_calls`, `suggest_calls`, `loop` (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`), `grounding` (`SLASHOBSERVE_AGENT_FINDING_GROUNDING`), `brief_sweep` (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`), `code_mode` (`SLASHOBSERVE_AGENT_CODE_MODE`), `session_renew_bytes` (0 for the default) and `max_model_calls` (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`, 0 for no limit).
      No other claimer's answer has either.
 
       The `run` holds these fields:
@@ -430,6 +430,9 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 - The cost limit: when `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` is set and `report_run` or `finish_run` reports `usage` whose cost reaches it, the answer has `stop: true` and the run ends as `budget_exhausted`.
   Without `usage` the server cannot know the cost and never stops a run for it.
 - Conflicts: a save that finds a newer version first rebases the build onto it when the panels do not overlap, and otherwise the run restarts once from the latest version; a second conflict ends the run as `conflict`.
+  A build that keeps changing while it is rebased counts as one that does not rebase, so the run restarts the same way.
+- Overlapping saves: two build saves of one run that run at the same time never lose a panel, because each applies its change to the build as it finds it, reading the build again up to three times; when the build kept changing, the save answers the tool error `build_changed`, and reading the build with `get_panels` and sending the change again saves it.
+  A save that answered success is always in the saved version: a commit that finds a newer save reads the build again first, and a save that arrives after the commit fails and ends the attempt.
 
 Every call may carry `_meta["slashobserve.com/turn"]` with `{"id", "calls", "saves", "usage"}`, where `usage` is the same cumulative object as `report_run`, counting the model call that made the turn, so a run the server ends on the result of that call stores the usage including it.
 The cost limit is checked only on `report_run` and `finish_run`.
@@ -453,6 +456,7 @@ A result of a call that ran also carries `call`, what the call did that its cont
 - `discovered`: `{"datasource", "of", "names"}` for a read that listed names, such as metrics or labels, or `null`.
 - `ranges`: each time range the call resolved and read, as `{"from", "to"}` in RFC 3339 UTC, in the order it read them; empty when it read none.
 `get_run` and `GET /api/v1/observe/{id}` return the same `settled` value for a running run (never `restarted`, which describes one call), so a reader can tell a run that already has its result from one still working.
+From the moment a run's version, proposal or finding is written, they also return what it succeeds with while its `state` is still `running`: `result_kind`, `result_version`, `dashboard_id` (also of a new dashboard) and a `build_state` of `committed` or `proposed`.
 They also return `check_failures` and `check_failures_max`: a run going back to the queue with that count rising is waiting on a server check, and it fails with `check_failed` at the limit.
 Some results also carry a note after the content, which an agent reads like any other tool text.
 
@@ -493,7 +497,7 @@ A request on the run's token after the run ended is answered with HTTP 409 and `
 Its answer has, next to `state`, `stop` and `lease_until`, the run's `build` progress and `server_time`, the server's clock when it renewed the lease.
 `lease_until` minus `server_time` is how long the lease has left, so an agent can time it on its own clock from the moment it sent the report, whatever the difference between its clock and the server's.
 
-`finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture` and `internal`, with `outcome` `failed`.
+`finish_run` also takes `failure_code`, one of `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `no_finding`, `refused`, `no_fixture`, `internal` and `model_call_limit`, with `outcome` `failed`.
 The server stores its own text for the code, so no `message` is needed.
 An agent that keeps guards of its own may also end a run with `validation_exhausted`, `no_progress` or `restricted_answer`; the run then shows its `message`, or the server's text for the code when it sends none.
 `commit: true`, with `outcome` `succeeded`, saves the finished build as a version first.

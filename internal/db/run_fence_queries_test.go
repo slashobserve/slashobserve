@@ -12,7 +12,7 @@ const claimQuery = "ClaimAgentRequest"
 
 var holderQueries = []string{
 	"RenewAgentRequestLease", "AppendAgentRequestStep",
-	"UpsertAgentRequestBuild", "RebaseAgentRequestBuild", "DeleteAgentRequestBuild",
+	"InsertAgentRequestBuild", "UpdateAgentRequestBuild", "AgentRequestBuildHeld", "RebaseAgentRequestBuild", "DeleteAgentRequestBuild", "DeleteCommittedAgentRequestBuild",
 	"MarkAgentRequestCommitted", "MarkAgentRequestFindingCommitted",
 	"SucceedAgentRequest", "SucceedSuggestRequest", "SucceedFindingRequest", "SucceedProposalRequest",
 	"FailAgentRequest", "SettleAgentRequest", "ReleaseAgentRequest",

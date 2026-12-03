@@ -1,6 +1,8 @@
 import type { Middleware } from "openapi-fetch"
 import * as z from "zod/mini"
 
+import { onlyUnknownMembers } from "@/lib/parse"
+
 import { ApiError } from "./errors"
 import { loadApiSchemas } from "./schemas"
 
@@ -24,16 +26,6 @@ function issuePaths(error: z.core.$ZodError): string[] {
       issue.code === "unrecognized_keys" ? ` ${issue.keys.join(",")}` : ""
     return `${at}: ${issue.code}${keys}`
   })
-}
-
-export function onlyUnknownMembers(
-  issues: readonly z.core.$ZodIssue[]
-): boolean {
-  return issues.every(
-    (issue) =>
-      issue.code === "unrecognized_keys" ||
-      (issue.code === "invalid_union" && issue.errors.some(onlyUnknownMembers))
-  )
 }
 
 async function readJsonCopy(

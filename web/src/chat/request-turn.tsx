@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate, useRouteContext } from "@tanstack/react-router"
-import { useEffect, useState, type ReactNode } from "react"
+import { useRouteContext } from "@tanstack/react-router"
+import { useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { AgentMark } from "@/components/agent-mark"
@@ -31,7 +31,9 @@ import {
 } from "@/observe/queries"
 import { CancelRequestButton } from "@/observe/request-actions"
 import { requestOrigin, type OriginFields } from "@/observe/request-origin"
+import { runPage, sawWorking } from "@/observe/run-page"
 import { runWords } from "@/observe/run-words"
+import { useRunPageMove } from "@/observe/use-run-page-move"
 import { useSettledRefresh } from "@/observe/use-settled-refresh"
 
 import { FindingCard } from "@/findings/finding-card"
@@ -184,25 +186,6 @@ function isActive(status: TurnSummary["status"]): boolean {
   return status === "queued" || status === "running"
 }
 
-export function opensBuildPage({
-  request,
-  own,
-  onChatPage,
-}: {
-  request: OriginFields & Pick<TurnSummary, "status" | "dashboard_id" | "build">
-  own: boolean
-  onChatPage: boolean
-}): boolean {
-  return (
-    onChatPage &&
-    own &&
-    requestOrigin(request) === "observe" &&
-    isActive(request.status) &&
-    request.dashboard_id === null &&
-    request.build !== null
-  )
-}
-
 export function workingText(
   request: Pick<TurnSummary, "dashboard_id" | "build">,
   dashboardTitle: string | undefined
@@ -296,20 +279,19 @@ export function RequestTurn({
   const planChange = planChangeText(steps)
   const savedBuild = request.result_kind === "partial_version"
   const inPane = opensRunsIn === "build"
-  const navigate = useNavigate()
-  const opensBuild = opensBuildPage({
-    request,
-    own: request.requested_by.id === principal.id,
-    onChatPage: opensRunsIn === "chat",
-  })
-  useEffect(() => {
-    if (!opensBuild) return
-    void navigate({
-      to: "/b/$requestId",
-      params: { requestId: summary.id },
-      replace: true,
-    })
-  }, [opensBuild, navigate, summary.id])
+  const [sawRunWorking, setSawRunWorking] = useState(false)
+  if (!sawRunWorking && sawWorking(request)) setSawRunWorking(true)
+  useRunPageMove(
+    runPage(
+      { ...request, chat_id: live?.chat_id, settled: live?.settled },
+      {
+        own: request.requested_by.id === principal.id,
+        place: inPane
+          ? { kind: "pane" }
+          : { kind: "chat-page", sawWorking: sawRunWorking },
+      }
+    )
+  )
 
   useSettledRefresh({
     active,

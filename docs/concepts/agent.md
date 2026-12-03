@@ -16,6 +16,7 @@ A run starts from a prompt in the chat home, from `observe <prompt>`, from a fol
 The conversation page shows the steps the tools report and the result.
 While a run works, it also shows the short sentences the model writes before its tool calls, live.
 They are never stored, so once the run ends only the result stays.
+When a model call is retried, the text of the failed attempt that has not reached the server yet is dropped, and text that already did is followed by the retry's text as a new paragraph.
 An agent that reads the run over MCP or the CLI sees the same text as `live_text` while the run is running.
 
 ## Watch, stop and keep a run
@@ -271,8 +272,8 @@ Details of shortening:
 
 ## Limits
 
-A run has no cap on model calls and runs one save per turn.
-It ends when it finishes, is canceled, reaches `SLASHOBSERVE_AGENT_RUN_TIMEOUT` or `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` when that is set, loses its claim on the request, or stops making progress.
+A run has no cap on model calls unless `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` is set, and runs one save per turn.
+It ends when it finishes, is canceled, reaches `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` when that is set, loses its claim on the request, or stops making progress.
 Three rejected saves in a row end it.
 A finding that is over the word limit counts apart: five over-length saves in a row end the run, and so do eight rejected saves of any kind without an accepted one.
 Each kind of rejection breaks the other's run, so a schema slip after an overrun starts its count of three at one.
@@ -341,7 +342,9 @@ An attempt that receives nothing for `SLASHOBSERVE_LLM_IDLE_TIMEOUT` (180 s by d
 A single model call, retries included, is stopped after 10 minutes by default.
 `SLASHOBSERVE_LLM_REQUEST_TIMEOUT` sets that limit and `0` removes it.
 
-There is no cap on model calls, but `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` can bound what one attempt spends.
+There is no cap on model calls by default.
+When `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` is set, an attempt that has made that many model calls, failed calls included, starts no further one and the request fails with `model_call_limit`, keeping its build.
+`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` can also bound what one attempt spends.
 When an attempt's estimated cost has reached it, the agent starts no further model call and the request fails with `budget_exhausted`, keeping its build.
 The call that crossed the limit has already run its tool calls, so a finishing save is kept.
 See [Run cost](../connect/llm-providers.md#run-cost).
@@ -596,6 +599,7 @@ The server keeps the run's lifecycle, enforces the query limits, the cost limit 
 The claim answer to the built-in agent carries the model settings, which no other claimer receives, so the sidecar needs no provider configuration of its own.
 A claim that reaches the sidecar without them is a setup fault: the sidecar hands the run back to the queue with `release_run` and waits before it claims again, 1 second at first and doubling to 30.
 A run that comes back without them after 3 releases is ended as failed with `harness received the run without model settings`, so it does not stay queued with no reason shown.
+The releases are counted per run, so runs the sidecar works in between do not reset the count.
 
 The process also makes the model calls of a query draft, the `draft_query` tool and **Ask** on the logs, traces and metrics pages.
 The server reads the datasource, writes the request and checks each answer; the process takes the draft with `claim_draft`, calls the model and sends each turn back with `finish_draft`.
@@ -649,6 +653,7 @@ Every request records `trigger`, what started it: `person` when the requester as
 | `restricted_answer` | Three saves in a row were refused because the run read data only Admins can read. They do not count toward `validation_exhausted`. |
 | `no_progress` | The run stopped making progress. |
 | `budget_exhausted` | The run reached the server's cost limit. |
+| `model_call_limit` | The run reached the server's limit of model calls. |
 | `conflict` | The dashboard changed twice while the agent was revising it. |
 | `lease_expired` | The server lost track of the run, such as after a restart, or its save found its build taken over by a newer attempt. |
 
@@ -687,6 +692,7 @@ See [Run cost](../connect/llm-providers.md#run-cost) for the price table.
 | `SLASHOBSERVE_AGENT_WORKERS` | 8 | Requests one server runs at once. |
 | `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | none | Time limit of a run, at least `1m`. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | none | Cost limit of one attempt. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | none | Model calls of one attempt, from 20 to 2000. |
 | `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` | 256 | Conversation size after which it is shortened, from 32 to 4096. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | by task type, 12 to 30 | Model calls an investigation gets before only a save runs, from 6 to 60. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | true | Gives an investigation a hypothesis ledger that the server writes back into the brief when the conversation is shortened, stages, and a call limit that grows with progress. |

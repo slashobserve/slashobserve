@@ -1,6 +1,6 @@
 import * as z from "zod/mini"
 
-import { parseJson } from "@/lib/parse"
+import { parsePayload } from "@/lib/parse"
 
 export type DashboardEvent =
   | { type: "ready"; dashboardId: string; latestVersion: number }
@@ -72,7 +72,7 @@ export function parseEvent(
 ): DashboardEvent | null {
   switch (eventName) {
     case "ready": {
-      const raw = parseJson(frames.ready, data, null)
+      const raw = parsePayload(frames.ready, data, null)
       return raw === null
         ? null
         : {
@@ -82,7 +82,7 @@ export function parseEvent(
           }
     }
     case "version.created": {
-      const raw = parseJson(frames["version.created"], data, null)
+      const raw = parsePayload(frames["version.created"], data, null)
       return raw === null
         ? null
         : {
@@ -94,7 +94,7 @@ export function parseEvent(
           }
     }
     case "dashboard.deleted": {
-      const raw = parseJson(frames["dashboard.deleted"], data, null)
+      const raw = parsePayload(frames["dashboard.deleted"], data, null)
       return raw === null
         ? null
         : {
@@ -105,7 +105,7 @@ export function parseEvent(
     }
     default: {
       if (!isPlain(eventName)) return null
-      const raw = parseJson(frame, data, null)
+      const raw = parsePayload(frame, data, null)
       return raw === null
         ? null
         : { type: eventName, dashboardId: raw.dashboard_id }

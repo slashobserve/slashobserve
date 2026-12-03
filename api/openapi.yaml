@@ -1106,7 +1106,7 @@ components:
           additionalProperties: false
           nullable: true
           required: [id, title]
-          description: Null when the run has no dashboard or the caller cannot see its folder.
+          description: Null when the run has no dashboard or the caller cannot see its folder. A `running` or `canceling` run shows the dashboard it saved a version to from the moment that version is saved.
           properties:
             id:
               type: string
@@ -4631,7 +4631,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding.
+          description: The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`.
         error:
           type: string
           nullable: true
@@ -4778,7 +4778,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer` or `budget_exhausted`. Clients must tolerate codes they do not know."
+          description: "Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know."
         usage:
           nullable: true
           allOf:
@@ -4838,7 +4838,7 @@ components:
     RunResultKind:
       type: string
       enum: [none, version, partial_version, proposal, suggestion, observation, answer]
-      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version."
+      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written."
     AgentStep:
       type: object
       additionalProperties: false
@@ -5261,7 +5261,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The dashboard the request targets; for a new-dashboard request it is null until the request has succeeded.
+          description: The dashboard the request targets; for a new-dashboard request it is null until the request has saved its version, which a `running` or `canceling` request shows with `settled` set to `saved`.
         base_version:
           type: integer
           minimum: 1
@@ -5299,7 +5299,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the request saved, set when the status is `succeeded` unless the agent answered with a finding and, once the requester saved a stopped build, when it is `failed`.
+          description: The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`.
         url:
           type: string
           nullable: true
@@ -5312,7 +5312,7 @@ components:
         failure_code:
           type: string
           nullable: true
-          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer` or `budget_exhausted`. Clients must tolerate codes they do not know."
+          description: "Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know."
         steps:
           type: array
           maxItems: 2000
@@ -5365,6 +5365,7 @@ components:
             What a `running` or `canceling` request has already settled, before its state changes:
             `saved` (a version), `proposed` (a proposal), `finding` (an answer or finding), `suggested` (a panel suggestion)
             or `ended` (the agent stopped and the request is about to finish).
+            Once its version, proposal or finding is written, `result_kind`, `result_version`, `intent` and `dashboard_id` already read what the request succeeds with, and `build_state` reads `committed` or `proposed`.
             Null while the agent is still working and for a queued or finished request, whose `result_kind` says what it produced.
         check_failures:
           type: integer
@@ -8222,7 +8223,7 @@ components:
     ObservationBlock:
       type: object
       additionalProperties: false
-      required: [id, observation_id, kind, state, position, width, height, version, body, snapshot_id, run_id, created_by, created_at, updated_at, allowed_actions]
+      required: [id, observation_id, kind, state, position, width, height, version, body, snapshot_id, run_id, created_by, agent_text, created_at, updated_at, allowed_actions]
       properties:
         id:
           type: string
@@ -8264,6 +8265,11 @@ components:
           nullable: true
         created_by:
           $ref: "#/components/schemas/Actor"
+        agent_text:
+          type: boolean
+          description: >-
+            True once a run, an MCP client or a service-account key has written this block's content, by adding it or by changing it, and it stays true after a person edits it.
+            Its Markdown then renders without raw HTML and shows each image as a link to its address.
         created_at:
           type: string
           format: date-time
@@ -8564,6 +8570,11 @@ components:
               enum: [text]
             markdown:
               type: string
+            agent_text:
+              type: boolean
+              description: >-
+                True when a run, an MCP client or a service-account key had written the block this text was published from, so it renders as agent text: no raw HTML, and each image as a link to its address.
+                Absent for a person's text, and on revisions published before it was recorded.
             width:
               $ref: "#/components/schemas/ObservationBlockWidth"
         - type: object

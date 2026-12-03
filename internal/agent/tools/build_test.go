@@ -1658,3 +1658,28 @@ func mustRun(t *testing.T, c panelsCaller, tool, input string) Result {
 	res, _ := c.run(t, tool, input)
 	return res
 }
+
+func TestABuildSaveThatLostARaceIsReadAndAppliedAgain(t *testing.T) {
+	tries := 0
+	res, err := savingBuild(func() (Result, error) {
+		tries++
+		if tries == 1 {
+			return Result{}, dashboards.ErrBuildChanged
+		}
+		return success("Added a panel", nil), nil
+	})
+	if err != nil || res.IsError || tries != 2 {
+		t.Fatalf("result %+v, err %v after %d tries, want the second try to save", res, err, tries)
+	}
+}
+
+func TestABuildSaveThatKeepsLosingAnswersBuildChanged(t *testing.T) {
+	tries := 0
+	res, err := savingBuild(func() (Result, error) {
+		tries++
+		return Result{}, dashboards.ErrBuildChanged
+	})
+	if err != nil || !res.IsError || tries != buildSaveTries || failureCode(t, res) != codeBuildChanged {
+		t.Fatalf("result %+v, err %v after %d tries, want %s after %d tries", res, err, tries, codeBuildChanged, buildSaveTries)
+	}
+}

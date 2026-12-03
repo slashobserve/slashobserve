@@ -4,11 +4,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import { useRouteContext } from "@tanstack/react-router"
 
 import { useChatPaneLayout } from "@/activity/activity-store"
 import { ChatPane } from "@/chat/chat-pane"
-import { refreshChat } from "@/chat/chats-queries"
 import { DashboardGrid } from "@/dashboards/dashboard-grid"
 import { pageClass } from "@/dashboards/dashboard-page-skeleton"
 import { DashboardTopRow } from "@/dashboards/dashboard-top-row"
@@ -24,16 +23,9 @@ import { CommandPalette } from "@/shell/command-palette"
 import { PhoneBar } from "@/shell/phone-bar"
 import { Sidebar } from "@/shell/sidebar"
 import { isDataPanel, sourcePanelOf, type Dashboard } from "@/spec"
-import { dashboardLink } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
-import {
-  answeredRequestId,
-  awaitsFirstPanel,
-  buildQuery,
-  newPanelIds,
-  savedDashboardId,
-} from "./build"
+import { buildQuery, newPanelIds } from "./build"
 import {
   buildBodyState,
   buildPageNotice,
@@ -41,6 +33,8 @@ import {
 } from "./build-page-model"
 import { BuildWaiting, NothingSaved } from "./build-waiting"
 import { observeRequestQuery } from "./queries"
+import { runPage } from "./run-page"
+import { useRunPageMove } from "./use-run-page-move"
 
 const noPanels: ReadonlySet<string> = new Set()
 const noUrlVars: Record<string, string[]> = {}
@@ -146,7 +140,7 @@ function Notice({ children }: { children: string }) {
 }
 
 export function BuildPage({ requestId }: { requestId: string }) {
-  const navigate = useNavigate()
+  const { principal } = useRouteContext({ from: "/_authed" })
   const queryClient = useQueryClient()
   const { stacked } = useChatPaneLayout()
   const requestQuery = useQuery(observeRequestQuery(requestId))
@@ -181,40 +175,14 @@ export function BuildPage({ requestId }: { requestId: string }) {
     })
   }
 
-  const savedId = request === undefined ? null : savedDashboardId(request)
-  const chatId = request?.chat_id ?? requestId
-  useEffect(() => {
-    if (savedId === null) return
-    let current = true
-    void refreshChat(queryClient, chatId)
-      .catch(() => undefined)
-      .then(() => {
-        if (!current) return
-        void navigate({
-          ...dashboardLink(savedId),
-          search: { tab: "chat", chat: chatId },
-          replace: true,
-          viewTransition: true,
-        })
-      })
-    return () => {
-      current = false
-    }
-  }, [savedId, navigate, chatId, queryClient])
-
-  const answeredId =
+  useRunPageMove(
     request === undefined
-      ? null
-      : (answeredRequestId(request) ??
-        (awaitsFirstPanel(request) ? request.id : null))
-  useEffect(() => {
-    if (answeredId === null) return
-    void navigate({
-      to: "/c/$requestId",
-      params: { requestId: answeredId },
-      replace: true,
-    })
-  }, [answeredId, navigate])
+      ? { move: "stay" }
+      : runPage(request, {
+          own: request.requested_by.id === principal.id,
+          place: { kind: "build-page", shownBuild: seen.saves !== undefined },
+        })
+  )
 
   const active = request?.status === "queued" || request?.status === "running"
   const knownTitle = buildPageTitle({

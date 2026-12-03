@@ -30,6 +30,12 @@ var (
 	ErrNoBuild         = fmt.Errorf("%w", ErrBuildNotFound)
 	ErrBuildEmpty      = errors.New("the build has no panels")
 	ErrBuildNotSavable = errors.New("the request is no longer a failed request with an unsaved build")
+	ErrBuildChanged    = errors.New("the build changed while this save ran")
+)
+
+const (
+	rebaseTries = 3
+	commitTries = 3
 )
 
 type Build struct {
@@ -53,6 +59,23 @@ func (b Build) Progress() BuildProgress {
 	return buildProgress(b.Spec, b.PlannedPanels)
 }
 
+type BuildRevision struct {
+	Found       bool
+	Saves       int
+	BaseVersion int
+}
+
+func (b Build) Revision() BuildRevision {
+	return BuildRevision{Found: true, Saves: b.Saves, BaseVersion: b.BaseVersion}
+}
+
+func revisionOf(b Build, found bool) BuildRevision {
+	if !found {
+		return BuildRevision{}
+	}
+	return b.Revision()
+}
+
 type BuildSave struct {
 	RequestID     pgtype.UUID
 	ClaimEpoch    int
@@ -62,6 +85,7 @@ type BuildSave struct {
 	Spec          []byte
 	Summary       string
 	PlannedPanels *int
+	Expected      *BuildRevision
 }
 
 func (s *Service) SaveBuild(ctx context.Context, by auth.Principal, in BuildSave) (Build, error) {
@@ -89,6 +113,9 @@ func (s *Service) SaveBuild(ctx context.Context, by auth.Principal, in BuildSave
 	if err != nil {
 		return Build{}, err
 	}
+	if in.Expected != nil && *in.Expected != revisionOf(stored, found) {
+		return Build{}, ErrBuildChanged
+	}
 	planned := stored.PlannedPanels
 	if in.PlannedPanels != nil {
 		planned = *in.PlannedPanels
@@ -106,7 +133,7 @@ func (s *Service) SaveBuild(ctx context.Context, by auth.Principal, in BuildSave
 		return Build{}, err
 	}
 	progress := buildProgress(parsed, planned)
-	row, err := s.store.saveBuild(ctx, in, folder, canonical, carried, summary, progress)
+	row, err := s.store.saveBuild(ctx, in, folder, canonical, carried, summary, progress, stored, found)
 	if err != nil {
 		return Build{}, err
 	}
@@ -114,13 +141,13 @@ func (s *Service) SaveBuild(ctx context.Context, by auth.Principal, in BuildSave
 		RequestID:     in.RequestID,
 		DashboardID:   in.DashboardID,
 		BaseVersion:   in.BaseVersion,
-		FolderID:      row.FolderID,
+		FolderID:      row.folderID,
 		Spec:          parsed,
 		Unverified:    carried,
 		PlannedPanels: planned,
 		Summary:       summary,
-		Saves:         int(row.Saves),
-		UpdatedAt:     row.UpdatedAt.Time.UTC(),
+		Saves:         int(row.saves),
+		UpdatedAt:     row.updatedAt.Time.UTC(),
 	}, nil
 }
 
@@ -228,6 +255,15 @@ type Commit struct {
 }
 
 func (s *Service) CommitBuild(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (Commit, error) {
+	for try := 1; ; try++ {
+		commit, err := s.commitOnce(ctx, by, requestID, claimEpoch)
+		if !errors.Is(err, ErrBuildChanged) || try == commitTries {
+			return commit, err
+		}
+	}
+}
+
+func (s *Service) commitOnce(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (Commit, error) {
 	if commit, replayed, err := s.replayedCommit(ctx, by, requestID, claimEpoch); err != nil || replayed {
 		return commit, err
 	}
@@ -238,12 +274,16 @@ func (s *Service) CommitBuild(ctx context.Context, by auth.Principal, requestID 
 	if !found {
 		return Commit{}, ErrBuildNotFound
 	}
+	return s.commitRead(ctx, by, build, claimEpoch)
+}
+
+func (s *Service) commitRead(ctx context.Context, by auth.Principal, build Build, claimEpoch int) (Commit, error) {
 	note, err := s.describeBuild(ctx, build)
 	if err != nil {
 		return Commit{}, err
 	}
+	commitFenced := commitBuildFenced(ctx, build, claimEpoch)
 	build.Summary = note.summary
-	commitFenced := commitBuildFenced(ctx, requestID, claimEpoch)
 	if build.DashboardID.Valid {
 		access, err := s.need(ctx, by, build.DashboardID, folders.NeedView)
 		if err != nil {
@@ -272,15 +312,21 @@ const (
 	committedProposal = "proposal"
 )
 
+// The delete matches the build the commit read, so a save that landed after that read rolls the commit back as ErrBuildChanged instead of being dropped with the build.
 // The marker takes the run row lock, so a terminal sweep waits for this commit and then reads the marker from the row it re-reads; keep it last to hold that lock briefly.
-func commitBuildFenced(ctx context.Context, requestID pgtype.UUID, claimEpoch int) func(q *dbsqlc.Queries, kind string, dashboardID pgtype.UUID, version int) error {
+func commitBuildFenced(ctx context.Context, read Build, claimEpoch int) func(q *dbsqlc.Queries, kind string, dashboardID pgtype.UUID, version int) error {
+	requestID := read.RequestID
+	deleted := dbsqlc.DeleteCommittedAgentRequestBuildParams{AgentRequestID: requestID, ExpectedSaves: httpapi.Int32(read.Saves), ClaimEpoch: httpapi.Int32(claimEpoch)}
+	if read.DashboardID.Valid {
+		deleted.ExpectedBaseVersion = pgtype.Int4{Int32: httpapi.Int32(read.BaseVersion), Valid: true}
+	}
 	return func(q *dbsqlc.Queries, kind string, dashboardID pgtype.UUID, version int) error {
-		n, err := q.DeleteAgentRequestBuild(ctx, dbsqlc.DeleteAgentRequestBuildParams{AgentRequestID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)})
+		n, err := q.DeleteCommittedAgentRequestBuild(ctx, deleted)
 		if err != nil {
 			return fmt.Errorf("delete agent request build: %w", err)
 		}
 		if n == 0 {
-			return ErrBuildLost
+			return missedBuildWrite(ctx, q, requestID, claimEpoch)
 		}
 		marker := dbsqlc.MarkAgentRequestCommittedParams{Kind: kind, ID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)}
 		if kind == committedVersion {
@@ -370,6 +416,15 @@ func (s *Service) DiscardBuild(ctx context.Context, requestID pgtype.UUID, claim
 }
 
 func (s *Service) RebaseBuild(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (int, bool, error) {
+	for try := 1; ; try++ {
+		onto, rebased, err := s.rebaseOnce(ctx, by, requestID, claimEpoch)
+		if !errors.Is(err, ErrBuildChanged) || try == rebaseTries {
+			return onto, rebased, err
+		}
+	}
+}
+
+func (s *Service) rebaseOnce(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (int, bool, error) {
 	build, found, err := s.Build(ctx, requestID)
 	if err != nil || !found || !build.DashboardID.Valid {
 		return 0, false, err
@@ -399,7 +454,7 @@ func (s *Service) RebaseBuild(ctx context.Context, by auth.Principal, requestID 
 		return 0, false, err
 	}
 	rebased := Build{RequestID: requestID, BaseVersion: latest.Number, Spec: merged, Unverified: carried, PlannedPanels: build.PlannedPanels}
-	if err := s.store.rebaseBuild(ctx, rebased, claimEpoch); err != nil {
+	if err := s.store.rebaseBuild(ctx, rebased, build.Revision(), claimEpoch); err != nil {
 		return 0, false, err
 	}
 	return latest.Number, true, nil
@@ -530,66 +585,78 @@ func (s *Service) commitRevision(ctx context.Context, by auth.Principal, build B
 	return dash.WithAccess(access), ver, false, nil
 }
 
-func (st store) rebaseBuild(ctx context.Context, b Build, claimEpoch int) error {
+func (st store) rebaseBuild(ctx context.Context, b Build, from BuildRevision, claimEpoch int) error {
 	canonical, err := json.Marshal(b.Spec)
 	if err != nil {
 		return fmt.Errorf("marshal spec: %w", err)
 	}
 	params := dbsqlc.RebaseAgentRequestBuildParams{
-		BaseVersion:    httpapi.Int32(b.BaseVersion),
-		Spec:           canonical,
-		Panels:         httpapi.Int32(b.Progress().Panels),
-		AgentRequestID: b.RequestID,
-		ClaimEpoch:     httpapi.Int32(claimEpoch),
+		BaseVersion:         httpapi.Int32(b.BaseVersion),
+		Spec:                canonical,
+		Panels:              httpapi.Int32(b.Progress().Panels),
+		AgentRequestID:      b.RequestID,
+		ExpectedSaves:       httpapi.Int32(from.Saves),
+		ExpectedBaseVersion: httpapi.Int32(from.BaseVersion),
+		ClaimEpoch:          httpapi.Int32(claimEpoch),
 	}
 	if !b.Unverified.Empty() {
 		if params.Unverified, err = json.Marshal(b.Unverified); err != nil {
 			return fmt.Errorf("marshal unverified: %w", err)
 		}
 	}
-	n, err := st.db.Queries().RebaseAgentRequestBuild(ctx, params)
+	q := st.db.Queries()
+	n, err := q.RebaseAgentRequestBuild(ctx, params)
 	if err != nil {
 		return fmt.Errorf("rebase agent request build: %w", err)
 	}
 	if n == 0 {
-		return ErrBuildLost
+		return missedBuildWrite(ctx, q, b.RequestID, claimEpoch)
 	}
 	return nil
 }
 
-func (st store) saveBuild(ctx context.Context, in BuildSave, folder pgtype.UUID, canonical []byte, unverified Unverified, summary string, progress BuildProgress) (dbsqlc.AgentRequestBuild, error) {
-	params := dbsqlc.UpsertAgentRequestBuildParams{
-		AgentRequestID: in.RequestID,
-		DashboardID:    in.DashboardID,
-		FolderID:       in.FolderID,
-		Spec:           canonical,
-		Summary:        summary,
-		PlannedPanels:  httpapi.Int32(progress.PlannedPanels),
-		Panels:         httpapi.Int32(progress.Panels),
-		ClaimEpoch:     httpapi.Int32(in.ClaimEpoch),
+func missedBuildWrite(ctx context.Context, q *dbsqlc.Queries, requestID pgtype.UUID, claimEpoch int) error {
+	held, err := q.AgentRequestBuildHeld(ctx, dbsqlc.AgentRequestBuildHeldParams{AgentRequestID: requestID, ClaimEpoch: httpapi.Int32(claimEpoch)})
+	if err != nil {
+		return fmt.Errorf("check the build's claim: %w", err)
 	}
-	if in.DashboardID.Valid {
-		params.BaseVersion = pgtype.Int4{Int32: httpapi.Int32(in.BaseVersion), Valid: true}
+	if !held {
+		return ErrBuildLost
 	}
+	return ErrBuildChanged
+}
+
+type savedBuild struct {
+	saves     int32
+	folderID  pgtype.UUID
+	updatedAt pgtype.Timestamptz
+}
+
+func (st store) saveBuild(ctx context.Context, in BuildSave, folder pgtype.UUID, canonical []byte, unverified Unverified, summary string, progress BuildProgress, read Build, found bool) (savedBuild, error) {
+	var stored []byte
 	if !unverified.Empty() {
 		var err error
-		if params.Unverified, err = json.Marshal(unverified); err != nil {
-			return dbsqlc.AgentRequestBuild{}, fmt.Errorf("marshal unverified: %w", err)
+		if stored, err = json.Marshal(unverified); err != nil {
+			return savedBuild{}, fmt.Errorf("marshal unverified: %w", err)
 		}
 	}
-	var row dbsqlc.AgentRequestBuild
+	var row savedBuild
 	err := st.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := placement.Answer(ctx, q, in.RequestID, folder); err != nil {
 			return err
 		}
-		saved, err := q.UpsertAgentRequestBuild(ctx, params)
+		var err error
+		if found {
+			row, err = updateBuild(ctx, q, in, read, canonical, stored, summary, progress)
+		} else {
+			row, err = insertBuild(ctx, q, in, canonical, stored, summary, progress)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrBuildLost
+			return missedBuildWrite(ctx, q, in.RequestID, in.ClaimEpoch)
 		}
 		if err != nil {
-			return fmt.Errorf("upsert agent request build: %w", err)
+			return err
 		}
-		row = saved
 		if !in.DashboardID.Valid {
 			return nil
 		}
@@ -598,9 +665,52 @@ func (st store) saveBuild(ctx context.Context, in BuildSave, folder pgtype.UUID,
 			DashboardID: in.DashboardID.String(),
 			RevisionID:  in.RequestID.String(),
 			Status:      "running",
-			BuildSaves:  int(row.Saves),
+			BuildSaves:  int(row.saves),
 		}
 		return events.Notify(ctx, q, 0, &ev)
 	})
 	return row, err
+}
+
+func insertBuild(ctx context.Context, q *dbsqlc.Queries, in BuildSave, canonical, unverified []byte, summary string, progress BuildProgress) (savedBuild, error) {
+	params := dbsqlc.InsertAgentRequestBuildParams{
+		AgentRequestID: in.RequestID,
+		DashboardID:    in.DashboardID,
+		FolderID:       in.FolderID,
+		Spec:           canonical,
+		Unverified:     unverified,
+		Summary:        summary,
+		PlannedPanels:  httpapi.Int32(progress.PlannedPanels),
+		Panels:         httpapi.Int32(progress.Panels),
+		ClaimEpoch:     httpapi.Int32(in.ClaimEpoch),
+	}
+	if in.DashboardID.Valid {
+		params.BaseVersion = pgtype.Int4{Int32: httpapi.Int32(in.BaseVersion), Valid: true}
+	}
+	row, err := q.InsertAgentRequestBuild(ctx, params)
+	if err != nil {
+		return savedBuild{}, fmt.Errorf("insert agent request build: %w", err)
+	}
+	return savedBuild{saves: row.Saves, folderID: row.FolderID, updatedAt: row.UpdatedAt}, nil
+}
+
+func updateBuild(ctx context.Context, q *dbsqlc.Queries, in BuildSave, read Build, canonical, unverified []byte, summary string, progress BuildProgress) (savedBuild, error) {
+	params := dbsqlc.UpdateAgentRequestBuildParams{
+		Spec:           canonical,
+		Unverified:     unverified,
+		Summary:        summary,
+		PlannedPanels:  httpapi.Int32(progress.PlannedPanels),
+		Panels:         httpapi.Int32(progress.Panels),
+		AgentRequestID: in.RequestID,
+		ExpectedSaves:  httpapi.Int32(read.Saves),
+		ClaimEpoch:     httpapi.Int32(in.ClaimEpoch),
+	}
+	if read.DashboardID.Valid {
+		params.ExpectedBaseVersion = pgtype.Int4{Int32: httpapi.Int32(read.BaseVersion), Valid: true}
+	}
+	row, err := q.UpdateAgentRequestBuild(ctx, params)
+	if err != nil {
+		return savedBuild{}, fmt.Errorf("update agent request build: %w", err)
+	}
+	return savedBuild{saves: row.Saves, folderID: row.FolderID, updatedAt: row.UpdatedAt}, nil
 }

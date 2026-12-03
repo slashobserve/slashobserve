@@ -21,8 +21,9 @@ The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) 
    The status line reads "Working on your request", and the steps list what the agent is doing, such as "Listed 14 metrics on prom".
 4. When the agent saves the first panel of a new dashboard, the page moves to the build page at `/b/<request id>`.
    Each accepted panel appears as soon as it is saved, and the status line reads "Building, 12 of 40 panels".
-5. When the build ends, the chat shows a result card with the title, "N panels from `<datasources>`" and "Saved as version 1".
-   Choose **Open dashboard** to go to it.
+5. When the build ends, the page opens the dashboard with the chat in the Chat tab of its side panel, also when the agent saved an answer along with it.
+   The chat shows a result card with the title, "N panels from `<datasources>`" and "Saved as version 1".
+   On the chat page the same card offers **Open dashboard**.
 
 The dashboard goes to your My Dashboards, where only you see it until you publish it from its Share pane; see [Folders](../teams/folders.md).
 Name a folder in the request and the agent builds the dashboard there when you can create dashboards in that folder.
@@ -188,6 +189,7 @@ The agent builds it panel by panel.
 Every message opens its chat page at `/c/<request id>` first, because the agent decides only while it works whether the message is a question or a dashboard.
 The moment it saves the first panel of a new dashboard, the page moves to the build page at `/b/<request id>`.
 A question never shows the build page.
+A chat page you open yourself while the build runs, from **Open the chat page** or your chats, stays where it is.
 
 Until the first panel is saved, the status line reads "Working on your request" and the steps list what the agent is doing.
 Opening `/b/<request id>` of a request that has not saved a panel yet, from a bookmark or a reload, takes you to its chat page instead of an empty canvas.
@@ -205,12 +207,16 @@ Anyone else, and anyone who can no longer view the dashboard you are revising, g
 [Who reads a chat](#who-reads-a-chat) lists the other messages a reader can see in its place.
 
 The build page shows the chat beside the build.
-On a screen wider than 1200 px the chat is a pane on the left, which you can widen or narrow by dragging its edge or with the arrow keys on the handle.
+On a screen wider than 1200 px the chat is a pane on the right, which you can widen or narrow by dragging its edge or with the arrow keys on the handle.
 On a smaller screen the chat sits below the build.
 The pane holds the conversation with the status line, **Cancel run**, and, when the agent stops, **Save what was built** and **Continue**.
 Its **Open the chat page** link opens the full chat page at `/c/<request id>`.
+
 The dashboard is saved once, as one version.
-The build page then opens it with the chat in the Chat tab of its side panel.
+The build page then opens it with the chat in the Chat tab of its side panel, and keeps the build on screen until the dashboard opens.
+The same happens when the agent saved an answer along with the dashboard.
+A run that ends with only an answer opens its chat page instead.
+A run that stops or is canceled without saving stays on the build page, where the chat offers **Save what was built**, **Continue** and **Try again**.
 
 On the chat page, a card above the steps shows the same status line with thumbnails of the most recent rows and panels built so far, and an **Open build** link.
 When the agent stops, the card keeps the thumbnails and offers **Save what was built** and **Continue**.
@@ -313,7 +319,7 @@ The run itself goes on server-side either way.
 A failed request shows "The dashboard could not be built" (or "The dashboard could not be updated" for a follow-up).
 Below it you see what the failure means, the reason the server stored, and what to do next.
 The advice to save or continue a build shows only while a build is left to save or continue.
-Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` "Ask an admin about the limit, or try again."
+Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` and `model_call_limit` "Ask an admin about the limit, or try again."
 A run you stopped shows "You stopped this run" instead.
 
 | Code | What it means | What to do |
@@ -333,6 +339,7 @@ A run you stopped shows "You stopped this run" instead.
 | `crashed`, `lease_expired` | The server stopped while it ran this request. | Try again. |
 | `no_finding` | The agent ended without writing a finding. | Ask a narrower question, with the service and the time range. |
 | `budget_exhausted` | The run reached the server's cost limit. | Save what was built or continue it, or ask an admin about the limit. |
+| `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
@@ -460,6 +467,8 @@ curl -fsS -X POST "$OBSERVE_SERVER/api/v1/observe" \
   -H "Content-Type: application/json" \
   -d '{"prompt": "checkout p99 latency, last 6h"}'
 ```
+
+The request shows the saved version and its dashboard as soon as the version is saved, with `settled: saved`, while its `state` still reads `running` for the moment the run takes to finish.
 
 The CLI and MCP also manage chats and requests:
 
@@ -613,7 +622,7 @@ Queries the agent runs while drafting are capped at 15 seconds, 200 series, 100,
 A run has no cap on model calls and no time limit by default.
 It stops after three rejected saves in a row, when it stops making progress, or when the person who asked cancels it.
 Reading past the limit of model calls without a save, or repeating a save, are examples of no progress.
-An administrator can set a time limit and a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`), and a run stops when it reaches either.
+An administrator can set a time limit, a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`) and a limit of model calls (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`), and a run stops when it reaches any of them.
 When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with "The question could not be answered" when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
 
 When the agent answers a question after its reads were refused at its limit of model calls, the answer ends with a line saying reading stopped early and the counts may be partial.

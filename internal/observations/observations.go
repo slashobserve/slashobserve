@@ -58,6 +58,7 @@ type Block struct {
 	SnapshotID     string
 	RunID          string
 	Actor          actor.Actor
+	AgentText      bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	AllowedActions []BlockAction

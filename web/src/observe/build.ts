@@ -11,43 +11,12 @@ import { dashboardKeys, observeKeys } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 import { maxPromptLength } from "@/prompts/rules"
 import { type ObserveRequest } from "@/observe/queries"
-import { requestOrigin, type OriginFields } from "@/observe/request-origin"
+import { buildBecameVersion } from "@/observe/run-page"
 
 export type BuildProgress = components["schemas"]["AgentBuildProgress"]
 
 export type PanelTree = {
   panels: readonly { id: string; panels?: readonly { id: string }[] }[]
-}
-
-type SavedRequest = Pick<
-  ObserveRequest,
-  "status" | "build_saved_at" | "dashboard_id"
->
-
-export function savedDashboardId(request: SavedRequest): string | null {
-  return request.status === "succeeded" || request.build_saved_at !== null
-    ? request.dashboard_id
-    : null
-}
-
-export function answeredRequestId(
-  request: Pick<ObserveRequest, "id" | "status" | "finding">
-): string | null {
-  return request.status === "succeeded" && request.finding !== null
-    ? request.id
-    : null
-}
-
-export function awaitsFirstPanel(
-  request: OriginFields &
-    Pick<ObserveRequest, "status" | "build" | "dashboard_id">
-): boolean {
-  return (
-    (request.status === "queued" || request.status === "running") &&
-    requestOrigin(request) === "observe" &&
-    request.dashboard_id === null &&
-    request.build === null
-  )
 }
 
 export function buildGone(error: unknown): boolean {
@@ -89,10 +58,10 @@ export async function readBuild<T>(
   } catch (error) {
     if (!buildGone(error)) throw error
     await refetchRequest(client, requestId)
-    const request = client.getQueryData<SavedRequest>(
+    const request = client.getQueryData<ObserveRequest>(
       observeKeys.request(requestId)
     )
-    if (request === undefined || savedDashboardId(request) === null) {
+    if (request === undefined || !buildBecameVersion(request)) {
       throw error
     }
     return untilAborted(signal)

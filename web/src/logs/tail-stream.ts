@@ -1,7 +1,7 @@
 import * as z from "zod/mini"
 
 import type { WireFrame } from "@/dashboards/queries"
-import { parseJson } from "@/lib/parse"
+import { parsePayload } from "@/lib/parse"
 
 export type TailEvent =
   | { type: "ready"; from: string }
@@ -43,11 +43,11 @@ export function parseTailEvent(
 ): TailEvent | null {
   switch (name) {
     case "ready": {
-      const raw = parseJson(readyFrame, data, null)
+      const raw = parsePayload(readyFrame, data, null)
       return raw === null ? null : { type: "ready", from: raw.from }
     }
     case "lines": {
-      const raw = parseJson(linesFrame(frame), data, null)
+      const raw = parsePayload(linesFrame(frame), data, null)
       return raw === null
         ? null
         : {
@@ -58,7 +58,7 @@ export function parseTailEvent(
           }
     }
     case "error": {
-      const raw = parseJson(errorFrame, data, null)
+      const raw = parsePayload(errorFrame, data, null)
       return raw === null
         ? null
         : { type: "error", code: raw.code, error: raw.error }

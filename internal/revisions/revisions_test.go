@@ -48,7 +48,10 @@ func editorPrincipals(_ context.Context, kind auth.PrincipalKind, id string) (au
 var revisers sync.Map
 
 func newTestService(database *db.DB, reviser revisions.Reviser, logger *slog.Logger, opts ...revisions.Option) *revisions.Service {
-	base := []revisions.Option{revisions.WithPrincipals(principalsFunc(editorPrincipals)), revisions.WithAccess(folders.NewAccess(database)), revisions.WithThreads(threads.NewRuns())}
+	base := []revisions.Option{
+		revisions.WithPrincipals(principalsFunc(editorPrincipals)), revisions.WithAccess(folders.NewAccess(database)), revisions.WithThreads(threads.NewRuns()),
+		revisions.WithClaimSweepEvery(0),
+	}
 	if reviser != nil {
 		base = append(base, revisions.WithBuiltInAgent())
 	}

@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { APICallError } from "ai"
 import { MockLanguageModelV4 } from "ai/test"
 import { configureLog } from "../src/log"
-import { createOpenAISession } from "../src/session/openai"
+import { createOpenAISession, openaiUsageOf } from "../src/session/openai"
+import { estimateTokens } from "../src/session/mechanics/tokens"
 import { prunedResult } from "../src/session/mechanics/compact"
 import { CallError } from "../src/session/types"
 import {
@@ -15,6 +16,7 @@ import {
   settings,
   sse,
   start,
+  stream,
   type ModelTurn,
 } from "./sdk"
 
@@ -690,5 +692,77 @@ describe("the request the AI SDK sends matches the Go adapter", () => {
       providerMessage: "",
     })
     expect(http.requests).toHaveLength(1)
+  })
+})
+
+describe("the usage of a broken attempt", () => {
+  test("an attempt that broke before reporting usage is charged an input estimate", async () => {
+    let calls = 0
+    const model = new MockLanguageModelV4({
+      doStream: () => {
+        calls++
+        if (calls === 1) {
+          return Promise.resolve(
+            stream([
+              { type: "stream-start", warnings: [] },
+              { type: "text-start", id: "t0" },
+              { type: "text-delta", id: "t0", delta: "half" },
+              {
+                type: "error",
+                error: { type: "server_error", message: "x" },
+              },
+            ])
+          )
+        }
+        return Promise.resolve(modelTurn({ raw: "stop" }))
+      },
+    })
+    const session = createOpenAISession(openai(), start(), live, {
+      model,
+      env: freshEnv(),
+    })
+    const answer = await session.next(undefined, io())
+    expect(answer.attempts).toBe(2)
+    expect(answer.turn.usage.inputTokens).toBeGreaterThan(
+      10 + estimateTokens(["the system text", "the first user message"])
+    )
+    expect(answer.turn.usage.outputTokens).toBe(5)
+  })
+
+  test("an attempt refused before it started is charged nothing", async () => {
+    const { session } = mockSession([
+      new APICallError({
+        message: "bad",
+        url: "https://api.openai.com/v1/chat/completions",
+        requestBodyValues: {},
+        statusCode: 400,
+        isRetryable: false,
+      }),
+    ])
+    const failure = await session.next(undefined, io()).catch((e: unknown) => e)
+    expect(failure).toBeInstanceOf(CallError)
+    expect((failure as CallError).spent.inputTokens).toBe(0)
+  })
+})
+
+describe("the usage a raw OpenAI chunk reports", () => {
+  test("cached prompt tokens are split from the input", () => {
+    expect(
+      openaiUsageOf({
+        choices: [],
+        usage: {
+          prompt_tokens: 100,
+          completion_tokens: 20,
+          prompt_tokens_details: { cached_tokens: 30 },
+        },
+      })
+    ).toEqual({ inputTokens: 70, outputTokens: 20, cacheReadTokens: 30 })
+  })
+
+  test("a chunk without usage reports nothing", () => {
+    expect(openaiUsageOf({ choices: [{ delta: { content: "a" } }] })).toEqual(
+      {}
+    )
+    expect(openaiUsageOf({ usage: null })).toEqual({})
   })
 })

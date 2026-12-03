@@ -86,6 +86,8 @@ const (
 	minAgentSessionRenewKiB = 32
 	maxAgentSessionRenewKiB = 4096
 	maxAgentRunCostUSD      = 10000
+	minAgentRunModelCalls   = 20
+	maxAgentRunModelCalls   = 2000
 
 	defaultAgentWorkers = 8
 	minAgentWorkers     = 1
@@ -166,6 +168,7 @@ const (
 	envAgentFindingGrounding   = "SLASHOBSERVE_AGENT_FINDING_GROUNDING"
 	envAgentInvestigationBrief = "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF"
 	envAgentRunMaxCostUSD      = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
+	envAgentRunMaxModelCalls   = "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS"
 	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
 	envProvisionDir = "SLASHOBSERVE_PROVISION_DIR"
@@ -180,7 +183,7 @@ var serverEnvNames = []string{
 	envAdminEmails, envOIDCGroupRoles,
 	envLLMProvider, envLLMModel, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
-	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
+	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
 	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile,
 }
 
@@ -215,6 +218,7 @@ type Agent struct {
 	InvestigationCallsMax int
 	FindingGrounding      string
 	MaxRunCostUSD         float64
+	MaxRunModelCalls      int
 	InvestigationBrief    bool
 	CodeMode              bool
 }
@@ -753,7 +757,23 @@ func loadAgent(lookup func(string) (string, bool), cfg *Config) []error {
 	if err := loadRunMaxCost(lookup, cfg); err != nil {
 		errs = append(errs, err)
 	}
+	if err := loadRunMaxModelCalls(lookup, cfg); err != nil {
+		errs = append(errs, err)
+	}
 	return errs
+}
+
+func loadRunMaxModelCalls(lookup func(string) (string, bool), cfg *Config) error {
+	v := get(lookup, envAgentRunMaxModelCalls)
+	if v == "" {
+		return nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < minAgentRunModelCalls || n > maxAgentRunModelCalls {
+		return fmt.Errorf("%s: must be a whole number from %d to %d, got %q", envAgentRunMaxModelCalls, minAgentRunModelCalls, maxAgentRunModelCalls, v)
+	}
+	cfg.Agent.MaxRunModelCalls = n
+	return nil
 }
 
 func groundingMode(raw string) (string, error) {

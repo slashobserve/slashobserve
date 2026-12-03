@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { configureLog } from "../src/log"
-import { createAnthropicSession } from "../src/session/anthropic"
+import {
+  anthropicUsageOf,
+  createAnthropicSession,
+} from "../src/session/anthropic"
 import { CallError } from "../src/session/types"
 import {
   fakeFetch,
@@ -300,6 +303,76 @@ describe("over HTTP", () => {
     expect(env.waits[0]).toBeGreaterThanOrEqual(3_000)
   })
 
+  const overloaded = {
+    type: "error",
+    error: { type: "overloaded_error", message: "Overloaded" },
+  }
+
+  const brokenAttempt = [
+    messageStart({ input_tokens: 100, cache_read_input_tokens: 7 }),
+    ...block(0, { type: "text", text: "" }, [
+      { type: "text_delta", text: "half" },
+    ]),
+    overloaded,
+  ]
+
+  test("an attempt that breaks mid-stream adds the usage it reported to the turn", async () => {
+    const http = fakeFetch((_request, nth) =>
+      sse(nth === 0 ? brokenAttempt : plainEnd)
+    )
+    const s = createAnthropicSession(settings(), start(), live, {
+      fetch: http.fetch,
+      env: freshEnv(),
+    })
+    const answer = await s.next(undefined, io())
+    expect(answer.attempts).toBe(2)
+    expect(answer.turn.usage).toEqual({
+      inputTokens: 110,
+      outputTokens: 3,
+      cacheReadTokens: 7,
+      cacheWriteTokens: 0,
+      calls: 1,
+    })
+  })
+
+  test("a call whose every attempt breaks carries what they spent", async () => {
+    const http = fakeFetch(() => sse(brokenAttempt))
+    const s = createAnthropicSession(settings(), start(), live, {
+      fetch: http.fetch,
+      env: freshEnv(),
+    })
+    const failure = await s.next(undefined, io()).catch((e: unknown) => e)
+    expect(failure).toBeInstanceOf(CallError)
+    const attempts = http.requests.length
+    expect(attempts).toBeGreaterThan(1)
+    expect((failure as CallError).spent).toEqual({
+      inputTokens: 100 * attempts,
+      outputTokens: attempts,
+      cacheReadTokens: 7 * attempts,
+      cacheWriteTokens: 0,
+    })
+  })
+
+  test("a refused request spent nothing", async () => {
+    const http = fakeFetch(() =>
+      jsonError(400, {
+        type: "error",
+        error: { type: "invalid_request_error", message: "bad" },
+      })
+    )
+    const s = createAnthropicSession(settings(), start(), live, {
+      fetch: http.fetch,
+      env: freshEnv(),
+    })
+    const failure = await s.next(undefined, io()).catch((e: unknown) => e)
+    expect((failure as CallError).spent).toEqual({
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    })
+  })
+
   test("a 400 keeps the plain error fields and nothing else", async () => {
     const http = fakeFetch(() =>
       jsonError(
@@ -371,5 +444,35 @@ describe("over HTTP", () => {
     })
     const answer = await s.next(undefined, io())
     expect(answer.turn.stop).toBe("refusal")
+  })
+})
+
+describe("the usage a raw Anthropic event reports", () => {
+  test("message_start reports input, cache and the first output tokens", () => {
+    expect(
+      anthropicUsageOf(
+        messageStart({
+          input_tokens: 40,
+          cache_read_input_tokens: 5,
+          cache_creation_input_tokens: 6,
+        })
+      )
+    ).toEqual({
+      inputTokens: 40,
+      outputTokens: 1,
+      cacheReadTokens: 5,
+      cacheWriteTokens: 6,
+    })
+  })
+
+  test("message_delta reports only what it carries", () => {
+    expect(anthropicUsageOf(messageEnd("end_turn", 12)[0])).toEqual({
+      outputTokens: 12,
+    })
+  })
+
+  test("other events report nothing", () => {
+    expect(anthropicUsageOf({ type: "message_stop" })).toEqual({})
+    expect(anthropicUsageOf("text")).toEqual({})
   })
 })

@@ -73,6 +73,27 @@ describe("parseTailEvent", () => {
     })
   })
 
+  it("reads a lines event whose frames carry a member a newer server added", () => {
+    const frame = {
+      ref: "A",
+      fields: [{ name: "Body", type: "string", values: ["x"], added: 1 }],
+      added: true,
+    }
+    expect(
+      parse(
+        "lines",
+        JSON.stringify({ frames: [frame], newest: "2026-11-07T12:00:00Z" })
+      )
+    ).toEqual({
+      type: "lines",
+      frames: [
+        { ref: "A", fields: [{ name: "Body", type: "string", values: ["x"] }] },
+      ],
+      newest: "2026-11-07T12:00:00Z",
+      truncated: false,
+    })
+  })
+
   it("treats a missing truncated flag as false", () => {
     expect(
       parse("lines", '{"frames":[],"newest":"2026-11-07T12:00:00Z"}')

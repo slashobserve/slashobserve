@@ -5,7 +5,6 @@ import type { DataPanel } from "@/spec"
 
 import {
   addProblemText,
-  agentWroteText,
   applyDraft,
   arrangeBody,
   blockHeight,
@@ -60,6 +59,7 @@ function block(
     snapshot_id: null,
     run_id: null,
     created_by: author,
+    agent_text: false,
     created_at: "2026-11-12T10:00:00Z",
     updated_at: "2026-11-12T10:00:00Z",
     allowed_actions: [],
@@ -290,28 +290,6 @@ describe("holdsAgentOutput", () => {
 
   it("is false for a block a person wrote", () => {
     expect(holdsAgentOutput(block("a", 0))).toBe(false)
-  })
-})
-
-describe("agentWroteText", () => {
-  it("is true for text a run, an MCP client or a service account added", () => {
-    expect(agentWroteText(block("a", 0, "full", { run_id: "r1" }))).toBe(true)
-    expect(
-      agentWroteText(
-        block("a", 0, "full", { created_by: { ...author, origin: "mcp" } })
-      )
-    ).toBe(true)
-    expect(
-      agentWroteText(
-        block("a", 0, "full", {
-          created_by: { ...author, kind: "service_account", origin: "api" },
-        })
-      )
-    ).toBe(true)
-  })
-
-  it("is false for text a person added", () => {
-    expect(agentWroteText(block("a", 0))).toBe(false)
   })
 })
 

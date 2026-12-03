@@ -53,11 +53,13 @@ SELECT r.id, r.intent, r.investigation, r.title, r.prompt, r.state, r.result_kin
        ((r.run_usage->>'cost_usd') IS NOT NULL)::boolean AS priced,
        coalesce((r.run_usage->>'cost_usd')::float8, 0)::float8 AS cost_usd,
        r.requested_by_kind, r.requested_by_id, r.requested_by_name,
-       r.observation_id,
+       r.observation_id, r.committed_kind, r.committed_version, r.committed_dashboard_id,
        d.id AS visible_dashboard_id, d.title AS dashboard_title,
+       cd.id AS visible_committed_dashboard_id, cd.title AS committed_dashboard_title,
        o.id AS visible_observation_id, o.title AS observation_title
 FROM agent_requests r
 LEFT JOIN dashboards d ON d.id = r.dashboard_id AND d.folder_id = ANY(@folders::uuid[])
+LEFT JOIN dashboards cd ON cd.id = r.committed_dashboard_id AND cd.folder_id = ANY(@folders::uuid[])
 LEFT JOIN observations o ON o.id = coalesce(r.observation_id, CASE WHEN r.chat_id IS NULL THEN r.subject_observation_id END) AND o.folder_id = ANY(@folders::uuid[])
 WHERE r.assigned_kind = @assigned_kind
   AND (sqlc.narg('assigned_id')::uuid IS NULL OR r.assigned_id = sqlc.narg('assigned_id')::uuid)

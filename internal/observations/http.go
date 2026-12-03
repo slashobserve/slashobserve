@@ -87,6 +87,7 @@ type BlockJSON struct {
 	SnapshotID     *string         `json:"snapshot_id"`
 	RunID          *string         `json:"run_id"`
 	CreatedBy      actor.JSON      `json:"created_by"`
+	AgentText      bool            `json:"agent_text"`
 	CreatedAt      string          `json:"created_at"`
 	UpdatedAt      string          `json:"updated_at"`
 	AllowedActions []string        `json:"allowed_actions"`
@@ -211,6 +212,7 @@ func BlockOf(b Block) BlockJSON {
 		SnapshotID:     httpapi.OptionalString(b.SnapshotID),
 		RunID:          httpapi.OptionalString(b.RunID),
 		CreatedBy:      b.Actor.JSON(),
+		AgentText:      b.AgentText,
 		CreatedAt:      httpapi.FormatTime(b.CreatedAt),
 		UpdatedAt:      httpapi.FormatTime(b.UpdatedAt),
 		AllowedActions: actions(b.AllowedActions),

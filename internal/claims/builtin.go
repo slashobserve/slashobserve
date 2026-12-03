@@ -35,6 +35,7 @@ type AgentSettings struct {
 	Grounding             string         `json:"grounding"`
 	BriefSweep            bool           `json:"brief_sweep"`
 	SessionRenewBytes     int            `json:"session_renew_bytes"`
+	MaxModelCalls         int            `json:"max_model_calls"`
 	CodeMode              bool           `json:"code_mode"`
 }
 

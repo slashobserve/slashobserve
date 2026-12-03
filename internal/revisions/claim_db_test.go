@@ -217,7 +217,7 @@ func TestAReleasedClaimWritesNothingOnceTheRunIsClaimedAgain(t *testing.T) {
 	revisions.NewSteps(d.DB, quietLogger()).RecordStep(ctx, first.Request, revisions.Step{
 		At: time.Now(), Phase: "query", Tool: "query_range", Status: "ok", Message: "from the released claim",
 	})
-	if _, err := d.Queries().UpsertAgentRequestBuild(ctx, dbsqlc.UpsertAgentRequestBuildParams{
+	if _, err := d.Queries().InsertAgentRequestBuild(ctx, dbsqlc.InsertAgentRequestBuildParams{
 		AgentRequestID: first.Row.ID, Spec: []byte(`{}`), ClaimEpoch: first.Row.ClaimEpoch,
 	}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("build save by the released claim = %v, want no row written", err)
@@ -258,6 +258,29 @@ func TestSweepExpiresOnlyOldRunsOfOutsideAgents(t *testing.T) {
 		if row := storedRun(t, svc, id); row.State != string(revisions.StateQueued) {
 			t.Errorf("%s state = %s, want queued", name, row.State)
 		}
+	}
+}
+
+func TestAClaimSweepsTheQueueAtMostOnceAnIntervalAndTheSweepJobStillSettles(t *testing.T) {
+	d := dbtest.New(t)
+	svc := newTestService(d.DB, succeedWith(2), quietLogger(), revisions.WithClaimSweepEvery(time.Hour))
+	rev := submit(t, svc, seedDashboard(t, d, 1), "every attempt dies")
+	if _, found := claimOne(t, svc); !found {
+		t.Fatal("the first claim found nothing")
+	}
+	d.Exec(t, "UPDATE agent_requests SET attempts = 99, lease_until = clock_timestamp() - interval '1 second' WHERE id = $1", mustUUID(t, rev.ID))
+
+	if _, found := claimOne(t, svc); found {
+		t.Fatal("an exhausted run was claimed again")
+	}
+	if row := storedRun(t, svc, rev.ID); row.State != string(revisions.StateRunning) {
+		t.Fatalf("run state %s after a claim within the interval, want running until the next sweep", row.State)
+	}
+	if err := svc.Sweep(reading(context.Background())); err != nil {
+		t.Fatal(err)
+	}
+	if row := storedRun(t, svc, rev.ID); row.State != string(revisions.StateFailed) {
+		t.Fatalf("run state %s after the sweep job, want failed", row.State)
 	}
 }
 

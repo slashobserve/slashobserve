@@ -291,6 +291,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | `SLASHOBSERVE_LLM_IDLE_TIMEOUT` | `180s` | Silence limit while a call streams, `10s` to `60m`, or `0` for none. |
 | `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | `0` | Cap on one agent run. `0` is no limit. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | `0` | Cost cap of a run in US dollars. `0` is no limit. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Model calls one attempt of a built-in agent's run may make, `20` to `2000`. Unset is no limit. |
 | `SLASHOBSERVE_AGENT_WORKERS` | `8` | Agent requests this server runs at once, `1` to `64`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | unset: by task type, `12` to `30` | Model calls an investigation makes, `6` to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | `true` | Gives investigations of the built-in agent a hypothesis ledger, stages, and a call limit that grows with progress. |
@@ -356,6 +357,14 @@ Once an attempt's estimated cost reaches it, the agent starts no further model c
 See [Run cost](../connect/llm-providers.md#run-cost).
 The call that crosses the limit still finishes, so a run can pass the limit by one call.
 The server does not start when the value is set and the configured model has no price for every token class.
+
+### Details of `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`
+
+The value is a whole number from 20 to 2000, and unset means no limit.
+It bounds an attempt even with no time or cost limit set.
+Every model call the built-in agent makes in one attempt counts, failed ones included.
+Once an attempt has made that many, the agent starts no further model call, and the request fails with `model_call_limit` with the build kept.
+It applies only to the built-in agent; a connected agent brings its own limits.
 
 ### Details of `SLASHOBSERVE_AGENT_WORKERS`
 
