@@ -13,6 +13,7 @@ import {
   type ObserveRequest,
 } from "@/observe/queries"
 import { dashboardLink } from "@/lib/links"
+import { MoreCallsButton, ResumeButton } from "@/observe/request-actions"
 import {
   requestOrigin,
   type OriginFields,
@@ -187,7 +188,12 @@ export function TurnFailure({
     explained !== null &&
     detail?.toLowerCase() === explained.meaning.toLowerCase()
   const [retrying, setRetrying] = useState(false)
-  const canRetry = request.allowed_actions.includes("retry")
+  const canResume = request.allowed_actions.includes("resume")
+  const canContinue =
+    request.kind === "investigate" &&
+    request.allowed_actions.includes("continue")
+  const canRetry =
+    request.allowed_actions.includes("retry") && !canResume && !canContinue
   const followedUp =
     request.continued_by !== null || request.retried_by !== null
   const stopped = request.failure_code === "canceled"
@@ -236,7 +242,11 @@ export function TurnFailure({
           )}
           {explained !== null ? <p>{explained.next}</p> : null}
         </div>
-        {followedUp || canRetry || dashboardToOpen !== null ? (
+        {followedUp ||
+        canRetry ||
+        canResume ||
+        canContinue ||
+        dashboardToOpen !== null ? (
           <div className="flex flex-wrap items-center gap-2">
             <NextRunNote
               origin={requestOrigin(request)}
@@ -250,6 +260,18 @@ export function TurnFailure({
             >
               Tried again in a new run
             </NextRunNote>
+            {canResume ? (
+              <ResumeButton
+                request={request}
+                onResumed={(next) => void openNewRun(next)}
+              />
+            ) : null}
+            {canContinue ? (
+              <MoreCallsButton
+                request={request}
+                onContinued={(next) => void openNewRun(next)}
+              />
+            ) : null}
             {canRetry ? (
               <RetryButton busy={retrying} onClick={() => void retry()}>
                 Try again

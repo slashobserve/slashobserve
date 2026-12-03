@@ -484,16 +484,53 @@ export function useRetryRequest(id: string) {
 export function useContinueRequest(id: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ note }: { note?: string }) => {
+    mutationFn: ({
+      note,
+      extraCalls,
+    }: {
+      note?: string
+      extraCalls?: number
+    }) => {
       const trimmed = note?.trim() ?? ""
+      const body = {
+        ...(trimmed === "" ? {} : { note: trimmed }),
+        ...(extraCalls === undefined ? {} : { extra_calls: extraCalls }),
+      }
       return api
         .POST("/observe/{id}/continue", {
           params: { path: { id } },
-          body: trimmed === "" ? undefined : { note: trimmed },
+          body: Object.keys(body).length === 0 ? undefined : body,
         })
         .then(unwrap)
         .then((body) => body.request)
     },
+    onSuccess: (request) => {
+      recordRequest(queryClient, request)
+      void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })
+    },
+  })
+}
+
+export function useConcludeRequest(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api
+        .POST("/observe/{id}/conclude", { params: { path: { id } } })
+        .then(unwrap)
+        .then((body) => body.request),
+    onSuccess: (request) => recordRequest(queryClient, request),
+  })
+}
+
+export function useResumeRequest(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api
+        .POST("/observe/{id}/resume", { params: { path: { id } } })
+        .then(unwrap)
+        .then((body) => body.request),
     onSuccess: (request) => {
       recordRequest(queryClient, request)
       void queryClient.invalidateQueries({ queryKey: observeKeys.request(id) })

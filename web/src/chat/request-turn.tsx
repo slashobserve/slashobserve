@@ -29,7 +29,7 @@ import {
   useAgentInfo,
   usePollFailures,
 } from "@/observe/queries"
-import { CancelRequestButton } from "@/observe/request-actions"
+import { CancelRequestButton, ConcludeButton } from "@/observe/request-actions"
 import { requestOrigin, type OriginFields } from "@/observe/request-origin"
 import { runPage, sawWorking } from "@/observe/run-page"
 import { runWords } from "@/observe/run-words"
@@ -344,9 +344,17 @@ export function RequestTurn({
                       : workingText(request, dashboardTitle)}
                 </span>
               )}
-              {detail?.can_cancel ? (
-                <div className="self-start">
-                  <CancelRequestButton request={detail} />
+              {detail !== undefined &&
+              (detail.can_cancel ||
+                detail.allowed_actions.includes("conclude") ||
+                detail.conclude_requested_at !== null) ? (
+                <div className="flex items-center gap-2 self-start">
+                  {detail.state === "running" ? (
+                    <ConcludeButton request={detail} />
+                  ) : null}
+                  {detail.can_cancel ? (
+                    <CancelRequestButton request={detail} />
+                  ) : null}
                 </div>
               ) : null}
               <StepTimeline

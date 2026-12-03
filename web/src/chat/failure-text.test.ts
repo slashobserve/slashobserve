@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { failureText } from "./failure-text"
+import { failureText, stepRefusalText } from "./failure-text"
 
 describe("failureText", () => {
   it("explains a known code and what to do next", () => {
@@ -76,4 +76,27 @@ describe("failureText", () => {
       expect(failureText(code)).toBeNull()
     }
   )
+})
+
+describe("the bench failures", () => {
+  it("explains an investigation stopped at its ceiling without sending people to an admin", () => {
+    const text = failureText("call_ceiling")
+    expect(text?.next).toBe(
+      "Continue it with more calls, or ask a narrower question."
+    )
+    expect(text?.next).not.toMatch(/admin/)
+  })
+
+  it("explains the daily spend limit", () => {
+    expect(failureText("daily_spend_limit")?.meaning).toMatch(
+      /daily spend limit/
+    )
+  })
+
+  it("explains a read refused for the chat's scope", () => {
+    expect(stepRefusalText("out_of_scope_datasource: datasource loki")).toMatch(
+      /outside the scope of this chat/
+    )
+    expect(stepRefusalText("query_range")).toBeNull()
+  })
 })

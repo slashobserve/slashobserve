@@ -89,10 +89,32 @@ const texts: Record<string, FailureText> = {
     meaning: "The outside agent said it could not finish the run.",
     next: "Read its message, then try again.",
   },
+  call_ceiling: {
+    meaning:
+      "The investigation used every model call up to its ceiling before it concluded. Its evidence and hypotheses are kept.",
+    next: "Continue it with more calls, or ask a narrower question.",
+  },
+  daily_spend_limit: {
+    meaning:
+      "The workspace reached its daily spend limit for the agent, so the run did not start.",
+    next: "Try again after midnight UTC, or ask an admin to raise the limit.",
+  },
   no_finding: {
     meaning: "The agent ended without writing a finding.",
     next: "Ask a narrower question, with the service and the time range.",
   },
+}
+
+const stepRefusals: Record<string, string> = {
+  out_of_scope_datasource:
+    "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it.",
+}
+
+export function stepRefusalText(message: string): string | null {
+  const code = Object.keys(stepRefusals).find((known) =>
+    message.includes(known)
+  )
+  return code === undefined ? null : (stepRefusals[code] ?? null)
 }
 
 const withoutBuild: Record<string, string> = {

@@ -267,6 +267,10 @@ If its worker is gone, the request ends canceled at once instead.
 The request ends as failed with the code `canceled` and keeps what was built, so you can save or continue it.
 If the agent had already saved the finished dashboard, the request counts as succeeded and the cancel changes nothing.
 
+A running investigation also shows **Conclude now** next to **Cancel run**, when the run offers it.
+It asks the agent to stop reading and save its finding from the evidence it already has, so you still get an answer; the button then reads "Concluding" until the run ends.
+See [Conclude now](../concepts/investigate.md#conclude-now).
+
 The chat shows a canceled run as a calm "You stopped this run" with what to do next, not as a failure.
 The chat lists, History included, say "Stopped" with "Canceled before anything was built" or how far it got, instead of a red error.
 
@@ -364,13 +368,16 @@ A run you stopped shows "You stopped this run" instead.
 | `no_finding` | The agent ended without writing a finding. | Ask a narrower question, with the service and the time range. |
 | `budget_exhausted` | The run reached the server's cost limit. | Save what was built or continue it, or ask an admin about the limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
-| `call_ceiling` | The investigation used every model call of its budget without a finding. | Ask a narrower question, or ask an admin about `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`. |
+| `call_ceiling` | The investigation used every model call up to its ceiling before it concluded. Its evidence and hypotheses are kept. | Continue it with more calls, or ask a narrower question. |
+| `daily_spend_limit` | The workspace reached its daily spend limit for the agent, so the run did not start. | Try again after midnight UTC, or ask an admin to raise the limit. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
 A code not in the table shows the server's reason alone.
-An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` can be continued with up to 20 more model calls, and one stopped by `rate_limited`, `provider_error` or `call_timeout` can be resumed; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
+A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.
 `GET /api/v1/observe/{id}` counts those failures in `check_failures`, with the limit in `check_failures_max`, so a run that keeps going back to the queue can be told from one waiting for a worker.
 The states a run moves through, and what each allows, are in [States](../reference/states.md).
