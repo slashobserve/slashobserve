@@ -14,6 +14,7 @@ type revisionRow struct {
 	State       string  `json:"state"`
 	BaseVersion *int    `json:"base_version"`
 	ResultVer   *int    `json:"result_version"`
+	ProposalID  *string `json:"proposal_id"`
 	Error       *string `json:"error"`
 	CreatedAt   string  `json:"created_at"`
 }
@@ -105,6 +106,7 @@ func printRevision(out *output, r revisionRow) {
 		{"Intent", text(r.Intent)},
 		{"Base version", versionText(r.BaseVersion)},
 		{"Saved version", versionText(r.ResultVer)},
+		{"Proposal", orDash(r.ProposalID)},
 		{"Created", when(r.CreatedAt)},
 		{"Error", orDash(r.Error)},
 		{"Prompt", text(r.Prompt)},

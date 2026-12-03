@@ -39,8 +39,10 @@ const (
 
 	codeProposalRequired = "proposal_required"
 
-	proposedStep    = "Proposed for an Editor to merge"
-	proposedMessage = "Nothing was saved to the dashboard: your change is a proposal waiting for someone who can edit it to merge."
+	proposedStep             = "Proposed for an Editor to merge"
+	proposedMessage          = "Nothing was saved to the dashboard: your change is a proposal waiting for someone who can edit it to merge."
+	proposedForRequesterStep = "Proposed for its requester to merge"
+	proposedForRequester     = "Nothing was saved to the dashboard yet: your change is a proposal that its requester merges as the next version, or discards."
 
 	defaultCreateSummary = "Create dashboard"
 	defaultUpdateSummary = "Update dashboard"
@@ -633,13 +635,17 @@ func savedStep(saved dashboards.SaveResult) string {
 
 func (r *Registry) proposed(saved dashboards.SaveResult) Result {
 	ref := saved.Proposal
-	return success(proposedStep, proposedOut{
+	step, message := proposedStep, proposedMessage
+	if ref.Awaits == dashboards.AwaitsRequester {
+		step, message = proposedForRequesterStep, proposedForRequester
+	}
+	return success(step, proposedOut{
 		Code:       codeProposed,
 		ProposalID: ref.ID,
 		Revision:   ref.Revision,
 		Opened:     ref.Opened,
 		URL:        links.Dashboard(r.deps.PublicURL, saved.Dashboard.ID, saved.Dashboard.Title),
-		Message:    proposedMessage,
+		Message:    message,
 		Outcome:    saved.Outcome(),
 	})
 }

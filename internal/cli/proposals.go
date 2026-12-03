@@ -117,7 +117,7 @@ func (a *app) proposalsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "proposals",
 		Short: "List, read, merge and discard proposed changes to dashboards",
-		Long:  "proposals works the changes that someone who cannot edit a dashboard, or whose connection is in propose mode, saved for review.\nA person who can edit merges a proposal into the dashboard as a new version, or discards it.",
+		Long:  "proposals works the changes waiting to be merged into a dashboard: every revise run ends in one, and so does a save by someone who cannot edit it or whose connection is in propose mode.\nA person who can edit merges a proposal into the dashboard as a new version, or discards it.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}

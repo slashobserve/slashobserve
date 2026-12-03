@@ -75,6 +75,7 @@ type ProposalRef struct {
 	ID       string
 	Revision int
 	Opened   bool
+	Awaits   Awaits
 }
 
 type Proposer func(ctx context.Context, by auth.Principal, in ProposeInput) (ProposalRef, error)

@@ -249,7 +249,7 @@ func insertProposal(ctx context.Context, q *dbsqlc.Queries, in dashboards.Propos
 	if err := appendEvent(ctx, q, activity.TypeProposalOpened, who, row.ID, in.DashboardID, eventData{Title: row.Title, Revision: int(row.Revision), BaseVersion: &base}); err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	return dashboards.ProposalRef{ID: row.ID.String(), Revision: int(row.Revision), Opened: true}, nil
+	return dashboards.ProposalRef{ID: row.ID.String(), Revision: int(row.Revision), Opened: true, Awaits: awaitsOf(in)}, nil
 }
 
 func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title string, dashboardID pgtype.UUID, awaits dashboards.Awaits, next revisionContent, who actor.Actor) (dashboards.ProposalRef, error) {
@@ -267,7 +267,7 @@ func addRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, title s
 	if err := appendEvent(ctx, q, activity.TypeProposalUpdated, who, id, dashboardID, eventData{Title: title, Revision: int(revision), BaseVersion: &base}); err != nil {
 		return dashboards.ProposalRef{}, err
 	}
-	return dashboards.ProposalRef{ID: id.String(), Revision: int(revision)}, nil
+	return dashboards.ProposalRef{ID: id.String(), Revision: int(revision), Awaits: awaits}, nil
 }
 
 func insertRevision(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, revision int, next revisionContent) error {

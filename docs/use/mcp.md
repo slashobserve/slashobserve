@@ -299,7 +299,7 @@ Every revise run ends in one too, whoever asked for it: an Editor's own revise w
 An Editor reviews it:
 
 1. `list_proposals` shows the open proposals of a dashboard.
-2. `get_proposal` returns the proposal with its changes, the conflicts a merge would hit and the field-by-field diff.
+2. `get_proposal` returns the proposal with its changes and preview, the conflicts a merge would hit and the field-by-field diff.
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
@@ -953,6 +953,7 @@ Use it only to rewrite most of a dashboard; for anything smaller, use `update_pa
 - It saves a [proposal](../concepts/proposals.md) instead when the caller can comment but not edit, or when its connection is in propose mode.
   The answer is a success, not a tool error.
   Its code is `proposed`, and it carries `proposal_id`, `revision`, `opened` (false when the save added a revision to the caller's open proposal) and the dashboard's `url`.
+  The finishing save of a revise run's build answers `proposed` too, also for an Editor, whose step reads "Proposed for its requester to merge".
   A Viewer still gets `forbidden_role`.
 
 #### `update_panels`
@@ -1433,6 +1434,8 @@ Returns a proposal with these fields:
 - The `conflicts` a merge would hit while it is open and behind the dashboard.
 - Its `mergeability` while it is open: `current`, `behind_clean`, `behind_conflicting` (send a choice per conflict) or `blocked` (a conflict has the reason `invalid`, so no merge succeeds until the author saves a new revision).
 - The `allowed_actions` of the caller.
+- Its preview: `target_version`, the version a merge makes, `panel_counts`, and `panel_changes` with each changed panel's fields and, for a removed panel, the comments that stay on older versions.
+- `awaits` and `waiting_for`, the requester or the editor it waits for while it is open.
 - The field-by-field `diff`.
   The diff is left out, with the step saying so, when it would take the result over 128 KiB.
   A result over 128 KiB without it answers `too_large`.
