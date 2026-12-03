@@ -69,10 +69,11 @@ type patchObserveRequest struct {
 }
 
 type agentInfoJSON struct {
-	Available bool    `json:"available"`
-	Provider  *string `json:"provider"`
-	Model     *string `json:"model"`
-	Effort    *string `json:"effort"`
+	Available bool     `json:"available"`
+	Provider  *string  `json:"provider"`
+	Model     *string  `json:"model"`
+	Models    []string `json:"models"`
+	Effort    *string  `json:"effort"`
 
 	DailyMaxCostUSD *float64 `json:"daily_max_cost_usd"`
 	TodayCostUSD    *float64 `json:"today_cost_usd"`
@@ -99,6 +100,7 @@ type agentRequestJSON struct {
 	URL            *string            `json:"url"`
 	Error          *string            `json:"error"`
 	FailureCode    *string            `json:"failure_code"`
+	Model          *string            `json:"model"`
 	Steps          []Step             `json:"steps"`
 	LiveText       *string            `json:"live_text"`
 	StepsTruncated bool               `json:"steps_truncated,omitempty"`
@@ -250,9 +252,13 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 }
 
 func (h *ObserveHandler) getAgent(c *gin.Context) {
-	info := agentInfoJSON{Available: h.service.Available()}
+	info := agentInfoJSON{Available: h.service.Available(), Models: []string{}}
 	if info.Available {
 		info.Provider, info.Model = &h.opts.Provider, &h.opts.Model
+		info.Models = h.service.Models()
+		if len(info.Models) == 0 {
+			info.Models = []string{h.opts.Model}
+		}
 		if h.opts.Effort != "" {
 			info.Effort = &h.opts.Effort
 		}

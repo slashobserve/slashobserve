@@ -1040,7 +1040,7 @@ func withBuiltInAgent(cfg config.LLM, observe revisions.ObserveOptions, opts []r
 	}
 	observe.Provider, observe.Model = provider, model
 	observe.Effort = reportedEffort(cfg)
-	return observe, append(opts, revisions.WithBuiltInAgent())
+	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithModels(cfg.Models))
 }
 
 func reportedEffort(llm config.LLM) string {

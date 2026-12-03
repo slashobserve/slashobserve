@@ -148,7 +148,7 @@ SET cancel_requested_at = coalesce(agent_requests.cancel_requested_at, clock_tim
   finished_at = CASE WHEN t.finishes THEN clock_timestamp() ELSE agent_requests.finished_at END
 FROM target t
 WHERE agent_requests.id = t.id
-RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, t.prior_state::text AS prior_state
+RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, agent_requests.model, t.prior_state::text AS prior_state
 `
 
 type CancelAgentRequestParams struct {
@@ -246,6 +246,7 @@ func (q *Queries) CancelAgentRequest(ctx context.Context, arg CancelAgentRequest
 		&i.AgentRequest.RerunOf,
 		&i.AgentRequest.ConcludeRequestedAt,
 		&i.AgentRequest.ExtraCalls,
+		&i.AgentRequest.Model,
 		&i.PriorState,
 	)
 	return i, err
@@ -341,7 +342,7 @@ SET state = 'running',
   claimed_by = $2::text
 FROM picked
 WHERE agent_requests.id = picked.id
-RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, picked.first_claim::boolean AS first_claim
+RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, agent_requests.model, picked.first_claim::boolean AS first_claim
 `
 
 type ClaimAgentRequestParams struct {
@@ -439,6 +440,7 @@ func (q *Queries) ClaimAgentRequest(ctx context.Context, arg ClaimAgentRequestPa
 		&i.AgentRequest.RerunOf,
 		&i.AgentRequest.ConcludeRequestedAt,
 		&i.AgentRequest.ExtraCalls,
+		&i.AgentRequest.Model,
 		&i.FirstClaim,
 	)
 	return i, err
@@ -650,7 +652,7 @@ INSERT INTO agent_requests (
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   continues_id, continue_note, retries_id,
   assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
-  chat_id, anchor, block_id, client_id, applies_finding_id, scope, rerun_of
+  chat_id, anchor, block_id, client_id, applies_finding_id, scope, rerun_of, model
 ) VALUES (
   coalesce($1::uuid, gen_random_uuid()), $2, $3, 'build', $4, $5, $6, $7::integer,
   $8, $9, $10, $11,
@@ -659,10 +661,10 @@ INSERT INTO agent_requests (
   coalesce($17::text, 'builtin'), $18::uuid, coalesce($19::text, 'person'),
   $20::uuid, $21::text, $22::text, $23::timestamptz,
   $24::uuid, $25::jsonb, $26::uuid, $27::uuid,
-  $28::uuid, $29::jsonb, $30::uuid
+  $28::uuid, $29::jsonb, $30::uuid, $31::text
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type EnqueueAgentRequestParams struct {
@@ -696,6 +698,7 @@ type EnqueueAgentRequestParams struct {
 	AppliesFindingID pgtype.UUID
 	Scope            []byte
 	RerunOf          pgtype.UUID
+	Model            pgtype.Text
 }
 
 func (q *Queries) EnqueueAgentRequest(ctx context.Context, arg EnqueueAgentRequestParams) (AgentRequest, error) {
@@ -730,6 +733,7 @@ func (q *Queries) EnqueueAgentRequest(ctx context.Context, arg EnqueueAgentReque
 		arg.AppliesFindingID,
 		arg.Scope,
 		arg.RerunOf,
+		arg.Model,
 	)
 	var i AgentRequest
 	err := row.Scan(
@@ -803,6 +807,7 @@ func (q *Queries) EnqueueAgentRequest(ctx context.Context, arg EnqueueAgentReque
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -813,7 +818,7 @@ INSERT INTO agent_requests (
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   retries_id, assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
   chat_id, anchor, block_id, client_id, subject_observation_id, investigation, scope, rerun_of,
-  continues_id, continue_note, extra_calls
+  continues_id, continue_note, extra_calls, model
 ) VALUES (
   coalesce($1::uuid, gen_random_uuid()), $2::uuid, 'ask', 'investigate', $3, $4::text,
   $5::timestamptz, $6::timestamptz,
@@ -823,10 +828,10 @@ INSERT INTO agent_requests (
   $17::uuid, $18::text, $19::text, $20::timestamptz,
   $21::uuid, $22::jsonb, $23::uuid, $24::uuid,
   $25::uuid, $26::boolean, $27::jsonb, $28::uuid,
-  $29::uuid, $30::text, $31::integer
+  $29::uuid, $30::text, $31::integer, $32::text
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type EnqueueInvestigateRequestParams struct {
@@ -861,6 +866,7 @@ type EnqueueInvestigateRequestParams struct {
 	ContinuesID          pgtype.UUID
 	ContinueNote         pgtype.Text
 	ExtraCalls           int32
+	Model                pgtype.Text
 }
 
 func (q *Queries) EnqueueInvestigateRequest(ctx context.Context, arg EnqueueInvestigateRequestParams) (AgentRequest, error) {
@@ -896,6 +902,7 @@ func (q *Queries) EnqueueInvestigateRequest(ctx context.Context, arg EnqueueInve
 		arg.ContinuesID,
 		arg.ContinueNote,
 		arg.ExtraCalls,
+		arg.Model,
 	)
 	var i AgentRequest
 	err := row.Scan(
@@ -969,18 +976,20 @@ func (q *Queries) EnqueueInvestigateRequest(ctx context.Context, arg EnqueueInve
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
 
 const enqueueObserveRequest = `-- name: EnqueueObserveRequest :one
-INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of)
+INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of, model)
 VALUES (coalesce($1::uuid, gen_random_uuid()), 'ask', 'build', $2, $3, $4, $5, $6,
   $7::text, $8::text, $9::uuid, $10::text, $11::uuid,
   $12::uuid, $13::text, $14::text, $15::timestamptz, $16::uuid,
-  $17::timestamptz, $18::timestamptz, $19::jsonb, $20::uuid)
+  $17::timestamptz, $18::timestamptz, $19::jsonb, $20::uuid,
+  $21::text)
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type EnqueueObserveRequestParams struct {
@@ -1004,6 +1013,7 @@ type EnqueueObserveRequestParams struct {
 	ContextTo        pgtype.Timestamptz
 	Scope            []byte
 	RerunOf          pgtype.UUID
+	Model            pgtype.Text
 }
 
 func (q *Queries) EnqueueObserveRequest(ctx context.Context, arg EnqueueObserveRequestParams) (AgentRequest, error) {
@@ -1028,6 +1038,7 @@ func (q *Queries) EnqueueObserveRequest(ctx context.Context, arg EnqueueObserveR
 		arg.ContextTo,
 		arg.Scope,
 		arg.RerunOf,
+		arg.Model,
 	)
 	var i AgentRequest
 	err := row.Scan(
@@ -1101,6 +1112,7 @@ func (q *Queries) EnqueueObserveRequest(ctx context.Context, arg EnqueueObserveR
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -1108,13 +1120,13 @@ func (q *Queries) EnqueueObserveRequest(ctx context.Context, arg EnqueueObserveR
 const enqueueSuggestRequest = `-- name: EnqueueSuggestRequest :one
 INSERT INTO agent_requests (
   dashboard_id, intent, kind, prompt, panel_id, base_version, draft,
-  requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client
+  requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, model
 ) VALUES (
   $1, 'suggest', 'build', $2, $3, $4::integer, $5::jsonb,
   $6, $7, $8, $9,
-  $10::text, $11::text
+  $10::text, $11::text, $12::text
 )
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type EnqueueSuggestRequestParams struct {
@@ -1129,6 +1141,7 @@ type EnqueueSuggestRequestParams struct {
 	RequestedByEmail pgtype.Text
 	Origin           pgtype.Text
 	OriginClient     pgtype.Text
+	Model            pgtype.Text
 }
 
 func (q *Queries) EnqueueSuggestRequest(ctx context.Context, arg EnqueueSuggestRequestParams) (AgentRequest, error) {
@@ -1144,6 +1157,7 @@ func (q *Queries) EnqueueSuggestRequest(ctx context.Context, arg EnqueueSuggestR
 		arg.RequestedByEmail,
 		arg.Origin,
 		arg.OriginClient,
+		arg.Model,
 	)
 	var i AgentRequest
 	err := row.Scan(
@@ -1217,6 +1231,7 @@ func (q *Queries) EnqueueSuggestRequest(ctx context.Context, arg EnqueueSuggestR
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -1255,7 +1270,7 @@ SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
   finished_at = clock_timestamp()
 FROM target t
 WHERE agent_requests.id = t.id
-RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls
+RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, agent_requests.model
 `
 
 type ExpireUnclaimedAgentRequestsParams struct {
@@ -1344,6 +1359,7 @@ func (q *Queries) ExpireUnclaimedAgentRequests(ctx context.Context, arg ExpireUn
 			&i.RerunOf,
 			&i.ConcludeRequestedAt,
 			&i.ExtraCalls,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -1365,7 +1381,7 @@ SET state = 'failed',
   lease_until = NULL,
   finished_at = clock_timestamp()
 WHERE id = $4 AND state = ANY($5::text[]) AND claim_epoch = $6
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type FailAgentRequestParams struct {
@@ -1458,6 +1474,7 @@ func (q *Queries) FailAgentRequest(ctx context.Context, arg FailAgentRequestPara
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -1492,7 +1509,7 @@ SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'failed' END,
   finished_at = clock_timestamp()
 FROM target t
 WHERE agent_requests.id = t.id
-RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls
+RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, agent_requests.model
 `
 
 type FailExhaustedAgentRequestsParams struct {
@@ -1580,6 +1597,7 @@ func (q *Queries) FailExhaustedAgentRequests(ctx context.Context, arg FailExhaus
 			&i.RerunOf,
 			&i.ConcludeRequestedAt,
 			&i.ExtraCalls,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -1592,7 +1610,7 @@ func (q *Queries) FailExhaustedAgentRequests(ctx context.Context, arg FailExhaus
 }
 
 const getAgentRequest = `-- name: GetAgentRequest :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests WHERE id = $1 AND dashboard_id = $2 AND intent = 'apply'
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests WHERE id = $1 AND dashboard_id = $2 AND intent = 'apply'
 `
 
 type GetAgentRequestParams struct {
@@ -1674,12 +1692,13 @@ func (q *Queries) GetAgentRequest(ctx context.Context, arg GetAgentRequestParams
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
 
 const getAgentRequestByClient = `-- name: GetAgentRequestByClient :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests
 WHERE requested_by_kind = $1 AND requested_by_id = $2 AND client_id = $3
 `
 
@@ -1763,12 +1782,13 @@ func (q *Queries) GetAgentRequestByClient(ctx context.Context, arg GetAgentReque
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
 
 const getAgentRequestByID = `-- name: GetAgentRequestByID :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests WHERE id = $1
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests WHERE id = $1
 `
 
 func (q *Queries) GetAgentRequestByID(ctx context.Context, id pgtype.UUID) (AgentRequest, error) {
@@ -1845,6 +1865,7 @@ func (q *Queries) GetAgentRequestByID(ctx context.Context, id pgtype.UUID) (Agen
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -1911,7 +1932,7 @@ func (q *Queries) GetAssigneeName(ctx context.Context, arg GetAssigneeNameParams
 }
 
 const getRunApplyingFinding = `-- name: GetRunApplyingFinding :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests
 WHERE applies_finding_id = $1 AND status IN ('queued', 'running', 'succeeded')
 `
 
@@ -1989,12 +2010,13 @@ func (q *Queries) GetRunApplyingFinding(ctx context.Context, findingID pgtype.UU
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
 
 const getSuggestRequest = `-- name: GetSuggestRequest :one
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests WHERE id = $1 AND dashboard_id = $2 AND intent = 'suggest'
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests WHERE id = $1 AND dashboard_id = $2 AND intent = 'suggest'
 `
 
 type GetSuggestRequestParams struct {
@@ -2076,6 +2098,7 @@ func (q *Queries) GetSuggestRequest(ctx context.Context, arg GetSuggestRequestPa
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -2114,7 +2137,7 @@ func (q *Queries) LatestAgentRequestsForComments(ctx context.Context, commentIds
 }
 
 const listAgentRequests = `-- name: ListAgentRequests :many
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests
 WHERE dashboard_id = $1 AND intent = 'apply'
   AND ($2::boolean OR (requested_by_kind = $3 AND requested_by_id = $4::uuid) OR NOT run_answer_kept_with_admins(id, '{}'))
   AND ($5::timestamptz IS NULL
@@ -2221,6 +2244,7 @@ func (q *Queries) ListAgentRequests(ctx context.Context, arg ListAgentRequestsPa
 			&i.RerunOf,
 			&i.ConcludeRequestedAt,
 			&i.ExtraCalls,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -2643,7 +2667,7 @@ func (q *Queries) ListRunVersions(ctx context.Context, arg ListRunVersionsParams
 }
 
 const listRunsAwaitingReply = `-- name: ListRunsAwaitingReply :many
-SELECT r.id, r.dashboard_id, r.comment_id, r.prompt, r.panel_id, r.base_version, r.status, r.attempts, r.check_failures, r.lease_until, r.result_version, r.error, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.steps, r.run_usage, r.origin, r.origin_client, r.draft, r.suggestion, r.failure_code, r.build_saved_at, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.continues_id, r.continue_note, r.context_from, r.context_to, r.title, r.pinned_at, r.archived_at, r.trigger, r.state, r.result_kind, r.assigned_kind, r.assigned_id, r.claimed_by, r.observation_id, r.thread_message_id, r.thread_context, r.chat_id, r.retries_id, r.time_zone, r.thread_replied_at, r.anchor, r.block_id, r.client_id, r.intent, r.kind, r.applies_finding_id, r.subject_observation_id, r.investigation, r.read_restricted, r.as_of, r.claim_epoch, r.thread_reply_abandoned_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.scope, r.rerun_of, r.conclude_requested_at, r.extra_calls FROM agent_requests r
+SELECT r.id, r.dashboard_id, r.comment_id, r.prompt, r.panel_id, r.base_version, r.status, r.attempts, r.check_failures, r.lease_until, r.result_version, r.error, r.requested_by_kind, r.requested_by_id, r.requested_by_name, r.requested_by_email, r.created_at, r.started_at, r.finished_at, r.steps, r.run_usage, r.origin, r.origin_client, r.draft, r.suggestion, r.failure_code, r.build_saved_at, r.cancel_requested_at, r.canceled_by_kind, r.canceled_by_id, r.canceled_by_name, r.continues_id, r.continue_note, r.context_from, r.context_to, r.title, r.pinned_at, r.archived_at, r.trigger, r.state, r.result_kind, r.assigned_kind, r.assigned_id, r.claimed_by, r.observation_id, r.thread_message_id, r.thread_context, r.chat_id, r.retries_id, r.time_zone, r.thread_replied_at, r.anchor, r.block_id, r.client_id, r.intent, r.kind, r.applies_finding_id, r.subject_observation_id, r.investigation, r.read_restricted, r.as_of, r.claim_epoch, r.thread_reply_abandoned_at, r.committed_kind, r.committed_version, r.committed_dashboard_id, r.scope, r.rerun_of, r.conclude_requested_at, r.extra_calls, r.model FROM agent_requests r
 WHERE r.state = ANY($1::text[])
   AND r.thread_message_id IS NOT NULL
   AND r.finished_at > clock_timestamp() - make_interval(secs => $2::float8)
@@ -2749,6 +2773,7 @@ func (q *Queries) ListRunsAwaitingReply(ctx context.Context, arg ListRunsAwaitin
 			&i.RerunOf,
 			&i.ConcludeRequestedAt,
 			&i.ExtraCalls,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -2801,7 +2826,7 @@ UPDATE agent_requests
 SET state = 'queued', status = 'queued', attempts = attempts - 1, lease_until = NULL, claimed_by = NULL,
   check_failures = check_failures + CASE WHEN $1::boolean THEN 1 ELSE 0 END
 WHERE id = $2 AND state = ANY($3::text[]) AND claim_epoch = $4 AND committed_kind IS NULL
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type ReleaseAgentRequestParams struct {
@@ -2890,6 +2915,7 @@ func (q *Queries) ReleaseAgentRequest(ctx context.Context, arg ReleaseAgentReque
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -2923,7 +2949,7 @@ const requestAgentRequestConclude = `-- name: RequestAgentRequestConclude :one
 UPDATE agent_requests
 SET conclude_requested_at = coalesce(conclude_requested_at, clock_timestamp())
 WHERE id = $1 AND state = ANY($2::text[]) AND investigation AND cancel_requested_at IS NULL
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type RequestAgentRequestConcludeParams struct {
@@ -3005,6 +3031,7 @@ func (q *Queries) RequestAgentRequestConclude(ctx context.Context, arg RequestAg
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3060,7 +3087,7 @@ func (q *Queries) SetAgentRequestSteps(ctx context.Context, arg SetAgentRequestS
 
 const setRequestObservation = `-- name: SetRequestObservation :one
 UPDATE agent_requests SET observation_id = $1 WHERE id = $2
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type SetRequestObservationParams struct {
@@ -3142,6 +3169,7 @@ func (q *Queries) SetRequestObservation(ctx context.Context, arg SetRequestObser
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3190,7 +3218,7 @@ SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'canceled' END,
   finished_at = clock_timestamp()
 FROM target t
 WHERE agent_requests.id = t.id
-RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls
+RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, agent_requests.model
 `
 
 type SettleAgentRequestParams struct {
@@ -3281,6 +3309,7 @@ func (q *Queries) SettleAgentRequest(ctx context.Context, arg SettleAgentRequest
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3316,7 +3345,7 @@ SET state = CASE WHEN t.kept THEN 'succeeded' ELSE 'canceled' END,
   finished_at = clock_timestamp()
 FROM target t
 WHERE agent_requests.id = t.id
-RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls
+RETURNING agent_requests.id, agent_requests.dashboard_id, agent_requests.comment_id, agent_requests.prompt, agent_requests.panel_id, agent_requests.base_version, agent_requests.status, agent_requests.attempts, agent_requests.check_failures, agent_requests.lease_until, agent_requests.result_version, agent_requests.error, agent_requests.requested_by_kind, agent_requests.requested_by_id, agent_requests.requested_by_name, agent_requests.requested_by_email, agent_requests.created_at, agent_requests.started_at, agent_requests.finished_at, agent_requests.steps, agent_requests.run_usage, agent_requests.origin, agent_requests.origin_client, agent_requests.draft, agent_requests.suggestion, agent_requests.failure_code, agent_requests.build_saved_at, agent_requests.cancel_requested_at, agent_requests.canceled_by_kind, agent_requests.canceled_by_id, agent_requests.canceled_by_name, agent_requests.continues_id, agent_requests.continue_note, agent_requests.context_from, agent_requests.context_to, agent_requests.title, agent_requests.pinned_at, agent_requests.archived_at, agent_requests.trigger, agent_requests.state, agent_requests.result_kind, agent_requests.assigned_kind, agent_requests.assigned_id, agent_requests.claimed_by, agent_requests.observation_id, agent_requests.thread_message_id, agent_requests.thread_context, agent_requests.chat_id, agent_requests.retries_id, agent_requests.time_zone, agent_requests.thread_replied_at, agent_requests.anchor, agent_requests.block_id, agent_requests.client_id, agent_requests.intent, agent_requests.kind, agent_requests.applies_finding_id, agent_requests.subject_observation_id, agent_requests.investigation, agent_requests.read_restricted, agent_requests.as_of, agent_requests.claim_epoch, agent_requests.thread_reply_abandoned_at, agent_requests.committed_kind, agent_requests.committed_version, agent_requests.committed_dashboard_id, agent_requests.scope, agent_requests.rerun_of, agent_requests.conclude_requested_at, agent_requests.extra_calls, agent_requests.model
 `
 
 type SettleCanceledAgentRequestsParams struct {
@@ -3404,6 +3433,7 @@ func (q *Queries) SettleCanceledAgentRequests(ctx context.Context, arg SettleCan
 			&i.RerunOf,
 			&i.ConcludeRequestedAt,
 			&i.ExtraCalls,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -3427,7 +3457,7 @@ SET state = 'succeeded',
   lease_until = NULL,
   finished_at = clock_timestamp()
 WHERE id = $1 AND state = ANY($4::text[]) AND claim_epoch = $5
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type SucceedAgentRequestParams struct {
@@ -3518,6 +3548,7 @@ func (q *Queries) SucceedAgentRequest(ctx context.Context, arg SucceedAgentReque
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3533,7 +3564,7 @@ SET state = 'succeeded',
 WHERE agent_requests.id = $2 AND agent_requests.state = ANY($3::text[]) AND agent_requests.claim_epoch = $4
   AND agent_requests.intent <> 'suggest'
   AND EXISTS (SELECT 1 FROM findings f WHERE f.agent_request_id = agent_requests.id)
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type SucceedFindingRequestParams struct {
@@ -3622,6 +3653,7 @@ func (q *Queries) SucceedFindingRequest(ctx context.Context, arg SucceedFindingR
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3636,7 +3668,7 @@ SET state = 'succeeded',
   finished_at = clock_timestamp()
 WHERE agent_requests.id = $2 AND agent_requests.state = ANY($3::text[]) AND agent_requests.claim_epoch = $4
   AND EXISTS (SELECT 1 FROM proposals p WHERE p.run_id = agent_requests.id)
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type SucceedProposalRequestParams struct {
@@ -3725,6 +3757,7 @@ func (q *Queries) SucceedProposalRequest(ctx context.Context, arg SucceedProposa
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3739,7 +3772,7 @@ SET state = 'succeeded',
   lease_until = NULL,
   finished_at = clock_timestamp()
 WHERE id = $3 AND state = ANY($4::text[]) AND claim_epoch = $5
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type SucceedSuggestRequestParams struct {
@@ -3830,6 +3863,7 @@ func (q *Queries) SucceedSuggestRequest(ctx context.Context, arg SucceedSuggestR
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }
@@ -3849,7 +3883,7 @@ SET title = CASE WHEN $1::boolean THEN $2::text ELSE title END,
     WHEN $3::boolean THEN coalesce(pinned_at, clock_timestamp())
     ELSE NULL END
 WHERE agent_requests.id = $4
-RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls
+RETURNING id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model
 `
 
 type UpdateAgentRequestListFieldsParams struct {
@@ -3938,6 +3972,7 @@ func (q *Queries) UpdateAgentRequestListFields(ctx context.Context, arg UpdateAg
 		&i.RerunOf,
 		&i.ConcludeRequestedAt,
 		&i.ExtraCalls,
+		&i.Model,
 	)
 	return i, err
 }

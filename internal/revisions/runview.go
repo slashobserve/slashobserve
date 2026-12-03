@@ -359,6 +359,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		Attempts:      int(row.Attempts),
 		Error:         httpapi.OptionalString(row.Error.String),
 		FailureCode:   httpapi.OptionalString(row.FailureCode.String),
+		Model:         httpapi.OptionalString(row.Model.String),
 		Steps:         []Step{},
 		RequestedBy: authorJSON{
 			Kind: row.RequestedByKind, ID: row.RequestedByID.String(), Name: row.RequestedByName, Email: row.RequestedByEmail.String,

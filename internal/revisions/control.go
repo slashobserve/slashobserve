@@ -577,6 +577,7 @@ func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
 	ctx = withRerunOf(ctx, row.RerunOf)
+	ctx = withModel(ctx, row.Model.String)
 	return WithScope(ctx, RunScopeOf(row))
 }
 

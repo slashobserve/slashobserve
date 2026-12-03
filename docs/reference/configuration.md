@@ -324,6 +324,9 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 - At most 19 models besides the default.
 - The list needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`; every model uses the same provider, credential, base URL, effort and limits.
 - Unset, every run uses the default.
+- A run picks its model with `model` on `POST /observe`, and a model outside the list answers 400 `model_not_allowed`.
+  `GET /agent` lists the allowed models, the default first, and each request records the model it runs on as `model`.
+- A retry, re-run, continue or resume runs on the model of the request it repeats, or on the default when that model is no longer listed.
 - Each run's cost comes from the price of the model it ran on.
   With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
 

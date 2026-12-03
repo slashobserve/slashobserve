@@ -265,6 +265,8 @@ type Request struct {
 
 	DatasourceUIDs []string
 	Services       []string
+
+	Model string
 }
 
 func (r Request) Investigates() bool {
