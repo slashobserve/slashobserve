@@ -523,6 +523,7 @@ export type SignalParams = {
   services?: string[]
   datasources?: string[]
   tz?: string
+  asOf?: string
 }
 
 export const signalKeys = {

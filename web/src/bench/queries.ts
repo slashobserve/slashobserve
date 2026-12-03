@@ -32,7 +32,7 @@ export function signalServicesQuery(window: string | undefined) {
   })
 }
 
-function signalQuery(params: SignalParams) {
+export function signalQuery(params: SignalParams) {
   return {
     ...(params.window === undefined ? {} : { window: params.window }),
     ...(params.services === undefined || params.services.length === 0
@@ -41,6 +41,7 @@ function signalQuery(params: SignalParams) {
     ...(params.datasources === undefined || params.datasources.length === 0
       ? {}
       : { datasource: params.datasources }),
+    ...(params.asOf === undefined ? {} : { as_of: params.asOf }),
   }
 }
 
@@ -56,7 +57,9 @@ export function signalChangesQuery(params: SignalParams) {
         .then(unwrap),
     staleTime: signalStaleMs,
     refetchInterval: (query) =>
-      (query.state.data?.refresh_seconds ?? 300) * 1000,
+      params.asOf === undefined
+        ? (query.state.data?.refresh_seconds ?? 300) * 1000
+        : false,
   })
 }
 

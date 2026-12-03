@@ -11,8 +11,6 @@ const minutesPer = { m: 1, h: 60, d: 1440 } as const
 const shortestMinutes = 5
 const longestMinutes = 1440
 
-type SignalRead = { params: SignalParams; asOf: string | null }
-
 function signalWindow(
   draft: Pick<ScopeDraft, "from" | "to" | "asOf">,
   admin: boolean
@@ -29,30 +27,15 @@ function signalWindow(
 export function signalReadOf(
   draft: ScopeDraft,
   admin: boolean
-): SignalRead | null {
+): SignalParams | null {
   const window = signalWindow(draft, admin)
   if (window === null) return null
   return {
-    params: {
-      window,
-      services: draft.services,
-      datasources: draft.datasourceUids,
-      tz: draft.timeZone,
-    },
-    asOf: draft.asOf,
-  }
-}
-
-export function signalQueryOf(params: SignalParams, asOf: string) {
-  return {
-    ...(params.window === undefined ? {} : { window: params.window }),
-    ...(params.services === undefined || params.services.length === 0
-      ? {}
-      : { service: params.services }),
-    ...(params.datasources === undefined || params.datasources.length === 0
-      ? {}
-      : { datasource: params.datasources }),
-    as_of: asOf,
+    window,
+    services: draft.services,
+    datasources: draft.datasourceUids,
+    tz: draft.timeZone,
+    ...(draft.asOf === null ? {} : { asOf: draft.asOf }),
   }
 }
 

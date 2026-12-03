@@ -863,6 +863,7 @@ The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the 
 
 Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
 The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
+They are read for that chat's own scope, its window, datasources, services and **As of**, so they ask about what the chat is about; a chat with no scope set reads the last hour across everything, as Home does.
 
 ### The scope of a chat
 
@@ -1133,5 +1134,6 @@ The card offers each way in that you may take:
 - **Connect an agent** opens Agents to connect Claude Code, Cursor or another MCP client, which acts as you.
 
 It also points to `make demo`, which starts the Astronomy Shop with every datasource wired (see [Demo](../operate/demo.md)).
-The card goes away as soon as one datasource is listed.
+Until then the Ask box is closed, with the placeholder "Add a datasource to ask. The agent will not answer from memory.", and the example prompts are hidden.
+The card goes away and the box opens as soon as one datasource is listed.
 

@@ -44,7 +44,8 @@ function render(
     dashboard(theirs, "Someone else's board", false),
     dashboard(mine, "Payments", true),
     dashboard(readOnly, "Board", false, "someone-else", false),
-  ]
+  ],
+  datasources: unknown[] = [{ uid: "prom", type: "prometheus", healthy: true }]
 ) {
   const queryClient = testQueryClient()
   queryClient.setQueryData(observeKeys.agent(), {
@@ -55,9 +56,7 @@ function render(
     daily_max_cost_usd: null,
     today_cost_usd: null,
   })
-  queryClient.setQueryData(datasourceKeys.list(), {
-    datasources: [{ uid: "prom", type: "prometheus", healthy: true }],
-  })
+  queryClient.setQueryData(datasourceKeys.list(), { datasources })
   if (withTitles) {
     queryClient.setQueryData(dashboardKeys.titles(), {
       dashboards: titles,
@@ -294,6 +293,33 @@ describe("ChatHome", () => {
       from: "now-1h",
       to: "now",
     })
+  })
+
+  it("points to setup and sends nothing while no datasource is listed", async () => {
+    render({}, true, undefined, [])
+    const box = await screen.findByRole("textbox", {
+      name: "Message the agent",
+    })
+    expect(box).toBeDisabled()
+    expect(box).toHaveAttribute(
+      "placeholder",
+      "Add a datasource to ask. The agent will not answer from memory."
+    )
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+    expect(
+      screen.getByRole("heading", { name: "Nothing to observe yet" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("group", { name: "Example prompts" })
+    ).not.toBeInTheDocument()
+    expect(
+      fetch.mock.calls.filter(([request]) =>
+        new URL(request.url).pathname.startsWith("/api/v1/signals/")
+      )
+    ).toEqual([])
   })
 
   it("keeps the box closed while the dashboard to ask about is being found", async () => {

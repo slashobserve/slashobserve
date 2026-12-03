@@ -8,6 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
 import { latestDashboardQuery } from "@/dashboards/queries"
 import { useDocumentTitle } from "@/lib/document-title"
+import { agentZone } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { orderTurns, runningOwnTurnId } from "@/observe/conversation"
 import {
@@ -27,6 +28,7 @@ import { useComposer } from "@/conversation/use-composer"
 import { ExampleChips } from "@/home/task-card"
 
 import { ChatScope } from "@/bench/chat-scope"
+import { draftOf } from "@/bench/scope"
 import { EvidenceRail } from "@/bench/evidence-rail"
 
 import { AskAgainButton, useAskInChat } from "./ask-again"
@@ -277,6 +279,7 @@ function ConversationView({
   const suggestsFollowUps =
     pane &&
     !readOnly &&
+    (chatId === null || scope !== undefined) &&
     !agentOff &&
     offersFollowUps({
       turnCount: turns.length,
@@ -402,6 +405,11 @@ function ConversationView({
                 <ExampleChips
                   questionsOnly
                   label="Suggested follow-ups"
+                  scope={
+                    scope === undefined
+                      ? undefined
+                      : draftOf(scope, agentZone(undefined))
+                  }
                   disabled={followUp.pending}
                   onChoose={(example) => void followUp.ask(example.prompt)}
                 />

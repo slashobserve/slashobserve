@@ -44,7 +44,7 @@ export function BenchSetup() {
         </h2>
         <p className="text-[13px] text-muted-foreground">
           The agent answers only from your datasources, never from memory.
-          Connect one and the scope above fills in.
+          Connect one to start asking.
         </p>
       </div>
       <ul className="flex flex-col divide-y border-t">

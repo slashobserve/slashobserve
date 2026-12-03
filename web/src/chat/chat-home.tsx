@@ -13,6 +13,7 @@ import { ungated } from "@/conversation/delivery"
 import { useComposer } from "@/conversation/use-composer"
 import { latestDashboardQuery } from "@/dashboards/queries"
 import { DashboardsSection } from "@/home/dashboards-section"
+import { noDatasourcePlaceholder, useNoDatasource } from "@/home/no-datasources"
 import { askLink } from "@/lib/links"
 import { SavedPrompts } from "@/prompts/saved-prompts"
 import { dashboardTitlesQuery } from "@/shell/palette-queries"
@@ -40,6 +41,7 @@ function HomeComposer({
   disabled: boolean
   onRemoveDashboard: () => void
 }) {
+  const noDatasource = useNoDatasource()
   const model = useComposer({
     subject: about === undefined ? null : { kind: "dashboard", id: about.id },
     place: { kind: "chat", chatId: null },
@@ -53,7 +55,7 @@ function HomeComposer({
       model={model}
       layout="page"
       rows={3}
-      disabled={disabled}
+      disabled={disabled || noDatasource}
       contextChips={
         about === undefined
           ? []
@@ -65,7 +67,7 @@ function HomeComposer({
               },
             ]
       }
-      placeholder={composerPlaceholder}
+      placeholder={noDatasource ? noDatasourcePlaceholder : composerPlaceholder}
       autoFocus
       promptPicker
     />
@@ -76,6 +78,7 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const [scope, setScope] = useState(() => draftOf(null, agentZone(undefined)))
   const { examples, agentReady, agentOff } = useExamples()
+  const noDatasource = useNoDatasource()
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
   const { chooseExample, pending } = useStartFromHome(scope)
@@ -138,7 +141,7 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
           </p>
         )}
       </div>
-      {agentReady ? (
+      {agentReady && !noDatasource ? (
         <StartSignals
           scope={scope}
           admin={principal.role === "admin"}

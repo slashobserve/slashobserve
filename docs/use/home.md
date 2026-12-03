@@ -30,6 +30,10 @@ Up to two ask a question about the system.
 Editors and Admins also get prompts that ask for a dashboard.
 The prompt that adds a row to a dashboard names one you can edit.
 
+While the workspace has no datasource you can read, the box is disabled and reads "Add a datasource to ask. The agent will not answer from memory."
+In place of the example prompts, a "Nothing to observe yet" card offers the ways to set one up, as on the Ask page; see [Start with no datasources](chat.md#start-with-no-datasources).
+The box opens as soon as one datasource is listed.
+
 ## Start an observation
 
 An observation is a shared note where a team keeps what it finds while it works a question; see [Observations](observations.md).
