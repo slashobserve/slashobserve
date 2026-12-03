@@ -798,6 +798,7 @@ A span name with a minimum of `1s` therefore finds nothing when that span runs f
 
 On ClickHouse and Jaeger the **Service** field is a box with the services in `otel_traces` or in Jaeger.
 Open it for the list, type to narrow it, or type a name that is not listed.
+Once it holds a service, the clear button at its end empties it.
 Press **Search traces**, or Enter in Service, Span name or a duration field, to run it.
 
 ### Write TraceQL on Tempo

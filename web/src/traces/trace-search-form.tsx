@@ -78,7 +78,12 @@ function TextField({
   )
 }
 
-const typedReasons = new Set<string>(["input-change", "input-paste", "clear"])
+const typedReasons = new Set<string>([
+  "input-change",
+  "input-paste",
+  "input-clear",
+  "clear-press",
+])
 
 function ServiceCombobox({
   ref,
@@ -109,15 +114,13 @@ function ServiceCombobox({
       </Label>
       <Combobox<string>
         items={services.data?.values ?? []}
-        value={null}
+        value={value === "" ? null : value}
         inputValue={value}
         disabled={disabled}
         onInputValueChange={(next, details) => {
           if (typedReasons.has(details.reason)) onChange(next)
         }}
-        onValueChange={(item) => {
-          if (item !== null) onChange(item)
-        }}
+        onValueChange={(item) => onChange(item ?? "")}
       >
         <ComboboxInput
           ref={ref}

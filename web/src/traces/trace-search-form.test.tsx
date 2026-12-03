@@ -101,6 +101,26 @@ describe("TraceSearchForm on ClickHouse", () => {
     )
   })
 
+  it("offers to clear a service once one is set", async () => {
+    const { user, onSubmit } = clickhouseForm()
+    const field = screen.getByRole("combobox", { name: "Service" })
+    expect(
+      screen.queryByRole("button", { name: "Clear service" })
+    ).not.toBeInTheDocument()
+    await user.type(field, "cart")
+    await user.tab()
+    await user.click(screen.getByRole("button", { name: "Clear service" }))
+    expect(field).toHaveValue("")
+    await user.click(field)
+    await user.click(await screen.findByRole("option", { name: "payments" }))
+    await user.click(screen.getByRole("button", { name: "Clear service" }))
+    expect(field).toHaveValue("")
+    await user.click(screen.getByRole("button", { name: "Search" }))
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ service: undefined })
+    )
+  })
+
   it("keeps a service typed by hand", async () => {
     const { user, onSubmit } = clickhouseForm()
     await user.type(screen.getByRole("combobox", { name: "Service" }), "cart")
