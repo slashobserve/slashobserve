@@ -23,12 +23,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useRouteContext: () => ({ principal: { id: "u1", role: "editor" } }),
 }))
 
-vi.mock("@/bench/lead-chart", () => ({
-  LeadChart: ({ item }: { item: { title: string } }) => (
-    <figure aria-label={`Lead chart: ${item.title}`} />
-  ),
-}))
-
 vi.mock("@/findings/evidence-panel", () => ({
   EvidencePanel: ({ panel }: { panel: { title: string } }) => (
     <article aria-label={panel.title} />
@@ -265,12 +259,12 @@ describe("ThreadView", () => {
       "href",
       `/c/${runId}`
     )
-    expect(screen.queryByRole("figure", { name: /^Lead chart/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
   })
 
-  it("answers in the agent's voice with its lead chart", async () => {
+  it("answers in the agent's voice and unfolds the evidence from its chip", async () => {
     stubFetch({})
-    show({
+    const { user } = show({
       thread: thread(),
       messages: [question, answered()],
     })
@@ -281,9 +275,12 @@ describe("ThreadView", () => {
       "href",
       `/c/${runId}`
     )
-    expect(
-      await screen.findByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
+    const chip = await screen.findByRole("button", {
+      name: "1 evidence panel",
+    })
+    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+    await user.click(chip)
+    expect(screen.getByRole("article", { name: "Error rate" })).toBeVisible()
   })
 
   it("heads the answer with its run's kind and steps, and one link to the run", async () => {
@@ -458,8 +455,8 @@ describe("ThreadView", () => {
       await screen.findByText("The run failed: it did not finish.")
     ).toBeVisible()
     expect(
-      await screen.findByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
+      await screen.findByRole("button", { name: "1 evidence panel" })
+    ).toBeVisible()
   })
 
   it("keeps the stub reply body when the reader cannot see the answer", async () => {
@@ -469,7 +466,7 @@ describe("ThreadView", () => {
       messages: [question, { ...answered(), answer: null }],
     })
     expect(await screen.findByText("Answered.")).toBeVisible()
-    expect(screen.queryByRole("figure", { name: /^Lead chart/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
   })
 
   it("links a built-in reply with no answer to its run without fetching the run", async () => {
@@ -481,7 +478,7 @@ describe("ThreadView", () => {
       "href",
       `/c/${runId}`
     )
-    expect(screen.queryByRole("figure", { name: /^Lead chart/ })).toBeNull()
+    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
     expect(
       screen.queryByRole("button", { name: "Revise the dashboard" })
     ).toBeNull()
@@ -505,8 +502,8 @@ describe("ThreadView", () => {
       ],
     })
     expect(
-      await screen.findByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
+      await screen.findByRole("button", { name: "1 evidence panel" })
+    ).toBeVisible()
     expect(screen.queryByRole("link", { name: "View the run" })).toBeNull()
   })
 
@@ -517,8 +514,8 @@ describe("ThreadView", () => {
       messages: [question, answered({ observe_worthy: true }, false)],
     })
     expect(
-      await screen.findByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
+      await screen.findByRole("button", { name: "1 evidence panel" })
+    ).toBeVisible()
     expect(
       screen.queryByRole("button", { name: "Create observation" })
     ).toBeNull()
