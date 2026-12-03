@@ -954,12 +954,14 @@ observe-id-resume:
     x-audit: { action: run.resume, target: { kind: run, id: path.id } }
     x-surfaces:
       cli: [observe resume]
-    summary: Resume an investigation that failed on a model provider error, keeping what it read.
+    summary: Resume a failed investigation or chat question, keeping what it read.
     description: >-
       Offered as `resume` in `allowed_actions` when the request is an investigation that is `failed` with `rate_limited`, `provider_error` or `call_timeout`, and nothing continues or retries it yet.
-      The new request records `continues_id`, files into the same observation, starts from the failed run's agent state and hypothesis ledger, and keeps the budget it had: its steps open with `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+      It is also offered for a question asked in a chat with no dashboard that left no build to continue, made at least one tool call, and is `failed` with `rate_limited`, `provider_error`, `call_timeout`, `model_call_limit`, `budget_exhausted` or `run_timeout`; a refusal, a requester who lost access and any other failure only retry.
+      The new request records `continues_id`, stays in the same chat with the failed request's prompt, scope, window, time zone and `as_of`, files an investigation into the same observation, and starts from the failed run's agent state and hypothesis ledger: its steps open with `Resumed where the earlier run stopped; the ledger and the reads so far are kept`.
+      An investigation keeps the budget it had, and a chat question starts with fresh limits.
       The failed request gains `continued_by`.
-      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation`, `failure_code`, `continued`, `retried` or `lost_race`.
+      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation` (neither an investigation nor such a chat question), `failure_code`, `no_calls` (a chat question that failed before any tool call), `continued`, `retried` or `lost_race`.
       Only the principal that made the request may call it, with the same access as starting an investigation; someone else gets 403 `forbidden`.
       The new request keeps the failed request's `as_of`, counts against the same caps as `POST /investigate`, and is assigned to the same agent; a caller who is not an Admin gets 403 `forbidden_role` for a request with an `as_of`.
       The optional `note` is stored as `continue_note` and given to the agent like a continue note.

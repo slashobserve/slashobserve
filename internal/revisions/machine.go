@@ -139,6 +139,7 @@ type runFacts struct {
 	concluding  bool
 	failure     FailureCode
 	inChat      bool
+	madeCalls   bool
 }
 
 func (f runFacts) retryable() bool {
@@ -157,10 +158,24 @@ func (f runFacts) concludable() bool {
 }
 
 // An investigation continues with more calls only after it stopped at a budget, and resumes only after a provider failure.
+// A chat question has no more calls to add: it resumes after a provider failure or a limit, because the new run starts with fresh limits.
 var (
 	moreCallsFailures = []FailureCode{FailureCallCeiling, FailureModelCallLimit, FailureBudgetExhausted}
 	resumeFailures    = []FailureCode{FailureRateLimited, FailureProviderError, FailureCallTimeout}
+	questionFailures  = []FailureCode{FailureRateLimited, FailureProviderError, FailureCallTimeout, FailureModelCallLimit, FailureBudgetExhausted, FailureRunTimeout}
 )
+
+// A chat question asked with no dashboard has no investigation to resume; it resumes as itself while it left no build to continue.
+func (f runFacts) chatQuestion(hasBuild bool) bool {
+	return f.source == SourceObserve && f.inChat && !hasBuild
+}
+
+func (f runFacts) resumeFailures() []FailureCode {
+	if f.source == SourceInvestigate {
+		return resumeFailures
+	}
+	return questionFailures
+}
 
 func (f runFacts) continuable(hasBuild bool) bool {
 	if f.asOfBarred || f.continued || f.retried {
@@ -172,8 +187,11 @@ func (f runFacts) continuable(hasBuild bool) bool {
 	return hasBuild
 }
 
-func (f runFacts) resumable() bool {
-	return !f.asOfBarred && !f.continued && !f.retried && f.source == SourceInvestigate && slices.Contains(resumeFailures, f.failure)
+func (f runFacts) resumable(hasBuild bool) bool {
+	if f.asOfBarred || f.continued || f.retried || !slices.Contains(f.resumeFailures(), f.failure) {
+		return false
+	}
+	return f.source == SourceInvestigate || (f.chatQuestion(hasBuild) && f.madeCalls)
 }
 
 func (f runFacts) rerunnable() bool {
@@ -194,7 +212,7 @@ func (f runFacts) refuses(a Action) bool {
 	case ActionContinue:
 		return !f.continuable(hasBuild)
 	case ActionResume:
-		return !f.resumable()
+		return !f.resumable(hasBuild)
 	case ActionRetry:
 		return f.asOfBarred || !f.retryable()
 	case ActionRerun:
@@ -212,11 +230,15 @@ const (
 	ReasonLostRace           = "lost_race"
 	ReasonNotAnInvestigation = "not_investigation"
 	ReasonFailureCode        = "failure_code"
+	ReasonNoCalls            = "no_calls"
 )
 
 func (f runFacts) reasonAgainst(a Action) string {
 	_, movable := RunMachine.Find(f.state, a)
-	if movable && (a == ActionConclude || a == ActionResume) && f.source != SourceInvestigate {
+	if movable && a == ActionConclude && f.source != SourceInvestigate {
+		return ReasonNotAnInvestigation
+	}
+	if movable && a == ActionResume && f.source != SourceInvestigate && !f.chatQuestion(f.buildPanels >= 1 && !f.buildSaved) {
 		return ReasonNotAnInvestigation
 	}
 	if !movable {
@@ -234,10 +256,13 @@ func (f runFacts) reasonAgainst(a Action) string {
 		}
 		return f.successorReason()
 	case ActionResume:
-		if !slices.Contains(resumeFailures, f.failure) {
+		if !slices.Contains(f.resumeFailures(), f.failure) {
 			return ReasonFailureCode
 		}
-		return f.successorReason()
+		if reason := f.successorReason(); reason != "" || f.source == SourceInvestigate || f.madeCalls {
+			return reason
+		}
+		return ReasonNoCalls
 	case ActionRetry:
 		return f.successorReason()
 	}

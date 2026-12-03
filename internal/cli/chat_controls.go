@@ -326,8 +326,8 @@ func (a *app) resumeCommand() *cobra.Command {
 	var opts continueOptions
 	cmd := &cobra.Command{
 		Use:   "resume <request-id>",
-		Short: "Resume an investigation that failed on a model provider error",
-		Long:  "resume starts a new request that picks up an investigation of yours that failed on a model provider error, keeping what it read and its budget, then waits like a prompt does.\nOnly an investigation that failed with rate_limited, provider_error or call_timeout, and that nothing continued or retried yet, can be resumed.",
+		Short: "Resume a failed investigation or chat question, keeping what it read",
+		Long:  "resume starts a new request that picks up an investigation or a chat question of yours where it failed, keeping what it read, then waits like a prompt does.\nAn investigation resumes after rate_limited, provider_error or call_timeout and keeps its budget; a question asked in a chat with no dashboard that read something and left no build also resumes after model_call_limit, budget_exhausted or run_timeout, with fresh limits.\nA request that something already continued or retried cannot be resumed.",
 		Args:  exactArgs(1, "one request id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID(args[0])

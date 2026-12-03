@@ -6694,14 +6694,15 @@ components:
           description: The actions the caller may take now, as in the request's own `allowed_actions`.
         reason:
           type: string
-          enum: [no_build, kept, continued, retried, investigation, not_investigation, failure_code, lost_race]
+          enum: [no_build, kept, continued, retried, investigation, not_investigation, failure_code, no_calls, lost_race]
           description: >-
             Why the action is refused when the state alone does not say; absent otherwise.
             `no_build`: the request left no build. `kept`: its build was saved as a version.
             `continued`: another request already continues it. `retried`: it was already retried.
             `investigation`: an investigation is continued only after it stopped at its call budget or cost limit (`call_ceiling`, `model_call_limit` or `budget_exhausted`).
-            `not_investigation`: only an investigation can be asked to conclude or be resumed.
-            `failure_code`: an investigation is resumed only after a model provider failure (`rate_limited`, `provider_error` or `call_timeout`).
+            `not_investigation`: only an investigation can be asked to conclude, and only an investigation or a chat question with no build can be resumed.
+            `failure_code`: an investigation is resumed only after a model provider failure (`rate_limited`, `provider_error` or `call_timeout`), and a chat question also after `model_call_limit`, `budget_exhausted` or `run_timeout`.
+            `no_calls`: a chat question that failed before any tool call has nothing to resume; retry it.
             `lost_race`: another continue, retry or save took the build while this call ran.
     AgentRequestEnvelope:
       type: object

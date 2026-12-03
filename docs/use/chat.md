@@ -490,7 +490,7 @@ A failed build or follow-up starts with "The dashboard could not be built." or "
 **Details** opens the reason the server stored and the failure code.
 The advice to save or continue a build shows only while a build is left to save or continue.
 Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` and `model_call_limit` "Ask an admin about the limit, or try again."
-An investigation that can resume or continue says "Evidence so far is kept." in place of the advice.
+An investigation that can resume or continue, or a question that can resume, says "Evidence so far is kept." in place of the advice.
 A run you stopped shows "You stopped this run." instead.
 
 | Code | What it means | What to do |
@@ -523,6 +523,8 @@ For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card 
 A code not in the table shows the server's reason alone.
 
 An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
+A question asked in a chat with no dashboard that left no build shows **Resume** after it read something and then stopped on the provider (`rate_limited`, `provider_error`, `call_timeout`) or at a limit (`model_call_limit`, `budget_exhausted`, `run_timeout`): the new run keeps the question, the scope, the window and what it read, and starts with fresh limits.
+A question that stopped before its first read, was refused, or whose requester lost access shows **Try again** instead.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
 A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.

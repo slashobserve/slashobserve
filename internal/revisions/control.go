@@ -31,6 +31,7 @@ type buildState struct {
 	retriedBy   *string
 	proposalID  *string
 	proposal    proposalOutcome
+	madeCalls   bool
 }
 
 type proposalOutcome struct {
@@ -40,7 +41,7 @@ type proposalOutcome struct {
 }
 
 func newBuildState(row dbsqlc.ListAgentRequestBuildStateRow) buildState {
-	state := buildState{state: buildStateOf(buildFactsOf(row))}
+	state := buildState{state: buildStateOf(buildFactsOf(row)), madeCalls: row.MadeCalls}
 	if row.Saves.Valid {
 		state.build = &buildProgressJSON{
 			Saves:         int(row.Saves.Int32),
@@ -117,6 +118,7 @@ func newFacts(state State, source Source, dashboardID pgtype.UUID, buildSaved bo
 		stale:       build.state == BuildStale,
 		continued:   build.continuedBy != nil,
 		retried:     build.retriedBy != nil,
+		madeCalls:   build.madeCalls,
 	}
 	if build.build != nil {
 		f.buildPanels = build.build.Panels
@@ -399,7 +401,7 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 				chat: againChat(row, by),
 			})
 		} else {
-			next, err = s.enqueueObserve(againScope(ctx, row), q, by, row.Prompt, row.ID, note, observeTurn{chat: againChat(row, by), from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
+			next, err = s.enqueueObserve(againScope(ctx, row), q, by, row.Prompt, observeTurn{chat: againChat(row, by), continues: row.ID, note: note, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 		}
 		if err != nil {
 			return err
@@ -422,7 +424,7 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 	return next, nil
 }
 
-// Resume starts an investigation that failed on a provider error again in a new run that keeps what it read.
+// Resume starts a failed investigation, or a failed chat question that made calls, again in a new run that keeps what it read.
 func (s *Service) Resume(ctx context.Context, id pgtype.UUID, by auth.Principal, note string) (dbsqlc.AgentRequest, error) {
 	row, err := s.requesterRow(ctx, id, by)
 	if err != nil {
@@ -525,7 +527,7 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 	ctx = againScope(ctx, row)
 	switch SourceOf(row) {
 	case SourceObserve:
-		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
+		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries, continues: cont.from, note: cont.note, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 	case SourceInvestigate:
 		p := InvestigateParams{
 			Prompt:      row.Prompt,

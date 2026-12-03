@@ -43,7 +43,7 @@ export const messageFindingNext =
 export const messageConclude =
   "Your ledger has a supported cause and nothing open. Call save_finding now with the evidence you read, and say what you did not read."
 export const stepResumed =
-  "Resumed after the model provider failed; the ledger and the reads so far are kept"
+  "Resumed where the earlier run stopped; the ledger and the reads so far are kept"
 export function stepContinued(extra: number, from: number, to: number): string {
   return `Continued with ${String(extra)} more model calls: the budget went from ${String(from)} to ${String(to)}`
 }
