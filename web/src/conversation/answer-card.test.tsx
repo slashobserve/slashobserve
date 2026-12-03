@@ -376,10 +376,11 @@ describe("AnswerCard", () => {
     expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
   })
 
-  it("leaves the other evidence to the docked rail", async () => {
+  it("leaves the other evidence to the docked rail, and on a phone opens it from Evidence N", async () => {
     const answer = finding()
-    renderWithProviders(
-      <EvidenceRailContext value={{ docked: true, pick: vi.fn() }}>
+    const pick = vi.fn()
+    const { user } = renderWithProviders(
+      <EvidenceRailContext value={{ docked: true, pick }}>
         <RunEvidenceContext
           value={{
             requestId: "r1",
@@ -398,6 +399,8 @@ describe("AnswerCard", () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /evidence panels/ })).toBeNull()
     expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Evidence 2" }))
+    expect(pick).toHaveBeenCalledWith("r1", "e1")
   })
 
   it("offers Re-run in its own row when the request allows it", async () => {

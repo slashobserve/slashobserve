@@ -51,7 +51,11 @@ import { RunEvidenceContext, useEvidenceInRail } from "@/bench/evidence-context"
 import { evidenceDataPanel } from "@/bench/evidence-rail-model"
 import { LeadChart } from "@/bench/lead-chart"
 import { PinEvidence, PinStatus } from "@/bench/pin-evidence"
-import { CreateObservation, EvidenceToggle } from "@/conversation/answer-card"
+import {
+  CreateObservation,
+  EvidenceInSheet,
+  EvidenceToggle,
+} from "@/conversation/answer-card"
 
 import { EvidencePanel } from "./evidence-panel"
 import { MakeDashboardAction, PinAction } from "./finding-actions"
@@ -374,7 +378,13 @@ export function FindingCard({
             <PinEvidence requestId={requestId} items={items} />
           </span>
         ) : null}
-        {inlinePanels.length === 0 || inRail ? null : (
+        {inRail ? (
+          <EvidenceInSheet
+            requestId={requestId}
+            count={items.length}
+            first={leadEntry?.item.id ?? items[0]?.id ?? ""}
+          />
+        ) : inlinePanels.length === 0 ? null : (
           <EvidenceToggle
             count={panels.length}
             unfolded={unfolded}

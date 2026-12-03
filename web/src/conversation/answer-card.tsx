@@ -61,7 +61,11 @@ import {
   leadMoment,
   leadSentence,
 } from "@/bench/claims-model"
-import { RunEvidenceContext, useEvidenceInRail } from "@/bench/evidence-context"
+import {
+  RunEvidenceContext,
+  useEvidenceInRail,
+  useRailRoute,
+} from "@/bench/evidence-context"
 import { evidenceDataPanel } from "@/bench/evidence-rail-model"
 import { LeadChart } from "@/bench/lead-chart"
 import { PinEvidence, PinStatus } from "@/bench/pin-evidence"
@@ -115,6 +119,30 @@ type Props = {
 
 export function evidenceChipText(count: number): string {
   return count === 1 ? "1 evidence panel" : `${count} evidence panels`
+}
+
+export function EvidenceInSheet({
+  requestId,
+  count,
+  first,
+}: {
+  requestId: string
+  count: number
+  first: string
+}) {
+  const rail = useRailRoute()
+  if (rail === null) return null
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="hidden narrow:inline-flex"
+      onClick={() => rail.pick(requestId, first)}
+    >
+      Evidence {count}
+    </Button>
+  )
 }
 
 export function EvidenceToggle({
@@ -613,7 +641,13 @@ export function AnswerCard({
             <PinEvidence requestId={requestId} items={items} />
           </span>
         ) : null}
-        {inlinePanels.length === 0 || inRail ? null : (
+        {inRail ? (
+          <EvidenceInSheet
+            requestId={requestId}
+            count={items.length}
+            first={leadEntry?.item.id ?? items[0]?.id ?? ""}
+          />
+        ) : inlinePanels.length === 0 ? null : (
           <EvidenceToggle
             count={panels.length}
             unfolded={unfolded}
