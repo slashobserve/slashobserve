@@ -1106,7 +1106,7 @@ components:
           additionalProperties: false
           nullable: true
           required: [id, title]
-          description: Null when the run has no dashboard or the caller cannot see its folder.
+          description: Null when the run has no dashboard or the caller cannot see its folder. A `running` or `canceling` run shows the dashboard it saved a version to from the moment that version is saved.
           properties:
             id:
               type: string
@@ -4605,7 +4605,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding.
+          description: The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`.
         error:
           type: string
           nullable: true

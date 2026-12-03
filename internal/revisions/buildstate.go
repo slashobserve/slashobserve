@@ -82,8 +82,8 @@ func stoppedBuildState(f buildFacts) BuildState {
 
 func buildFactsOf(row dbsqlc.ListAgentRequestBuildStateRow) buildFacts {
 	result := ResultKind(row.ResultKind)
-	if pending, ok := pendingResultOf(commitMarker{state: State(row.RunState), kind: row.CommittedKind, version: row.CommittedVersion}); ok {
-		result = pending.kind
+	if pending, ok := PendingResultOf(CommitMarker{State: State(row.RunState), Kind: row.CommittedKind, Version: row.CommittedVersion}); ok {
+		result = pending.Kind
 	}
 	return buildFacts{
 		run:    State(row.RunState),

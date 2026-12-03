@@ -1209,6 +1209,11 @@ func revisionFromRow(row dbsqlc.AgentRequest) Revision {
 		n := int(row.ResultVersion.Int32)
 		rev.ResultVersion = &n
 	}
+	if pending, ok := PendingResultOf(MarkerOf(row)); ok {
+		dashboard := httpapi.OptionalString(rev.DashboardID)
+		pending.applyTo(pendingView{intent: &rev.Intent, resultKind: &rev.ResultKind, resultVersion: &rev.ResultVersion, dashboardID: &dashboard}, row.ObservationID)
+		rev.DashboardID = *dashboard
+	}
 	rev.StartedAt = optionalTime(row.StartedAt)
 	rev.FinishedAt = optionalTime(row.FinishedAt)
 	rev.FailureCode = row.FailureCode.String

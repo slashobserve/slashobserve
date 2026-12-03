@@ -22,36 +22,36 @@ func TestARunWhoseCommitIsWrittenReadsWhatItWillSucceedWith(t *testing.T) {
 	version := pgtype.Int4{Int32: 4, Valid: true}
 	cases := []struct {
 		name    string
-		marker  commitMarker
+		marker  CommitMarker
 		kind    ResultKind
 		settled string
 	}{
-		{"a committed build", commitMarker{state: StateRunning, kind: marked("version"), version: version, dashboardID: pendingDashboard}, ResultVersion, settledSaved},
-		{"a committed build of a canceling run", commitMarker{state: StateCanceling, kind: marked("version"), version: version, dashboardID: pendingDashboard}, ResultVersion, settledSaved},
-		{"a proposed build", commitMarker{state: StateRunning, kind: marked("proposal")}, ResultProposal, settledProposed},
-		{"a saved finding", commitMarker{state: StateRunning, kind: marked("finding")}, ResultObservation, settledFinding},
-		{"a finding and a committed build", commitMarker{state: StateRunning, kind: marked("finding"), version: version, dashboardID: pendingDashboard}, ResultObservation, settledSaved},
+		{"a committed build", CommitMarker{State: StateRunning, Kind: marked("version"), Version: version, DashboardID: pendingDashboard}, ResultVersion, settledSaved},
+		{"a committed build of a canceling run", CommitMarker{State: StateCanceling, Kind: marked("version"), Version: version, DashboardID: pendingDashboard}, ResultVersion, settledSaved},
+		{"a proposed build", CommitMarker{State: StateRunning, Kind: marked("proposal")}, ResultProposal, settledProposed},
+		{"a saved finding", CommitMarker{State: StateRunning, Kind: marked("finding")}, ResultObservation, settledFinding},
+		{"a finding and a committed build", CommitMarker{State: StateRunning, Kind: marked("finding"), Version: version, DashboardID: pendingDashboard}, ResultObservation, settledSaved},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, ok := pendingResultOf(c.marker)
-			if !ok || got.kind != c.kind || got.settled != c.settled || got.version != c.marker.version || got.dashboardID != c.marker.dashboardID {
-				t.Fatalf("pendingResultOf(%+v) = %+v, %v; want %s settled %s", c.marker, got, ok, c.kind, c.settled)
+			got, ok := PendingResultOf(c.marker)
+			if !ok || got.Kind != c.kind || got.Settled != c.settled || got.Version != c.marker.Version || got.DashboardID != c.marker.DashboardID {
+				t.Fatalf("PendingResultOf(%+v) = %+v, %v; want %s settled %s", c.marker, got, ok, c.kind, c.settled)
 			}
 		})
 	}
 }
 
 func TestOnlyARunningOrCancelingRunWithAMarkerHasAPendingResult(t *testing.T) {
-	for _, m := range []commitMarker{
-		{state: StateRunning},
-		{state: StateRunning, kind: marked("version")},
-		{state: StateQueued, kind: marked("version")},
-		{state: StateSucceeded, kind: marked("version")},
-		{state: StateFailed, kind: marked("proposal")},
+	for _, m := range []CommitMarker{
+		{State: StateRunning},
+		{State: StateRunning, Kind: marked("version")},
+		{State: StateQueued, Kind: marked("version")},
+		{State: StateSucceeded, Kind: marked("version")},
+		{State: StateFailed, Kind: marked("proposal")},
 	} {
-		if got, ok := pendingResultOf(m); ok {
-			t.Errorf("pendingResultOf(%+v) = %+v, want none", m, got)
+		if got, ok := PendingResultOf(m); ok {
+			t.Errorf("PendingResultOf(%+v) = %+v, want none", m, got)
 		}
 	}
 }
@@ -92,7 +92,7 @@ func TestAListedRunShowsItsCommittedBuildBeforeItSucceeds(t *testing.T) {
 }
 
 func TestAPendingAnswerReadsAsAnAnswerUntilItHasAnObservation(t *testing.T) {
-	p, _ := pendingResultOf(commitMarker{state: StateRunning, kind: marked("finding")})
+	p, _ := PendingResultOf(CommitMarker{State: StateRunning, Kind: marked("finding")})
 	intent, kind := IntentAsk, ResultNone
 	var version *int
 	var dashboard *string
@@ -103,5 +103,21 @@ func TestAPendingAnswerReadsAsAnAnswerUntilItHasAnObservation(t *testing.T) {
 	p.applyTo(pendingView{intent: &intent, resultKind: &kind, resultVersion: &version, dashboardID: &dashboard}, pendingObservation)
 	if kind != ResultObservation {
 		t.Fatalf("kind %s, want observation once the run has one", kind)
+	}
+}
+
+func TestADashboardRevisionReadsItsCommittedVersionBeforeItSucceeds(t *testing.T) {
+	row := dbsqlc.AgentRequest{
+		DashboardID: pendingDashboard, State: string(StateRunning), Intent: string(IntentApply), ResultKind: string(ResultNone),
+		CommittedKind: marked("version"), CommittedVersion: pgtype.Int4{Int32: 3, Valid: true}, CommittedDashboardID: pendingDashboard,
+	}
+	rev := revisionFromRow(row)
+	if rev.State != StateRunning || rev.ResultKind != ResultVersion || rev.ResultVersion == nil || *rev.ResultVersion != 3 || rev.DashboardID != pendingDashboard.String() {
+		t.Fatalf("revision state %s, result %s, version %v, dashboard %s", rev.State, rev.ResultKind, rev.ResultVersion, rev.DashboardID)
+	}
+
+	row.CommittedKind, row.CommittedVersion, row.CommittedDashboardID = marked("proposal"), pgtype.Int4{}, pgtype.UUID{}
+	if rev := revisionFromRow(row); rev.ResultKind != ResultProposal || rev.ResultVersion != nil {
+		t.Fatalf("proposed revision result %s, version %v", rev.ResultKind, rev.ResultVersion)
 	}
 }

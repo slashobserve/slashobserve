@@ -61,7 +61,7 @@ Each row shows:
 - the run's title;
 - its state: Queued, Running, Stopping, Done, Failed or Canceled;
 - when it was asked, and what it cost when a cost was recorded;
-- the dashboard or observation it touched.
+- the dashboard or observation it touched, including the new dashboard of a run that saved it and is still finishing.
 
 **Load more** shows the next page, and an agent with no runs says "No runs yet."
 [Who sees which runs](#who-sees-which-runs) has the rules.

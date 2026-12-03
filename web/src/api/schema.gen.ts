@@ -4800,7 +4800,7 @@ export interface components {
             };
             /** @description True when the caller requested the run, the only case in which its run page opens for them. */
             openable: boolean;
-            /** @description Null when the run has no dashboard or the caller cannot see its folder. */
+            /** @description Null when the run has no dashboard or the caller cannot see its folder. A `running` or `canceling` run shows the dashboard it saved a version to from the moment that version is saved. */
             dashboard: {
                 /** Format: uuid */
                 id: string;
@@ -6678,7 +6678,7 @@ export interface components {
             attempts: number;
             /** @description What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's. */
             allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
-            /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding. */
+            /** @description The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`. */
             result_version: number | null;
             /** @description Why the revision failed, set when the status is `failed`. */
             error: string | null;

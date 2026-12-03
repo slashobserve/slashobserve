@@ -226,6 +226,14 @@ func newRunJSON(row dbsqlc.ListAgentRunsRow, callerID pgtype.UUID) runJSON {
 	if row.VisibleDashboardID.Valid {
 		out.Dashboard = &linkJSON{ID: row.VisibleDashboardID.String(), Title: row.DashboardTitle.String}
 	}
+	marker := revisions.CommitMarker{State: revisions.State(row.State), Kind: row.CommittedKind, Version: row.CommittedVersion, DashboardID: row.CommittedDashboardID}
+	if pending, ok := revisions.PendingResultOf(marker); ok {
+		out.ResultKind = string(pending.ResultKind(row.ObservationID))
+		out.Intent = string(pending.Intent(revisions.Intent(row.Intent)))
+		if out.Dashboard == nil && pending.DashboardID.Valid && row.VisibleCommittedDashboardID.Valid {
+			out.Dashboard = &linkJSON{ID: row.VisibleCommittedDashboardID.String(), Title: row.CommittedDashboardTitle.String}
+		}
+	}
 	if row.VisibleObservationID.Valid {
 		out.Observation = &linkJSON{ID: row.VisibleObservationID.String(), Title: row.ObservationTitle.String}
 	}
