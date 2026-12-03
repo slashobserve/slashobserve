@@ -1,4 +1,3 @@
-import { RotateCcwIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
@@ -76,7 +75,6 @@ export function AskAgainButton({
       aria-busy={pending}
       onClick={() => void ask(prompt)}
     >
-      <RotateCcwIcon aria-hidden="true" />
       <span className="flex min-w-0 flex-col">
         <span>Ask again</span>
         <span className="text-xs text-muted-foreground">

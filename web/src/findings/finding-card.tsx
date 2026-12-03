@@ -8,13 +8,7 @@ import {
   type ReactNode,
 } from "react"
 import { Link } from "@tanstack/react-router"
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  EllipsisIcon,
-  ShareIcon,
-} from "lucide-react"
+import { CheckIcon, EllipsisIcon, ShareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -57,7 +51,7 @@ import { RunEvidenceContext, useEvidenceInRail } from "@/bench/evidence-context"
 import { evidenceDataPanel } from "@/bench/evidence-rail-model"
 import { LeadChart } from "@/bench/lead-chart"
 import { PinEvidence, PinStatus } from "@/bench/pin-evidence"
-import { CreateObservation, evidenceChipText } from "@/conversation/answer-card"
+import { CreateObservation, EvidenceToggle } from "@/conversation/answer-card"
 
 import { EvidencePanel } from "./evidence-panel"
 import { MakeDashboardAction, PinAction } from "./finding-actions"
@@ -375,23 +369,18 @@ export function FindingCard({
             Share into a thread
           </Button>
         )}
-        {inRun ? <PinEvidence requestId={requestId} items={items} /> : null}
+        {inRun ? (
+          <span className="contents narrow:hidden">
+            <PinEvidence requestId={requestId} items={items} />
+          </span>
+        ) : null}
         {inlinePanels.length === 0 || inRail ? null : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-expanded={unfolded}
-            aria-controls={evidenceId}
-            onClick={() => setUnfolded(!unfolded)}
-          >
-            {evidenceChipText(panels.length)}
-            {unfolded ? (
-              <ChevronUpIcon aria-hidden="true" />
-            ) : (
-              <ChevronDownIcon aria-hidden="true" />
-            )}
-          </Button>
+          <EvidenceToggle
+            count={panels.length}
+            unfolded={unfolded}
+            controls={evidenceId}
+            onToggle={() => setUnfolded(!unfolded)}
+          />
         )}
         {observationId !== null ? <PinAction finding={finding} /> : null}
         {panels.length > 0 && observationId !== null ? (

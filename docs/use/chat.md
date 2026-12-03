@@ -153,7 +153,7 @@ An answer's actions sit in one row, each where it applies:
 - **Investigate 20:41**, in your own chat when the answer names when the problem started, which asks the agent in this chat to investigate what started then, over the answer's window, as your own message;
 - the **Answer actions** menu, with **Ask again**, **Show the answer as written** and **Copy answer**.
 
-On a phone the row puts **Create observation** first, across the full width.
+On a phone the row puts **Create observation** first, across the full width, then **Evidence N**, **Re-run** and the menu.
 
 Each evidence panel has an **Evidence actions** menu, inline and in the rail:
 

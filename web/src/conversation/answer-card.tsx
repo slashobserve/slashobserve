@@ -117,6 +117,38 @@ export function evidenceChipText(count: number): string {
   return count === 1 ? "1 evidence panel" : `${count} evidence panels`
 }
 
+export function EvidenceToggle({
+  count,
+  unfolded,
+  controls,
+  onToggle,
+}: {
+  count: number
+  unfolded: boolean
+  controls: string
+  onToggle: () => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-label={evidenceChipText(count)}
+      aria-expanded={unfolded}
+      aria-controls={controls}
+      onClick={onToggle}
+    >
+      <span className="narrow:hidden">{evidenceChipText(count)}</span>
+      <span className="hidden narrow:inline">Evidence {count}</span>
+      {unfolded ? (
+        <ChevronUpIcon aria-hidden="true" className="narrow:hidden" />
+      ) : (
+        <ChevronDownIcon aria-hidden="true" className="narrow:hidden" />
+      )}
+    </Button>
+  )
+}
+
 export function threadLabel(body: string): string {
   const text = plainTitle(body).replace(/\s+/g, " ").trim()
   const chars = Array.from(text)
@@ -573,26 +605,21 @@ export function AnswerCard({
           <CreateObservation
             requestId={requestId}
             variant={revising ? "outline" : "primary"}
-            className="narrow:basis-full"
+            className="narrow:basis-full!"
           />
         ) : null}
-        {inRun ? <PinEvidence requestId={requestId} items={items} /> : null}
+        {inRun ? (
+          <span className="contents narrow:hidden">
+            <PinEvidence requestId={requestId} items={items} />
+          </span>
+        ) : null}
         {inlinePanels.length === 0 || inRail ? null : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-expanded={unfolded}
-            aria-controls={evidenceId}
-            onClick={() => setUnfolded(!unfolded)}
-          >
-            {evidenceChipText(panels.length)}
-            {unfolded ? (
-              <ChevronUpIcon aria-hidden="true" />
-            ) : (
-              <ChevronDownIcon aria-hidden="true" />
-            )}
-          </Button>
+          <EvidenceToggle
+            count={panels.length}
+            unfolded={unfolded}
+            controls={evidenceId}
+            onToggle={() => setUnfolded(!unfolded)}
+          />
         )}
         {rerunnable ? (
           <Button
@@ -611,6 +638,7 @@ export function AnswerCard({
             chatId={chatId}
             moment={moment}
             finding={finding}
+            className="narrow:hidden"
           />
         ) : null}
         {observationId === null ? null : (

@@ -240,17 +240,17 @@ function EvidenceCaption({
     .filter((part) => part !== null)
     .join(" · ")
   return (
-    <figcaption className="flex flex-wrap items-center gap-x-2 text-[13px]">
+    <figcaption className="flex items-center gap-x-2 text-[13px]">
       <span className="shrink-0 rounded-chip bg-primary-container px-1 font-mono text-[11px] font-semibold text-on-primary-container">
         {item.label}
       </span>
       <span
         title={item.title}
-        className="min-w-0 flex-[1_1_0] truncate font-medium"
+        className="min-w-0 flex-[1_1_0] truncate font-medium narrow:min-w-28"
       >
         {item.title}
       </span>
-      <span className="shrink-0 font-mono text-xs text-muted-foreground">
+      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
         {meta}
       </span>
       {children}
@@ -363,10 +363,10 @@ export function Coverage({
       aria-label="Coverage"
       className="flex flex-col gap-1 rounded-control bg-canvas px-2.5 py-1.5 text-[13px]"
     >
-      <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 narrow:flex-nowrap narrow:gap-x-3">
         {strength === null ? null : <span>{strength}</span>}
         {checked.length === 0 ? null : (
-          <span className="min-w-0 wrap-anywhere">
+          <span className="min-w-0 wrap-anywhere narrow:shrink-0 narrow:whitespace-nowrap">
             <CheckIcon
               aria-hidden="true"
               className="mr-1 inline size-3.5 align-[-0.15em] text-status-ok"
@@ -378,7 +378,7 @@ export function Coverage({
           </span>
         )}
         {notChecked.length === 0 ? null : (
-          <span className="min-w-0 wrap-anywhere">
+          <span className="min-w-0 wrap-anywhere narrow:truncate">
             <EyeIcon
               aria-hidden="true"
               className="mr-1 inline size-3.5 align-[-0.15em] text-status-warning"

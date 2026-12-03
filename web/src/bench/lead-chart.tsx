@@ -211,7 +211,10 @@ function ChartBody({
   const brushable = ask !== null && panel.type === "timeseries"
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div
+      ref={containerRef}
+      className="relative w-full [&_[data-annotation-key]]:hidden"
+    >
       {brush === null || ask === null ? null : (
         <BrushBar
           brush={brush}
