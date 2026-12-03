@@ -66,11 +66,11 @@ func (a *app) chatsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "chats",
 		Short: "List, read, pin and archive your chats with the agent",
-		Long:  "chats works the chats you had with the built-in agent: each prompt you send is a turn of one.\nYou and Admins can read your chats, and nobody else sees them; an Admin reads anyone's read only.\nobserve --chat <id> asks the next turn of a chat.",
+		Long:  "chats works the chats you had with the built-in agent: each prompt you send is a turn of one.\nYou and Admins can read your chats, and nobody else sees them; an Admin reads anyone's read only.\nobserve --chat <id> asks the next turn of a chat, and chats scope sets what its later turns read.",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsArchiveCommand())
+	cmd.AddCommand(a.chatsListCommand(), a.chatsShowCommand(), a.chatsPinCommand(true), a.chatsPinCommand(false), a.chatsScopeCommand(), a.chatsArchiveCommand())
 	return cmd
 }
 

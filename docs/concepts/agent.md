@@ -526,10 +526,10 @@ The server checks the requester once more when the build commits, and the reques
 
 ### Tools in a run
 
-The server has 123 tools: MCP clients get 118, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
+The server has 128 tools: MCP clients get 123, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
 A run offers 93 of them in a new-dashboard or revision request, 94 in an investigation and 62 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 124 tools, MCP clients outside a run still get 118 and an investigation offers 95.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 129 tools, MCP clients outside a run still get 123 and an investigation offers 95.
 Those are an Admin's counts: inside a run each tool needs the same role as over MCP, except `save_finding`, and a run session does not list a tool above the requester's role.
 
 - Reads are offered in every run.
@@ -557,16 +557,18 @@ Anything else is refused with `out_of_scope` and a message that names where the 
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run cannot create, rename or move a folder, an observation, a dashboard or a saved search into a place others read; that is refused with `restricted_answer`.
 
-The other 25 tools are left out of every run, each for a reason:
+The other 30 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run` and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
 - `create_comment`, `reply_to_comment`, `edit_comment`, `resolve_comment` and `reopen_comment`: the server answers and resolves threads after a run.
-- `start_run`, `retry_run` and `cancel_run`: a new run would escape the cost and call limits of this one.
+- `start_run`, `retry_run`, `rerun_run`, `continue_run` and `cancel_run`: a new run would escape the cost and call limits of this one.
+- `conclude_run`: concluding is the requester's control over a running investigation, and a run ends itself by saving its finding.
+- `set_chat_scope`: a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read.
 - `restore_dashboard_version`, `make_dashboard` and `duplicate_dashboard`: only the finished build becomes a version, one per request.
 - `merge_proposal`: merging writes a dashboard version outside the build.
 - `draft_query`: it makes model calls outside the run's cost.
-- `share_answer`: only the requester shares a finished answer, and inside a run the answer is not finished.
+- `share_answer` and `preview_share_answer`: only the requester shares a finished answer, and inside a run the answer is not finished.
 - `apply_suggested_change`: it posts in a thread and starts a run.
 - `save_run_answer`: a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer.
 - `run_dashboard_health`: it checks every dashboard of the workspace, far outside what one run is about.

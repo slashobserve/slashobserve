@@ -80,9 +80,13 @@ func TestDeclaredRequiredFieldsMatchWhatHandlersReject(t *testing.T) {
 		Viewers:        viewers.New(database.DB),
 		Drafts:         &scriptedDraft{},
 		Runs:           revisions.NewRunDesk(queue, revisions.ObserveOptions{}),
-		Audit:          trail.NewReader(database.DB, logger),
-		MCPSources:     &fakeMCPSources{},
-		Logger:         logger,
+		RunControls:    queue,
+		SharePreview: func(context.Context, auth.Principal, pgtype.UUID, revisions.ShareTarget) (json.RawMessage, error) {
+			return nil, revisions.ErrRequestNotFound
+		},
+		Audit:      trail.NewReader(database.DB, logger),
+		MCPSources: &fakeMCPSources{},
+		Logger:     logger,
 	})
 	ctx := auth.WithPrincipal(reading(context.Background()), placeholderUser)
 
@@ -147,7 +151,7 @@ func TestDeclaredRequiredFieldsMatchWhatHandlersReject(t *testing.T) {
 		"tool":           json.RawMessage(`"search"`),
 	}
 
-	requiredOnlyForSomeDatasourceTypes := map[string][]string{nameSampleRows: {"table"}, nameListComments: {"target", "dashboard_id"}, nameSaveSearch: {"query"}, nameUpdateSavedSearch: {"query", "filters", "from", "to"}, nameAddBlock: {"panel"}, nameUpdateBlock: {"markdown", "panel", "width", "height", "position"}, nameUpdateObservation: {"title", "from", "to", "clear_range"}, nameUpdateAnnotation: {"text", "tags"}, nameStartRun: {"prompt"}, nameFinishDraft: {"turn", "failure"}, nameShowPanel: {"datasource", "query", "dashboard_id", "panel"}}
+	requiredOnlyForSomeDatasourceTypes := map[string][]string{nameSampleRows: {"table"}, nameListComments: {"target", "dashboard_id"}, nameSaveSearch: {"query"}, nameUpdateSavedSearch: {"query", "filters", "from", "to"}, nameAddBlock: {"panel"}, nameUpdateBlock: {"markdown", "panel", "width", "height", "position"}, nameUpdateObservation: {"title", "from", "to", "clear_range"}, nameUpdateAnnotation: {"text", "tags"}, nameStartRun: {"prompt"}, nameFinishDraft: {"turn", "failure"}, nameShowPanel: {"datasource", "query", "dashboard_id", "panel"}, nameRerunRun: {"from", "to", "as_of", "time_zone"}}
 	for _, tool := range registry.List() {
 		t.Run(tool.Name, func(t *testing.T) {
 			var schema struct {

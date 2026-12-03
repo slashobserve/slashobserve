@@ -15,6 +15,7 @@ const (
 )
 
 type investigateOptions struct {
+	scope       scopeFlags
 	dashboard   string
 	panel       string
 	observation string
@@ -196,6 +197,7 @@ func (a *app) investigateCommand() *cobra.Command {
 	flags.StringVar(&a.investigating.from, "from", "", "start of the window to look at, such as now-6h or epoch milliseconds; needs --to")
 	flags.StringVar(&a.investigating.to, "to", "", "end of the window to look at, such as now or epoch milliseconds; needs --from")
 	flags.StringVar(&a.investigating.asOf, "as-of", "", "Admin only: the time to investigate as of, as epoch milliseconds or an RFC 3339 time in the past; now-1h then means the hour before it, and --to must not be later")
+	a.investigating.scope.add(cmd)
 	flags.BoolVar(&a.investigating.private, "private", false, "answer privately about --dashboard or --observation, writing nothing shared until you share the answer")
 	flags.BoolVar(&a.investigating.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.investigating.timeout, "timeout", defaultTimeout, "stop waiting after this long; the investigation keeps running on the server")
@@ -279,7 +281,7 @@ func investigatePayload(args []string, o investigateOptions) (map[string]any, er
 	if o.asOf != "" {
 		payload["as_of"] = o.asOf
 	}
-	return payload, nil
+	return payload, o.scope.apply(payload)
 }
 
 func printFinding(out *output, f findingSummary, requestID string) {

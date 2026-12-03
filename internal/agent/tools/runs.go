@@ -30,12 +30,16 @@ const (
 	nameRetryRun    = "retry_run"
 	nameGetRunBuild = "get_run_build"
 
-	descStartRun    = "Ask the built-in agent a question or for a new dashboard, or with kind revise to change dashboard_id, and get the run at once; follow it with get_run. It acts as you with your role and folder access; a revision ends in a proposal to merge. Limits: 3 new-dashboard runs per person and 5 revisions per dashboard (too_many_requests, too_many_revisions, agent_busy); agent_unavailable means no model. Each run is a turn of a chat of yours: chat_id continues one from list_chats; without it a new chat starts, or a revise joins your latest chat on that dashboard unless new_chat is true. A resend with the same client_id returns its run with replayed true. An ask about dashboard_id or observation_id only answers, changes nothing and stays private to you and Admins. Investigations cannot be started here; if you can do the work yourself, use the other tools."
+	descStartRun    = "Ask the built-in agent a question or for a new dashboard, or with kind revise to change dashboard_id, and get the run at once; follow it with get_run. It acts as you with your role and folder access; a revision ends in a proposal to merge. Limits: 3 new-dashboard runs per person and 5 revisions per dashboard (too_many_requests, too_many_revisions, agent_busy); agent_unavailable means no model. Each run is a turn of a chat of yours: chat_id continues one from list_chats; without it a new chat starts, or a revise joins your latest chat on that dashboard unless new_chat is true. A resend with the same client_id returns its run with replayed true. An ask about dashboard_id or observation_id only answers, changes nothing and stays private to you and Admins. Only an ask about neither takes from and to. A part of the scope you leave out comes from the chat's (set_chat_scope). Investigations cannot be started here; if you can do the work yourself, use the other tools."
 	descCancelRun   = "Stop one run of the built-in agent that you started. A queued run is canceled at once, a running one is asked to stop and ends canceled within a few seconds with the panels it already saved kept. Safe to repeat: a run that is already canceled, succeeded or failed answers with its current state, not an error. Only the person or key that started a run can cancel it: anyone else gets forbidden on a run they can see on a dashboard and not_found on any other."
 	descGetRunBuild = "Read the dashboard a run of the built-in agent has saved so far: its Spec, how many panels and saves it holds and how many it planned, updated_at, and dashboard_id and base_version when it revises one. Only the person or key that started the run and an Admin can read it; a run with no saved work answers not_found. Read it to see what a run made before you keep, redo or replace it; nothing here changes it."
 	descRetryRun    = "Start a succeeded, failed or canceled run of the built-in agent again with the same prompt; the new run is yours and queues at once, with a new id to follow with get_run. A queued or running run answers invalid_transition with allowed_actions. It is not safe to repeat: each call queues another run. An investigation cannot be retried here; a private ask can."
 
-	schemaStartRun  = `{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000,"description":"What to create or change, 1 to 4000 characters."},"dashboard_id":{"type":"string","format":"uuid","description":"The dashboard to ask about or revise; omit for a new one."},"base_version":{"type":"integer","minimum":1,"description":"The version to revise; the latest by default."},"chat_id":{"type":"string","format":"uuid","description":"Your chat, from list_chats, to continue."},"client_id":{"type":"string","format":"uuid","description":"A new UUID per question; a resend starts nothing."},"new_chat":{"type":"boolean","description":"Start a new chat."},"kind":{"type":"string","enum":["ask","revise"],"description":"ask (default) or revise."},"observation_id":{"type":"string","format":"uuid","description":"The observation an ask is about."},"anchor":{"type":"object","description":"A spot, as in list_comments."},"block_id":{"type":"string","format":"uuid","description":"A block of observation_id; alone, the whole block."},"applies_finding_id":{"type":"string","format":"uuid","description":"With kind revise, instead of prompt: a finding id from get_run; its suggested_change is the prompt."},"as_of":{"type":"string","description":"Admin only: past time, RFC 3339 or epoch ms; not for revise."}},"additionalProperties":false}`
+	schemaStartRun = `{"type":"object","properties":{"prompt":{"type":"string","minLength":1,"maxLength":4000,"description":"What to create or change, 1 to 4000 characters."},"dashboard_id":{"type":"string","format":"uuid","description":"The dashboard to ask about or revise; omit for a new one."},"base_version":{"type":"integer","minimum":1,"description":"The version to revise; the latest by default."},"chat_id":{"type":"string","format":"uuid","description":"Your chat, from list_chats, to continue."},"client_id":{"type":"string","format":"uuid","description":"A new UUID per question; a resend starts nothing."},"new_chat":{"type":"boolean","description":"Start a new chat."},"kind":{"type":"string","enum":["ask","revise"],"description":"ask (default) or revise."},"observation_id":{"type":"string","format":"uuid","description":"The observation an ask is about."},"anchor":{"type":"object","description":"A spot, as in list_comments."},"block_id":{"type":"string","format":"uuid","description":"A block of observation_id; alone, the whole block."},"applies_finding_id":{"type":"string","format":"uuid","description":"With kind revise, instead of prompt: a finding id from get_run; its suggested_change is the prompt."},"as_of":{"type":"string","description":"Admin only: past time, RFC 3339 or epoch ms; not for revise."},` +
+		`"from":{"type":"string","description":"Window start, like now-6h; with to."},"to":{"type":"string","description":"Window end, like now."},` +
+		`"time_zone":{"type":"string","description":"IANA zone for times, like Asia/Kolkata."},` +
+		`"datasource_uids":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"The only datasources it may read."},` +
+		`"services":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"Services to focus on."}},"additionalProperties":false}`
 	schemaRunTarget = `{"type":"object","properties":{"id":{"type":"string","format":"uuid","description":"The run id, from {run_starter}get_run or list_activity."}},"required":["id"],"additionalProperties":false}`
 
 	runStepLimit = 20
@@ -54,6 +58,7 @@ type RunDesk interface {
 	Archive(ctx context.Context, id pgtype.UUID, by auth.Principal) error
 	Chats(ctx context.Context, by auth.Principal, filter revisions.ChatFilter, limit int, cursor string) (json.RawMessage, error)
 	Chat(ctx context.Context, by auth.Principal, id pgtype.UUID) (json.RawMessage, error)
+	SetChatScope(ctx context.Context, by auth.Principal, id pgtype.UUID, in revisions.ScopeInput) (json.RawMessage, error)
 }
 
 func init() { registerEntries((*Registry).runEntries) }
@@ -117,6 +122,33 @@ type startRunInput struct {
 	ObservationID    *string `json:"observation_id"`
 	AppliesFindingID *string `json:"applies_finding_id"`
 	AsOf             *string `json:"as_of"`
+
+	From           *string   `json:"from"`
+	To             *string   `json:"to"`
+	TimeZone       *string   `json:"time_zone"`
+	DatasourceUIDs *[]string `json:"datasource_uids"`
+	Services       *[]string `json:"services"`
+}
+
+func (in startRunInput) check() (Result, bool) {
+	if in.Kind != nil && *in.Kind == revisions.KindInvestigate {
+		return invalid("kind must be ask or revise; investigations are started by a person in the web app or the CLI"), false
+	}
+	if res, ok := checkWindow(in.From, in.To); !ok {
+		return res, false
+	}
+	if in.From != nil && (in.DashboardID != nil || in.ObservationID != nil || in.Kind != nil && *in.Kind == revisions.KindRevise) {
+		return invalid("from and to are only for an ask about no dashboard or observation"), false
+	}
+	if in.TimeZone != nil {
+		if res, ok := checkLength("time_zone", *in.TimeZone, maxScopeTimeBytes); !ok {
+			return res, false
+		}
+	}
+	if res, ok := checkScopeNames("datasource_uids", in.DatasourceUIDs, revisions.MaxScopeDatasources); !ok {
+		return res, false
+	}
+	return checkScopeNames("services", in.Services, revisions.MaxScopeServices)
 }
 
 func (r *Registry) startRun(ctx context.Context, input json.RawMessage) (Result, error) {
@@ -127,11 +159,15 @@ func (r *Registry) startRun(ctx context.Context, input json.RawMessage) (Result,
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	if in.Kind != nil && *in.Kind == revisions.KindInvestigate {
-		return invalid("kind must be ask or revise; investigations are started by a person in the web app or the CLI"), nil
+	if res, ok := in.check(); !ok {
+		return res, nil
 	}
 	principal, _ := auth.FromContext(ctx)
-	raw, err := r.deps.Runs.Start(ctx, principal, revisions.StartRequest{Prompt: in.Prompt, DashboardID: in.DashboardID, BaseVersion: in.BaseVersion, ChatID: in.ChatID, NewChat: in.NewChat, ClientID: in.ClientID, Anchor: in.Anchor, BlockID: in.BlockID, Kind: in.Kind, ObservationID: in.ObservationID, AppliesFindingID: in.AppliesFindingID, AsOf: in.AsOf})
+	raw, err := r.deps.Runs.Start(ctx, principal, revisions.StartRequest{
+		Prompt: in.Prompt, DashboardID: in.DashboardID, BaseVersion: in.BaseVersion, ChatID: in.ChatID, NewChat: in.NewChat, ClientID: in.ClientID,
+		Anchor: in.Anchor, BlockID: in.BlockID, Kind: in.Kind, ObservationID: in.ObservationID, AppliesFindingID: in.AppliesFindingID, AsOf: in.AsOf,
+		From: in.From, To: in.To, TimeZone: in.TimeZone, DatasourceUIDs: in.DatasourceUIDs, Services: in.Services,
+	})
 	if err != nil {
 		r.recordRefusedStart(ctx, err)
 		return runFailure(ctx, err)
@@ -206,6 +242,27 @@ func (r *Registry) runTarget(input json.RawMessage) (pgtype.UUID, Result, bool) 
 	return id, Result{}, true
 }
 
+func refusedTransition(refusal *lifecycle.Refusal) Result {
+	allowed := refusal.Allowed
+	if allowed == nil {
+		allowed = []string{}
+	}
+	code, because := codeInvalidTransition, ""
+	if refusal.Code != "" {
+		code = refusal.Code
+	}
+	if refusal.Reason != "" {
+		because = " (" + refusal.Reason + ")"
+	}
+	return failure("", invalidTransitionOut{
+		Code:           code,
+		Message:        fmt.Sprintf("%s is not allowed while the run is %s%s%s", refusal.Action, refusal.State, because, allowedNow(refusal.Allowed)),
+		State:          refusal.State,
+		AllowedActions: allowed,
+		Reason:         refusal.Reason,
+	})
+}
+
 func runFailure(ctx context.Context, err error) (Result, error) {
 	var invalidStart *revisions.StartError
 	var refusal *lifecycle.Refusal
@@ -213,16 +270,7 @@ func runFailure(ctx context.Context, err error) (Result, error) {
 	case errors.As(err, &invalidStart):
 		return invalid("%s", invalidStart.Message), nil
 	case errors.As(err, &refusal):
-		allowed := refusal.Allowed
-		if allowed == nil {
-			allowed = []string{}
-		}
-		return failure("", invalidTransitionOut{
-			Code:           codeInvalidTransition,
-			Message:        fmt.Sprintf("%s is not allowed while the run is %s%s", refusal.Action, refusal.State, allowedNow(refusal.Allowed)),
-			State:          refusal.State,
-			AllowedActions: allowed,
-		}), nil
+		return refusedTransition(refusal), nil
 	case errors.Is(err, revisions.ErrAnchoredNeedsMine):
 		return invalid("%s", err.Error()), nil
 	case errors.Is(err, revisions.ErrUnavailable):
