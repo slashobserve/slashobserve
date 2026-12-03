@@ -1,7 +1,7 @@
 import type { SignalParams } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
 
-import { asOfText, signalWindowOf, windowText, type ScopeDraft } from "./scope"
+import { asOfText, signalWindowOf, type ScopeDraft } from "./scope"
 
 type SignalMove = components["schemas"]["SignalMove"]
 type Scope = components["schemas"]["Scope"]
@@ -43,31 +43,19 @@ export function signalReadOf(
 
 export function suggestedCaption(
   draft: Pick<ScopeDraft, "asOf" | "timeZone">
-): string | null {
-  return draft.asOf === null
-    ? null
-    : `Suggested as of ${asOfText(draft.asOf, draft.timeZone)}`
-}
-
-export function changedHeading(
-  draft: Pick<ScopeDraft, "from" | "to" | "timeZone" | "asOf">
 ): string {
-  const asOf =
-    draft.asOf === null ? "" : ` as of ${asOfText(draft.asOf, draft.timeZone)}`
-  return `What changed · ${windowText(draft)}${asOf} against the window before`
+  return draft.asOf === null
+    ? "Built from the services and signals it found"
+    : `Built from what the data held as of ${asOfText(draft.asOf, draft.timeZone)}`
 }
 
-export function clockText(iso: string, zone: string): string {
+function clockText(iso: string, zone: string): string {
   return new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
     timeZone: zone,
   }).format(new Date(iso))
-}
-
-export function moveText(move: Pick<SignalMove, "label" | "change">): string {
-  return `${move.label} ${move.change}`
 }
 
 export function movePrompts(
@@ -115,6 +103,90 @@ export function suggestionStart(suggestion: Suggested): SuggestionStart {
         }
   }
   return { kind: suggestion.kind, prompt: suggestion.text }
+}
+
+export type StartKind = SuggestionStart["kind"]
+
+export const startKindWords: Record<StartKind, string> = {
+  ask: "Ask",
+  investigate: "Investigate",
+  revise: "Revise",
+}
+
+const unitWords = {
+  m: ["minute", "minutes"],
+  h: ["hour", "hours"],
+  d: ["day", "days"],
+} as const
+
+function lengthWords(window: string): string {
+  const unit = window.slice(-1)
+  const count = Number(window.slice(0, -1))
+  if (unit !== "m" && unit !== "h" && unit !== "d") return window
+  const [one, many] = unitWords[unit]
+  return count === 1 ? one : `${count} ${many}`
+}
+
+function durationWords(seconds: number): string {
+  if (seconds % 3600 === 0) return lengthWords(`${seconds / 3600}h`)
+  if (seconds % 60 === 0) return lengthWords(`${seconds / 60}m`)
+  return `${seconds} seconds`
+}
+
+function listWords(items: readonly string[]): string {
+  if (items.length < 2) return items.join("")
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`
+}
+
+export function changedCaption(
+  draft: Pick<ScopeDraft, "from" | "to" | "timeZone" | "asOf">,
+  read: readonly string[],
+  refreshSeconds: number
+): string {
+  const window = signalWindowOf(draft) ?? ""
+  const span =
+    draft.asOf === null
+      ? `in the last ${window}`
+      : `in the ${window} before ${asOfText(draft.asOf, draft.timeZone)}`
+  const moves = `The biggest moves ${span}, against the ${lengthWords(window)} before.`
+  if (read.length === 0) return moves
+  const every =
+    draft.asOf === null ? ` every ${durationWords(refreshSeconds)}` : ""
+  return `${moves} Read from ${listWords(read)}${every}.`
+}
+
+export type MoveTone = "critical" | "warning" | "none"
+
+export function moveTone(
+  move: Pick<SignalMove, "measure" | "direction">
+): MoveTone {
+  if (move.measure === "errors_per_minute") {
+    return move.direction === "up" ? "critical" : "none"
+  }
+  if (move.measure === "p95_latency_ms") {
+    return move.direction === "up" ? "warning" : "none"
+  }
+  return move.direction === "down" ? "warning" : "none"
+}
+
+const namedServices = 3
+
+export function scopePlaceholder(
+  draft: Pick<ScopeDraft, "from" | "to" | "timeZone" | "asOf" | "services">,
+  compact: boolean
+): string {
+  const window = signalWindowOf(draft)
+  const asOf =
+    draft.asOf === null ? "" : ` as of ${asOfText(draft.asOf, draft.timeZone)}`
+  const span =
+    window === undefined ? "this window" : `the last ${window}${asOf}`
+  const services = compact ? [] : draft.services
+  if (services.length === 0) return `Ask about ${span}`
+  const shown = services.slice(0, namedServices)
+  const more = services.length - shown.length
+  const names =
+    more === 0 ? listWords(shown) : `${shown.join(", ")} and ${more} more`
+  return `Ask about ${names} in ${span}`
 }
 
 export type BenchKind = "ask" | "investigate" | "dashboard"

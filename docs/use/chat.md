@@ -32,21 +32,30 @@ On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources ·
 
 ### Start from what changed
 
-Under the box on the Ask page, the questions come from your data for the scope: [Suggested questions](#suggested-questions) such as "Investigate Why did payments errors rise at 20:41?".
-Choosing an ask or an investigation starts it at once with the scope; choosing a change to a dashboard opens the box with the text and the dashboard as a chip, so you check it and press Enter.
-Until the server has suggestions, or when it has none, the box shows the [example prompts](#footer-chips-and-examples) instead.
+The Ask page puts the scope bar at the top, above "What do you want to see?" and the line "Every answer here is for the scope above. Change it once, every run uses it.".
+The box sits at the bottom of the page, and its placeholder names the scope, such as "Ask about checkout, payments and frontend in the last 1h"; on a phone it reads "Ask about the last 1h".
 
-**What changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments, errors per minute up 6x since 20:41".
-Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed.
-Both start a new chat with the scope.
+Under the heading, **Suggested for this scope** lists [Suggested questions](#suggested-questions) built from the services and signals the scope found, one per row with its kind (Ask, Investigate or Revise), such as "Investigate Why did payments errors rise at 20:41?".
+On a phone the list is headed "Start from what is happening".
+Choosing an ask or an investigation starts it at once with the scope; choosing a Revise opens the box with the text and the dashboard as a chip, so you check it and press Enter.
+Until the server has suggestions, or when it has none, the rows show the [example prompts](#footer-chips-and-examples) instead.
+
+On a wide window a side panel beside the page has two tabs.
+**Changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments errors per minute, up 6x", under a line such as "The biggest moves in the last 1h, against the hour before. Read from prom and ch every 5 minutes."
+A rise in errors is marked red, and a rise in latency or a drop in traffic amber.
+Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed; both start a new chat with the scope.
+**Datasources** lists each datasource in the scope with its health and when it was last checked.
+**What changed** in the top bar closes the panel and opens it again; closed, and on a narrower window or a phone, the moves are listed under the suggestions.
 
 Suggestions and changes show for a window that ends now and lasts from 5 minutes to 24 hours.
-While an Admin replays a past moment with **As of**, they read the data as of that moment and say so in their heading.
+While an Admin replays a past moment with **As of**, they read the data as of that moment and say so.
+
+**Your recent benches** lists your five latest chats with **All chats**; see [Find, rename, pin and delete your chats](#find-rename-pin-and-delete-your-chats).
 
 ## Ask for a dashboard
 
 1. On Home, open **Ask Observe Agent**, or open `/ask`.
-2. Click the box that reads "Ask a question or describe a dashboard, like: checkout health by pod, last 6h" and press Enter.
+2. Click the box and press Enter; on Home it reads "Ask a question or describe a dashboard, like: checkout health by pod, last 6h", and on the Ask page it names the scope.
    For example: `checkout p99 latency, last 6h`.
    Shift+Enter adds a line.
 3. The chat opens at `/c/<request id>`.
@@ -859,7 +868,7 @@ A replayed time keeps its own cached readings, apart from the live ones.
 Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a time in the future answers 400.
 
 While an Admin replays a past moment with **As of** on the Ask page, the page passes that time, so the suggestions and **What changed** still show, read as of it.
-The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the list reads "What changed · Last 1 hour as of 14 Nov 09:00 IST against the window before".
+The suggestions then read "Built from what the data held as of 14 Nov 09:00 IST", and the changes "The biggest moves in the 1h before 14 Nov 09:00 IST, against the hour before."
 
 Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
 The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
@@ -1127,6 +1136,7 @@ Evidence is not yet remembered as pinned: adding a panel to a dashboard or an ob
 ### Start with no datasources
 
 While the workspace has no datasource you can read, the scope bar on the Ask page and in a chat reads "Datasources none yet", and a card reads "Nothing to observe yet": the agent answers only from your datasources, and connecting one fills in the scope bar.
+On the Ask page the card sits under "What do you want to see?".
 The card offers each way in that you may take, side by side:
 
 - **Add a datasource**, the main button, opens Datasources, for an Admin; anyone else is told to ask an Admin.
