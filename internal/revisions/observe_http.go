@@ -69,10 +69,11 @@ type patchObserveRequest struct {
 }
 
 type agentInfoJSON struct {
-	Available bool    `json:"available"`
-	Provider  *string `json:"provider"`
-	Model     *string `json:"model"`
-	Effort    *string `json:"effort"`
+	Available bool     `json:"available"`
+	Provider  *string  `json:"provider"`
+	Model     *string  `json:"model"`
+	Models    []string `json:"models"`
+	Effort    *string  `json:"effort"`
 
 	DailyMaxCostUSD *float64 `json:"daily_max_cost_usd"`
 	TodayCostUSD    *float64 `json:"today_cost_usd"`
@@ -99,6 +100,7 @@ type agentRequestJSON struct {
 	URL            *string            `json:"url"`
 	Error          *string            `json:"error"`
 	FailureCode    *string            `json:"failure_code"`
+	Model          *string            `json:"model"`
 	Steps          []Step             `json:"steps"`
 	LiveText       *string            `json:"live_text"`
 	StepsTruncated bool               `json:"steps_truncated,omitempty"`
@@ -118,6 +120,7 @@ type agentRequestJSON struct {
 	QueuePosition       *int        `json:"queue_position"`
 	CancelRequestedAt   *string     `json:"cancel_requested_at"`
 	ConcludeRequestedAt *string     `json:"conclude_requested_at"`
+	DailySpendLimitUSD  *float64    `json:"daily_spend_limit_usd,omitempty"`
 	CanceledBy          *authorJSON `json:"canceled_by"`
 	CanCancel           bool        `json:"can_cancel"`
 	ReadOnly            bool        `json:"read_only"`
@@ -246,13 +249,19 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.GET("/chats", auth.RoleViewer, h.listChats)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)
 	api.PUT("/chats/:id/scope", auth.RoleViewer, h.setChatScope)
+	api.PUT("/chats/:id/queued-turn", auth.RoleViewer, h.queueChatTurn)
+	api.DELETE("/chats/:id/queued-turn", auth.RoleViewer, h.removeQueuedChatTurn)
 	api.DELETE("/chats/:id", auth.RoleViewer, h.archiveChat)
 }
 
 func (h *ObserveHandler) getAgent(c *gin.Context) {
-	info := agentInfoJSON{Available: h.service.Available()}
+	info := agentInfoJSON{Available: h.service.Available(), Models: []string{}}
 	if info.Available {
 		info.Provider, info.Model = &h.opts.Provider, &h.opts.Model
+		info.Models = h.service.Models()
+		if len(info.Models) == 0 {
+			info.Models = []string{h.opts.Model}
+		}
 		if h.opts.Effort != "" {
 			info.Effort = &h.opts.Effort
 		}

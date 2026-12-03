@@ -282,6 +282,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | --- | --- | --- |
 | `SLASHOBSERVE_LLM_PROVIDER` | unset | `anthropic`, `openai` or `replay`, in any case. |
 | `SLASHOBSERVE_LLM_MODEL` | `claude-sonnet-5-5` for `anthropic` | Model name. Required for `openai`. |
+| `SLASHOBSERVE_LLM_MODELS` | unset | Comma-separated models of the same provider that people may pick for a run, besides `SLASHOBSERVE_LLM_MODEL`. |
 | `SLASHOBSERVE_LLM_API_KEY` | unset | Provider credential. |
 | `SLASHOBSERVE_LLM_API_KEY_FILE` | unset | File that holds the credential. |
 | `SLASHOBSERVE_LLM_BASE_URL` | the provider's endpoint | Endpoint URL, with a path if needed. |
@@ -315,6 +316,20 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 - Set at most one of `SLASHOBSERVE_LLM_API_KEY` and `SLASHOBSERVE_LLM_API_KEY_FILE`.
   The file's contents are trimmed of whitespace, and an empty or unreadable file stops the server at startup.
 - The server never logs the credential or echoes it in an error.
+
+### Details of `SLASHOBSERVE_LLM_MODELS`
+
+- `SLASHOBSERVE_LLM_MODEL` is the default and is always allowed, so the list never needs to repeat it.
+- Each name is trimmed, must not be empty, holds only printable ASCII with no space, and is at most 200 bytes; a repeated name counts once.
+- At most 19 models besides the default.
+- The list needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`; every model uses the same provider, credential, base URL, effort and limits.
+- Unset, every run uses the default.
+- A run picks its model with `model` on `POST /observe`, and a model outside the list answers 400 `model_not_allowed`.
+  `GET /agent` lists the allowed models, the default first, and each request records the model it runs on as `model`.
+- A retry, re-run, continue or resume runs on the model of the request it repeats, or on the default when that model is no longer listed.
+- A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and runs on it when it starts, or on the default when that model is no longer listed by then.
+- Each run's cost comes from the price of the model it ran on.
+  With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
 
 ### Details of `SLASHOBSERVE_LLM_BASE_URL`
 
@@ -364,6 +379,7 @@ The server does not start when the value is set and the configured model has no 
 The value is a number of US dollars above 0, at most 1000000, and unset or `0` means no limit.
 It caps the instance's built-in agent spend per UTC day: the cost of every built-in agent run that finished since midnight UTC, plus what each built-in run still running has cost so far, across all servers.
 When the built-in agent claims a new request and that cost has reached the value, the request ends at once as `failed` with `daily_spend_limit` and no steps.
+An Admin reading such a request also gets `daily_spend_limit_usd`, the value set now, so the failure can name it; nobody else does.
 Requests are still accepted, and they start again after midnight UTC.
 When the server cannot read that cost at the claim, the request ends the same way with `daily_spend_unread` and the error is logged, so a broken read never lets a run past the limit.
 

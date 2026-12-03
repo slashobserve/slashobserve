@@ -13,7 +13,11 @@ import {
   type ObserveRequest,
 } from "@/observe/queries"
 import { dashboardLink } from "@/lib/links"
-import { MoreCallsButton, ResumeButton } from "@/observe/request-actions"
+import {
+  ConcludeStoppedButton,
+  MoreCallsButton,
+  ResumeButton,
+} from "@/observe/request-actions"
 import {
   requestOrigin,
   type OriginFields,
@@ -89,7 +93,7 @@ type FailedRequest = OriginFields &
     | "build_saved_at"
     | "allowed_actions"
   > &
-  Partial<Pick<ObserveRequest, "steps" | "usage">>
+  Partial<Pick<ObserveRequest, "steps" | "usage" | "daily_spend_limit_usd">>
 
 export type RunOpens = "chat" | "build"
 
@@ -221,6 +225,8 @@ export function TurnFailure({
   const canContinue =
     request.kind === "investigate" &&
     request.allowed_actions.includes("continue")
+  const canConclude =
+    canContinue && request.allowed_actions.includes("conclude")
   const canRetry =
     request.allowed_actions.includes("retry") && !canResume && !canContinue
   const followedUp =
@@ -234,10 +240,11 @@ export function TurnFailure({
     code: request.failure_code,
     steps: steps === undefined ? null : steps.length,
     lastStepFailed: steps?.at(-1)?.status === "error",
-    keepsEvidence: request.kind === "investigate" && (canResume || canContinue),
+    keepsEvidence: canResume || canContinue,
     buildLeft,
     admin,
     ceiling: ceilingOf(request.usage),
+    spendLimitUsd: request.daily_spend_limit_usd,
   })
   const heading = stopped ? "You stopped this run." : failureHeading(request)
   const raw = request.error === null ? null : sentence(request.error)
@@ -265,8 +272,8 @@ export function TurnFailure({
       role={stopped ? "status" : "alert"}
       className="flex flex-col gap-2 text-[13px]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 flex-1 basis-72 wrap-anywhere">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <p className="min-w-0 flex-1 basis-[300px] wrap-anywhere">
           {heading === null ? null : (
             <span className="font-medium">{heading} </span>
           )}
@@ -280,7 +287,7 @@ export function TurnFailure({
             <span> {explained.next}</span>
           )}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <>
           {followedUp ? (
             <>
               <NextRunNote
@@ -301,6 +308,12 @@ export function TurnFailure({
             <ResumeButton
               request={request}
               onResumed={(next) => void openNewRun(next)}
+            />
+          ) : null}
+          {canConclude ? (
+            <ConcludeStoppedButton
+              request={request}
+              onConcluded={(next) => void openNewRun(next)}
             />
           ) : null}
           {canContinue ? (
@@ -340,7 +353,7 @@ export function TurnFailure({
               Details
             </Button>
           ) : null}
-        </div>
+        </>
       </div>
       {withDetails ? (
         <div

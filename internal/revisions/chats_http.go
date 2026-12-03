@@ -33,19 +33,28 @@ type chatTurnJSON struct {
 }
 
 type chatJSON struct {
-	ID             string        `json:"id"`
-	Title          string        `json:"title"`
-	DashboardID    *string       `json:"dashboard_id"`
-	DashboardTitle *string       `json:"dashboard_title"`
-	ObservationID  *string       `json:"observation_id"`
-	PinnedAt       *string       `json:"pinned_at"`
-	CreatedAt      string        `json:"created_at"`
-	LastTurnAt     string        `json:"last_turn_at"`
-	Turns          int           `json:"turns"`
-	LastTurn       *chatTurnJSON `json:"last_turn"`
-	Owner          chatOwnerJSON `json:"owner"`
-	ReadOnly       bool          `json:"read_only"`
-	Scope          *scopeJSON    `json:"scope"`
+	ID             string          `json:"id"`
+	Title          string          `json:"title"`
+	DashboardID    *string         `json:"dashboard_id"`
+	DashboardTitle *string         `json:"dashboard_title"`
+	ObservationID  *string         `json:"observation_id"`
+	PinnedAt       *string         `json:"pinned_at"`
+	CreatedAt      string          `json:"created_at"`
+	LastTurnAt     string          `json:"last_turn_at"`
+	Turns          int             `json:"turns"`
+	LastTurn       *chatTurnJSON   `json:"last_turn"`
+	Owner          chatOwnerJSON   `json:"owner"`
+	ReadOnly       bool            `json:"read_only"`
+	Scope          *scopeJSON      `json:"scope"`
+	QueuedTurn     *queuedTurnJSON `json:"queued_turn"`
+}
+
+type queuedTurnJSON struct {
+	Prompt    string          `json:"prompt"`
+	Kind      string          `json:"kind"`
+	State     QueuedTurnState `json:"state"`
+	CreatedAt string          `json:"created_at"`
+	UpdatedAt string          `json:"updated_at"`
 }
 
 type chatOwnerJSON struct {
@@ -77,6 +86,9 @@ func newChatJSON(c Chat) chatJSON {
 		Owner:          chatOwnerJSON{Kind: c.Owner.Kind, Name: c.Owner.Name},
 		ReadOnly:       c.ReadOnly,
 		Scope:          chatScopeJSON(c.Scope),
+	}
+	if q := c.QueuedTurn; q != nil {
+		out.QueuedTurn = &queuedTurnJSON{Prompt: q.Prompt, Kind: q.Kind, State: q.State, CreatedAt: httpapi.FormatTime(q.CreatedAt), UpdatedAt: httpapi.FormatTime(q.UpdatedAt)}
 	}
 	if c.LastTurn != nil {
 		out.LastTurn = &chatTurnJSON{ID: c.LastTurn.ID.String(), State: c.LastTurn.State, Prompt: c.LastTurn.Prompt, Investigation: c.LastTurn.Investigation, SubjectObservationID: optionalUUID(c.LastTurn.Subject), Anchor: c.LastTurn.Anchor, BlockID: c.LastTurn.BlockID}
@@ -146,6 +158,25 @@ func (r *RunDesk) SetChatScope(ctx context.Context, caller auth.Principal, id pg
 		return nil, err
 	}
 	return marshalChat(shown)
+}
+
+func (r *RunDesk) QueueTurn(ctx context.Context, caller auth.Principal, id pgtype.UUID, in QueueTurnInput) (json.RawMessage, error) {
+	if err := r.service.QueueTurn(ctx, caller, id, in); err != nil {
+		return nil, err
+	}
+	chat, _, err := r.service.Chat(ctx, caller, id)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := r.shownChat(ctx, caller, chat)
+	if err != nil {
+		return nil, err
+	}
+	return marshalChat(shown)
+}
+
+func (r *RunDesk) RemoveQueuedTurn(ctx context.Context, caller auth.Principal, id pgtype.UUID) error {
+	return r.service.RemoveQueuedTurn(ctx, caller, id)
 }
 
 func (r *RunDesk) ArchiveChat(ctx context.Context, caller auth.Principal, id pgtype.UUID) error {
@@ -241,6 +272,40 @@ func (h *ObserveHandler) archiveChat(c *gin.Context) {
 	}
 	if err := h.runs.ArchiveChat(c.Request.Context(), httpapi.Caller(c), id); err != nil {
 		h.service.fail(c, "archive chat", err, slog.String("chat_id", id.String()))
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *ObserveHandler) queueChatTurn(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var in QueueTurnInput
+	if !httpapi.DecodeBody(c, &in, maxRequestBytes) {
+		return
+	}
+	raw, err := h.runs.QueueTurn(c.Request.Context(), httpapi.Caller(c), id, in)
+	var invalid *StartError
+	if errors.As(err, &invalid) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
+		return
+	}
+	if err != nil {
+		h.service.fail(c, "queue chat turn", err, slog.String("chat_id", id.String()))
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", raw)
+}
+
+func (h *ObserveHandler) removeQueuedChatTurn(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	if err := h.runs.RemoveQueuedTurn(c.Request.Context(), httpapi.Caller(c), id); err != nil {
+		h.service.fail(c, "remove queued chat turn", err, slog.String("chat_id", id.String()))
 		return
 	}
 	c.Status(http.StatusNoContent)

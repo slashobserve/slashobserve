@@ -30,6 +30,12 @@ vi.mock("@/findings/evidence-panel", () => ({
   ),
 }))
 
+vi.mock("@/bench/lead-chart", () => ({
+  LeadChart: ({ item }: { item: { title: string } }) => (
+    <figure aria-label={`Lead chart: ${item.title}`} />
+  ),
+}))
+
 vi.mock("@/dashboards/permissions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/dashboards/permissions")>()),
   useLatestProvisioned: () => false,
@@ -45,6 +51,8 @@ const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast: toasts }))
 
 const text = "The error rate **doubled** at 10:02."
+
+const request = fixture(componentSchemas.AgentRequest, { id: "r1" })
 
 function finding(patch: Partial<Finding> = {}): Finding {
   return {
@@ -237,7 +245,7 @@ function renderCard(
     ],
     pageParams: [undefined],
   })
-  queryClient.setQueryData(observeKeys.request("r1"), {})
+  queryClient.setQueryData(observeKeys.request("r1"), request)
   return renderWithProviders(
     <AnswerCard
       finding={finding()}
@@ -301,23 +309,28 @@ describe("reviseFailureText", () => {
 describe("AnswerCard", () => {
   beforeAll(() => import("@/findings/finding-markdown"))
 
-  it("keeps the evidence folded until its chip unfolds it in place", async () => {
+  it("draws its lead chart and keeps the other evidence folded until its chip unfolds it", async () => {
     const { user } = renderCard()
     expect(await screen.findByText("doubled")).toBeInTheDocument()
+    expect(
+      screen.getByRole("figure", { name: "Lead chart: Error rate" })
+    ).toBeInTheDocument()
     const chip = screen.getByRole("button", { name: "2 evidence panels" })
     expect(chip).toHaveAttribute("aria-expanded", "false")
-    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByRole("article", { name: "Error rate" })).toBeVisible()
     expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
-    await user.click(chip)
     expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+    await user.click(chip)
+    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
   })
 
-  it("shows claims with their evidence and unfolds the one a chip names", async () => {
+  it("leads with the first line, shows claims with numbered chips and unfolds the one a chip names", async () => {
     const { user } = renderCard({
       finding: finding({
+        markdown:
+          "Checkout broke after the deploy.\n\n- Errors doubled at 10:02.",
         evidence: [
           { id: "evidence-1", type: "timeseries", title: "Error rate" },
           { id: "evidence-2", type: "timeseries", title: "Latency" },
@@ -325,6 +338,14 @@ describe("AnswerCard", () => {
         claims: [
           {
             text: "Errors doubled at 10:02.",
+            figures: [
+              { text: "doubled", value: 2, unit: null, quantity: null },
+            ],
+            evidence: ["evidence-1"],
+            inferred: false,
+          },
+          {
+            text: "Latency followed.",
             figures: [],
             evidence: ["evidence-2"],
             inferred: false,
@@ -339,19 +360,27 @@ describe("AnswerCard", () => {
       }),
     })
     const claims = await screen.findByRole("list", { name: "Claims" })
+    expect(
+      screen.getByText("Checkout broke after the deploy.")
+    ).toBeInTheDocument()
     expect(claims).toHaveTextContent("Errors doubled at 10:02.")
     expect(claims).toHaveTextContent("Inferred")
+    expect(within(claims).getByText("doubled").tagName).toBe("STRONG")
+    expect(
+      screen.getByRole("figure", { name: "Lead chart: Error rate" })
+    ).toBeInTheDocument()
     const chip = screen.getByRole("button", { name: "Evidence E2: Latency" })
+    expect(chip).toHaveTextContent(/^2$/)
     await user.click(chip)
     expect(chip).toHaveAttribute("aria-pressed", "true")
     expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
   })
 
-  it("leaves its evidence to the docked rail and points there", async () => {
+  it("leaves the other evidence to the docked rail, and on a phone opens it from Evidence N", async () => {
     const answer = finding()
     const pick = vi.fn()
     const { user } = renderWithProviders(
-      <EvidenceRailContext value={{ docked: true, pick }}>
+      <EvidenceRailContext value={{ routed: true, pick }}>
         <RunEvidenceContext
           value={{
             requestId: "r1",
@@ -366,15 +395,31 @@ describe("AnswerCard", () => {
     )
     expect(await screen.findByText("doubled")).toBeInTheDocument()
     expect(
-      screen.queryByRole("button", { name: "2 evidence panels" })
-    ).toBeNull()
-    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
-    await user.click(
-      screen.getByRole("button", {
-        name: "Show 2 evidence panels in the rail",
-      })
-    )
+      screen.getByRole("figure", { name: "Lead chart: Error rate" })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /evidence panels/ })).toBeNull()
+    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Evidence 2" }))
     expect(pick).toHaveBeenCalledWith("r1", "e1")
+  })
+
+  it("offers Re-run in its own row when the request allows it", async () => {
+    const { queryClient } = renderCard({
+      menu: {
+        shareTarget: "dashboard:d1",
+        sharedThreadId: null,
+        subjectObservationId: null,
+      },
+    })
+    expect(await screen.findByText("doubled")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Re-run" })).toBeNull()
+    queryClient.setQueryData(observeKeys.request("r1"), {
+      ...request,
+      allowed_actions: ["rerun"],
+    })
+    expect(
+      await screen.findByRole("button", { name: "Re-run" })
+    ).toHaveAttribute("aria-expanded", "false")
   })
 
   it("shows no chip for an answer without evidence", async () => {
@@ -954,7 +999,7 @@ describe("AnswerCard", () => {
     })
     await shareToEveryone(user)
     await waitFor(() => expect(requestStale(queryClient)).toBe(true))
-    queryClient.setQueryData(observeKeys.request("r1"), {})
+    queryClient.setQueryData(observeKeys.request("r1"), request)
     expect(
       await screen.findByRole("menuitem", {
         name: "Withdraw Removes your question and this answer from the thread, and the thread too when sharing opened it, while no one else has written in it.",

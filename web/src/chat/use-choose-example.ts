@@ -14,7 +14,7 @@ export function useChooseExample() {
       void send(example.prompt)
       return
     }
-    void navigate(askLink(example.prompt, example.dashboardId))
+    void navigate(askLink(example.prompt, example.dashboardId, "revise"))
   }
 
   return { choose, pending }

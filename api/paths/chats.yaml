@@ -177,3 +177,86 @@ chats-id-scope:
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+chats-id-queued-turn:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  put:
+    operationId: queueChatTurn
+    x-audit: { action: chat.queue_turn, target: { kind: chat, id: path.id } }
+    summary: Queue, or replace, the one question a chat starts as its next turn once its running turn ends.
+    description: >-
+      While a turn of the chat is queued or running, its owner can hold one more question on the server; a second call replaces its `prompt` and `kind`.
+      The chat's dashboard or observation and its scope are the turn's, as for a turn sent with `chat_id`.
+      When the chat's last queued or running turn ends, whether it succeeded, failed or was canceled, the server starts the question as the chat's next turn, as the owner, with every check `POST /observe` makes when it starts: access, write scope, the caps and the daily spend limit at its first claim.
+      Starting it survives a server restart and runs once across servers.
+      A check that refuses it ends it as a failed turn of the chat instead, never silently: `requester_forbidden` when the owner lost access, `requester_gone` when the owner was removed, `too_many_requests` at a cap, `agent_unavailable` without a configured LLM provider, `invalid_task` when the chat cannot take that question any more, and `internal` when it could not start after three tries.
+      Once every turn ended the question is `starting` and can no longer change: a call then answers 409 `queued_turn_starting`.
+      A chat with no queued or running turn answers 409 `no_active_turn`, because the question can be sent as a turn at once.
+      Archiving the chat removes it.
+      Only the chat's owner may queue; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
+      The prompt rules of `POST /observe` apply (400 `invalid_request` with a `reason`), and `kind` `revise` needs a chat about a dashboard (400 `invalid_request`).
+      A `model` the server does not allow answers 400 `model_not_allowed`, naming the ones it does.
+      Each call is recorded in the audit trail as `chat.queue_turn`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/QueueTurnInput"
+    responses:
+      "200":
+        description: The chat with its `queued_turn`.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Chat"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The chat has no queued or running turn (`no_active_turn`), or its queued question is already starting (`queued_turn_starting`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: removeQueuedChatTurn
+    x-audit: { action: chat.unqueue_turn, target: { kind: chat, id: path.id } }
+    summary: Remove the question a chat would start as its next turn.
+    description: >-
+      Only the chat's owner may remove it, while it is `waiting`; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404.
+      A chat with no queued question answers 404 `not_found`, and one whose question is already starting 409 `queued_turn_starting`.
+      Each removal is recorded in the audit trail as `chat.unqueue_turn`.
+    responses:
+      "204":
+        description: The queued question is removed; nothing is returned.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The queued question is already starting (`queued_turn_starting`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

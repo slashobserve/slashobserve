@@ -122,8 +122,8 @@ func TestAllowedActions(t *testing.T) {
 		}), []Action{ActionCancel, ActionPin, ActionArchive}},
 		{"running investigation for a non-requester", base(func(f *runFacts) { f.state = StateRunning; f.source = SourceInvestigate; f.requester = false }), []Action{}},
 		{"running prompt takes no conclude", base(func(f *runFacts) { f.state = StateRunning; f.buildPanels = 0 }), []Action{ActionCancel, ActionPin, ActionArchive}},
-		{"investigation stopped at its ceiling continues with more calls", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureCallCeiling }), []Action{ActionContinue, ActionRetry, ActionPin, ActionArchive}},
-		{"investigation stopped at the cost limit continues", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureBudgetExhausted }), []Action{ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation stopped at its ceiling continues with more calls", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureCallCeiling }), []Action{ActionConclude, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"investigation stopped at the cost limit continues", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureBudgetExhausted }), []Action{ActionConclude, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
 		{"investigation failed on the provider resumes", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.failure = FailureRateLimited }), []Action{ActionResume, ActionRetry, ActionPin, ActionArchive}},
 		{"investigation already continued neither continues nor resumes", base(func(f *runFacts) {
 			f.source = SourceInvestigate
@@ -144,6 +144,27 @@ func TestAllowedActions(t *testing.T) {
 			f.buildPanels = 0
 		}), []Action{ActionPin, ActionArchive}},
 		{"build run failed on the provider does not resume", base(func(f *runFacts) { f.failure = FailureProviderError }), []Action{ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"chat question from Home failed on the provider after calls resumes", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.buildPanels, f.madeCalls, f.failure = SourceObserve, true, false, 0, true, FailureProviderError
+		}), []Action{ActionResume, ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"chat question from Home stopped at its call limit resumes", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.buildPanels, f.madeCalls, f.failure = SourceObserve, true, false, 0, true, FailureModelCallLimit
+		}), []Action{ActionResume, ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"chat question from Home that failed before any call only retries", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.buildPanels, f.failure = SourceObserve, true, false, 0, FailureRateLimited
+		}), []Action{ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"chat question from Home refused by the model never resumes", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.buildPanels, f.madeCalls, f.failure = SourceObserve, true, false, 0, true, FailureRefused
+		}), []Action{ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"chat question from Home whose requester lost access never resumes", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.buildPanels, f.madeCalls, f.failure = SourceObserve, true, false, 0, true, FailureRequesterForbidden
+		}), []Action{ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"chat question from Home with a build continues instead of resuming", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.madeCalls, f.failure = SourceObserve, true, false, true, FailureProviderError
+		}), []Action{ActionKeepBuild, ActionContinue, ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"chat question from Home for a non-requester", base(func(f *runFacts) {
+			f.source, f.inChat, f.onDashboard, f.buildPanels, f.madeCalls, f.failure, f.requester = SourceObserve, true, false, 0, true, FailureProviderError, false
+		}), []Action{ActionRetry}},
 		{"a chat investigation re-runs for its requester", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.inChat = true }), []Action{ActionRetry, ActionRerun, ActionPin, ActionArchive}},
 		{"a chat ask from Home re-runs once it succeeded", base(func(f *runFacts) {
 			f.state = StateSucceeded

@@ -76,6 +76,12 @@ describe("failureText", () => {
     })
   })
 
+  it("explains a queued follow-up refused at a cap", () => {
+    expect(failureText("too_many_requests")?.meaning).toContain(
+      "queued follow-up did not start"
+    )
+  })
+
   it.each([null, "internal", "toString", "something_new"])(
     "returns null for %s so the server sentence shows",
     (code) => {
@@ -230,6 +236,26 @@ describe("failureSentence", () => {
     expect(
       failureSentence({ ...facts, code: "daily_spend_limit" })?.where
     ).toMatch(/or try again after midnight UTC\.$/)
+  })
+
+  it("names the daily spend limit to an Admin when the server gives it", () => {
+    expect(
+      failureSentence({
+        ...facts,
+        code: "daily_spend_limit",
+        admin: true,
+        spendLimitUsd: 20,
+      })?.where
+    ).toBe(
+      "The workspace reached its daily agent spend limit ($20.00). An admin can raise it in Settings."
+    )
+    expect(
+      failureSentence({
+        ...facts,
+        code: "daily_spend_limit",
+        spendLimitUsd: 20,
+      })?.where
+    ).not.toMatch(/\$/)
   })
 
   it("leaves an unknown code to the server's sentence", () => {

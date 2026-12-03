@@ -1,8 +1,9 @@
 import type { ComponentProps, ReactNode } from "react"
-import { act, screen, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { datasourceKeys, observeKeys } from "@/api/keys"
+import { narrowQuery } from "@/lib/use-narrow"
 import type { ObserveRequest } from "@/observe/queries"
 import { PanelHostContext } from "@/shell/side-panel"
 import { componentSchemas } from "@/api/schema.zod.gen"
@@ -110,12 +111,24 @@ afterEach(() => {
     picked: null,
     closed: false,
     summoned: false,
-    tab: "evidence",
+    tab: null,
   })
   document.body.replaceChildren()
 })
 
 describe("EvidenceRail", () => {
+  it("opens an investigation on its ledger, under a header of tabs that closes the rail", async () => {
+    useRailStore.setState({ summoned: true })
+    const { user, host } = renderRail([turn])
+
+    const panel = within(host)
+    expect(
+      await panel.findByRole("tab", { name: "Ledger 2", selected: true })
+    ).toBeInTheDocument()
+    await user.click(panel.getByRole("button", { name: "Close" }))
+    expect(useRailStore.getState().closed).toBe(true)
+  })
+
   it("shows a running answer's reads and its ledger when a tab is opened", async () => {
     const { user, host } = renderRail([turn])
     act(() => useRailStore.getState().openTab("ledger"))
@@ -138,6 +151,8 @@ describe("EvidenceRail", () => {
     )
 
     await user.click(panel.getByRole("tab", { name: "Evidence 1" }))
+    const steps = within(panel.getByRole("list", { name: "Steps" }))
+    await user.click(steps.getByRole("button", { expanded: false }))
     expect(
       panel.getByText("sum(rate(http_requests_total[1m]))")
     ).toBeInTheDocument()
@@ -219,9 +234,9 @@ describe("EvidenceRail", () => {
     expect(
       await panel.findByText("SELECT span, duration FROM spans")
     ).toBeInTheDocument()
-    expect(panel.getByText("5 of 11 rows · 182ms")).toBeInTheDocument()
+    expect(panel.getByText("5 of 11 rows · 0.2s")).toBeInTheDocument()
     await user.click(panel.getByRole("button", { name: "Show all 11" }))
-    expect(panel.getByText("11 rows · 182ms")).toBeInTheDocument()
+    expect(panel.getByText("11 rows · 0.2s")).toBeInTheDocument()
     expect(
       panel.getByRole("button", { name: "Copy query" })
     ).toBeInTheDocument()
@@ -234,6 +249,44 @@ describe("EvidenceRail", () => {
       panel.getByText("sum(rate(http_requests_total[1m]))")
     ).toBeInTheDocument()
     expect(panel.queryByText("SELECT span, duration FROM spans")).toBeNull()
+  })
+
+  it("opens a bottom sheet on a phone instead of the side panel, and closes it", async () => {
+    const realMatchMedia = window.matchMedia.bind(window)
+    vi.stubGlobal("matchMedia", (query: string) =>
+      query === narrowQuery
+        ? {
+            matches: true,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }
+        : realMatchMedia(query)
+    )
+    const { user, host } = renderRail([turn])
+    act(() => useRailStore.getState().openTab("ledger", runId))
+
+    const sheet = await screen.findByRole("dialog", { name: "Evidence" })
+    expect(
+      within(sheet).getByRole("tab", { name: "Ledger 2", selected: true })
+    ).toBeInTheDocument()
+    expect(
+      within(sheet).getByRole("tab", { name: "Pinned 0" })
+    ).toBeInTheDocument()
+    expect(host).toBeEmptyDOMElement()
+
+    await user.click(within(sheet).getByRole("button", { name: "Close" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+    expect(useRailStore.getState().summoned).toBe(false)
+
+    act(() => useRailStore.getState().openTab("evidence", runId))
+    await screen.findByRole("dialog", { name: "Evidence" })
+    await user.keyboard("{Escape}")
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
   })
 
   it("hosts a proposal's Spec diff in its own tab", async () => {

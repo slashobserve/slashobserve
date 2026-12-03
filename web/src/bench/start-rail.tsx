@@ -13,12 +13,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDatasources } from "@/datasources/queries"
 import { useInboxPanelOpen } from "@/inbox/inbox-panel-store"
 import { cn } from "@/lib/utils"
+import { Sparkline } from "@/panels/stat/sparkline"
+import { sparklinePoints } from "@/panels/stat/sparkline-points"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { PanelHostContext } from "@/shell/side-panel"
 import { TopRowActions } from "@/shell/top-row-actions"
 
 import { datasourcesInScope, healthOf, type ScopeDraft } from "./scope"
-import { movePrompts, moveTone, type MoveTone } from "./start-model"
+import { movePrompts, moveSpark, moveTone, type MoveTone } from "./start-model"
 
 type SignalMove = components["schemas"]["SignalMove"]
 type Start = (kind: "ask" | "investigate", prompt: string) => void
@@ -28,6 +30,29 @@ const toneClass: Record<MoveTone, string> = {
   critical: "bg-status-critical-container text-status-critical",
   warning: "bg-status-warning-container text-status-warning",
   none: "bg-muted text-muted-foreground",
+}
+
+const sparkColumns = 60
+
+function MoveSparkline({ move }: { move: SignalMove }) {
+  const spark = moveSpark(move)
+  if (spark === null) return null
+  return (
+    <span className="relative block h-11 w-full py-1 text-series-2">
+      <Sparkline
+        line={sparklinePoints(spark.points, sparkColumns)}
+        stroke="currentColor"
+        area={false}
+      />
+      {spark.since === null ? null : (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-1 border-l border-dashed border-foreground"
+          style={{ left: `${(spark.since * 100).toFixed(2)}%` }}
+        />
+      )}
+    </span>
+  )
 }
 
 export function MoveCard({
@@ -60,6 +85,7 @@ export function MoveCard({
           {move.change}
         </span>
       </div>
+      <MoveSparkline move={move} />
       <div className="flex gap-1.5">
         <Button
           type="button"
@@ -271,16 +297,23 @@ export function StartRail({
   caption,
   reading,
   pending,
+  closed,
+  covered,
   onStart,
+  onClosedChange: setClosed,
+  onUncover,
 }: {
   scope: ScopeDraft
   moves: readonly SignalMove[]
   caption: string
   reading: boolean
   pending: boolean
+  closed: boolean
+  covered: boolean
   onStart: Start
+  onClosedChange: (closed: boolean) => void
+  onUncover: () => void
 }) {
-  const [closed, setClosed] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
@@ -294,13 +327,17 @@ export function StartRail({
           variant="ghost"
           size="sm"
           className="h-[30px] gap-1.5 text-[13px]"
-          aria-pressed={!closed && !historyOpen}
+          aria-pressed={!closed && !historyOpen && !covered}
           onClick={() => {
-            if (!closed && historyOpen) {
+            if (!closed && (historyOpen || covered)) {
               setHistoryOpen(false)
+              onUncover()
               return
             }
-            if (closed) setHistoryOpen(false)
+            if (closed) {
+              setHistoryOpen(false)
+              onUncover()
+            }
             setClosed(!closed)
           }}
         >
@@ -315,7 +352,7 @@ export function StartRail({
           caption={caption}
           reading={reading}
           pending={pending}
-          hidden={historyOpen || promptOpen}
+          hidden={historyOpen || promptOpen || covered}
           trigger={trigger}
           onStart={onStart}
           onClose={() => setClosed(true)}

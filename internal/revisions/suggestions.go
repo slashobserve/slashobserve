@@ -66,6 +66,7 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 			RequestedByEmail: pgtype.Text{String: by.Email, Valid: by.Email != ""},
 			Origin:           originKind,
 			OriginClient:     originClient,
+			Model:            s.modelColumn(ctx, Assignee{}),
 		})
 		if err != nil {
 			return fmt.Errorf("enqueue suggest request: %w", err)

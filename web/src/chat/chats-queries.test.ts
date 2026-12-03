@@ -9,6 +9,7 @@ const dashboardId = "11111111-1111-4111-8111-111111111111"
 
 function chat(over: Partial<Chat> = {}): Chat {
   return {
+    queued_turn: null,
     id: "c1",
     title: "Checkout health",
     dashboard_id: null,

@@ -9,6 +9,7 @@ import { RelativeTime, useNow } from "@/components/relative-time"
 import { StatusLabel } from "@/components/status-label"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { dashboardsHealthQuery } from "@/health/queries"
+import { DatasourceAccessDecision } from "@/inbox/datasource-access"
 import { InboxRow } from "@/inbox/inbox-row"
 import { itemText, type InboxItem } from "@/inbox/inbox-item"
 import { useInboxPanelStore } from "@/inbox/inbox-panel-store"
@@ -32,12 +33,11 @@ import {
   type WorkingTarget,
 } from "./home-lists"
 import {
-  HomeSection,
+  HomeList,
   IconTile,
   RowText,
   SectionButton,
   SectionLink,
-  SectionList,
   rowLinkClass,
 } from "./home-section"
 import { needsYouAction, type NeedsYouAction } from "./needs-you-action"
@@ -88,6 +88,14 @@ function ActionControl({
       <RetryAction requestId={action.requestId} label={label("Try again")} />
     )
   }
+  if (action.kind === "decide-access") {
+    return (
+      <DatasourceAccessDecision
+        requestId={action.requestId}
+        name={action.name}
+      />
+    )
+  }
   return (
     <Link
       to={action.to.to}
@@ -108,7 +116,7 @@ function NeedsYouRow({ item }: { item: InboxItem }) {
     if (item.unread) setUnread.mutate({ seq: item.seq, unread: false })
   }
   return (
-    <div className="flex items-center gap-2 p-1 pr-3">
+    <div className="flex items-center gap-2 pr-3 narrow:pr-0">
       <div className="min-w-0 flex-1">
         <InboxRow
           item={item}
@@ -140,21 +148,17 @@ export function NeedsYouList() {
       : needsYou(query.data.pages[0]?.items ?? [], 3)
 
   return (
-    <HomeSection
+    <HomeList
       title="Needs you"
       action={
         <SectionButton onClick={() => showInbox()}>Open Inbox</SectionButton>
       }
-    >
-      <SectionList
-        items={items}
-        query={query}
-        getKey={(item) => String(item.seq)}
-        emptyText="Nothing needs you right now."
-        errorText="Could not load the inbox."
-        renderRow={(item) => <NeedsYouRow item={item} />}
-      />
-    </HomeSection>
+      items={items}
+      query={query}
+      getKey={(item) => String(item.seq)}
+      errorText="Could not load the inbox."
+      renderRow={(item) => <NeedsYouRow item={item} />}
+    />
   )
 }
 
@@ -167,7 +171,7 @@ function TargetLink({
 }) {
   if (target === null) {
     return (
-      <div className="flex w-full items-center gap-3 px-4 py-2.5 narrow:min-h-11">
+      <div className="flex w-full items-center gap-3 px-3 py-2 narrow:min-h-11 narrow:px-0">
         {children}
       </div>
     )
@@ -227,19 +231,15 @@ export function WorkingNowList() {
   const items = query.data?.items
 
   return (
-    <HomeSection
+    <HomeList
       title="Working now"
       action={<SectionLink to="/agents">All agents</SectionLink>}
-    >
-      <SectionList
-        items={items}
-        query={query}
-        getKey={(run) => run.id}
-        emptyText="Nothing is running."
-        errorText="Could not load the running work."
-        renderRow={(run) => <WorkingRow run={run} />}
-      />
-    </HomeSection>
+      items={items}
+      query={query}
+      getKey={(run) => run.id}
+      errorText="Could not load the running work."
+      renderRow={(run) => <WorkingRow run={run} />}
+    />
   )
 }
 
@@ -281,37 +281,35 @@ export function PickUpList() {
   ).data
 
   return (
-    <HomeSection title="Pick up where you left off">
-      <SectionList
-        items={items}
-        getKey={(entry) => `${entry.kind}:${entry.id}`}
-        emptyText="Dashboards and observations you open show here."
-        renderRow={(entry) => (
-          <Link
-            {...(entry.kind === "dashboard"
-              ? dashboardLink(entry.id, entry.title)
-              : observationLink(entry.id))}
-            className={rowLinkClass}
-          >
-            <IconTile>
-              {entry.kind === "dashboard" ? (
-                <LayoutDashboardIcon />
-              ) : (
-                <NotebookTextIcon />
-              )}
-            </IconTile>
-            <RowText
-              title={entry.title}
-              meta={
-                <PickUpMeta
-                  entry={entry}
-                  problem={pinProblemText(health?.get(entry.id))}
-                />
-              }
-            />
-          </Link>
-        )}
-      />
-    </HomeSection>
+    <HomeList
+      title="Pick up where you left off"
+      items={items}
+      getKey={(entry) => `${entry.kind}:${entry.id}`}
+      renderRow={(entry) => (
+        <Link
+          {...(entry.kind === "dashboard"
+            ? dashboardLink(entry.id, entry.title)
+            : observationLink(entry.id))}
+          className={rowLinkClass}
+        >
+          <IconTile>
+            {entry.kind === "dashboard" ? (
+              <LayoutDashboardIcon />
+            ) : (
+              <NotebookTextIcon />
+            )}
+          </IconTile>
+          <RowText
+            title={entry.title}
+            meta={
+              <PickUpMeta
+                entry={entry}
+                problem={pinProblemText(health?.get(entry.id))}
+              />
+            }
+          />
+        </Link>
+      )}
+    />
   )
 }

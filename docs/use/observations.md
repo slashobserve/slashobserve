@@ -73,7 +73,7 @@ With none chosen, the observation goes in My Dashboards when you may create ther
 The folder box names that default before you pick one.
 **Create** opens the new page.
 
-Home has a **New observation** tab with the same two fields plus an optional first note.
+Home has a **New observation** button in its top bar, which opens the same panel with an optional first note added.
 The command palette's **New observation** opens it.
 The note becomes the first text block, and links in it to a logs search, a trace or a dashboard panel of this app become panel blocks; see [Home](home.md#new-observation).
 
@@ -107,7 +107,8 @@ A person who can only comment suggests that snapshot, as with any other block.
 
 An editor's block goes on the page as `live`.
 A commenter's block is `requested`.
-It shows with a dashed border and the caption "`<name>` suggests this block", or "Observe Agent suggests this block" when an agent run wrote it.
+It shows with a dashed border and the caption "`<name>` suggests this block".
+When an agent run wrote it, the caption names the agent and the person it ran for, and the time of the run once the run loads, such as "Requested by Observe Agent for Ishan · from the run at 20:53".
 
 **Keep** makes it live and **Discard** removes it.
 Both show to an editor, and only **Discard** shows to the person who asked for the block.
@@ -270,6 +271,7 @@ The discussion is the observation's one comment thread.
 It sits in a pane on the right of the page at full height on a wide window, and below the blocks on a narrow one.
 Drag the pane's left edge to make it wider or narrower; it shares its width with a dashboard's activity pane.
 The **Discussion** button in the top row, which shows the number of messages, hides and shows the pane, and **Close panel** in the pane hides it.
+The pane's heading shows the marks of everyone who wrote in it, people and agents, each once.
 
 The pane lists the messages together with the changes to the page, newest at the bottom.
 They are grouped under a heading for each day, and each entry shows its author's mark and the time of day.
@@ -295,7 +297,7 @@ When nothing matches, the pane says so and **Clear filters** shows everything ag
 
 ### Write a message
 
-A person who can comment writes messages in the box at its foot.
+A person who can comment writes messages in the box at its foot, which reads "Comment, or type @ to ask an agent" and "Everyone on this observation sees it".
 A person who can only view the observation sees **Request comment access** there instead, which asks the people who manage the folder; see [Ask for comment access](../teams/folders.md#ask-for-comment-access).
 
 The control above the box says where the message goes: **On the whole page**, or **On** one block, which is the block chosen in **Block** until you pick another.
@@ -306,7 +308,8 @@ A message written on a block that has since been deleted shows nothing extra.
 The reply then shows the quoted message above its text and reads "replied to" and the quoted author.
 
 Each message also has **Add to page** for an editor, or **Suggest for page** for a commenter, which puts the message's text on the page as a text block.
-On the built-in agent's answer it puts the finding there, its title and text as a text block followed by its evidence panels, and a reply of the built-in agent that carries no answer has no such action.
+On an agent's answer the action sits in the answer card, next to **Open chat**, and puts the finding there, its title and text as a text block followed by its evidence panels; a reply of the built-in agent that carries no answer has no such action.
+Only your click adds anything to the page; no agent adds to it this way.
 The message stays in the discussion as well.
 
 Typing `@` opens the picker of people and agents, as in [Edit a comment and mention people](review.md#edit-a-comment-and-mention-people).
@@ -324,7 +327,7 @@ A request to summarize, explain or rewrite the page, such as "summarize this for
 
 The run writes nothing on the page, for an Editor as for a Commenter.
 When it ends, the server posts one status reply in the discussion, whose text is "Answered." when the run saved an answer.
-The web page shows the answer card in its place, and everyone who can read the observation reads that answer in the discussion.
+The web page shows the answer card in its place, as described in [Read and use the answer](review.md#read-and-use-the-answer), and everyone who can read the observation reads that answer in the discussion.
 The reply is not the model's text, and it never resolves the discussion.
 The web app sends your browser's time zone with each message, so the agent writes the times in its answer in that zone with its label, such as 19:52 IST.
 Over the API a message can name a zone with `time_zone`, and a zone the server does not know is ignored and never stops the message; the CLI and MCP name none, so times are written in UTC.

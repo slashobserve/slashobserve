@@ -243,7 +243,7 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 		return none, err
 	}
 	initial.Agent = before.carried()
-	if req.Attempt == 1 && req.Continues && revisions.SourceOf(row) == revisions.SourceInvestigate {
+	if req.Attempt == 1 && req.Continues && seedsFromContinued(revisions.SourceOf(row), initial.Build) {
 		if err := continuedFrom(ctx, q, id, &initial); err != nil {
 			return none, err
 		}

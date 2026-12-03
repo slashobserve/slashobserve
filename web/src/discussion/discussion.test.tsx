@@ -168,6 +168,29 @@ describe("Discussion", () => {
     expect(rows[1]).toHaveTextContent("body of m2")
   })
 
+  it("shows who takes part in its header", async () => {
+    const agent = { ...grace, run_id: "r1", label: "Observe Agent for Grace" }
+    mockServer({
+      threads: [thread],
+      messages: () => [earlier, later, message("m3", agent, later.created_at)],
+    })
+    renderDiscussion()
+    const header = await screen.findByRole("banner")
+    expect(
+      await within(header).findByRole("img", {
+        name: "In this discussion: Grace, Ada, Observe Agent",
+      })
+    ).toBeInTheDocument()
+  })
+
+  it("invites a comment or an ask in the box", async () => {
+    mockServer({ threads: [thread], messages: () => [earlier] })
+    renderDiscussion()
+    expect(
+      await screen.findByPlaceholderText("Comment, or type @ to ask an agent")
+    ).toBeInTheDocument()
+  })
+
   it("marks the opening message of the focused thread and no other", async () => {
     const opening = message("t1", grace, "2020-11-10T09:00:00Z")
     mockServer({ threads: [thread], messages: () => [opening, later] })
@@ -403,7 +426,7 @@ describe("Discussion with a run", () => {
     return {
       ...message("m2", agent, "2020-11-10T09:01:00Z"),
       body: "Answered.",
-      answer: { finding: finding(), can_save: canSave },
+      answer: { finding: finding(), can_save: canSave, run: null },
     }
   }
 
@@ -447,6 +470,7 @@ describe("Discussion with a run", () => {
         answer: {
           finding: finding({ observe_worthy: true }),
           can_save: true,
+          run: null,
         },
       },
     ]
@@ -473,6 +497,7 @@ describe("Discussion with a run", () => {
           answer: {
             finding: finding({ suggested_change: "Add a p99 panel" }),
             can_save: true,
+            run: null,
           },
         },
       ],

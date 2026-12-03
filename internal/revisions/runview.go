@@ -359,6 +359,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		Attempts:      int(row.Attempts),
 		Error:         httpapi.OptionalString(row.Error.String),
 		FailureCode:   httpapi.OptionalString(row.FailureCode.String),
+		Model:         httpapi.OptionalString(row.Model.String),
 		Steps:         []Step{},
 		RequestedBy: authorJSON{
 			Kind: row.RequestedByKind, ID: row.RequestedByID.String(), Name: row.RequestedByName, Email: row.RequestedByEmail.String,
@@ -437,6 +438,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
 	out.LiveText = r.liveText(row)
+	out.DailySpendLimitUSD = r.service.spendLimitShownTo(row, caller)
 	return out
 }
 
@@ -451,7 +453,7 @@ func (out *agentRequestJSON) redact() {
 	out.Redacted = true
 	out.Title, out.Prompt, out.LiveText, out.ContinueNote, out.SubjectID, out.Error, out.Scope = "", "", nil, nil, nil, nil, nil
 	for i := range out.Steps {
-		out.Steps[i].Message, out.Steps[i].Code, out.Steps[i].Query, out.Steps[i].Budget = "", "", nil, nil
+		out.Steps[i].Message, out.Steps[i].Code, out.Steps[i].Query, out.Steps[i].Budget, out.Steps[i].Source = "", "", nil, nil, ""
 	}
 }
 

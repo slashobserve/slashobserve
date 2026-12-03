@@ -1,11 +1,13 @@
 import type { components } from "@/api/schema.gen"
-import { describeRange } from "@/lib/time"
+import { browserZoneName } from "@/lib/time"
 
 type AgentRequest = components["schemas"]["AgentRequest"]
 type AgentUsage = components["schemas"]["AgentUsage"]
 type AgentStep = components["schemas"]["AgentStep"]
 type StepBudget = components["schemas"]["AgentStepBudget"]
 type Stage = NonNullable<AgentUsage["stage"]>
+type Hypothesis = components["schemas"]["AgentHypothesis"]
+type NotChecked = components["schemas"]["FindingNotChecked"]
 
 export type RunKind = "Ask" | "Investigate" | "Revise" | "Build"
 
@@ -45,8 +47,24 @@ const stageWords: Record<Stage, string> = {
 const succeededWords: Record<RunKind, string> = {
   Ask: "Answered",
   Investigate: "Concluded",
-  Revise: "Proposed",
+  Revise: "Proposal ready",
   Build: "Saved",
+}
+
+const partialReasons: readonly NotChecked["reason"][] = [
+  "unreachable",
+  "no_access",
+  "timed_out",
+]
+
+export function isPartialAnswer(
+  finding: { not_checked?: readonly NotChecked[] | undefined } | null
+): boolean {
+  return (
+    finding?.not_checked?.some((item) =>
+      partialReasons.includes(item.reason)
+    ) ?? false
+  )
 }
 
 export function runStateOf(
@@ -54,7 +72,8 @@ export function runStateOf(
     queue_position?: number | null | undefined
     usage?: Pick<AgentUsage, "stage"> | null | undefined
   },
-  kind: RunKind
+  kind: RunKind,
+  finding: Parameters<typeof isPartialAnswer>[0] = null
 ): RunStateView {
   if (request.state === "canceling")
     return { word: "Stopping", tone: "running" }
@@ -72,12 +91,15 @@ export function runStateOf(
       }
     }
     case "succeeded":
-      return { word: succeededWords[kind], tone: "ok" }
+      return isPartialAnswer(finding)
+        ? { word: "Partial answer", tone: "warning" }
+        : { word: succeededWords[kind], tone: "ok" }
     case "failed":
       switch (request.failure_code) {
         case "canceled":
           return { word: "Stopped", tone: "none" }
         case "call_ceiling":
+          return { word: "Stopped at the ceiling", tone: "warning" }
         case "model_call_limit":
         case "budget_exhausted":
           return { word: "Stopped at the limit", tone: "warning" }
@@ -115,6 +137,7 @@ export type Budget = {
   used: number
   limit: number
   ceiling: number | null
+  calls: string
   text: string
 }
 
@@ -133,6 +156,7 @@ export function budgetOf(
     used: usage.calls_used,
     limit: usage.call_limit,
     ceiling,
+    calls,
     text: ceiling === null ? calls : `${calls}, ceiling ${ceiling}`,
   }
 }
@@ -153,28 +177,104 @@ export function lastBudgetStep(steps: readonly AgentStep[]): StepBudget | null {
   return null
 }
 
+const monthNames = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+]
+
+type Clock = { year: number; month: number; day: number; time: string }
+
+function clockIn(at: Date, zone: string | undefined): Clock {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at)
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? ""
+  return {
+    year: Number(part("year")),
+    month: Number(part("month")),
+    day: Number(part("day")),
+    time: `${part("hour")}:${part("minute")}`,
+  }
+}
+
+function sameDay(a: Clock, b: Clock): boolean {
+  return a.year === b.year && a.month === b.month && a.day === b.day
+}
+
+function dayText(at: Clock, today: Clock): string {
+  const day = `${at.day} ${monthNames[at.month - 1] ?? ""}`
+  return at.year === today.year ? day : `${day} ${at.year}`
+}
+
+function knownZone(zone: string | null | undefined): string | undefined {
+  if (zone == null || zone === "") return undefined
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone })
+    return zone
+  } catch {
+    return undefined
+  }
+}
+
 export function windowText(
   request: Pick<AgentRequest, "from" | "to" | "as_of"> & {
     scope?: Pick<components["schemas"]["Scope"], "time_zone"> | null
-  }
+  },
+  now: Date = new Date()
 ): string | null {
+  const zone = knownZone(request.scope?.time_zone)
+  const today = clockIn(now, zone)
+  if (request.as_of !== null) {
+    const at = new Date(request.as_of)
+    if (Number.isNaN(at.getTime())) return null
+    const clock = clockIn(at, zone)
+    return `as of ${dayText(clock, today)} ${clock.time}`
+  }
   if (request.from === null || request.to === null) return null
-  const zone = request.scope?.time_zone ?? undefined
-  const range = describeRange(request.from, request.to, [], zone)
-  return request.as_of === null ? range : `${range}, replayed`
+  const from = new Date(request.from)
+  const to = new Date(request.to)
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null
+  const start = clockIn(from, zone)
+  const end = clockIn(to, zone)
+  const name = browserZoneName(to, zone)
+  if (sameDay(start, end)) {
+    const times = `${start.time} to ${end.time} ${name}`
+    return sameDay(start, today) ? times : `${dayText(start, today)} ${times}`
+  }
+  return `${dayText(start, today)} ${start.time} to ${dayText(end, today)} ${end.time} ${name}`
 }
 
 export function runMetaText(parts: {
-  steps: number
+  steps: number | null
   running: boolean
   took?: string | undefined
   cost?: string | undefined
   window?: string | null | undefined
 }): string {
+  if (parts.steps === 0 && !parts.running) return "0 steps"
   const items = [
-    parts.running
-      ? `step ${parts.steps}`
-      : `${parts.steps} ${parts.steps === 1 ? "step" : "steps"}`,
+    parts.steps === null
+      ? undefined
+      : parts.running
+        ? `step ${parts.steps + 1}`
+        : `${parts.steps} ${parts.steps === 1 ? "step" : "steps"}`,
     parts.took,
     parts.cost === undefined
       ? undefined
@@ -184,6 +284,86 @@ export function runMetaText(parts: {
     parts.window ?? undefined,
   ]
   return items.filter((item) => item !== undefined).join(" · ")
+}
+
+export type TickKind = "done" | "empty" | "failed" | "current"
+
+export type StepTally = { ticks: TickKind[]; text: string }
+
+export function stepTally(
+  steps: readonly AgentStep[],
+  running: boolean,
+  testing: string | null
+): StepTally {
+  const ticks: TickKind[] = steps.map((step) =>
+    step.status === "error"
+      ? "failed"
+      : step.query?.empty === true
+        ? "empty"
+        : "done"
+  )
+  const failed = ticks.filter((tick) => tick === "failed").length
+  const empty = ticks.filter((tick) => tick === "empty").length
+  const done = ticks.length - failed
+  const text = [
+    `${done} done`,
+    failed > 0 ? `${failed} failed` : undefined,
+    running
+      ? testing === null
+        ? "1 running"
+        : `testing ${testing}`
+      : undefined,
+    empty > 0 ? `${empty} returned no rows` : undefined,
+  ]
+    .filter((item) => item !== undefined)
+    .join(" · ")
+  return { ticks: running ? [...ticks, "current"] : ticks, text }
+}
+
+export function evidenceSoFar(steps: readonly AgentStep[]): number {
+  return steps.filter(
+    (step) =>
+      step.status === "ok" && step.query !== undefined && !step.query.empty
+  ).length
+}
+
+export function hypothesisLabel(
+  hypotheses: readonly Pick<Hypothesis, "id">[],
+  id: string | undefined
+): string | null {
+  const index = hypotheses.findIndex((item) => item.id === id)
+  return index < 0 ? null : `H${index + 1}`
+}
+
+export type LeadingHypothesis = { label: string; text: string }
+
+export function leadingHypothesis(
+  usage: Pick<AgentUsage, "hypotheses" | "focus"> | null
+): LeadingHypothesis | null {
+  const hypotheses = usage?.hypotheses ?? []
+  const lead =
+    hypotheses.find((item) => item.id === usage?.focus) ??
+    hypotheses.find((item) => item.status === "supported") ??
+    hypotheses.find((item) => item.status === "open")
+  if (lead === undefined) return null
+  return {
+    label: `H${hypotheses.indexOf(lead) + 1}`,
+    text: lead.text,
+  }
+}
+
+export function ledgerCountsText(
+  usage: Pick<AgentUsage, "hypotheses" | "focus"> | null,
+  finished: boolean
+): string[] {
+  const words = (usage?.hypotheses ?? []).map((item) =>
+    hypothesisWord(item, usage?.focus, finished).toLowerCase()
+  )
+  const order = ["testing", "supported", "confirmed", "open", "ruled out"]
+  return order.flatMap((word) => {
+    const count = words.filter((item) => item === word).length
+    return count === 0 ? [] : [`${count} ${word}`]
+  })
 }
 
 export function evidenceLabel(evidenceId: string): string {
@@ -207,7 +387,7 @@ export function queryResultText(
 }
 
 export function durationText(ms: number): string {
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`
+  if (ms < 50) return "<0.1s"
   return `${(ms / 1000).toFixed(1)}s`
 }
 
@@ -215,7 +395,7 @@ export function evidenceElementId(requestId: string, evidenceId: string) {
   return `run-${requestId}-${evidenceId}`
 }
 
-export function hypothesisWord(
+function hypothesisWord(
   hypothesis: { id: string; status: "open" | "supported" | "ruled_out" },
   focus: string | undefined,
   finished: boolean

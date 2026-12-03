@@ -40,6 +40,7 @@ const (
 	MaxStepMessageRunes              = 200
 	MaxStepQueryRunes                = 2000
 	MaxExtraCalls                    = 20
+	ConcludeExtraCalls               = 5
 	BuildRetentionDays               = 7
 	UnclaimedFor                     = 10 * time.Minute
 	ReplyRetryFor                    = 24 * time.Hour
@@ -265,6 +266,8 @@ type Request struct {
 
 	DatasourceUIDs []string
 	Services       []string
+
+	Model string
 }
 
 func (r Request) Investigates() bool {
@@ -319,6 +322,7 @@ type Step struct {
 	Attempt    int         `json:"attempt"`
 	Phase      string      `json:"phase"`
 	Tool       string      `json:"tool"`
+	Source     string      `json:"source,omitempty"`
 	Status     string      `json:"status"`
 	Message    string      `json:"message"`
 	Code       string      `json:"code,omitempty"`

@@ -71,6 +71,21 @@ A canvas action sends a request to another site on a person's behalf (see [Actio
 It needs Edit on the dashboard and a person, so a service-account key cannot run one, whatever its role.
 Starting an investigation needs the Editor role, so `/investigate` is offered only to Editors and Admins.
 
+## Ask for read access to a datasource
+
+When an answer could not read a datasource only Admins may read, **Ask an admin** on that step asks the Admins for read access, with an optional one-line reason.
+The step then reads "Request sent to Admins", and every Admin gets the request in their [inbox](../use/inbox.md).
+You hold at most one open request per datasource, and it stays open until an Admin decides it, or for 30 days.
+
+An Admin grants it with **Grant** and then **Open to everyone**, or declines it with **Decline**, in the inbox or in Home's list of what needs them.
+A datasource has no per-person access, so granting makes it readable by everyone and grants every other open request on it; choosing **Everyone** in the datasource's settings does the same.
+A declined request leaves the datasource for Admins only, and you may ask again.
+A datasource defined in the datasources file or built into SlashObserve cannot be opened from the app, so asking for it is refused with `409 datasource_read_only`.
+
+Only a signed-in person asks, grants or declines: a key gets 403, and no agent or MCP tool does any of it.
+Each step is in the [activity log](../use/activity.md) and the audit trail.
+The API is `POST /api/v1/datasources/{uid}/access-requests` to ask, `GET` on the same path for an Admin's list of open requests, and `POST /api/v1/datasource-access-requests/{id}/grant` or `/decline` to decide.
+
 ## How a role is decided
 
 SlashObserve decides a person's role in this order, and the first rule that applies wins:

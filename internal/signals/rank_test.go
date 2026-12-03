@@ -128,3 +128,41 @@ func TestChangeText(t *testing.T) {
 		}
 	}
 }
+
+func TestAnErrorMoveCarriesItsLatestStepsInOrder(t *testing.T) {
+	var steps []Step
+	for i := range MaxMovePoints + 5 {
+		steps = append(steps, Step{At: readMid.Add(time.Duration(i) * time.Minute), PerMinute: float64(i) + 0.12345})
+	}
+	steps[0], steps[len(steps)-1] = steps[len(steps)-1], steps[0]
+	s := ServiceReading{Service: "payments", Previous: Window{Calls: 6000, Errors: 60}, Current: Window{Calls: 6000, Errors: 1320}, ErrorSteps: steps}
+	moves := Rank([]Reading{hourReading("prom", s)}, 1)
+	if len(moves) != 1 || len(moves[0].Points) != MaxMovePoints {
+		t.Fatalf("moves = %+v, want one move with %d points", moves, MaxMovePoints)
+	}
+	points := moves[0].Points
+	if !points[0].At.Equal(readMid.Add(5*time.Minute)) || !points[MaxMovePoints-1].At.Equal(readMid.Add(time.Duration(MaxMovePoints+4)*time.Minute)) {
+		t.Fatalf("points run %s to %s, want the latest %d in order", points[0].At, points[MaxMovePoints-1].At, MaxMovePoints)
+	}
+	out := moveOut(moves[0])
+	if len(out.Points) != MaxMovePoints || out.Points[0].Value != 5.123 || out.Points[0].At != readMid.Add(5*time.Minute).Format(time.RFC3339) {
+		t.Fatalf("json points = %+v", out.Points)
+	}
+	if steps[0].PerMinute != float64(MaxMovePoints+4)+0.12345 {
+		t.Fatal("reading the points reordered the reading's own steps")
+	}
+}
+
+func TestOnlyAnErrorMoveCarriesPoints(t *testing.T) {
+	s := ServiceReading{Service: "checkout", Previous: Window{Calls: 6000, P95Ms: 100, HasP95: true}, Current: Window{Calls: 6000, P95Ms: 900, HasP95: true},
+		ErrorSteps: []Step{{At: readMid, PerMinute: 1}}}
+	moves := Rank([]Reading{hourReading("prom", s)}, 5)
+	if len(moves) == 0 {
+		t.Fatal("no move for a latency rise")
+	}
+	for _, m := range moves {
+		if m.Measure != MeasureErrors && (len(m.Points) > 0 || moveOut(m).Points != nil) {
+			t.Fatalf("a %s move carries points: %+v", m.Measure, m.Points)
+		}
+	}
+}

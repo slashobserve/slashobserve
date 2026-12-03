@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
@@ -6,11 +7,10 @@ import { observeRequestQuery } from "@/observe/queries"
 import { StopRequestButton } from "@/observe/request-actions"
 import { cn } from "@/lib/utils"
 
-import { RunHeaderLine } from "@/bench/run-parts"
-
-import { AnswerCard } from "./answer-card"
 import { reviseBlock, threadPlace, type AgentGate } from "./delivery"
 import { subjectOf } from "./send-plan"
+import { ThreadAnswer } from "./thread-answer"
+import { ThreadRunCard } from "./thread-run"
 import { runLineText, runProgress, type Run } from "./thread-state"
 import { useReviseAnswer } from "./use-revise-answer"
 
@@ -48,7 +48,7 @@ export function RunLine({
     retry: false,
   })
   const progress = runProgress(request.data, run.status)
-  return (
+  const line = (
     <div className="flex items-center gap-2">
       <p role="status" className="text-xs text-muted-foreground">
         {runLineText(run, progress, agentName)}
@@ -62,6 +62,14 @@ export function RunLine({
       {builtin ? <StopRequestButton requestId={run.id} variant="text" /> : null}
     </div>
   )
+  const detail = request.data
+  if (
+    detail === undefined ||
+    detail.usage?.stage === undefined ||
+    (progress !== "queued" && progress !== "running")
+  )
+    return line
+  return <ThreadRunCard run={detail} status={line} />
 }
 
 type MessageAnswer = NonNullable<Message["answer"]>
@@ -90,12 +98,14 @@ export function RunAnswer({
   thread,
   gate,
   builtinRunId,
+  actions,
 }: {
   answer: MessageAnswer
   target: string
   thread: Thread
   gate: AgentGate
   builtinRunId: string | null
+  actions?: ReactNode
 }) {
   const subject = subjectOf(target)
   const findingId = answer.finding.id
@@ -118,35 +128,24 @@ export function RunAnswer({
   if (runId === null) return null
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {builtinRunId === null ? null : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="min-w-0 flex-1">
-            {run === undefined ? null : (
-              <RunHeaderLine run={run} detail={run} />
-            )}
-          </div>
-          <RunLink
-            runId={builtinRunId}
-            className="text-xs text-muted-foreground"
-          />
-        </div>
-      )}
-      <AnswerCard
-        finding={answer.finding}
-        requestId={runId}
-        canSave={answer.can_save && subject?.kind !== "observation"}
-        revise={
-          mayRevise
-            ? {
-                onRevise: revise,
-                pending,
-                blocked: reviseBlock(gate, thread.agent?.kind === "builtin"),
-                dashboardId: subject.id,
-              }
-            : undefined
-        }
-      />
-    </div>
+    <ThreadAnswer
+      finding={answer.finding}
+      requestId={runId}
+      run={run}
+      summary={answer.run}
+      openable={builtinRunId !== null}
+      actions={actions}
+      canSave={answer.can_save && subject?.kind !== "observation"}
+      revise={
+        mayRevise
+          ? {
+              onRevise: revise,
+              pending,
+              blocked: reviseBlock(gate, thread.agent?.kind === "builtin"),
+              dashboardId: subject.id,
+            }
+          : undefined
+      }
+    />
   )
 }

@@ -11,6 +11,7 @@ import { Claims, revealEvidence } from "./claims"
 import {
   claimEvidenceLabel,
   evidenceItems,
+  evidenceNumeral,
   type EvidenceItem,
 } from "./claims-model"
 import { useRailRoute } from "./evidence-context"
@@ -19,7 +20,9 @@ import {
   compareClaims,
   dayWord,
   figureParts,
+  foldsIntoNewer,
   movedCountText,
+  newerVersion,
   newestWindowFirst,
   versionLabel,
 } from "./versions"
@@ -70,9 +73,9 @@ function ClaimCell({
             type="button"
             aria-label={`Evidence ${label}`}
             onClick={() => pick(runId, id)}
-            className="ml-1.5 rounded-chip border bg-background px-1 align-baseline font-mono text-[11px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {label}
+            {evidenceNumeral(label)}
           </button>
         )
       })}
@@ -91,7 +94,7 @@ function ColumnHeading({
 }) {
   const end = version.to ?? version.created_at
   return (
-    <span role="columnheader" className="px-3.5 py-2">
+    <span role="columnheader" className="px-4 py-2">
       {dayWord(end, now, zone)} ·{" "}
       <span className="font-mono">
         {version.from === null || version.to === null
@@ -136,7 +139,7 @@ function CompareTable({
       <div
         role="table"
         aria-label="Claims compared"
-        className="overflow-hidden rounded-card border text-[13px]"
+        className="-mx-4 border-y text-[13.5px]"
       >
         <div
           role="row"
@@ -154,7 +157,7 @@ function CompareTable({
               row.moved && "bg-status-warning-container"
             )}
           >
-            <span role="cell" className="px-3.5 py-2.5">
+            <span role="cell" className="px-4 py-2.5">
               {row.moved ? (
                 <span className="sr-only">Numbers moved: </span>
               ) : null}
@@ -164,7 +167,7 @@ function CompareTable({
                 items={leftItems}
               />
             </span>
-            <span role="cell" className="px-3.5 py-2.5">
+            <span role="cell" className="px-4 py-2.5">
               <ClaimCell
                 claim={row.right}
                 runId={right.request.id}
@@ -248,16 +251,95 @@ function lowerDay(label: string): string {
     : label
 }
 
-export function VersionsStrip({ request }: { request: ObserveRequest }) {
-  const versions = request.versions ?? []
-  const [view, setView] = useState<string>(request.id)
+export function useFoldsIntoNewer(
+  id: string,
+  versions: readonly RunVersion[] | undefined
+): boolean {
+  const newer = newerVersion(id, versions)
+  const newerRun = useQuery({
+    ...observeRequestQuery(newer?.id ?? id),
+    enabled: false,
+  }).data
+  if (newer === null) return false
+  return foldsIntoNewer(
+    newerRun?.id === newer.id ? newerRun.state : newer.state
+  )
+}
+
+export type VersionsView = {
+  request: ObserveRequest
+  view: string
+  againstId: string | null
+  choose: (next: string) => void
+}
+
+export function useVersionsView(
+  request: ObserveRequest | null
+): VersionsView | null {
+  const [view, setView] = useState<string | null>(null)
   const [againstId, setAgainstId] = useState<string | null>(null)
+  if (request === null) return null
+  const versions = request.versions ?? []
+  if (
+    versions.length < 2 ||
+    !versions.some((version) => version.id === request.id)
+  ) {
+    return null
+  }
+  return {
+    request,
+    view: view ?? request.id,
+    againstId,
+    choose: (next) => {
+      setView(next)
+      if (next !== compareView && next !== request.id) setAgainstId(next)
+    },
+  }
+}
+
+export function VersionTabs({ versions }: { versions: VersionsView }) {
+  const { request, view, choose } = versions
+  const zone = request.scope?.time_zone ?? undefined
+  const now = new Date()
+  return (
+    <Tabs
+      value={view}
+      onValueChange={(next) => {
+        if (typeof next === "string") choose(next)
+      }}
+    >
+      <TabsList
+        aria-label="Versions"
+        className="h-7! max-w-full flex-wrap rounded-control p-0.5 narrow:h-auto!"
+      >
+        {newestWindowFirst(request.versions ?? []).map((version) => (
+          <TabsTrigger
+            key={version.id}
+            value={version.id}
+            className="rounded-chip text-[13px] narrow:min-h-10"
+          >
+            {versionLabel(version, now, zone)}
+          </TabsTrigger>
+        ))}
+        <TabsTrigger
+          value={compareView}
+          className="rounded-chip text-[13px] narrow:min-h-10"
+        >
+          Compare
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  )
+}
+
+export function VersionsStrip({ versions: state }: { versions: VersionsView }) {
+  const { request, view, againstId } = state
+  const versions = request.versions ?? []
   const others = versions.filter((version) => version.id !== request.id)
   const current = versions.find((version) => version.id === request.id)
   if (current === undefined || others.length === 0) return null
   const zone = request.scope?.time_zone ?? undefined
   const now = new Date()
-  const ordered = newestWindowFirst(versions)
   const against =
     others.find((version) => version.id === againstId) ?? others.at(-1)
   const shown = others.find((version) => version.id === view)
@@ -266,40 +348,9 @@ export function VersionsStrip({ request }: { request: ObserveRequest }) {
       aria-label="Versions of this question"
       className="flex flex-col gap-3 border-t pt-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-xs text-muted-foreground">
-          {versions.length} runs of this question
-        </span>
-        <Tabs
-          value={view}
-          onValueChange={(next) => {
-            if (typeof next !== "string") return
-            setView(next)
-            if (next !== compareView && next !== request.id) setAgainstId(next)
-          }}
-        >
-          <TabsList
-            aria-label="Versions"
-            className="h-7! max-w-full flex-wrap rounded-control p-0.5 narrow:h-auto!"
-          >
-            {ordered.map((version) => (
-              <TabsTrigger
-                key={version.id}
-                value={version.id}
-                className="rounded-chip text-[13px] narrow:min-h-10"
-              >
-                {versionLabel(version, now, zone)}
-              </TabsTrigger>
-            ))}
-            <TabsTrigger
-              value={compareView}
-              className="rounded-chip text-[13px] narrow:min-h-10"
-            >
-              Compare
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      </div>
+      <span className="font-mono text-xs text-muted-foreground">
+        {versions.length} runs of this question
+      </span>
       {view === compareView && against !== undefined ? (
         <Loaded id={against.id}>
           {(other) => {

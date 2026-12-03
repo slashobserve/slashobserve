@@ -38,7 +38,11 @@ function dashboard(
 }
 
 function render(
-  props: { initialPrompt?: string; dashboardId?: string } = {},
+  props: {
+    initialPrompt?: string
+    dashboardId?: string
+    kind?: "investigate" | "revise"
+  } = {},
   withTitles = true,
   titles = [
     dashboard(theirs, "Someone else's board", false),
@@ -117,7 +121,11 @@ describe("ChatHome", () => {
     )
     expect(navigate).toHaveBeenCalledWith({
       to: "/ask",
-      search: { prompt: "Add a latency row to Payments", dashboard: mine },
+      search: {
+        prompt: "Add a latency row to Payments",
+        dashboard: mine,
+        kind: "revise",
+      },
     })
     const posts = fetch.mock.calls.filter(
       ([request]) => request.method === "POST"
@@ -134,13 +142,32 @@ describe("ChatHome", () => {
       await screen.findByRole("textbox", { name: "Message the agent" })
     ).toHaveValue("Add a latency row to Payments")
     const chips = screen.getByRole("list", { name: "Context" })
-    expect(chips).toHaveTextContent("Payments")
-    await user.click(screen.getByRole("button", { name: "Remove Payments" }))
+    expect(chips).toHaveTextContent("Dashboard: Payments")
+    await user.click(
+      screen.getByRole("button", { name: "Remove Dashboard: Payments" })
+    )
     expect(navigate).toHaveBeenCalledWith({
       to: "/ask",
       search: { prompt: "Add a latency row to Payments" },
       replace: true,
     })
+  })
+
+  it("picks the kind the address names", async () => {
+    render({
+      initialPrompt: "Add a latency row to Payments",
+      dashboardId: mine,
+      kind: "revise",
+    })
+    await screen.findByRole("list", { name: "Context" })
+    expect(screen.getByRole("button", { name: "Revise" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    )
   })
 
   it("says why there is no chip for a dashboard the person cannot comment on", async () => {

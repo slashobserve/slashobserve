@@ -291,8 +291,8 @@ func (a *app) rerunCommand() *cobra.Command {
 func (a *app) concludeCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "conclude <request-id>",
-		Short: "Ask a running investigation to save its finding now",
-		Long:  "conclude asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.\nThe request keeps running and ends as any request does, usually within seconds; nothing is canceled and nothing it read is lost.\nobserve status --wait follows it to its finding.",
+		Short: "Ask an investigation to save its finding now",
+		Long:  "conclude asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.\nThe request keeps running and ends as any request does, usually within seconds; nothing is canceled and nothing it read is lost.\nAn investigation that failed at its call budget (call_ceiling, model_call_limit or budget_exhausted) concludes in a new request that keeps what it read and only saves the finding; conclude prints that request.\nobserve status --wait follows it to its finding.",
 		Args:  exactArgs(1, "one request id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID(args[0])
@@ -326,8 +326,8 @@ func (a *app) resumeCommand() *cobra.Command {
 	var opts continueOptions
 	cmd := &cobra.Command{
 		Use:   "resume <request-id>",
-		Short: "Resume an investigation that failed on a model provider error",
-		Long:  "resume starts a new request that picks up an investigation of yours that failed on a model provider error, keeping what it read and its budget, then waits like a prompt does.\nOnly an investigation that failed with rate_limited, provider_error or call_timeout, and that nothing continued or retried yet, can be resumed.",
+		Short: "Resume a failed investigation or chat question, keeping what it read",
+		Long:  "resume starts a new request that picks up an investigation or a chat question of yours where it failed, keeping what it read, then waits like a prompt does.\nAn investigation resumes after rate_limited, provider_error or call_timeout and keeps its budget; a question asked in a chat with no dashboard that read something and left no build also resumes after model_call_limit, budget_exhausted or run_timeout, with fresh limits.\nA request that something already continued or retried cannot be resumed.",
 		Args:  exactArgs(1, "one request id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID(args[0])
@@ -377,7 +377,7 @@ func ownRunError(err error, id, verb string) error {
 	case api.status == http.StatusForbidden:
 		return fmt.Errorf("only the person who made request %s can %s it", id, verb)
 	case api.status == http.StatusConflict && api.code == "not_concludable":
-		return fmt.Errorf("request %s is not a running investigation, so it cannot be asked to conclude%s", id, stateAndReason(body.State, body.Reason))
+		return fmt.Errorf("request %s is not a running investigation or one stopped at its call budget, so it cannot be asked to conclude%s", id, stateAndReason(body.State, body.Reason))
 	case api.status == http.StatusConflict && api.code == "not_continuable":
 		return fmt.Errorf("request %s cannot be resumed: only an investigation that failed on a model provider error, and that nothing continued or retried yet, can%s", id, stateAndReason(body.State, body.Reason))
 	case api.status == http.StatusConflict && api.code == "invalid_transition":

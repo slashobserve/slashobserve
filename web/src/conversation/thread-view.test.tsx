@@ -139,7 +139,7 @@ function answered(
   return {
     ...reply,
     actor,
-    answer: { finding: finding(patch), can_save: canSave },
+    answer: { finding: finding(patch), can_save: canSave, run: null },
   }
 }
 
@@ -271,7 +271,10 @@ describe("ThreadView", () => {
     expect(await screen.findByText("Observe Agent")).toBeVisible()
     expect(screen.queryByText(/is working on it/)).toBeNull()
     expect(screen.queryByText("Answered.")).toBeNull()
-    expect(screen.getByRole("link", { name: "View the run" })).toBeVisible()
+    expect(screen.getByRole("link", { name: "Open chat" })).toHaveAttribute(
+      "href",
+      `/c/${runId}`
+    )
     const chip = await screen.findByRole("button", {
       name: "1 evidence panel",
     })
@@ -280,7 +283,7 @@ describe("ThreadView", () => {
     expect(screen.getByRole("article", { name: "Error rate" })).toBeVisible()
   })
 
-  it("heads the answer with its run's kind, status and steps, and one link to the run", async () => {
+  it("heads the answer with its run's kind and steps, and one link to the run", async () => {
     stubFetch({})
     show({ thread: thread(), messages: [question, answered()] }, (client) =>
       client.setQueryData(
@@ -299,10 +302,144 @@ describe("ThreadView", () => {
       )
     )
     expect(await screen.findByText("Investigate")).toBeVisible()
-    expect(screen.getByText(/^0 steps/)).toBeVisible()
-    expect(screen.getAllByRole("link", { name: "View the run" })).toHaveLength(
-      1
+    expect(screen.getByText("0 steps")).toBeVisible()
+    expect(screen.getAllByRole("link", { name: "Open chat" })).toHaveLength(1)
+    expect(screen.queryByRole("link", { name: "View the run" })).toBeNull()
+  })
+
+  it("lists the claims with numbered evidence chips that show their panel", async () => {
+    stubFetch({})
+    const { user } = show({
+      thread: thread(),
+      messages: [
+        question,
+        answered({
+          evidence: [
+            { id: "evidence-1", type: "timeseries", title: "Error rate" },
+            { id: "evidence-2", type: "timeseries", title: "Deadlocks" },
+          ],
+          claims: [
+            {
+              text: "Deadlocks are flat",
+              figures: [],
+              evidence: ["evidence-2"],
+              inferred: false,
+            },
+          ],
+          checked: ["p1"],
+          checked_datasources: [{ uid: "p1", name: "prom" }],
+          not_checked: [
+            {
+              name: "l1",
+              datasource: "l1",
+              datasource_name: "loki",
+              reason: "no_match",
+              note: null,
+            },
+          ],
+        }),
+      ],
+    })
+    const claims = await screen.findByRole("list", { name: "Claims" })
+    expect(claims).toHaveTextContent("Deadlocks are flat2")
+    expect(screen.getByText(/Checked prom · Not checked loki$/)).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: /evidence panels?$/ })
+    ).toBeNull()
+    expect(screen.queryByRole("article", { name: "Deadlocks" })).toBeNull()
+    await user.click(
+      screen.getByRole("button", { name: "Evidence 2: Deadlocks" })
     )
+    expect(screen.getByRole("article", { name: "Deadlocks" })).toBeVisible()
+    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+  })
+
+  it("marks an answer shared from a private ask and leaves its conversation out", async () => {
+    stubFetch({})
+    const shared = fixture(componentSchemas.AgentRequest, {
+      id: runId,
+      kind: "build",
+      trigger: "person",
+      status: "succeeded",
+      state: "succeeded",
+      result_kind: "answer",
+      shared_thread_id: "t1",
+      chat_id: "c1",
+      steps: [],
+      started_at: null,
+      finished_at: null,
+      usage: null,
+    })
+    show(
+      {
+        thread: thread(),
+        messages: [
+          {
+            ...question,
+            run: { id: runId, status: "succeeded", assigned_kind: "builtin" },
+          },
+          answered(),
+        ],
+      },
+      (client) => client.setQueryData(observeKeys.request(runId), shared)
+    )
+    expect(await screen.findByText("Shared from a private ask:")).toBeVisible()
+    expect(screen.getByText("Shared ask")).toBeVisible()
+    expect(
+      screen.getByText("answer and evidence only, not the conversation")
+    ).toBeVisible()
+    expect(screen.queryByRole("link", { name: "Open chat" })).toBeNull()
+    expect(screen.queryByText("0 steps")).toBeNull()
+  })
+
+  it("shows a running investigation's stages and steps, never its ledger", async () => {
+    stubFetch({})
+    show({ thread: thread(), messages: [question] }, (client) =>
+      client.setQueryData(
+        observeKeys.request(runId),
+        fixture(componentSchemas.AgentRequest, {
+          id: runId,
+          kind: "investigate",
+          title: "Did the processor fail elsewhere?",
+          status: "running",
+          state: "running",
+          result_kind: "none",
+          started_at: "2026-11-06T09:00:00Z",
+          finished_at: null,
+          steps: [
+            {
+              at: "2026-11-06T09:00:05Z",
+              attempt: 1,
+              phase: "query",
+              tool: "query_range",
+              status: "ok",
+              message: "Read checkout 5xx",
+              duration_ms: 120,
+            },
+          ],
+          usage: fixture(componentSchemas.AgentUsage, {
+            stage: "test",
+            hypotheses: [
+              { id: "h1", text: "The gateway is failing", status: "open" },
+            ],
+          }),
+        })
+      )
+    )
+    const stages = await screen.findByRole("list", {
+      name: "Investigation stages",
+    })
+    expect(stages).toHaveTextContent(/Orient.*Hypothesize.*Test.*Conclude/)
+    expect(screen.getByText("Testing")).toBeVisible()
+    expect(screen.getByText("Did the processor fail elsewhere?")).toBeVisible()
+    expect(
+      screen.getByRole("img", { name: "Steps: 1 step, working on the next" })
+    ).toBeVisible()
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Observe Agent is working on it · View the run"
+    )
+    expect(screen.queryByText("The gateway is failing")).toBeNull()
+    expect(screen.queryByText(/Ledger/)).toBeNull()
   })
 
   it("keeps a reply body that is not the stub text beside the answer card", async () => {
@@ -368,6 +505,46 @@ describe("ThreadView", () => {
       await screen.findByRole("button", { name: "1 evidence panel" })
     ).toBeVisible()
     expect(screen.queryByRole("link", { name: "View the run" })).toBeNull()
+  })
+
+  it("heads a connected agent's answer with its calls, who worked it and what it read", async () => {
+    stubFetch({})
+    const answer = answered({}, false, {
+      ...ada,
+      label: "Ada (via Claude Code)",
+    })
+    show({
+      thread: thread(),
+      messages: [
+        {
+          ...question,
+          run: { id: runId, status: "succeeded", assigned_kind: "grant" },
+        },
+        {
+          ...answer,
+          answer: {
+            finding: finding(),
+            can_save: false,
+            run: {
+              calls: 14,
+              assigned_kind: "grant",
+              tools: [
+                { name: "query_traces", source: null },
+                { name: "call_mcp_tool", source: "source code" },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    expect(
+      await screen.findByText("14 MCP calls · connected agent")
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        "Read through MCP: query_traces, call_mcp_tool (source code)"
+      )
+    ).toBeVisible()
   })
 
   it("offers Create observation only to the person who asked", async () => {

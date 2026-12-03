@@ -44,16 +44,29 @@ type Props = {
   from: string
   to: string
   height: number
+  header?: boolean | undefined
 }
 
-export function EvidencePanel({ findingId, panel, from, to, height }: Props) {
+export function EvidencePanel({
+  findingId,
+  panel,
+  from,
+  to,
+  height,
+  header = true,
+}: Props) {
   const { width, mounted, containerRef } = useContainerWidth({
     measureBeforeMount: true,
   })
   const [cursor] = useState(createSharedCursor)
   const dataPanel = isDataPanel(panel) ? panel : undefined
   const supported = !isRowPanel(panel) && isRenderable(panel.type)
-  const body = panelBodySize(Math.floor(width), Math.floor(height))
+  const body = panelBodySize(
+    Math.floor(width),
+    Math.floor(height),
+    false,
+    header
+  )
   const query = useFindingPanelData({
     findingId,
     panel,
@@ -119,6 +132,7 @@ export function EvidencePanel({ findingId, panel, from, to, height }: Props) {
           error={query.error}
           refreshing={query.isFetching && query.data !== undefined}
           onRetry={() => void query.refetch()}
+          headerHidden={!header}
           menu={
             explore !== undefined && "opening" in explore ? (
               <Link

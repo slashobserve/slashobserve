@@ -4,10 +4,11 @@ agent:
     x-audit: { none: "read; only dashboard, observation and public link views are recorded" }
     x-surfaces:
       cli: [observe doctor]
-    summary: Tell whether an agent is configured and which provider and model it uses.
+    summary: Tell whether an agent is configured, which provider it uses and which models a run may pick.
     description: >-
       Clients check this before offering the chat composer.
-      Without a configured LLM provider `available` is false and `provider` and `model` are null.
+      Without a configured LLM provider `available` is false, `provider` and `model` are null and `models` is empty.
+      `model` is the default model, and `models` lists every model a run may pick with `model` on `POST /observe`, the default first: `SLASHOBSERVE_LLM_MODEL` and the ones an Admin adds in `SLASHOBSERVE_LLM_MODELS`.
       For an Admin it also answers `today_cost_usd`, what the built-in agent's runs cost since midnight UTC, finished runs and the live cost of running ones (connected agents are not counted), and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else.
       Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC.
       When the server cannot read today's cost at that claim, the request ends the same way with `daily_spend_unread`.
@@ -177,6 +178,7 @@ observe:
       In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`.
       `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`.
       `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope.
+      `model` runs the request on one of `models` from `GET /agent`, and any other answers 400 `model_not_allowed`, naming the allowed ones; without it the request runs on the default model. The request records the model it runs on as `model`, and a retry, re-run, continue or resume keeps it, or takes the default when an Admin has since taken it off the list.
       The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text.
       Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`).
       A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`).
@@ -265,6 +267,9 @@ observe:
                 type: string
                 format: uuid
                 description: The block of `observation_id` the turn is about; with `anchor`, the block the anchor sits on, without it the whole block.
+              model:
+                type: string
+                description: The model the built-in agent runs the request on, one of `models` from `GET /agent`; without it the default model.
     responses:
       "200":
         description: The `client_id` was already sent with this prompt, or a request of yours already applies `applies_finding_id`; that request, with `replayed` true.
@@ -602,13 +607,15 @@ observe-id-share:
     x-surfaces:
       cli: [observe share-answer]
       mcp: [share_answer]
-    summary: Share the answer of a private question in a comment thread.
+    summary: Share the answer of a private question or investigation in a comment thread.
     description: >-
-      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared.
+      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared, and so is a private investigation (`kind` `investigate` from a chat with no `observation_id`), whose finding stays on the run.
+      Both are shared the same way, and the thread gets the answer and its evidence only: the rest of the chat, and an investigation's hypothesis ledger, stay readable only by the requester and Admins.
       This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page.
       With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation.
       A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
       `GET /observe/{id}/share-preview` with the same target shows what would be shared first.
+      An optional `note` is one line of the caller's own plain text: the message's `body` is then the note, a blank line, and the prompt.
       Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread.
       Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404.
       The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
@@ -628,6 +635,14 @@ observe-id-share:
                 type: string
                 format: uuid
                 description: For a question asked on Home only, the observation whose page thread gets the question and answer; not with `thread_id`.
+              note:
+                type: string
+                minLength: 1
+                maxLength: 500
+                description: >-
+                  One line of plain text from the caller, at most 500 characters with no line break, control, bidirectional override or hidden character, trimmed.
+                  It is posted before the prompt in the same message, and the two together may hold at most 4000 characters.
+                  A repeat call keeps the first message as it was.
     responses:
       "200":
         description: The run was already shared; nothing changed.
@@ -643,7 +658,7 @@ observe-id-share:
               $ref: "../openapi.yaml#/components/schemas/AnswerShared"
       "400":
         description: >-
-          The body is not valid, or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation.
+          The body is not valid, or `note` breaks its rule or makes the message longer than 4000 characters (`invalid_request`), or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation.
         content:
           application/json:
             schema:
@@ -681,7 +696,7 @@ observe-id-share-preview:
     x-surfaces:
       mcp: [preview_share_answer]
       cli: [observe share-answer]
-    summary: Show what sharing the answer of a private question would make readable.
+    summary: Show what sharing the answer of a private question or investigation would make readable.
     description: >-
       Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private.
       When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins.
@@ -788,19 +803,33 @@ observe-id-conclude:
     x-surfaces:
       mcp: [conclude_run]
       cli: [observe conclude]
-    summary: Ask a running investigation to stop exploring and save its finding now.
+    summary: Ask an investigation to stop exploring and save its finding now.
     description: >-
       Sets `conclude_requested_at` on the request; the request keeps running.
       The agent learns it from its next lease renewal (within about 5 seconds), where `report_run` answers `conclude: true`: the built-in agent then refuses every further read, moves to the `conclude` stage, tells the model once to save its finding with the evidence it already read, and records the step `Asked to conclude: saving the finding now`.
       The run ends as any run does: `succeeded` with the finding, or failed with a failure code when the model saves no finding after that.
       Nothing is canceled and no evidence is lost; a connected agent that ignores the flag runs on until its own end.
-      Only the principal that made the request may call it, and only on a `running` investigation, which lists `conclude` in its `allowed_actions` until the request is made.
+      An investigation that is `failed` with `call_ceiling`, `model_call_limit` or `budget_exhausted`, and that nothing continues or retries yet, concludes in a new request instead, as `POST /observe/{id}/continue` would continue it: the new investigation records `continues_id`, files into the same observation, starts from the stopped run's agent state and hypothesis ledger with 5 more model calls, and has `conclude_requested_at` set from the start, so the agent reads nothing more and only saves its finding.
+      That call answers 201 with the new request and its `Location`, and counts against the same caps as a continue.
+      Only the principal that made the request may call it, on a `running` investigation, which lists `conclude` in its `allowed_actions` until the request is made, or on an investigation stopped at its call budget, which lists `conclude` beside `continue`.
       Someone else gets 403 `forbidden` on a revision they can see, and 404 on a new-dashboard request.
       Asking again while the run is still running answers 200 with the request.
-      A request that is not running, is canceling, or is not an investigation answers 409 `not_concludable` with its `state`, the `allowed_actions` the caller has and, for a running request that is not an investigation, the `reason` `not_investigation`.
+      A request that is canceling, finished any other way, or not an investigation answers 409 `not_concludable` with its `state`, the `allowed_actions` the caller has and a `reason` when the state alone does not say why: `not_investigation`, `failure_code` for an investigation that failed with another code, or `continued` and `retried` when another request already took over.
+      Without a configured LLM provider a stopped investigation answers 503 `agent_unavailable`.
     responses:
       "200":
-        description: The request, with `conclude_requested_at` set.
+        description: The running request, with `conclude_requested_at` set.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/AgentRequestEnvelope"
+      "201":
+        description: The queued request that concludes a stopped investigation.
+        headers:
+          Location:
+            required: true
+            schema:
+              type: string
         content:
           application/json:
             schema:
@@ -814,13 +843,28 @@ observe-id-conclude:
       "404":
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
-        description: The request cannot be asked to conclude (`not_concludable`, with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`).
+        description: >-
+          The request cannot be asked to conclude (`not_concludable`, with its `state`, the `allowed_actions` the caller has and, when the state alone does not say why, a `reason`), or a stopped investigation's agent is gone (`assignee_unavailable`).
         content:
           application/json:
             schema:
-              $ref: "../openapi.yaml#/components/schemas/RunRefusal"
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/RunRefusal"
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+      "429":
+        description: Concluding a stopped investigation would pass a cap (`too_many_requests` for the caller, `agent_busy` for the instance).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
+      "503":
+        description: No LLM provider is configured (`agent_unavailable`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
 observe-id-continue:
   parameters:
     - name: id
@@ -915,12 +959,14 @@ observe-id-resume:
     x-audit: { action: run.resume, target: { kind: run, id: path.id } }
     x-surfaces:
       cli: [observe resume]
-    summary: Resume an investigation that failed on a model provider error, keeping what it read.
+    summary: Resume a failed investigation or chat question, keeping what it read.
     description: >-
       Offered as `resume` in `allowed_actions` when the request is an investigation that is `failed` with `rate_limited`, `provider_error` or `call_timeout`, and nothing continues or retries it yet.
-      The new request records `continues_id`, files into the same observation, starts from the failed run's agent state and hypothesis ledger, and keeps the budget it had: its steps open with `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+      It is also offered for a question asked in a chat with no dashboard that left no build to continue, made at least one tool call, and is `failed` with `rate_limited`, `provider_error`, `call_timeout`, `model_call_limit`, `budget_exhausted` or `run_timeout`; a refusal, a requester who lost access and any other failure only retry.
+      The new request records `continues_id`, stays in the same chat with the failed request's prompt, scope, window, time zone and `as_of`, files an investigation into the same observation, and starts from the failed run's agent state and hypothesis ledger: its steps open with `Resumed where the earlier run stopped; the ledger and the reads so far are kept`.
+      An investigation keeps the budget it had, and a chat question starts with fresh limits.
       The failed request gains `continued_by`.
-      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation`, `failure_code`, `continued`, `retried` or `lost_race`.
+      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation` (neither an investigation nor such a chat question), `failure_code`, `no_calls` (a chat question that failed before any tool call), `continued`, `retried` or `lost_race`.
       Only the principal that made the request may call it, with the same access as starting an investigation; someone else gets 403 `forbidden`.
       The new request keeps the failed request's `as_of`, counts against the same caps as `POST /investigate`, and is assigned to the same agent; a caller who is not an Admin gets 403 `forbidden_role` for a request with an `as_of`.
       The optional `note` is stored as `continue_note` and given to the agent like a continue note.

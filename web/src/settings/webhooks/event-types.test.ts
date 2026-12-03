@@ -24,6 +24,7 @@ describe("eventTypeGroups", () => {
       "run",
       "public_link",
       "access_request",
+      "datasource_access",
       "user",
       "service_account",
       "webhook",
@@ -53,6 +54,7 @@ describe("eventTypeGroups", () => {
       "Agent runs",
       "Public links",
       "Access requests",
+      "Datasource access requests",
       "People",
       "Service accounts",
       "Webhooks",
@@ -64,7 +66,7 @@ describe("eventTypeGroups", () => {
   })
 
   test("has a label for every type", () => {
-    expect(allEventTypes).toHaveLength(79)
+    expect(allEventTypes).toHaveLength(82)
     for (const type of allEventTypes) expect(eventTypeLabels[type]).not.toBe("")
   })
 })

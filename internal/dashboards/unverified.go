@@ -163,6 +163,22 @@ func CarryUnverified(prev *spec.Dashboard, prevUnverified Unverified, next *spec
 	return carried.because(ReasonCarried), blocking
 }
 
+type QueryCheck struct {
+	Checked  int
+	WithData int
+}
+
+func CheckOf(prev, next *spec.Dashboard, u Unverified) QueryCheck {
+	changed, _ := ChangedSince(prev, next)
+	check := QueryCheck{Checked: len(changed)}
+	for _, id := range changed {
+		if _, listed := u.Panel(id); !listed {
+			check.WithData++
+		}
+	}
+	return check
+}
+
 func ChangedSince(prev, next *spec.Dashboard) (panels, variables []string) {
 	for _, e := range next.DataPanels() {
 		if prev == nil || !panelUnchanged(prev, next, e.Panel.ID) {

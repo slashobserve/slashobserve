@@ -5,6 +5,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -53,6 +54,12 @@ type ProposalJSON struct {
 	PanelCounts   PanelCounts       `json:"panel_counts"`
 	PanelChanges  []PanelChange     `json:"panel_changes"`
 	WaitingFor    *waitingForJSON   `json:"waiting_for"`
+	QueryCheck    *queryCheckJSON   `json:"query_check"`
+}
+
+type queryCheckJSON struct {
+	CheckedPanels  int `json:"checked_panels"`
+	PanelsWithData int `json:"panels_with_data"`
 }
 
 type waitingForJSON struct {
@@ -145,7 +152,15 @@ func NewProposalJSON(p Proposal) ProposalJSON {
 		PanelCounts:   p.Counts,
 		PanelChanges:  p.Panels,
 		WaitingFor:    newWaitingForJSON(p.Waiting),
+		QueryCheck:    newQueryCheckJSON(p.Check),
 	}
+}
+
+func newQueryCheckJSON(c *dashboards.QueryCheck) *queryCheckJSON {
+	if c == nil {
+		return nil
+	}
+	return &queryCheckJSON{CheckedPanels: c.Checked, PanelsWithData: c.WithData}
 }
 
 func newWaitingForJSON(w *WaitingFor) *waitingForJSON {

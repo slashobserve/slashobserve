@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react"
 
 const stickThreshold = 80
 
@@ -33,6 +33,7 @@ export function useChatScroll(
     let lastTop = parent.scrollTop
     const measure = () => {
       const top = parent.scrollTop
+      if (top === lastTop) return
       if (atEnd()) pinned.current = true
       else if (top < lastTop) pinned.current = false
       lastTop = top
@@ -46,14 +47,18 @@ export function useChatScroll(
     if (section === undefined) {
       parent.scrollTop = parent.scrollHeight
     } else {
-      const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0
-      parent.scrollTop +=
+      const margin =
+        (parseFloat(getComputedStyle(section).scrollMarginTop) || 0) +
+        (parseFloat(getComputedStyle(parent).scrollPaddingTop) || 0)
+      const offset =
         section.getBoundingClientRect().top -
         parent.getBoundingClientRect().top -
         margin
+      const inView = offset >= 0 && offset <= (parent.clientHeight - margin) / 2
+      if (!inView) parent.scrollTop += offset
     }
     lastTop = parent.scrollTop
-    pinned.current = atEnd()
+    pinned.current = section === undefined && atEnd()
     parent.addEventListener("scroll", measure, { passive: true })
     let lastTurn = element.lastElementChild
     let lastHeight = lastTurn?.getBoundingClientRect().height ?? 0
@@ -80,4 +85,24 @@ export function useChatScroll(
     const parent = scroller.current
     if (parent !== null) parent.scrollTop = parent.scrollHeight
   }
+}
+
+export function usePinnedPadding(bar: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const element = bar.current
+    if (element === null) return
+    const parent = scrollParent(element)
+    if (parent === null) return
+    const pad = () => {
+      const top = parseFloat(getComputedStyle(element).top) || 0
+      parent.style.scrollPaddingTop = `${Math.max(0, element.offsetHeight + top)}px`
+    }
+    pad()
+    const observer = new ResizeObserver(pad)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      parent.style.scrollPaddingTop = ""
+    }
+  }, [bar])
 }

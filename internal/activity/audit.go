@@ -83,6 +83,10 @@ var auditActions = map[string]auditMapping{
 	TypeAccessRequestOpened:  {action: "access_request.open"},
 	TypeAccessRequestGranted: {action: "access_request.grant"},
 
+	TypeDatasourceAccessRequested: {action: "datasource_access.request"},
+	TypeDatasourceAccessGranted:   {action: "datasource_access.grant"},
+	TypeDatasourceAccessDeclined:  {action: "datasource_access.decline"},
+
 	TypeUserRoleChanged:           {action: "user.role_change"},
 	TypeUserSignedOutEverywhere:   {action: "user.sign_out_everywhere"},
 	TypeUserInvited:               {action: "user.invite"},

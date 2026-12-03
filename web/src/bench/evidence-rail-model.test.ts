@@ -6,7 +6,9 @@ import {
   askAboutEvidence,
   evidenceDataPanel,
   firstQueryText,
+  pickedFirst,
   railContentWidth,
+  railDiff,
   railDocks,
   railFigureId,
   railRun,
@@ -59,11 +61,11 @@ describe("evidenceRead and readCount", () => {
 describe("readMeta", () => {
   it("says how many table rows show until the person asks for all", () => {
     expect(readMeta(read("evidence-1", 11), true, false)).toEqual({
-      text: "5 of 11 rows · 182ms",
+      text: "5 of 11 rows · 0.2s",
       hiddenRows: 11,
     })
     expect(readMeta(read("evidence-1", 11), true, true)).toEqual({
-      text: "11 rows · 182ms",
+      text: "11 rows · 0.2s",
       hiddenRows: null,
     })
     expect(readMeta(read("evidence-1", 3), true, false).hiddenRows).toBeNull()
@@ -161,14 +163,16 @@ describe("liveRunId", () => {
     id: string,
     status: "queued" | "running" | "succeeded" | "failed",
     kind: "build" | "investigate" | undefined = "investigate",
-    redacted = false
-  ) => ({ id, summary: { status, kind, redacted } })
+    redacted = false,
+    intent: "ask" | "apply" = "apply"
+  ) => ({ id, summary: { status, kind, intent, redacted } })
 
   it("names the last turn while it runs as an investigation or question", () => {
     expect(liveRunId([turn("a", "succeeded"), turn("b", "running")])).toBe("b")
     expect(liveRunId([turn("a", "queued")])).toBe("a")
     expect(liveRunId([turn("a", "running"), turn("b", "succeeded")])).toBeNull()
     expect(liveRunId([turn("a", "running", "build")])).toBeNull()
+    expect(liveRunId([turn("a", "running", "build", false, "ask")])).toBe("a")
     expect(liveRunId([turn("a", "running", "investigate", true)])).toBeNull()
     expect(liveRunId([])).toBeNull()
   })
@@ -214,6 +218,38 @@ describe("railDocks", () => {
     expect(
       shownSidebarWidth({ width: 300, collapsed: false, folded: true })
     ).toBe(52)
+  })
+})
+
+describe("pickedFirst", () => {
+  const items = [{ id: "e1" }, { id: "e2" }, { id: "e3" }]
+
+  it("moves the picked evidence to the top and keeps the rest in order", () => {
+    expect(pickedFirst(items, "e2").map((item) => item.id)).toEqual([
+      "e2",
+      "e1",
+      "e3",
+    ])
+  })
+
+  it("keeps the order when nothing known is picked", () => {
+    expect(pickedFirst(items, null)).toBe(items)
+    expect(pickedFirst(items, "e9")).toBe(items)
+  })
+})
+
+describe("railDiff", () => {
+  const diffs = [{ requestId: "p1" }, { requestId: "p2" }]
+
+  it("shows the diff of the run the rail was opened for", () => {
+    expect(railDiff(diffs, "p1", null)?.requestId).toBe("p1")
+    expect(railDiff(diffs, "p1", "a")?.requestId).toBe("p1")
+  })
+
+  it("falls back to the shown run's diff, then the latest", () => {
+    expect(railDiff(diffs, "a", "p1")?.requestId).toBe("p1")
+    expect(railDiff(diffs, null, null)?.requestId).toBe("p2")
+    expect(railDiff([], "p1", null)).toBeNull()
   })
 })
 

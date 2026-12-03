@@ -1,6 +1,8 @@
 import { maxPromptLength } from "@/prompts/rules"
 
-export type AskSearch = { prompt?: string; dashboard?: string }
+export type AskKind = "investigate" | "revise"
+
+export type AskSearch = { prompt?: string; dashboard?: string; kind?: AskKind }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -9,11 +11,18 @@ export function parseAskSearch(search: Record<string, unknown>): AskSearch {
   if (typeof value !== "string" && typeof value !== "number") return {}
   const prompt = String(value).trim()
   if (prompt === "") return {}
-  const dashboard = search.dashboard
+  const dashboard =
+    typeof search.dashboard === "string" && uuid.test(search.dashboard)
+      ? search.dashboard
+      : undefined
+  const kind =
+    search.kind === "investigate" ||
+    (search.kind === "revise" && dashboard !== undefined)
+      ? search.kind
+      : undefined
   return {
     prompt: Array.from(prompt).slice(0, maxPromptLength).join(""),
-    ...(typeof dashboard === "string" && uuid.test(dashboard)
-      ? { dashboard }
-      : {}),
+    ...(dashboard === undefined ? {} : { dashboard }),
+    ...(kind === undefined ? {} : { kind }),
   }
 }

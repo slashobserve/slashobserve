@@ -300,6 +300,7 @@ An Editor reviews it:
 
 1. `list_proposals` shows the open proposals of a dashboard.
 2. `get_proposal` returns the proposal with its changes and preview, the conflicts a merge would hit and the field-by-field diff.
+   Its `query_check` counts the data panels the save that made the head revision added or changed, each of which ran its queries before the save, and how many of them returned data.
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
@@ -1730,6 +1731,9 @@ Follow it with `get_run`.
   - `datasource_uids`, the only datasources the run may read, and `services`, the services it is told to focus on, at most 20 each.
   - `from` and `to`, the window an `ask` about no dashboard or observation reads, relative like `now-6h` or epoch milliseconds; any other run refuses them with `invalid_request`.
   - `time_zone`, the IANA time zone the answer writes times in.
+  - `model`, the model the built-in agent runs on, one of those an Admin allows; without it the default.
+    Any other answers `model_not_allowed`, naming the allowed ones.
+    It sets only the built-in agent's model: a connected agent's own session runs on its own.
 - In a chat with a scope (`set_chat_scope`), each part of the scope the call leaves out comes from the chat, and a revise takes no window and no `as_of`.
 - Without a `dashboard_id`, an `ask` builds a new dashboard or answers in the chat.
   `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.
@@ -1834,6 +1838,8 @@ Asks a running investigation you started to stop exploring and save its finding 
 - Nothing is canceled and nothing the run read is lost; a connected agent that ignores the request runs on until its own end.
 - Asking again while the run is still running answers the run.
 - A run that is not a running investigation answers `not_concludable` with its `state`, the `allowed_actions` you have and a `reason`.
+- Concluding an investigation that already stopped at its call budget starts a new run, and an investigation is a person's decision, so it answers `investigation_person_only` for one.
+  A person concludes it with `observe conclude` or in the web app.
 - Only the person or key that started the run may: anyone else gets `forbidden` on a run they can see on a dashboard and `not_found` on any other.
 
 #### `list_chats`
@@ -1926,6 +1932,7 @@ Shows what `share_answer` with the same `thread_id` or `observation_id` would ma
 #### `share_answer`
 
 Shows the answer of a private question (`start_run` with `kind` `ask`) to the people who can read the dashboard or observation it was about.
+A private investigation, started in a chat with no observation, shares its finding the same way; the thread never gets the rest of the chat or the hypothesis ledger.
 
 - It takes `run_id`.
   It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
@@ -1933,6 +1940,7 @@ Shows the answer of a private question (`start_run` with `kind` `ask`) to the pe
 - With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
 - A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
   A wrong target is refused with `invalid_thread` and the reason.
+- `note` posts one line of your own, at most 500 characters, before the question in the same comment; a note that makes the comment longer than 4000 characters is refused with `invalid_request`.
 - It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
   A run is shared once.
 - Only the one who asked can share it, and only when you can comment there.
@@ -2100,7 +2108,8 @@ Calls one approved tool of an MCP source and returns its text.
   - `source_unavailable` when the source did not answer in 20 seconds or could not be reached, including an address the [outbound allowlist](../operate/outbound-access.md) no longer allows.
   A source that is down never fails a run: the agent reads the refusal and goes on.
 - Every call goes through the outbound allowlist and is recorded in the [audit trail](../reference/audit-queries.md) as `mcp_source.call`.
-  Inside a run it also counts toward the run's call limit and shows as a step.
+  Inside a run it also counts toward the run's call limit and shows as a step whose `source` names the source it called, hidden with the step's text from a reader who sees the run redacted.
+  When the run answered in a dashboard thread, the thread's answer carries a `run` summary: its number of `calls`, who worked it (`assigned_kind`) and each distinct tool it used, with the source for `call_mcp_tool`.
 
 ### Run claim tools
 

@@ -207,6 +207,13 @@ describe("askLink", () => {
       search: { prompt: "add a row", dashboard: "d1" },
     })
   })
+
+  it("names the kind to pick in the box", () => {
+    expect(askLink("add a row", "d1", "revise")).toEqual({
+      to: "/ask",
+      search: { prompt: "add a row", dashboard: "d1", kind: "revise" },
+    })
+  })
 })
 
 describe("traceUrlTemplate", () => {

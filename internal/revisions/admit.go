@@ -127,6 +127,9 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 	}
 	req := RequestOf(row)
 	req.RequestedBy = requester
+	if row.Model.Valid {
+		req.Model = s.runModel(row.Model.String)
+	}
 	return req, admitted
 }
 

@@ -29,6 +29,17 @@ func TestShareAnswerPostsAndPrintsTheThread(t *testing.T) {
 	}
 }
 
+func TestShareAnswerSendsTheNote(t *testing.T) {
+	const shared = `{"thread_id":"` + sharedThreadID + `","message_id":"` + sharedThreadID + `","replayed":false}`
+	call, _, stderr, code := runAgainst(t, http.StatusCreated, shared, "share-answer", stoppedID, "--thread", sharedThreadID, "--note", "The cause of the 20:41 page")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if call.body != `{"note":"The cause of the 20:41 page","thread_id":"`+sharedThreadID+`"}` {
+		t.Fatalf("body %q", call.body)
+	}
+}
+
 func TestShareAnswerErrorLines(t *testing.T) {
 	cases := []struct {
 		name   string

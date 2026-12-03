@@ -238,6 +238,7 @@ Details of the checks:
   A local build such as `dev` never warns.
 - `datasource` is one row per datasource with its health, and a warning when there are none.
 - `model` fails when the server has no model configured, because prompts cannot run.
+  Otherwise it names the provider, the default model and its effort, and the other models `--model` takes, if any.
 
 ## Open an address
 
@@ -289,6 +290,10 @@ Three flags scope any prompt:
 - `--service <name>` names a service the run focuses on; repeat it for more, at most 20.
 - `--from` and `--to`, together, set the window of a question about no dashboard, such as `--from now-6h --to now`.
   They exit 2 with `--dashboard`, or one without the other.
+
+`--model <name>` runs the prompt on another model of the built-in agent, one an Admin allows in `SLASHOBSERVE_LLM_MODELS`; without it the run uses the server's default.
+`observe doctor` lists the others on its `model` row, and a model outside the list fails with the server's `model_not_allowed` message, which names the allowed ones.
+`observe status` prints the model a request runs on.
 
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
@@ -431,9 +436,11 @@ A revision, a suggestion, a comment or an ask in a thread is refused with `canno
 `observe conclude <request-id>` asks a running investigation of yours to stop exploring and save its finding now, with the evidence it already read.
 It prints the request, which keeps running and usually ends within seconds, and `observe status <request-id> --wait` follows it to its finding.
 Nothing is canceled and nothing it read is lost.
-A request that is not a running investigation is refused with `cannot be asked to conclude`.
+An investigation that failed at its call budget (`call_ceiling`, `model_call_limit` or `budget_exhausted`) concludes in a new request instead: it keeps what the stopped one read, gets 5 more model calls to save its finding and reads nothing more, and `conclude` prints that new request.
+Any other request, or one that was already continued or retried, is refused with `cannot be asked to conclude`.
 
 `observe resume <request-id>` picks up an investigation of yours that failed on a model provider error (`rate_limited`, `provider_error` or `call_timeout`).
+It also picks up a question of yours asked in a chat with no dashboard that left no build, read something, and failed on the provider or at a limit (`model_call_limit`, `budget_exhausted` or `run_timeout`).
 The new request keeps what the failed one read and its budget, and writes into the same observation.
 It waits like a prompt does, accepts `--no-wait` and `--timeout`, and `--note <text>` gives the resumed run an instruction.
 Any other request, or one that was already continued or retried, is refused with `cannot be resumed`.
@@ -577,6 +584,7 @@ These flags narrow what the investigation looks at:
   The server refuses it without `--dashboard` or `--observation`.
 - `--block <block-id>` with `--observation` puts that spot in one of its blocks, or without `--at` points the question at that whole block.
 - `--datasource <uid>` and `--service <name>` limit the datasources it reads and name the services it focuses on, as they do for a prompt.
+- `--model <name>` picks the model it runs on, as it does for a prompt.
 - `--open`, `--no-wait` and `--timeout` work as they do for a prompt.
 
 The command exits 2 for these mistakes:
@@ -596,11 +604,13 @@ It needs only Comment on it, writes nothing into it and opens no observation.
 Only you read the answer, and Admins read it read only; see [Private asks](../concepts/agent.md#private-asks).
 
 `observe share-answer <request-id>` then shows that answer to everyone who can read what it was about.
+It also shares the finding of a private investigation, one started in a chat with no observation, and never the rest of the chat or the hypothesis ledger.
 It opens a comment thread there with your question and the answer, and prints `Shared in thread <id>`.
 On an observation it also writes the answer onto the page.
 `--thread <thread-id>` adds both to that thread instead.
 A question asked on Home, about nothing, is shared only into an observation you can comment in: `--observation <observation-id>` adds both to that observation's page thread.
 `--thread` exits 2 with `--observation`.
+`--note <text>` posts one line of your own, at most 500 characters, before the question in the same comment.
 
 `--preview` shares nothing and prints what the same command would make readable: the question, the window, the thread it would join, the answer's title, its evidence with their datasources, what was checked and what stays private.
 When the run read data only Admins can query, it also says whether the share would be refused with `restricted_answer`.
@@ -615,7 +625,7 @@ A preview of an answer that is already shared is refused with `already_shared`.
 ## Run a saved prompt
 
 `observe run <name>` runs a saved prompt that someone shared with everyone on the server.
-It waits like a prompt does and prints the dashboard address, and it accepts `--no-wait`, `--timeout` and `--open`.
+It waits like a prompt does and prints the dashboard address, and it accepts `--model`, `--no-wait`, `--timeout` and `--open`.
 The name ignores case and its words need no quotes.
 
 ```sh
@@ -2237,7 +2247,7 @@ Every command also takes the global flags.
 | `continue <request-id>` | `--note`, `--no-wait`, `--timeout` (2h), `--open` |
 | `retry <request-id>` | `--no-wait`, `--timeout` (2h), `--open` |
 | `save-answer <request-id>` | None. |
-| `share-answer <request-id>` | `--thread` |
+| `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
 | `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--open`, `--no-wait`, `--timeout` (2h) |
 | `run [<name>]` | `--no-wait`, `--timeout` (2h), `--open` |
 | `requests list` | `--scope` (mine), `--state`, `--q`, `--pinned`, `--dashboard`, `--observation`, `--anchored`, `--limit` (50), `--cursor`, `--all` |

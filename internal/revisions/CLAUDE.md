@@ -40,6 +40,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A private investigation (`kind` `investigate` from `Start` with no `observation_id`) is a private ask that keeps `investigation` true, so the caps, the loop and the structured finding apply; `RunTarget.Private` lets it through with what a private ask needs on its subject, and with only the Viewer role from Home (`runAllowed`).
   Only an investigation that files into an observation (`RunTarget.Files`) needs the Editor role, and `SubmitInvestigate` callers other than `Start` still open one.
 - A chat ask that is not an investigation (`AskedPrivately`) reached through its observation is `redacted` for anyone but the requester and Admins, until `ShareRun` shares it into a thread they can read; a failed thread read counts as unreadable.
+- A private investigation is shared into a thread like a private ask (`SharedPrivately`, `sharedWith`); its thread readers never get the chat or the ledger (`usageShownTo`).
 - Only the requester may cancel or continue: `allowedActions` (`machine.go`) is the one rule, and `requesterRow` answers others 403 (404 for an unseen new-dashboard request).
   Add no way for anyone else to stop a run.
 - `keep_build` needs Edit; `POST /dashboards/{id}/suggestions` checks Edit.
@@ -51,6 +52,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat` stores the request's scope).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry and continue copy all of them (`againScope`).
+- A built-in run records its model in `model` at enqueue (`modelColumn`, the default when none was picked), and only `checkModel` refuses a model outside `WithModels` (400 `model_not_allowed`); retry, continue, resume and re-run copy it through `againScope`, a queued turn keeps the model it was queued with (NULL for the default), and `runModel` puts a model no longer listed back on the default, at enqueue, at a queued turn's start and at claim.
 - `Rerun` (`rerun.go`) is the requester's new run of a finished chat ask or investigation with another window, `as_of` or time zone: `rerunRow` builds the changed row and `resubmit` starts it, so it follows the retry paths.
   `rerun_of` always names the question's first run (`RerunRoot`), retry and continue copy it, and `versions` lists only the runs in the read run's chat.
 
@@ -59,11 +61,13 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - Cancel is a state move: a queued run, or a running one with an expired lease, settles `canceled` at once; a live one moves to `canceling` and its worker finishes it.
 - The lease renewal returns `cancel_requested_at`, and the first report that sees it answers `canceling` with `stop`.
 - Conclude (`POST /observe/{id}/conclude`) only sets `conclude_requested_at` on a running investigation of its requester; the lease renewal returns it and every later report answers `conclude: true`, and the agent, not the server, stops reading and saves the finding.
+  On an investigation failed with a code in `moreCallsFailures` it is a continue (`continueInvestigation`) whose successor is inserted with `conclude_requested_at` set and `ConcludeExtraCalls`; `concludable` (`machine.go`) decides both cases.
 - The canceled outcome is recorded after the saved-version check (`endingOutcome`), so a version saved first still succeeds the run.
 - A run has one successor, held by the unique `agent_requests_successor_key` over `coalesce(retries_id, continues_id)` (`TestARunTakesOneSuccessorWhetherItWasRetriedOrContinued`).
 - Retry is open to anyone who can see the run and may start that kind, and the new run is the caller's.
 - Continue moves the stopped build with `MoveAgentRequestBuild` in the insert's transaction; the stopped request stays `failed`, so its epoch never moves.
 - An investigation has no build: it continues only when it failed with a code in `moreCallsFailures` (with `extra_calls`, 1 to `MaxExtraCalls`, default the maximum) and resumes only with one in `resumeFailures`; both are a successor with `continues_id` filed into the same observation, and `continuable` and `resumable` (`machine.go`) decide, so `allowed_actions` stays the one source of what is offered.
+- A chat question with no dashboard and no build to continue (`chatQuestion`) resumes when it failed with a code in `questionFailures` after at least one tool call (`made_calls` from `ListAgentRequestBuildState`); the successor is a `continues_id` run in the same chat through `resubmit`, and a refusal or a forbidden requester only retries.
 - The build row keeps Continue and save exclusive: `MoveAgentRequestBuild` needs `build_saved_at IS NULL` and `SaveStoppedBuild` needs its delete to remove exactly one row.
 - The continue note passes `CheckContinueNote` and is stored only in `continue_note`.
 - Retry and Continue copy the thread message, context and assignee, and refuse 409 `assignee_unavailable` when the assignee is gone (`checkAssignee`); never hand the run to the built-in agent instead.
@@ -73,6 +77,10 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 ## Ending
 
 - `Service.recordEnded` is the one place a terminal move records its activity and calls `Threads.RunEnded`, inside a savepoint.
+- A chat holds at most one queued turn (`chat_queued_turns`, keyed by `chat_id`), written only by `queued.go`; `recordEnded` marks it due in the ending transaction once no turn of the chat is queued or running, and kicks this server's `RunQueuedTurns`, whose claim waits on that row lock.
+  Every server also polls `ClaimDueChatQueuedTurns` (also a turn whose chat has no active run, for a queue that raced the end) under a `starting_until` lease, and starts it through `Start` as the chat's owner with the row's `client_id`, so a start retried after a crash replays instead of adding a turn.
+  A refusal `queuedRefusalOf` names becomes a failed turn (`InsertRefusedChatTurn`) in the transaction that deletes the queued row; any other error retries until `MaxQueuedTurnAttempts`, then fails the turn `internal`.
+  Once due or claimed it no longer changes (409 `queued_turn_starting`), and archiving the chat deletes it.
 - `sweep` retries missing thread replies for `ReplyRetryFor` (`ListRunsAwaitingReply`), and `MarkRunReplied` sets `thread_replied_at` in the reply's transaction.
 - No run resolves a thread.
 - Without an LLM provider comments do not enqueue, so turning an agent on never replays old comments.

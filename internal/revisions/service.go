@@ -52,10 +52,12 @@ type Service struct {
 
 	datasourceReadable DatasourceReadable
 	dailyMaxCostUSD    float64
+	models             []string
+	queuedKick         chan pgtype.UUID
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}}
+	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}, queuedKick: make(chan pgtype.UUID, queuedTurnKickBuffer)}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -179,6 +181,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		AppliesFindingID: p.AppliesFindingID,
 		Scope:            scopeColumn(ctx),
 		RerunOf:          rerunOf(ctx),
+		Model:            s.modelColumn(ctx, p.Assignee),
 	})
 	if db.ViolatedUnique(err) == appliesFindingIndex {
 		return dbsqlc.AgentRequest{}, ErrFindingApplied
@@ -245,10 +248,12 @@ func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt s
 }
 
 type observeTurn struct {
-	chat     chatChoice
-	retries  pgtype.UUID
-	clientID pgtype.UUID
-	from, to *time.Time
+	chat      chatChoice
+	retries   pgtype.UUID
+	continues pgtype.UUID
+	note      string
+	clientID  pgtype.UUID
+	from, to  *time.Time
 }
 
 func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
@@ -261,13 +266,13 @@ func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt s
 	var row dbsqlc.AgentRequest
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
-		row, err = s.enqueueObserve(ctx, q, by, prompt, pgtype.UUID{}, "", turn)
+		row, err = s.enqueueObserve(ctx, q, by, prompt, turn)
 		return err
 	})
 	return row, err
 }
 
-func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, prompt string, continuesID pgtype.UUID, note string, turn observeTurn) (dbsqlc.AgentRequest, error) {
+func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
 	requesterID, err := db.ParseUUID(by.ID)
 	if err != nil {
 		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
@@ -303,8 +308,8 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		RequestedByEmail: pgtype.Text{String: by.Email, Valid: by.Email != ""},
 		Origin:           originKind,
 		OriginClient:     originClient,
-		ContinuesID:      continuesID,
-		ContinueNote:     pgtype.Text{String: note, Valid: note != ""},
+		ContinuesID:      turn.continues,
+		ContinueNote:     pgtype.Text{String: turn.note, Valid: turn.note != ""},
 		RetriesID:        turn.retries,
 		ChatID:           slot.chat,
 		TimeZone:         timeZoneColumn(ctx),
@@ -314,6 +319,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		ContextTo:        timestamp(turn.to),
 		Scope:            scopeColumn(ctx),
 		RerunOf:          rerunOf(ctx),
+		Model:            s.modelColumn(ctx, Assignee{}),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
@@ -343,6 +349,7 @@ type InvestigateParams struct {
 	ContinuesID      pgtype.UUID
 	ContinueNote     string
 	ExtraCalls       int
+	Conclude         bool
 
 	Assignee        Assignee
 	Trigger         string
@@ -436,6 +443,8 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ContinuesID:  p.ContinuesID,
 		ContinueNote: pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""},
 		ExtraCalls:   httpapi.Int32(p.ExtraCalls),
+		Model:        s.modelColumn(ctx, p.Assignee),
+		Conclude:     p.Conclude,
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, p.clientID, "enqueue investigate request")
@@ -1185,6 +1194,9 @@ func (s *Service) recordEnded(ctx context.Context, q *dbsqlc.Queries, savepoint 
 		return err
 	}
 	s.runEnded(ctx, savepoint, row)
+	if err := savepoint(func(q *dbsqlc.Queries) error { return s.queuedTurnDue(ctx, q, row) }); err != nil {
+		s.logger.WarnContext(ctx, "mark the queued turn of an ended agent request's chat", logattrs.Failure("queued_turn_due_failed", err, slog.String("agent_request_id", row.ID.String()))...)
+	}
 	return nil
 }
 

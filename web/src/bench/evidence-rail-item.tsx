@@ -28,6 +28,8 @@ import { PinPanel } from "./pin-panels"
 
 type AgentStep = components["schemas"]["AgentStep"]
 
+export type RailLayout = "panel" | "sheet"
+
 const railChartHeight = 200
 const sparklineColumns = 48
 
@@ -37,7 +39,7 @@ function tableSizes(panel: DataPanel) {
     "display" in panel ? panel.display : undefined
   )
   return {
-    chrome: 100 - panelBodySize(0, 100).height,
+    chrome: 100 - panelBodySize(0, 100, false, false).height,
     header: headerPx,
     row: rowHeightPx(rowHeightOf(display)),
   }
@@ -47,10 +49,12 @@ function EvidenceSparkline({
   findingId,
   panel,
   item,
+  layout,
 }: {
   findingId: string
   panel: Panel
   item: EvidenceItem
+  layout: RailLayout
 }) {
   const query = useFindingPanelData({
     findingId,
@@ -63,7 +67,14 @@ function EvidenceSparkline({
   const points = sparklineSeries(query.data?.frames ?? [])
   if (points.length === 0) return null
   return (
-    <span className="block h-6 w-full text-muted-foreground">
+    <span
+      className={cn(
+        "block w-full",
+        layout === "sheet"
+          ? "h-24 py-1 text-series-1"
+          : "h-6 text-muted-foreground"
+      )}
+    >
       <Sparkline
         line={sparklinePoints(points, sparklineColumns)}
         stroke="currentColor"
@@ -79,18 +90,63 @@ function ItemFooter({
   finding,
   requestId,
   query,
+  layout,
 }: {
   panel: DataPanel
   item: EvidenceItem
   finding: Finding
   requestId: string
   query: string | null
+  layout: RailLayout
 }) {
   const explore = useExploreTarget(panel, item)
   const chat = useChatPins()
   const trigger = useRef<HTMLButtonElement>(null)
   const [pinning, setPinning] = useState(false)
   const canPin = chat?.canPin === true
+  const pinPanel = pinning ? (
+    <PinPanel
+      where="dashboard"
+      panel={panel}
+      item={item}
+      finding={finding}
+      requestId={requestId}
+      onClose={() => setPinning(false)}
+      trigger={trigger}
+    />
+  ) : null
+  if (layout === "sheet") {
+    if (explore === null && !canPin) return null
+    return (
+      <div className="flex gap-2 pt-1">
+        {explore === null ? null : (
+          <Link
+            {...explore}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-11 flex-1 bg-background"
+            )}
+          >
+            Open in Explore
+          </Link>
+        )}
+        {canPin ? (
+          <Button
+            ref={trigger}
+            type="button"
+            variant="outline"
+            className="h-11 flex-1 bg-background"
+            aria-label={`Pin ${item.label}: ${item.title}`}
+            onClick={() => setPinning(true)}
+          >
+            <PinIcon aria-hidden="true" />
+            Pin
+          </Button>
+        ) : null}
+        {pinPanel}
+      </div>
+    )
+  }
   if (explore === null && query === null && !canPin) return null
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -132,17 +188,7 @@ function ItemFooter({
           Pin
         </Button>
       ) : null}
-      {pinning ? (
-        <PinPanel
-          where="dashboard"
-          panel={panel}
-          item={item}
-          finding={finding}
-          requestId={requestId}
-          onClose={() => setPinning(false)}
-          trigger={trigger}
-        />
-      ) : null}
+      {pinPanel}
     </div>
   )
 }
@@ -153,6 +199,7 @@ export function RailEvidenceItem({
   finding,
   panel,
   step,
+  layout,
   expanded,
   onExpand,
 }: {
@@ -161,6 +208,7 @@ export function RailEvidenceItem({
   finding: Finding
   panel: Panel | undefined
   step: AgentStep | null
+  layout: RailLayout
   expanded: boolean
   onExpand: () => void
 }) {
@@ -196,6 +244,7 @@ export function RailEvidenceItem({
               findingId={finding.id}
               panel={panel}
               item={item}
+              layout={layout}
             />
           ) : (
             <span className="px-1">Show the chart</span>
@@ -215,7 +264,14 @@ export function RailEvidenceItem({
     >
       <div className="flex flex-col gap-2">
         {query === null ? null : (
-          <code className="line-clamp-4 rounded-control bg-muted px-2 py-1 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
+          <code
+            className={cn(
+              "rounded-control bg-muted font-mono text-xs wrap-anywhere whitespace-pre-wrap",
+              layout === "sheet"
+                ? "block px-3 py-2.5 leading-relaxed"
+                : "line-clamp-4 px-2 py-1"
+            )}
+          >
             {query}
           </code>
         )}
@@ -240,6 +296,7 @@ export function RailEvidenceItem({
             from={item.from}
             to={item.to}
             height={height}
+            header={false}
           />
         )}
         {dataPanel === null ? null : (
@@ -249,6 +306,7 @@ export function RailEvidenceItem({
             finding={finding}
             requestId={requestId}
             query={query}
+            layout={layout}
           />
         )}
       </div>

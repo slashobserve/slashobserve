@@ -77,7 +77,9 @@ function chatQuery(id: string) {
       api.GET("/chats/{id}", { params: { path: { id } }, signal }).then(unwrap),
     staleTime: 2_000,
     refetchInterval: (query) =>
-      query.state.data !== undefined && isLive(query.state.data.chat.last_turn)
+      query.state.data !== undefined &&
+      (isLive(query.state.data.chat.last_turn) ||
+        query.state.data.chat.queued_turn !== null)
         ? activePollMs
         : false,
   })

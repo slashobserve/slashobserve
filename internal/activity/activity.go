@@ -72,6 +72,10 @@ const (
 	TypeAccessRequestOpened  = "access_request.opened"
 	TypeAccessRequestGranted = "access_request.granted"
 
+	TypeDatasourceAccessRequested = "datasource_access.requested"
+	TypeDatasourceAccessGranted   = "datasource_access.granted"
+	TypeDatasourceAccessDeclined  = "datasource_access.declined"
+
 	TypeUserRoleChanged           = "user.role_changed"
 	TypeUserSignedOutEverywhere   = "user.signed_out_everywhere"
 	TypeUserInvited               = "user.invited"
@@ -110,6 +114,12 @@ var publicLinkTypes = []string{
 var accessRequestTypes = []string{
 	TypeAccessRequestOpened,
 	TypeAccessRequestGranted,
+}
+
+var datasourceAccessTypes = []string{
+	TypeDatasourceAccessRequested,
+	TypeDatasourceAccessGranted,
+	TypeDatasourceAccessDeclined,
 }
 
 var adminTypes = []string{
@@ -193,7 +203,7 @@ var workspaceTypes = []string{
 	TypeRunKept,
 }
 
-var knownTypes = slices.Concat(workspaceTypes, publicLinkTypes, accessRequestTypes, adminTypes)
+var knownTypes = slices.Concat(workspaceTypes, publicLinkTypes, accessRequestTypes, datasourceAccessTypes, adminTypes)
 
 func Types() []string { return slices.Clone(knownTypes) }
 

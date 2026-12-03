@@ -67,6 +67,7 @@ function chatAbout(
       owner: { kind: "user", name: "Ada" },
       read_only: false,
       scope,
+      queued_turn: null as components["schemas"]["QueuedTurn"] | null,
     },
     turns: [] as ObserveRequest[],
   }
@@ -92,6 +93,28 @@ function stubServer(
       )
       if (request.method === "GET" && known !== undefined) {
         return Response.json(known)
+      }
+      if (
+        chat !== null &&
+        url.pathname === `/api/v1/chats/${rootId}/queued-turn`
+      ) {
+        if (request.method === "DELETE") {
+          return new Response(null, { status: 204 })
+        }
+        const body = (await request.clone().json()) as {
+          prompt: string
+          kind: "ask" | "investigate" | "revise"
+        }
+        return Response.json({
+          ...chat.chat,
+          queued_turn: {
+            prompt: body.prompt,
+            kind: body.kind,
+            state: "waiting",
+            created_at: "2026-11-21T10:01:00Z",
+            updated_at: "2026-11-21T10:01:00Z",
+          },
+        })
       }
       if (request.method === "POST" && url.pathname === "/api/v1/observe") {
         if (observe !== undefined) {
@@ -568,7 +591,9 @@ describe("Conversation", () => {
         finding: { ...finding, observation_id: observationId },
       })
     )
-    expect(await screen.findByText(/^Found/)).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Finding actions" })
+    ).toBeVisible()
     expect(
       screen.queryByRole("button", { name: "Revise the dashboard" })
     ).toBeNull()
@@ -631,8 +656,8 @@ describe("Conversation", () => {
     await waitFor(() =>
       expect(document.title).toBe("Asked in a private chat - SlashObserve")
     )
-    await user.click(await screen.findByText(/^Ran 1 step/))
-    expect(screen.getByText("list_metrics")).toBeVisible()
+    await user.click(await screen.findByRole("button", { name: "Steps" }))
+    expect(screen.getByText("list metrics")).toBeVisible()
     expect(screen.queryByRole("button", { name: "Copy message" })).toBeNull()
     expect(screen.queryByRole("button", { name: /Try again/ })).toBeNull()
     expect(screen.queryByRole("textbox")).toBeNull()
@@ -665,18 +690,15 @@ describe("Conversation", () => {
     expect(screen.queryByRole("menuitem", { name: /^Withdraw/ })).toBeNull()
   })
 
-  it("puts Ask again in the answer's own row of actions, before the menu", async () => {
+  it("puts Ask again in the answer's menu", async () => {
     stubServer(chatAbout({ dashboard_id: dashboardId }))
-    renderConversation(answered({ kind: "build" }))
-    const askAgain = await screen.findByRole("button", { name: "Ask again" })
-    const menu = screen.getByRole("button", { name: "Answer actions" })
-    const row = askAgain.parentElement
-    expect(row).toBe(menu.parentElement)
-    const children = Array.from(row!.children)
-    expect(children.indexOf(askAgain)).toBeLessThan(children.indexOf(menu))
-    expect(row!.parentElement).toContainElement(
-      screen.getByText("p99 rose after the deploy.")
-    )
+    const { user } = renderConversation(answered({ kind: "build" }))
+    expect(await screen.findByText("p99 rose after the deploy.")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull()
+    await openAnswerMenu(user)
+    expect(
+      await screen.findByRole("menuitem", { name: /^Ask again/ })
+    ).toBeVisible()
   })
 
   it("suggests two follow-ups in the side panel of a chat that nothing was asked in yet, and asks one there", async () => {
@@ -744,5 +766,184 @@ describe("Conversation", () => {
     expect(
       screen.queryByRole("group", { name: "Suggested follow-ups" })
     ).toBeNull()
+  })
+
+  const running = {
+    ...root,
+    kind: "build",
+    dashboard_id: null,
+    status: "running",
+    state: "running",
+    can_cancel: true,
+    build: null,
+  } as ObserveRequest
+
+  it("queues a follow-up on the chat while a run works, with Stop", async () => {
+    const fetch = stubServer(chatAbout({}), undefined, [running])
+    const { user } = renderConversation(running)
+    const box = await screen.findByRole("textbox", {
+      name: "Message the agent",
+    })
+    expect(box).toBeEnabled()
+    expect(box).toHaveAttribute("placeholder", "Queue a follow-up")
+    expect(
+      screen.getByText(
+        "Run in progress. You can queue a follow-up; it starts when this run ends."
+      )
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Stop the run" })
+    ).toBeInTheDocument()
+    await user.type(box, "and the error rate?")
+    await user.click(screen.getByRole("button", { name: "Queue a follow-up" }))
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(
+          ([request]) =>
+            request.method === "PUT" &&
+            request.url.endsWith(`/chats/${rootId}/queued-turn`)
+        )
+      ).toBe(true)
+    )
+    const put = must(
+      fetch.mock.calls.find(([request]) => request.method === "PUT")
+    )[0]
+    expect(await put.json()).toEqual({
+      prompt: "and the error rate?",
+      kind: "ask",
+    })
+    expect(
+      fetch.mock.calls.some(
+        ([request]) =>
+          request.method === "POST" && request.url.endsWith("/observe")
+      )
+    ).toBe(false)
+  })
+
+  it("shows the queued follow-up with Edit and Remove, and nothing to change once it starts", async () => {
+    const queued = {
+      prompt: "and the error rate?",
+      kind: "investigate" as const,
+      state: "waiting" as const,
+      created_at: "2026-11-21T10:01:00Z",
+      updated_at: "2026-11-21T10:01:00Z",
+    }
+    const chat = chatAbout({})
+    const fetch = stubServer(
+      { ...chat, chat: { ...chat.chat, queued_turn: queued } },
+      undefined,
+      [running]
+    )
+    const { user } = renderConversation(running)
+    const row = await screen.findByRole("region", {
+      name: "Queued follow-up",
+    })
+    expect(row).toHaveTextContent("Investigate")
+    expect(row).toHaveTextContent("Queued")
+    expect(row).toHaveTextContent("and the error rate?")
+    expect(
+      screen.getByRole("textbox", { name: "Message the agent" })
+    ).toHaveAttribute("placeholder", "Replace the queued follow-up")
+    await user.click(screen.getByRole("button", { name: "Remove" }))
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) => request.method === "DELETE")
+      ).toBe(true)
+    )
+  })
+
+  it("edits the queued follow-up in place", async () => {
+    const queued = {
+      prompt: "and the error rate?",
+      kind: "ask" as const,
+      state: "waiting" as const,
+      created_at: "2026-11-21T10:01:00Z",
+      updated_at: "2026-11-21T10:01:00Z",
+    }
+    const chat = chatAbout({})
+    const fetch = stubServer(
+      { ...chat, chat: { ...chat.chat, queued_turn: queued } },
+      undefined,
+      [running]
+    )
+    const { user } = renderConversation(running)
+    await user.click(await screen.findByRole("button", { name: "Edit" }))
+    const field = screen.getByRole("textbox", { name: "Queued follow-up" })
+    await user.clear(field)
+    await user.type(field, "and latency?")
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) => request.method === "PUT")
+      ).toBe(true)
+    )
+    const put = must(
+      fetch.mock.calls.find(([request]) => request.method === "PUT")
+    )[0]
+    expect(await put.json()).toEqual({ prompt: "and latency?", kind: "ask" })
+  })
+
+  it("shows a follow-up that is starting without Edit or Remove", async () => {
+    const chat = chatAbout({})
+    stubServer(
+      {
+        ...chat,
+        chat: {
+          ...chat.chat,
+          queued_turn: {
+            prompt: "and the error rate?",
+            kind: "ask",
+            state: "starting",
+            created_at: "2026-11-21T10:01:00Z",
+            updated_at: "2026-11-21T10:01:00Z",
+          },
+        },
+      },
+      undefined,
+      [running]
+    )
+    renderConversation(running)
+    const row = await screen.findByRole("region", {
+      name: "Queued follow-up",
+    })
+    expect(row).toHaveTextContent("Starting")
+    expect(row).toHaveTextContent("It can no longer change.")
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
+  })
+
+  it("folds an earlier answered run to one line until it is expanded", async () => {
+    const earlier = answered({
+      kind: "build",
+      dashboard_id: null,
+      prompt: "Which services are reporting?",
+      started_at: "2026-11-21T10:00:00Z",
+      finished_at: "2026-11-21T10:00:04Z",
+    })
+    const later = answered({
+      id: "r2",
+      kind: "build",
+      dashboard_id: null,
+      prompt: "And checkout?",
+      created_at: "2026-11-21T10:05:00Z",
+    })
+    const chat = { ...chatAbout({}), turns: [earlier, later] }
+    stubServer(chat, undefined, [earlier, later])
+    const { user } = renderChatPage(earlier)
+    const line = await screen.findByRole("region", {
+      name: "Run: Which services are reporting?",
+    })
+    expect(line).toHaveTextContent("Ask")
+    expect(line).toHaveTextContent("4s")
+    expect(screen.getByRole("region", { name: /^Request / })).toHaveTextContent(
+      "And checkout?"
+    )
+    await user.click(screen.getByRole("button", { name: "Expand run" }))
+    expect(
+      screen.queryByRole("region", {
+        name: "Run: Which services are reporting?",
+      })
+    ).toBeNull()
+    expect(screen.getAllByRole("region", { name: /^Request / })).toHaveLength(2)
   })
 })

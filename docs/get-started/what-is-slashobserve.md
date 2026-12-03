@@ -21,7 +21,7 @@ It does not send alerts, and it reads only the seven datasource types above; [Kn
 
 ## See it work
 
-On Home, type `checkout health by pod, last 6h` in the chat composer on the **Ask Observe Agent** tab, and the agent builds a dashboard.
+On Home, type `checkout health by pod, last 6h` in the chat composer, and the agent builds a dashboard.
 You refine it in plain language.
 Outside agents such as Claude Code connect over MCP, read the `/observe` guide that the server offers as an MCP prompt, and act as the person who connected them.
 

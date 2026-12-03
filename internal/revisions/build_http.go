@@ -295,6 +295,11 @@ func (h *ObserveHandler) concludeObserve(c *gin.Context) {
 		h.failBuild(c, "ask agent request to conclude", err, slog.String("agent_request_id", id.String()))
 		return
 	}
+	if row.ID != id {
+		c.Header("Location", "/api/v1/observe/"+row.ID.String())
+		h.replyRequest(c, http.StatusCreated, row, false)
+		return
+	}
 	h.replyRequest(c, http.StatusOK, row, false)
 }
 

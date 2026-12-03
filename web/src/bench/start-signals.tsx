@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import {
@@ -34,14 +34,13 @@ import {
   startKindWords,
   suggestedCaption,
   suggestionStart,
-  suggestionWord,
   type StartKind,
 } from "./start-model"
 
 type Suggested =
   components["schemas"]["SuggestedQuestions"]["suggestions"][number]
 
-export function useStartFromHome(scope: ScopeDraft) {
+function useStartFromHome(scope: ScopeDraft) {
   const create = useCreateObserveRequest()
   const openSent = useOpenSent()
   const navigate = useNavigate()
@@ -61,7 +60,7 @@ export function useStartFromHome(scope: ScopeDraft) {
   }
 
   function fill(prompt: string, dashboardId: string) {
-    void navigate(askLink(prompt, dashboardId))
+    void navigate(askLink(prompt, dashboardId, "revise"))
   }
 
   function chooseExample(example: Example) {
@@ -89,19 +88,6 @@ export function useScopeSuggestions(
     enabled: wanted && read !== null,
   })
   return !wanted || read === null ? [] : (suggested.data?.suggestions ?? [])
-}
-
-export function SuggestionText({ suggestion }: { suggestion: Suggested }) {
-  const word = suggestionWord(suggestion)
-  return (
-    <>
-      {word === null ? null : (
-        <span className="font-medium text-foreground">{word}</span>
-      )}
-      {word === null ? null : " "}
-      {suggestion.text}
-    </>
-  )
 }
 
 const kindIcons = {
@@ -152,8 +138,8 @@ function StartRows({
 }) {
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
-      <p className="flex flex-wrap items-baseline gap-x-2 px-3 pb-1.5 narrow:px-0">
+    <section aria-labelledby={headingId} className="flex flex-col gap-1">
+      <p className="flex flex-wrap items-baseline gap-x-2 px-3 narrow:px-0">
         <span id={headingId} className="text-[13px] font-medium">
           {heading}
         </span>
@@ -161,14 +147,18 @@ function StartRows({
           <span className="text-xs text-muted-foreground">{caption}</span>
         )}
       </p>
-      <ul role="group" aria-label={label} className="flex flex-col">
+      <ul
+        role="group"
+        aria-label={label}
+        className="flex flex-col gap-1 narrow:gap-0"
+      >
         {rows.map((row) => (
           <li key={row.key} className="narrow:border-b">
             <button
               type="button"
               disabled={disabled}
               onClick={row.onChoose}
-              className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 narrow:rounded-none narrow:px-0 narrow:hover:bg-transparent"
+              className="flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 narrow:min-h-[52px] narrow:rounded-none narrow:px-0 narrow:hover:bg-transparent"
             >
               <KindChip kind={row.kind} />
               <span className="min-w-0 flex-1 wrap-anywhere">{row.text}</span>
@@ -196,10 +186,14 @@ export function StartSignals({
   scope,
   admin,
   examples,
+  railCovered = false,
+  onUncoverRail,
 }: {
   scope: ScopeDraft
   admin: boolean
   examples: readonly Example[]
+  railCovered?: boolean
+  onUncoverRail?: () => void
 }) {
   const read = signalReadOf(scope, admin)
   const changed = useQuery({
@@ -212,6 +206,7 @@ export function StartSignals({
   const datasources = useDatasources().data ?? []
   const narrow = useNarrow()
   const docks = useRailFits()
+  const [railClosed, setRailClosed] = useState(false)
   const moves = read === null ? [] : (changed.data?.moves ?? [])
   const names = (changed.data?.read ?? []).map(
     (entry) =>
@@ -263,10 +258,14 @@ export function StartSignals({
           caption={caption}
           reading={changed.isPending}
           pending={pending}
+          closed={railClosed}
+          covered={railCovered}
           onStart={(kind, prompt) => void start(kind, prompt)}
+          onClosedChange={setRailClosed}
+          onUncover={() => onUncoverRail?.()}
         />
       ) : null}
-      {docks || moves.length === 0 ? null : (
+      {(docks && !railClosed) || moves.length === 0 ? null : (
         <section aria-label="What changed" className="flex flex-col gap-1.5">
           <p className="flex flex-col gap-0.5 px-3 narrow:px-0">
             <span className="text-[13px] font-medium">What changed</span>

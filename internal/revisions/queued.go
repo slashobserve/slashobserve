@@ -1,0 +1,442 @@
+package revisions
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/actor"
+	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/origin"
+)
+
+const (
+	QueuedTurnPollEvery    = 5 * time.Second
+	QueuedTurnStartLease   = time.Minute
+	MaxQueuedTurnAttempts  = 3
+	queuedTurnBatch        = 20
+	queuedTurnWaitForEnd   = 30 * time.Second
+	queuedTurnKickBuffer   = 64
+	actionChatQueueTurn    = audit.Action("chat.queue_turn")
+	actionChatUnqueueTurn  = audit.Action("chat.unqueue_turn")
+	CodeNoActiveTurn       = "no_active_turn"
+	CodeQueuedTurnStarting = "queued_turn_starting"
+)
+
+var (
+	ErrNoActiveTurn       = errors.New("this chat has no queued or running turn to wait for: send the question as a turn instead")
+	ErrQueuedTurnStarting = errors.New("the queued turn is already starting, so it can no longer be changed or removed")
+	ErrNoQueuedTurn       = errors.New("this chat has no queued turn")
+)
+
+type QueuedTurnState string
+
+const (
+	QueuedTurnWaiting  QueuedTurnState = "waiting"
+	QueuedTurnStarting QueuedTurnState = "starting"
+)
+
+var QueuedTurnStates = lifecycle.Derived{Name: "queued turn", States: []lifecycle.DerivedState{
+	{Name: string(QueuedTurnWaiting), When: "The chat's owner queued the question while a turn was queued or running; they can still replace or remove it."},
+	{Name: string(QueuedTurnStarting), When: "Every turn of the chat ended, so the server is starting the question as the chat's next turn; it can no longer be changed, and it leaves the chat as a new turn, or as a failed turn when the checks of a new turn refuse it."},
+}}
+
+type QueuedTurn struct {
+	Prompt    string
+	Kind      string
+	State     QueuedTurnState
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type QueueTurnInput struct {
+	Prompt *string `json:"prompt"`
+	Kind   *string `json:"kind"`
+	Model  *string `json:"model"`
+}
+
+func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
+	return &QueuedTurn{
+		Prompt:    row.Prompt,
+		Kind:      row.Kind,
+		State:     queuedTurnStateOf(row),
+		CreatedAt: row.CreatedAt.Time.UTC(),
+		UpdatedAt: row.UpdatedAt.Time.UTC(),
+	}
+}
+
+func queuedTurnStateOf(row dbsqlc.ChatQueuedTurn) QueuedTurnState {
+	if row.DueAt.Valid || row.StartingUntil.Valid {
+		return QueuedTurnStarting
+	}
+	return QueuedTurnWaiting
+}
+
+func checkQueueTurn(in QueueTurnInput, chat dbsqlc.GetOwnChatForQueueRow) (string, string, error) {
+	if in.Prompt == nil {
+		return "", "", refused("prompt is required")
+	}
+	prompt, err := CheckPrompt("prompt", *in.Prompt)
+	if err != nil {
+		return "", "", &StartError{Message: err.Error(), Cause: err}
+	}
+	kind := KindAsk
+	if in.Kind != nil {
+		kind = *in.Kind
+	}
+	switch {
+	case !slices.Contains([]string{KindAsk, KindInvestigate, KindRevise}, kind):
+		return "", "", refused("kind must be ask, revise or investigate")
+	case kind == KindRevise && !chat.DashboardID.Valid:
+		return "", "", refused("kind revise needs a chat about a dashboard")
+	}
+	return prompt, kind, nil
+}
+
+func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UUID, in QueueTurnInput) error {
+	ownerID, err := db.ParseUUID(by.ID)
+	if err != nil {
+		return fmt.Errorf("chat owner id: %w", err)
+	}
+	columns, err := actor.In(ctx, by, "").Columns()
+	if err != nil {
+		return fmt.Errorf("chat owner: %w", err)
+	}
+	originKind, _ := origin.From(ctx).Columns()
+	model, err := s.checkModel(in.Model)
+	if err != nil {
+		return err
+	}
+	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		chat, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return chatRefusal(ctx, q, by, id)
+		case err != nil:
+			return fmt.Errorf("get chat to queue in: %w", err)
+		}
+		prompt, kind, err := checkQueueTurn(in, chat)
+		if err != nil {
+			return err
+		}
+		if !chat.Active {
+			return ErrNoActiveTurn
+		}
+		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: model, Valid: model != ""}})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrQueuedTurnStarting
+		case err != nil:
+			return fmt.Errorf("queue chat turn: %w", err)
+		}
+		target := audit.Target{Kind: "chat", ID: id.String(), DashboardID: nullUUID(chat.DashboardID), ObservationID: nullUUID(chat.ObservationID)}
+		return audit.Record(ctx, q, audit.Event{Action: actionChatQueueTurn, Target: target, Chat: uuid.NullUUID{UUID: id.Bytes, Valid: true}, By: columns.AuditBy(), Data: audit.MessageData(prompt, "")})
+	})
+}
+
+func (s *Service) RemoveQueuedTurn(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
+	ownerID, err := db.ParseUUID(by.ID)
+	if err != nil {
+		return fmt.Errorf("chat owner id: %w", err)
+	}
+	columns, err := actor.In(ctx, by, "").Columns()
+	if err != nil {
+		return fmt.Errorf("chat owner: %w", err)
+	}
+	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		chat, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return chatRefusal(ctx, q, by, id)
+		case err != nil:
+			return fmt.Errorf("get chat to unqueue in: %w", err)
+		}
+		if _, err := q.RemoveChatQueuedTurn(ctx, id); err != nil {
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("remove queued chat turn: %w", err)
+			}
+			return queuedTurnGone(ctx, q, id)
+		}
+		target := audit.Target{Kind: "chat", ID: id.String(), DashboardID: nullUUID(chat.DashboardID), ObservationID: nullUUID(chat.ObservationID)}
+		return audit.Record(ctx, q, audit.Event{Action: actionChatUnqueueTurn, Target: target, Chat: uuid.NullUUID{UUID: id.Bytes, Valid: true}, By: columns.AuditBy()})
+	})
+}
+
+func queuedTurnGone(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID) error {
+	_, err := q.GetChatQueuedTurn(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return ErrNoQueuedTurn
+	case err != nil:
+		return fmt.Errorf("get queued chat turn: %w", err)
+	}
+	return ErrQueuedTurnStarting
+}
+
+func (s *Service) queuedTurnFor(ctx context.Context, id pgtype.UUID) (*QueuedTurn, error) {
+	row, err := s.db.Queries().GetChatQueuedTurn(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("get queued chat turn: %w", err)
+	}
+	return queuedTurnOf(row), nil
+}
+
+func (s *Service) queuedTurnsOfChats(ctx context.Context, chats []dbsqlc.ListChatsRow) (map[pgtype.UUID]*QueuedTurn, error) {
+	if len(chats) == 0 {
+		return nil, nil
+	}
+	ids := make([]pgtype.UUID, len(chats))
+	for i, row := range chats {
+		ids[i] = row.ID
+	}
+	rows, err := s.db.Queries().ListChatQueuedTurns(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list queued chat turns: %w", err)
+	}
+	out := make(map[pgtype.UUID]*QueuedTurn, len(rows))
+	for _, row := range rows {
+		out[row.ChatID] = queuedTurnOf(row)
+	}
+	return out, nil
+}
+
+// Marking the turn due in the ending transaction holds its row lock until that commit, so the kicked start waits for it.
+func (s *Service) queuedTurnDue(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.AgentRequest) error {
+	if !row.ChatID.Valid || !State(row.State).Terminal() {
+		return nil
+	}
+	marked, err := q.MarkChatQueuedTurnDue(ctx, row.ChatID)
+	if err != nil {
+		return fmt.Errorf("mark queued chat turn due: %w", err)
+	}
+	if marked > 0 {
+		select {
+		case s.queuedKick <- row.ChatID:
+		default:
+		}
+	}
+	return nil
+}
+
+func (s *Service) RunQueuedTurns(ctx context.Context) {
+	tick := time.NewTicker(QueuedTurnPollEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case id := <-s.queuedKick:
+			s.startChatQueuedTurn(ctx, id)
+		case <-tick.C:
+			if _, err := s.StartDueQueuedTurns(ctx); err != nil && ctx.Err() == nil {
+				s.logger.WarnContext(ctx, "start queued chat turns", logattrs.Failure("queued_turn_claim_failed", err)...)
+			}
+		}
+	}
+}
+
+func (s *Service) startChatQueuedTurn(ctx context.Context, id pgtype.UUID) {
+	waitCtx, cancel := context.WithTimeout(ctx, queuedTurnWaitForEnd)
+	defer cancel()
+	row, err := s.db.Queries().ClaimChatQueuedTurn(waitCtx, dbsqlc.ClaimChatQueuedTurnParams{ChatID: id, LeaseSeconds: QueuedTurnStartLease.Seconds()})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return
+	case err != nil:
+		if ctx.Err() == nil {
+			s.logger.WarnContext(ctx, "claim queued chat turn", logattrs.Failure("queued_turn_claim_failed", err, slog.String("chat_id", id.String()))...)
+		}
+		return
+	}
+	s.startQueuedTurn(ctx, row)
+}
+
+func (s *Service) StartDueQueuedTurns(ctx context.Context) (int, error) {
+	rows, err := s.db.Queries().ClaimDueChatQueuedTurns(ctx, dbsqlc.ClaimDueChatQueuedTurnsParams{RowLimit: queuedTurnBatch, LeaseSeconds: QueuedTurnStartLease.Seconds()})
+	if err != nil {
+		return 0, fmt.Errorf("claim queued chat turns: %w", err)
+	}
+	for _, row := range rows {
+		s.startQueuedTurn(ctx, row)
+	}
+	return len(rows), nil
+}
+
+type queuedRefusal struct {
+	failure FailureCode
+	message string
+}
+
+func (s *Service) startQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTurn) {
+	attrs := []any{slog.String("chat_id", turn.ChatID.String())}
+	if err := s.startQueued(ctx, turn); err != nil && ctx.Err() == nil {
+		s.logger.WarnContext(ctx, "start queued chat turn", logattrs.Failure("queued_turn_start_failed", err, attrs...)...)
+	}
+}
+
+func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) error {
+	q := s.db.Queries()
+	chat, err := q.GetChatOfQueuedTurn(ctx, turn.ChatID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return s.queuedTurnFailed(ctx, turn, chat, fmt.Errorf("get chat of queued turn: %w", err))
+	case chat.ArchivedAt.Valid:
+		_, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID})
+		return err
+	}
+	requester, err := s.principals.Principal(ctx, auth.PrincipalKind(chat.OwnerKind), chat.OwnerID.String())
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
+		return s.refuseQueuedTurn(ctx, turn, chat, queuedRefusal{failure: FailureRequesterGone, message: requesterGoneMessage})
+	case err != nil:
+		return s.queuedTurnFailed(ctx, turn, chat, fmt.Errorf("load chat owner: %w", err))
+	}
+	_, err = s.Start(queuedTurnContext(ctx, requester, turn), requester, s.queuedStartRequest(turn, chat))
+	if err == nil {
+		if _, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID}); err != nil {
+			return fmt.Errorf("delete started queued chat turn: %w", err)
+		}
+		return nil
+	}
+	if refusal, ok := queuedRefusalOf(err); ok {
+		return s.refuseQueuedTurn(ctx, turn, chat, refusal)
+	}
+	return s.queuedTurnFailed(ctx, turn, chat, err)
+}
+
+func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsqlc.ChatQueuedTurn) context.Context {
+	ctx = auth.WithPrincipal(ctx, requester)
+	ctx = origin.With(ctx, origin.Origin{Kind: origin.Kind(turn.Origin.String)})
+	return datasource.WithAccess(ctx, datasource.Access{By: requester})
+}
+
+func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
+	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
+	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID}
+	if model := s.runModel(turn.Model.String); turn.Model.Valid && model != "" {
+		req.Model = &model
+	}
+	if chat.DashboardID.Valid {
+		dashboard := chat.DashboardID.String()
+		req.DashboardID = &dashboard
+	}
+	if chat.ObservationID.Valid {
+		observation := chat.ObservationID.String()
+		req.ObservationID = &observation
+	}
+	return req
+}
+
+var (
+	queuedForbidden = []error{ErrForbidden, ErrChatReadOnly, folders.ErrProvisioned, folders.ErrRestrictedAnswer}
+	queuedCapped    = []error{ErrTooManyRequests, ErrAgentBusy, ErrTooManyRevisions}
+	queuedInvalid   = []error{ErrClientIDReused, ErrUnknownPanel, ErrFindingApplied}
+)
+
+func queuedRefusalOf(err error) (queuedRefusal, bool) {
+	is := func(target error) bool { return errors.Is(err, target) }
+	var invalid *StartError
+	switch {
+	case is(ErrUnavailable):
+		return queuedRefusal{failure: FailureAgentUnavailable, message: ErrUnavailable.Error()}, true
+	case slices.ContainsFunc(queuedCapped, is):
+		return queuedRefusal{failure: FailureTooManyRequests, message: capMessage(err)}, true
+	case slices.ContainsFunc(queuedForbidden, is), slices.ContainsFunc(missingForFail, is):
+		return queuedRefusal{failure: FailureRequesterForbidden, message: queuedForbiddenMessage}, true
+	case errors.As(err, &invalid), slices.ContainsFunc(queuedInvalid, is):
+		return queuedRefusal{failure: FailureInvalidTask, message: queuedInvalidMessage}, true
+	}
+	return queuedRefusal{}, false
+}
+
+const (
+	queuedForbiddenMessage = "the queued question could not start: you no longer have access to ask it here"
+	queuedInvalidMessage   = "the queued question could not start: it is not a question this chat can take now"
+	queuedFailedMessage    = "the queued question could not start after several tries"
+)
+
+func capMessage(err error) string {
+	for _, target := range queuedCapped {
+		if errors.Is(err, target) {
+			return "the queued question could not start: " + target.Error()
+		}
+	}
+	return "the queued question could not start: too many agent requests are queued or running"
+}
+
+func (s *Service) queuedTurnFailed(ctx context.Context, turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, cause error) error {
+	if turn.StartAttempts < MaxQueuedTurnAttempts || !chat.ID.Valid {
+		return cause
+	}
+	s.logger.WarnContext(ctx, "queued chat turn failed to start", logattrs.Failure("queued_turn_start_failed", cause, slog.String("chat_id", turn.ChatID.String()))...)
+	return s.refuseQueuedTurn(ctx, turn, chat, queuedRefusal{failure: FailureInternal, message: queuedFailedMessage})
+}
+
+func (s *Service) refuseQueuedTurn(ctx context.Context, turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) error {
+	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		deleted, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID})
+		if err != nil {
+			return fmt.Errorf("delete refused queued chat turn: %w", err)
+		}
+		if deleted == 0 {
+			return nil
+		}
+		row, err := q.InsertRefusedChatTurn(ctx, refusedTurnParams(turn, chat, refusal))
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return nil
+		case err != nil:
+			return fmt.Errorf("insert refused chat turn: %w", err)
+		}
+		if err := q.TouchQueuedChat(ctx, turn.ChatID); err != nil {
+			return fmt.Errorf("touch chat of refused turn: %w", err)
+		}
+		return recordRun(ctx, q, row, ActionFail)
+	})
+}
+
+func refusedTurnParams(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow, refusal queuedRefusal) dbsqlc.InsertRefusedChatTurnParams {
+	p := dbsqlc.InsertRefusedChatTurnParams{
+		ChatID:          turn.ChatID,
+		Intent:          string(IntentAsk),
+		Kind:            "build",
+		Prompt:          turn.Prompt,
+		RequestedByKind: chat.OwnerKind,
+		RequestedByID:   chat.OwnerID,
+		RequestedByName: turn.RequestedByName,
+		Origin:          turn.Origin,
+		ClientID:        turn.ClientID,
+		FailureCode:     pgtype.Text{String: string(refusal.failure), Valid: true},
+		Error:           pgtype.Text{String: refusal.message, Valid: true},
+	}
+	switch {
+	case turn.Kind == KindRevise:
+		p.Intent, p.DashboardID = string(IntentApply), chat.DashboardID
+		return p
+	case turn.Kind == KindInvestigate:
+		p.Kind, p.Investigation = KindInvestigate, true
+	case chat.DashboardID.Valid || chat.ObservationID.Valid:
+		p.Kind = KindInvestigate
+	}
+	p.DashboardID, p.SubjectObservationID = chat.DashboardID, chat.ObservationID
+	return p
+}

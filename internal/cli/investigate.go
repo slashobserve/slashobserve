@@ -16,6 +16,7 @@ const (
 
 type investigateOptions struct {
 	scope       scopeFlags
+	model       modelFlag
 	dashboard   string
 	panel       string
 	observation string
@@ -198,6 +199,7 @@ func (a *app) investigateCommand() *cobra.Command {
 	flags.StringVar(&a.investigating.to, "to", "", "end of the window to look at, such as now or epoch milliseconds; needs --from")
 	flags.StringVar(&a.investigating.asOf, "as-of", "", "Admin only: the time to investigate as of, as epoch milliseconds or an RFC 3339 time in the past; now-1h then means the hour before it, and --to must not be later")
 	a.investigating.scope.add(cmd)
+	a.investigating.model.add(cmd)
 	flags.BoolVar(&a.investigating.private, "private", false, "answer privately about --dashboard or --observation, writing nothing shared until you share the answer")
 	flags.BoolVar(&a.investigating.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.investigating.timeout, "timeout", defaultTimeout, "stop waiting after this long; the investigation keeps running on the server")
@@ -208,6 +210,9 @@ func (a *app) investigateCommand() *cobra.Command {
 func (a *app) runInvestigate(cmd *cobra.Command, args []string) error {
 	payload, err := investigatePayload(args, a.investigating)
 	if err != nil {
+		return err
+	}
+	if err := a.investigating.model.apply(cmd, payload); err != nil {
 		return err
 	}
 	c, err := a.newClient()

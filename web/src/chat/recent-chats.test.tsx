@@ -77,4 +77,34 @@ describe("RecentChats", () => {
     expect(screen.getByRole("img", { name: "Investigation" })).toBeVisible()
     expect(urls.some((url) => url.includes("/api/v1/chats?limit=5"))).toBe(true)
   })
+
+  it("takes the title the page gives it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      completing(
+        vi.fn(() =>
+          Promise.resolve(
+            Response.json({
+              chats: [
+                {
+                  id: "t1",
+                  title: "Checkout health",
+                  last_turn: null,
+                  scope: null,
+                },
+              ],
+              next_cursor: null,
+            })
+          )
+        )
+      )
+    )
+    renderWithProviders(<RecentChats />, {
+      route: { path: "/", url: "/" },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Your recent chats" })
+    ).toBeVisible()
+    expect(await screen.findByText("Checkout health")).toBeInTheDocument()
+  })
 })

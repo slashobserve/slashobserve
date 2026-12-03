@@ -1,66 +1,64 @@
-import { useState } from "react"
+import { useRef } from "react"
+import { NotebookTextIcon } from "lucide-react"
 
-import { BenchSetup } from "@/bench/bench-setup"
+import { ChatHome } from "@/chat/chat-home"
+import { useHistoryPanel } from "@/chat/history-store"
+import { Button } from "@/components/ui/button"
+import { NewObservationPanel } from "@/observations/new-observation-panel"
+import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { TopRowActions } from "@/shell/top-row-actions"
 
 import { NeedsYouList, PickUpList, WorkingNowList } from "./activity-lists"
-import { homeDate } from "./home-date"
-import { useNoDatasource } from "./no-datasources"
 import { HomeDashboardNotice } from "./home-dashboard-notice"
-import type { HomeTab } from "./home-tab"
-import {
-  OpenObservationsList,
-  RecentChatsList,
-  RecentImportsList,
-} from "./tab-lists"
 import { StartHere } from "./start-here"
-import { ExampleChips, TaskCard } from "./task-card"
 
 type Props = {
-  tab: HomeTab
-  onTabChange: (tab: HomeTab) => void
+  creating: boolean
+  onCreatingChange: (creating: boolean) => void
 }
 
-export function HomePage({ tab, onTabChange }: Props) {
-  const [autoFocusTab, setAutoFocusTab] = useState<HomeTab | null>(tab)
-  const noDatasource = useNoDatasource()
-  const change = (next: HomeTab) => {
-    setAutoFocusTab(null)
-    onTabChange(next)
-  }
+export function HomePage({ creating, onCreatingChange }: Props) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const historyOpen = useHistoryPanel((state) => state.open)
+  const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
+  const promptOpen = usePromptPanel((state) => state.target !== null)
 
   return (
-    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 pt-[26px] pb-5 min-[1800px]:max-w-[960px] narrow:pt-2.5">
+    <>
       <TopRowActions>
-        <span className="text-xs text-muted-foreground narrow:hidden">
-          {homeDate(new Date())}
-        </span>
+        <Button
+          ref={trigger}
+          variant="outline"
+          className="order-last"
+          aria-expanded={creating && !historyOpen}
+          onClick={() => {
+            setHistoryOpen(false)
+            onCreatingChange(true)
+          }}
+        >
+          <NotebookTextIcon aria-hidden="true" />
+          New observation
+        </Button>
       </TopRowActions>
-      <div className="flex flex-col gap-4">
-        <HomeDashboardNotice />
-        <div>
-          <h1 className="text-xl font-semibold tracking-[-0.01em]">
-            What are you working on?
-          </h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            Ask Observe Agent, start an observation, or bring a dashboard over
-            from Grafana.
-          </p>
-        </div>
-        <TaskCard tab={tab} onTabChange={change} autoFocusTab={autoFocusTab} />
-        {tab !== "ask" ? null : noDatasource ? (
-          <BenchSetup besideScopeBar={false} />
-        ) : (
-          <ExampleChips />
-        )}
-      </div>
-      {tab === "ask" ? <RecentChatsList /> : null}
-      {tab === "observe" ? <OpenObservationsList /> : null}
-      {tab === "import" ? <RecentImportsList /> : null}
-      <NeedsYouList />
-      <WorkingNowList />
-      <PickUpList />
-      <StartHere />
-    </div>
+      <ChatHome
+        notice={<HomeDashboardNotice />}
+        railCovered={creating}
+        onUncoverRail={() => onCreatingChange(false)}
+      >
+        <NeedsYouList />
+        <WorkingNowList />
+        <PickUpList />
+        <StartHere />
+      </ChatHome>
+      {creating ? (
+        <NewObservationPanel
+          trigger={trigger}
+          withNote
+          withAgentStart
+          hidden={historyOpen || promptOpen}
+          onClose={() => onCreatingChange(false)}
+        />
+      ) : null}
+    </>
   )
 }

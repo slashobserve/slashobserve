@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -14,15 +15,26 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/usertext"
 )
 
 var (
 	ErrNoAnswer        = errors.New("the request has no answer to save")
 	ErrNoAnswerToShare = errors.New("the request has not finished with an answer to share")
-	ErrNotShareable    = errors.New("only a private question asked in a chat can be shared, and one asked on Home only into an observation")
+	ErrNotShareable    = errors.New("only a private question or investigation asked in a chat can be shared, and one asked on Home only into an observation")
 	ErrShareThread     = errors.New("thread_id must be a thread you can comment in, on the dashboard or observation the question was about")
 	ErrAlreadyShared   = errors.New("the answer is already shared; withdraw the share to share it elsewhere")
+	ErrShareNoteLong   = fmt.Errorf("note and the question together must be at most %d characters; shorten the note", MaxPromptRunes)
 )
+
+const MaxShareNoteRunes = 500
+
+func CheckShareNote(note *string) (string, error) {
+	if note == nil {
+		return "", nil
+	}
+	return usertext.Clean("note", *note, usertext.Line(MaxShareNoteRunes))
+}
 
 type ShareTargetError struct{ Message string }
 
@@ -91,13 +103,14 @@ type ShareTarget struct {
 	ObservationID pgtype.UUID
 }
 
-type AnswerSharer func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target ShareTarget) (SharedAnswer, error)
+type AnswerSharer func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target ShareTarget, note string) (SharedAnswer, error)
 
 type SharePreviewer func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target ShareTarget) (json.RawMessage, error)
 
 type shareAnswerRequest struct {
 	ThreadID      *string `json:"thread_id"`
 	ObservationID *string `json:"observation_id"`
+	Note          *string `json:"note"`
 }
 
 func shareTargetOf(threadID, observationID *string) (ShareTarget, string, bool) {
@@ -174,6 +187,11 @@ func (h *ObserveHandler) shareAnswer(c *gin.Context) {
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", problem)
 		return
 	}
+	note, err := CheckShareNote(req.Note)
+	if err != nil {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
 	ctx, caller := c.Request.Context(), httpapi.Caller(c)
 	row, err := h.service.GetObserve(ctx, id, caller)
 	if err == nil && !isRequester(row, caller) {
@@ -181,7 +199,7 @@ func (h *ObserveHandler) shareAnswer(c *gin.Context) {
 	}
 	var shared SharedAnswer
 	if err == nil {
-		shared, err = h.opts.ShareAnswer(ctx, caller, row.ID, target)
+		shared, err = h.opts.ShareAnswer(ctx, caller, row.ID, target, note)
 	}
 	if err != nil {
 		if !failShare(c, err) {
@@ -209,6 +227,8 @@ func failShare(c *gin.Context, err error) bool {
 		httpapi.AbortError(c, http.StatusConflict, "not_shareable", err.Error())
 	case errors.Is(err, ErrShareThread):
 		httpapi.AbortError(c, http.StatusBadRequest, "invalid_thread", err.Error())
+	case errors.Is(err, ErrShareNoteLong):
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", err.Error())
 	case folders.AbortRestricted(c, err):
 	default:
 		return false

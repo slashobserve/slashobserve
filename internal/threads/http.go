@@ -92,6 +92,29 @@ type messageJSON struct {
 type answerJSON struct {
 	Finding json.RawMessage `json:"finding"`
 	CanSave bool            `json:"can_save"`
+	Run     *answerRunJSON  `json:"run"`
+}
+
+type answerRunJSON struct {
+	Calls        int              `json:"calls"`
+	AssignedKind string           `json:"assigned_kind"`
+	Tools        []answerToolJSON `json:"tools"`
+}
+
+type answerToolJSON struct {
+	Name   string  `json:"name"`
+	Source *string `json:"source"`
+}
+
+func newAnswerRunJSON(s *revisions.RunSummary) *answerRunJSON {
+	if s == nil {
+		return nil
+	}
+	out := &answerRunJSON{Calls: s.Calls, AssignedKind: string(s.AssignedKind), Tools: make([]answerToolJSON, len(s.Tools))}
+	for i, t := range s.Tools {
+		out.Tools[i] = answerToolJSON{Name: t.Name, Source: httpapi.OptionalString(t.Source)}
+	}
+	return out
 }
 
 type replyToJSON struct {
@@ -592,7 +615,7 @@ func newMessageJSON(m Message) messageJSON {
 		out.ReplyTo = &replyToJSON{ID: m.ReplyTo.ID, Actor: m.ReplyTo.Author.JSON(), Excerpt: m.ReplyTo.Excerpt}
 	}
 	if m.Answer != nil {
-		out.Answer = &answerJSON{Finding: m.Answer.Finding, CanSave: m.Answer.CanSave}
+		out.Answer = &answerJSON{Finding: m.Answer.Finding, CanSave: m.Answer.CanSave, Run: newAnswerRunJSON(m.Answer.Run)}
 	}
 	if m.EditedAt != nil {
 		at := httpapi.FormatTime(*m.EditedAt)

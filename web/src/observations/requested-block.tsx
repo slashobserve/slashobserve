@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { observationKeys } from "@/api/keys"
 import { Button } from "@/components/ui/button"
+import { formatDate } from "@/lib/date-format"
+import { observeRequestQuery } from "@/observe/queries"
 
 import { blockWriteProblem } from "./errors"
 import { useDiscardBlock, useKeepBlock, type Block } from "./queries"
@@ -17,6 +19,17 @@ type Props = {
 }
 
 type Pressed = "keep" | "discard"
+
+export function requestedCaption(
+  createdBy: Pick<Block["created_by"], "label" | "run_id">,
+  runAt: string | null
+): string {
+  if (createdBy.run_id === null) return `${createdBy.label} suggests this block`
+  const ms = runAt === null ? Number.NaN : Date.parse(runAt)
+  return Number.isNaN(ms)
+    ? `Requested by ${createdBy.label}`
+    : `Requested by ${createdBy.label} · from the run at ${formatDate(ms, "HH:mm")}`
+}
 
 export function RequestedBlock({
   block,
@@ -62,13 +75,21 @@ export function RequestedBlock({
     )
   }
 
-  const caption =
-    block.created_by.run_id === null
-      ? `${block.created_by.label} suggests this block`
-      : "Observe Agent suggests this block"
+  const runId = block.created_by.run_id
+  const run = useQuery({
+    ...observeRequestQuery(runId ?? ""),
+    enabled: runId !== null,
+    retry: false,
+  }).data
+  const caption = requestedCaption(
+    block.created_by,
+    run === undefined
+      ? null
+      : (run.finished_at ?? run.started_at ?? run.created_at)
+  )
 
   return (
-    <div className="flex flex-col gap-3 rounded-card border border-dashed border-border p-3">
+    <div className="flex flex-col gap-3 rounded-card border border-dashed border-primary p-3">
       <p className="text-xs text-muted-foreground">{caption}</p>
       {children}
       {canKeep || canDiscard ? (

@@ -369,6 +369,26 @@ func TestAContinuedInvestigationStartsFromItsPredecessorsStateAndLedger(t *testi
 	}
 }
 
+func TestOnlyARunWithoutABuildOrAnInvestigationStartsFromItsPredecessorsState(t *testing.T) {
+	build := &tools.BuildProgress{Saves: 1, Panels: 1}
+	cases := []struct {
+		name   string
+		source revisions.Source
+		build  *tools.BuildProgress
+		want   bool
+	}{
+		{"a resumed investigation", revisions.SourceInvestigate, nil, true},
+		{"a resumed chat question", revisions.SourceObserve, nil, true},
+		{"a continued dashboard build", revisions.SourceObserve, build, false},
+		{"a continued revise", revisions.SourcePrompt, build, false},
+	}
+	for _, c := range cases {
+		if got := seedsFromContinued(c.source, c.build); got != c.want {
+			t.Errorf("%s: seeds %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestAFailedStepKeepsTheToolsRefusalCode(t *testing.T) {
 	cases := []struct {
 		content, want string

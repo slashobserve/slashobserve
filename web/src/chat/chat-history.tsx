@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 import { useMyRequests, type RequestSummary } from "@/observe/queries"
 import { canSavePrompts } from "@/prompts/access"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
+import { useRouteHasPhoneHeader } from "@/shell/phone-header"
 import { SidePanel } from "@/shell/side-panel"
 import { TopRowActions } from "@/shell/top-row-actions"
 
@@ -41,23 +43,27 @@ export function ChatHistory({
   const panelId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const narrow = useNarrow()
+  const headerOwnsPhone = useRouteHasPhoneHeader()
 
   return (
     <>
-      <TopRowActions>
-        <Button
-          ref={trigger}
-          variant="ghost"
-          size="sm"
-          className="h-[30px] gap-1.5 text-[13px]"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen(!open)}
-        >
-          <HistoryIcon aria-hidden="true" />
-          History
-        </Button>
-      </TopRowActions>
+      {narrow && headerOwnsPhone ? null : (
+        <TopRowActions>
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="sm"
+            className="h-[30px] gap-1.5 text-[13px]"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen(!open)}
+          >
+            <HistoryIcon aria-hidden="true" />
+            History
+          </Button>
+        </TopRowActions>
+      )}
       {open ? (
         <SidePanel
           title="History"

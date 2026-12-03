@@ -15,7 +15,7 @@ export type RunEvidence = {
 export const RunEvidenceContext = createContext<RunEvidence | null>(null)
 
 export type RailRoute = {
-  docked: boolean
+  routed: boolean
   pick: (runId: string, evidenceId: string) => void
 }
 
@@ -46,7 +46,7 @@ export function useChatPins(): ChatPins | null {
 
 export function useRailRoute(): RailRoute | null {
   const rail = useContext(EvidenceRailContext)
-  return rail?.docked === true ? rail : null
+  return rail?.routed === true ? rail : null
 }
 
 export function useEvidenceInRail(requestId: string): boolean {

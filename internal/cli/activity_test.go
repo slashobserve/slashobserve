@@ -314,6 +314,9 @@ func TestDescribeCoversEveryEventType(t *testing.T) {
 		{"access_request.opened", `{"object":{"kind":"dashboard","id":"d"},"title":"Checkout"}`, `asked for comment access to the dashboard "Checkout"`},
 		{"access_request.opened", `{"object":{"kind":"observation","id":"o"},"title":""}`, `asked for comment access to an observation`},
 		{"access_request.granted", `{"object":{"kind":"dashboard","id":"d"},"title":"Checkout","requested_by":{"kind":"user","id":"u","name":"Ada"}}`, `granted comment access to the dashboard "Checkout" asked for by Ada`},
+		{"datasource_access.requested", `{"uid":"audit"}`, `asked Admins for read access to the datasource audit`},
+		{"datasource_access.granted", `{"uid":"audit","name":"Audit","requested_by":{"id":"u","name":"Ada"}}`, `granted read access to the datasource "Audit" asked for by Ada; everyone can read it now`},
+		{"datasource_access.declined", `{"uid":"audit","name":"Audit","requested_by":{"id":"u","name":"Ada"}}`, `declined read access to the datasource "Audit" asked for by Ada`},
 	}
 	for _, tc := range cases {
 		event, err := decode[activityEvent]([]byte(activityJSON(1, tc.kind, "Sam", "2026-11-01T10:00:00Z", tc.data)))

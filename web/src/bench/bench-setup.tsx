@@ -31,11 +31,7 @@ function SetupCard({
   )
 }
 
-export function BenchSetup({
-  besideScopeBar = true,
-}: {
-  besideScopeBar?: boolean
-}) {
+export function BenchSetup() {
   const { principal } = useRouteContext({ from: "/_authed" })
   const admin = principal.role === "admin"
   const editor = roleAtLeast(principal.role, "editor")
@@ -50,9 +46,8 @@ export function BenchSetup({
           Nothing to observe yet
         </h2>
         <p className="text-[13px] text-muted-foreground">
-          {besideScopeBar
-            ? "The agent answers only from your datasources. Connect one and the scope bar fills in."
-            : "The agent answers only from your datasources. Connect one to start asking."}
+          The agent answers only from your datasources. Connect one and the
+          scope bar fills in.
         </p>
       </div>
       <ul

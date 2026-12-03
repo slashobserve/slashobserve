@@ -38,6 +38,29 @@ export function railRun<T extends RailRun>(
   )
 }
 
+export function railDiff<T extends { requestId: string }>(
+  diffs: readonly T[],
+  pickedRun: string | null,
+  shownRun: string | null
+): T | null {
+  return (
+    diffs.find((diff) => diff.requestId === pickedRun) ??
+    diffs.find((diff) => diff.requestId === shownRun) ??
+    diffs.at(-1) ??
+    null
+  )
+}
+
+export function pickedFirst<T extends { id: string }>(
+  items: readonly T[],
+  picked: string | null
+): readonly T[] {
+  const first = items.find((item) => item.id === picked)
+  return first === undefined
+    ? items
+    : [first, ...items.filter((item) => item !== first)]
+}
+
 export function railFigureId(requestId: string, evidenceId: string): string {
   return `rail-${evidenceElementId(requestId, evidenceId)}`
 }
@@ -263,15 +286,16 @@ export function liveRunId(
     summary: {
       status: "queued" | "running" | "succeeded" | "failed"
       kind?: "build" | "investigate" | undefined
+      intent?: "ask" | "apply" | undefined
       redacted: boolean
     }
   }[]
 ): string | null {
   const last = turns.at(-1)
   if (last === undefined) return null
-  const { status, kind, redacted } = last.summary
+  const { status, kind, intent, redacted } = last.summary
   return (status === "queued" || status === "running") &&
-    kind === "investigate" &&
+    (kind === "investigate" || intent === "ask") &&
     !redacted
     ? last.id
     : null

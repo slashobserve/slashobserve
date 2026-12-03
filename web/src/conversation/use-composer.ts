@@ -60,6 +60,19 @@ import {
 import { maxPromptLength } from "@/prompts/rules"
 
 import {
+  queuedTurnProblem,
+  refreshQueuedChat,
+  useQueueTurn,
+  type QueuedTurn,
+} from "@/chat/queued-turn"
+
+import {
+  allowedKinds,
+  chosenKind,
+  sentCommand,
+  type RunKind,
+} from "./composer-kind"
+import {
   agentLoadOf,
   defaultDelivery,
   deliveryGate,
@@ -70,6 +83,7 @@ import {
   type GateInput,
   type Place,
 } from "./delivery"
+import { useSentModel, withModel } from "./model-choice"
 import {
   planSend,
   threadTargetOf,
@@ -93,6 +107,7 @@ import {
 export type SentResult =
   | { via: "thread"; sent: SentMessage }
   | { via: "chat"; request: ObserveRequest; opens: Opens }
+  | { via: "queued"; queued: QueuedTurn | null }
 
 export type ComposerInput = {
   subject: Subject | null
@@ -108,6 +123,8 @@ export type ComposerInput = {
   scope?: TurnScope | undefined
   timeZone?: string
   runningRequestId?: string | undefined
+  defaultKind?: RunKind | undefined
+  queues?: boolean
 }
 
 export type Failure = { text: string; invalid: boolean }
@@ -126,6 +143,9 @@ export type ComposerModel = {
   commands: readonly PageCommand[]
   command: PageCommand | null
   clearCommand: () => void
+  kind: RunKind | null
+  kinds: readonly RunKind[]
+  setKind: (kind: RunKind) => void
   mention: InlineMention
   picks: MentionPicks
   agents: readonly MentionAgent[]
@@ -251,6 +271,8 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
   const replyToThread = useReplyToThread(target)
   const applyChange = useApplySuggestedChange(target)
   const createRequest = useCreateObserveRequest()
+  const queueTurn = useQueueTurn()
+  const chosenModel = useSentModel()
 
   async function deliver(send: Send): Promise<SentResult> {
     switch (send.via) {
@@ -291,12 +313,26 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       case "chat.turn":
         return {
           via: "chat",
-          request: await createRequest.mutateAsync({
-            ...send.input,
-            ...(timeZone === undefined ? {} : { timeZone }),
-          }),
+          request: await createRequest.mutateAsync(
+            withModel(
+              {
+                ...send.input,
+                ...(timeZone === undefined ? {} : { timeZone }),
+              },
+              chosenModel()
+            )
+          ),
           opens: send.opens,
         }
+      case "chat.queue": {
+        const chat = await queueTurn.mutateAsync(
+          withModel(
+            { chatId: send.chatId, prompt: send.prompt, kind: send.kind },
+            chosenModel()
+          )
+        )
+        return { via: "queued", queued: chat.queued_turn }
+      }
     }
   }
 
@@ -306,7 +342,8 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       openThread.isPending ||
       replyToThread.isPending ||
       applyChange.isPending ||
-      createRequest.isPending,
+      createRequest.isPending ||
+      queueTurn.isPending,
   }
 }
 
@@ -317,6 +354,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   const text = input.draft?.value ?? localText
   const writeText = input.draft?.onChange ?? setLocalText
   const [command, setCommand] = useState<PageCommand | null>(null)
+  const [picked, setPicked] = useState<RunKind | null>(null)
   const [chosen, setChosen] = useState<Partial<Delivery>>({})
   const [cursor, setCursor] = useState<HistoryCursor>(freshCursor)
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 })
@@ -343,6 +381,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   if (seenKey !== key) {
     setSeenKey(key)
     setChosen({})
+    setPicked(null)
   }
   const field = useRef<HTMLTextAreaElement | null>(null)
   const mention = useInlineMention()
@@ -359,6 +398,18 @@ export function useComposer(input: ComposerInput): ComposerModel {
             (place.chatId === null && subject === null)
         )
       : []
+  const kinds =
+    place.kind === "chat"
+      ? allowedKinds({
+          canInvestigate: commands.includes("investigate"),
+          onDashboard: subject?.kind === "dashboard",
+        })
+      : []
+  const kind =
+    kinds.length === 0
+      ? null
+      : chosenKind(picked, input.defaultKind ?? "ask", kinds)
+  const effectiveCommand = sentCommand(kind, command)
   const wire = picks.wire(cleanText(text))
   const delivery = chosenDelivery(place, wire, chosen)
   const gate = deliveryGate(input.gate, delivery)
@@ -420,10 +471,19 @@ export function useComposer(input: ComposerInput): ComposerModel {
     setAnnouncement((current) => ({ text: next, count: current.count + 1 }))
   }
 
+  function takeTyped(next: PageCommand) {
+    if (next === "investigate") {
+      setPicked("investigate")
+      setCommand(null)
+    } else {
+      setCommand(next)
+    }
+  }
+
   function setText(value: string, caret?: number) {
     const taken = takeCommand(value, commands)
     if (taken !== null) {
-      setCommand(taken.command)
+      takeTyped(taken.command)
       announce(`${commandLabels[taken.command]} on`)
       writeText(taken.rest)
     } else {
@@ -446,6 +506,11 @@ export function useComposer(input: ComposerInput): ComposerModel {
     announce("")
   }
 
+  function setKind(next: RunKind) {
+    setPicked(next)
+    setCommand(null)
+  }
+
   function turnTo() {
     setChosen((current) => ({
       ...current,
@@ -465,14 +530,15 @@ export function useComposer(input: ComposerInput): ComposerModel {
       history.entries,
       cursor,
       direction,
-      withCommand(command, text)
+      withCommand(effectiveCommand, text)
     )
     if (step === null) return false
     setCursor(step.cursor)
     setCommand(null)
+    setPicked(null)
     const restored = picks.adopt(step.text)
     const taken = takeCommand(restored, commands)
-    if (taken !== null) setCommand(taken.command)
+    if (taken !== null) takeTyped(taken.command)
     writeText(taken?.rest ?? restored)
     dispatch({ type: "edited", place: key })
     requestAnimationFrame(() => {
@@ -499,9 +565,12 @@ export function useComposer(input: ComposerInput): ComposerModel {
   }
 
   function sent() {
-    if (delivery.to === "agent") history.record(withCommand(command, wire))
+    if (delivery.to === "agent") {
+      history.record(withCommand(effectiveCommand, wire))
+    }
     writeText("")
     setCommand(null)
+    setPicked(null)
     setChosen({})
     setCursor(freshCursor)
     returnFocus()
@@ -510,7 +579,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
   function supersede(via: Send["via"]) {
     void queryClient.invalidateQueries({
       queryKey:
-        via === "chat.turn"
+        via === "chat.turn" || via === "chat.queue"
           ? observeKeys.mineAll()
           : threadKeys.list(mentionTarget ?? ""),
     })
@@ -521,6 +590,42 @@ export function useComposer(input: ComposerInput): ComposerModel {
       clientId: newClientId(),
     })
     returnFocus()
+  }
+
+  function sendFailure(plan: Send, error: unknown): Failure | null {
+    switch (plan.via) {
+      case "chat.turn":
+        return chatFailureText(error)
+      case "chat.queue": {
+        const problem = queuedTurnProblem(error)
+        if (problem === null) return chatFailureText(error)
+        void refreshQueuedChat(queryClient, plan.chatId)
+        return { text: problem, invalid: false }
+      }
+      default:
+        return threadFailureText(error)
+    }
+  }
+
+  function planTurn(turn: {
+    body: string
+    clientId: string
+    kind: RunKind | null
+    command: PageCommand | null
+  }) {
+    const plan = planSend(place, subject, delivery, {
+      body: turn.body,
+      clientId: turn.clientId,
+      command: turn.command,
+      kind: turn.kind,
+      queues: input.queues === true,
+      target: input.target,
+      replyToId: input.replyToId,
+      range: input.range,
+      scope: input.scope,
+      toChosen: chosen.to !== undefined,
+    })
+    return plan
   }
 
   async function submit() {
@@ -567,15 +672,11 @@ export function useComposer(input: ComposerInput): ComposerModel {
       fail({ text: liveBlock, invalid: false })
       return
     }
-    const plan = planSend(place, subject, delivery, {
+    const plan = planTurn({
       body: wire,
       clientId: store.getState().clientId,
-      command,
-      target: input.target,
-      replyToId: input.replyToId,
-      range: input.range,
-      scope: input.scope,
-      toChosen: chosen.to !== undefined,
+      kind,
+      command: effectiveCommand,
     })
     if ("error" in plan) {
       fail({ text: plan.error, invalid: true })
@@ -595,11 +696,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
         supersede(plan.via)
         return
       }
-      fail(
-        plan.via === "chat.turn"
-          ? chatFailureText(error)
-          : threadFailureText(error)
-      )
+      fail(sendFailure(plan, error))
       return
     }
     if (
@@ -626,7 +723,9 @@ export function useComposer(input: ComposerInput): ComposerModel {
         result.sent.to === "agent" ? "Sent to the agent" : "Comment added"
       )
     } else {
-      announce("Sent to the agent")
+      announce(
+        result.via === "queued" ? "Follow-up queued" : "Sent to the agent"
+      )
     }
     try {
       await input.onSent(result)
@@ -658,6 +757,9 @@ export function useComposer(input: ComposerInput): ComposerModel {
     commands,
     command,
     clearCommand,
+    kind,
+    kinds,
+    setKind,
     mention,
     picks,
     agents,

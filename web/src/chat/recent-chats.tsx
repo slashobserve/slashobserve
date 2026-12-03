@@ -45,7 +45,7 @@ function BenchRow({ chat }: { chat: Chat }) {
             <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
           </span>
         )}
-        <span className="w-[60px] text-right narrow:ml-auto narrow:w-auto">
+        <span className="min-w-[60px] text-right whitespace-nowrap narrow:ml-auto narrow:min-w-0">
           <RelativeTime iso={chat.last_turn_at} />
         </span>
       </span>
@@ -90,7 +90,7 @@ export function RecentChats() {
           </Button>
         </div>
       ) : (
-        <ul aria-busy={query.isPending} className="flex flex-col">
+        <ul aria-busy={query.isPending} className="flex flex-col gap-0.5">
           {query.isPending
             ? Array.from({ length: 3 }, (_, index) => (
                 <li key={index} className="px-3 py-1 narrow:px-0">

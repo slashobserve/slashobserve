@@ -1,24 +1,61 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react"
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useId,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react"
 import { Link } from "@tanstack/react-router"
+import { CheckIcon, EllipsisIcon, ShareIcon } from "lucide-react"
+import { toast } from "sonner"
 
-import { CopyButton } from "@/components/copy-button"
-import { RelativeTime } from "@/components/relative-time"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { observationLink } from "@/lib/links"
 import { describeRange } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
 import {
+  CiteChips,
   Claims,
   Coverage,
   EvidenceFigure,
+  LeadSentence,
   revealEvidence,
-  RuledOut,
-  ShowEvidenceInRail,
+  RichText,
 } from "@/bench/claims"
-import { evidenceItems } from "@/bench/claims-model"
-import { useEvidenceInRail } from "@/bench/evidence-context"
-import { CreateObservation } from "@/conversation/answer-card"
+import {
+  causeRow,
+  evidenceItems,
+  leadItem,
+  leadMoment,
+  leadSentence,
+  notCheckedLine,
+  datasourceNames,
+  refusedText,
+  ruledOutItems,
+  startsWithText,
+  strengthDetail,
+  strengthText,
+  textParts,
+  type EvidenceItem,
+} from "@/bench/claims-model"
+import { RunEvidenceContext, useEvidenceInRail } from "@/bench/evidence-context"
+import { evidenceDataPanel } from "@/bench/evidence-rail-model"
+import { LeadChart } from "@/bench/lead-chart"
+import { PinEvidence, PinStatus } from "@/bench/pin-evidence"
+import {
+  CreateObservation,
+  EvidenceInSheet,
+  EvidenceToggle,
+} from "@/conversation/answer-card"
 
 import { EvidencePanel } from "./evidence-panel"
 import { MakeDashboardAction, PinAction } from "./finding-actions"
@@ -47,6 +84,169 @@ const variants = {
 
 type FindingVariant = keyof typeof variants
 
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 border-t py-2.5 narrow:grid-cols-1 narrow:gap-y-1">
+      <dt className="pt-px text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="text-sm leading-relaxed wrap-anywhere">{children}</dd>
+    </div>
+  )
+}
+
+function plain(text: string) {
+  return <RichText parts={textParts(text, [])} />
+}
+
+function FindingTable({
+  finding,
+  items,
+  onPick,
+}: {
+  finding: Finding
+  items: readonly EvidenceItem[]
+  onPick: (evidenceId: string) => void
+}) {
+  const cause = causeRow(finding)
+  const strength = strengthText(finding)
+  const detail = strengthDetail(finding)
+  const ruledOut = ruledOutItems(finding)
+  const notChecked = finding.not_checked ?? []
+  const names = useMemo(() => datasourceNames(finding), [finding])
+  const refused = refusedText(finding.reads_refused ?? 0)
+  const nextSteps = finding.next_steps ?? []
+  const confirmed = (finding.strength ?? 0) > 0
+  return (
+    <dl aria-label="Finding" className="flex flex-col border-b">
+      {cause === null ? null : (
+        <Row label="Cause">
+          <strong className="font-semibold">{plain(cause.summary)}</strong>
+          {cause.mechanism === null ? null : <> {plain(cause.mechanism)}</>}
+          <CiteChips evidence={cause.evidence} items={items} onPick={onPick} />
+        </Row>
+      )}
+      {strength === null ? null : (
+        <Row label="Strength">
+          <span
+            className={cn(
+              "mr-2 inline-flex items-center gap-1 rounded-chip px-1.5 py-px text-[13px] font-medium",
+              confirmed
+                ? "bg-status-ok-container text-status-ok"
+                : "bg-status-warning-container text-status-warning"
+            )}
+          >
+            {confirmed ? (
+              <CheckIcon aria-hidden="true" className="size-3.5" />
+            ) : null}
+            {strength}
+          </span>
+          {detail === null ? null : (
+            <span className="text-muted-foreground">
+              {plain(detail.text)}
+              <CiteChips
+                evidence={detail.evidence}
+                items={items}
+                onPick={onPick}
+              />
+            </span>
+          )}
+        </Row>
+      )}
+      {ruledOut.length === 0 ? null : (
+        <Row label="Ruled out">
+          {ruledOut.map((entry, index) => (
+            <span key={index}>
+              {index === 0 ? null : ", "}
+              {plain(entry.text)}
+              <CiteChips
+                evidence={entry.evidence}
+                items={items}
+                onPick={onPick}
+              />
+            </span>
+          ))}
+        </Row>
+      )}
+      {notChecked.length === 0 && refused === null ? null : (
+        <Row label="Not checked">
+          {notChecked
+            .map((item) => {
+              const line = notCheckedLine(item, names)
+              return `${line.name} (${line.why})`
+            })
+            .join(" · ")}
+          {refused === null ? null : (
+            <span className="block text-xs text-muted-foreground">
+              {refused}
+            </span>
+          )}
+        </Row>
+      )}
+      {nextSteps.length === 0 ? null : (
+        <Row label={nextSteps.length === 1 ? "Next step" : "Next steps"}>
+          {nextSteps.length === 1 ? (
+            plain(nextSteps[0] ?? "")
+          ) : (
+            <ul className="list-disc pl-5">
+              {nextSteps.map((step, index) => (
+                <li key={index}>{plain(step)}</li>
+              ))}
+            </ul>
+          )}
+        </Row>
+      )}
+    </dl>
+  )
+}
+
+function FindingMenu({
+  finding,
+  written,
+  onWritten,
+  actions,
+}: {
+  finding: Finding
+  written: boolean
+  onWritten: () => void
+  actions: ReactNode
+}) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(finding.markdown)
+      toast.success("Copied the answer")
+    } catch {
+      toast.error("Could not copy the answer")
+    }
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Finding actions"
+            className="ml-auto text-muted-foreground hover:text-foreground narrow:w-11! narrow:flex-none!"
+          />
+        }
+      >
+        <EllipsisIcon aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-[264px]">
+        {actions}
+        <DropdownMenuItem onClick={onWritten}>
+          {written
+            ? "Hide the finding as written"
+            : "Show the finding as written"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => void copy()}>
+          Copy answer
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function FindingCard({
   finding,
   showOpenLink,
@@ -54,6 +254,7 @@ export function FindingCard({
   actions,
   variant = "card",
   canSave = false,
+  onShareIntoThread,
 }: {
   finding: Finding
   showOpenLink: boolean
@@ -61,18 +262,45 @@ export function FindingCard({
   actions?: ReactNode
   variant?: FindingVariant | undefined
   canSave?: boolean | undefined
+  onShareIntoThread?: (() => void) | undefined
 }) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
   const items = useMemo(() => evidenceItems(finding), [finding])
   const [picked, setPicked] = useState<string | null>(null)
+  const [unfolded, setUnfolded] = useState(false)
+  const [writtenShown, setWrittenShown] = useState(false)
+  const evidenceId = useId()
   const layout = variants[variant]
   const observationId = finding.observation_id
   const requestId = finding.agent_request_id ?? finding.id
+  const run = useContext(RunEvidenceContext)
+  const inRun = run?.requestId === requestId
   const inRail = useEvidenceInRail(requestId)
   const claims = finding.claims ?? []
+  const cause = finding.root_cause ?? null
+  const lead = leadSentence(finding)
+  const leadEntry = useMemo(() => {
+    const item = leadItem(
+      finding,
+      items,
+      (id) => panels.find((panel) => panel.id === id)?.type === "timeseries"
+    )
+    const panel = item === null ? null : evidenceDataPanel(panels, item.id)
+    return item === null || panel === null ? null : { item, panel }
+  }, [finding, items, panels])
+  const moment = useMemo(() => leadMoment(finding), [finding])
+  const inlinePanels = panels.filter((panel) => panel.id !== leadEntry?.item.id)
+  const creates =
+    observationId === null && canSave && finding.agent_request_id !== null
+  const startsWith = startsWithText({
+    cause: cause !== null,
+    evidence: leadEntry?.item.label ?? null,
+    ledger: (finding.hypotheses ?? []).length > 0,
+  })
 
   function pick(id: string) {
     setPicked(id)
+    if (id !== leadEntry?.item.id) setUnfolded(true)
     revealEvidence(requestId, id)
   }
 
@@ -83,33 +311,125 @@ export function FindingCard({
       <FindingMarkdown markdown={finding.markdown} agent />
     </Suspense>
   )
+  const structured = cause !== null || claims.length > 0
   return (
-    <div className={cn("flex flex-col", layout.frame)}>
-      {claims.length === 0 ? (
-        <div className={layout.text}>{written}</div>
-      ) : (
-        <>
-          <Claims
-            claims={claims}
-            items={items}
-            selected={picked}
-            onPick={pick}
-          />
-          <details className="text-[13px]">
-            <summary className="cursor-pointer text-muted-foreground">
-              Show the finding as written
-            </summary>
-            <div className={cn("pt-2", layout.text)}>{written}</div>
-          </details>
-        </>
+    <div
+      className={cn(
+        "flex flex-col",
+        inRun && variant === "card" ? "gap-3" : layout.frame
       )}
-      <RuledOut finding={finding} items={items} onPick={pick} />
-      <Coverage finding={finding} />
-      {panels.length > 0 && !inRail ? (
-        <div className="@container">
+    >
+      {cause !== null ? (
+        <FindingTable finding={finding} items={items} onPick={pick} />
+      ) : claims.length > 0 ? (
+        <>
+          <div className="flex flex-col gap-2">
+            {lead === null ? null : (
+              <LeadSentence lead={lead} finding={finding} />
+            )}
+            <Claims
+              claims={claims}
+              items={items}
+              selected={picked}
+              onPick={pick}
+            />
+          </div>
+          <Coverage finding={finding} band={inRun && variant === "card"} />
+        </>
+      ) : (
+        <div className={layout.text}>{written}</div>
+      )}
+      {leadEntry === null ? null : (
+        <LeadChart
+          finding={finding}
+          requestId={requestId}
+          item={leadEntry.item}
+          panel={leadEntry.panel}
+          moment={moment}
+          selected={picked === leadEntry.item.id && !inRail}
+        />
+      )}
+      {inRun ? null : (
+        <p className="text-xs text-muted-foreground">
+          Evidence from {describeRange(finding.from, finding.to)}.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2 narrow:[&>*]:h-11 narrow:[&>*]:flex-1">
+        {creates && finding.agent_request_id !== null ? (
+          <CreateObservation
+            requestId={finding.agent_request_id}
+            variant="primary"
+            className="narrow:basis-full!"
+          />
+        ) : null}
+        {onShareIntoThread === undefined || observationId !== null ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onShareIntoThread}
+          >
+            <ShareIcon aria-hidden="true" />
+            Share into a thread
+          </Button>
+        )}
+        {inRun ? (
+          <span className="contents narrow:hidden">
+            <PinEvidence requestId={requestId} items={items} />
+          </span>
+        ) : null}
+        {inRail ? (
+          <EvidenceInSheet
+            requestId={requestId}
+            count={items.length}
+            first={leadEntry?.item.id ?? items[0]?.id ?? ""}
+          />
+        ) : inlinePanels.length === 0 ? null : (
+          <EvidenceToggle
+            count={panels.length}
+            unfolded={unfolded}
+            controls={evidenceId}
+            onToggle={() => setUnfolded(!unfolded)}
+          />
+        )}
+        {observationId !== null ? <PinAction finding={finding} /> : null}
+        {panels.length > 0 && observationId !== null ? (
+          <MakeDashboardAction finding={finding} chatId={chatId} />
+        ) : null}
+        {showOpenLink && observationId !== null ? (
+          <Link
+            {...observationLink(observationId)}
+            className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+          >
+            Open observation
+          </Link>
+        ) : null}
+        {creates && startsWith !== null ? (
+          <p className="text-xs text-muted-foreground narrow:hidden">
+            {startsWith}
+          </p>
+        ) : null}
+        <FindingMenu
+          finding={finding}
+          written={writtenShown}
+          onWritten={() => setWrittenShown(!writtenShown)}
+          actions={actions}
+        />
+      </div>
+      {inRun ? <PinStatus requestId={requestId} items={items} /> : null}
+      {writtenShown && structured ? (
+        <section
+          aria-label="The finding as written"
+          className={cn("border-t pt-2", layout.text)}
+        >
+          {written}
+        </section>
+      ) : null}
+      {unfolded && !inRail && inlinePanels.length > 0 ? (
+        <div id={evidenceId} className="@container">
           <div className={cn("grid grid-cols-1 gap-2.5", layout.grid)}>
-            {panels.map((panel, index) => {
-              const item = items[index]
+            {inlinePanels.map((panel) => {
+              const item = items.find((entry) => entry.id === panel.id)
               const chart = (
                 <EvidencePanel
                   findingId={finding.id}
@@ -136,52 +456,6 @@ export function FindingCard({
           </div>
         </div>
       ) : null}
-      {panels.length > 0 && inRail ? (
-        <div>
-          <ShowEvidenceInRail requestId={requestId} items={items} />
-        </div>
-      ) : null}
-      <p className="text-xs text-muted-foreground">
-        {variant === "page" ? (
-          `Evidence from ${describeRange(finding.from, finding.to)}.`
-        ) : (
-          <>
-            Found <RelativeTime iso={finding.created_at} />,{" "}
-            {describeRange(finding.from, finding.to)}
-          </>
-        )}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        {observationId === null &&
-        canSave &&
-        finding.agent_request_id !== null ? (
-          <CreateObservation
-            requestId={finding.agent_request_id}
-            variant="outline"
-          />
-        ) : null}
-        {observationId !== null ? <PinAction finding={finding} /> : null}
-        {panels.length > 0 && observationId !== null ? (
-          <MakeDashboardAction finding={finding} chatId={chatId} />
-        ) : null}
-        <CopyButton
-          text={finding.markdown}
-          label="Copy answer"
-          variant="ghost"
-          size="sm"
-        >
-          Copy answer
-        </CopyButton>
-        {actions}
-        {showOpenLink && observationId !== null ? (
-          <Link
-            {...observationLink(observationId)}
-            className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-          >
-            Open observation
-          </Link>
-        ) : null}
-      </div>
     </div>
   )
 }

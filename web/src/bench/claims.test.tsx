@@ -43,7 +43,7 @@ const run = { requestId: "r1", finding, panels: evidencePanels(finding) }
 function inBench(ui: ReactNode, docked: boolean) {
   const pick = vi.fn()
   const result = renderWithProviders(
-    <EvidenceRailContext value={{ docked, pick }}>
+    <EvidenceRailContext value={{ routed: docked, pick }}>
       <RunEvidenceContext value={run}>{ui}</RunEvidenceContext>
     </EvidenceRailContext>,
     { route: { path: "/", url: "/" } }

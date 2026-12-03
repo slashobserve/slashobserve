@@ -279,6 +279,7 @@ export type ObserveTurn = {
   asOf?: string
   datasourceUids?: string[]
   services?: string[]
+  model?: string
 }
 
 type AppliedChange = {
@@ -322,6 +323,7 @@ export function useCreateObserveRequest() {
       asOf,
       datasourceUids,
       services,
+      model,
       ...asked
     }: ObserveInput) =>
       resendOnceOffline(clientId, () =>
@@ -350,6 +352,7 @@ export function useCreateObserveRequest() {
               ? {}
               : { observation_id: observationId }),
             ...optionalZone(askZone(timeZone)),
+            ...(model === undefined ? {} : { model }),
           },
         })
       )
@@ -476,14 +479,16 @@ export function sharePreviewQuery(id: string, to: ShareTo) {
   })
 }
 
+export type ShareInput = ShareTo & { note?: string }
+
 export function useShareAnswer(id: string, target: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (to: ShareTo) =>
+    mutationFn: ({ note, ...to }: ShareInput) =>
       api
         .POST("/observe/{id}/share", {
           params: { path: { id } },
-          body: shareBody(to),
+          body: { ...shareBody(to), ...(note === undefined ? {} : { note }) },
         })
         .then(unwrap),
     onSuccess: () => {
@@ -559,7 +564,14 @@ export function useConcludeRequest(id: string) {
         .POST("/observe/{id}/conclude", { params: { path: { id } } })
         .then(unwrap)
         .then((body) => body.request),
-    onSuccess: (request) => recordRequest(queryClient, request),
+    onSuccess: (request) => {
+      recordRequest(queryClient, request)
+      if (request.id !== id) {
+        void queryClient.invalidateQueries({
+          queryKey: observeKeys.request(id),
+        })
+      }
+    },
   })
 }
 

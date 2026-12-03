@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Link, useRouteContext } from "@tanstack/react-router"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { ApiError, sentence } from "@/api/errors"
 import { ScrollPane } from "@/components/scroll-pane"
@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { latestDashboardQuery } from "@/dashboards/queries"
 import { useDocumentTitle } from "@/lib/document-title"
 import { agentZone } from "@/lib/time"
+import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 import { orderTurns, runningOwnTurnId } from "@/observe/conversation"
 import {
@@ -21,11 +22,17 @@ import { privateChatText, runWords } from "@/observe/run-words"
 import { revisionsQuery } from "@/revisions/queries"
 
 import { Composer } from "@/conversation/composer"
+import type { RunKind } from "@/conversation/composer-kind"
+import {
+  defaultKindAfter,
+  followUpPlaceholder,
+  runHint,
+} from "@/conversation/composer-run"
 import { ungated } from "@/conversation/delivery"
 import type { Opens, Subject } from "@/conversation/send-plan"
 import { useComposer } from "@/conversation/use-composer"
 
-import { ExampleChips } from "@/home/task-card"
+import { ExampleChips } from "./example-chips"
 
 import { ChatScope } from "@/bench/chat-scope"
 import { draftOf } from "@/bench/scope"
@@ -33,8 +40,12 @@ import { EvidenceRail } from "@/bench/evidence-rail"
 
 import { AskAgainButton, useAskInChat } from "./ask-again"
 import { useChat } from "./chats-queries"
+import { collapsesTurn } from "./collapsed-model"
+import { CollapsedRun } from "./collapsed-run"
 import { useOpenSent } from "./open-sent"
-import { useChatScroll } from "./chat-scroll"
+import { useChatScroll, usePinnedPadding } from "./chat-scroll"
+import { QueuedTurnRow } from "./queued-row"
+import type { QueuedTurn } from "./queued-turn"
 import { RequestNotFound } from "./request-not-found"
 import { RequestTurn, type TurnSummary } from "./request-turn"
 import { offersFollowUps } from "./turn-model"
@@ -67,7 +78,7 @@ function TurnSkeleton() {
 
 function ConversationSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[760px] pt-2">
+    <div className="mx-auto w-full max-w-[820px] pt-2">
       <TurnSkeleton />
     </div>
   )
@@ -83,7 +94,7 @@ function LoadError({
   onRetry: () => void
 }) {
   return (
-    <div className="mx-auto w-full max-w-[760px]">
+    <div className="mx-auto w-full max-w-[820px]">
       <Alert variant="destructive">
         <AlertTitle>Could not load this request</AlertTitle>
         <AlertDescription>
@@ -138,12 +149,21 @@ function PaneHeading({ requestId }: { requestId: string }) {
   )
 }
 
+type ComposerState = {
+  active: boolean
+  defaultKind: RunKind
+  replaying: boolean
+  afterFinding: boolean
+  scoped: boolean
+  queued: boolean
+}
+
 function ConversationComposer({
   chatId,
   subject,
   dashboardTitle,
   panel,
-  disabled,
+  state,
   runningRequestId,
   onSent,
 }: {
@@ -151,39 +171,52 @@ function ConversationComposer({
   subject: Subject | null
   dashboardTitle: string | undefined
   panel: ChatPanel | null
-  disabled: boolean
+  state: ComposerState
   runningRequestId: string | undefined
   onSent: (request: ObserveRequest, opens: Opens) => Promise<void>
 }) {
+  const narrow = useNarrow()
   const model = useComposer({
     subject,
     place: { kind: "chat", chatId },
     target: panelTarget(panel),
     gate: ungated,
     runningRequestId,
+    defaultKind: state.defaultKind,
+    queues: state.active,
     onSent: (sent) =>
       sent.via === "chat" ? onSent(sent.request, sent.opens) : undefined,
   })
   useFocusOnPanel(panel, model.field)
+  const hint = runHint(state.active, state.queued)
+  const about =
+    subject?.kind === "dashboard" || subject?.kind === "observation"
+      ? subject.kind
+      : null
   return (
     <Composer
       model={model}
       layout="page"
       rows={2}
-      disabled={disabled}
+      importLink={false}
+      run={hint === null ? undefined : { hint }}
       contextChips={[
         ...(dashboardTitle === undefined
           ? []
-          : [{ id: "dashboard", label: dashboardTitle }]),
+          : [{ id: "dashboard", label: `Dashboard: ${dashboardTitle}` }]),
         ...panelChips(panel),
       ]}
-      placeholder={
-        subject?.kind === "dashboard"
-          ? `Ask about ${dashboardTitle ?? "this dashboard"}`
-          : subject?.kind === "observation"
-            ? "Ask about this observation"
-            : "Ask a follow-up, or describe a dashboard to build"
-      }
+      placeholder={followUpPlaceholder({
+        active: state.active,
+        kind: model.command === null ? model.kind : null,
+        about,
+        dashboardTitle,
+        replaying: state.replaying,
+        afterFinding: state.afterFinding,
+        scoped: state.scoped,
+        narrow,
+        queued: state.queued,
+      })}
     />
   )
 }
@@ -202,10 +235,24 @@ type ViewProps = {
   readOnly: boolean
   panel: ChatPanel | null
   scope: Scope | null | undefined
+  queued: QueuedTurn | null
   onSent: (request: ObserveRequest) => void
 }
 
 type Scope = NonNullable<ReturnType<typeof useChat>["data"]>["chat"]["scope"]
+
+function PinnedScope({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null)
+  usePinnedPadding(bar)
+  return (
+    <div
+      ref={bar}
+      className="sticky -top-3.5 z-10 -mx-6 self-stretch bg-background narrow:-mx-4 narrow:-mt-3.5"
+    >
+      {children}
+    </div>
+  )
+}
 
 function ConversationView({
   requestId,
@@ -221,6 +268,7 @@ function ConversationView({
   readOnly,
   panel,
   scope,
+  queued,
   onSent,
 }: ViewProps) {
   const { principal } = useRouteContext({ from: "/_authed" })
@@ -228,8 +276,17 @@ function ConversationView({
   const list = useRef<HTMLDivElement>(null)
   const pane = layout === "pane"
   const [initialTarget, setInitialTarget] = useState<string | null>(null)
+  const [earlierOnLoad, setEarlierOnLoad] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
   if (ready && initialTarget === null) {
-    setInitialTarget(turns.at(-1)?.id === requestId ? "" : requestId)
+    setEarlierOnLoad(new Set(turns.slice(0, -1).map((turn) => turn.id)))
+    const last = turns.at(-1)
+    setInitialTarget(
+      last?.id === requestId && isActiveStatus(last.summary.status)
+        ? ""
+        : requestId
+    )
   }
   const pinToEnd = useChatScroll(list, initialTarget)
 
@@ -268,13 +325,23 @@ function ConversationView({
     afterSent: focusList,
   })
 
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const agentOff = agent.data?.available === false
   const hasDashboard = subject?.kind === "dashboard"
   const latestTurn = turns.at(-1)
-  const waitingForAnswer =
-    !hasDashboard &&
-    latestTurn !== undefined &&
-    isActiveStatus(latestTurn.summary.status)
+  const latestActive =
+    latestTurn !== undefined && isActiveStatus(latestTurn.summary.status)
+  const replaying = scope?.as_of != null
+  const composerState: ComposerState = {
+    active: latestActive,
+    defaultKind: defaultKindAfter(latestTurn?.summary, replaying),
+    replaying,
+    afterFinding:
+      latestTurn?.summary.kind === "investigate" &&
+      latestTurn.summary.status === "succeeded",
+    scoped: scope != null,
+    queued: queued?.state === "waiting",
+  }
   const loadFrom = Math.max(0, turns.length - stepsLoadedTurns)
   const suggestsFollowUps =
     pane &&
@@ -297,9 +364,9 @@ function ConversationView({
           <PageTitle title={pageTitle} />
           <PageHeading heading={heading} />
           {chatId === null || scope === undefined ? null : (
-            <div className="w-full max-w-[760px] pt-2">
+            <PinnedScope>
               <ChatScope chatId={chatId} scope={scope} editable={!readOnly} />
-            </div>
+            </PinnedScope>
           )}
         </>
       )}
@@ -310,7 +377,7 @@ function ConversationView({
         tabIndex={-1}
         className={cn(
           "flex w-full flex-1 flex-col gap-[18px] pt-2 pb-6 outline-none",
-          !pane && "max-w-[760px]"
+          !pane && "max-w-[820px]"
         )}
       >
         {historyFailed ? (
@@ -324,54 +391,72 @@ function ConversationView({
         {initialTarget === null ? (
           <TurnSkeleton />
         ) : (
-          turns.map((turn, index) => (
-            <div
-              key={turn.id}
-              style={
-                index === turns.length - 1
-                  ? { viewTransitionName: "chat-prompt" }
-                  : undefined
-              }
-            >
-              <RequestTurn
+          turns.map((turn, index) =>
+            collapsesTurn(turn.summary, {
+              behind: turns.length - 1 - index,
+              earlierOnLoad: earlierOnLoad.has(turn.id),
+              opened: turn.id === requestId && requestId !== chatId,
+              expanded: expanded.has(turn.id),
+            }) ? (
+              <CollapsedRun
+                key={turn.id}
                 summary={turn.summary}
-                dashboardTitle={dashboardTitle}
-                loadSteps={index >= loadFrom || turn.id === requestId}
-                onRetried={appended}
-                buildOnScreen={pane && turn.id === requestId}
-                opensRunsIn={pane ? "build" : "chat"}
-                latest={index === turns.length - 1}
-                about={subject}
-                edit={
-                  !readOnly &&
-                  chatId !== null &&
-                  requestOrigin(turn.summary) === "observe"
-                    ? {
-                        chatId,
-                        subject,
-                        disabled: active,
-                        onSent: appended,
-                      }
-                    : undefined
-                }
-                answerActions={
-                  !readOnly &&
-                  index === turns.length - 1 &&
-                  requestOrigin(turn.summary) === "observe" &&
-                  turn.summary.requested_by.id === principal.id ? (
-                    <AskAgainButton
-                      prompt={turn.summary.prompt}
-                      subject={subject}
-                      chatId={chatId ?? undefined}
-                      disabled={active}
-                      onSent={openSent}
-                      afterSent={focusList}
-                    />
-                  ) : undefined
+                onExpand={() =>
+                  setExpanded((current) => new Set(current).add(turn.id))
                 }
               />
-            </div>
-          ))
+            ) : (
+              <div
+                key={turn.id}
+                style={
+                  index === turns.length - 1
+                    ? { viewTransitionName: "chat-prompt" }
+                    : undefined
+                }
+              >
+                <RequestTurn
+                  summary={turn.summary}
+                  dashboardTitle={dashboardTitle}
+                  loadSteps={index >= loadFrom || turn.id === requestId}
+                  onRetried={appended}
+                  buildOnScreen={pane && turn.id === requestId}
+                  opensRunsIn={pane ? "build" : "chat"}
+                  latest={index === turns.length - 1}
+                  about={subject}
+                  edit={
+                    !readOnly &&
+                    chatId !== null &&
+                    requestOrigin(turn.summary) === "observe"
+                      ? {
+                          chatId,
+                          subject,
+                          disabled: active,
+                          onSent: appended,
+                        }
+                      : undefined
+                  }
+                  answerActions={
+                    !readOnly &&
+                    index === turns.length - 1 &&
+                    requestOrigin(turn.summary) === "observe" &&
+                    turn.summary.requested_by.id === principal.id ? (
+                      <AskAgainButton
+                        prompt={turn.summary.prompt}
+                        subject={subject}
+                        chatId={chatId ?? undefined}
+                        disabled={active}
+                        onSent={openSent}
+                        afterSent={focusList}
+                      />
+                    ) : undefined
+                  }
+                />
+              </div>
+            )
+          )
+        )}
+        {queued === null || chatId === null || readOnly ? null : (
+          <QueuedTurnRow chatId={chatId} queued={queued} />
         )}
       </div>
     </>
@@ -396,8 +481,10 @@ function ConversationView({
           <div
             style={{ viewTransitionName: "chat-composer" }}
             className={cn(
-              "w-full bg-background pt-2 pb-1",
-              pane ? "flex-none" : "sticky -bottom-7 max-w-[760px]"
+              "w-full bg-background pt-2",
+              pane
+                ? "flex-none pb-1"
+                : "sticky -bottom-7 -mb-7 max-w-[820px] pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4"
             )}
           >
             {suggestsFollowUps ? (
@@ -420,19 +507,10 @@ function ConversationView({
               subject={subject}
               dashboardTitle={dashboardTitle}
               panel={panel}
-              disabled={waitingForAnswer}
+              state={composerState}
               runningRequestId={runningRequestId}
               onSent={openSent}
             />
-            {!agentOff ? (
-              <p className="mt-1.5 text-center text-xs text-muted-foreground">
-                {hasDashboard
-                  ? "The dashboard changes only when you choose Revise the dashboard on an answer."
-                  : waitingForAnswer
-                    ? "Wait for the answer, or cancel the run, then ask a follow-up."
-                    : "The agent sees the earlier messages of this chat."}
-              </p>
-            ) : null}
           </div>
         )}
       </div>
@@ -566,6 +644,7 @@ export function Conversation({
       historyBusy={revisions.isFetching}
       panel={panel}
       scope={chat.data?.chat.scope}
+      queued={chat.data?.chat.queued_turn ?? null}
       onSent={(request) => {
         setSent((previous) => [...previous, request])
         onSent?.(request)

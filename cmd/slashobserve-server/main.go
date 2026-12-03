@@ -504,7 +504,7 @@ func run() error {
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
-	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, url: findingURL})
+	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
 	revisionsService.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
 		_, err := threadsService.ReadMessage(ctx, by, messageID)
 		return err
@@ -570,6 +570,8 @@ func run() error {
 	defer stopClaims()
 	stopLiveText := startBackground(ctx, "live text listener", liveText.Run, logger)
 	defer stopLiveText()
+	stopQueuedTurns := startBackground(ctx, "queued chat turns", revisionsService.RunQueuedTurns, logger)
+	defer stopQueuedTurns()
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
 	defer stopAgentRuntime()
@@ -756,6 +758,7 @@ func findingOfRequest(service *findings.Service, findingURL func(f findings.Find
 
 type threadAnswers struct {
 	findings *findings.Service
+	runs     *revisions.Service
 	url      func(f findings.Finding) string
 }
 
@@ -767,6 +770,13 @@ func (a threadAnswers) RunAnswer(ctx context.Context, by auth.Principal, run pgt
 	answer, err := answerOf(run, f, by, a.url(f))
 	if err != nil {
 		return threads.Answer{}, false, err
+	}
+	summary, found, err := a.runs.RunSummary(ctx, run, by)
+	if err != nil {
+		return threads.Answer{}, false, err
+	}
+	if found {
+		answer.Run = &summary
 	}
 	return answer, true, nil
 }
@@ -810,8 +820,8 @@ func saveAnswerError(err error) error {
 }
 
 func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
-	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (revisions.SharedAnswer, error) {
-		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget, note string) (revisions.SharedAnswer, error) {
+		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID, Note: note})
 		if err != nil {
 			return revisions.SharedAnswer{}, shareAnswerError(err)
 		}
@@ -867,6 +877,8 @@ func shareAnswerError(err error) error {
 		return &revisions.ShareTargetError{Message: invalid.Message}
 	case errors.Is(err, threads.ErrRunNotFound):
 		return revisions.ErrRequestNotFound
+	case errors.Is(err, threads.ErrNoteTooLong):
+		return revisions.ErrShareNoteLong
 	case errors.Is(err, threads.ErrNoAnswer):
 		return revisions.ErrNoAnswerToShare
 	case errors.Is(err, threads.ErrNotShareable):
@@ -1002,8 +1014,10 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 		return false, nil
 	}
 	logger.Info("llm provider configured", slog.String("provider", provider), slog.String("model", model))
-	if err := requirePricedModel(cfg, model); err != nil {
-		return false, described("invalid_config", err)
+	for _, name := range append([]string{model}, cfg.LLM.Models...) {
+		if err := requirePricedModel(cfg, name); err != nil {
+			return false, described("invalid_config", err)
+		}
 	}
 	return true, nil
 }
@@ -1038,7 +1052,7 @@ func withBuiltInAgent(cfg config.LLM, observe revisions.ObserveOptions, opts []r
 	}
 	observe.Provider, observe.Model = provider, model
 	observe.Effort = reportedEffort(cfg)
-	return observe, append(opts, revisions.WithBuiltInAgent())
+	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithModels(cfg.Models))
 }
 
 func reportedEffort(llm config.LLM) string {

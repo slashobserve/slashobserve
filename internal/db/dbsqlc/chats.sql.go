@@ -12,7 +12,11 @@ import (
 )
 
 const archiveChat = `-- name: ArchiveChat :one
-WITH archived AS (
+WITH unqueued AS (
+  DELETE FROM chat_queued_turns q
+  USING chats c
+  WHERE q.chat_id = c.id AND c.id = $1 AND c.owner_kind = $2 AND c.owner_id = $3
+), archived AS (
   UPDATE chats SET archived_at = coalesce(archived_at, clock_timestamp())
   WHERE chats.id = $1 AND owner_kind = $2 AND owner_id = $3
   RETURNING id, owner_kind, owner_id, title, dashboard_id, observation_id, pinned_at, archived_at, created_at, last_turn_at, scope
@@ -223,7 +227,7 @@ func (q *Queries) GetOwnChatScope(ctx context.Context, arg GetOwnChatScopeParams
 }
 
 const listChatRequests = `-- name: ListChatRequests :many
-SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls FROM agent_requests WHERE chat_id = $1 ORDER BY created_at, id
+SELECT id, dashboard_id, comment_id, prompt, panel_id, base_version, status, attempts, check_failures, lease_until, result_version, error, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, created_at, started_at, finished_at, steps, run_usage, origin, origin_client, draft, suggestion, failure_code, build_saved_at, cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name, continues_id, continue_note, context_from, context_to, title, pinned_at, archived_at, trigger, state, result_kind, assigned_kind, assigned_id, claimed_by, observation_id, thread_message_id, thread_context, chat_id, retries_id, time_zone, thread_replied_at, anchor, block_id, client_id, intent, kind, applies_finding_id, subject_observation_id, investigation, read_restricted, as_of, claim_epoch, thread_reply_abandoned_at, committed_kind, committed_version, committed_dashboard_id, scope, rerun_of, conclude_requested_at, extra_calls, model FROM agent_requests WHERE chat_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]AgentRequest, error) {
@@ -306,6 +310,7 @@ func (q *Queries) ListChatRequests(ctx context.Context, chatID pgtype.UUID) ([]A
 			&i.RerunOf,
 			&i.ConcludeRequestedAt,
 			&i.ExtraCalls,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}

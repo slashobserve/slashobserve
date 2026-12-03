@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from "react"
 import { useQueries, useQuery } from "@tanstack/react-query"
-import { PanelRightIcon } from "lucide-react"
+import { PanelRightIcon, XIcon } from "lucide-react"
 
 import { useViewportWidth } from "@/activity/activity-store"
 import { Button } from "@/components/ui/button"
@@ -26,6 +26,8 @@ import { privateChatText, runWords } from "@/observe/run-words"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { isOneOf } from "@/lib/parse"
+import { useNarrow } from "@/lib/use-narrow"
+import { cn } from "@/lib/utils"
 import { SidePanel } from "@/shell/side-panel"
 import { useSidebarStore } from "@/shell/sidebar-store"
 import { TopRowActions } from "@/shell/top-row-actions"
@@ -47,23 +49,27 @@ import {
   type RailRoute,
   type RailSlot,
 } from "./evidence-context"
-import { RailEvidenceItem } from "./evidence-rail-item"
+import { RailEvidenceItem, type RailLayout } from "./evidence-rail-item"
 import { RailLedger } from "./evidence-rail-ledger"
 import {
   evidenceRead,
   ledgerRows,
   liveRunId,
+  railDiff,
   railDocks,
   railFigureId,
   railRun,
   readCount,
   shownSidebarWidth,
+  pickedFirst,
+  type LedgerRow,
 } from "./evidence-rail-model"
+import { EvidenceSheet, sheetGrabAttribute } from "./evidence-sheet"
 import { PinLine } from "./pin-lines"
 import { pinnedEntries } from "./pin-model"
 import { chatPinsQuery, type EvidencePin } from "./pin-queries"
 import { railTabs, useRailStore } from "./rail-store"
-import { QuerySteps } from "./run-parts"
+import { StepRows } from "./step-rows"
 
 const runTitleLength = 60
 const noPins: readonly EvidencePin[] = []
@@ -77,6 +83,7 @@ type RailTurn = {
   summary: {
     status: "queued" | "running" | "succeeded" | "failed"
     kind?: "build" | "investigate" | undefined
+    intent?: "ask" | "apply" | undefined
     result_kind: Parameters<typeof mayHaveFinding>[0]["result_kind"]
     prompt: string
     redacted: boolean
@@ -235,9 +242,11 @@ function PinnedList({
 function SavedEvidence({
   run,
   finding,
+  layout,
 }: {
   run: RailRunView
   finding: Finding
+  layout: RailLayout
 }) {
   const items = useMemo(() => evidenceItems(finding), [finding])
   const panels = useMemo(() => evidencePanels(finding), [finding])
@@ -252,17 +261,33 @@ function SavedEvidence({
   const steps = run.detail?.steps ?? []
   const expanded =
     items.find((item) => item.id === picked)?.id ?? items[0]?.id ?? null
+  const shown = pickedFirst(items, expanded)
   return (
     <RunEvidenceContext value={value}>
-      <ol aria-label="Evidence" className="flex flex-col gap-3">
-        {items.map((item, index) => (
-          <li key={item.id}>
+      <ol
+        aria-label="Evidence"
+        className={cn("flex flex-col", layout === "panel" && "gap-3")}
+      >
+        {shown.map((item) => (
+          <li
+            key={item.id}
+            className={
+              layout === "sheet"
+                ? cn(
+                    "border-b px-4 py-1",
+                    item.id === expanded &&
+                      "border-l-2 border-l-selection-strong bg-selection pl-3.5 [&>figure]:border-l-0 [&>figure]:bg-transparent [&>figure]:pl-2"
+                  )
+                : undefined
+            }
+          >
             <RailEvidenceItem
               item={item}
               requestId={run.id}
               finding={finding}
-              panel={panels[index]}
+              panel={panels[items.indexOf(item)]}
               step={evidenceRead(steps, item.id)}
+              layout={layout}
               expanded={item.id === expanded}
               onExpand={() => {
                 pick(run.id, item.id)
@@ -285,8 +310,8 @@ function LiveReads({ run }: { run: RailRunView }) {
         Reads appear here as the run makes them; the ones the answer cites
         become its evidence.
       </p>
-      <QuerySteps
-        steps={steps}
+      <StepRows
+        steps={steps.filter((step) => step.query !== undefined)}
         requestId={run.id}
         range={{ from: run.detail?.from ?? null, to: run.detail?.to ?? null }}
       />
@@ -297,29 +322,17 @@ function LiveReads({ run }: { run: RailRunView }) {
   )
 }
 
-function RailPanel({
-  run,
-  runs,
-  pins,
-  diff,
-  onDiffTarget,
-  hidden,
-  focusHeading,
-  trigger,
-}: {
-  run: RailRunView | null
+type RailSummary = {
+  items: readonly EvidenceItem[]
+  rows: readonly LedgerRow[]
+  count: number
+  description: string
+}
+
+function useRailSummary(
+  run: RailRunView | null,
   runs: readonly RailRunView[]
-  pins: readonly EvidencePin[]
-  diff: RailDiff | null
-  onDiffTarget: (element: HTMLElement | null) => void
-  hidden: boolean
-  focusHeading: boolean
-  trigger: RefObject<HTMLButtonElement | null>
-}) {
-  const setClosed = useRailStore((state) => state.setClosed)
-  const chosenTab = useRailStore((state) => state.tab)
-  const setTab = useRailStore((state) => state.setTab)
-  const pick = useRailStore((state) => state.pick)
+): RailSummary {
   const finding = run?.finding ?? null
   const items = useMemo(
     () => (finding === null ? noItems : evidenceItems(finding)),
@@ -342,6 +355,39 @@ function RailPanel({
       : finding === null
         ? readCount(run.detail?.steps ?? [])
         : items.length
+  const description =
+    run === null
+      ? "What the proposal changes in the dashboard's Spec."
+      : run.live && finding === null
+        ? `${count} ${count === 1 ? "read" : "reads"} so far in the running answer.`
+        : `${count} ${count === 1 ? "piece" : "pieces"} of evidence behind ${runs.length > 1 ? "the answer you picked" : "the answer"}.`
+  return { items, rows, count, description }
+}
+
+function RailTabs({
+  run,
+  runs,
+  pins,
+  diff,
+  onDiffTarget,
+  summary: { items, rows, count },
+  layout,
+  onClose,
+}: {
+  run: RailRunView | null
+  runs: readonly RailRunView[]
+  pins: readonly EvidencePin[]
+  diff: RailDiff | null
+  onDiffTarget: (element: HTMLElement | null) => void
+  summary: RailSummary
+  layout: RailLayout
+  onClose?: () => void
+}) {
+  const chosenTab = useRailStore((state) => state.tab)
+  const setTab = useRailStore((state) => state.setTab)
+  const pick = useRailStore((state) => state.pick)
+  const finding = run?.finding ?? null
+  const sheet = layout === "sheet"
   const available = railTabs.filter((tab) => {
     switch (tab) {
       case "evidence":
@@ -354,101 +400,198 @@ function RailPanel({
         return true
     }
   })
-  const tab = available.includes(chosenTab)
-    ? chosenTab
-    : (available[0] ?? "pinned")
+  const wanted = chosenTab ?? (rows.length > 0 ? "ledger" : "evidence")
+  const tab = available.includes(wanted) ? wanted : (available[0] ?? "pinned")
+  const trigger = cn(tabTriggerClass, "h-11 pb-0")
   const picker =
-    run === null ? null : runs.length > 1 ? (
+    run === null || runs.length < 2 ? null : (
       <RunPicker runs={runs} value={run.id} />
-    ) : (
-      <p className="line-clamp-2 text-[13px] wrap-anywhere text-muted-foreground">
-        {run.title}
-      </p>
     )
-  const description =
-    run === null
-      ? "What the proposal changes in the dashboard's Spec."
-      : run.live && finding === null
-        ? `${count} ${count === 1 ? "read" : "reads"} so far in the running answer.`
-        : `${count} ${count === 1 ? "piece" : "pieces"} of evidence behind ${runs.length > 1 ? "the answer you picked" : "the answer"}.`
+  const padded = sheet ? "px-4 py-3" : null
+  const contents = (
+    <>
+      {run === null ? null : (
+        <TabsContent
+          value="evidence"
+          className={cn("flex flex-col", sheet ? null : "gap-4")}
+        >
+          {picker === null ? null : (
+            <div className={sheet ? "px-4 pt-3 pb-1" : "contents"}>
+              {picker}
+            </div>
+          )}
+          {finding === null ? (
+            <div className={padded ?? "contents"}>
+              <LiveReads run={run} />
+            </div>
+          ) : (
+            <SavedEvidence run={run} finding={finding} layout={layout} />
+          )}
+        </TabsContent>
+      )}
+      {run === null || rows.length === 0 ? null : (
+        <TabsContent
+          value="ledger"
+          className={cn("flex flex-col gap-4", padded)}
+        >
+          {picker}
+          <RailLedger
+            rows={rows}
+            live={(run.detail?.usage?.hypotheses?.length ?? 0) > 0}
+            items={items}
+            onPick={(evidenceId) => {
+              pick(run.id, evidenceId)
+              revealInRail(railFigureId(run.id, evidenceId))
+            }}
+          />
+        </TabsContent>
+      )}
+      {diff === null ? null : (
+        <TabsContent
+          value="diff"
+          keepMounted
+          className={cn("flex flex-col gap-3", padded)}
+        >
+          <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
+            {diff.header}
+          </p>
+          <div ref={onDiffTarget} />
+        </TabsContent>
+      )}
+      <TabsContent value="pinned" className={padded ?? undefined}>
+        <PinnedList pins={pins} runs={runs} />
+      </TabsContent>
+    </>
+  )
+  return (
+    <Tabs
+      value={tab}
+      onValueChange={(next) => {
+        if (isOneOf(railTabs, next)) setTab(next)
+      }}
+      className={sheet ? "min-h-0 flex-1 gap-0" : undefined}
+    >
+      <TabsList
+        variant="line"
+        activateOnFocus
+        aria-label="Evidence rail"
+        {...(sheet ? { [sheetGrabAttribute]: "" } : {})}
+        className={
+          sheet
+            ? "w-full flex-none touch-none justify-start gap-[18px] border-b p-0 pr-14 pl-4 group-data-horizontal/tabs:h-11"
+            : "sticky top-0 z-10 -mx-4 w-auto flex-none justify-start gap-[18px] border-b bg-background p-0 pr-12 pl-4 group-data-horizontal/tabs:h-11"
+        }
+      >
+        {run === null ? null : (
+          <TabsTrigger value="evidence" className={trigger}>
+            Evidence <TabCount count={count} />
+          </TabsTrigger>
+        )}
+        {rows.length === 0 ? null : (
+          <TabsTrigger value="ledger" className={trigger}>
+            Ledger <TabCount count={rows.length} />
+          </TabsTrigger>
+        )}
+        {diff === null ? null : (
+          <TabsTrigger value="diff" className={trigger}>
+            Spec diff
+          </TabsTrigger>
+        )}
+        <TabsTrigger value="pinned" className={trigger}>
+          Pinned <TabCount count={pins.length} />
+        </TabsTrigger>
+      </TabsList>
+      {onClose === undefined ? null : (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close"
+          onClick={onClose}
+          className="absolute top-2 right-3 z-20"
+        >
+          <XIcon aria-hidden="true" className="size-[15px]" />
+        </Button>
+      )}
+      {sheet ? (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {contents}
+        </div>
+      ) : (
+        contents
+      )}
+    </Tabs>
+  )
+}
+
+type RailContentProps = {
+  run: RailRunView | null
+  runs: readonly RailRunView[]
+  pins: readonly EvidencePin[]
+  diff: RailDiff | null
+  onDiffTarget: (element: HTMLElement | null) => void
+}
+
+function RailPanel({
+  hidden,
+  focusHeading,
+  trigger,
+  ...content
+}: RailContentProps & {
+  hidden: boolean
+  focusHeading: boolean
+  trigger: RefObject<HTMLButtonElement | null>
+}) {
+  const setClosed = useRailStore((state) => state.setClosed)
+  const summary = useRailSummary(content.run, content.runs)
   return (
     <SidePanel
       title="Evidence"
       panelKey="evidence-rail"
-      description={description}
+      description={summary.description}
       hidden={hidden}
       {...(focusHeading ? {} : { initialFocus: focusWhereItIs })}
       trigger={trigger}
       onClose={() => setClosed(true)}
+      headless
     >
-      <Tabs
-        value={tab}
-        onValueChange={(next) => {
-          if (isOneOf(railTabs, next)) setTab(next)
-        }}
-      >
-        <TabsList
-          variant="line"
-          activateOnFocus
-          aria-label="Evidence rail"
-          className="mb-1 h-auto w-full justify-start gap-[18px] border-b p-0"
-        >
-          {run === null ? null : (
-            <TabsTrigger value="evidence" className={tabTriggerClass}>
-              Evidence <TabCount count={count} />
-            </TabsTrigger>
-          )}
-          {rows.length === 0 ? null : (
-            <TabsTrigger value="ledger" className={tabTriggerClass}>
-              Ledger <TabCount count={rows.length} />
-            </TabsTrigger>
-          )}
-          {diff === null ? null : (
-            <TabsTrigger value="diff" className={tabTriggerClass}>
-              Spec diff
-            </TabsTrigger>
-          )}
-          <TabsTrigger value="pinned" className={tabTriggerClass}>
-            Pinned <TabCount count={pins.length} />
-          </TabsTrigger>
-        </TabsList>
-        {run === null ? null : (
-          <TabsContent value="evidence" className="flex flex-col gap-4">
-            {picker}
-            {finding === null ? (
-              <LiveReads run={run} />
-            ) : (
-              <SavedEvidence run={run} finding={finding} />
-            )}
-          </TabsContent>
-        )}
-        {run === null || rows.length === 0 ? null : (
-          <TabsContent value="ledger" className="flex flex-col gap-4">
-            {picker}
-            <RailLedger
-              rows={rows}
-              live={(run.detail?.usage?.hypotheses?.length ?? 0) > 0}
-              items={items}
-              onPick={(evidenceId) => {
-                pick(run.id, evidenceId)
-                revealInRail(railFigureId(run.id, evidenceId))
-              }}
-            />
-          </TabsContent>
-        )}
-        {diff === null ? null : (
-          <TabsContent value="diff" keepMounted className="flex flex-col gap-3">
-            <p className="font-mono text-xs wrap-anywhere text-muted-foreground">
-              {diff.header}
-            </p>
-            <div ref={onDiffTarget} />
-          </TabsContent>
-        )}
-        <TabsContent value="pinned">
-          <PinnedList pins={pins} runs={runs} />
-        </TabsContent>
-      </Tabs>
+      <RailTabs
+        {...content}
+        summary={summary}
+        layout="panel"
+        onClose={() => setClosed(true)}
+      />
     </SidePanel>
+  )
+}
+
+function pickedFigure(): HTMLElement | true {
+  const picked = useRailStore.getState().picked
+  if (picked?.evidenceId == null) return true
+  const figure = document.getElementById(
+    railFigureId(picked.runId, picked.evidenceId)
+  )
+  if (figure === null) return true
+  figure.scrollIntoView({ block: "nearest" })
+  return figure
+}
+
+function RailSheet({
+  open,
+  held,
+  ...content
+}: RailContentProps & { open: boolean; held: boolean }) {
+  const dismiss = useRailStore((state) => state.dismiss)
+  const summary = useRailSummary(content.run, content.runs)
+  return (
+    <EvidenceSheet
+      open={open}
+      held={held}
+      description={summary.description}
+      onDismiss={dismiss}
+      initialFocus={pickedFigure}
+    >
+      <RailTabs {...content} summary={summary} layout="sheet" />
+    </EvidenceSheet>
   )
 }
 
@@ -577,11 +720,13 @@ export function EvidenceRail({
   const liveView = views.find((view) => view.live) ?? null
   const finished = views.filter((view) => !view.live)
   const docks = useRailDocks()
+  const narrow = useNarrow()
   const closed = useRailStore((state) => state.closed)
   const summoned = useRailStore((state) => state.summoned)
   const setClosed = useRailStore((state) => state.setClosed)
   const pickedRun = useRailStore((state) => state.picked?.runId ?? null)
   const pickInStore = useRailStore((state) => state.pick)
+  const showInSheet = useRailStore((state) => state.show)
   const holding = useRailStore((state) => state.holds > 0)
   const historyOpen = useHistoryPanel((state) => state.open)
   const setHistoryOpen = useHistoryPanel((state) => state.setOpen)
@@ -595,13 +740,16 @@ export function EvidenceRail({
     liveView !== null && pickedRun === liveView.id
       ? liveView
       : railRun(finished, pickedRun)
-  const diff =
-    diffs.find((entry) => entry.requestId === run?.id) ?? diffs.at(-1) ?? null
+  const diff = railDiff(diffs, pickedRun, run?.id ?? null)
   const chatPins = useChatPinsValue(turns)
   const hasContent = run !== null || diff !== null
   const offered = enabled && docks && hasContent
   const docked = offered && !closed
-  const showing = enabled && hasContent && !inboxOpen && (docked || summoned)
+  const sheet = enabled && hasContent && narrow && !docks
+  const showing =
+    !sheet && enabled && hasContent && !inboxOpen && (docked || summoned)
+  const sheetOpen = sheet && summoned && !inboxOpen
+  const hidden = historyOpen || promptOpen || holding
   const pickerRuns = views.filter((view) => view.live || view.evidence > 0)
 
   useEffect(() => {
@@ -610,24 +758,25 @@ export function EvidenceRail({
 
   const route = useMemo<RailRoute>(
     () => ({
-      docked,
+      routed: docked || sheet,
       pick: (runId, evidenceId) => {
         setHistoryOpen(false)
         closeInboxIfOpen()
-        pickInStore(runId, evidenceId)
+        if (sheet) showInSheet(runId, evidenceId)
+        else pickInStore(runId, evidenceId)
         revealInRail(railFigureId(runId, evidenceId))
       },
     }),
-    [docked, setHistoryOpen, pickInStore]
+    [docked, sheet, setHistoryOpen, pickInStore, showInSheet]
   )
 
   const slot = useMemo<RailSlot>(
     () => ({
       target: diffTarget,
-      shown: showing ? (diff?.requestId ?? null) : null,
+      shown: showing || sheetOpen ? (diff?.requestId ?? null) : null,
       register,
     }),
-    [diffTarget, showing, diff?.requestId, register]
+    [diffTarget, showing, sheetOpen, diff?.requestId, register]
   )
 
   return (
@@ -665,9 +814,20 @@ export function EvidenceRail({
               pins={chatPins?.pins ?? noPins}
               diff={diff}
               onDiffTarget={setDiffTarget}
-              hidden={historyOpen || promptOpen || holding}
+              hidden={hidden}
               focusHeading={focusHeading || !docked}
               trigger={trigger}
+            />
+          ) : null}
+          {sheet ? (
+            <RailSheet
+              open={sheetOpen && !hidden}
+              held={sheetOpen && hidden}
+              run={run}
+              runs={pickerRuns}
+              pins={chatPins?.pins ?? noPins}
+              diff={diff}
+              onDiffTarget={setDiffTarget}
             />
           ) : null}
         </RailSlotContext>

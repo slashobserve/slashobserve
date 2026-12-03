@@ -117,6 +117,11 @@
           "description": "SLASHOBSERVE_LLM_PROVIDER. Empty turns the agent off."
         },
         "model": { "type": "string", "description": "SLASHOBSERVE_LLM_MODEL; required for openai." },
+        "models": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "SLASHOBSERVE_LLM_MODELS: other models of the provider that people may pick for a run."
+        },
         "effort": { "type": "string", "description": "SLASHOBSERVE_LLM_EFFORT, checked against the provider's list by the server." },
         "apiKey": {
           "allOf": [{ "$ref": "#/definitions/secretRef" }],

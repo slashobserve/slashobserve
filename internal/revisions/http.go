@@ -195,7 +195,7 @@ func (s *Service) fail(c *gin.Context, action string, err error, idAttrs ...any)
 	}
 }
 
-var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrRequestNotFound, ErrFindingNotFound}
+var missingForFail = []error{ErrNotFound, ErrDashboardNotFound, ErrObservationNotFound, ErrDashboardVersionNotFound, ErrChatNotFound, ErrRequestNotFound, ErrFindingNotFound, ErrNoQueuedTurn}
 
 func failureReplyFor(err error) (Reply, bool) {
 	switch {
@@ -203,8 +203,8 @@ func failureReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusNotFound, Code: "not_found", Message: err.Error()}, true
 	case errors.Is(err, folders.ErrProvisioned):
 		return Reply{Status: http.StatusConflict, Code: folders.CodeProvisioned, Message: err.Error()}, true
-	case errors.Is(err, ErrChatReadOnly):
-		return Reply{Status: http.StatusForbidden, Code: CodeChatReadOnly, Message: err.Error()}, true
+	case errors.Is(err, ErrNoActiveTurn), errors.Is(err, ErrQueuedTurnStarting), errors.Is(err, ErrChatReadOnly):
+		return chatReplyFor(err), true
 	case errors.Is(err, ErrForbidden):
 		return Reply{Status: http.StatusForbidden, Code: forbidden.Code, Message: forbidden.RoleMessage}, true
 	case errors.Is(err, ErrUnknownPanel):
@@ -223,10 +223,22 @@ func failureReplyFor(err error) (Reply, bool) {
 		return Reply{Status: http.StatusTooManyRequests, Code: "agent_busy", Message: err.Error()}, true
 	case errors.Is(err, ErrUnavailable):
 		return Reply{Status: http.StatusServiceUnavailable, Code: "agent_unavailable", Message: err.Error()}, true
+	case errors.Is(err, ErrModelNotAllowed):
+		return Reply{Status: http.StatusBadRequest, Code: CodeModelNotAllowed, Message: err.Error()}, true
 	case errors.Is(err, ErrInvalidCursor), errors.Is(err, ErrAnchoredNeedsMine):
 		return Reply{Status: http.StatusBadRequest, Code: "invalid_request", Message: err.Error()}, true
 	}
 	return Reply{}, false
+}
+
+func chatReplyFor(err error) Reply {
+	switch {
+	case errors.Is(err, ErrNoActiveTurn):
+		return Reply{Status: http.StatusConflict, Code: CodeNoActiveTurn, Message: err.Error()}
+	case errors.Is(err, ErrQueuedTurnStarting):
+		return Reply{Status: http.StatusConflict, Code: CodeQueuedTurnStarting, Message: err.Error()}
+	}
+	return Reply{Status: http.StatusForbidden, Code: CodeChatReadOnly, Message: err.Error()}
 }
 
 func StartReplyFor(err error) Reply {

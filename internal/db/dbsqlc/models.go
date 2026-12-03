@@ -118,6 +118,7 @@ type AgentRequest struct {
 	RerunOf                pgtype.UUID
 	ConcludeRequestedAt    pgtype.Timestamptz
 	ExtraCalls             int32
+	Model                  pgtype.Text
 }
 
 type AgentRequestBuild struct {
@@ -235,6 +236,21 @@ type Chat struct {
 	Scope         []byte
 }
 
+type ChatQueuedTurn struct {
+	ChatID          pgtype.UUID
+	Prompt          string
+	Kind            string
+	ClientID        pgtype.UUID
+	RequestedByName string
+	Origin          pgtype.Text
+	DueAt           pgtype.Timestamptz
+	StartingUntil   pgtype.Timestamptz
+	StartAttempts   int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	Model           pgtype.Text
+}
+
 type Dashboard struct {
 	ID                     pgtype.UUID
 	Title                  string
@@ -339,6 +355,21 @@ type Datasource struct {
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	Audience    string
+}
+
+type DatasourceAccessRequest struct {
+	ID            pgtype.UUID
+	DatasourceID  pgtype.UUID
+	RequesterID   pgtype.UUID
+	RequesterName string
+	Reason        string
+	ActivitySeq   int64
+	CreatedAt     pgtype.Timestamptz
+	Decision      pgtype.Text
+	DecidedAt     pgtype.Timestamptz
+	DecidedByKind pgtype.Text
+	DecidedByID   pgtype.UUID
+	DecidedByName pgtype.Text
 }
 
 type DraftQuerySpend struct {
@@ -733,12 +764,14 @@ type Proposal struct {
 }
 
 type ProposalRevision struct {
-	ProposalID  pgtype.UUID
-	Revision    int32
-	BaseVersion int32
-	Spec        []byte
-	Summary     string
-	CreatedAt   pgtype.Timestamptz
+	ProposalID     pgtype.UUID
+	Revision       int32
+	BaseVersion    int32
+	Spec           []byte
+	Summary        string
+	CreatedAt      pgtype.Timestamptz
+	CheckedPanels  pgtype.Int4
+	PanelsWithData pgtype.Int4
 }
 
 type ProvisionError struct {

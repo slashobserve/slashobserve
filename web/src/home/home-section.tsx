@@ -1,8 +1,7 @@
 import { useId, type ComponentProps, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 type Props = {
@@ -19,19 +18,19 @@ type ListQuery = {
 }
 
 type ListProps<T> = {
+  title: string
+  action?: ReactNode
   items: readonly T[] | undefined
   query?: ListQuery
   getKey: (item: T) => string
   renderRow: (item: T) => ReactNode
-  emptyText: string
   errorText?: string
 }
 
-const textLinkClass =
-  "rounded-control text-[13px] text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+const actionClass = cn(buttonVariants({ variant: "ghost", size: "sm" }))
 
 export const rowLinkClass =
-  "flex w-full items-center gap-3 px-4 py-2.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring narrow:min-h-11"
+  "flex w-full items-center gap-3 rounded-control px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:min-h-11 narrow:px-0"
 
 const offlineText =
   "You are offline. This list loads when the connection is back."
@@ -39,9 +38,9 @@ const offlineText =
 export function HomeSection({ title, action, children }: Props) {
   const id = useId()
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id={id} className="text-sm font-semibold">
+    <section aria-labelledby={id} className="flex flex-col gap-0.5">
+      <div className="flex min-h-8 items-center px-3 narrow:px-0">
+        <h2 id={id} className="flex-1 text-[13px] font-medium">
           {title}
         </h2>
         {action}
@@ -55,7 +54,7 @@ export function SectionLink({
   className,
   ...props
 }: ComponentProps<typeof Link>) {
-  return <Link className={cn(textLinkClass, className)} {...props} />
+  return <Link className={cn(actionClass, className)} {...props} />
 }
 
 export function SectionButton({
@@ -63,34 +62,41 @@ export function SectionButton({
   ...props
 }: ComponentProps<"button">) {
   return (
-    <button type="button" className={cn(textLinkClass, className)} {...props} />
+    <button type="button" className={cn(actionClass, className)} {...props} />
   )
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <div className="rounded-card border bg-card px-4 py-3">{children}</div>
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-3 py-2 narrow:px-0">
+      {children}
+    </div>
+  )
 }
 
-export function SectionList<T>({
+export function HomeList<T>({
+  title,
+  action,
   items,
   query,
   getKey,
   renderRow,
-  emptyText,
   errorText = "",
 }: ListProps<T>) {
-  if (items === undefined && query?.fetchStatus === "paused") {
-    return (
-      <Note>
-        <p className="text-[13px] text-muted-foreground">{offlineText}</p>
-      </Note>
-    )
+  const offline = items === undefined && query?.fetchStatus === "paused"
+  const failed = items === undefined && query?.isError === true
+  if (!offline && !failed && (items === undefined || items.length === 0)) {
+    return null
   }
-  if (items === undefined && query?.isError) {
-    return (
-      <Note>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-[13px] text-muted-foreground">{errorText}</p>
+  return (
+    <HomeSection title={title} action={action}>
+      {offline ? (
+        <Note>
+          <p className="text-xs text-muted-foreground">{offlineText}</p>
+        </Note>
+      ) : failed ? (
+        <Note>
+          <p className="text-xs text-muted-foreground">{errorText}</p>
           <Button
             variant="outline"
             size="xs"
@@ -100,39 +106,15 @@ export function SectionList<T>({
           >
             Retry
           </Button>
-        </div>
-      </Note>
-    )
-  }
-  if (items === undefined) {
-    return (
-      <ul
-        aria-busy="true"
-        className="overflow-hidden rounded-card border bg-card"
-      >
-        {Array.from({ length: 3 }, (_, index) => (
-          <li key={index} className="border-b last:border-b-0">
-            <Skeleton className="h-[39px] rounded-none" />
-          </li>
-        ))}
-      </ul>
-    )
-  }
-  if (items.length === 0) {
-    return (
-      <Note>
-        <p className="text-[13px] text-muted-foreground">{emptyText}</p>
-      </Note>
-    )
-  }
-  return (
-    <ul className="overflow-hidden rounded-card border bg-card">
-      {items.map((item) => (
-        <li key={getKey(item)} className="border-b last:border-b-0">
-          {renderRow(item)}
-        </li>
-      ))}
-    </ul>
+        </Note>
+      ) : (
+        <ul className="flex flex-col">
+          {items?.map((item) => (
+            <li key={getKey(item)}>{renderRow(item)}</li>
+          ))}
+        </ul>
+      )}
+    </HomeSection>
   )
 }
 
@@ -147,7 +129,7 @@ export function RowText({
 }) {
   return (
     <span className="min-w-0 flex-1">
-      <span id={titleId} className="block truncate text-[13px] font-medium">
+      <span id={titleId} className="block truncate text-sm">
         {title}
       </span>
       <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">

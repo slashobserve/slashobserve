@@ -169,6 +169,99 @@ describe("planSend into a chat", () => {
   })
 })
 
+describe("planSend with Revise chosen", () => {
+  it("turns an ask about a dashboard into a revise without a window or spot", () => {
+    expect(
+      planSend(openChat, dashboard, privately, {
+        ...draft,
+        kind: "revise",
+        target: { panelId: "p1", anchor },
+        scope: { from: "now-1h", to: "now", asOf: "1700000000000" },
+      })
+    ).toEqual({
+      via: "chat.turn",
+      opens: "same",
+      input: {
+        kind: "revise",
+        prompt: "why",
+        clientId: "k1",
+        chatId: "c1",
+        dashboardId: "d1",
+      },
+    })
+    expect(
+      planSend(newChat, dashboard, privately, {
+        ...draft,
+        kind: "revise",
+        scope: { from: "now-1h", to: "now", services: ["checkout"] },
+      })
+    ).toEqual({
+      via: "chat.turn",
+      opens: "same",
+      input: {
+        kind: "revise",
+        prompt: "why",
+        clientId: "k1",
+        dashboardId: "d1",
+        services: ["checkout"],
+      },
+    })
+  })
+
+  it("leaves a send with no dashboard, or a typed command, as it is", () => {
+    expect(
+      planSend(openChat, null, privately, { ...draft, kind: "revise" })
+    ).toMatchObject({ input: { kind: "ask" } })
+    expect(
+      planSend(openChat, dashboard, privately, {
+        ...draft,
+        kind: "revise",
+        command: "investigate",
+      })
+    ).toMatchObject({ input: { kind: "investigate" } })
+  })
+})
+
+describe("planSend while a run of the chat is active", () => {
+  it("queues the follow-up on the chat with its kind", () => {
+    expect(
+      planSend(openChat, null, privately, { ...draft, queues: true })
+    ).toEqual({ via: "chat.queue", chatId: "c1", prompt: "why", kind: "ask" })
+    expect(
+      planSend(openChat, dashboard, privately, {
+        ...draft,
+        queues: true,
+        kind: "revise",
+      })
+    ).toEqual({
+      via: "chat.queue",
+      chatId: "c1",
+      prompt: "why",
+      kind: "revise",
+    })
+    expect(
+      planSend(openChat, null, privately, {
+        ...draft,
+        queues: true,
+        command: "investigate",
+      })
+    ).toMatchObject({ via: "chat.queue", kind: "investigate" })
+  })
+
+  it("sends a turn when there is no chat yet, and imports into a new chat", () => {
+    expect(
+      planSend(newChat, dashboard, privately, { ...draft, queues: true })
+    ).toMatchObject({ via: "chat.turn" })
+    expect(
+      planSend(openChat, null, privately, {
+        ...draft,
+        queues: true,
+        command: "import",
+      })
+    ).toMatchObject({ via: "chat.turn", opens: "chat" })
+  })
+})
+
 describe("planSend investigating the observation a chat is about", () => {
   it("names the observation with the chat", () => {
     expect(
