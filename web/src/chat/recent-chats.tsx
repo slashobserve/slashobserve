@@ -45,7 +45,7 @@ function BenchRow({ chat }: { chat: Chat }) {
             <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
           </span>
         )}
-        <span className="w-[60px] text-right narrow:ml-auto narrow:w-auto">
+        <span className="min-w-[60px] text-right whitespace-nowrap narrow:ml-auto narrow:min-w-0">
           <RelativeTime iso={chat.last_turn_at} />
         </span>
       </span>
