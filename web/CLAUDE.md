@@ -35,7 +35,7 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - The browser never computes version diffs; it groups the server's `Diff` with `groupChanges`.
 - A new API key or public link address lives only in its create form's state (mutation `gcTime: 0`), never in the query cache or storage; key snippets reference `OBSERVE_TOKEN`.
 - Every `localStorage` key comes from `scopedKey` (`src/lib/scoped-storage.ts`); recents and prompt history never reach the server.
-- Import JSON never enters a query key, the address, history state or storage; Home hands it to `/import` through `src/import/handoff.ts`.
+- Import JSON never enters a query key, the address, history state or storage; it lives only in the import page's state.
 - HTML reaches the page only through the one sanitizing schema in `src/panels/text/html.tsx`; no LLM-written HTML or JS is ever rendered.
 - A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); agent text renders backtick code spans as code and everything else literally, so links, images and headings never render.
 - Who made a change is the server's `actor.label` and `actor.client`; `src/lib/origin.ts` adds only the words Web, CLI and API.
@@ -63,7 +63,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - Side panels are `SidePanel` columns, never dialogs or sheets; there are two sheets, the dashboard's narrow-screen "Controls", mounted once, and the chat page's evidence sheet (`src/bench/evidence-sheet.tsx`), only under the 900 px phone breakpoint, so always below the docking width.
   The chat page's evidence rail (`src/bench/evidence-rail.tsx`) is one of them, docked only while `railDocks` says the 760 px chat column still fits beside it; History, the prompt panel, the share panel and the rail's own add panels hide it while open, so the page shows one column, and below that width, down to a phone, evidence stays inline under each answer.
   On a phone the rail's tabs open in the evidence sheet instead, from a citation chip (the rail's route), the "Evidence N" buttons and `useRailStore.getState().openTab`; the panels that hide the rail hide it without unmounting it, because the add panels live in its tree.
-  The Ask page's signals rail (`src/bench/start-rail.tsx`) docks by the same `railDocks` rule and hides while History or the prompt panel is open; when it does not dock, its moves are listed under the suggestions.
+  Home and the Ask page render one start page, `ChatHome` (`src/chat/chat-home.tsx`); Home adds only its crumb, **New observation** and its lists below the recent chats.
+  Its signals rail (`src/bench/start-rail.tsx`) docks by the same `railDocks` rule and hides while History, the prompt panel or Home's New observation panel is open; when it does not dock, its moves are listed under the suggestions.
 - Inspect (`src/inspect/`) sends no request of its own; it reads what `PanelContainer` publishes.
 - Panel PNGs use `html-to-image`, loaded only by the dynamic import in `src/inspect/png.ts`.
 - A lazy module that fails to load offers "Reload page", never "Retry", because the browser caches the failed fetch.

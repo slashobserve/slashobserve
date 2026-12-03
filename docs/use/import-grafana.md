@@ -16,10 +16,9 @@ To bring over every dashboard of a running Grafana in one run, with its folders,
 Every person can create in their own My Dashboards, so an import always has a place to go.
 A service-account key needs a folder grant that lets it create.
 
-1. On Home, open the **Import a dashboard** tab.
-   Paste the dashboard JSON into **Grafana dashboard** and choose **Preview**, or choose or drop a file there.
-   Home opens the **Import from Grafana** page at `/import` with your dashboard loaded; see [Home](home.md).
-   On that page you can also drop a file, or paste JSON anywhere outside a text field.
+1. Choose **Import from Grafana** in the box's footer on Home or the Ask page, or open `/import`.
+   On the **Import from Grafana** page, choose **Choose file**, drop a file anywhere on the page, or choose **Paste JSON** and paste the dashboard JSON.
+   You can also paste JSON anywhere outside a text field.
    While an import is saving, the page ignores a new file or pasted JSON, so its result always shows.
 2. Under **Datasources**, match each Grafana datasource to one of yours.
    SlashObserve matches the ones it can; [Match datasources](#match-datasources) says how.
@@ -28,7 +27,7 @@ A service-account key needs a folder grant that lets it create.
    The filters **Needs a look**, **Partial**, **Placeholders** and **All panels** show which panels did not convert whole.
    Nothing runs against your datasources yet, so these counts cover only what the importer already knows.
 4. Under **Folder**, check where the dashboard goes.
-   The card starts on the folder you chose on Home, else the shared folder you imported into last, else **Automatic**.
+   The card starts on the shared folder you imported into last, else **Automatic**.
    [Choose the folder](#choose-the-folder) says where each choice goes.
 5. Choose **Import as new dashboard**.
    You see "Imported as `<title>`, version 1" and "In folder `<title>`", and **Open dashboard** takes you there.
@@ -113,17 +112,14 @@ Over MCP, and in the built-in agent, such a dashboard is refused with `import_co
 An Admin can paste a dashboard link instead of the JSON, such as `https://grafana.example.com/d/abc123/checkout?orgId=1`.
 The Grafana needs a [connection](switch-from-grafana.md#connect) in Settings.
 
-1. On Home, in the **Import a dashboard** tab, paste the link into the **Grafana dashboard** field.
-2. Choose **Preview**.
-   Home fetches the dashboard and opens the import page with it.
-   The **Folder** field there chooses the folder the import page starts on.
+1. On the **Import from Grafana** page, choose **Paste JSON or a link**, which an Admin sees in place of **Paste JSON**.
+2. Paste the link and choose **Preview**.
+   The page fetches the dashboard through the connection and shows it.
+   A failure shows under the box, with the reasons in the table below.
 3. Continue as in [Import a dashboard in the web app](#import-a-dashboard-in-the-web-app).
 
-On the **Import from Grafana** page, an Admin's **Paste JSON or a link** takes a link the same way, and the page fetches the dashboard before it shows it.
-A failure shows under the box, with the reasons in the table below.
-
 Only Admins can do this, because the connection's token is an Admin's credential and could read every dashboard it is allowed to.
-Everyone else pastes the JSON.
+Everyone else pastes the JSON, and a link they paste answers "Only Admins can import from a link, through a Grafana connection. Paste the dashboard's JSON instead." without calling the server.
 
 Over HTTP, `POST /api/v1/grafana/link` takes the link as `url`, fetches the dashboard with the connection's token and returns it as `json`.
 `POST /api/v1/imports/preview` and `POST /api/v1/imports` take that value as it is.
@@ -169,7 +165,7 @@ Either way the response carries a `folder_note` saying so, and `observe import` 
 
 On the web page, the **Folder** card lists the folders where you may create dashboards, except General.
 General is left out because a title of `General` means your default folder, which **Automatic** already gives you.
-The page starts on the folder you chose on Home, else on the shared folder you last imported into in this browser, as long as you can still create in it.
+The page starts on the shared folder you last imported into in this browser, as long as you can still create in it.
 Creating a dashboard from a Spec also counts.
 General and My Dashboards are never remembered.
 Pick **Automatic** to use the export's folder or your My Dashboards instead.

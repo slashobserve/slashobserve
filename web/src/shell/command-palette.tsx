@@ -229,7 +229,7 @@ function PaletteBody({ close }: { close: () => void }) {
     } else if (entry.id === "action:ask") {
       void navigate({ to: "/", search: {} })
     } else if (entry.id === "action:import") {
-      void navigate({ to: "/", search: { tab: "import" } })
+      void navigate({ to: "/import" })
     } else if (entry.id === "action:search-all") {
       void navigate({ to: "/search", search: { q: needle } })
     } else if (entry.id === "action:docs") {

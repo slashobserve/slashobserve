@@ -85,23 +85,21 @@ function heldReply() {
   return { reply, release }
 }
 
-function renderPage() {
-  return renderWithProviders(
-    <ImportPage
-      initial={{ name: "checkout.json", text: grafanaJson, pasted: false }}
-      admin
-    />,
-    { route: { path: "/import", url: "/import" } }
-  )
+async function renderPage() {
+  const view = renderWithProviders(<ImportPage admin />, {
+    route: { path: "/import", url: "/import" },
+  })
+  await screen.findByRole("region", { name: "Dashboard JSON" })
+  act(() => dropOnPage(grafanaJson, "checkout.json"))
+  return view
 }
 
 const link = "https://grafana.example.com/d/abc123/checkout?orgId=1"
 
 async function pasteLink(admin: boolean) {
-  const view = renderWithProviders(
-    <ImportPage initial={null} admin={admin} />,
-    { route: { path: "/import", url: "/import" } }
-  )
+  const view = renderWithProviders(<ImportPage admin={admin} />, {
+    route: { path: "/import", url: "/import" },
+  })
   await view.user.click(
     await screen.findByRole("button", {
       name: admin ? "Paste JSON or a link" : "Paste JSON",
@@ -125,12 +123,12 @@ function pasteOnPage(text: string) {
   )
 }
 
-function dropOnPage(text: string) {
+function dropOnPage(text: string, name = "payments.json") {
   window.dispatchEvent(
     Object.assign(new Event("drop"), {
       dataTransfer: {
         types: ["Files"],
-        files: [new File([text], "payments.json")],
+        files: [new File([text], name)],
       },
     })
   )
@@ -147,7 +145,7 @@ describe("ImportPage", () => {
     async (_, send) => {
       const held = heldReply()
       const { previews } = mockServer({ preview, save: () => held.reply })
-      const { user } = renderPage()
+      const { user } = await renderPage()
       await user.click(
         await screen.findByRole("button", { name: "Import as new dashboard" })
       )
@@ -173,7 +171,7 @@ describe("ImportPage", () => {
   it("does not offer the page as a drop target while it saves", async () => {
     const held = heldReply()
     mockServer({ preview, save: () => held.reply })
-    const { user } = renderPage()
+    const { user } = await renderPage()
     await screen.findByRole("button", { name: "Import as new dashboard" })
     const card = screen.getByRole("region", { name: "Dashboard JSON" })
     act(() => {
@@ -204,7 +202,7 @@ describe("ImportPage", () => {
       preview,
       save: () => json(imported, 201),
     })
-    const { user } = renderPage()
+    const { user } = await renderPage()
     await user.click(
       await screen.findByRole("button", { name: "Import as new dashboard" })
     )
@@ -222,7 +220,7 @@ describe("ImportPage", () => {
       preview: { ...preview, existing },
       save: () => json({ error: "busy", code: "import_running" }, 429),
     })
-    const { user } = renderPage()
+    const { user } = await renderPage()
     await user.click(
       await screen.findByRole("button", { name: "Update Checkout" })
     )

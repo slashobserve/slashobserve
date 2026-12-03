@@ -272,8 +272,10 @@ export function StartRail({
   reading,
   pending,
   closed,
+  covered,
   onStart,
   onClosedChange: setClosed,
+  onUncover,
 }: {
   scope: ScopeDraft
   moves: readonly SignalMove[]
@@ -281,8 +283,10 @@ export function StartRail({
   reading: boolean
   pending: boolean
   closed: boolean
+  covered: boolean
   onStart: Start
   onClosedChange: (closed: boolean) => void
+  onUncover: () => void
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const historyOpen = useHistoryPanel((state) => state.open)
@@ -297,13 +301,17 @@ export function StartRail({
           variant="ghost"
           size="sm"
           className="h-[30px] gap-1.5 text-[13px]"
-          aria-pressed={!closed && !historyOpen}
+          aria-pressed={!closed && !historyOpen && !covered}
           onClick={() => {
-            if (!closed && historyOpen) {
+            if (!closed && (historyOpen || covered)) {
               setHistoryOpen(false)
+              onUncover()
               return
             }
-            if (closed) setHistoryOpen(false)
+            if (closed) {
+              setHistoryOpen(false)
+              onUncover()
+            }
             setClosed(!closed)
           }}
         >
@@ -318,7 +326,7 @@ export function StartRail({
           caption={caption}
           reading={reading}
           pending={pending}
-          hidden={historyOpen || promptOpen}
+          hidden={historyOpen || promptOpen || covered}
           trigger={trigger}
           onStart={onStart}
           onClose={() => setClosed(true)}

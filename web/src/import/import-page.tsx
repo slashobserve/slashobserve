@@ -27,7 +27,6 @@ import {
   linkFailureText,
   looksLikeLink,
 } from "./grafana-link"
-import type { HandedImport } from "./handoff"
 import {
   newSource,
   previewQuery,
@@ -56,19 +55,9 @@ function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") === true
 }
 
-export function ImportPage({
-  initial,
-  admin,
-}: {
-  initial: HandedImport | null
-  admin: boolean
-}) {
+export function ImportPage({ admin }: { admin: boolean }) {
   const statusId = useId()
-  const [source, setSource] = useState<Source | null>(() =>
-    initial === null
-      ? null
-      : newSource(initial.name, initial.text, initial.pasted)
-  )
+  const [source, setSource] = useState<Source | null>(null)
   const [fetching, setFetching] = useState(false)
   const [mapping, setMapping] = useState<Mapping>(noMapping)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -79,12 +68,8 @@ export function ImportPage({
     () => folderChoices(folders.data ?? []),
     [folders.data]
   )
-  const handedFolder = folders.data?.find(
-    (candidate) => candidate.id === initial?.folder
-  )?.title
   const [remembered] = useState(readRememberedFolder)
-  const folder =
-    pickedFolder ?? handedFolder ?? defaultFolder(remembered, choices)
+  const folder = pickedFolder ?? defaultFolder(remembered, choices)
   const importDashboard = useImportDashboard()
   const createFromSpec = useCreateDashboardFromSpec()
   const resetImportMutation = importDashboard.reset
@@ -357,7 +342,6 @@ export function ImportPage({
     <>
       <Link
         to="/"
-        search={{ tab: "import" }}
         className={cn(buttonVariants({ variant: "outline" }), "font-normal")}
       >
         Cancel

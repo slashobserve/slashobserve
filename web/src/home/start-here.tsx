@@ -1,12 +1,11 @@
 import { Link } from "@tanstack/react-router"
 
 import { docsUrl } from "@/lib/docs"
-import { cn } from "@/lib/utils"
 
 import { HomeSection } from "./home-section"
 
 const tileClass =
-  "flex h-full flex-col gap-0.5 rounded-card border bg-card px-3 py-2.5 text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:min-h-11"
+  "flex h-full flex-col rounded-control px-3 py-2 text-foreground no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring narrow:min-h-11 narrow:px-0"
 
 const places = [
   {
@@ -30,7 +29,7 @@ const places = [
 function Tile({ label, text }: { label: string; text: string }) {
   return (
     <>
-      <span className="text-[13px] font-medium">{label}</span>
+      <span className="text-sm">{label}</span>
       <span className="text-xs text-muted-foreground">{text}</span>
     </>
   )
@@ -39,15 +38,15 @@ function Tile({ label, text }: { label: string; text: string }) {
 export function StartHere() {
   return (
     <HomeSection title="Start here">
-      <ul className="grid grid-cols-2 gap-2 narrow:grid-cols-1">
+      <ul className="grid grid-cols-2 narrow:grid-cols-1">
         {places.map(({ to, label, text }) => (
           <li key={to}>
-            <Link to={to} className={cn(tileClass)}>
+            <Link to={to} className={tileClass}>
               <Tile label={label} text={text} />
             </Link>
           </li>
         ))}
-        <li className="col-span-full">
+        <li>
           <a
             href={docsUrl}
             target="_blank"

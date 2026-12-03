@@ -1,15 +1,13 @@
-export type HomeTab = "ask" | "observe" | "import"
-export type HomeRouteSearch = { tab?: "observe" | "import" }
+export type HomeRouteSearch = { tab?: "observe" }
 
-export function parseHomeTab(value: unknown): HomeTab {
-  return value === "observe" || value === "import" ? value : "ask"
-}
-
-export function homeSearch(tab: HomeTab): HomeRouteSearch {
-  return tab === "ask" ? {} : { tab }
+export function homeSearch(tab: unknown): HomeRouteSearch {
+  return tab === "observe" ? { tab } : {}
 }
 
 export function homeRedirect(searchStr: string): string | null {
-  const keys = [...new URLSearchParams(searchStr).keys()]
-  return keys.every((key) => key === "tab") ? null : `/ask${searchStr}`
+  const params = new URLSearchParams(searchStr)
+  if (![...params.keys()].every((key) => key === "tab")) {
+    return `/ask${searchStr}`
+  }
+  return params.get("tab") === "import" ? "/import" : null
 }
