@@ -1142,7 +1142,7 @@ export interface paths {
         };
         /**
          * Get one proposal with its head revision's document, what it changes and what stops a merge.
-         * @description Needs View on the dashboard; a proposal on a dashboard the caller cannot see answers 404. `changes` compares the head revision with `base_version`. `conflicts` lists, while the proposal is open and behind, the units that the proposal and the newer versions both changed.
+         * @description Needs View on the dashboard; a proposal on a dashboard the caller cannot see answers 404. `changes` compares the head revision with `base_version`. `conflicts` lists, while the proposal is open and behind, the units that the proposal and the newer versions both changed. `target_version`, `panel_counts` and `panel_changes` are its preview: the version a merge makes, and what happens to each panel, with the comments that stay on the older versions of every removed one.
          */
         get: operations["getProposal"];
         put?: never;
@@ -6056,6 +6056,34 @@ export interface components {
              * @enum {string|null}
              */
             mergeability: "current" | "behind_clean" | "behind_conflicting" | "blocked" | null;
+            /** @description The version a merge makes, for a preview such as "version 7 → 8" with `latest_version`: `latest_version` plus one while the proposal is open, `merged_version` once it is merged, and null once it is discarded. */
+            target_version: number | null;
+            panel_counts: components["schemas"]["ProposalPanelCounts"];
+            /** @description One entry per panel in `changes`, rows included and in the same order: the panels of the head revision first, then the removed ones. */
+            panel_changes: components["schemas"]["ProposalPanelChange"][];
+        };
+        /** @description How many panels the head revision adds, changes, removes and only moves compared with `base_version`, counted from `changes`. */
+        ProposalPanelCounts: {
+            added: number;
+            changed: number;
+            removed: number;
+            /** @description Panels whose content is unchanged and whose position or row changed. */
+            moved: number;
+        };
+        /** @description What the head revision does to one panel compared with `base_version`, computed from `changes` and `diff`. */
+        ProposalPanelChange: {
+            /** @description The panel id. */
+            id: string;
+            /** @description The panel's title in the head revision, or in `base_version` for a removed panel; empty when the panel has none. */
+            title: string;
+            /** @description The panel type in the head revision, or in `base_version` for a removed panel. */
+            type: string;
+            /** @enum {string} */
+            change: "added" | "changed" | "removed" | "moved";
+            /** @description The panel's top-level Spec fields that `diff` changes, sorted, such as `title`, `queries` or `gridPos`; empty for an added or removed panel and for a panel moved into another row. */
+            fields: string[];
+            /** @description For a removed panel, the comments in the dashboard's threads on that panel, which stay on the versions they were made on after a merge; null for every other change. */
+            comments: number | null;
         };
         ProposalChange: {
             /** @enum {string} */

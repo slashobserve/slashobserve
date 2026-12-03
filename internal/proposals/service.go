@@ -54,6 +54,9 @@ type Proposal struct {
 	Changes   []spec.UnitChange
 	Diff      []spec.Change
 	Conflicts []spec.Conflict
+	Panels    []PanelChange
+	Counts    PanelCounts
+	Target    *int
 	Warning   string
 }
 
@@ -323,6 +326,11 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		Diff:      spec.Diff(base, &headSpec),
 		Conflicts: []spec.Conflict{},
 	}
+	p.Panels, p.Counts = panelPreview(base, &headSpec, p.Changes, p.Diff)
+	p.Target = targetVersion(p.Item)
+	if err := s.countComments(ctx, h.row.DashboardID, p.Panels); err != nil {
+		return Proposal{}, err
+	}
 	if p.State == StateOpen && p.Behind {
 		merge, err := spec.Merge3(base, latest.Spec, &headSpec)
 		if err != nil {
@@ -331,6 +339,23 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 		p.Conflicts = append(p.Conflicts, merge.Conflicts...)
 	}
 	return p, nil
+}
+
+func (s *Service) countComments(ctx context.Context, dashboardID pgtype.UUID, changes []PanelChange) error {
+	removed := removedPanels(changes)
+	if len(removed) == 0 {
+		return nil
+	}
+	rows, err := s.db.Queries().CountPanelComments(ctx, dbsqlc.CountPanelCommentsParams{DashboardID: dashboardID, PanelIds: removed})
+	if err != nil {
+		return fmt.Errorf("count comments on removed panels: %w", err)
+	}
+	counts := make(map[string]int, len(rows))
+	for _, r := range rows {
+		counts[r.PanelID] = int(r.Comments)
+	}
+	withComments(changes, counts)
+	return nil
 }
 
 func (s *Service) List(ctx context.Context, by auth.Principal, q ListQuery) (Page, error) {

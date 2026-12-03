@@ -23,7 +23,8 @@ func proposalJSON(state string, revision int, merged string, behind bool) string
 func TestProposalsCommands(t *testing.T) {
 	listBody := `{"proposals":[` + proposalJSON("open", 2, "", true) + `,` + strings.Replace(proposalJSON("merged", 1, "4", false), "Rename the errors panel", "Older change", 1) + `],"next_cursor":"c1"}`
 	detail := strings.TrimSuffix(proposalJSON("open", 2, "", true), "}") +
-		`,"spec":{},"changes":[{"kind":"panel","id":"p4","change":"added"},{"kind":"setting","id":"title","change":"changed"}],"conflicts":[{"kind":"panel","id":"p1","reason":"both_changed","message":"panel p1 was changed in both"}]}`
+		`,"spec":{},"changes":[{"kind":"panel","id":"p4","change":"added"},{"kind":"panel","id":"p2","change":"changed"},{"kind":"panel","id":"p3","change":"removed"},{"kind":"setting","id":"title","change":"changed"}],"conflicts":[{"kind":"panel","id":"p1","reason":"both_changed","message":"panel p1 was changed in both"}],` +
+		`"target_version":6,"panel_counts":{"added":1,"changed":1,"removed":1,"moved":0},"panel_changes":[{"id":"p4","title":"Traffic","type":"stat","change":"added","fields":[],"comments":null},{"id":"p2","title":"Errors","type":"timeseries","change":"changed","fields":["queries","title"],"comments":null},{"id":"p3","title":"Old","type":"stat","change":"removed","fields":[],"comments":2}]}`
 	closed := strings.TrimSuffix(proposalJSON("merged", 2, "4", false), "}") + `,"spec":{},"changes":[],"conflicts":[]}`
 	mergeTwo := `{"revision":2,"choices":[{"kind":"panel","id":"p1","take":"theirs"},{"kind":"setting","id":"title","take":"ours"}]}`
 	dashboardPath := "/api/v1/dashboards/" + testDashboard + "/proposals"
@@ -87,10 +88,14 @@ func TestProposalsCommands(t *testing.T) {
 				"State open",
 				"Revision 2",
 				"Based on version 3 (latest 5, behind main)",
+				"Merges as version 6",
+				"Panels 1 added, 1 changed, 1 removed, 0 moved",
 				"Author Bo",
 				"Via Claude Code",
 				"Changes",
-				"added panel p4",
+				`added panel p4 "Traffic"`,
+				`changed panel p2 "Errors" (queries, title)`,
+				`removed panel p3 "Old", 2 comments stay on older versions`,
 				"changed setting title",
 				"Conflicts",
 				"panel p1: panel p1 was changed in both",

@@ -164,6 +164,12 @@ Details of a connection in propose mode:
 | `diff` | The same comparison field by field, in the shape of `GET /api/v1/dashboards/{id}/diff`, with the old and new value of each field. |
 | `conflicts` | The units that a merge cannot combine, listed while the proposal is open and behind. |
 | `mergeability` | What a merge would meet now: `current`, `behind_clean`, `behind_conflicting` or `blocked`; null once the proposal is merged or discarded. |
+| `target_version` | The version a merge makes: `latest_version` plus one while the proposal is open, `merged_version` once merged, null once discarded; with `latest_version` it reads "version 7 → 8". |
+| `panel_counts` | How many panels the proposal adds, changes, removes and only moves: `added`, `changed`, `removed` and `moved`. |
+| `panel_changes` | One entry per changed panel with its `id`, `title`, `type`, `change` and `fields`, the panel's top-level fields the `diff` touches, such as `queries` or `title`. |
+
+For a removed panel, `panel_changes` also counts in `comments` the comments on that panel.
+They are not lost: they stay on the versions they were made on, where the [version history](versions.md) still shows the panel.
 
 `mergeability` answers whether a merge can go through before you try it.
 

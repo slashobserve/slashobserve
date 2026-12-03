@@ -65,6 +65,46 @@ func (q *Queries) CloseProposal(ctx context.Context, arg CloseProposalParams) (i
 	return result.RowsAffected(), nil
 }
 
+const countPanelComments = `-- name: CountPanelComments :many
+SELECT t.panel_id::text AS panel_id, count(m.id)::int AS comments
+FROM threads t
+JOIN thread_messages m ON m.thread_id = t.id
+WHERE t.dashboard_id = $1
+  AND t.proposal_id IS NULL
+  AND t.panel_id = ANY($2::text[])
+GROUP BY t.panel_id
+`
+
+type CountPanelCommentsParams struct {
+	DashboardID pgtype.UUID
+	PanelIds    []string
+}
+
+type CountPanelCommentsRow struct {
+	PanelID  string
+	Comments int32
+}
+
+func (q *Queries) CountPanelComments(ctx context.Context, arg CountPanelCommentsParams) ([]CountPanelCommentsRow, error) {
+	rows, err := q.db.Query(ctx, countPanelComments, arg.DashboardID, arg.PanelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountPanelCommentsRow
+	for rows.Next() {
+		var i CountPanelCommentsRow
+		if err := rows.Scan(&i.PanelID, &i.Comments); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getProposal = `-- name: GetProposal :one
 SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, p.awaits, r.base_version, r.summary, r.spec, v.version AS merged_version
 FROM proposals p

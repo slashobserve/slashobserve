@@ -1422,6 +1422,8 @@ The columns are `ID`, `STATE`, `REVISION`, `BEHIND` and `TITLE`, and `BEHIND` re
 The default is 50 and the most is 100.
 
 `proposals show <proposal-id>` prints the proposal's details, then `Changes`, one line for each panel, variable or setting it adds, changes, removes or moves, such as `added panel p4`.
+While the proposal is open, the details include `Merges as version <n>`, and `Panels` counts the panels added, changed, removed and moved.
+A panel's line adds its title and the fields that changed, such as `changed panel p2 "Errors" (queries, title)`, and a removed panel's line says how many of its comments stay on older versions.
 It then prints `Conflicts` with the units a merge onto the latest version would hit, and the actions you may take now.
 
 `proposals merge <proposal-id> --revision <n>` merges the proposal as the next version of its dashboard and prints `Merged as version <n>`.

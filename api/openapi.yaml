@@ -3322,7 +3322,7 @@ components:
     Proposal:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes]
       description: A proposed change to a dashboard with its head revision's document and what it changes.
       properties:
         id:
@@ -3447,6 +3447,74 @@ components:
             `behind_conflicting` needs a choice for each conflict, and `blocked` has a conflict whose reason is `invalid`,
             which no choice resolves: a merge answers 409 `version_conflict` until the author saves a new revision.
             `allowed_actions` still lists `merge` in every one of them. See docs/reference/states.md.
+        target_version:
+          type: integer
+          minimum: 2
+          nullable: true
+          description: >-
+            The version a merge makes, for a preview such as "version 7 → 8" with `latest_version`:
+            `latest_version` plus one while the proposal is open, `merged_version` once it is merged, and null once it is discarded.
+        panel_counts:
+          $ref: "#/components/schemas/ProposalPanelCounts"
+        panel_changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalPanelChange"
+          description: >-
+            One entry per panel in `changes`, rows included and in the same order:
+            the panels of the head revision first, then the removed ones.
+    ProposalPanelCounts:
+      type: object
+      additionalProperties: false
+      required: [added, changed, removed, moved]
+      description: How many panels the head revision adds, changes, removes and only moves compared with `base_version`, counted from `changes`.
+      properties:
+        added:
+          type: integer
+          minimum: 0
+        changed:
+          type: integer
+          minimum: 0
+        removed:
+          type: integer
+          minimum: 0
+        moved:
+          type: integer
+          minimum: 0
+          description: Panels whose content is unchanged and whose position or row changed.
+    ProposalPanelChange:
+      type: object
+      additionalProperties: false
+      required: [id, title, type, change, fields, comments]
+      description: What the head revision does to one panel compared with `base_version`, computed from `changes` and `diff`.
+      properties:
+        id:
+          type: string
+          description: The panel id.
+        title:
+          type: string
+          description: The panel's title in the head revision, or in `base_version` for a removed panel; empty when the panel has none.
+        type:
+          type: string
+          description: The panel type in the head revision, or in `base_version` for a removed panel.
+        change:
+          type: string
+          enum: [added, changed, removed, moved]
+        fields:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+          description: >-
+            The panel's top-level Spec fields that `diff` changes, sorted, such as `title`, `queries` or `gridPos`;
+            empty for an added or removed panel and for a panel moved into another row.
+        comments:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: >-
+            For a removed panel, the comments in the dashboard's threads on that panel, which stay on the versions they were made on after a merge;
+            null for every other change.
     ProposalChange:
       type: object
       additionalProperties: false

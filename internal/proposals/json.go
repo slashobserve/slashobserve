@@ -44,11 +44,14 @@ type SummaryJSON struct {
 
 type ProposalJSON struct {
 	SummaryJSON
-	Spec         *spec.Dashboard   `json:"spec"`
-	Changes      []spec.UnitChange `json:"changes"`
-	Diff         []spec.Change     `json:"diff"`
-	Conflicts    []spec.Conflict   `json:"conflicts"`
-	Mergeability *string           `json:"mergeability"`
+	Spec          *spec.Dashboard   `json:"spec"`
+	Changes       []spec.UnitChange `json:"changes"`
+	Diff          []spec.Change     `json:"diff"`
+	Conflicts     []spec.Conflict   `json:"conflicts"`
+	Mergeability  *string           `json:"mergeability"`
+	TargetVersion *int              `json:"target_version"`
+	PanelCounts   PanelCounts       `json:"panel_counts"`
+	PanelChanges  []PanelChange     `json:"panel_changes"`
 }
 
 type listJSON struct {
@@ -126,11 +129,14 @@ func NewSummaryJSON(i Item) SummaryJSON {
 
 func NewProposalJSON(p Proposal) ProposalJSON {
 	return ProposalJSON{
-		SummaryJSON:  NewSummaryJSON(p.Item),
-		Spec:         p.Spec,
-		Changes:      p.Changes,
-		Diff:         p.Diff,
-		Conflicts:    p.Conflicts,
-		Mergeability: httpapi.OptionalString(string(p.Mergeability())),
+		SummaryJSON:   NewSummaryJSON(p.Item),
+		Spec:          p.Spec,
+		Changes:       p.Changes,
+		Diff:          p.Diff,
+		Conflicts:     p.Conflicts,
+		Mergeability:  httpapi.OptionalString(string(p.Mergeability())),
+		TargetVersion: p.Target,
+		PanelCounts:   p.Counts,
+		PanelChanges:  p.Panels,
 	}
 }

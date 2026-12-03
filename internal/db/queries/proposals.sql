@@ -54,3 +54,12 @@ WHERE p.dashboard_id = @dashboard_id
     OR (p.created_at, p.id) < (sqlc.narg('before_at')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT @row_limit;
+
+-- name: CountPanelComments :many
+SELECT t.panel_id::text AS panel_id, count(m.id)::int AS comments
+FROM threads t
+JOIN thread_messages m ON m.thread_id = t.id
+WHERE t.dashboard_id = @dashboard_id
+  AND t.proposal_id IS NULL
+  AND t.panel_id = ANY(@panel_ids::text[])
+GROUP BY t.panel_id;
