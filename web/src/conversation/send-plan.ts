@@ -2,6 +2,7 @@ import type { ObserveInput, ObserveTurn } from "@/observe/queries"
 import type { SlashCommand } from "@/chat/slash-commands"
 
 import type { Anchor } from "./anchor"
+import type { RunKind } from "./composer-kind"
 import { storeOf, type Delivery, type Place } from "./delivery"
 
 const subjectKinds = [
@@ -21,6 +22,7 @@ export type Draft = {
   body: string
   clientId: string
   command?: PageCommand | null
+  kind?: RunKind | null
   target?: SpotTarget | undefined
   replyToId?: string | undefined
   range?: { from: string; to: string } | undefined
@@ -109,7 +111,7 @@ function chatOf(place: Place): string | null {
   return null
 }
 
-function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
+function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
   const chatId = chatOf(place)
   const chat = chatId === null ? {} : { chatId }
   const opens: Opens = chatId === null && subject === null ? "chat" : "same"
@@ -148,6 +150,32 @@ function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
       return { via: "chat.turn", input, opens }
     }
   }
+}
+
+function asRevise(send: Send): Send {
+  if (send.via !== "chat.turn" || !("prompt" in send.input)) return send
+  const { input } = send
+  if (input.dashboardId === undefined) return send
+  const revise: ObserveInput = {
+    kind: "revise",
+    prompt: input.prompt,
+    dashboardId: input.dashboardId,
+    ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
+    ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
+    ...(input.timeZone === undefined ? {} : { timeZone: input.timeZone }),
+    ...(input.datasourceUids === undefined
+      ? {}
+      : { datasourceUids: input.datasourceUids }),
+    ...(input.services === undefined ? {} : { services: input.services }),
+  }
+  return { via: "chat.turn", input: revise, opens: send.opens }
+}
+
+function chatTurn(place: Place, subject: Subject | null, draft: Draft): Send {
+  const turn = turnInput(place, subject, draft)
+  return draft.kind === "revise" && (draft.command ?? null) === null
+    ? asRevise(turn)
+    : turn
 }
 
 function namedRecipient(

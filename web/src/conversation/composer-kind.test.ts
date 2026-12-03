@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 import {
   agentModelText,
   allowedKinds,
-  asRevise,
   chosenKind,
   sentCommand,
 } from "./composer-kind"
@@ -35,49 +34,6 @@ describe("sentCommand", () => {
     expect(sentCommand("investigate", "import")).toBe("import")
     expect(sentCommand("investigate", null)).toBe("investigate")
     expect(sentCommand("revise", null)).toBeNull()
-  })
-})
-
-describe("asRevise", () => {
-  it("turns an ask about a dashboard into a revise without a window", () => {
-    expect(
-      asRevise({
-        via: "chat.turn",
-        opens: "same",
-        input: {
-          kind: "ask",
-          prompt: "add a p95 row",
-          clientId: "c",
-          chatId: "chat",
-          dashboardId: "d",
-          from: "now-1h",
-          to: "now",
-          asOf: "1700000000000",
-          panelId: "p1",
-          services: ["checkout"],
-        },
-      })
-    ).toEqual({
-      via: "chat.turn",
-      opens: "same",
-      input: {
-        kind: "revise",
-        prompt: "add a p95 row",
-        clientId: "c",
-        chatId: "chat",
-        dashboardId: "d",
-        services: ["checkout"],
-      },
-    })
-  })
-
-  it("leaves a send with no dashboard as it is", () => {
-    const send = {
-      via: "chat.turn" as const,
-      opens: "chat" as const,
-      input: { kind: "ask" as const, prompt: "hi" },
-    }
-    expect(asRevise(send)).toBe(send)
   })
 })
 

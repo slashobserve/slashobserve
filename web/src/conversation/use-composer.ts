@@ -61,7 +61,6 @@ import { maxPromptLength } from "@/prompts/rules"
 
 import {
   allowedKinds,
-  asRevise,
   chosenKind,
   sentCommand,
   type RunKind,
@@ -583,15 +582,14 @@ export function useComposer(input: ComposerInput): ComposerModel {
       body: turn.body,
       clientId: turn.clientId,
       command: turn.command,
+      kind: turn.kind,
       target: input.target,
       replyToId: input.replyToId,
       range: input.range,
       scope: input.scope,
       toChosen: chosen.to !== undefined,
     })
-    return "error" in plan || turn.kind !== "revise" || turn.command !== null
-      ? plan
-      : asRevise(plan)
+    return plan
   }
 
   async function submit() {

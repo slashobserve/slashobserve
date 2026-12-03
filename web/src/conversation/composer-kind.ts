@@ -1,6 +1,4 @@
-import type { ObserveInput } from "@/observe/queries"
-
-import type { PageCommand, Send } from "./send-plan"
+import type { PageCommand } from "./send-plan"
 
 export type RunKind = "ask" | "investigate" | "revise"
 
@@ -50,25 +48,6 @@ export function sentCommand(
 ): PageCommand | null {
   if (command === "import") return command
   return kind === "investigate" ? "investigate" : command
-}
-
-export function asRevise(send: Send): Send {
-  if (send.via !== "chat.turn" || !("prompt" in send.input)) return send
-  const { input } = send
-  if (input.dashboardId === undefined) return send
-  const revise: ObserveInput = {
-    kind: "revise",
-    prompt: input.prompt,
-    dashboardId: input.dashboardId,
-    ...(input.chatId === undefined ? {} : { chatId: input.chatId }),
-    ...(input.clientId === undefined ? {} : { clientId: input.clientId }),
-    ...(input.timeZone === undefined ? {} : { timeZone: input.timeZone }),
-    ...(input.datasourceUids === undefined
-      ? {}
-      : { datasourceUids: input.datasourceUids }),
-    ...(input.services === undefined ? {} : { services: input.services }),
-  }
-  return { via: "chat.turn", input: revise, opens: send.opens }
 }
 
 export function agentModelText(
