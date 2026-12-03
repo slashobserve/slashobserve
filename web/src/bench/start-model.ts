@@ -74,12 +74,6 @@ export function movePrompts(
   }
 }
 
-const kindWords = { ask: null, investigate: "Investigate", revise: "Change" }
-
-export function suggestionWord(suggestion: Pick<Suggested, "kind">) {
-  return kindWords[suggestion.kind]
-}
-
 export function followUpQuestions(
   suggestions: readonly Pick<Suggested, "kind" | "text">[]
 ): { label: string; prompt: string }[] {

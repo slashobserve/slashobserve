@@ -12,18 +12,23 @@ Below that, it lists what needs you, what agents are running and what you opened
 1. Choose **Home** in the sidebar.
    The **Ask Observe Agent** tab is open.
 2. Type a question or a request for a dashboard, or choose one of the suggestions under the card.
-   A suggestion is a button built from your data, such as "Investigate Why did payments errors rise at 20:41?", and starts its run at once.
 3. Send it.
    The chat opens with the answer.
    You can save an answer as an observation; see [Chat and follow-ups](chat.md).
 
-Under the card, **Recent chats** lists your five latest chats.
+Under the card, **Suggested for this scope** lists the suggestions the Ask page shows for every datasource and service over the last hour, one per row with its kind (Ask, Investigate or Revise); see [Start from what changed](chat.md#start-from-what-changed).
+On a phone the list is headed "Start from what is happening".
+An Ask or an Investigate starts the run at once with that scope, and a Revise opens the box with the text and the dashboard as a chip.
+Until the server has suggestions, or when it has none, the rows show the example prompts under "Try one of these".
+
+On a wide window the Ask page's side panel sits beside Home, whichever tab is open.
+Its **Changed** tab lists the biggest moves per service in the last hour against the hour before, each with **Investigate** and **Ask**, and its **Datasources** tab lists each datasource with its health.
+**What changed** in the top bar closes the panel and opens it again.
+On a narrower window or a phone, the moves are listed under the suggestions on the **Ask Observe Agent** tab.
+
+Below them, **Recent chats** lists your five latest chats.
 Each row shows how many turns the chat has and the dashboard it is about.
 **All chats** opens the Chats page at `/chats`.
-
-The suggestions are the ones the Ask page shows for every datasource and service over the last hour; see [Start from what changed](chat.md#start-from-what-changed).
-An Investigate or an Ask starts the run with that scope, and a Change opens the box with the text and the dashboard as a chip.
-Until the server has suggestions, or when it has none, the example prompts show instead.
 
 The example prompts follow your datasources, and at most four show.
 Up to two ask a question about the system.

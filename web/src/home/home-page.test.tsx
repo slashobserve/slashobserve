@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react"
+import { screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { datasourceKeys, observeKeys } from "@/api/keys"
@@ -6,6 +6,7 @@ import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { HomePage } from "./home-page"
+import type { HomeTab } from "./home-tab"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -32,7 +33,44 @@ const fetch = vi.fn<(request: Request) => Promise<Response>>(() =>
 beforeEach(() => vi.stubGlobal("fetch", completing(fetch)))
 afterEach(() => vi.unstubAllGlobals())
 
-function render(datasources: unknown[]) {
+const signals = (request: Request) => {
+  const path = new URL(request.url).pathname
+  const body = path.endsWith("/signals/suggestions")
+    ? {
+        window_seconds: 3600,
+        suggestions: [
+          {
+            kind: "investigate",
+            text: "Why did payments errors rise at 20:41?",
+            basis: "changed",
+          },
+        ],
+      }
+    : path.endsWith("/signals/changed")
+      ? {
+          window_seconds: 3600,
+          refresh_seconds: 300,
+          moves: [
+            {
+              service: "payments",
+              measure: "errors_per_minute",
+              label: "errors per minute",
+              datasource: "prom",
+              previous: 1,
+              current: 6,
+              factor: 6,
+              direction: "up",
+              change: "up 6x",
+            },
+          ],
+          read: [],
+          unavailable: [],
+        }
+      : { dashboards: [] }
+  return Promise.resolve(Response.json(body))
+}
+
+function render(datasources: unknown[], tab: HomeTab = "ask") {
   const queryClient = testQueryClient()
   queryClient.setQueryData(observeKeys.agent(), {
     available: true,
@@ -43,7 +81,7 @@ function render(datasources: unknown[]) {
     today_cost_usd: null,
   })
   queryClient.setQueryData(datasourceKeys.list(), { datasources })
-  return renderWithProviders(<HomePage tab="ask" onTabChange={() => {}} />, {
+  return renderWithProviders(<HomePage tab={tab} onTabChange={() => {}} />, {
     queryClient,
     route: { path: "/", url: "/" },
   })
@@ -74,5 +112,40 @@ describe("HomePage", () => {
     expect(
       screen.queryByRole("heading", { name: "Nothing to observe yet" })
     ).toBeNull()
+  })
+
+  it("lists the suggestions as rows and the moves under them on the Ask tab", async () => {
+    fetch.mockImplementation(signals)
+    render([{ uid: "prom", type: "prometheus", healthy: true }])
+    const suggested = await screen.findByRole("group", {
+      name: "Suggested questions",
+    })
+    expect(
+      within(suggested).getByRole("button", {
+        name: "Investigate Why did payments errors rise at 20:41?",
+      })
+    ).toBeVisible()
+    expect(
+      await screen.findByRole("region", { name: "What changed" })
+    ).toHaveTextContent(/payments errors per minute\s*up 6x/)
+  })
+
+  it("lists neither on another tab", async () => {
+    fetch.mockImplementation(signals)
+    render([{ uid: "prom", type: "prometheus", healthy: true }], "import")
+    await vi.waitFor(() =>
+      expect(
+        fetch.mock.calls.some(([request]) =>
+          request.url.includes("/signals/changed")
+        )
+      ).toBe(true)
+    )
+    expect(
+      await screen.findByRole("tab", { name: "Import a dashboard" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("group", { name: "Suggested questions" })
+    ).toBeNull()
+    expect(screen.queryByRole("region", { name: "What changed" })).toBeNull()
   })
 })

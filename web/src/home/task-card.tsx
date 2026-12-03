@@ -9,11 +9,7 @@ import { useRouteContext } from "@tanstack/react-router"
 
 import { draftOf, type ScopeDraft } from "@/bench/scope"
 import { followUpQuestions } from "@/bench/start-model"
-import {
-  SuggestionText,
-  useScopeSuggestions,
-  useStartFromHome,
-} from "@/bench/start-signals"
+import { useScopeSuggestions } from "@/bench/start-signals"
 import { useOpenSentTurn } from "@/chat/open-sent"
 import { composerPlaceholder } from "@/chat/prompt-length"
 import type { Example } from "@/chat/examples"
@@ -163,35 +159,13 @@ export function ExampleChips({
   const suggested = useScopeSuggestions(
     draft,
     principal.role === "admin",
-    source.agentReady
+    source.agentReady && questionsOnly
   )
   const { choose, pending } = useChooseExample()
-  const starter = useStartFromHome(draft)
-  const busy = pending || starter.pending || disabled
   const questions = followUpQuestions(suggested)
   const fallback = questionsOnly ? source.questions : source.examples
   const shown = questionsOnly && questions.length > 0 ? questions : fallback
   if (!source.agentReady) return null
-
-  if (!questionsOnly && suggested.length > 0) {
-    return (
-      <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-        {suggested.map((suggestion) => (
-          <Button
-            key={`${suggestion.kind}:${suggestion.text}`}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-auto min-h-7 py-1 text-left font-normal whitespace-normal text-muted-foreground narrow:min-h-11"
-            disabled={busy}
-            onClick={() => starter.chooseSuggestion(suggestion)}
-          >
-            <SuggestionText suggestion={suggestion} />
-          </Button>
-        ))}
-      </div>
-    )
-  }
   if (shown.length === 0) return null
 
   return (
@@ -203,7 +177,7 @@ export function ExampleChips({
           variant="outline"
           size="sm"
           className="font-normal narrow:h-11"
-          disabled={busy}
+          disabled={pending || disabled}
           onClick={() => (onChoose ?? choose)(example)}
         >
           {example.label}
