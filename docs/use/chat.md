@@ -47,6 +47,7 @@ Until the server has suggestions, or when it has none, the rows show the [exampl
 On a wide window a side panel beside the page has two tabs.
 **Changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments errors per minute, up 6x", under a line such as "The biggest moves in the last 1h, against the hour before. Read from prom and ch every 5 minutes."
 A rise in errors is marked red, and a rise in latency or a drop in traffic amber.
+An errors-per-minute move draws a sparkline of the current window from its `points`, with a dashed line where the rise started; a move without points draws none.
 Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed; both start a new chat with the scope.
 **Datasources** lists each datasource in the scope with its health and when it was last checked.
 **What changed** in the top bar closes the panel and opens it again; closed, and on a narrower window or a phone, the moves are listed under the suggestions.

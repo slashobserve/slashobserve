@@ -13,12 +13,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDatasources } from "@/datasources/queries"
 import { useInboxPanelOpen } from "@/inbox/inbox-panel-store"
 import { cn } from "@/lib/utils"
+import { Sparkline } from "@/panels/stat/sparkline"
+import { sparklinePoints } from "@/panels/stat/sparkline-points"
 import { usePromptPanel } from "@/prompts/prompt-panel-store"
 import { PanelHostContext } from "@/shell/side-panel"
 import { TopRowActions } from "@/shell/top-row-actions"
 
 import { datasourcesInScope, healthOf, type ScopeDraft } from "./scope"
-import { movePrompts, moveTone, type MoveTone } from "./start-model"
+import { movePrompts, moveSpark, moveTone, type MoveTone } from "./start-model"
 
 type SignalMove = components["schemas"]["SignalMove"]
 type Start = (kind: "ask" | "investigate", prompt: string) => void
@@ -28,6 +30,29 @@ const toneClass: Record<MoveTone, string> = {
   critical: "bg-status-critical-container text-status-critical",
   warning: "bg-status-warning-container text-status-warning",
   none: "bg-muted text-muted-foreground",
+}
+
+const sparkColumns = 60
+
+function MoveSparkline({ move }: { move: SignalMove }) {
+  const spark = moveSpark(move)
+  if (spark === null) return null
+  return (
+    <span className="relative block h-11 w-full py-1 text-series-2">
+      <Sparkline
+        line={sparklinePoints(spark.points, sparkColumns)}
+        stroke="currentColor"
+        area={false}
+      />
+      {spark.since === null ? null : (
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-1 border-l border-dashed border-foreground"
+          style={{ left: `${(spark.since * 100).toFixed(2)}%` }}
+        />
+      )}
+    </span>
+  )
 }
 
 export function MoveCard({
@@ -60,6 +85,7 @@ export function MoveCard({
           {move.change}
         </span>
       </div>
+      <MoveSparkline move={move} />
       <div className="flex gap-1.5">
         <Button
           type="button"

@@ -74,6 +74,29 @@ export function movePrompts(
   }
 }
 
+export type MoveSpark = {
+  points: [number, number][]
+  since: number | null
+}
+
+export function moveSpark(
+  move: Pick<SignalMove, "points" | "since">
+): MoveSpark | null {
+  const points = (move.points ?? []).flatMap((point): [number, number][] => {
+    const at = Date.parse(point.at)
+    return Number.isNaN(at) ? [] : [[at, point.value]]
+  })
+  const first = points[0]?.[0]
+  const last = points.at(-1)?.[0]
+  if (first === undefined || last === undefined || last <= first) return null
+  const since = move.since === undefined ? NaN : Date.parse(move.since)
+  return {
+    points,
+    since:
+      since >= first && since <= last ? (since - first) / (last - first) : null,
+  }
+}
+
 export function followUpQuestions(
   suggestions: readonly Pick<Suggested, "kind" | "text">[]
 ): { label: string; prompt: string }[] {
