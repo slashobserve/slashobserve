@@ -4,7 +4,7 @@ import { useRouteContext } from "@tanstack/react-router"
 import { chatKeys } from "@/api/keys"
 import { useChat } from "@/chat/chats-queries"
 import { observeRequestQuery } from "@/observe/queries"
-import { requestOrigin } from "@/observe/request-origin"
+import { requestOrigin, type RequestOrigin } from "@/observe/request-origin"
 import { runWords } from "@/observe/run-words"
 
 import type { RequestEdit } from "./edit-request"
@@ -15,6 +15,11 @@ export type ProposalEdit = {
   prompt: string
   edit: RequestEdit
 }
+
+const editableOrigins: ReadonlySet<RequestOrigin> = new Set([
+  "observe",
+  "prompt",
+])
 
 const liveStates: ReadonlySet<string> = new Set([
   "queued",
@@ -39,7 +44,7 @@ export function useProposalEdit(runId: string | null): ProposalEdit | null {
     request.read_only ||
     chat.data?.chat.read_only === true ||
     request.requested_by.id !== principal.id ||
-    requestOrigin(request) !== "observe"
+    !editableOrigins.has(requestOrigin(request))
   )
     return null
   const lastTurn = chat.data?.chat.last_turn ?? null
