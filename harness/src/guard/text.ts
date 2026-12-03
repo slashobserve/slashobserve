@@ -10,6 +10,7 @@ export const maxChangesPerPanel = 4
 export const maxChurnedSavesInRow = 3
 export const maxWritesPerAttempt = 8
 export const maxUnchecked = 8
+export const maxChecked = 20
 export const maxReasonsShown = 2
 export const limitGrowth = 3
 export const quietTurnsToNudge = 2

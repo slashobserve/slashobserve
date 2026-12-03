@@ -946,3 +946,48 @@ func TestSaveFindingKeepsAnEvidencePanelsOwnWindow(t *testing.T) {
 		t.Errorf("windows = %+v, want only evidence-2 from %v", f.Windows, want)
 	}
 }
+
+func TestACoverageNamesWhatTheRunDidNotFinishReading(t *testing.T) {
+	ctx := WithReadsRefused(WithUnchecked(t.Context(), []Unchecked{
+		{Datasource: "prom", Code: string(queryproxy.CodeQueryTimeout)},
+		{Datasource: "loki", Code: string(queryproxy.CodeDatasourceDown)},
+		{Datasource: "tempo", Code: string(queryproxy.CodeTooManyRequests)},
+	}), 3)
+	in := findingInput{Checked: []string{"prom"}, NotChecked: []findings.NotCheckedInput{{Name: "payment logs", Reason: findings.NotCheckedNoAccess}}}
+	save, res, ok, err := withCoverage(ctx, findings.SaveInput{}, in)
+	if err != nil || !ok {
+		t.Fatalf("refused: %#v, %v", res.Content, err)
+	}
+	got := save.Coverage
+	if got.ReadsRefused != 3 || len(got.NotChecked) != 3 {
+		t.Fatalf("coverage = %+v, want the agent's item, loki and tempo, and 3 refused reads", got)
+	}
+	if got.NotChecked[1].Datasource != "loki" || got.NotChecked[1].Reason != findings.NotCheckedUnreachable || got.NotChecked[2].Reason != findings.NotCheckedTimedOut {
+		t.Errorf("not checked = %+v", got.NotChecked)
+	}
+	if _, res, ok, _ := withCoverage(t.Context(), findings.SaveInput{}, findingInput{NotChecked: []findings.NotCheckedInput{{Name: "x", Reason: "skipped"}}}); ok || !res.IsError {
+		t.Errorf("an unknown reason was accepted")
+	}
+}
+
+func TestSaveFindingKeepsWhatItCheckedAndWhatNot(t *testing.T) {
+	r := newFindingRig(t)
+	run := Run{Mode: ModeCreate, Prompt: "what is going on with checkout"}
+	body := `{"markdown":"Checkout 5xx rose.","checked":["` + fakeUID + `"],"not_checked":[{"name":"payment logs","reason":"no_access"}]}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, body)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Coverage.Checked) != 1 || len(f.Coverage.NotChecked) != 1 || f.Coverage.NotChecked[0].Reason != findings.NotCheckedNoAccess {
+		t.Errorf("coverage = %+v", f.Coverage)
+	}
+}

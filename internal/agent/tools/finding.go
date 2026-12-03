@@ -52,6 +52,8 @@ const (
 
 	propFindingClaims = `"claims":{"type":"array","maxItems":8,"description":"The answer as claims, one sentence each, in the markdown's order, figures written as in the markdown. evidence lists the panels that show it, evidence-1 being the first you send; a claim with none is shown as Inferred.","items":{"type":"object","properties":{"text":{"type":"string","maxLength":300},"evidence":{"type":"array","maxItems":8,"items":{"type":"string","pattern":"^evidence-[1-8]$"}}{claim_figures_prop}},"required":["text"],"additionalProperties":false}}`
 
+	propFindingNotChecked = `"not_checked":{"type":"array","maxItems":8,"description":"Each store, signal or service the question touches that you did not read, or read without an answer, with why.","items":{"type":"object","properties":{"name":{"type":"string","maxLength":80},"datasource":{"type":"string","maxLength":40},"reason":{"type":"string","enum":["unreachable","no_access","no_match","timed_out","out_of_scope","not_a_source"]},"note":{"type":"string","maxLength":200}},"required":["reason"],"additionalProperties":false}}`
+
 	propFindingOnset    = `"onset":{"type":"string","description":"Absolute RFC 3339 time."}`
 	propFindingImpact   = `"impact":{"type":"string","maxLength":300}`
 	propFindingConf     = `"confidence":{"type":"string","enum":["high","medium","low"]}`
@@ -71,7 +73,7 @@ const (
 	maxSuggestedChangeRunes = 500
 
 	schemaFindingHead       = `{"type":"object","properties":{` + propFindingTitle + `,` + propFindingMarkdown + `,` + propFindingEvidence + `,` + propFindingFrom + `,` + propFindingTo + `,`
-	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `,` + propFindingClaims + `{finding_agent_props}`
+	schemaFindingPlain      = propFindingSuggestedChange + `,` + propFindingObserveWorthy + `,` + propFindingAnswers + `,` + propFindingClaims + `,` + propFindingNotChecked + `{checked_prop}{finding_agent_props}`
 	schemaFindingStructured = `,` + propFindingCauses + `,` + propFindingOnset + `,` + propFindingImpact + `,` + propFindingConf + `,` + propFindingRuledOut + `,` + propFindingNext + `,` + propFindingNoInc
 	schemaFindingEnd        = `},"required":["markdown"],"additionalProperties":false}`
 
@@ -116,10 +118,12 @@ type findingInput struct {
 	To       string            `json:"to"`
 	AskOn    string            `json:"ask_on_dashboard_id"`
 
-	SuggestedChange string                `json:"suggested_change"`
-	ObserveWorthy   bool                  `json:"observe_worthy"`
-	Answers         []json.RawMessage     `json:"answers"`
-	Claims          []findings.ClaimInput `json:"claims"`
+	SuggestedChange string                     `json:"suggested_change"`
+	ObserveWorthy   bool                       `json:"observe_worthy"`
+	Answers         []json.RawMessage          `json:"answers"`
+	Claims          []findings.ClaimInput      `json:"claims"`
+	Checked         []string                   `json:"checked"`
+	NotChecked      []findings.NotCheckedInput `json:"not_checked"`
 
 	findings.StructuredInput
 	agentFinding
@@ -367,7 +371,36 @@ func (r *Registry) checkFinding(ctx context.Context, principal auth.Principal, i
 		}
 		save.Evidence = d.Panels
 	}
-	return withClaims(save, in.Claims)
+	save, res, ok, err := withClaims(save, in.Claims)
+	if err != nil || !ok {
+		return findings.SaveInput{}, res, false, err
+	}
+	return withCoverage(ctx, save, in)
+}
+
+func withCoverage(ctx context.Context, save findings.SaveInput, in findingInput) (findings.SaveInput, Result, bool, error) {
+	coverage, err := findings.CheckCoverage(in.Checked, in.NotChecked)
+	if err != nil {
+		return findings.SaveInput{}, invalid("%s", err), false, nil
+	}
+	save.Coverage = coverage.WithUnfinished(unfinishedReads(UncheckedReads(ctx)))
+	save.Coverage.ReadsRefused = ReadsRefused(ctx)
+	return save, Result{}, true, nil
+}
+
+var unfinishedReasons = map[string]string{
+	string(queryproxy.CodeQueryTimeout):    findings.NotCheckedTimedOut,
+	string(queryproxy.CodeDatasourceDown):  findings.NotCheckedUnreachable,
+	string(queryproxy.CodeTooManyRequests): findings.NotCheckedTimedOut,
+}
+
+func unfinishedReads(unchecked []Unchecked) []findings.NotChecked {
+	out := make([]findings.NotChecked, 0, len(unchecked))
+	for _, u := range unchecked {
+		reason := cmp.Or(unfinishedReasons[u.Code], findings.NotCheckedUnreachable)
+		out = append(out, findings.NotChecked{Name: u.Datasource, Datasource: u.Datasource, Reason: reason, Note: cmp.Or(uncheckedReasons[u.Code], "a read failed")})
+	}
+	return out
 }
 
 func withClaims(save findings.SaveInput, raw []findings.ClaimInput) (findings.SaveInput, Result, bool, error) {

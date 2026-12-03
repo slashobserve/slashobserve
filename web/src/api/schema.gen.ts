@@ -7518,6 +7518,19 @@ export interface components {
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
         };
+        FindingNotChecked: {
+            /** @description The store, signal or service not checked, such as payment logs; the datasource uid when the agent gave no name. */
+            name: string;
+            /** @description The datasource uid, when the item is one datasource; null otherwise. */
+            datasource: string | null;
+            /**
+             * @description Why it was not checked: `unreachable` (the datasource did not answer), `no_access` (the requester cannot query it), `no_match` (reads ran but no line or series matched), `timed_out` (a read did not finish in time, or the server was too busy to send it), `out_of_scope` (outside what the question asked), or `not_a_source` (it holds nothing about this question).
+             * @enum {string}
+             */
+            reason: "unreachable" | "no_access" | "no_match" | "timed_out" | "out_of_scope" | "not_a_source";
+            /** @description One plain line saying more, shown as text; null when there is none. */
+            note: string | null;
+        };
         FindingEvidenceWindow: {
             /** @description The evidence panel, `evidence-1` for the first. */
             panel_id: string;
@@ -7596,6 +7609,12 @@ export interface components {
             evidence_windows?: components["schemas"]["FindingEvidenceWindow"][];
             /** @description The answer as one-sentence claims, in the order of `markdown`, each with the evidence panels that show it. `markdown` stays the whole answer for readers that do not show claims. Empty when the agent listed none, and for every finding saved before claims existed. */
             claims?: components["schemas"]["FindingClaim"][];
+            /** @description The uids of the datasources the answer was read from. For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own. A uid may name a datasource the reader cannot query, or one since removed; show the uid then. Empty when the agent listed none, and for every finding saved before coverage existed. */
+            checked?: string[];
+            /** @description What the answer did not check and why, the agent's own items first. For the built-in agent the server adds each datasource whose read did not finish (`timed_out` or `unreachable`), unless it is in `checked` or already listed. The Markdown still ends with the same caveat for readers that do not show this list. */
+            not_checked?: components["schemas"]["FindingNotChecked"][];
+            /** @description How many of the built-in agent's reads were refused after the run reached its limit of model calls, so the counts may be partial; 0 for a connected agent and when none was refused. */
+            reads_refused?: number;
             /** @description One plain-text sentence describing the change the person asked for or the nearest safe one, which only an ask about a dashboard may carry; null when the agent suggested none. Nothing applies it until a person starts a revision with it. */
             suggested_change: string | null;
             /** @description True when the agent judged the answer worth keeping as an observation, because it describes a jump, a drop or an error spike; it only promotes saving the answer and saves nothing. */

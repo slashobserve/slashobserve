@@ -60,6 +60,7 @@ type TraceAdmission = {
   note?: string
   reads_refused?: number
   unchecked?: unknown[]
+  checked?: string[]
   reuse_of?: number
 }
 type TraceStop = Stop | null
@@ -205,6 +206,7 @@ function checkAdmission(at: string, adm: Admission, want: TraceAdmission) {
     note: adm.note ?? "",
     reads_refused: adm.readsRefused ?? 0,
     unchecked: adm.unchecked ?? [],
+    checked: adm.checked ?? [],
     reuse_of: adm.reuseOf ?? 0,
   }
   for (const [field, value] of Object.entries(want)) {

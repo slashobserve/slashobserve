@@ -177,6 +177,27 @@ func EvidenceWindowsJSON(f Finding) []EvidenceWindowJSON {
 	return out
 }
 
+type NotCheckedJSON struct {
+	Name       string  `json:"name"`
+	Datasource *string `json:"datasource"`
+	Reason     string  `json:"reason"`
+	Note       *string `json:"note"`
+}
+
+type CoverageJSON struct {
+	Checked      []string         `json:"checked"`
+	NotChecked   []NotCheckedJSON `json:"not_checked"`
+	ReadsRefused int              `json:"reads_refused"`
+}
+
+func CoverageJSONOf(c Coverage) CoverageJSON {
+	out := CoverageJSON{Checked: append([]string{}, c.Checked...), NotChecked: []NotCheckedJSON{}, ReadsRefused: c.ReadsRefused}
+	for _, n := range c.NotChecked {
+		out.NotChecked = append(out.NotChecked, NotCheckedJSON{Name: n.Name, Datasource: httpapi.OptionalString(n.Datasource), Reason: n.Reason, Note: httpapi.OptionalString(n.Note)})
+	}
+	return out
+}
+
 type FindingJSON struct {
 	ID             string               `json:"id"`
 	ObservationID  *string              `json:"observation_id"`
@@ -189,6 +210,7 @@ type FindingJSON struct {
 	Evidence       []spec.Panel         `json:"evidence"`
 	EvidenceWindow []EvidenceWindowJSON `json:"evidence_windows"`
 	Claims         []ClaimJSON          `json:"claims"`
+	CoverageJSON
 
 	SuggestedChange *string `json:"suggested_change"`
 	ObserveWorthy   bool    `json:"observe_worthy"`
@@ -254,6 +276,7 @@ func JSONOf(f Finding, url string) FindingJSON {
 		Evidence:       evidence,
 		EvidenceWindow: EvidenceWindowsJSON(f),
 		Claims:         ClaimsJSON(f.Claims),
+		CoverageJSON:   CoverageJSONOf(f.Coverage),
 
 		SuggestedChange: httpapi.OptionalString(f.SuggestedChange),
 		ObserveWorthy:   f.ObserveWorthy,

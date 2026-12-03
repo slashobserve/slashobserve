@@ -11,7 +11,11 @@ CASE
     ELSE false
 END);
 
+ALTER TABLE findings ADD COLUMN coverage jsonb;
+ALTER TABLE findings ADD CONSTRAINT findings_coverage_check CHECK (coverage IS NULL OR jsonb_typeof(coverage) = 'object');
+
 -- +goose Down
+ALTER TABLE findings DROP COLUMN coverage;
 ALTER TABLE findings DROP CONSTRAINT findings_evidence_check;
 ALTER TABLE findings ADD CONSTRAINT findings_evidence_check CHECK (
 CASE

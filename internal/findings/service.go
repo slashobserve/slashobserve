@@ -72,6 +72,7 @@ type SaveInput struct {
 	Structured      Structured
 	Unverified      []Unverified
 	Claims          []Claim
+	Coverage        Coverage
 	Windows         map[string]Window
 	ClaimEpoch      int
 }

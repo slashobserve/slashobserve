@@ -214,6 +214,20 @@ Each claim has:
 A claim that names a panel the finding does not have, a figure that is not in its sentence or more than 8 claims is refused with the reason, and the agent fixes it and saves again.
 Claims are a field of the run's `finding` in `GET /observe/{id}`, `get_run`, `get_chat` and `observe status --json`, and of `GET /findings/{id}`; a finding saved before claims existed has none.
 
+### Checked and not checked
+
+A finding says what it rests on and what it left out, in three fields next to the Markdown caveats:
+
+- `checked`: the uids of the datasources the answer was read from.
+  For the built-in agent these are the datasources whose reads returned during the run, whatever the model wrote; a connected agent lists its own.
+- `not_checked`: up to 8 items, each with a `name`, the `datasource` uid when it is one datasource, a `reason` and an optional one-line `note`.
+  The reason is `unreachable`, `no_access`, `no_match` (reads ran and nothing matched), `timed_out`, `out_of_scope` or `not_a_source`.
+  The agent lists what it chose not to read; the server adds each datasource whose read did not finish, unless that datasource is in `checked`.
+- `reads_refused`: how many reads were refused after the run reached its limit of model calls, so the counts may be partial.
+
+An unknown reason, a name on more than one line or more than 8 items is refused with the reason, and the agent fixes it and saves again.
+A finding saved before these fields existed has none, and its Markdown still carries the caveats.
+
 ### What the agent reads
 
 - It reads your datasources the way it does for a build.

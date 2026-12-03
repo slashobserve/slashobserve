@@ -77,6 +77,7 @@ type Finding struct {
 	Structured                                    Structured
 	Unverified                                    []Unverified
 	Claims                                        []Claim
+	Coverage                                      Coverage
 	Windows                                       map[string]Window
 	Restricted                                    bool
 	Evidence                                      []spec.Panel

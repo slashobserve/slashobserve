@@ -25,6 +25,25 @@ type store struct {
 
 type conclude func(q *dbsqlc.Queries) (id pgtype.UUID, created bool, err error)
 
+type answerParts struct {
+	claims, windows, coverage []byte
+}
+
+func encodeParts(in SaveInput) (answerParts, error) {
+	var out answerParts
+	var err error
+	if out.claims, err = encodeClaims(in.Claims); err != nil {
+		return answerParts{}, err
+	}
+	if out.windows, err = encodeWindows(in.Windows); err != nil {
+		return answerParts{}, err
+	}
+	if out.coverage, err = encodeCoverage(in.Coverage); err != nil {
+		return answerParts{}, err
+	}
+	return out, nil
+}
+
 func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude) (Finding, bool, error) {
 	cols, err := by.Columns()
 	if err != nil {
@@ -39,11 +58,7 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 	if err != nil {
 		return Finding{}, false, err
 	}
-	claims, err := encodeClaims(in.Claims)
-	if err != nil {
-		return Finding{}, false, err
-	}
-	windows, err := encodeWindows(in.Windows)
+	parts, err := encodeParts(in)
 	if err != nil {
 		return Finding{}, false, err
 	}
@@ -89,8 +104,9 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 			NoIncident:         pgtype.Bool{Bool: true, Valid: in.Structured.NoIncident},
 			Unverified:         unverified,
 			Causes:             causes,
-			Claims:             claims,
-			EvidenceWindows:    windows,
+			Claims:             parts.claims,
+			EvidenceWindows:    parts.windows,
+			Coverage:           parts.coverage,
 		})
 		if err != nil {
 			return err
@@ -333,6 +349,7 @@ func findingOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype
 		Structured:      StructuredOf(r),
 		Unverified:      UnverifiedOf(r.Unverified),
 		Claims:          claimsOf(r.Claims),
+		Coverage:        coverageOf(r.Coverage),
 		Windows:         windowsOf(r.EvidenceWindows),
 		Actor: actor.FromColumns(actor.Columns{
 			Kind: r.CreatedByKind, ID: r.CreatedByID, Name: r.CreatedByName,
