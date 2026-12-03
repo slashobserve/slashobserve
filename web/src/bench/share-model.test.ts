@@ -190,24 +190,23 @@ describe("the header Share button", () => {
   ) => ({
     id,
     status: "succeeded",
-    investigation: false,
     requested_by: { id: "me" },
     ...extra,
   })
 
-  it("shares the latest answered question of the viewer", () => {
+  it("shares the latest answer of the viewer, of a question or an investigation", () => {
     expect(
       latestOwnAnswer(
         [
           run("a"),
           run("b"),
-          run("c", { investigation: true }),
+          run("c"),
           run("d", { status: "running" }),
           run("e", { requested_by: { id: "someone" } }),
         ],
         "me"
       )
-    ).toBe("b")
+    ).toBe("c")
     expect(latestOwnAnswer([run("a", { status: "failed" })], "me")).toBeNull()
   })
 

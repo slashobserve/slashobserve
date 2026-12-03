@@ -162,7 +162,6 @@ export function refusedTargetsText(
 type ShareRun = {
   id: string
   status: string
-  investigation: boolean
   requested_by: { id: string }
 }
 
@@ -172,10 +171,7 @@ export function latestOwnAnswer(
 ): string | null {
   return (
     turns.findLast(
-      (turn) =>
-        turn.requested_by.id === viewerId &&
-        turn.status === "succeeded" &&
-        !turn.investigation
+      (turn) => turn.requested_by.id === viewerId && turn.status === "succeeded"
     )?.id ?? null
   )
 }
