@@ -247,7 +247,7 @@ function PinnedScope({ children }: { children: ReactNode }) {
   return (
     <div
       ref={bar}
-      className="sticky -top-3.5 z-10 -mx-6 self-stretch bg-background narrow:-mx-4"
+      className="sticky -top-3.5 z-10 -mx-6 self-stretch bg-background narrow:-mx-4 narrow:-mt-3.5"
     >
       {children}
     </div>
