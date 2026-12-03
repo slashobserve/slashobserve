@@ -312,7 +312,7 @@ func (th *Threads) open(c *gin.Context) {
 		th.fail(c, "open thread", err)
 		return
 	}
-	ctx, ok := th.withRequestModel(c, withRequestZone(c.Request.Context(), req.TimeZone), req.Model)
+	ctx, ok := th.withRequestModel(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model)
 	if !ok {
 		return
 	}
@@ -345,7 +345,7 @@ func (th *Threads) reply(c *gin.Context) {
 		th.fail(c, "reply to thread", err)
 		return
 	}
-	ctx, ok := th.withRequestModel(c, withRequestZone(c.Request.Context(), req.TimeZone), req.Model)
+	ctx, ok := th.withRequestModel(withRequestZone(c.Request.Context(), req.TimeZone), c, req.Model)
 	if !ok {
 		return
 	}
@@ -357,13 +357,13 @@ func (th *Threads) reply(c *gin.Context) {
 	th.respondSent(c, sent)
 }
 
-func (th *Threads) withRequestModel(c *gin.Context, ctx context.Context, model *string) (context.Context, bool) {
+func (th *Threads) withRequestModel(ctx context.Context, c *gin.Context, model *string) (context.Context, bool) {
 	if model == nil {
 		return ctx, true
 	}
 	ctx, err := th.asks.queue.WithRequestedModel(ctx, model)
 	if err != nil {
-		reply, _ := revisions.ReplyFor(err)
+		reply := revisions.StartReplyFor(err)
 		httpapi.AbortError(c, reply.Status, reply.Code, reply.Message)
 		return ctx, false
 	}
