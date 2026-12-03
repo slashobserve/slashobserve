@@ -235,6 +235,8 @@ A finding says what it rests on and what it left out, in three fields next to th
   The agent lists what it chose not to read; the server adds each datasource whose read did not finish, unless that datasource is in `checked`.
 - `reads_refused`: how many reads were refused after the run reached its limit of model calls, so the counts may be partial.
 
+When a finding is read, `checked_datasources` pairs each uid in `checked` with its `name`, and each `not_checked` item with a `datasource` gets a `datasource_name`.
+A name is given only for a datasource the reader can read, and is null for one they cannot or one that was removed, so the web app says "prom, ch" where it can and shows the uid otherwise.
 An unknown reason, a name on more than one line or more than 8 items is refused with the reason, and the agent fixes it and saves again.
 A finding saved before these fields existed has none, and its Markdown still carries the caveats.
 

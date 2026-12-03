@@ -200,22 +200,36 @@ func EvidenceWindowsJSON(f Finding) []EvidenceWindowJSON {
 }
 
 type NotCheckedJSON struct {
-	Name       string  `json:"name"`
-	Datasource *string `json:"datasource"`
-	Reason     string  `json:"reason"`
-	Note       *string `json:"note"`
+	Name           string  `json:"name"`
+	Datasource     *string `json:"datasource"`
+	DatasourceName *string `json:"datasource_name"`
+	Reason         string  `json:"reason"`
+	Note           *string `json:"note"`
+}
+
+type CheckedDatasourceJSON struct {
+	UID  string  `json:"uid"`
+	Name *string `json:"name"`
 }
 
 type CoverageJSON struct {
-	Checked      []string         `json:"checked"`
-	NotChecked   []NotCheckedJSON `json:"not_checked"`
-	ReadsRefused int              `json:"reads_refused"`
+	Checked            []string                `json:"checked"`
+	CheckedDatasources []CheckedDatasourceJSON `json:"checked_datasources"`
+	NotChecked         []NotCheckedJSON        `json:"not_checked"`
+	ReadsRefused       int                     `json:"reads_refused"`
 }
 
 func CoverageJSONOf(c Coverage) CoverageJSON {
-	out := CoverageJSON{Checked: append([]string{}, c.Checked...), NotChecked: []NotCheckedJSON{}, ReadsRefused: c.ReadsRefused}
+	out := CoverageJSON{Checked: append([]string{}, c.Checked...), CheckedDatasources: []CheckedDatasourceJSON{}, NotChecked: []NotCheckedJSON{}, ReadsRefused: c.ReadsRefused}
+	for _, uid := range c.Checked {
+		out.CheckedDatasources = append(out.CheckedDatasources, CheckedDatasourceJSON{UID: uid, Name: httpapi.OptionalString(c.Names[uid])})
+	}
 	for _, n := range c.NotChecked {
-		out.NotChecked = append(out.NotChecked, NotCheckedJSON{Name: n.Name, Datasource: httpapi.OptionalString(n.Datasource), Reason: n.Reason, Note: httpapi.OptionalString(n.Note)})
+		var name *string
+		if n.Datasource != "" {
+			name = httpapi.OptionalString(c.Names[n.Datasource])
+		}
+		out.NotChecked = append(out.NotChecked, NotCheckedJSON{Name: n.Name, Datasource: httpapi.OptionalString(n.Datasource), DatasourceName: name, Reason: n.Reason, Note: httpapi.OptionalString(n.Note)})
 	}
 	return out
 }

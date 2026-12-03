@@ -9,3 +9,4 @@ A finding is an adapter over an observation (see the root guide's product rules)
 - Never write `findings.folder_id`; placement and access come from the observation (`observations.Service.Placement`).
 - An unsaved answer on a dashboard is read only while the reader can still view that dashboard (the `ViewBuild` rule).
 - Every evidence id a claim, a cause's `panels` or a hypothesis cites is checked against the saved panels (`SaveInput.CheckEvidenceRefs`), and each cause's `reads` is counted once at save (`SettleReads`); `strength` is read from the root cause, never stored.
+- Datasource names in `checked_datasources` and `datasource_name` come only from `NameDatasourcesWith` as the reader can read them, on every read, never stored; a datasource the reader cannot read stays a uid.

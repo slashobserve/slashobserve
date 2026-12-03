@@ -41,6 +41,8 @@ type Coverage struct {
 	Checked      []string     `json:"checked,omitempty"`
 	NotChecked   []NotChecked `json:"not_checked,omitempty"`
 	ReadsRefused int          `json:"reads_refused,omitempty"`
+
+	Names map[string]string `json:"-"`
 }
 
 type NotCheckedInput struct {
@@ -105,6 +107,29 @@ func (c Coverage) WithUnfinished(items []NotChecked) Coverage {
 			continue
 		}
 		c.NotChecked = append(c.NotChecked, item)
+	}
+	return c
+}
+
+func (c Coverage) datasources() []string {
+	uids := slices.Clone(c.Checked)
+	for _, n := range c.NotChecked {
+		if n.Datasource != "" && !slices.Contains(uids, n.Datasource) {
+			uids = append(uids, n.Datasource)
+		}
+	}
+	return uids
+}
+
+func (c Coverage) WithNames(readable map[string]string) Coverage {
+	c.Names = nil
+	for _, uid := range c.datasources() {
+		if name, ok := readable[uid]; ok && name != "" {
+			if c.Names == nil {
+				c.Names = map[string]string{}
+			}
+			c.Names[uid] = name
+		}
 	}
 	return c
 }

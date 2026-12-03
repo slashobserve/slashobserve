@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   checkedText,
   claimEvidenceLabel,
+  datasourceNames,
   evidenceItems,
   notCheckedText,
   refusedText,
@@ -82,6 +83,33 @@ describe("coverage texts", () => {
     ).toBe(
       "per-request causality (holds nothing about this: no request ids in the spans)"
     )
+  })
+
+  it("names datasources as the server named them for the reader", () => {
+    const read = datasourceNames(
+      {
+        checked_datasources: [
+          { uid: "prom-uid", name: "Prometheus" },
+          { uid: "ch-uid", name: "ClickHouse" },
+          { uid: "hidden-uid", name: null },
+        ],
+        not_checked: [
+          {
+            name: "loki-uid",
+            datasource: "loki-uid",
+            datasource_name: "Loki",
+            reason: "unreachable",
+            note: null,
+          },
+        ],
+      },
+      names
+    )
+    expect(checkedText(["prom-uid", "ch-uid", "hidden-uid"], read)).toBe(
+      "Prometheus, ClickHouse, hidden-uid"
+    )
+    expect(read.get("loki-uid")).toBe("Loki")
+    expect(datasourceNames({}, names).get("prom-uid")).toBe("prom")
   })
 
   it("says when reads were refused and how strong a cause is", () => {

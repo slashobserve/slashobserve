@@ -73,3 +73,26 @@ func TestCoverageRoundTripsAndAnEmptyOneStoresNothing(t *testing.T) {
 		t.Errorf("round trip = %+v", out)
 	}
 }
+
+func TestCoverageNamesOnlyTheDatasourcesTheReaderCanRead(t *testing.T) {
+	c := Coverage{
+		Checked:    []string{"prom", "es-payments"},
+		NotChecked: []NotChecked{{Name: "loki", Datasource: "loki", Reason: NotCheckedTimedOut}, {Name: "payment logs", Reason: NotCheckedNoMatch}},
+	}.WithNames(map[string]string{"prom": "Prometheus", "loki": "Loki", "tempo": "Tempo"})
+	if len(c.Names) != 2 || c.Names["tempo"] != "" {
+		t.Errorf("names = %v, want only the coverage's readable datasources", c.Names)
+	}
+	if raw, err := encodeCoverage(c); err != nil || strings.Contains(string(raw), "Prometheus") {
+		t.Errorf("stored coverage = %s, %v; names are the reader's, never stored", raw, err)
+	}
+	out := CoverageJSONOf(c)
+	if len(out.CheckedDatasources) != 2 || out.CheckedDatasources[0].UID != "prom" || *out.CheckedDatasources[0].Name != "Prometheus" || out.CheckedDatasources[1].Name != nil {
+		t.Errorf("checked datasources = %+v, want prom named and the unreadable one by uid only", out.CheckedDatasources)
+	}
+	if out.NotChecked[0].DatasourceName == nil || *out.NotChecked[0].DatasourceName != "Loki" || out.NotChecked[1].DatasourceName != nil {
+		t.Errorf("not checked = %+v", out.NotChecked)
+	}
+	if empty := CoverageJSONOf(Coverage{}); empty.CheckedDatasources == nil || len(empty.CheckedDatasources) != 0 {
+		t.Errorf("empty coverage = %+v, want an empty list", empty)
+	}
+}

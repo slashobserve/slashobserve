@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useId, useState } from "react"
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
 
 import { loadProblemText, problemText } from "@/api/errors"
@@ -12,12 +12,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { datasourcesQuery } from "@/datasources/queries"
 import { describeRange } from "@/lib/time"
 import { observationsInfiniteQuery } from "@/observations/queries"
 import { sharePreviewQuery, type ObserveRequest } from "@/observe/queries"
 
-import { checkedText, notCheckedText } from "./claims-model"
+import { checkedText, datasourceNames, notCheckedText } from "./claims-model"
 import {
   notSharedText,
   restrictedText,
@@ -107,24 +106,6 @@ function PreviewBody({
   onShare: () => void
 }) {
   const preview = useQuery(sharePreviewQuery(requestId, to))
-  const listed =
-    (preview.data?.shared.checked.length ?? 0) +
-    (preview.data?.shared.not_checked.length ?? 0)
-  const datasources = useQuery({
-    ...datasourcesQuery(),
-    staleTime: 60_000,
-    enabled: listed > 0,
-  })
-  const names = useMemo(
-    () =>
-      new Map(
-        (datasources.data ?? []).map((datasource) => [
-          datasource.uid,
-          datasource.name,
-        ])
-      ),
-    [datasources.data]
-  )
   const data = preview.data
   if (data === undefined) {
     return (
@@ -135,6 +116,10 @@ function PreviewBody({
       </p>
     )
   }
+  const names = datasourceNames({
+    checked_datasources: data.shared.checked_datasources,
+    not_checked: data.shared.not_checked,
+  })
   const restricted = restrictedText(data.restricted)
   const refused = data.restricted?.refused === true
   return (

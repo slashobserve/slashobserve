@@ -6858,7 +6858,7 @@ components:
         shared:
           type: object
           additionalProperties: false
-          required: [title, lead, claims, evidence, checked, not_checked]
+          required: [title, lead, claims, evidence, checked, checked_datasources, not_checked]
           description: The parts of the answer readers of the thread would see.
           properties:
             title:
@@ -6900,6 +6900,11 @@ components:
               type: array
               items:
                 type: string
+            checked_datasources:
+              type: array
+              items:
+                $ref: "#/components/schemas/FindingCheckedDatasource"
+              description: "`checked` with the name of each datasource the caller can read."
             not_checked:
               type: array
               items:
@@ -6984,6 +6989,10 @@ components:
           nullable: true
           maxLength: 40
           description: The datasource uid, when the item is one datasource; null otherwise.
+        datasource_name:
+          type: string
+          nullable: true
+          description: The display name of `datasource` when the reader can read that datasource; null when there is no `datasource`, when the reader cannot read it, or when it was removed.
         reason:
           type: string
           enum: [unreachable, no_access, no_match, timed_out, out_of_scope, not_a_source]
@@ -6994,6 +7003,18 @@ components:
           nullable: true
           maxLength: 200
           description: One plain line saying more, shown as text; null when there is none.
+    FindingCheckedDatasource:
+      type: object
+      additionalProperties: false
+      required: [uid, name]
+      properties:
+        uid:
+          type: string
+          maxLength: 40
+        name:
+          type: string
+          nullable: true
+          description: The datasource's display name when the reader can read it; null when the reader cannot, or when it was removed, so show the uid.
     FindingEvidenceWindow:
       type: object
       additionalProperties: false
@@ -7181,6 +7202,14 @@ components:
             For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own.
             A uid may name a datasource the reader cannot query, or one since removed; show the uid then.
             Empty when the agent listed none, and for every finding saved before coverage existed.
+        checked_datasources:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/FindingCheckedDatasource"
+          description: >-
+            `checked` in the same order, each uid with its display name when the reader can read that datasource, so a client shows names without reading the datasource list.
+            The names are the reader's own: two readers of one answer may see different names, and none is stored with the answer.
         not_checked:
           type: array
           maxItems: 8

@@ -8097,6 +8097,8 @@ export interface components {
                     to: string;
                 }[];
                 checked: string[];
+                /** @description `checked` with the name of each datasource the caller can read. */
+                checked_datasources: components["schemas"]["FindingCheckedDatasource"][];
                 not_checked: components["schemas"]["FindingNotChecked"][];
             };
             /** @description What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`. */
@@ -8138,6 +8140,8 @@ export interface components {
             name: string;
             /** @description The datasource uid, when the item is one datasource; null otherwise. */
             datasource: string | null;
+            /** @description The display name of `datasource` when the reader can read that datasource; null when there is no `datasource`, when the reader cannot read it, or when it was removed. */
+            datasource_name?: string | null;
             /**
              * @description Why it was not checked: `unreachable` (the datasource did not answer), `no_access` (the requester cannot query it), `no_match` (reads ran but no line or series matched), `timed_out` (a read did not finish in time, or the server was too busy to send it), `out_of_scope` (outside what the question asked), or `not_a_source` (it holds nothing about this question).
              * @enum {string}
@@ -8145,6 +8149,11 @@ export interface components {
             reason: "unreachable" | "no_access" | "no_match" | "timed_out" | "out_of_scope" | "not_a_source";
             /** @description One plain line saying more, shown as text; null when there is none. */
             note: string | null;
+        };
+        FindingCheckedDatasource: {
+            uid: string;
+            /** @description The datasource's display name when the reader can read it; null when the reader cannot, or when it was removed, so show the uid. */
+            name: string | null;
         };
         FindingEvidenceWindow: {
             /** @description The evidence panel, `evidence-1` for the first. */
@@ -8226,6 +8235,8 @@ export interface components {
             claims?: components["schemas"]["FindingClaim"][];
             /** @description The uids of the datasources the answer was read from. For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own. A uid may name a datasource the reader cannot query, or one since removed; show the uid then. Empty when the agent listed none, and for every finding saved before coverage existed. */
             checked?: string[];
+            /** @description `checked` in the same order, each uid with its display name when the reader can read that datasource, so a client shows names without reading the datasource list. The names are the reader's own: two readers of one answer may see different names, and none is stored with the answer. */
+            checked_datasources?: components["schemas"]["FindingCheckedDatasource"][];
             /** @description What the answer did not check and why, the agent's own items first. For the built-in agent the server adds each datasource whose read did not finish (`timed_out` or `unreachable`), unless it is in `checked` or already listed. The Markdown still ends with the same caveat for readers that do not show this list. */
             not_checked?: components["schemas"]["FindingNotChecked"][];
             /** @description How many of the built-in agent's reads were refused after the run reached its limit of model calls, so the counts may be partial; 0 for a connected agent and when none was refused. */

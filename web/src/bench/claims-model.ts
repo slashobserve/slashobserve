@@ -2,6 +2,7 @@ import type { components } from "@/api/schema.gen"
 
 type Finding = components["schemas"]["Finding"]
 type NotChecked = components["schemas"]["FindingNotChecked"]
+type CheckedDatasource = components["schemas"]["FindingCheckedDatasource"]
 
 export type EvidenceItem = {
   id: string
@@ -58,6 +59,24 @@ export function notCheckedText(
   return item.note === null
     ? `${name} (${reason})`
     : `${name} (${reason}: ${item.note})`
+}
+
+export function datasourceNames(
+  finding: {
+    checked_datasources?: readonly CheckedDatasource[] | undefined
+    not_checked?: readonly NotChecked[] | undefined
+  },
+  fallback: ReadonlyMap<string, string> = new Map()
+): ReadonlyMap<string, string> {
+  const names = new Map(fallback)
+  for (const item of finding.checked_datasources ?? []) {
+    if (item.name !== null) names.set(item.uid, item.name)
+  }
+  for (const item of finding.not_checked ?? []) {
+    if (item.datasource !== null && typeof item.datasource_name === "string")
+      names.set(item.datasource, item.datasource_name)
+  }
+  return names
 }
 
 export function checkedText(

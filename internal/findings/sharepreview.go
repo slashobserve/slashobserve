@@ -23,12 +23,13 @@ type SharedEvidenceJSON struct {
 }
 
 type SharedPartsJSON struct {
-	Title      string               `json:"title"`
-	Lead       string               `json:"lead"`
-	Claims     []ClaimJSON          `json:"claims"`
-	Evidence   []SharedEvidenceJSON `json:"evidence"`
-	Checked    []string             `json:"checked"`
-	NotChecked []NotCheckedJSON     `json:"not_checked"`
+	Title              string                  `json:"title"`
+	Lead               string                  `json:"lead"`
+	Claims             []ClaimJSON             `json:"claims"`
+	Evidence           []SharedEvidenceJSON    `json:"evidence"`
+	Checked            []string                `json:"checked"`
+	CheckedDatasources []CheckedDatasourceJSON `json:"checked_datasources"`
+	NotChecked         []NotCheckedJSON        `json:"not_checked"`
 }
 
 type ShareRestrictedJSON struct {
@@ -79,12 +80,13 @@ func SharePreviewJSONOf(f Finding, p SharePreview) SharePreviewJSON {
 		AsOf:      httpapi.FormatOptionalTime(f.AsOf),
 		Target:    p.Target,
 		Shared: SharedPartsJSON{
-			Title:      f.Title,
-			Lead:       FirstLine(f.Markdown),
-			Claims:     ClaimsJSON(f.Claims),
-			Evidence:   []SharedEvidenceJSON{},
-			Checked:    coverage.Checked,
-			NotChecked: coverage.NotChecked,
+			Title:              f.Title,
+			Lead:               FirstLine(f.Markdown),
+			Claims:             ClaimsJSON(f.Claims),
+			Evidence:           []SharedEvidenceJSON{},
+			Checked:            coverage.Checked,
+			CheckedDatasources: coverage.CheckedDatasources,
+			NotChecked:         coverage.NotChecked,
 		},
 		NotShared: append([]string{}, NeverShared...),
 	}

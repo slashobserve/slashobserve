@@ -65,6 +65,8 @@ type ThreadReader func(ctx context.Context, by auth.Principal, messageID pgtype.
 
 type AnswerReadRecorder func(ctx context.Context, runID pgtype.UUID)
 
+type DatasourceNames func(ctx context.Context, by auth.Principal) map[string]string
+
 type Author struct{ Kind, ID, Name string }
 
 type Finding struct {
