@@ -13,21 +13,24 @@ The same chat works from the CLI (`observe "<prompt>"`), over MCP (`start_run`) 
 
 ## Set the scope
 
-A bar above the box holds the chat's scope: the window, the time zone, the datasources with their health, and the services.
+A bar above the box holds the chat's scope as three pills: the window, the datasources with their health, and the services, such as "Last 1h 20:19 to 21:19 IST", "Datasources 5 of 5" and "Services checkout +2".
 Every run in the chat uses it, so you set it once instead of writing it into each question.
 
-- The window opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
-- Each datasource in scope shows its name and health, such as "prom, healthy", "ch, slow" or "loki, unreachable", with "3 of 5 healthy" after them.
+- The window pill names the window and its times, with the date only when the window is not today.
+  It opens the same picker as a dashboard's time range, and next to it you pick the time zone the answers write times in.
+- The datasources pill shows a dot per datasource in scope, coloured by its health, and how many of them are healthy, such as "3 of 5".
+  It opens the list with each one's health, such as "healthy", "slow" or "unreachable".
   "slow" means its last check took 2 seconds or more, and hovering a datasource shows how long that check took.
   Choose datasources from the list to limit the agent to them; none chosen means every datasource you can read.
+  A datasource in scope that does not answer is also named in red after the pills, such as "loki unreachable".
 - **Services** lists the services your datasources saw in the window, read from [Signals for the scope](#signals-for-the-scope), and shows the choice briefly, such as "checkout +2".
   The agent focuses on them and may still read others when the question needs them.
-- An Admin also sees **As of now**, which replays a past moment: enter a time and every run reads data up to it.
-  A note under the bar then reads "Replaying as of 14 Nov 09:00 IST" with **Back to now**.
+- For an Admin the window pill also holds **Replay as of a time**, which replays a past moment: enter a time and every run reads data up to it.
+  The window pill then reads "As of 14 Nov 09:00 08:00 to 09:00 IST", an amber **As of** pill follows the others, and a banner under them reads "Replaying as of 14 Nov 09:00 IST. Every query reads data up to that moment; nothing after it exists for this chat." with **Back to now**.
 
 On the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
-In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees it as text.
-On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources · checkout +2", that opens when you tap it.
+In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees the pills as text.
+On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "checkout +2", and each opens the same choices.
 [The scope of a chat](#the-scope-of-a-chat) has the details.
 
 ### Start from what changed
@@ -213,8 +216,13 @@ The **Answer actions** menu of your own answer has these choices:
 
 Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
 
-Either share choice first opens a **Share this answer** card under the answer, which shows what people there will read and where it goes.
-**Share answer** in the card shares it, and **Cancel** closes the card with nothing shared.
+**Share** in the chat page's top bar does the same for your latest answered question in the chat.
+Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there will read.
+**Share into** names the place, such as "Observation: Checkout errors after 20:41".
+**What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
+**Not shared** lists, each with a lock, what stays with you and Admins, such as "Your earlier run and follow-ups in this chat", and any evidence some readers of the thread cannot read, such as "E4 from es-payments: 2 people in the thread cannot read it".
+**Share answer** at the foot of the panel shares it, and **Cancel** or the close button closes the panel with nothing shared.
+On a dashboard's chat pane, which has no side panel, the same preview opens under the answer.
 
 Once you share the answer, the menu has **Shared in the thread**, which opens that thread on the dashboard, and **Withdraw**.
 **Withdraw** makes the answer private again: it removes your question and the answer from the thread.
@@ -225,7 +233,7 @@ After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
 An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
-In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same card for the one you pick.
+In the web app, **Share into an observation** in the menu lists the open observations you can comment in, then shows the same panel for the one you pick.
 An observation the answer could not go into is listed as "cannot take this answer" and cannot be picked, with a line saying why.
 `GET /observe/{id}/share-targets` returns the same list: only observations in folders where you have Comment or more, each with `refused` set when the share would be refused there.
 It joins the thread only, and is never written onto the observation's page.
@@ -242,7 +250,7 @@ Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` o
 
 When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
 Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
-The card shows this as a warning, and when the share would be refused it says so and keeps **Share answer** off.
+The panel lists that evidence under **Not shared**, and when the share would be refused it says so in red and keeps **Share answer** off.
 Leaving the restricted panels out does not lift the refusal, because the answer's text and claims may carry the figures those panels read.
 Keep the answer in your chat, or share it in a folder only Admins can read.
 
@@ -1133,6 +1141,13 @@ Over MCP, `chat_rename` in the result of `update_observation` is `renamed`, or `
 To work on a dashboard in your own editor and model, use [MCP](mcp.md) or the [CLI](cli.md).
 To change one panel by hand, see [Edit a panel](edit-panel.md).
 
+### The chat page's top bar
+
+A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "Chats / New chat"; **Chats** opens the Chats page.
+On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), and **Share** opens the share panel for your latest answered question in the chat, as described in [Share an answer](#share-an-answer).
+**Share** stays off, with the reason, while the chat has no answer of yours to share, once that answer is shared, or once it is saved in an observation.
+On a phone the top bar is a back arrow to Chats, the title with "Only you" under it, and a share button; **History** is reached from the Chats page there.
+
 ### The evidence rail
 
 On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
@@ -1155,7 +1170,7 @@ Each tab shows its count, such as "Evidence 4", "Ledger 3" and "Pinned 1".
   Picking a claim's chip also tints that claim in the answer.
 - While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
-- **History**, saving a prompt, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
+- **History**, saving a prompt, the share panel, the add panels of **Evidence actions** and **Ask about this chart** take the side panel while they are open, and the rail comes back when they close.
 
 On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
 
