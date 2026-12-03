@@ -79,8 +79,8 @@ import {
 import { evidenceItems } from "@/bench/claims-model"
 import { EditRequestForm, type RequestEdit } from "@/bench/edit-request"
 import { RunProposal } from "@/bench/run-proposal"
-import { foldsIntoNewer, newerVersion } from "@/bench/versions"
 import {
+  useFoldsIntoNewer,
   useVersionsView,
   VersionsStrip,
   VersionTabs,
@@ -543,13 +543,11 @@ export function RequestTurn({
     request.status === "succeeded" &&
     detail?.finding != null &&
     !investigates
-  const newer = newerVersion(summary.id, detail?.versions)
-  const newerRun = useQuery({
-    ...observeRequestQuery(newer?.id ?? summary.id),
-    enabled: false,
-  }).data
+  const folded = useFoldsIntoNewer(summary.id, detail?.versions)
   const versions = useVersionsView(
-    !active && detail !== undefined && newer === null ? detail : null
+    !active && detail?.versions?.at(-1)?.id === detail?.id
+      ? (detail ?? null)
+      : null
   )
   const controls =
     detail !== undefined &&
@@ -559,12 +557,7 @@ export function RequestTurn({
       ? detail
       : null
 
-  if (
-    newer !== null &&
-    foldsIntoNewer(newerRun?.id === newer.id ? newerRun.state : newer.state)
-  ) {
-    return null
-  }
+  if (folded) return null
 
   return (
     <section

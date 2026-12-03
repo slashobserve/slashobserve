@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 
 import { runKindOf, type RunKind } from "@/bench/run-record"
+import { useFoldsIntoNewer } from "@/bench/versions-strip"
 import { observeRequestQuery } from "@/observe/queries"
 import { privateChatText, runWords } from "@/observe/run-words"
 
@@ -31,6 +32,7 @@ export function CollapsedRun({
   onExpand: () => void
 }) {
   const detail = useQuery(observeRequestQuery(summary.id)).data
+  const folded = useFoldsIntoNewer(summary.id, detail?.versions)
   const kind = runKindOf(detail ?? summary)
   const Icon = kindIcons[kind]
   const words = runWords(summary) ?? privateChatText
@@ -39,6 +41,7 @@ export function CollapsedRun({
     took: tookText(summary.started_at, summary.finished_at),
     claims: detail?.finding?.claims?.length,
   })
+  if (folded) return null
   return (
     <section
       data-request={summary.id}

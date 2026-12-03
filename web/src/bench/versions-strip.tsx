@@ -19,7 +19,9 @@ import {
   compareClaims,
   dayWord,
   figureParts,
+  foldsIntoNewer,
   movedCountText,
+  newerVersion,
   newestWindowFirst,
   versionLabel,
 } from "./versions"
@@ -246,6 +248,21 @@ function lowerDay(label: string): string {
   return label === "Today" || label === "Yesterday"
     ? label.toLowerCase()
     : label
+}
+
+export function useFoldsIntoNewer(
+  id: string,
+  versions: readonly RunVersion[] | undefined
+): boolean {
+  const newer = newerVersion(id, versions)
+  const newerRun = useQuery({
+    ...observeRequestQuery(newer?.id ?? id),
+    enabled: false,
+  }).data
+  if (newer === null) return false
+  return foldsIntoNewer(
+    newerRun?.id === newer.id ? newerRun.state : newer.state
+  )
 }
 
 export type VersionsView = {
