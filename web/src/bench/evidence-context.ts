@@ -1,0 +1,46 @@
+import { createContext, useContext } from "react"
+
+import type { Finding } from "@/findings/queries"
+import type { Panel } from "@/spec"
+
+import { useRailStore } from "./rail-store"
+
+export type RunEvidence = {
+  requestId: string
+  finding: Finding
+  panels: readonly Panel[]
+}
+
+export const RunEvidenceContext = createContext<RunEvidence | null>(null)
+
+export type RailRoute = {
+  docked: boolean
+  pick: (runId: string, evidenceId: string) => void
+}
+
+export const EvidenceRailContext = createContext<RailRoute | null>(null)
+
+export function useRailRoute(): RailRoute | null {
+  const rail = useContext(EvidenceRailContext)
+  return rail?.docked === true ? rail : null
+}
+
+export function useRailPicked(runId: string): string | null {
+  return useRailStore((state) =>
+    state.picked?.runId === runId ? state.picked.evidenceId : null
+  )
+}
+
+export function useEvidenceTarget(
+  selected: string | null,
+  onPick: (evidenceId: string) => void
+): { selected: string | null; onPick: (evidenceId: string) => void } {
+  const run = useContext(RunEvidenceContext)
+  const rail = useRailRoute()
+  const picked = useRailPicked(run?.requestId ?? "")
+  if (run === null || rail === null) return { selected, onPick }
+  return {
+    selected: picked,
+    onPick: (evidenceId) => rail.pick(run.requestId, evidenceId),
+  }
+}

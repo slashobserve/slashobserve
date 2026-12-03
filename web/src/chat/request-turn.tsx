@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
-import { useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 
 import { AnswerCard } from "@/conversation/answer-card"
@@ -59,8 +59,9 @@ import {
   runStateOf,
   windowText,
 } from "@/bench/run-record"
+import { RunEvidenceContext } from "@/bench/evidence-context"
 import { FindingCard } from "@/findings/finding-card"
-import type { Finding } from "@/findings/queries"
+import { evidencePanels, type Finding } from "@/findings/queries"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
 import { BuildCard } from "./build-card"
@@ -206,6 +207,23 @@ export function ChatAnswer({
       }}
     />
   )
+}
+
+function RunEvidence({
+  requestId,
+  finding,
+  children,
+}: {
+  requestId: string
+  finding: Finding
+  children: ReactNode
+}) {
+  const panels = useMemo(() => evidencePanels(finding), [finding])
+  const value = useMemo(
+    () => ({ requestId, finding, panels }),
+    [requestId, finding, panels]
+  )
+  return <RunEvidenceContext value={value}>{children}</RunEvidenceContext>
 }
 
 function isActive(status: TurnSummary["status"]): boolean {
@@ -517,36 +535,38 @@ export function RequestTurn({
           ) : null}
           {answers && request.status === "succeeded" ? (
             detail?.finding != null ? (
-              <div
-                id={answerElementId}
-                tabIndex={-1}
-                className="flex scroll-mt-4 flex-col gap-3 outline-none"
-              >
-                {!investigates ? (
-                  <ChatAnswer
-                    request={detail}
-                    finding={detail.finding}
-                    own={request.requested_by.id === principal.id}
-                    about={about}
-                    onRevised={openNewRun}
-                    actions={answerActions}
-                  />
-                ) : (
-                  <FindingCard
-                    finding={detail.finding}
-                    showOpenLink
-                    chatId={detail.chat_id ?? undefined}
-                    actions={answerActions}
-                    canSave={request.requested_by.id === principal.id}
-                  />
-                )}
-                {detail.finding.ask_on !== null && words !== null ? (
-                  <AskOnDashboard
-                    askOn={detail.finding.ask_on}
-                    prompt={words}
-                  />
-                ) : null}
-              </div>
+              <RunEvidence requestId={summary.id} finding={detail.finding}>
+                <div
+                  id={answerElementId}
+                  tabIndex={-1}
+                  className="flex scroll-mt-4 flex-col gap-3 outline-none"
+                >
+                  {!investigates ? (
+                    <ChatAnswer
+                      request={detail}
+                      finding={detail.finding}
+                      own={request.requested_by.id === principal.id}
+                      about={about}
+                      onRevised={openNewRun}
+                      actions={answerActions}
+                    />
+                  ) : (
+                    <FindingCard
+                      finding={detail.finding}
+                      showOpenLink
+                      chatId={detail.chat_id ?? undefined}
+                      actions={answerActions}
+                      canSave={request.requested_by.id === principal.id}
+                    />
+                  )}
+                  {detail.finding.ask_on !== null && words !== null ? (
+                    <AskOnDashboard
+                      askOn={detail.finding.ask_on}
+                      prompt={words}
+                    />
+                  ) : null}
+                </div>
+              </RunEvidence>
             ) : detail !== undefined &&
               (request.result_kind === "none" || !query.isFetching) ? (
               <p className="text-[13px] text-muted-foreground">

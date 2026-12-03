@@ -5,6 +5,8 @@ import type { components } from "@/api/schema.gen"
 import { CopyButton } from "@/components/copy-button"
 import { buttonVariants } from "@/components/ui/button"
 import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
+
+import { useRailRoute } from "./evidence-context"
 import { StatusIcon, StatusLabel } from "@/components/status-label"
 import { stepRefusalText } from "@/chat/failure-text"
 import { cn } from "@/lib/utils"
@@ -211,6 +213,7 @@ function QueryStep({
   range: StepRange
   datasourceType: (uid: string) => string | undefined
 }) {
+  const rail = useRailRoute()
   const query = step.query
   const explore =
     query === undefined
@@ -272,11 +275,14 @@ function QueryStep({
             {query.evidence_id === undefined ? null : (
               <button
                 type="button"
-                onClick={() =>
-                  showEvidence(
-                    evidenceElementId(requestId, query.evidence_id ?? "")
-                  )
-                }
+                onClick={() => {
+                  const evidenceId = query.evidence_id ?? ""
+                  if (rail === null) {
+                    showEvidence(evidenceElementId(requestId, evidenceId))
+                  } else {
+                    rail.pick(requestId, evidenceId)
+                  }
+                }}
                 className="rounded-sm text-foreground underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 became {evidenceLabel(query.evidence_id)}

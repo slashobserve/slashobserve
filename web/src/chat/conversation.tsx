@@ -27,6 +27,7 @@ import { useComposer } from "@/conversation/use-composer"
 import { ExampleChips } from "@/home/task-card"
 
 import { ChatScope } from "@/bench/chat-scope"
+import { EvidenceRail } from "@/bench/evidence-rail"
 
 import { AskAgainButton, useAskInChat } from "./ask-again"
 import { useChat } from "./chats-queries"
@@ -374,58 +375,60 @@ function ConversationView({
   )
 
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center",
-        pane ? "min-h-0 flex-1" : "min-h-full"
-      )}
-    >
-      {pane ? (
-        <ScrollPane className="flex w-full flex-1 flex-col">
-          {transcript}
-        </ScrollPane>
-      ) : (
-        transcript
-      )}
-      {readOnly ? null : (
-        <div
-          style={{ viewTransitionName: "chat-composer" }}
-          className={cn(
-            "w-full bg-background pt-2 pb-1",
-            pane ? "flex-none" : "sticky -bottom-7 max-w-[760px]"
-          )}
-        >
-          {suggestsFollowUps ? (
-            <div className="pb-2">
-              <ExampleChips
-                questionsOnly
-                label="Suggested follow-ups"
-                disabled={followUp.pending}
-                onChoose={(example) => void followUp.ask(example.prompt)}
-              />
-            </div>
-          ) : null}
-          <ConversationComposer
-            chatId={chatId}
-            subject={subject}
-            dashboardTitle={dashboardTitle}
-            panel={panel}
-            disabled={waitingForAnswer}
-            runningRequestId={runningRequestId}
-            onSent={openSent}
-          />
-          {!agentOff ? (
-            <p className="mt-1.5 text-center text-xs text-muted-foreground">
-              {hasDashboard
-                ? "The dashboard changes only when you choose Revise the dashboard on an answer."
-                : waitingForAnswer
-                  ? "Wait for the answer, or cancel the run, then ask a follow-up."
-                  : "The agent sees the earlier messages of this chat."}
-            </p>
-          ) : null}
-        </div>
-      )}
-    </div>
+    <EvidenceRail turns={turns} enabled={!pane}>
+      <div
+        className={cn(
+          "flex flex-col items-center",
+          pane ? "min-h-0 flex-1" : "min-h-full"
+        )}
+      >
+        {pane ? (
+          <ScrollPane className="flex w-full flex-1 flex-col">
+            {transcript}
+          </ScrollPane>
+        ) : (
+          transcript
+        )}
+        {readOnly ? null : (
+          <div
+            style={{ viewTransitionName: "chat-composer" }}
+            className={cn(
+              "w-full bg-background pt-2 pb-1",
+              pane ? "flex-none" : "sticky -bottom-7 max-w-[760px]"
+            )}
+          >
+            {suggestsFollowUps ? (
+              <div className="pb-2">
+                <ExampleChips
+                  questionsOnly
+                  label="Suggested follow-ups"
+                  disabled={followUp.pending}
+                  onChoose={(example) => void followUp.ask(example.prompt)}
+                />
+              </div>
+            ) : null}
+            <ConversationComposer
+              chatId={chatId}
+              subject={subject}
+              dashboardTitle={dashboardTitle}
+              panel={panel}
+              disabled={waitingForAnswer}
+              runningRequestId={runningRequestId}
+              onSent={openSent}
+            />
+            {!agentOff ? (
+              <p className="mt-1.5 text-center text-xs text-muted-foreground">
+                {hasDashboard
+                  ? "The dashboard changes only when you choose Revise the dashboard on an answer."
+                  : waitingForAnswer
+                    ? "Wait for the answer, or cancel the run, then ask a follow-up."
+                    : "The agent sees the earlier messages of this chat."}
+              </p>
+            ) : null}
+          </div>
+        )}
+      </div>
+    </EvidenceRail>
   )
 }
 

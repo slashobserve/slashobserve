@@ -101,6 +101,7 @@ For why a dashboard or a window looks wrong, use [Investigate](investigate.md).
 When the agent lists its answer as claims, the answer shows them one sentence each instead of a block of text.
 Each claim ends with the evidence that shows it, as chips E1 to E8, or with "Inferred" when the agent reasoned it from what it read rather than showing it.
 A chip unfolds the evidence and marks that panel, and each panel is labelled with its number, its title and its window; a panel the agent read in a window of its own, such as a baseline before the incident, says "its own window".
+On a wide screen the evidence sits in a rail beside the chat instead, and a chip marks its panel there; see [The evidence rail](#the-evidence-rail).
 **Show the answer as written** opens the whole answer as the agent wrote it.
 An answer without claims shows the written answer as before.
 
@@ -122,6 +123,12 @@ An answer's actions sit in one row, each where it applies:
 - **Revise the dashboard**, on an answer about a dashboard;
 - **Create observation**, and once the answer is in an observation, **Pin to dashboard** and **Make a dashboard**, which shows only when the answer has evidence panels;
 - **Ask again**, and the **Answer actions** menu with **Copy answer**.
+
+Each evidence panel has an **Evidence actions** menu, inline and in the rail:
+
+- **Copy query** puts the panel's first query on the clipboard; the chart's own **Open in Explore** opens it in Metrics, Logs or Traces.
+- **Add to dashboard…** adds the panel, full width under the last row, to a dashboard you can edit, as a new version; it then shows the dashboard's time range, not the answer's.
+- **Add to observation…** adds it as a block to an open observation, or to a new one, in the evidence's own window.
 
 **Copy answer** puts the answer's Markdown on the clipboard, and **Copy message** next to your own message copies the whole message, also when it is folded.
 **Ask again** under the latest answer of your own chat sends the same question once more, in the same chat or on the same dashboard.
@@ -1069,3 +1076,17 @@ Over MCP, `chat_rename` in the result of `update_observation` is `renamed`, or `
 
 To work on a dashboard in your own editor and model, use [MCP](mcp.md) or the [CLI](cli.md).
 To change one panel by hand, see [Edit a panel](edit-panel.md).
+
+### The evidence rail
+
+On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
+The rail is a side panel titled **Evidence**: it shows the panels of one answer, the latest with evidence unless you pick another, each with its chart, its window and its **Evidence actions**.
+When the chat has more than one answer with evidence, a list at the top of the rail picks the answer.
+
+- A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail and move to it.
+- Where the answer lists its evidence, each piece shows as one line with **Show in the rail**, so no chart is drawn twice.
+- **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
+- **History**, saving a prompt and the add panels of **Evidence actions** take the side panel while they are open, and the rail comes back when they close.
+
+On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
+Evidence is not yet remembered as pinned: adding a panel to a dashboard or an observation saves a copy there, and the answer does not record where it went.
