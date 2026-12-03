@@ -78,6 +78,7 @@ proposals-id:
       `changes` compares the head revision with `base_version`.
       `conflicts` lists, while the proposal is open and behind, the units that the proposal and the newer versions both changed.
       `target_version`, `panel_counts` and `panel_changes` are its preview: the version a merge makes, and what happens to each panel, with the comments that stay on the older versions of every removed one.
+      `waiting_for` names who is expected to act while it is open.
     responses:
       "200":
         description: The proposal.
@@ -177,6 +178,7 @@ proposals-id-discard:
     summary: Close a proposal without saving it.
     description: >-
       The author of the proposal, or anyone who may merge it, may discard it.
+      This is also how the requester of a revise run withdraws the proposal it ended in, whatever `awaits` says.
       The body is empty or an object with an optional `reason`, trimmed and at most 500 characters (400 `invalid_request` beyond that), which the proposal then shows as `close_reason`; the activity event does not carry it.
     requestBody:
       required: false

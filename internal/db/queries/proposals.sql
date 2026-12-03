@@ -63,3 +63,11 @@ WHERE t.dashboard_id = @dashboard_id
   AND t.proposal_id IS NULL
   AND t.panel_id = ANY(@panel_ids::text[])
 GROUP BY t.panel_id;
+
+-- name: ProposalEditorCandidates :many
+SELECT v.author_id
+FROM dashboard_versions v
+WHERE v.dashboard_id = @dashboard_id AND v.author_kind = 'user' AND v.author_id <> @author_id
+GROUP BY v.author_id
+ORDER BY max(v.version) DESC, v.author_id
+LIMIT 5;

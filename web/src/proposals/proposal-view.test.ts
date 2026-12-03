@@ -81,6 +81,7 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
     target_version: 4,
     panel_counts: { added: 0, changed: 0, removed: 0, moved: 0 },
     panel_changes: [],
+    waiting_for: { kind: "editors", person: null },
     ...over,
   }
 }

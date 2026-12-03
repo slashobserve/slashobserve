@@ -1,6 +1,7 @@
 package proposals
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strconv"
@@ -896,8 +897,17 @@ func TestACommentersRunProposalWaitsForTheEditors(t *testing.T) {
 	if err != nil || commit.Proposal == nil {
 		t.Fatalf("commit = %+v, err %v", commit, err)
 	}
+	r.service.LoadPrincipalsWith(func(_ context.Context, _ auth.PrincipalKind, id string) (auth.Principal, error) {
+		if id == editorID {
+			return editor, nil
+		}
+		return auth.Principal{}, auth.ErrPrincipalGone
+	})
 	p, err := r.service.Get(reading(t.Context()), commenter, proposalID(t, *commit.Proposal))
 	if err != nil || p.Awaits != dashboards.AwaitsEditors {
 		t.Fatalf("awaits = %q, err %v, want editors", p.Awaits, err)
+	}
+	if p.Waiting == nil || p.Waiting.Kind != dashboards.AwaitsEditors || p.Waiting.Person == nil || p.Waiting.Person.ID != editorID {
+		t.Fatalf("waiting for = %+v, want the editor who saved the last version", p.Waiting)
 	}
 }

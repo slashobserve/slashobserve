@@ -82,6 +82,7 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
         comments: null,
       },
     ],
+    waiting_for: { kind: "editors", person: null },
     ...over,
   }
 }

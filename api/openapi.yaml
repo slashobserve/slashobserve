@@ -3322,7 +3322,7 @@ components:
     Proposal:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes, waiting_for]
       description: A proposed change to a dashboard with its head revision's document and what it changes.
       properties:
         id:
@@ -3463,6 +3463,33 @@ components:
           description: >-
             One entry per panel in `changes`, rows included and in the same order:
             the panels of the head revision first, then the removed ones.
+        waiting_for:
+          allOf:
+            - $ref: "#/components/schemas/ProposalWaitingFor"
+          nullable: true
+          description: Who can act on the proposal now, for a line such as "Waiting for Priya" or "Waiting for an editor"; null once it is merged or discarded.
+    ProposalWaitingFor:
+      type: object
+      additionalProperties: false
+      required: [kind, person]
+      description: >-
+        Who an open proposal waits for, read from `awaits`.
+        It names who is expected to act, not who may: `allowed_actions` says what the caller may do.
+      properties:
+        kind:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            `requester` when the proposal waits for its author to merge it as the next version or discard it,
+            and `editors` when it waits for someone else who can edit the dashboard; its author may still withdraw it with the discard route.
+        person:
+          allOf:
+            - $ref: "#/components/schemas/Author"
+          nullable: true
+          description: >-
+            For `requester`, the author.
+            For `editors`, the person who saved the dashboard's most recent version among those who can edit it now, other than the author, checked at read time;
+            null when no such person is found, which reads "Waiting for an editor".
     ProposalPanelCounts:
       type: object
       additionalProperties: false

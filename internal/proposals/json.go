@@ -52,6 +52,12 @@ type ProposalJSON struct {
 	TargetVersion *int              `json:"target_version"`
 	PanelCounts   PanelCounts       `json:"panel_counts"`
 	PanelChanges  []PanelChange     `json:"panel_changes"`
+	WaitingFor    *waitingForJSON   `json:"waiting_for"`
+}
+
+type waitingForJSON struct {
+	Kind   string      `json:"kind"`
+	Person *authorJSON `json:"person"`
 }
 
 type listJSON struct {
@@ -138,5 +144,18 @@ func NewProposalJSON(p Proposal) ProposalJSON {
 		TargetVersion: p.Target,
 		PanelCounts:   p.Counts,
 		PanelChanges:  p.Panels,
+		WaitingFor:    newWaitingForJSON(p.Waiting),
 	}
+}
+
+func newWaitingForJSON(w *WaitingFor) *waitingForJSON {
+	if w == nil {
+		return nil
+	}
+	out := &waitingForJSON{Kind: string(w.Kind)}
+	if w.Person != nil {
+		person := newAuthorJSON(*w.Person)
+		out.Person = &person
+	}
+	return out
 }

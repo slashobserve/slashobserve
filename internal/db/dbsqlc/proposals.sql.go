@@ -373,3 +373,37 @@ func (q *Queries) LockProposalSlot(ctx context.Context, arg LockProposalSlotPara
 	_, err := q.db.Exec(ctx, lockProposalSlot, arg.DashboardID, arg.Slot)
 	return err
 }
+
+const proposalEditorCandidates = `-- name: ProposalEditorCandidates :many
+SELECT v.author_id
+FROM dashboard_versions v
+WHERE v.dashboard_id = $1 AND v.author_kind = 'user' AND v.author_id <> $2
+GROUP BY v.author_id
+ORDER BY max(v.version) DESC, v.author_id
+LIMIT 5
+`
+
+type ProposalEditorCandidatesParams struct {
+	DashboardID pgtype.UUID
+	AuthorID    pgtype.UUID
+}
+
+func (q *Queries) ProposalEditorCandidates(ctx context.Context, arg ProposalEditorCandidatesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, proposalEditorCandidates, arg.DashboardID, arg.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var author_id pgtype.UUID
+		if err := rows.Scan(&author_id); err != nil {
+			return nil, err
+		}
+		items = append(items, author_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

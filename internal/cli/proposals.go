@@ -55,7 +55,25 @@ type proposalDetail struct {
 		Removed int `json:"removed"`
 		Moved   int `json:"moved"`
 	} `json:"panel_counts"`
-	PanelChanges []panelChange `json:"panel_changes"`
+	PanelChanges []panelChange    `json:"panel_changes"`
+	WaitingFor   *proposalWaiting `json:"waiting_for"`
+}
+
+type proposalWaiting struct {
+	Kind   string `json:"kind"`
+	Person *struct {
+		Name string `json:"name"`
+	} `json:"person"`
+}
+
+func (w proposalWaiting) String() string {
+	switch {
+	case w.Person != nil && w.Kind == "requester":
+		return text(w.Person.Name) + ", who asked for it"
+	case w.Person != nil:
+		return text(w.Person.Name) + ", who can edit the dashboard"
+	}
+	return "an editor of the dashboard"
 }
 
 type panelChange struct {
@@ -209,6 +227,9 @@ func printProposal(out *output, p proposalDetail) {
 		pairs = append(pairs, [2]string{"Panels", strconv.Itoa(c.Added) + " added, " + strconv.Itoa(c.Changed) + " changed, " + strconv.Itoa(c.Removed) + " removed, " + strconv.Itoa(c.Moved) + " moved"})
 	}
 	pairs = append(pairs, [2]string{"Author", text(p.Author.Name)})
+	if w := p.WaitingFor; w != nil {
+		pairs = append(pairs, [2]string{"Waiting for", w.String()})
+	}
 	if p.OriginClient != nil {
 		pairs = append(pairs, [2]string{"Via", text(*p.OriginClient)})
 	}

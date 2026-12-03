@@ -1142,7 +1142,7 @@ export interface paths {
         };
         /**
          * Get one proposal with its head revision's document, what it changes and what stops a merge.
-         * @description Needs View on the dashboard; a proposal on a dashboard the caller cannot see answers 404. `changes` compares the head revision with `base_version`. `conflicts` lists, while the proposal is open and behind, the units that the proposal and the newer versions both changed. `target_version`, `panel_counts` and `panel_changes` are its preview: the version a merge makes, and what happens to each panel, with the comments that stay on the older versions of every removed one.
+         * @description Needs View on the dashboard; a proposal on a dashboard the caller cannot see answers 404. `changes` compares the head revision with `base_version`. `conflicts` lists, while the proposal is open and behind, the units that the proposal and the newer versions both changed. `target_version`, `panel_counts` and `panel_changes` are its preview: the version a merge makes, and what happens to each panel, with the comments that stay on the older versions of every removed one. `waiting_for` names who is expected to act while it is open.
          */
         get: operations["getProposal"];
         put?: never;
@@ -1188,7 +1188,7 @@ export interface paths {
         put?: never;
         /**
          * Close a proposal without saving it.
-         * @description The author of the proposal, or anyone who may merge it, may discard it. The body is empty or an object with an optional `reason`, trimmed and at most 500 characters (400 `invalid_request` beyond that), which the proposal then shows as `close_reason`; the activity event does not carry it.
+         * @description The author of the proposal, or anyone who may merge it, may discard it. This is also how the requester of a revise run withdraws the proposal it ended in, whatever `awaits` says. The body is empty or an object with an optional `reason`, trimmed and at most 500 characters (400 `invalid_request` beyond that), which the proposal then shows as `close_reason`; the activity event does not carry it.
          */
         post: operations["discardProposal"];
         delete?: never;
@@ -6061,6 +6061,18 @@ export interface components {
             panel_counts: components["schemas"]["ProposalPanelCounts"];
             /** @description One entry per panel in `changes`, rows included and in the same order: the panels of the head revision first, then the removed ones. */
             panel_changes: components["schemas"]["ProposalPanelChange"][];
+            /** @description Who can act on the proposal now, for a line such as "Waiting for Priya" or "Waiting for an editor"; null once it is merged or discarded. */
+            waiting_for: components["schemas"]["ProposalWaitingFor"] | null;
+        };
+        /** @description Who an open proposal waits for, read from `awaits`. It names who is expected to act, not who may: `allowed_actions` says what the caller may do. */
+        ProposalWaitingFor: {
+            /**
+             * @description `requester` when the proposal waits for its author to merge it as the next version or discard it, and `editors` when it waits for someone else who can edit the dashboard; its author may still withdraw it with the discard route.
+             * @enum {string}
+             */
+            kind: "requester" | "editors";
+            /** @description For `requester`, the author. For `editors`, the person who saved the dashboard's most recent version among those who can edit it now, other than the author, checked at read time; null when no such person is found, which reads "Waiting for an editor". */
+            person: components["schemas"]["Author"] | null;
         };
         /** @description How many panels the head revision adds, changes, removes and only moves compared with `base_version`, counted from `changes`. */
         ProposalPanelCounts: {

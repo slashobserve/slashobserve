@@ -42,6 +42,7 @@ type Service struct {
 	dashboards *dashboards.Service
 	logger     *slog.Logger
 	notifier   ClosedNotifier
+	principals PrincipalLoader
 }
 
 func New(database *db.DB, access *folders.Access, dashboardService *dashboards.Service, logger *slog.Logger) *Service {
@@ -57,6 +58,7 @@ type Proposal struct {
 	Panels    []PanelChange
 	Counts    PanelCounts
 	Target    *int
+	Waiting   *WaitingFor
 	Warning   string
 }
 
@@ -328,6 +330,9 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (P
 	}
 	p.Panels, p.Counts = panelPreview(base, &headSpec, p.Changes, p.Diff)
 	p.Target = targetVersion(p.Item)
+	if p.Waiting, err = s.waitingFor(ctx, p.Item, h.row); err != nil {
+		return Proposal{}, err
+	}
 	if err := s.countComments(ctx, h.row.DashboardID, p.Panels); err != nil {
 		return Proposal{}, err
 	}

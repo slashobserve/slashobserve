@@ -144,6 +144,15 @@ The MCP tools `list_proposals`, `get_proposal`, `merge_proposal` and `discard_pr
 | `editors` | The author can only comment, or saved through a connection in propose mode. | Everyone else who can edit the dashboard, as before. |
 
 Anyone who can edit may merge either kind, and the author may discard either kind; `allowed_actions` says which the caller may do.
+Discarding is how the requester of a revise run withdraws the proposal it ended in.
+
+`GET /api/v1/proposals/{id}` also names who that is in `waiting_for`, null once the proposal is merged or discarded:
+
+- `{"kind": "requester", "person": <the author>}` for a proposal that awaits its requester, which reads "Waiting for Ana".
+- `{"kind": "editors", "person": <an editor>}` for one that awaits the editors, where the person is whoever saved the dashboard's most recent version and can still edit it, other than the author, such as "Waiting for Priya".
+- `{"kind": "editors", "person": null}` when no such person is found, which reads "Waiting for an editor".
+
+The person is checked against current access on every read, and it only says who is expected to act: everyone who can edit the dashboard still gets the proposal in their inbox.
 
 Details of a connection in propose mode:
 
@@ -195,7 +204,7 @@ Details of a merge:
 
 ### Discard
 
-- The author and anyone who may merge can discard.
+- The author and anyone who may merge can discard, so the requester of a revise run can withdraw its proposal even when they cannot edit the dashboard.
 - The `reason` is trimmed and at most 500 characters, and it must not contain the NUL character.
   A longer reason answers `400` with the code `invalid_request`.
 - The proposal then shows the reason as `close_reason`.
