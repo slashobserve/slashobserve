@@ -121,13 +121,43 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
+const chatId = "8d2e1b63-0e4f-4b9c-9a3d-2f7e6c5b4d01"
+
+const run = {
+  id: runId,
+  chat_id: chatId,
+  prompt: "Add a latency row",
+  intent: "ask",
+  base_version: null,
+  comment_id: null,
+  dashboard_id: dashboardId,
+  status: "succeeded",
+  state: "succeeded",
+  result_kind: "proposal",
+  proposal_id: proposalId,
+  requested_by: author,
+  read_only: false,
+  redacted: false,
+}
+
 function mockServer(shown: Proposal) {
   const posts: string[] = []
+  const bodies: unknown[] = []
   vi.stubGlobal(
     "fetch",
     completing(
       vi.fn((request: Request) => {
         const { pathname } = new URL(request.url)
+        if (request.method === "POST" && pathname === "/api/v1/observe") {
+          posts.push(pathname)
+          return request
+            .clone()
+            .json()
+            .then((body) => {
+              bodies.push(body)
+              return json({ request: { ...run, id: crypto.randomUUID() } }, 202)
+            })
+        }
         if (request.method === "POST") {
           posts.push(pathname)
           return Promise.resolve(
@@ -136,6 +166,20 @@ function mockServer(shown: Proposal) {
         }
         if (pathname === `/api/v1/proposals/${proposalId}`) {
           return Promise.resolve(json(shown))
+        }
+        if (pathname === `/api/v1/observe/${runId}`) {
+          return Promise.resolve(json({ request: run }))
+        }
+        if (pathname === `/api/v1/chats/${chatId}`) {
+          return Promise.resolve(
+            json({
+              chat: { id: chatId, read_only: false, last_turn: null },
+              turns: [],
+            })
+          )
+        }
+        if (pathname === "/api/v1/agent") {
+          return Promise.resolve(json({ available: true }))
         }
         if (pathname === `/api/v1/dashboards/${dashboardId}/versions/7`) {
           return Promise.resolve(
@@ -151,7 +195,7 @@ function mockServer(shown: Proposal) {
       })
     )
   )
-  return posts
+  return { posts, bodies }
 }
 
 afterEach(() => {
@@ -161,13 +205,11 @@ afterEach(() => {
 
 describe("RunProposal", () => {
   it("draws a ready proposal as a mini dashboard with the removal and the person's buttons", async () => {
-    const posts = mockServer(proposal())
-    const onEdit = vi.fn()
+    const { posts } = mockServer(proposal())
     const { user } = renderWithProviders(
       <RunProposal
         proposalId={proposalId}
         dashboardTitle="Checkout overview"
-        edit={{ disabled: false, onEdit }}
       />,
       { route: { path: "/", url: "/" } }
     )
@@ -188,6 +230,7 @@ describe("RunProposal", () => {
     )
     expect(card).toHaveTextContent("Nothing changes until you apply.")
 
+    await within(card).findByRole("button", { name: "Edit the request" })
     const buttons = within(card)
       .getAllByRole("button")
       .map((button) => button.textContent)
@@ -199,11 +242,6 @@ describe("RunProposal", () => {
       "Edit the request",
     ])
 
-    await user.click(
-      within(card).getByRole("button", { name: "Edit the request" })
-    )
-    expect(onEdit).toHaveBeenCalled()
-
     await user.click(within(card).getByRole("button", { name: "Discard" }))
     expect(posts).toEqual([])
     const confirm = within(card).getByRole("group", {
@@ -213,6 +251,41 @@ describe("RunProposal", () => {
     await waitFor(() =>
       expect(posts).toEqual([`/api/v1/proposals/${proposalId}/discard`])
     )
+  })
+
+  it("edits the request in the proposal's row and sends it as a new revise run", async () => {
+    const { posts, bodies } = mockServer(proposal())
+    const { user } = renderWithProviders(
+      <RunProposal
+        proposalId={proposalId}
+        dashboardTitle="Checkout overview"
+      />,
+      { route: { path: "/", url: "/" } }
+    )
+    const card = await screen.findByRole("region", { name: "Proposal" })
+    await user.click(
+      await within(card).findByRole("button", { name: "Edit the request" })
+    )
+    const field = within(card).getByRole("textbox")
+    expect(field).toHaveValue("Add a latency row")
+    expect(
+      within(card).queryByRole("button", { name: "Apply as version 8" })
+    ).toBeNull()
+    await user.clear(field)
+    await user.type(field, "Add a p95 latency row")
+    await user.click(
+      within(card).getByRole("button", { name: "Send as a new run" })
+    )
+    await waitFor(() => expect(posts).toEqual(["/api/v1/observe"]))
+    expect(bodies[0]).toMatchObject({
+      kind: "revise",
+      prompt: "Add a p95 latency row",
+      dashboard_id: dashboardId,
+      chat_id: chatId,
+    })
+    expect(
+      await within(card).findByRole("button", { name: "Apply as version 8" })
+    ).toBeVisible()
   })
 
   it("shows the Spec diff inline where no rail hosts it", async () => {

@@ -23,6 +23,7 @@ import {
   type Proposal,
 } from "@/proposals/queries"
 
+import { EditRequestForm } from "./edit-request"
 import { RailSlotContext } from "./evidence-context"
 import { RailSpecDiff } from "./evidence-rail-diff"
 import {
@@ -38,9 +39,8 @@ import {
   waitsForEditors,
   type PreviewTile,
 } from "./proposal-model"
+import { useProposalEdit } from "./proposal-edit"
 import { useRailStore } from "./rail-store"
-
-export type ProposalEdit = { disabled: boolean; onEdit: () => void }
 
 const linkClass =
   "rounded-sm underline-offset-3 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
@@ -296,7 +296,7 @@ function ReadyButtons({
   edit,
 }: {
   proposal: Proposal
-  edit: ProposalEdit | undefined
+  edit: { disabled: boolean; onEdit: () => void } | null
 }) {
   const merge = useMergeProposal(proposal.id)
   const closing = useCloseProposal(proposal, "Discarded the proposal")
@@ -350,7 +350,7 @@ function ReadyButtons({
             Discard
           </Button>
         ) : null}
-        {edit === undefined ? null : (
+        {edit === null ? null : (
           <Button
             variant="ghost"
             size="sm"
@@ -436,13 +436,13 @@ function ViewToggle({
 function ReadyProposal({
   proposal,
   dashboardTitle,
-  edit,
 }: {
   proposal: Proposal
   dashboardTitle: string | undefined
-  edit: ProposalEdit | undefined
 }) {
   const runId = proposal.run_id ?? proposal.id
+  const editable = useProposalEdit(proposal.run_id)
+  const [editing, setEditing] = useState(false)
   const slot = useContext(RailSlotContext)
   const openTab = useRailStore((state) => state.openTab)
   const [view, setView] = useState<"preview" | "diff">("preview")
@@ -475,7 +475,28 @@ function ReadyProposal({
       </RailSpecDiff>
       {diffInline ? null : <Preview proposal={proposal} />}
       <Removals proposal={proposal} />
-      <ReadyButtons proposal={proposal} edit={edit} />
+      {editing && editable !== null ? (
+        <div className="border-t pt-3">
+          <EditRequestForm
+            run={editable.run}
+            prompt={editable.prompt}
+            edit={editable.edit}
+            onDone={() => setEditing(false)}
+          />
+        </div>
+      ) : (
+        <ReadyButtons
+          proposal={proposal}
+          edit={
+            editable === null
+              ? null
+              : {
+                  disabled: editable.edit.disabled,
+                  onEdit: () => setEditing(true),
+                }
+          }
+        />
+      )}
     </>
   )
 }
@@ -579,12 +600,10 @@ function ClosedProposal({
 function ProposalBody({
   proposal,
   dashboardTitle,
-  edit,
   viewerId,
 }: {
   proposal: Proposal
   dashboardTitle: string | undefined
-  edit: ProposalEdit | undefined
   viewerId: string
 }) {
   const base = useQuery(
@@ -609,19 +628,15 @@ function ProposalBody({
       />
     )
   }
-  return (
-    <ReadyProposal proposal={proposal} dashboardTitle={title} edit={edit} />
-  )
+  return <ReadyProposal proposal={proposal} dashboardTitle={title} />
 }
 
 export function RunProposal({
   proposalId,
   dashboardTitle,
-  edit,
 }: {
   proposalId: string
   dashboardTitle?: string | undefined
-  edit?: ProposalEdit | undefined
 }) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const query = useQuery(proposalQuery(proposalId))
@@ -640,7 +655,6 @@ export function RunProposal({
       <ProposalBody
         proposal={proposal}
         dashboardTitle={dashboardTitle}
-        edit={edit}
         viewerId={principal.id}
       />
     </section>
