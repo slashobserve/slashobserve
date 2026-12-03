@@ -99,4 +99,22 @@ describe("the bench failures", () => {
     )
     expect(stepRefusalText("query_range")).toBeNull()
   })
+
+  it("reads a failed step's code before its text", () => {
+    expect(
+      stepRefusalText({
+        message: "query_range",
+        code: "out_of_scope_datasource",
+      })
+    ).toMatch(/outside the scope of this chat/)
+    expect(
+      stepRefusalText({
+        message: "out_of_scope_datasource in the text",
+        code: "invalid_request",
+      })
+    ).toBeNull()
+    expect(
+      stepRefusalText({ message: "out_of_scope_datasource: datasource loki" })
+    ).toMatch(/outside the scope of this chat/)
+  })
 })

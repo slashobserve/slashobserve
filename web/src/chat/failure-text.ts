@@ -110,11 +110,18 @@ const stepRefusals: Record<string, string> = {
     "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it.",
 }
 
-export function stepRefusalText(message: string): string | null {
-  const code = Object.keys(stepRefusals).find((known) =>
-    message.includes(known)
-  )
-  return code === undefined ? null : (stepRefusals[code] ?? null)
+type RefusedStep = { message: string; code?: string | undefined }
+
+export function stepRefusalText(step: string | RefusedStep): string | null {
+  const { message, code } =
+    typeof step === "string" ? { message: step, code: undefined } : step
+  if (code !== undefined) {
+    return Object.hasOwn(stepRefusals, code)
+      ? (stepRefusals[code] ?? null)
+      : null
+  }
+  const known = Object.keys(stepRefusals).find((each) => message.includes(each))
+  return known === undefined ? null : (stepRefusals[known] ?? null)
 }
 
 const withoutBuild: Record<string, string> = {

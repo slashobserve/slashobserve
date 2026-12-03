@@ -7194,6 +7194,8 @@ export interface components {
             status: "ok" | "error";
             /** @description The tool's fixed progress text, for example `Listed 37 metrics on prom`. */
             message: string;
+            /** @description Set on an `error` step whose tool refused the call with a code, such as `out_of_scope_datasource` for a datasource outside the chat's scope, `forbidden_role` or `invalid_request`; absent on every other step, on steps recorded before codes were kept, and, with the message, on a `redacted` run. Clients must tolerate codes they do not know. */
+            code?: string;
             duration_ms: number;
             budget?: components["schemas"]["AgentStepBudget"];
             query?: components["schemas"]["AgentStepQuery"];

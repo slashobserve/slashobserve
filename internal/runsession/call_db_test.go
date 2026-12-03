@@ -108,6 +108,21 @@ func TestAToolErrorIsReturnedAndCountedAndTheTurnStillSettles(t *testing.T) {
 	}
 }
 
+func TestARefusedCallRecordsItsCodeOnTheFailedStep(t *testing.T) {
+	r := newRig(t)
+	req := r.revise()
+	answer, err := r.svc.Call(context.Background(), req, Call{Name: "query_range", Input: json.RawMessage(`{}`)}, func(context.Context) (tools.Result, error) {
+		return tools.Result{IsError: true, Content: map[string]string{"code": "out_of_scope_datasource", "message": "datasource \"loki\" is outside this run's scope"}}, nil
+	})
+	if err != nil || !answer.IsError {
+		t.Fatalf("answer = %+v, %v", answer, err)
+	}
+	got := r.steps.all()
+	if len(got) != 1 || got[0].Status != "error" || got[0].Code != "out_of_scope_datasource" {
+		t.Fatalf("steps = %+v", got)
+	}
+}
+
 func TestAWriteIsDispatchedWithTheObjectsAnEarlierWriteCreated(t *testing.T) {
 	r := newRig(t)
 	req := r.revise()
