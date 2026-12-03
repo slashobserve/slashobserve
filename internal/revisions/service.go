@@ -396,7 +396,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if p.investigation() {
+	if !p.Ask && p.investigation() {
 		if err := checkInvestigateCaps(ctx, q, requesterID); err != nil {
 			return dbsqlc.AgentRequest{}, err
 		}

@@ -159,17 +159,17 @@ Every relative time in the run resolves to it.
 
 The agent is told the time, and the request and its finding carry it as `as_of`.
 A retry or continue keeps it for an Admin, so an Editor who retries the run gets `403` `forbidden_role`.
-Each turn of a chat passes `as_of` again; a later turn without it runs on the live clock.
+A chat keeps `as_of` in its [scope](chat.md#the-scope-of-a-chat), so its later turns replay the same moment until the scope changes.
 
 These cases answer `400` `invalid_request`:
 
 - a relative time;
 - a time in the future;
 - a `--to` later than it;
-- a run that builds or revises a dashboard.
+- a revise.
 
 Anyone below Admin gets `403` `forbidden_role`.
-`as_of` is for an investigation and for an ask about a dashboard or an observation.
+`as_of` is for an ask or an investigation; an ask from Home that builds a dashboard verifies its panels as of that time.
 
 ## Who can investigate
 
