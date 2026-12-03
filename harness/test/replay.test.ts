@@ -78,7 +78,12 @@ function startOf(buildSaves = 0, prompt = "p"): Start {
   }
 }
 
-const io = { signal: noSignal, tools: [], onText: () => {} }
+const io = {
+  signal: noSignal,
+  tools: [],
+  onText: () => {},
+  onAttempt: () => {},
+}
 
 async function newSession(
   maxTokens: number,

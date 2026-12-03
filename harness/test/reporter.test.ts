@@ -61,6 +61,54 @@ describe("Reporter live text", () => {
     )
   })
 
+  test("a restarted message drops the text of the attempt it replaces", async () => {
+    const sent = await flushed((reporter) => {
+      reporter.startMessage()
+      reporter.push("First.")
+      reporter.startMessage()
+      reporter.push("Half of the")
+      reporter.restartMessage()
+      reporter.push("Second.")
+    })
+    expect(sent.join("")).toBe("First.\n\nSecond.")
+  })
+
+  test("a restart before any text of the first message adds no break", async () => {
+    const sent = await flushed((reporter) => {
+      reporter.startMessage()
+      reporter.push("Half")
+      reporter.restartMessage()
+      reporter.push("Whole.")
+    })
+    expect(sent.join("")).toBe("Whole.")
+  })
+
+  test("a restart after part of the message was sent starts a new paragraph", async () => {
+    const sent: string[] = []
+    const api = {
+      reportRun: (input: { text?: string }) => {
+        if (input.text !== undefined) sent.push(input.text)
+        return Promise.resolve({ state: "running", stop: false })
+      },
+    } as unknown as ClaimApi
+    const reporter = new Reporter(
+      api,
+      { run_id: "r", attempt: 1 },
+      { heartbeatMs: 1_000_000, textFlushMs: 1_000_000 },
+      { onBuild: () => {}, onEnd: () => {} },
+      new AbortController().signal
+    )
+    reporter.startMessage()
+    reporter.push("Half of the")
+    await reporter.flush()
+    reporter.push(" answer")
+    reporter.restartMessage()
+    reporter.push("Whole answer.")
+    await reporter.flush()
+    reporter.stop()
+    expect(sent).toEqual(["Half of the", "\n\nWhole answer."])
+  })
+
   test("adds nothing before the first message or after a silent turn", async () => {
     const sent = await flushed((reporter) => {
       reporter.startMessage()

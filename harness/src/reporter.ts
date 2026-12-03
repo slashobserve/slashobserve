@@ -94,6 +94,7 @@ export class Reporter {
   private beating = false
   private wroteText = false
   private messageBreak = false
+  private message = { at: 0, wroteBefore: false, sent: false }
   private lease: Lease = { state: "renewed", monotonicEnd: undefined }
 
   constructor(
@@ -127,6 +128,19 @@ export class Reporter {
 
   startMessage(): void {
     this.messageBreak = this.wroteText
+    this.message = {
+      at: this.buffered.length,
+      wroteBefore: this.wroteText,
+      sent: false,
+    }
+  }
+
+  restartMessage(): void {
+    this.buffered = this.buffered.slice(0, this.message.at)
+    if (!this.message.sent) {
+      this.wroteText = this.message.wroteBefore
+    }
+    this.startMessage()
   }
 
   push(text: string): void {
@@ -175,6 +189,11 @@ export class Reporter {
     clearTimeout(this.flushTimer)
     this.flushTimer = undefined
     const chunks = chunkText(this.buffered, maxTextCodePoints)
+    this.message = {
+      at: 0,
+      wroteBefore: this.message.wroteBefore,
+      sent: this.message.sent || this.buffered.length > this.message.at,
+    }
     this.buffered = ""
     return chunks
   }

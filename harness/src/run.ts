@@ -552,6 +552,9 @@ class RunLoop {
         onText: (text) => {
           this.reporter.push(text)
         },
+        onAttempt: () => {
+          this.reporter.restartMessage()
+        },
       })
     } catch (error) {
       this.modelMs += Date.now() - started

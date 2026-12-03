@@ -16,6 +16,7 @@ A run starts from a prompt in the chat home, from `observe <prompt>`, from a fol
 The conversation page shows the steps the tools report and the result.
 While a run works, it also shows the short sentences the model writes before its tool calls, live.
 They are never stored, so once the run ends only the result stays.
+When a model call is retried, the text of the failed attempt that has not reached the server yet is dropped, and text that already did is followed by the retry's text as a new paragraph.
 An agent that reads the run over MCP or the CLI sees the same text as `live_text` while the run is running.
 
 ## Watch, stop and keep a run

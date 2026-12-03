@@ -94,6 +94,7 @@ export type TurnIO = {
   signal: AbortSignal
   tools: readonly ToolSpec[]
   onText: (text: string) => void
+  onAttempt: () => void
 }
 
 export type TurnAnswer = { turn: Turn; attempts: number }

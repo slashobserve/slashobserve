@@ -207,6 +207,7 @@ export class ModelSession implements Session {
       call,
       deadline,
       onText: io.onText,
+      onAttempt: io.onAttempt,
       tools: buildTools(io.tools),
       specs: io.tools,
     }
@@ -349,6 +350,7 @@ export class ModelSession implements Session {
     failed: Spent
   ): Promise<Streamed> {
     const { adapter } = this
+    scope.onAttempt()
     const watch = new IdleWatch(this.config.idleTimeoutMs)
     watch.touch()
     const signal = AbortSignal.any([scope.call, watch.signal])
@@ -528,6 +530,7 @@ type Scope = {
   call: AbortSignal
   deadline: number | undefined
   onText: (text: string) => void
+  onAttempt: () => void
   tools: ToolSet
   specs: readonly ToolSpec[]
 }
