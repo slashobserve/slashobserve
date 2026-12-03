@@ -410,23 +410,40 @@ When the agent lowers the number of panels it planned after you continue, the fi
 ## Read a turn
 
 Each run is a record, not a message bubble.
-Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Answered", "Concluded", "Proposed", "Stopped at the limit" or "Run failed".
-The same line ends with what the run cost so far: "step 7 · about $0.04 so far · Dec 3, 20:19 to 21:19 IST" while it runs, and "12 steps · 22s · under $0.01" and the window once it ends.
-The question follows as the record's title.
+Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Concluded", "Proposal ready", "Partial answer", "Stopped at the limit", "Stopped at the ceiling" or "Run failed"; an ask that answered shows only its kind.
+While the run works, **Stop** sits at the right of that line, and on a phone the square stop button next to the composer does the same.
+Once it ends, **Steps** there opens every step, and the run's menu holds **Copy request ID**.
+The question follows as the record's title, with who asked and a line such as "step 7 · 1m 12s · about $0.04 so far · 20:19 to 21:19 IST" while the run works, and "12 steps · 22s · under $0.01 · 20:19 to 21:19 IST" once it ends.
+The window shows only times when it is today, the date as well when it is not, and the zone's short name, or its offset such as GMT+5:30 where the browser has no name for it.
 
-Every query the agent ran is listed with its tool and datasource, how long it took, the query itself with **Copy query** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
+While a run works, a row of ticks shows each step so far, green when it returned data, grey when it returned nothing, red when it failed, and teal for the step in progress, with a summary such as "4 done · 1 failed · testing H2 · 1 returned no rows".
+Under it, the current step reads what the agent is doing now and how long it has been at it.
+An ask notes that the answer is written once the steps finish, so every claim can point at evidence, and how many pieces it has so far.
+
+Each step is one line, such as "query Prometheus · Errors per minute", with its datasource and how long it took.
+Choose a query's line to see the query itself with **Copy** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
 **Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.
 It is left out for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
 An empty result is a result, not an error.
 A query whose result became a piece of evidence in the answer says so, such as "became E1", and that link moves to the evidence.
-A query that failed shows the error at that step; a read refused because its datasource is outside the chat's scope says so in words.
-While the run works, the record shows the last 4 queries, and once it ends all of them sit with the steps.
+A step that failed says why in one sentence, with at most one thing to do about it:
+
+- An unreachable datasource: "logs-eu is unreachable, so this answer leaves it out.", with **Retry with logs-eu**.
+- A read that timed out: "Timed out after 30 s.", with **Narrow to 15m**.
+- A datasource only Admins can read: "You cannot read audit-logs (Admins only). Answered without it."
+- A read that matched nothing: "Nothing matched in this window. That is a result, not an error.", with **Widen to 6h**.
+- A read refused because its datasource is outside the chat's scope says so in words.
+
+The actions ask the question again, as **Re-run** does, over the same window or the narrower or wider one, and show only on your own runs that can be asked again.
+An answer that could not read a datasource, because it was unreachable, closed to you or timed out, is a "Partial answer", and its failed and empty steps stay in view under the question.
+While an investigation works, the record shows its last 4 steps, and an ask shows all of them; once a run ends they sit behind **Steps**.
 
 An investigation also shows its stage track (Orient, Hypothesize, Test, Conclude) with the current stage marked.
-While it runs, a budget track shows the model calls used against the current limit and the ceiling, such as "18 of 24 calls, ceiling 40", and when the agent earned more calls, a line such as "Budget raised from 12 to 24 calls after H1 moved forward. It stops at the ceiling of 40."
-**Hypotheses** lists the ledger, H1, H2 and on, each as Testing, Open, Supported, Confirmed or Ruled out with the evidence lines the agent wrote; only you and Admins see it, as the server returns it.
+While it runs, a budget track shows the model calls used against the current limit and the ceiling, such as "18 of 24 calls" and "ceiling 40", and when the agent earned more calls, a line such as "Budget raised from 12 to 24 calls after H1 moved forward. It stops at the ceiling of 40."
+**Leading hypothesis** names the one the agent is testing, such as "H2 A deploy raised the error rate", with counts such as "1 testing, 1 open, 2 ruled out", and **Open the ledger** opens the evidence rail on the ledger, where only you and Admins see it, as the server returns it.
+On a phone, **Ledger** and **Evidence** buttons under the current step take its place.
 
-While a run works, its record also lists the steps as a timeline, one line per phase in a row.
+A build, a revise, and a run that ended without an answer list their steps as a timeline instead, one line per phase in a row.
 The phases are Discovering, Checking queries, Running queries, Saving and Repairing.
 Each line names the tools the phase used, with a count when a tool ran more than once, such as "list_metrics 3, get_schema 1".
 A phase with more than one step has a **Show N steps** button that lists each step's message.
@@ -439,7 +456,8 @@ Open it to see every step again.
 The cost is the server's estimate from its price table, and it shows only when the model is priced.
 Only the server's step messages and errors are shown, and the answer the agent saved, which an investigation also writes into its observation.
 
-**Edit the request**, on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
+**Edit the request**, in the run's menu on a run of your own chat that has ended, including one that never started such as a run stopped by the daily spend limit, opens the question in a box.
+A revise that proposed a change offers it with the proposal instead.
 Change it and choose **Send as a new run**: the edited request runs as the chat's next turn, of the same kind (an ask, an investigation, or a revise of the same dashboard), and the run you edited stays as it was.
 It is off while another run of the chat is queued or running, and while no model is connected.
 
