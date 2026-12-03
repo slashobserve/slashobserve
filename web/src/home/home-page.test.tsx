@@ -19,9 +19,9 @@ vi.mock("./activity-lists", () => ({
 }))
 vi.mock("./tab-lists", () => ({
   OpenObservationsList: () => null,
-  RecentChatsList: () => null,
   RecentImportsList: () => null,
 }))
+vi.mock("@/chat/recent-chats", () => ({ RecentChats: () => null }))
 vi.mock("./home-dashboard-notice", () => ({
   HomeDashboardNotice: () => null,
 }))

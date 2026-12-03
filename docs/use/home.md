@@ -26,9 +26,9 @@ Its **Changed** tab lists the biggest moves per service in the last hour against
 **What changed** in the top bar closes the panel and opens it again.
 On a narrower window or a phone, the moves are listed under the suggestions on the **Ask Observe Agent** tab.
 
-Below them, **Recent chats** lists your five latest chats.
-Each row shows how many turns the chat has and the dashboard it is about.
-**All chats** opens the Chats page at `/chats`.
+Below them, **Recent chats** lists your five latest chats as the Ask page does, with **All chats**, which opens the Chats page at `/chats`.
+Each row shows an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
+It is hidden until you have a chat.
 
 The example prompts follow your datasources, and at most four show.
 Up to two ask a question about the system.
