@@ -377,7 +377,7 @@ The loop of an agent that takes runs:
    - `lease_seconds` (60).
    - `session`, with a `url`, a `token` (starting `sot_`) and `expires_at`.
    - `system_prompt`, the prompt to read with the run's `kind`: its `name` (`observe`) and `arguments`.
-   - Only in a claim of SlashObserve's own agent, `model`, its model provider settings, and `agent`, the settings its run loop reads: `investigation_calls` (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, 0 when unset), `investigation_calls_max`, `default_calls`, `task_calls` (each task type's call limit), `chat_calls`, `save_calls`, `suggest_calls`, `loop` (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`), `grounding` (`SLASHOBSERVE_AGENT_FINDING_GROUNDING`), `brief_sweep` (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`) and `session_renew_bytes` (0 for the default).
+   - Only in a claim of SlashObserve's own agent, `model`, its model provider settings, and `agent`, the settings its run loop reads: `investigation_calls` (`SLASHOBSERVE_AGENT_INVESTIGATION_CALLS`, 0 when unset), `investigation_calls_max`, `default_calls`, `task_calls` (each task type's call limit), `chat_calls`, `save_calls`, `suggest_calls`, `loop` (`SLASHOBSERVE_AGENT_INVESTIGATION_LOOP`), `grounding` (`SLASHOBSERVE_AGENT_FINDING_GROUNDING`), `brief_sweep` (`SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`), `code_mode` (`SLASHOBSERVE_AGENT_CODE_MODE`) and `session_renew_bytes` (0 for the default).
      No other claimer's answer has either.
 
       The `run` holds these fields:

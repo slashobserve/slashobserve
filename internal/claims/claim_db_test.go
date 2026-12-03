@@ -35,7 +35,7 @@ var (
 
 	builtinClaimer = Claimer{Kind: revisions.AssignBuiltin, ID: instanceID}
 	modelSettings  = ModelSettings{Provider: "anthropic", Model: "claude-x", APIKey: "sk-test-key", MaxTokens: 4096, SessionRenewBytes: 262144}
-	agentSettings  = AgentSettings{InvestigationCallsMax: 40, TaskCalls: map[string]int{"measure": 16}, Loop: true, Grounding: "enforce"}
+	agentSettings  = AgentSettings{InvestigationCallsMax: 40, TaskCalls: map[string]int{"measure": 16}, Loop: true, Grounding: "enforce", CodeMode: true}
 )
 
 func TestMain(m *testing.M) {

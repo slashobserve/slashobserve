@@ -109,6 +109,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
   Tools are approved by hash and stop being served when changed; only `destructiveHint: true` or oversize tools are refused; a tool not marked read-only is approved only by name, and every listing shows the mark.
 - Every agent query is time-bounded and limited (series, rows, points, timeout) on the server.
 - Tools are defined once in `internal/agent/tools`; MCP and agent wording differ only by the variants in `wording.go` (`TestSurfacesDifferOnlyByNamedVariants`).
+  The one exception is the built-in agent's own `run_code` (Code Mode), a harness-only wrapper over a run's reads with no server tool behind it; see `harness/CLAUDE.md`.
   MCP-only tools are pinned by `TestToolsLeftOutOfRuns`, and MCP source tools offered only in investigations and chat questions by `TestToolsOfferedInInvestigationsAndChatQuestionsOnly`.
 - A suggest run writes nothing, an investigation writes no Spec, no run starts, retries or cancels a run, and `get_spec_guide` returns only the JSON Schema in a run.
 - A run token (`sot_`) session acts as the requester, lists only tools its mode and role reach, records a step per call and passes every call through `internal/runsession`, which has no guards: a connected agent brings its own.

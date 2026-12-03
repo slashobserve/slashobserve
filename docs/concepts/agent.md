@@ -528,6 +528,7 @@ Those are an Admin's counts: inside a run each tool needs the same role as over 
 - Writes are offered in every run except a suggestion, whose only result is one proposed panel in the editor.
 - An investigation never gets the Spec writers `create_dashboard`, `update_dashboard`, `update_panels` and `import_grafana_dashboard`.
 - `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool` are offered in an investigation and in a question asked in a chat, never when a dashboard is built or revised or a panel is suggested.
+- With `SLASHOBSERVE_AGENT_CODE_MODE` on, the built-in agent adds its own `run_code` in the same runs; it is not a server tool, so these counts do not change (see [Code Mode](investigate.md#code-mode)).
   A question asked from the home page starts as a new-dashboard run, so it offers 96 tools: the 93 and these three.
 - An investigation, and a question asked about a dashboard or an observation, offers only the tools of its [task type](investigate.md#task-types) when one is decided, and the full list otherwise.
   `list_more_tools` is offered only then, and calling it offers every investigation tool for the rest of the run.
@@ -691,6 +692,7 @@ See [Run cost](../connect/llm-providers.md#run-cost) for the price table.
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | true | Gives an investigation a hypothesis ledger that the server writes back into the brief when the conversation is shortened, stages, and a call limit that grows with progress. |
 | `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | enforce | Numbers what reads return as facts and checks a run's finding against what the run read, stores what did not pass and sends the finding back once; `off` turns it off. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` | 40, or the investigation calls when higher | Ceiling of the growing call limit, up to 60. |
+| `SLASHOBSERVE_AGENT_CODE_MODE` | false | Gives an investigation or a chat question of the built-in agent `run_code`, which runs a short TypeScript program over the run's read tools. |
 | `SLASHOBSERVE_LLM_IDLE_TIMEOUT` | 180 s | Time without output after which a call is retried, `0` for none. |
 | `SLASHOBSERVE_LLM_REQUEST_TIMEOUT` | 10 minutes | Time limit of one model call, retries included, `0` for none. |
 | `SLASHOBSERVE_LLM_EFFORT` | on Anthropic `high` for an investigation or a question about a dashboard or an observation and `medium` otherwise, nothing sent on OpenAI | Reasoning effort. |

@@ -154,6 +154,36 @@ func TestAgentInvestigationLoopIsOnUnlessSetOff(t *testing.T) {
 	}
 }
 
+func TestAgentCodeModeIsOffUnlessSetOn(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		set     map[string]string
+		want    bool
+		wantErr bool
+	}{
+		{name: "unset", want: false},
+		{name: "on", set: map[string]string{envAgentCodeMode: "true"}, want: true},
+		{name: "off", set: map[string]string{envAgentCodeMode: "false"}, want: false},
+		{name: "not a boolean", set: map[string]string{envAgentCodeMode: "on"}, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(envOf(llmEnv(tt.set)))
+			if tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), envAgentCodeMode+": must be true or false") {
+					t.Fatalf("Load error = %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if cfg.Agent.CodeMode != tt.want {
+				t.Fatalf("CodeMode = %v, want %v", cfg.Agent.CodeMode, tt.want)
+			}
+		})
+	}
+}
+
 func TestFindingGroundingIsEnforcedUnlessSet(t *testing.T) {
 	for _, tt := range []struct {
 		name    string

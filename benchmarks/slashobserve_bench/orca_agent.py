@@ -190,9 +190,9 @@ class OrcaAgent(BaseAgent):
     async def setup(self, environment: BaseEnvironment) -> None:
         self._provider_and_model()
         options = self.options
-        if options.code_mode == "hook":
+        if options.code_source == "hook":
             orca.load_code_context(options.code_context)
-        if options.code_mode == "codeserver" and not await asyncio.to_thread(image_present, options.codeserver_image):
+        if options.code_source == "codeserver" and not await asyncio.to_thread(image_present, options.codeserver_image):
             raise CodeContextUnavailable(
                 f"the code server image {options.codeserver_image} is not on this host: build it from the repository root with "
                 f"docker build -f tools/codeserver/Dockerfile -t {options.codeserver_image} . "
@@ -219,7 +219,7 @@ class OrcaAgent(BaseAgent):
         endpoints = orca.Endpoints.from_ports_file(stdout_of(ready, "waiting for the trial's services"))
         container_id, network = await self._locate(environment)
         provider, model = self._provider_and_model()
-        mode = options.code_mode
+        mode = options.code_source
         question = orca.question(instruction, as_of, orca.code_note(mode), span_index=options.span_index)
         served = mode == "codeserver"
         config = ServerConfig(
@@ -244,6 +244,7 @@ class OrcaAgent(BaseAgent):
             orca.spans_note_line(options.span_index),
             options.grounding_note(),
             options.loop_note(),
+            options.code_mode_note(),
             "scores: judged outside the published ORCA-bench judge, so not comparable with leaderboard numbers",
         ]
         workdir = tempfile.TemporaryDirectory(prefix="orca-code-")
@@ -285,9 +286,9 @@ class OrcaAgent(BaseAgent):
 
     def _code_context(self, client: Client, network: str, code_dir: Path | None) -> None:
         options = self.options
-        if options.code_mode == "codeserver":
+        if options.code_source == "codeserver":
             wait_for_code_tools(client, options.server_image, CODE_TOOLS_WAIT_SEC)
-        elif options.code_mode == "hook":
+        elif options.code_source == "hook":
             orca.load_code_context(options.code_context)(client, network, code_dir)
 
     async def _investigate(

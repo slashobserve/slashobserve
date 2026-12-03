@@ -298,6 +298,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF` | `on` | Sweeps the datasources before an investigation's first model call and gives the agent the result as a starting point: `on` or `off`. |
 | `SLASHOBSERVE_AGENT_FINDING_GROUNDING` | `enforce` | Numbers what reads return as facts and has the built-in agent check its finding against what the run read: `off` or `enforce`; any other value stops the server at start-up. |
 | `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` | `256` | Session size that triggers shortening, `32` to `4096` KiB. |
+| `SLASHOBSERVE_AGENT_CODE_MODE` | `false` | Gives the built-in agent's investigations and chat questions `run_code`, which runs a short TypeScript program over the run's read tools: `true` or `false`. |
 | `SLASHOBSERVE_LLM_PRICES_FILE` | the built-in table | YAML file of model prices. |
 | `SLASHOBSERVE_LLM_REPLAY_DIR` | unset | Folder of recorded model scripts. Required for `replay`. |
 | `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS` | `false` | `true` logs the provider's own error message. |
@@ -405,6 +406,15 @@ With `on`, the server reads every datasource the run may read before an investig
 The sweep runs once per investigation and is kept with the run session.
 A plain question, a chat question and dashboard builds do not sweep, and any other value than `on` or `off` stops the server at start-up.
 See [The preflight brief](../concepts/investigate.md#the-preflight-brief).
+
+### Details of `SLASHOBSERVE_AGENT_CODE_MODE`
+
+With `true`, the built-in agent gets one more tool, `run_code`, in investigations and in questions asked in a chat, never when a dashboard is built or revised or a panel is suggested.
+It runs a short TypeScript program that calls the run's read tools as functions, and only what the program prints goes back to the model.
+Every call the program makes passes the same guards, grounding record, server step and query limits as a call the model makes, and saves and writes are never callable from a program.
+A connected agent never gets the tool, and the server's tool list does not change.
+It is off by default, any value other than `true` or `false` stops the server at start-up, and changing it needs a server restart.
+See [Code Mode](../concepts/investigate.md#code-mode).
 
 ### Details of `SLASHOBSERVE_AGENT_FINDING_GROUNDING`
 

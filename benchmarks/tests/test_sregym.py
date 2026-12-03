@@ -519,11 +519,12 @@ def test_run_options_default_to_what_sregym_exports():
     assert options.server_image == "slashobserve-server:local"
     assert options.prometheus_url is None and options.loki_url is None
     assert options.without_kubectl is False
+    assert options.code_mode is None
 
 
 def test_run_options_override_the_defaults():
     options = _options(
-        ["--model", "replay/replay", "--out", "/tmp/o", "--investigation-loop", "true", "--investigation-calls", "30", "--investigation-brief", "off", "--without-kubectl", "--prometheus-url", "http://kind-control-plane:32000"],
+        ["--model", "replay/replay", "--out", "/tmp/o", "--investigation-loop", "true", "--investigation-calls", "30", "--investigation-brief", "off", "--code-mode", "true", "--without-kubectl", "--prometheus-url", "http://kind-control-plane:32000"],
         SREGYM_ENV,
     )
     assert options.model == "replay/replay"
@@ -531,6 +532,7 @@ def test_run_options_override_the_defaults():
     assert options.investigation_loop is True
     assert options.investigation_calls == 30
     assert options.investigation_brief == "off"
+    assert options.code_mode is True
     assert options.without_kubectl is True
     assert options.prometheus_url == "http://kind-control-plane:32000"
 

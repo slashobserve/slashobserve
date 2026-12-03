@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto"
+import { callableFromCode, codeModeIn, withCodeTool } from "./code/mode"
 import { log, type Fields } from "./log"
 import { type Made, madeAnswer, madeBy } from "./made"
 import {
@@ -206,6 +207,7 @@ class RunLoop {
   private readonly mode: Mode
   private readonly runRef: RunRef
   private readonly renewBytes: number
+  private readonly codeMode: boolean
   private specs: ToolSpec[] = []
   private state: RunState | undefined
   private inWriteWindow = false
@@ -246,6 +248,7 @@ class RunLoop {
     this.startRetry = startRetry
     this.finishRetry = finishRetry
     this.mode = modeOf(claimed.run)
+    this.codeMode = codeModeIn(this.mode, claimed.agent)
     this.runRef = {
       run_id: claimed.run.id,
       attempt: claimed.run.attempt,
@@ -386,7 +389,7 @@ class RunLoop {
     if (state.startedWork()) {
       await this.reporter.report(this.usageBody(), state.notes())
     }
-    this.specs = state.offer(
+    this.specs = this.offered(
       await this.unavailableAs(
         toolsUnavailableMessage,
         retryWithin(
@@ -596,7 +599,8 @@ class RunLoop {
       randomUUID(),
       this.usageBody(),
       this.cancel.signal,
-      this.state
+      this.state,
+      this.codeTools()
     ).catch((error: unknown) => {
       this.throwIfQuiet(error)
       throw error
@@ -617,7 +621,7 @@ class RunLoop {
         this.cancel.signal,
         this.startRetry
       )
-      this.specs = this.state?.offer(listed) ?? listed
+      this.specs = this.offered(listed)
     }
     this.sessionBytes += sizeOfTurn(
       turn.text,
@@ -767,6 +771,18 @@ class RunLoop {
 
   private notes() {
     return this.state?.notes() ?? {}
+  }
+
+  private offered(listed: ToolSpec[]): ToolSpec[] {
+    const specs = this.state?.offer(listed) ?? listed
+    return this.codeMode ? withCodeTool(specs) : specs
+  }
+
+  private codeTools(): ReadonlySet<string> | undefined {
+    if (!this.codeMode) {
+      return undefined
+    }
+    return new Set(this.specs.filter(callableFromCode).map((s) => s.name))
   }
 
   private usageBody(): Usage {

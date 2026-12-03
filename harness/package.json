@@ -15,8 +15,10 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.105",
     "@ai-sdk/openai-compatible": "3.0.92",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "ai": "7.0.173",
+    "quickjs-emscripten-core": "0.32.0",
     "zod": "4.6.7"
   },
   "overrides": {

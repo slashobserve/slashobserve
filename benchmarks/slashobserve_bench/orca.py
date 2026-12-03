@@ -88,7 +88,7 @@ class Options(RunOptions):
         return self
 
     @property
-    def code_mode(self) -> Literal["codeserver", "hook", "off"]:
+    def code_source(self) -> Literal["codeserver", "hook", "off"]:
         if self.code_context is None:
             return "codeserver"
         return "off" if self.code_context == CODE_OFF else "hook"
@@ -324,7 +324,7 @@ def code_unavailable_hint(image: str) -> str:
 
 
 def code_note_line(options: Options) -> str:
-    mode = options.code_mode
+    mode = options.code_source
     if mode == "off":
         return f"code context: off, the run had no source code (--ak code_context={CODE_OFF})"
     if mode == "hook":

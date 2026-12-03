@@ -247,14 +247,22 @@ describe("protocol", () => {
         grounding: "enforce",
         brief_sweep: true,
         session_renew_bytes: 0,
+        code_mode: true,
       },
     })
     expect(parsed.agent?.task_calls.measure).toBe(16)
+    expect(parsed.agent?.code_mode).toBe(true)
     expect(parsed.agent?.grounding).toBe("enforce")
     expect(claimAnswer.parse({ ...claimed, model }).agent).toBeUndefined()
     expect(
       claimAnswer.parse({ ...claimed, model, agent: { loop: "yes" } }).agent
     ).toBeNull()
+  })
+
+  test("code mode is off when the server sends none", () => {
+    expect(
+      claimAnswer.parse({ ...claimed, model, agent: {} }).agent?.code_mode
+    ).toBe(false)
   })
 
   test("grounding is off or enforce, and enforce when the server sends none", () => {

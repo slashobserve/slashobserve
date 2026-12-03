@@ -345,6 +345,26 @@ With `off`, causes are not scored: `confidence` and `band` are null and every ca
 A connected agent's causes are never scored, the same way.
 `root_cause` is the first stated cause that is not a knock-on, and null when there is none.
 
+### Code Mode
+
+With `SLASHOBSERVE_AGENT_CODE_MODE` set to `true`, the built-in agent gets one more tool, `run_code`, in investigations and in questions asked in a chat.
+It is off by default, and a build, a revision or a suggestion never gets it.
+Instead of reading one result per model call, the agent writes a short TypeScript program that awaits the run's read tools as functions, such as `tools.query_range(...)`, and only what the program prints goes back to the model.
+A step that needs a read per service or per window, or only part of a large result, then costs one model call and a few lines of context.
+
+- The program runs inside the agent process in QuickJS, a JavaScript interpreter compiled to WebAssembly, after its types are stripped.
+- It has no network, no files and no timers: only the read tools and `console.log`.
+- It makes at most 20 tool calls, 4 at once, runs for at most 60 seconds with 64 MiB of memory, and the model sees at most 8 KiB of what it prints, with a note when output was cut.
+- The data reads and the discovery reads named `list_*` or `get_*` are callable, but only those the run already offers, so a task type narrows them as it narrows the direct tools.
+- `call_mcp_tool` is never callable from a program, because an Admin can approve an outside tool that is not marked read-only; it stays a direct call.
+- Saves and writes are never callable from a program: `save_finding` and every write stay direct calls, so the finding's checks are unchanged.
+- Every call a program makes passes the same guards as a direct call, records a step on the server, runs under the same query limits, and adds what it read to the grounding record.
+- Each call after the first in one model call counts as one model call toward the investigation's call limit, so a program cannot read past the limit a direct read would hit.
+- A number the program computes, such as a sum or a ratio, is not a fact: the agent is told to print the fact ids of the values it read and cite those, and the grounding check of the finding is unchanged.
+
+The program, its inputs, its results and what it prints are never logged.
+A connected agent never gets `run_code`, and the server's tool list and counts do not change, because the tool is the built-in agent's own.
+
 ## Where the answer goes
 
 The answer lives in an observation: a text block that starts with `## <title>`, and one panel block for each evidence panel.

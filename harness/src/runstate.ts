@@ -6,6 +6,7 @@ import {
 } from "./grounding/stored"
 import { z } from "zod"
 import { addDiscovery, type Discovery } from "./brief/digest"
+import { codeModeIn, runCodeTool } from "./code/mode"
 import { byteLength } from "./brief/gofmt"
 import { wireLedger } from "./brief/hypotheses"
 import { type Message, render } from "./brief/render"
@@ -58,7 +59,6 @@ import {
   type Settled,
   type Stop,
   type Watch,
-  withNotes,
 } from "./turn"
 
 export function stepRouted(task: Task): string {
@@ -328,7 +328,9 @@ export class RunState implements Watch {
   }
 
   offer(specs: readonly ToolSpec[]): ToolSpec[] {
-    const offered = specs.filter((spec) => !sweepTools.has(spec.name))
+    const offered = specs.filter(
+      (spec) => !sweepTools.has(spec.name) && spec.name !== runCodeTool
+    )
     this.specs = offered
     return offered
   }
@@ -352,6 +354,7 @@ export class RunState implements Watch {
         task: this.task,
         loop: this.loop,
         facts: this.grounding !== undefined,
+        code: codeModeIn(this.mode, this.agent),
         ledger: this.guard.state.ledger,
         triage: this.triage?.block ?? "",
         digest: this.digest,
@@ -555,7 +558,11 @@ export class RunState implements Watch {
     if (settled.stop !== undefined) {
       this.noteStop(settled.stop)
     }
-    return { content: withNotes(content, notes), stop: settled.stop }
+    return { content, notes, stop: settled.stop }
+  }
+
+  codeCall(): void {
+    this.guard.countCodeCall()
   }
 
   failed(call: ToolCall): void {
