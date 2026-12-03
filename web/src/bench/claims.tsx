@@ -1,4 +1,4 @@
-import { useContext, useMemo, type ReactNode } from "react"
+import { useContext, useMemo, useState, type ReactNode } from "react"
 
 import type { components } from "@/api/schema.gen"
 import { useQuery } from "@tanstack/react-query"
@@ -54,39 +54,56 @@ export function Claims({
   onPick: (evidenceId: string) => void
 }) {
   const { selected, onPick } = useEvidenceTarget(ownSelected, ownPick)
+  const [claimPicked, setClaimPicked] = useState<number | null>(null)
   return (
     <ol aria-label="Claims" className="flex flex-col gap-1.5 text-sm">
-      {claims.map((claim, index) => (
-        <li key={index} className="flex flex-wrap items-baseline gap-x-2">
-          <span className="min-w-0 wrap-anywhere">{claim.text}</span>
-          {claim.inferred || claim.evidence.length === 0 ? (
-            <span className="rounded-chip border border-dashed px-1.5 text-xs text-muted-foreground">
-              Inferred
-            </span>
-          ) : (
-            claim.evidence.map((id) => {
-              const label = claimEvidenceLabel(id, items)
-              const title = items.find((item) => item.id === id)?.title
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={selected === id}
-                  aria-label={
-                    title === undefined
-                      ? `Evidence ${label}`
-                      : `Evidence ${label}: ${title}`
-                  }
-                  onClick={() => onPick(id)}
-                  className="rounded-chip border px-1.5 font-mono text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background"
-                >
-                  {label}
-                </button>
-              )
-            })
-          )}
-        </li>
-      ))}
+      {claims.map((claim, index) => {
+        const tinted =
+          claimPicked === index &&
+          selected !== null &&
+          claim.evidence.includes(selected)
+        return (
+          <li
+            key={index}
+            aria-current={tinted || undefined}
+            className={cn(
+              "-mx-1.5 flex flex-wrap items-baseline gap-x-2 rounded-control px-1.5 py-0.5",
+              tinted && "bg-muted"
+            )}
+          >
+            <span className="min-w-0 wrap-anywhere">{claim.text}</span>
+            {claim.inferred || claim.evidence.length === 0 ? (
+              <span className="rounded-chip border border-dashed px-1.5 text-xs text-muted-foreground">
+                Inferred
+              </span>
+            ) : (
+              claim.evidence.map((id) => {
+                const label = claimEvidenceLabel(id, items)
+                const title = items.find((item) => item.id === id)?.title
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={selected === id}
+                    aria-label={
+                      title === undefined
+                        ? `Evidence ${label}`
+                        : `Evidence ${label}: ${title}`
+                    }
+                    onClick={() => {
+                      setClaimPicked(index)
+                      onPick(id)
+                    }}
+                    className="rounded-chip border px-1.5 font-mono text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-foreground aria-pressed:text-background"
+                  >
+                    {label}
+                  </button>
+                )
+              })
+            )}
+          </li>
+        )
+      })}
     </ol>
   )
 }
@@ -118,7 +135,6 @@ const figureClass =
 
 const selectedClass =
   "ring-2 ring-foreground ring-offset-2 ring-offset-background"
-
 export function ShowEvidenceInRail({
   requestId,
   items,
