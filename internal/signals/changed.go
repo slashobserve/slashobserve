@@ -36,9 +36,21 @@ const (
 var readLimits = datasource.Limits{Timeout: 15 * time.Second, MaxSeries: 2 * MaxReadServices, MaxPoints: 100_000, MaxRows: MaxReadServices * onsetSteps}
 
 var (
-	errNoSpanData  = errors.New("no span data")
-	errUnsupported = errors.New("unsupported datasource type")
+	errNoSpanData   = errors.New("no span data")
+	errUnsupported  = errors.New("unsupported datasource type")
+	errNoSpanCounts = errors.New("the datasource answers no span counts by service")
+	errNotSpanIndex = errors.New("the index holds no spans")
 )
+
+// unsupportedTexts say why a datasource is left out, as the unsupported code's message.
+var unsupportedTexts = []struct {
+	kind    error
+	message string
+}{
+	{errNoSpanCounts, "Jaeger answers no span counts by service, so it is not read; read its span metrics from Prometheus instead"},
+	{errNotSpanIndex, "The index is not configured as an index of Jaeger spans, so it holds no spans to compare"},
+	{errUnsupported, "Changed reads span metrics and spans from Prometheus, ClickHouse, Tempo, and Elasticsearch or OpenSearch indices of Jaeger spans; this datasource is not read"},
+}
 
 type Reading struct {
 	Datasource string
@@ -80,6 +92,19 @@ func (q querier) series(ctx context.Context, text string, rng datasource.TimeRan
 	return q.in.Datasource.QueryRange(ctx, datasource.Query{Text: text, Limits: readLimits}, rng, step)
 }
 
+func (q querier) traceStats(ctx context.Context, req datasource.TraceStatsRequest) (datasource.TraceStats, error) {
+	source, ok := q.in.Datasource.(datasource.TraceStatsSource)
+	if !ok {
+		return datasource.TraceStats{}, errUnsupported
+	}
+	release, err := q.runner.AcquireUpstreamBounded(ctx, q.in.UID)
+	if err != nil {
+		return datasource.TraceStats{}, err
+	}
+	defer release()
+	return source.TraceStats(ctx, req)
+}
+
 type readSpan struct{ from, mid, to time.Time }
 
 func (s readSpan) window() time.Duration { return s.to.Sub(s.mid) }
@@ -90,11 +115,15 @@ func (s readSpan) onsetStep() time.Duration {
 }
 
 var readers = map[string]readFunc{
-	"prometheus": readSpanMetrics,
-	"clickhouse": readOtelTraces,
+	"prometheus":    readSpanMetrics,
+	"clickhouse":    readOtelTraces,
+	"tempo":         readTempoSpans,
+	"elasticsearch": readSpanIndex,
+	"opensearch":    readSpanIndex,
+	"jaeger":        func(context.Context, querier, readSpan) (Reading, error) { return Reading{}, errNoSpanCounts },
 }
 
-var typePreference = []string{"prometheus", "clickhouse"}
+var typePreference = []string{"prometheus", "clickhouse", "tempo", "elasticsearch", "opensearch"}
 
 type readingKey struct {
 	datasource string
@@ -153,7 +182,8 @@ func scoped(services []ServiceReading, names []string) []ServiceReading {
 	return slices.DeleteFunc(slices.Clone(services), func(s ServiceReading) bool { return !slices.Contains(names, s.Service) })
 }
 
-// readings reads every visible datasource, or only those named, in the order Rank prefers: Prometheus span metrics, then ClickHouse spans, each by uid.
+// readings reads every visible datasource, or only those named, in the order Rank prefers: Prometheus span metrics, then ClickHouse, Tempo,
+// Elasticsearch and OpenSearch spans, each by uid.
 func (s *Service) readings(ctx context.Context, window time.Duration, only []string) ([]Reading, []Unavailable) {
 	visible := s.deps.Datasources.Visible(ctx)
 	if len(only) > 0 {
@@ -180,8 +210,8 @@ func (s *Service) readings(ctx context.Context, window time.Duration, only []str
 		switch {
 		case failures[i] == nil:
 			read = append(read, results[i])
-		case errors.Is(failures[i], errUnsupported):
-			unavailable = append(unavailable, Unavailable{Datasource: in.UID, Code: CodeUnsupported, Message: "Changed reads Prometheus span metrics and ClickHouse spans; this datasource is not read"})
+		case unsupported(failures[i]) != "":
+			unavailable = append(unavailable, Unavailable{Datasource: in.UID, Code: CodeUnsupported, Message: unsupported(failures[i])})
 		case errors.Is(failures[i], errNoSpanData):
 			unavailable = append(unavailable, Unavailable{Datasource: in.UID, Code: CodeNoSpanData, Message: "The datasource holds no span metrics or spans in this window"})
 		default:
@@ -192,6 +222,15 @@ func (s *Service) readings(ctx context.Context, window time.Duration, only []str
 		read = []Reading{}
 	}
 	return read, unavailable
+}
+
+func unsupported(err error) string {
+	for _, t := range unsupportedTexts {
+		if errors.Is(err, t.kind) {
+			return t.message
+		}
+	}
+	return ""
 }
 
 func preference(datasourceType string) int {

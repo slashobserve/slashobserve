@@ -65,11 +65,16 @@ signals-changed:
       The server reads OpenTelemetry server spans from every datasource the caller can query that holds them, and compares the window that ends now with the window of the same length before it.
       On Prometheus it reads the span metrics of the OpenTelemetry Collector (`traces_span_metrics_calls_total` and `traces_span_metrics_duration_milliseconds_bucket`, or the other names the connector and the older processor write, with the labels `service_name`, `span_kind` and `status_code`): one query lists which are present, then one query each for calls, errors and p95 latency over both windows, and one range query for the error rate across the current window.
       On ClickHouse it reads `otel_traces` with one query for both windows and one for the error rate across the current window.
-      Other datasource types are listed under `unavailable` as `unsupported`, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on.
+      On Tempo it reads server spans (`{ kind = server }`) with TraceQL metrics grouped by `resource.service.name`, as `GET /datasources/{uid}/trace-stats` does, once per window; Tempo lists at most its 20 busiest services per window, and a partial answer is refused as `refused`, since a window missing some of its blocks would read as a fall.
+      On Elasticsearch and OpenSearch it reads an index configured as an index of Jaeger spans: one search counts server spans and takes their p95 duration per service for both windows (`process.serviceName`, split by a `date_range` on `startTimeMillis`), and one counts the failing ones; an index that holds no spans is `unsupported`.
+      When a source cut its list of services in one window, a service missing from that window is left out rather than read as new or stopped.
+      Tempo, Elasticsearch and OpenSearch give no error rate across the window, so their error rises carry no `since`.
+      Jaeger answers no span counts by service and is listed as `unsupported`; read its span metrics from Prometheus instead.
+      Other datasource types are listed under `unavailable` as `unsupported` with a message that says why, a datasource that holds no span metrics or spans as `no_span_data`, and one that fails or does not answer within 20 seconds with the code of its failure, so `read` names exactly the sources the answer rests on.
       Every query is built by the server, never from the caller, and runs under the server's limits (15 seconds, 400 series, 6000 rows and 100000 points), holding one of the shared upstream slots, for at most 200 services per datasource.
       No model is called; the same readings always give the same moves.
       Each measure has a floor so noise is not reported: requests per second moves when the busier window holds at least 60 calls and the change, with 10 calls added to both sides, is at least 1.25 times either way; errors per minute when the busier window holds at least 10 errors and the change, with 5 errors added to both sides, is at least 2 times; p95 latency when both windows hold at least 50 calls and the change is at least 1.5 times.
-      Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus before ClickHouse.
+      Moves are ranked by the size of the change on a log scale, then errors before latency before requests, then by service; a service and measure is taken once, from Prometheus, then ClickHouse, Tempo, Elasticsearch and OpenSearch.
       An error rise carries `since`, the first step of the current window whose error rate reached halfway from the earlier rate to the current one, when the range read answered.
       Each datasource's reading is cached for 5 minutes per window (`refresh_seconds`), and a failure for 1 minute, so a page that polls reads each datasource at most once every 5 minutes; `read_at` says when each reading was taken.
       `service` and `datasource` narrow the answer to the scope: only those services are ranked and only those datasources read.
@@ -123,7 +128,61 @@ signals-changed:
         content:
           application/json:
             schema:
-              $ref: "../openapi.yaml#/components/schemas/SignalChanges"
+              type: object
+              additionalProperties: false
+              required: [window_seconds, refresh_seconds, moves, read, unavailable]
+              properties:
+                window_seconds:
+                  type: integer
+                  minimum: 300
+                refresh_seconds:
+                  type: integer
+                  description: How long each datasource's reading is kept before it is read again.
+                moves:
+                  type: array
+                  maxItems: 20
+                  items:
+                    $ref: "../openapi.yaml#/components/schemas/SignalMove"
+                read:
+                  type: array
+                  description: Every datasource the moves were read from, Prometheus first, then ClickHouse, Tempo, Elasticsearch and OpenSearch, each by uid.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [datasource, type, source, from, to, read_at, services, truncated]
+                    properties:
+                      datasource:
+                        type: string
+                      type:
+                        type: string
+                        enum: [prometheus, clickhouse, tempo, elasticsearch, opensearch]
+                      source:
+                        type: string
+                        description: >-
+                          What the reading came from: the span metric (its calls counter) such as `traces_span_metrics_calls_total`, the table `otel_traces`,
+                          the TraceQL filter `{ kind = server }`, or the index pattern of a span index.
+                      from:
+                        type: string
+                        format: date-time
+                        description: The start of the current window; the earlier window ends here.
+                      to:
+                        type: string
+                        format: date-time
+                        description: The end of the current window.
+                      read_at:
+                        type: string
+                        format: date-time
+                      services:
+                        type: integer
+                        minimum: 0
+                        description: The services the reading holds, after `service` narrowed it.
+                      truncated:
+                        type: boolean
+                        description: "`true` when the datasource held more services than it lists (200, or 20 on Tempo) and only the busiest were read."
+                unavailable:
+                  type: array
+                  items:
+                    $ref: "../openapi.yaml#/components/schemas/SignalUnavailable"
       "400":
         $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":

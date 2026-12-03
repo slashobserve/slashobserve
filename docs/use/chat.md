@@ -784,7 +784,15 @@ You may have 2 of these reads in flight at once; a third answers 429.
 #### What changed
 
 `GET /api/v1/signals/changed` lists the biggest moves per service in a window (`window`, 5 minutes to 24 hours, default 1 hour) against the window of the same length before it, such as `payments`, errors per minute, `up 6x`.
-It reads OpenTelemetry server spans: the Collector's span metrics in Prometheus (`traces_span_metrics_calls_total` and its duration histogram, with the `service_name`, `span_kind` and `status_code` labels), and the `otel_traces` table in ClickHouse.
+It reads OpenTelemetry server spans from every source that can count them:
+
+- the Collector's span metrics in Prometheus (`traces_span_metrics_calls_total` and its duration histogram, with the `service_name`, `span_kind` and `status_code` labels),
+- the `otel_traces` table in ClickHouse,
+- Tempo, through TraceQL metrics over `{ kind = server }` by `resource.service.name`, which lists at most the 20 busiest services in each window,
+- and an Elasticsearch or OpenSearch index configured as an index of Jaeger spans, by `process.serviceName`.
+
+Jaeger answers no span counts by service, so it is listed under `unavailable` as `unsupported`; its span metrics in Prometheus are read instead.
+When a source cut its list of services in one window, a service missing from that window is left out rather than shown as new or stopped.
 Each move is one of three measures, and each has a floor so noise is not reported:
 
 | Measure | Reported when |
@@ -794,12 +802,13 @@ Each move is one of three measures, and each has a floor so noise is not reporte
 | Requests per second | The busier window holds at least 60 calls, and the change is at least 1.25 times. |
 
 Error and request counts are smoothed by a few on both sides before they are compared, so 1 error against none is not a move.
-Moves are ranked by the size of the change, and an error rise carries `since`, about when it started.
+Moves are ranked by the size of the change, and an error rise carries `since`, about when it started, when the source is Prometheus or ClickHouse.
+A service and measure found in several sources is taken from the first of Prometheus, ClickHouse, Tempo, Elasticsearch and OpenSearch.
 `change` says the move in words: `up 6x`, `up 30%`, `down 30%`, `down to 0` or `new`.
 
 The server builds every query itself, under a 15 second timeout and fixed series and row limits, and calls no model, so the same data always gives the same moves.
-Each datasource's reading is kept for 5 minutes, so the start page reads Prometheus and ClickHouse at most once every 5 minutes per window.
-`read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type it does not read (`unsupported`), a datasource with no span metrics or spans (`no_span_data`), or one that failed or took longer than 20 seconds.
+Each datasource's reading is kept for 5 minutes, so the start page reads each datasource at most once every 5 minutes per window.
+`read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type or index it does not read (`unsupported`, with a message that says why), a datasource with no span metrics or spans (`no_span_data`), a partial answer (`refused`), or one that failed or took longer than 20 seconds.
 `service` and `datasource`, each repeatable, narrow the answer to the bench's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
 
 #### Suggested questions
