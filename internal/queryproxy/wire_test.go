@@ -34,17 +34,28 @@ func TestMarshalFramesConvertsTimesToEpochMilliseconds(t *testing.T) {
 	}
 }
 
-func TestMarshalFramesRendersNaNAndInfAsNull(t *testing.T) {
+func TestMarshalFramesListsNaNAndInfAsEntitiesBesideNulls(t *testing.T) {
 	frames := []datasource.Frame{{Fields: []datasource.Field{{
 		Name: "Value", Type: datasource.FieldNumber,
-		Values: []any{math.NaN(), math.Inf(1), math.Inf(-1), float32(math.NaN()), nil, 3.0},
+		Values: []any{math.NaN(), math.Inf(1), math.Inf(-1), float32(math.NaN()), nil, 3.0, datasource.Number(math.Inf(1)), datasource.Number(math.NaN())},
 	}}}}
 	body, err := MarshalFrames(refA(frames))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `"values":[null,null,null,null,null,3]`; !strings.Contains(string(body), want) {
+	if want := `"values":[null,null,null,null,null,3,null,null],"entities":{"nan":[0,3,7],"inf":[1,6],"neg_inf":[2]}`; !strings.Contains(string(body), want) {
 		t.Fatalf("body = %s, want it to contain %s", body, want)
+	}
+}
+
+func TestMarshalFramesWritesNoEntitiesForFiniteValues(t *testing.T) {
+	frames := []datasource.Frame{{Fields: []datasource.Field{{Name: "Value", Type: datasource.FieldNumber, Values: []any{1.0, nil}}}}}
+	body, err := MarshalFrames(refA(frames))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "entities") {
+		t.Fatalf("body = %s, want no entities", body)
 	}
 }
 

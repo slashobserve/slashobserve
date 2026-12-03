@@ -25,7 +25,7 @@ func TestMarshalExemplarsTagsFramesWithTheQueryRefAndConvertsTimes(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"ref":"errors","name":"m","labels":{"pod":"a"},"fields":[{"name":"Time","type":"time","values":[1760000000123]},{"name":"Value","type":"number","values":[null]},{"name":"trace_id","type":"string","values":["abc"]}]}]`
+	want := `[{"ref":"errors","name":"m","labels":{"pod":"a"},"fields":[{"name":"Time","type":"time","values":[1760000000123]},{"name":"Value","type":"number","values":[null],"entities":{"nan":[0]}},{"name":"trace_id","type":"string","values":["abc"]}]}]`
 	if string(body) != want {
 		t.Fatalf("exemplars = %s, want %s", body, want)
 	}

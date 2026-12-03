@@ -295,6 +295,7 @@ The PNG is the panel's body at twice the screen's pixel density, on the page's b
 A time series or trend panel draws at most 50 series, across all of its queries.
 The 50 are shared evenly among the queries that returned series: a query with fewer series than its share keeps them all, and what it leaves goes to the others, with any remainder to the earlier queries.
 Within each query the server keeps the series with the largest absolute values, so a series that falls far below zero counts as much as one that rises as far above it.
+NaN and infinite values do not count toward a series' rank.
 On a tie the earlier series wins, and the kept series stay in their original order.
 The panel header says "Top 50 of 412 series" with the full sentence on hover.
 Narrow the query or add a filter to see the series that were left out.

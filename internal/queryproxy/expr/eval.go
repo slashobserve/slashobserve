@@ -112,10 +112,10 @@ func fromFrames(ref string, frames []datasource.Frame) ([]series, error) {
 }
 
 func numberOf(v any) (float64, error) {
-	switch n := v.(type) {
-	case nil:
+	if v == nil {
 		return math.NaN(), nil
-	case float64:
+	}
+	if n, ok := datasource.Float(v); ok {
 		return n, nil
 	}
 	return 0, fmt.Errorf("a number field holds a %T value", v)
@@ -141,7 +141,7 @@ func toFrames(in []series) []datasource.Frame {
 	for i, s := range in {
 		values := make([]any, len(s.values))
 		for j, v := range s.values {
-			values[j] = datasource.Number(v)
+			values[j] = resultValue(v)
 		}
 		fields := make([]datasource.Field, 0, 2)
 		if s.timed {
@@ -155,6 +155,14 @@ func toFrames(in []series) []datasource.Frame {
 		out[i] = datasource.Frame{Name: s.name, Labels: s.labels, Fields: fields}
 	}
 	return out
+}
+
+// The engine reads a null input as NaN, so a NaN result is written as a gap.
+func resultValue(v float64) any {
+	if isNull(v) {
+		return nil
+	}
+	return datasource.Number(v)
 }
 
 func isNull(v float64) bool { return math.IsNaN(v) }
