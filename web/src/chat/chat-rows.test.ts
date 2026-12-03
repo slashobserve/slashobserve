@@ -12,6 +12,7 @@ import type { Chat } from "./chats-queries"
 
 function chat(id: string, overrides: Partial<Chat> = {}): Chat {
   return {
+    queued_turn: null,
     id,
     title: id,
     dashboard_id: null,
