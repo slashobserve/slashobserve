@@ -66,6 +66,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/metrics"
 	"github.com/slashobserve/slashobserve/internal/news"
 	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/pins"
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/prompts"
 	"github.com/slashobserve/slashobserve/internal/proposals"
@@ -698,6 +699,7 @@ func run() error {
 			inboundmcp.NewHandler(mcpSourcesService, logger),
 			tailhttp.NewHandler(registry, proxyRunner, authService, logger),
 			signals.NewHandler(signalsService, logger),
+			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
 		},
 		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},

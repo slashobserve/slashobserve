@@ -209,6 +209,8 @@ const schemaInvalidTransition = z.strictObject({ error: z.string(), code: z.lite
 const schemaRunRefusal = z.strictObject({ error: z.string(), code: z.enum(["request_finished","not_concludable","not_continuable","invalid_transition"]), state: schemaRunState, allowed_actions: z.array(z.string()), reason: z.exactOptional(z.enum(["no_build","kept","continued","retried","investigation","not_investigation","failure_code","lost_race"])) })
 const schemaAgentRequestEnvelope = z.strictObject({ request: schemaAgentRequest })
 const schemaObservationRunFinding = z.strictObject({ run_id: z.string(), root_cause: z.nullable(schemaFindingRootCause), causes: z.array(schemaFindingCause), onset: z.nullable(z.string()), impact: z.nullable(z.string()), confidence: z.nullable(z.enum(["high","medium","low"])), ruled_out: z.array(z.string()), next_steps: z.array(z.string()), no_incident: z.boolean(), strength: z.exactOptional(z.nullable(z.number())), hypotheses: z.exactOptional(z.array(schemaFindingHypothesis)), unverified: z.array(schemaFindingUnverified) })
+const schemaEvidencePin = z.strictObject({ id: z.string(), request_id: z.string(), evidence_id: z.string(), target: z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), title: z.string(), version: z.nullable(z.number()), block_id: z.nullable(z.string()) }), pinned_by: z.strictObject({ id: z.string(), name: z.string() }), pinned_at: z.string() })
+const schemaEvidencePinList = z.strictObject({ pins: z.array(schemaEvidencePin) })
 const schemaObservationState = z.enum(["open","resolved"])
 const schemaShareTargetList = z.strictObject({ targets: z.array(z.strictObject({ observation_id: z.string(), title: z.string(), state: schemaObservationState, folder_id: z.string(), folder_title: z.string(), updated_at: z.string(), refused: z.boolean() })), next_cursor: z.nullable(z.string()), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_answer","restricted_content"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()) })) })
 const schemaSharePreview = z.strictObject({ run_id: z.string(), finding_id: z.string(), question: z.string(), from: z.string(), to: z.string(), as_of: z.nullable(z.string()), target: z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), thread_id: z.nullable(z.string()), new_thread: z.boolean(), on_the_page: z.boolean() }), shared: z.strictObject({ title: z.string(), lead: z.string(), claims: z.array(schemaFindingClaim), evidence: z.array(z.strictObject({ id: z.string(), title: z.string(), datasources: z.array(z.string()), from: z.string(), to: z.string() })), checked: z.array(z.string()), checked_datasources: z.array(schemaFindingCheckedDatasource), not_checked: z.array(schemaFindingNotChecked) }), not_shared: z.array(z.enum(["chat","steps","ledger","unverified","usage"])), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_content","restricted_answer"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()), refused: z.boolean(), readers_without_access: z.number() })) })
@@ -541,6 +543,8 @@ export const componentSchemas = {
   RunRefusal: schemaRunRefusal,
   AgentRequestEnvelope: schemaAgentRequestEnvelope,
   ObservationRunFinding: schemaObservationRunFinding,
+  EvidencePin: schemaEvidencePin,
+  EvidencePinList: schemaEvidencePinList,
   ObservationState: schemaObservationState,
   ShareTargetList: schemaShareTargetList,
   SharePreview: schemaSharePreview,
@@ -781,6 +785,7 @@ export const responseSchemas = {
   "/chats": { get: { 200: schemaChatList, 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError } },
   "/chats/{id}": { get: { 200: schemaChatDetail, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/chats/{id}/scope": { put: { 200: schemaChat, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
+  "/chats/{id}/pins": { get: { 200: schemaEvidencePinList, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaEvidencePin, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 500: schemaError } },
   "/observe/{id}": { get: { 200: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
   "/observe/{id}/build": { get: { 200: z.strictObject({ build: schemaAgentBuild }), 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError } },
   "/observe/{id}/cancel": { post: { 200: schemaAgentRequestEnvelope, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaRunRefusal, 500: schemaError } },
