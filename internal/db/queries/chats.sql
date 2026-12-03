@@ -1,6 +1,6 @@
 -- name: CreateChat :one
-INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id)
-VALUES (@id, @owner_kind, @owner_id, sqlc.narg('title')::text, sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid)
+INSERT INTO chats (id, owner_kind, owner_id, title, dashboard_id, observation_id, scope)
+VALUES (@id, @owner_kind, @owner_id, sqlc.narg('title')::text, sqlc.narg('dashboard_id')::uuid, sqlc.narg('observation_id')::uuid, sqlc.narg('scope')::jsonb)
 RETURNING *;
 
 -- name: GetChat :one
@@ -87,3 +87,12 @@ SELECT * FROM agent_requests WHERE chat_id = @chat_id ORDER BY created_at, id;
 DELETE FROM chats c
 WHERE c.dashboard_id = @dashboard_id
   AND NOT EXISTS (SELECT 1 FROM agent_requests r WHERE r.chat_id = c.id AND r.dashboard_id IS DISTINCT FROM @dashboard_id);
+
+-- name: GetOwnChatScope :one
+SELECT scope FROM chats
+WHERE id = @id AND owner_kind = @owner_kind AND owner_id = @owner_id AND archived_at IS NULL;
+
+-- name: SetChatScope :one
+UPDATE chats SET scope = sqlc.narg('scope')::jsonb
+WHERE id = @id AND owner_kind = @owner_kind AND owner_id = @owner_id AND archived_at IS NULL
+RETURNING *;

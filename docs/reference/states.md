@@ -15,9 +15,9 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `queued` | Waiting for a worker. | `cancel`, `pin`, `archive` |
 | `running` | A worker holds its lease and runs the agent. | `cancel`, `conclude`, `pin`, `archive` |
 | `canceling` | The requester canceled it and its worker is stopping. | `cancel`, `pin`, `archive` |
-| `succeeded` | It saved its result: a version, a suggestion, or a finding written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `pin`, `archive` |
-| `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `resume`, `retry`, `pin`, `archive` |
-| `canceled` | The requester canceled it; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `pin`, `archive` |
+| `succeeded` | It saved its result: a version, a suggestion, or a finding written into the investigation's observation or kept on the run until its requester saves it. Final. | `retry`, `rerun`, `pin`, `archive` |
+| `failed` | It stopped without a result; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `resume`, `retry`, `rerun`, `pin`, `archive` |
+| `canceled` | The requester canceled it; a build it left can be kept or continued. Final. | `keep_build`, `continue`, `retry`, `rerun`, `pin`, `archive` |
 
 | Action | From | To | Event | By |
 | --- | --- | --- | --- | --- |
@@ -35,6 +35,7 @@ A run is one agent request, started by `POST /observe`, a comment, a prompt, an 
 | `continue` | `failed`, `canceled` | - | - | requester |
 | `resume` | `failed` | - | - | requester |
 | `retry` | `succeeded`, `failed`, `canceled` | - | - | anyone who may start one |
+| `rerun` | `succeeded`, `failed`, `canceled` | - | - | requester |
 | `pin` | `queued`, `running`, `canceling`, `succeeded`, `failed`, `canceled` | - | - | requester |
 | `archive` | `queued`, `running`, `canceling`, `succeeded`, `failed`, `canceled` | - | - | requester |
 

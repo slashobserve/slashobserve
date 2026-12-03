@@ -2407,7 +2407,7 @@ export interface paths {
         };
         /**
          * Tell whether an agent is configured and which provider and model it uses.
-         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false and `provider` and `model` are null.
+         * @description Clients check this before offering the chat composer. Without a configured LLM provider `available` is false and `provider` and `model` are null. For an Admin it also answers `today_cost_usd`, what the built-in agent's runs that finished since midnight UTC cost, and `daily_max_cost_usd`, the limit set by `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` or null; both are null for anyone else. Once today's cost reaches the limit, each new request still answers 202 from `POST /observe`, and when the built-in agent claims it, it ends at once as `failed` with `failure_code` `daily_spend_limit` and no steps, until midnight UTC.
          */
         get: operations["getAgent"];
         put?: never;
@@ -2433,7 +2433,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the agent a question, have it build a new dashboard, revise an existing one, or investigate.
-         * @description The request is queued and answers 202 at once; poll `GET /observe/{id}` until the status is `succeeded` or `failed`. `kind` says what the request may do: `ask`, the default, reads and answers; `revise` changes the dashboard named by `dashboard_id`; `investigate` reads data into an observation. An `ask` without `dashboard_id` and `observation_id` builds a new dashboard (`intent` is `ask` until it saves one, then `apply`); the finished request carries the new `dashboard_id` and `url`. When the prompt only asks a question, such as which logs exist, the agent may answer with a finding instead: the request succeeds with `finding` set and `dashboard_id`, `result_version` and `observation_id` null, and `kind` stays `build`. That answer makes no observation: it stays on the request, read by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. With `kind` `revise` and `dashboard_id` the agent revises that dashboard (`intent` is `apply`); `base_version` defaults to the dashboard's latest version. A revise changes nothing on the dashboard: whoever asked, the finished request succeeds with `result_kind` `proposal`, `result_version` null and `proposal_id` naming a proposal on `base_version`, whatever the requester's role. A requester who can edit the dashboard applies it with `POST /proposals/{proposal_id}/merge`, which saves it as the dashboard's next version, or discards it with `POST /proposals/{proposal_id}/discard`; for a requester who can only comment it waits for the dashboard's editors, as `awaits` and `waiting_for` on `GET /proposals/{proposal_id}` say. With `kind` `revise`, `applies_finding_id` in place of `prompt` applies an answer's suggested change: the finding must be the answer of a request you can read about `dashboard_id` (404 `not_found` otherwise, 400 `invalid_request` when it is about another dashboard, was answered in another chat than `chat_id` or suggests no change), and its `suggested_change` becomes the prompt, so sending both answers 400 `invalid_request`. While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's. A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it. Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees. With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`). Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`). The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back. `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`. `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block. When a build in a chat about nothing saves a new dashboard, the chat becomes about that dashboard. With `kind` `investigate` the agent reads data and ends by saving a finding (`kind` is `investigate` on the request), optionally about `dashboard_id`, one of its panels (`panel_id`) and a window (`from` and `to`); starting one needs the Editor role or above and view access on the dashboard (403 `forbidden_role`). A caller may have at most 3 investigations queued or running (429 `too_many_requests`), and the instance at most 10 (429 `agent_busy`). Every investigation gets an observation when it is queued, the one named by `observation_id` or a new one, and the request carries its id as `observation_id`, which is null for a reader who cannot open that observation; a new observation goes in the dashboard's folder when you can edit it, else in your own folder, and without any folder to write in the run has no observation and `observation_id` is null. An investigation with no observation to write into, because no folder could take a new one or the named one is full, says so in its first step, and its answer stays on the request. A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`). An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply. A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins, until you share the answer into a comment thread, whose readers then read both, read only. `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `from` and `to` on an `ask` need `dashboard_id` or `observation_id`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`. `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`. `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `kind` that builds or revises a dashboard answers 400 `invalid_request`, it is for `investigate` and for an `ask` with `dashboard_id` or `observation_id`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again. The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text. Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`). A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`). Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
+         * @description The request is queued and answers 202 at once; poll `GET /observe/{id}` until the status is `succeeded` or `failed`. `kind` says what the request may do: `ask`, the default, reads and answers; `revise` changes the dashboard named by `dashboard_id`; `investigate` reads data as an investigation, into the observation named by `observation_id` or privately. An `ask` without `dashboard_id` and `observation_id` builds a new dashboard (`intent` is `ask` until it saves one, then `apply`); the finished request carries the new `dashboard_id` and `url`. When the prompt only asks a question, such as which logs exist, the agent may answer with a finding instead: the request succeeds with `finding` set and `dashboard_id`, `result_version` and `observation_id` null, and `kind` stays `build`. That answer makes no observation: it stays on the request, read by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. With `kind` `revise` and `dashboard_id` the agent revises that dashboard (`intent` is `apply`); `base_version` defaults to the dashboard's latest version. A revise changes nothing on the dashboard: whoever asked, the finished request succeeds with `result_kind` `proposal`, `result_version` null and `proposal_id` naming a proposal on `base_version`, whatever the requester's role. A requester who can edit the dashboard applies it with `POST /proposals/{proposal_id}/merge`, which saves it as the dashboard's next version, or discards it with `POST /proposals/{proposal_id}/discard`; for a requester who can only comment it waits for the dashboard's editors, as `awaits` and `waiting_for` on `GET /proposals/{proposal_id}` say. With `kind` `revise`, `applies_finding_id` in place of `prompt` applies an answer's suggested change: the finding must be the answer of a request you can read about `dashboard_id` (404 `not_found` otherwise, 400 `invalid_request` when it is about another dashboard, was answered in another chat than `chat_id` or suggests no change), and its `suggested_change` becomes the prompt, so sending both answers 400 `invalid_request`. While a request applying that finding is queued or running, or after it succeeded, another one answers 200 with `replayed` true and that request when it is yours, and 409 `already_applied` when it is someone else's. A revision whose prompt only asks a question may also end with a finding: the request succeeds with `finding` set, keeps its `dashboard_id`, and `result_version` stays null; it too makes no observation until its requester saves it. Every request you start here is a turn of a chat, which you and Admins can read and nobody else sees. With `chat_id` the request is the next turn of that chat of yours (404 `not_found` when it is someone else's, archived or unknown, and 403 `chat_read_only` for an Admin who can read it, because only its owner asks in it), and the chat must be about the same dashboard or observation as the request, or about none on both sides (400 `invalid_request`). Without `chat_id` a new chat starts under the request's own id, except a `revise`, which joins your most recent live chat on that dashboard when there is one; `new_chat` true always starts a new chat and excludes `chat_id` (400 `invalid_request`). The agent is given the earlier questions and answers of the chat (the last six turns, at most 8000 characters), read when the turn starts running, and the turns of one chat run one at a time in the order they were sent; a queued turn with a stop requested does not hold the next one back. `client_id` is a UUID the client picks once per message so a resend starts nothing new: a second request of yours with the same `client_id` answers 200 with `replayed` true and the request the first one started, and one with another prompt or another `chat_id` answers 422 `client_id_reused`. `anchor` points the turn at one spot on the dashboard or observation it is about, and needs `dashboard_id` or `observation_id`; `block_id` names a block of `observation_id` the turn is about, needs `observation_id`, and must be a block of that observation (404 `not_found`); with `anchor` it is the block the anchor sits on, under an anchor of a kind that can sit on a block, which `variable` cannot (400 `invalid_request`), and without it the turn is about the whole block. When a build in a chat about nothing saves a new dashboard, the chat becomes about that dashboard. With `kind` `investigate` the agent reads data and ends by saving a finding (`kind` is `investigate` on the request), optionally about `dashboard_id`, one of its panels (`panel_id`) and a window (`from` and `to`); with `observation_id` it writes into that observation and needs the Editor role or above and view access on the dashboard (403 `forbidden_role`). A caller may have at most 3 investigations queued or running (429 `too_many_requests`), and the instance at most 10 (429 `agent_busy`). An investigation with `observation_id` writes into that observation, and the request carries its id as `observation_id`, which is null for a reader who cannot open that observation; when the observation is full it says so in its first step, and its answer stays on the request. An investigation without `observation_id` is private: it opens no observation, `observation_id` is null and `investigation` true, the agent writes nothing shared, and its finding stays on the request, read only by the requester and Admins, until the requester saves it with `POST /observe/{id}/observation`. It needs what a private ask needs: Comment on the dashboard named by `dashboard_id`, and without one only a signed-in member (Viewer or above). It counts toward the investigation caps and runs the investigation loop like any investigation. A named `observation_id` must be visible to you (404 `not_found`) and allow at least commenting on it (403 `forbidden_role`). An `ask` with `dashboard_id` or `observation_id`, one of them, is a private ask about it: the agent reads data and answers with a finding, but writes nothing shared, so no observation is opened or written, no version is saved and the investigation caps do not apply. A private ask needs Comment on what it is about (403 `forbidden_role`), and its request and answer are read only by you and, read only, by Admins, until you share the answer into a comment thread, whose readers then read both, read only. `kind` must be `ask`, `revise` or `investigate`, `revise` needs `dashboard_id` and takes no `panel_id`, `from`, `to` or `observation_id`, `base_version` needs `revise`, `panel_id` needs `dashboard_id`, and `from` and `to` go together, must be relative times or epoch milliseconds, `from` must be before `to`, and the range may be at most 400 days; each broken rule answers 400 `invalid_request`. An `ask` without `dashboard_id` and `observation_id`, from Home or a chat about nothing, takes a window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range. `datasource_uids` limits the run to those datasources: each must be one you can read (400 `invalid_request`), and the agent's data tools answer `out_of_scope_datasource` for any other one; `services` names the services the agent is told to focus on. Each takes at most 20 names of 1 to 200 characters. In a chat with a scope (`PUT /chats/{id}/scope`), each part of the scope the request does not send itself, the window, `time_zone`, `as_of`, `datasource_uids` and `services`, is taken from the chat, except that a `revise` takes no window and no `as_of`; a request that starts a new chat gives the new chat its own scope. The request records what it ran with as `scope`. `time_zone` names the IANA time zone the person reads times in, such as `Asia/Kolkata`: the agent writes every time in its answer in that zone with the zone's label, a retry or continue keeps it, and without it, or with `UTC`, times are written in UTC; an unknown zone answers 400 `invalid_request`. `as_of` sets the run's now, as epoch milliseconds or an RFC 3339 time, for replaying an incident that is over: every relative time the run resolves, such as `now-1h` in `from`, `to` or a query the agent runs, resolves to it, the agent is told that time, and the request and its finding carry it as `as_of`; it needs the Admin role (403 `forbidden_role`), a relative time, a time in the future, a `to` later than it, or a `revise` answers 400 `invalid_request`, it is for every `ask` and `investigate`, and a retry or continue keeps it, for an Admin only (403 `forbidden_role`), while a later turn of a chat passes `as_of` again or takes it from the chat's scope. The prompt is trimmed first, and the limit of 1 to 4000 characters applies to the trimmed text. Control characters other than newline, carriage return and tab, and the bidirectional override and isolate characters (U+202A to U+202E and U+2066 to U+2069), are refused, and so is text with no visible character, such as only zero-width characters (400 or 422 with a `reason`, see `docs/reference/text-rules.md`). A caller may have at most 3 new-dashboard requests queued or running (429 `too_many_requests`), the instance at most 20 (429 `agent_busy`), and a dashboard at most 5 revisions (429 `too_many_revisions`). Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
          */
         post: operations["createObserveRequest"];
         delete?: never;
@@ -2483,6 +2483,28 @@ export interface paths {
          * @description Only the chat's owner may archive it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else gets 404, and nothing changes. The web app calls this action Delete; the rows are kept and marked archived, so `observe chats archive` and the audit trail's `chat.archive` event both name this archive. Its turns stay readable through `GET /observe/{id}`, and dashboards, versions and observations they made are kept. A new request with this `chat_id` answers 404 afterwards.
          */
         delete: operations["archiveChat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chats/{id}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or clear the scope every run of one of your chats uses.
+         * @description The body replaces the chat's whole scope; a field left out is unset, and an empty object clears the scope. Each later request in the chat takes, for every part of the scope it does not send itself, the chat's value: the window (`from` and `to`), `time_zone`, `as_of`, `datasource_uids` and `services`. A `revise` takes only `time_zone`, `datasource_uids` and `services`, because a revision has no window and no replay time. Runs already queued or finished keep the scope they started with; each run records it as its own `scope`. A request that starts a new chat gives that chat its own scope, so the first question of a chat sets it until it is changed here. `as_of` needs the Admin role (403 `forbidden_role`), and a later turn by an owner who is no longer an Admin is refused the same way until the scope is changed. Only the chat's owner may change it; an Admin who can read the chat gets 403 `chat_read_only`, anyone else, an archived chat and an unknown id 404. A service name or datasource uid that breaks a text rule answers 400 `invalid_request` with a `reason`, as `docs/reference/text-rules.md` describes. Each change is recorded in the audit trail as `chat.scope`.
+         */
+        put: operations["setChatScope"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2650,6 +2672,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/observe/{id}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a finished question again in another window, at another time or in another time zone.
+         * @description Starts a new request in the same chat with the same prompt and kind as the finished request, reading another window, at another `as_of` or with another time zone, so the person can compare the answers. Only the requester may call it, on a request that is `succeeded`, `failed` or `canceled` and belongs to a chat, and only on an ask from Home or a chat, or an investigation; a revise, a suggestion, a comment and an ask in a thread answer 409 `invalid_transition` with the `allowed_actions` the caller has, where `rerun` is listed when the call would be taken. Anyone else gets 403 `forbidden`, and a request hidden from the caller 404 `not_found`. Send at least one of the window, `as_of` and `time_zone`; a body that changes none of them answers 400 `invalid_request`. A part the body leaves out keeps the original's value: its window as given (so `now-1h` resolves again at the new start), its `as_of`, its time zone, and always its datasources and services. `as_of: null` runs on the live clock; a string sets a replay time, which only an Admin may do (403 `forbidden_role`), and a caller who is no longer an Admin gets the same 403 for a request whose `as_of` the body keeps. The window follows the rules of `POST /observe`: both of `from` and `to`, at most 400 days, and not after `as_of`. The new request names the question's first request as `rerun_of`, so every re-run of a question shares one root, and `GET /observe/{id}` lists them all as `versions`. It is a new request of the caller's, counted against the same caps as `POST /observe`; an investigation that files into an observation writes into the same observation, and a private ask or private investigation stays private. Re-running is not a retry: the original keeps `retried_by` null and stays retryable, and a request can be re-run any number of times. The new request is assigned to the same agent as the original, and answers 409 `assignee_unavailable` when that agent cannot take it. Without a configured LLM provider the endpoint answers 503 `agent_unavailable` for a request the built-in agent took.
+         */
+        post: operations["rerunObserveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/observe/{id}/build/save": {
         parameters: {
             query?: never;
@@ -2685,7 +2729,7 @@ export interface paths {
         put?: never;
         /**
          * Save the answer of an agent request as an observation.
-         * @description A plain question asked in chat or in a comment is answered on the request alone, in `finding` with `observation_id` null, and makes no observation; an investigation already has its own. This files that answer as an observation with its text and evidence: in the folder of the dashboard the question was about, else in the requester's default folder (a person's My Dashboards, a key's General). An answer whose request read data only Admins can query, such as the audit trail, is filed in the folder of the dashboard or observation it was about when only Admins can read that folder, else in the built-in Audit folder instead. Only the principal that made the request may call it; anyone else, an Admin included, gets 404 or 403 and nothing changes. The request gains `observation_id` and `url`, and `finding.observation_id` is set. An answer that a thread share only showed on an observation's page is saved in that observation: the call answers 200 with `outcome` `kept`, and a later withdraw of the share leaves it there. A repeat call answers 200 with `replayed` true, `outcome` `unchanged` and the same observation. A request without an answer answers 409 `no_answer`.
+         * @description A plain question asked in chat or in a comment is answered on the request alone, in `finding` with `observation_id` null, and makes no observation; an investigation that names an observation already writes into it, and a private investigation's finding is saved here like any answer. This files that answer as an observation with its text and evidence: in the folder of the dashboard the question was about, else in the requester's default folder (a person's My Dashboards, a key's General). An answer whose request read data only Admins can query, such as the audit trail, is filed in the folder of the dashboard or observation it was about when only Admins can read that folder, else in the built-in Audit folder instead. Only the principal that made the request may call it; anyone else, an Admin included, gets 404 or 403 and nothing changes. The request gains `observation_id` and `url`, and `finding.observation_id` is set. An answer that a thread share only showed on an observation's page is saved in that observation: the call answers 200 with `outcome` `kept`, and a later withdraw of the share leaves it there. A repeat call answers 200 with `replayed` true, `outcome` `unchanged` and the same observation. A request without an answer answers 409 `no_answer`.
          */
         post: operations["saveObserveRequestAnswer"];
         delete?: never;
@@ -4905,7 +4949,7 @@ export interface components {
              * @enum {string}
              */
             intent: "ask" | "apply";
-            /** @description True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
+            /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
             investigation: boolean;
             /** @description The requester's title, else the first line of the prompt without `@observe`, cut at a word to 60 characters, else the intent word. */
             title: string;
@@ -4951,7 +4995,7 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 intent: "ask" | "apply";
-                /** @description True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
+                /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
                 investigation: boolean;
                 /** @enum {string} */
                 state: "queued" | "running" | "canceling";
@@ -6995,7 +7039,7 @@ export interface components {
             result_kind: components["schemas"]["RunResultKind"];
             attempts: number;
             /** @description What the caller may do with the revision now, in display order and by the same rule as `AgentRequest.allowed_actions`. `retry` is offered to anyone who can see a finished revision and may start that kind of request, not only the requester; every other action is the requester's. */
-            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "rerun" | "pin" | "archive")[];
             /** @description The version the revision saved, which a revise run never sets: its change waits as the proposal `proposal_id` names, and merging that proposal saves the version (the proposal's `merged_version`). Set only on older revisions that saved a version when they finished. */
             result_version: number | null;
             /** @description Why the revision failed, set when the status is `failed`. */
@@ -7082,7 +7126,7 @@ export interface components {
             } | null;
             /** @description Why the suggestion failed, set only when the status is `failed`. */
             error: string | null;
-            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted` or `model_call_limit`. Clients must tolerate codes they do not know. */
+            /** @description Why the suggestion failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `daily_spend_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             /** @description Tokens, model calls and timings of the attempt that finished the suggestion. Null when no model call was attempted. */
             usage: components["schemas"]["AgentUsage"] | null;
@@ -7112,6 +7156,16 @@ export interface components {
              * @enum {string|null}
              */
             effort: "low" | "medium" | "high" | "xhigh" | "max" | null;
+            /**
+             * Format: double
+             * @description The built-in agent's spend limit per UTC day in US dollars (`SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`). Null when no limit is set, and always null for anyone but an Admin.
+             */
+            daily_max_cost_usd: number | null;
+            /**
+             * Format: double
+             * @description What the built-in agent's runs that finished since midnight UTC cost in US dollars, summed from each run's `usage.cost_usd`; a run still running counts once it finishes. Always null for anyone but an Admin.
+             */
+            today_cost_usd: number | null;
         };
         /**
          * @description Where the request is in its life: `queued`, `running`, `canceling` (the requester canceled it and its worker is stopping), `succeeded`, `failed` or `canceled`. `status` keeps its four values; a `canceling` request has status `running`, and a `canceled` one has status `failed` with the failure code `canceled`. The moves between states are in `docs/reference/states.md`.
@@ -7368,7 +7422,7 @@ export interface components {
              * @enum {string}
              */
             intent: "ask" | "apply";
-            /** @description True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
+            /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
             investigation: boolean;
             /**
              * @description What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of the Observe Agent in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know.
@@ -7393,15 +7447,15 @@ export interface components {
             attempts: number;
             /** @description The attempt number of the worker that holds or last held the request; equal to `attempts`. */
             attempt: number;
-            /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`. */
-            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "pin" | "archive")[];
+            /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. `rerun` is offered on a finished ask or investigation in a chat (`POST /observe/{id}/rerun`). The list comes from the same table as `docs/reference/states.md`. */
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "rerun" | "pin" | "archive")[];
             /** @description The version the request saved, set when a build of a new dashboard succeeds unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. A revise run that finishes keeps it null: its change waits as the proposal `proposal_id` names until it is merged as the next version. */
             result_version: number | null;
             /** @description The address of the dashboard, or of the observation for an investigation or for a question whose answer was saved as an observation, set when the status is `succeeded`; null while an answer is only on the request. */
             url: string | null;
             /** @description Why the request failed, set when the status is `failed`. */
             error: string | null;
-            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit` or `call_ceiling`. Clients must tolerate codes they do not know. */
+            /** @description Why the request failed, as one code, set when the status is `failed` and null otherwise; `daily_spend_limit` means the built-in agent had reached `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` for the UTC day when the request was first claimed, so it ended at once with no steps. One of `run_timeout`, `call_timeout`, `rate_limited`, `provider_error`, `output_limit`, `no_tool_call`, `refused`, `validation_exhausted`, `conflict`, `invalid_task`, `not_found`, `draft_invalid`, `canceled`, `load_failed`, `context_failed`, `tool_failed`, `result_too_large`, `tool_panicked`, `malformed_result`, `internal`, `no_fixture`, `requester_gone`, `requester_forbidden`, `check_failed`, `crashed`, `no_suggestion`, `no_finding`, `lease_expired`, `no_progress`, `agent_unavailable`, `agent_failed`, `restricted_answer`, `budget_exhausted`, `model_call_limit`, `call_ceiling` or `daily_spend_limit`. Clients must tolerate codes they do not know. */
             failure_code: string | null;
             steps: components["schemas"]["AgentStep"][];
             /** @description The end of the text the model has written in this attempt, while the request is running; null otherwise. It is kept only in server memory and is gone once the request finishes. Steps remain the record of what the agent did. */
@@ -7455,7 +7509,7 @@ export interface components {
             can_cancel: boolean;
             /** @description True when the caller sees this request only as an Admin, through a thread it was shared in, or `redacted`; nothing may be done with it. */
             read_only: boolean;
-            /** @description True when the request came from someone's private chat and the caller is neither its requester nor an Admin, for example another Editor reading a dashboard change or an answer saved into an observation. `title`, `prompt` and every step `message` are then empty, and `live_text`, `continue_note` and `error` null; the status, times, requester, kind, `failure_code`, steps' tools and saved version stay. An investigation is never redacted, and an answer shared into a thread is not redacted for a caller who can read that thread; anyone else who reaches it, through its observation for example, reads it redacted. */
+            /** @description True when the request came from someone's private chat and the caller is neither its requester nor an Admin, for example another Editor reading a dashboard change or an answer saved into an observation. `title`, `prompt` and every step `message` are then empty, and `live_text`, `continue_note` and `error` null; the status, times, requester, kind, `failure_code`, steps' tools and saved version stay. An investigation that writes into an observation is never redacted, a private one is read only by its requester and Admins, and an answer shared into a thread is not redacted for a caller who can read that thread; anyone else who reaches it, through its observation for example, reads it redacted. */
             redacted: boolean;
             /**
              * Format: uuid
@@ -7516,12 +7570,12 @@ export interface components {
             archived_at: string | null;
             /**
              * Format: date-time
-             * @description The start of the window an investigation was asked to look at; null when none was given.
+             * @description The start of the window the run was asked to look at, resolved when it started; null when none was given.
              */
             from: string | null;
             /**
              * Format: date-time
-             * @description The end of the window an investigation was asked to look at; null when none was given.
+             * @description The end of the window the run was asked to look at, resolved when it started; null when none was given.
              */
             to: string | null;
             /**
@@ -7529,6 +7583,15 @@ export interface components {
              * @description The now the run resolved every relative time to, set by an Admin to replay a past incident; null for a run on the live clock.
              */
             as_of: string | null;
+            /** @description The scope the run ran with, from the request or inherited from its chat; `from` and `to` in it are the window as given, and the run's own `from` and `to` are that window resolved when it started. Null when `redacted`. */
+            scope: components["schemas"]["Scope"] | null;
+            /**
+             * Format: uuid
+             * @description The first request of the question this request re-runs with another window, `as_of` or time zone (`POST /observe/{id}/rerun`); every re-run of a question names the same first request, so a question has one root. Null for a request that re-runs nothing, which is the root of its own question. A retry or continue of a re-run keeps its `rerun_of`.
+             */
+            rerun_of: string | null;
+            /** @description Present only on `GET /observe/{id}` for the requester and Admins. The request's question in every window it ran in, oldest first, this request included, at most 50; only the requests in this request's chat are listed. Empty for a request in no chat. */
+            versions?: components["schemas"]["RunVersion"][];
             /**
              * Format: uuid
              * @description The chat the request belongs to, the id of its first request; a request that follows no other has its own id. Send it back as `chat_id` on the list to read every turn of the chat. Null for a run an ask in a thread started, which is shared work in that thread and belongs to no chat, and for anyone but the requester and Admins, who read the request only through the dashboard it is on and never the chat around it.
@@ -7536,7 +7599,7 @@ export interface components {
             chat_id: string | null;
             /**
              * Format: uuid
-             * @description The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, and when no folder allowed a new observation.
+             * @description The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, for a private investigation until its requester saves the finding as an observation, and when the observation it names had no room.
              */
             observation_id: string | null;
             /**
@@ -7556,7 +7619,7 @@ export interface components {
              * @description The observation block `anchor` sits on. Shown only to the person who asked it, as `anchor` is.
              */
             block_id: string | null;
-            /** @description The finding the run saved: an investigation's, or the answer a request gave instead of a dashboard or a version; null for other runs and until one is saved. The answer to a plain question has `observation_id` null until its requester saves it as an observation, and only the requester and an Admin read it. */
+            /** @description The finding the run saved: an investigation's, or the answer a request gave instead of a dashboard or a version; null for other runs and until one is saved. The answer to a plain question, and the finding of a private investigation, has `observation_id` null until its requester saves it as an observation, and only the requester and an Admin read it. */
             finding: components["schemas"]["Finding"] | null;
             /**
              * @description Present only in the answer to a rename of the first request of a chat with no dashboard that has exactly one observation made from it, which the caller can see. `renamed` when that observation now has the chat's title, `kept` when the caller may not edit it and its title was left as it is.
@@ -7566,12 +7629,62 @@ export interface components {
             /** @description Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued. */
             replayed?: boolean;
         };
+        /** @description One run of a question, the root or one of its re-runs. */
+        RunVersion: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["RunState"];
+            /**
+             * Format: date-time
+             * @description The start of the window the run read, resolved when it started; null when it had no window.
+             */
+            from: string | null;
+            /**
+             * Format: date-time
+             * @description The end of the window the run read, resolved when it started; null when it had no window.
+             */
+            to: string | null;
+            /**
+             * Format: date-time
+             * @description The replay time the run resolved relative times to; null on the live clock.
+             */
+            as_of: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description What a chat or a run is about: a window, the time zone its times are read in, an optional replay time, and optional sets of datasources and services. On a chat it is what each new run inherits; on a run it is what the run ran with. */
+        Scope: {
+            /** @description The start of the window as it was given, a relative time like `now-1h` or epoch milliseconds, resolved when each run starts; null when no window was given. A run's resolved window is its `from` and `to` fields. */
+            from: string | null;
+            /** @description The end of the window as it was given, a relative time like `now` or epoch milliseconds; null when no window was given. */
+            to: string | null;
+            /** @description The IANA time zone the person reads times in; null for UTC. */
+            time_zone: string | null;
+            /**
+             * Format: date-time
+             * @description The now every relative time resolves to, set by an Admin to replay a past incident; null for the live clock.
+             */
+            as_of: string | null;
+            /** @description The only datasources the agent may read in the run; empty for every datasource the requester can read. A data tool asked for another one answers `out_of_scope_datasource`. */
+            datasource_uids: string[];
+            /** @description The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them. */
+            services: string[];
+        };
+        /** @description A scope to set: every field is optional, and a field left out is unset. `from` and `to` go together, are relative times like `now-1h` or epoch milliseconds, `from` must be before `to`, and the window may be at most 400 days (400 `invalid_request`). `as_of` is epoch milliseconds or an RFC 3339 time in the past, needs the Admin role (403 `forbidden_role`), and `to` must not resolve after it (400 `invalid_request`). `time_zone` must be an IANA zone (400 `invalid_request`); `UTC` is the same as leaving it out. `datasource_uids` and `services` take at most 20 names each, 1 to 200 characters, repeats dropped; a datasource you cannot read, or that does not exist, answers 400 `invalid_request` without saying which. */
+        ScopeInput: {
+            from?: string;
+            to?: string;
+            time_zone?: string;
+            as_of?: string;
+            datasource_uids?: string[];
+            services?: string[];
+        };
         ChatTurnSummary: {
             /** Format: uuid */
             id: string;
             state: components["schemas"]["RunState"];
             prompt: string;
-            /** @description True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
+            /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
             investigation: boolean;
             /**
              * Format: uuid
@@ -7621,6 +7734,8 @@ export interface components {
             };
             /** @description True when the caller reads the chat only as an Admin, so it sends no turn and takes no action on it. */
             read_only: boolean;
+            /** @description The scope every run of the chat uses unless a request gives its own, set by `PUT /chats/{id}/scope` or taken from the first request of the chat; null when the chat has none, so its runs use the live clock, every datasource the requester can read and no service focus. */
+            scope: components["schemas"]["Scope"] | null;
         };
         ChatList: {
             chats: components["schemas"]["Chat"][];
@@ -7639,7 +7754,7 @@ export interface components {
              * @enum {string}
              */
             intent: "ask" | "apply";
-            /** @description True when the run was started as an investigation that opens or writes into an observation, false for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
+            /** @description True when the run was started as an investigation: one that writes into the observation it names, or a private one from a chat that names none, whose finding stays on the run until its requester saves it. False for an ask from the Chat tab, the canvas, a thread or Ask this on an observation. Saving, sharing, showing on a page or withdrawing an answer never changes it. */
             investigation: boolean;
             /**
              * @description What started the run. `person`: the requester asked, through the web app, the CLI or the API. `mention`: a mention of the Observe Agent in a comment started the run. The other values are reserved for runs that a schedule, an inbound webhook or Slack will start. Clients must tolerate values they do not know.
@@ -7651,7 +7766,7 @@ export interface components {
             state: components["schemas"]["RunState"];
             result_kind: components["schemas"]["RunResultKind"];
             /** @description What the caller may do with the request now; empty on another principal's request that the caller sees only as an Admin. */
-            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "pin" | "archive")[];
+            allowed_actions: ("cancel" | "conclude" | "keep_build" | "continue" | "resume" | "retry" | "rerun" | "pin" | "archive")[];
             /** Format: uuid */
             dashboard_id: string | null;
             /** @description The dashboard's current title; null when the request has no dashboard or the dashboard is in a folder you cannot see. */
@@ -7714,7 +7829,7 @@ export interface components {
             continue_note: string | null;
             /**
              * Format: uuid
-             * @description The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, and when no folder allowed a new observation.
+             * @description The observation an investigation writes into. Its run shows there as a block and its conclusion lands there when the finding is saved. Null for other runs, for a private investigation until its requester saves the finding as an observation, and when the observation it names had no room.
              */
             observation_id: string | null;
             /** @description The observation's current title; null when the request has no observation or the observation is in a folder you cannot see. */
@@ -16252,10 +16367,14 @@ export interface operations {
                     kind?: "ask" | "revise" | "investigate";
                     /** @description The panel an investigation is about; needs `dashboard_id`. */
                     panel_id?: string;
-                    /** @description The start of the window an investigation looks at, a relative time like `now-1h` or epoch milliseconds. */
+                    /** @description The start of the window the run looks at, a relative time like `now-1h` or epoch milliseconds; not with `revise`. */
                     from?: string;
-                    /** @description The end of the window an investigation looks at, a relative time like `now` or epoch milliseconds. */
+                    /** @description The end of the window the run looks at, a relative time like `now` or epoch milliseconds; not with `revise`. */
                     to?: string;
+                    /** @description The only datasources the agent may read in this run; without it, the chat's, else every datasource you can read. */
+                    datasource_uids?: string[];
+                    /** @description The services the agent is told to focus on; without it, the chat's, else none. */
+                    services?: string[];
                     /**
                      * Format: uuid
                      * @description The chat of yours this request is the next turn of; without it a new chat starts, or a `revise` joins your latest chat on that dashboard.
@@ -16265,12 +16384,12 @@ export interface operations {
                     new_chat?: boolean;
                     /**
                      * Format: uuid
-                     * @description The observation a private ask is about, or the one an investigation writes into; without it an investigation makes a new observation in the dashboard's folder, or in your own folder when you cannot edit that one.
+                     * @description The observation a private ask is about, or the one an investigation writes into; without it an investigation is private, opens no observation and keeps its finding on the request until the requester saves it.
                      */
                     observation_id?: string;
                     /** @description The IANA time zone the person reads times in, such as `Asia/Kolkata`; the answer gives times in it, labelled. Without it times are UTC. */
                     time_zone?: string;
-                    /** @description The run's now, as epoch milliseconds or an RFC 3339 time in the past; relative times in the run resolve to it. Admin only; for an investigation or an ask about a dashboard or observation, not a build or a revise. */
+                    /** @description The run's now, as epoch milliseconds or an RFC 3339 time in the past; relative times in the run resolve to it. Admin only; for an ask or an investigation, not a revise. */
                     as_of?: string;
                     /**
                      * Format: uuid
@@ -16430,6 +16549,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setChatScope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeInput"];
+            };
+        };
+        responses: {
+            /** @description The chat with its new scope. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Chat"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
             500: components["responses"]["Internal"];
         };
     };
@@ -16795,6 +16946,84 @@ export interface operations {
                 };
             };
             /** @description Too many agent requests are queued or running (`too_many_requests` for the caller, `agent_busy` for the instance, `too_many_revisions` for the dashboard). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+            /** @description No LLM provider is configured (`agent_unavailable`). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rerunObserveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The start of the new window, relative like `now-6h` or epoch milliseconds; send it with `to`. */
+                    from?: string;
+                    /** @description The end of the new window, relative like `now` or epoch milliseconds; send it with `from`. */
+                    to?: string;
+                    /** @description The replay time, as RFC 3339 or epoch milliseconds, Admins only; null runs on the live clock; leave it out to keep the original's. */
+                    as_of?: string | null;
+                    /** @description The IANA time zone the answer writes times in; leave it out to keep the original's. */
+                    time_zone?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The queued re-run. */
+            202: {
+                headers: {
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequestEnvelope"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request cannot be re-run (`invalid_transition`), or the agent it was assigned to cannot take it again (`assignee_unavailable`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRefusal"] | components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["TooLarge"];
+            /** @description The panel an investigation was about no longer exists (`unknown_panel`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many agent requests are queued or running (`too_many_requests` for the caller, including the caps on investigations, and `agent_busy` for the instance). */
             429: {
                 headers: {
                     [name: string]: unknown;

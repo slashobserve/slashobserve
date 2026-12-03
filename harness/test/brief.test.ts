@@ -81,6 +81,81 @@ describe("render", () => {
   }
 })
 
+describe("the window of a question that is not an investigation", () => {
+  const fresh = goldens.find((g) => g.name === "create-fresh")
+  test("is stated when the run has one", () => {
+    if (!fresh) {
+      throw new Error("the create-fresh golden is missing")
+    }
+    const raw = structuredClone(fresh.brief) as {
+      request: Record<string, unknown>
+    }
+    raw.request["from"] = "2026-12-02T14:49:00Z"
+    raw.request["to"] = "2026-12-02T15:49:00Z"
+    const state: BriefState = {
+      ...fresh.state,
+      ledger: fresh.state.ledger ?? [],
+      digest: fresh.state.digest ?? [],
+    }
+    const got = render(
+      runBrief.parse(raw),
+      fresh.reason,
+      state,
+      new Date(fresh.now)
+    )
+    expect(got.context).toContain(
+      "Window: the person asked about 2026-12-02T14:49:00Z to 2026-12-02T15:49:00Z;"
+    )
+    expect(
+      render(
+        runBrief.parse(fresh.brief),
+        fresh.reason,
+        state,
+        new Date(fresh.now)
+      ).context
+    ).not.toContain("Window:")
+  })
+})
+
+describe("the scope of a run", () => {
+  const fresh = goldens.find((g) => g.name === "create-fresh")
+  test("names its datasources and services, and says nothing without them", () => {
+    if (!fresh) {
+      throw new Error("the create-fresh golden is missing")
+    }
+    const raw = structuredClone(fresh.brief) as {
+      request: Record<string, unknown>
+    }
+    raw.request["datasource_uids"] = ["prometheus", "loki"]
+    raw.request["services"] = ["checkout"]
+    const state: BriefState = {
+      ...fresh.state,
+      ledger: fresh.state.ledger ?? [],
+      digest: fresh.state.digest ?? [],
+    }
+    const got = render(
+      runBrief.parse(raw),
+      fresh.reason,
+      state,
+      new Date(fresh.now)
+    ).context
+    expect(got).toContain(
+      "Scope: the person limited this run to the datasources prometheus, loki;"
+    )
+    expect(got).toContain(
+      "Focus: the person asked about the services checkout;"
+    )
+    const plain = render(
+      runBrief.parse(fresh.brief),
+      fresh.reason,
+      state,
+      new Date(fresh.now)
+    ).context
+    expect(plain).not.toContain("Scope:")
+    expect(plain).not.toContain("Focus:")
+  })
+})
+
 describe("describeAnchor", () => {
   type AnchorCase = { name: string; anchor: Anchor; describe: string }
   const cases = (

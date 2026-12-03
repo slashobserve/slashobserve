@@ -199,6 +199,8 @@ export const runBrief = z.object({
       observation_id: z.string().nullish(),
       thread_ask: z.boolean().default(false),
     }),
+    datasource_uids: z.array(z.string()).default([]),
+    services: z.array(z.string()).default([]),
   }),
   current: z
     .object({

@@ -33,7 +33,7 @@ This page covers what an investigation is, what it may do, and how to start one 
    ```
 
 4. To write into an observation you already have, pass `--observation <id>`.
-   Without it, the server starts a new observation.
+   Without it, the investigation is private: its finding stays on the run until you save it with `observe save-answer <request-id>`.
 
 From the HTTP API, send `POST /api/v1/observe` with `kind` set to `investigate`:
 
@@ -46,7 +46,8 @@ curl -fsS -X POST -H "Authorization: Bearer $OBSERVE_TOKEN" \
 
 The answer is `202` with the request, and its `Location` header is `/api/v1/observe/{id}`.
 `GET /api/v1/observe/{id}` returns the finding once the run succeeds, and the request lists with `kind` `investigate`.
-The request carries the id of the observation it writes into as `observation_id`, or null when no folder allowed a new observation.
+The request carries the id of the observation it writes into as `observation_id`, or null for a private investigation, one sent with no `observation_id`.
+A private investigation keeps `investigation` true, opens no observation, and its finding stays on the run, read only by the requester and Admins, until the requester saves it with `POST /api/v1/observe/{id}/observation`.
 
 An MCP client investigates with its own model.
 It reads data with the read tools, saves the answer into an observation with `create_observation` and `add_block`, and reads earlier ones with `list_observations` and `get_observation`.
@@ -150,7 +151,7 @@ The block is sent to the LLM provider like any tool result and never written to 
 
 ### The hypothesis ledger
 
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`, the default, the built-in agent also gets `note_hypotheses`, and an investigation that opens an observation is told in its prompt to use it.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` set to `true`, the default, the built-in agent also gets `note_hypotheses`, and an investigation, private or writing into an observation, is told in its prompt to use it.
 A plain question gets the tool but no prompt section and no `<hypotheses>` block.
 It writes down its candidate causes after its first look, 2 to 4 when the brief seeded none, and sends the whole list again with each batch of reads; the ledger holds at most 6 hypotheses, seeded candidates included.
 When the preflight brief lists candidates in an incident investigation, or one the built-in agent did not sort into a task type, the ledger starts with one open hypothesis per candidate, up to 5, with the candidate's id (`c1`, `c2`, ...), the service, what moved and the onset, and the agent sees it in a `<hypotheses>` block from its first message; it may add hypotheses of its own up to the limit of 6.
@@ -460,7 +461,7 @@ Details of `observation_id`:
 
 - The answer is `404` `not_found` when you cannot see the observation.
 - The answer is `403` `forbidden_role` when you cannot comment on it.
-- Without it, the server starts a new observation.
+- Without it, the investigation is private and opens no observation.
 
 Details of `as_of`:
 
@@ -470,7 +471,9 @@ Details of `as_of`:
 
 ### Who may start one, and limits
 
-- Starting an investigation needs the Editor role or above, and view access on the dashboard when one is named.
+- An investigation that writes into an observation needs the Editor role or above, and view access on the dashboard when one is named.
+- A private investigation needs Comment on the dashboard when one is named, and otherwise only a signed-in member.
+- Private or not, an investigation counts toward the limits below.
 - A caller may have 3 investigations queued or running at once.
   The fourth answers `429` `too_many_requests`.
 - The instance may have 10.

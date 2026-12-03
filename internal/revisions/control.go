@@ -109,6 +109,7 @@ func factsOf(row dbsqlc.AgentRequest, build buildState, by auth.Principal, maySt
 	f.archived = row.ArchivedAt.Valid
 	f.concluding = row.ConcludeRequestedAt.Valid
 	f.failure = FailureCode(row.FailureCode.String)
+	f.inChat = row.ChatID.Valid
 	return f
 }
 
@@ -355,7 +356,7 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 		var err error
 		threadMessage, threadContext := threadOf(row)
 		if row.DashboardID.Valid {
-			next, err = s.Enqueue(ctx, q, EnqueueParams{
+			next, err = s.Enqueue(againScope(ctx, row), q, EnqueueParams{
 				DashboardID:  row.DashboardID,
 				CommentID:    row.CommentID,
 				Prompt:       row.Prompt,
@@ -374,7 +375,7 @@ func (s *Service) continueBuild(ctx context.Context, row dbsqlc.AgentRequest, by
 				chat: againChat(row, by),
 			})
 		} else {
-			next, err = s.enqueueObserve(ctx, q, by, row.Prompt, row.ID, note, observeTurn{chat: againChat(row, by)})
+			next, err = s.enqueueObserve(againScope(ctx, row), q, by, row.Prompt, row.ID, note, observeTurn{chat: againChat(row, by), from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 		}
 		if err != nil {
 			return err
@@ -496,11 +497,10 @@ func isRetriesConflict(err error) bool {
 
 func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth.Principal, assignee Assignee, retries pgtype.UUID, cont continuation) (dbsqlc.AgentRequest, error) {
 	threadMessage, threadContext := threadOf(row)
-	ctx = WithTimeZone(ctx, row.TimeZone.String)
-	ctx = WithAsOf(ctx, row.AsOf.Time)
+	ctx = againScope(ctx, row)
 	switch SourceOf(row) {
 	case SourceObserve:
-		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries})
+		return s.submitObserve(ctx, by, row.Prompt, observeTurn{chat: againChat(row, by), retries: retries, from: optionalTime(row.ContextFrom), to: optionalTime(row.ContextTo)})
 	case SourceInvestigate:
 		p := InvestigateParams{
 			Prompt:      row.Prompt,
@@ -522,7 +522,8 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 			ThreadContext:   threadContext,
 			Point:           pointAgain(row, by),
 			Ask:             threadMessage.Valid,
-			Private:         AskedPrivately(row),
+			Private:         AskedPrivately(row) || PrivateAsk(row),
+			Investigate:     row.Investigation,
 
 			chat: againChat(row, by),
 		}
@@ -550,6 +551,13 @@ func (s *Service) resubmit(ctx context.Context, row dbsqlc.AgentRequest, by auth
 			chat: againChat(row, by),
 		}, nil)
 	}
+}
+
+func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
+	ctx = WithTimeZone(ctx, row.TimeZone.String)
+	ctx = WithAsOf(ctx, row.AsOf.Time)
+	ctx = withRerunOf(ctx, row.RerunOf)
+	return WithScope(ctx, RunScopeOf(row))
 }
 
 func (p InvestigateParams) again(row dbsqlc.AgentRequest, inThread bool) InvestigateParams {

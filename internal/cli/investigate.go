@@ -190,7 +190,7 @@ func (a *app) investigateCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.StringVar(&a.investigating.dashboard, "dashboard", "", "the dashboard the question is about")
 	flags.StringVar(&a.investigating.panel, "panel", "", "one panel of --dashboard the question is about")
-	flags.StringVar(&a.investigating.observation, "observation", "", "the observation to write into, by id; without it a new observation is made")
+	flags.StringVar(&a.investigating.observation, "observation", "", "the observation to write into, by id; without it the finding stays private to you until observe save-answer")
 	flags.StringVar(&a.investigating.at, "at", "", "the spot the question is about, as the anchor JSON object or a short form such as pos:0.4,0.3; needs --dashboard or --observation")
 	flags.StringVar(&a.investigating.block, "block", "", "a block of --observation the question is about, from observe o show; with --at, the block --at points into")
 	flags.StringVar(&a.investigating.from, "from", "", "start of the window to look at, such as now-6h or epoch milliseconds; needs --to")

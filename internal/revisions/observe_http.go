@@ -73,6 +73,9 @@ type agentInfoJSON struct {
 	Provider  *string `json:"provider"`
 	Model     *string `json:"model"`
 	Effort    *string `json:"effort"`
+
+	DailyMaxCostUSD *float64 `json:"daily_max_cost_usd"`
+	TodayCostUSD    *float64 `json:"today_cost_usd"`
 }
 
 type agentRequestJSON struct {
@@ -132,6 +135,8 @@ type agentRequestJSON struct {
 	From          *string         `json:"from"`
 	To            *string         `json:"to"`
 	AsOf          *string         `json:"as_of"`
+	Scope         *scopeJSON      `json:"scope"`
+	RerunOf       *string         `json:"rerun_of"`
 	ObservationID *string         `json:"observation_id"`
 	SubjectID     *string         `json:"subject_observation_id"`
 	ChatID        *string         `json:"chat_id"`
@@ -144,8 +149,9 @@ type agentRequestJSON struct {
 	CheckFailures    int     `json:"check_failures"`
 	CheckFailuresMax int     `json:"check_failures_max"`
 
-	ObservationRename SharedTitle `json:"observation_rename,omitempty"`
-	Replayed          bool        `json:"replayed,omitempty"`
+	ObservationRename SharedTitle      `json:"observation_rename,omitempty"`
+	Replayed          bool             `json:"replayed,omitempty"`
+	Versions          []runVersionJSON `json:"versions,omitempty"`
 }
 
 type assigneeJSON struct {
@@ -232,8 +238,10 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.POST("/observe/:id/continue", auth.RoleViewer, h.continueObserve)
 	api.POST("/observe/:id/resume", auth.RoleViewer, h.resumeObserve)
 	api.POST("/observe/:id/retry", auth.RoleViewer, h.retryObserve)
+	api.POST("/observe/:id/rerun", auth.RoleViewer, h.rerunObserve)
 	api.GET("/chats", auth.RoleViewer, h.listChats)
 	api.GET("/chats/:id", auth.RoleViewer, h.getChat)
+	api.PUT("/chats/:id/scope", auth.RoleViewer, h.setChatScope)
 	api.DELETE("/chats/:id", auth.RoleViewer, h.archiveChat)
 }
 
@@ -243,6 +251,17 @@ func (h *ObserveHandler) getAgent(c *gin.Context) {
 		info.Provider, info.Model = &h.opts.Provider, &h.opts.Model
 		if h.opts.Effort != "" {
 			info.Effort = &h.opts.Effort
+		}
+	}
+	if caller := httpapi.Caller(c); caller.Role == auth.RoleAdmin {
+		spent, err := h.service.SpentToday(c.Request.Context())
+		if err != nil {
+			h.service.fail(c, "read today's agent spend", err)
+			return
+		}
+		info.TodayCostUSD = &spent
+		if limit, ok := h.service.DailySpendLimit(); ok {
+			info.DailyMaxCostUSD = &limit
 		}
 	}
 	c.JSON(http.StatusOK, info)
@@ -435,12 +454,60 @@ func (h *ObserveHandler) getObserve(c *gin.Context) {
 	if !ok {
 		return
 	}
-	row, readOnly, err := h.service.ReadObserve(c.Request.Context(), id, httpapi.Caller(c))
+	ctx, caller := c.Request.Context(), httpapi.Caller(c)
+	row, readOnly, err := h.service.ReadObserve(ctx, id, caller)
 	if err != nil {
 		h.service.fail(c, "get agent request", err, slog.String("agent_request_id", id.String()))
 		return
 	}
-	h.replyRequest(c, http.StatusOK, row, readOnly)
+	view, err := h.runs.render(ctx, row, caller, readOnly)
+	if err == nil && (readOnly || isRequester(row, caller)) {
+		view.Versions, err = h.service.runVersions(ctx, row)
+	}
+	if err != nil {
+		h.service.fail(c, "render agent request", err, slog.String("agent_request_id", row.ID.String()))
+		return
+	}
+	c.JSON(http.StatusOK, agentRequestEnvelopeJSON{Request: view})
+}
+
+type rerunRequest struct {
+	From     *string         `json:"from"`
+	To       *string         `json:"to"`
+	TimeZone *string         `json:"time_zone"`
+	AsOf     json.RawMessage `json:"as_of"`
+}
+
+func (h *ObserveHandler) rerunObserve(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var req rerunRequest
+	if !httpapi.DecodeBody(c, &req, maxRequestBytes) {
+		return
+	}
+	p := RerunParams{From: req.From, To: req.To, TimeZone: req.TimeZone, ClearAsOf: bytes.Equal(req.AsOf, []byte("null"))}
+	if len(req.AsOf) > 0 && !p.ClearAsOf {
+		var at string
+		if json.Unmarshal(req.AsOf, &at) != nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "as_of must be a string or null")
+			return
+		}
+		p.AsOf = &at
+	}
+	row, err := h.service.Rerun(c.Request.Context(), id, httpapi.Caller(c), p)
+	var refused *StartError
+	if errors.As(err, &refused) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", err)
+		return
+	}
+	if err != nil {
+		h.failBuild(c, "rerun agent request", err, slog.String("agent_request_id", id.String()))
+		return
+	}
+	c.Header("Location", "/api/v1/observe/"+row.ID.String())
+	h.replyRequest(c, http.StatusAccepted, row, false)
 }
 
 func (h *ObserveHandler) patchObserve(c *gin.Context) {

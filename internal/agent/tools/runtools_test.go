@@ -257,17 +257,22 @@ func TestOnlyAChatAskInInvestigateModeIsPrivate(t *testing.T) {
 	threadWithChat.ChatID = "chat"
 	investigation := privateChat()
 	investigation.Investigation = true
+	privateInvestigation := investigation
+	privateInvestigation.PrivateInvestigation = true
+	homeInvestigation := Run{Mode: ModeInvestigate, ChatID: "chat", Investigation: true, PrivateInvestigation: true}
 	cases := map[string]struct {
 		run  Run
 		want bool
 	}{
-		"chat ask on a dashboard":  {privateChat(), true},
-		"home chat":                {homeChat(), false},
-		"apply from a chat":        {apply, false},
-		"thread ask with a chat":   {threadWithChat, false},
-		"investigation from chat":  {investigation, false},
-		"ask on an observation":    {Run{Mode: ModeInvestigate, ChatID: "chat", Observations: []string{subjectID}}, true},
-		"investigate without chat": {Run{Mode: ModeInvestigate, DashboardID: subjectID}, false},
+		"chat ask on a dashboard":    {privateChat(), true},
+		"home chat":                  {homeChat(), false},
+		"apply from a chat":          {apply, false},
+		"thread ask with a chat":     {threadWithChat, false},
+		"investigation from chat":    {investigation, false},
+		"private investigation":      {privateInvestigation, true},
+		"private Home investigation": {homeInvestigation, true},
+		"ask on an observation":      {Run{Mode: ModeInvestigate, ChatID: "chat", Observations: []string{subjectID}}, true},
+		"investigate without chat":   {Run{Mode: ModeInvestigate, DashboardID: subjectID}, false},
 	}
 	for name, tc := range cases {
 		if got := tc.run.privateAsk(); got != tc.want {

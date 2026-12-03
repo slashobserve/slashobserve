@@ -54,8 +54,9 @@ A request the server cannot do, such as an alert, a notification or a schedule, 
 It builds nothing.
 
 An answer stays in the chat, and no [observation](observations.md) is created, until you choose **Create observation** on it.
-An `/investigate` request always opens an observation, and in a chat about an observation it writes into that observation.
-When there is none to write into, because no folder can take a new one or the one it names is full, the run's first step reads "No observation to write into; the answer stays on this run", and the answer stays in the chat like any other.
+An `/investigate` request in a chat about an observation writes into that observation.
+Anywhere else it is private: it opens no observation, and its finding stays in the chat, read only by you and Admins, until you choose **Create observation** on it.
+When the observation it names is full, the run's first step reads "No observation to write into; the answer stays on this run", and the answer stays in the chat like any other.
 
 An answer, the observation saved from it and a dashboard saved from it take a short title the agent writes, three to eight words.
 An answer without one is titled `Answer`, or `Finding` for an investigation, and never takes words from your message.
@@ -554,7 +555,7 @@ Type the command and a space, and it turns into a chip above the box.
 - Remove the chip with its button, or press Backspace in the empty box.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
-- `/investigate` is offered to Editors and Admins only, because starting an investigation needs the Editor role.
+- `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
 - In a chat about a dashboard, a second chip names that dashboard.
 
 #### Footer, chips and examples
@@ -731,6 +732,43 @@ In order, and up to `limit` (1 to 8, default 4):
 
 `tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
 `window`, `service` and `datasource` take the bench's scope, as for what changed.
+
+### The scope of a chat
+
+A chat holds one scope that every run in it uses: a window, the time zone you read times in, an optional replay time for Admins, and optional sets of datasources and services.
+Change it once and every later run in the chat uses it.
+
+- The window is a `from` and `to` pair, relative like `now-1h` or epoch milliseconds, at most 400 days long.
+  It is kept as you gave it and resolved again when each run starts, so `now-1h` always means the hour before that run.
+- `time_zone` is the IANA zone the answers write times in, such as `Asia/Kolkata`.
+- `as_of` replays a past moment: every relative time resolves to it, and only Admins may set it, as for a single request.
+- `datasource_uids` limits the agent to those datasources.
+  Each must be one you can read, and the agent's data tools refuse any other with `out_of_scope_datasource`.
+  `list_datasources`, `list_services` and the run's brief list only these, so the agent never sees the others.
+  Empty means every datasource you can read; datasources only Admins can query stay refused for everyone else as before.
+- `services` names the services the agent is told to focus on; the run's brief carries them, and the built-in agent reads their data first.
+  The agent may still read others when the question needs them, and says so.
+
+A question on Home, or in a chat about nothing, takes the window too: the agent reads data in it and states it in its answer, and a dashboard it builds keeps its own default time range.
+
+Set or clear the scope with `PUT /api/v1/chats/{id}/scope`; the body replaces the whole scope, and an empty object clears it.
+Only the chat's owner may change it.
+The first request of a new chat gives the chat that request's scope.
+A later request takes, for each part it does not send itself, the chat's value, except that a `revise` takes no window and no `as_of`.
+Each run records the scope it ran with as `scope`, so a reader sees what it was about even after the chat's scope changes, and the chat returns its own as `scope`.
+
+### Ask again in another window
+
+A finished question in a chat can be asked again over another window, at another replay time or in another time zone, so you can compare the answers side by side.
+Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `time_zone`; whatever you leave out keeps the original's value, and its datasources and services always stay.
+`as_of: null` runs the question on the live clock, and only Admins may set a replay time.
+
+- Only the person who asked may re-run, once the run has finished, and only an ask from Home or a chat, or an investigation; a revise, a suggestion and an ask in a comment thread cannot be re-run.
+  The run's `allowed_actions` lists `rerun` when it can.
+- The re-run is a new run in the same chat with the same prompt and kind, and it counts against the same limits as any other request.
+- Every re-run names the question's first run as `rerun_of`, so a question has one root however many times you re-run it or its re-runs.
+- Reading any of them with `GET /api/v1/observe/{id}` returns `versions`: each run of the question in this chat, oldest first, with its `id`, `state`, resolved `from` and `to`, `as_of` and `created_at`.
+- A re-run is not a retry: the original stays retryable, and retry keeps working as before.
 
 ### In the dashboard's Chat tab
 

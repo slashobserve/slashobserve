@@ -122,7 +122,13 @@ func (run Run) Chat() bool {
 }
 
 func (run Run) privateAsk() bool {
-	return run.Mode == ModeInvestigate && run.ChatID != "" && !run.ThreadAsk && !run.Investigation && (run.DashboardID != "" || len(run.Observations) > 0)
+	if run.Mode != ModeInvestigate || run.ChatID == "" || run.ThreadAsk {
+		return false
+	}
+	if run.Investigation {
+		return run.PrivateInvestigation
+	}
+	return run.DashboardID != "" || len(run.Observations) > 0
 }
 
 func (run Run) subjectIs(id string) bool {

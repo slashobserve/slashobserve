@@ -58,6 +58,7 @@ function chat(id: string, title: string, over: Partial<Chat> = {}): Chat {
     },
     owner: { kind: "user", name: "Ada" },
     read_only: false,
+    scope: null,
     ...over,
   }
 }

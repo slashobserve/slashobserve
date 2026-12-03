@@ -3,6 +3,7 @@ package revisions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -44,6 +45,7 @@ type chatJSON struct {
 	LastTurn       *chatTurnJSON `json:"last_turn"`
 	Owner          chatOwnerJSON `json:"owner"`
 	ReadOnly       bool          `json:"read_only"`
+	Scope          *scopeJSON    `json:"scope"`
 }
 
 type chatOwnerJSON struct {
@@ -74,6 +76,7 @@ func newChatJSON(c Chat) chatJSON {
 		Turns:          c.Turns,
 		Owner:          chatOwnerJSON{Kind: c.Owner.Kind, Name: c.Owner.Name},
 		ReadOnly:       c.ReadOnly,
+		Scope:          chatScopeJSON(c.Scope),
 	}
 	if c.LastTurn != nil {
 		out.LastTurn = &chatTurnJSON{ID: c.LastTurn.ID.String(), State: c.LastTurn.State, Prompt: c.LastTurn.Prompt, Investigation: c.LastTurn.Investigation, SubjectObservationID: optionalUUID(c.LastTurn.Subject), Anchor: c.LastTurn.Anchor, BlockID: c.LastTurn.BlockID}
@@ -128,6 +131,21 @@ func (r *RunDesk) Chat(ctx context.Context, caller auth.Principal, id pgtype.UUI
 		}
 	}
 	return marshalChat(body)
+}
+
+func (r *RunDesk) SetChatScope(ctx context.Context, caller auth.Principal, id pgtype.UUID, in ScopeInput) (json.RawMessage, error) {
+	if err := r.service.SetChatScope(ctx, caller, id, in); err != nil {
+		return nil, err
+	}
+	chat, _, err := r.service.Chat(ctx, caller, id)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := r.shownChat(ctx, caller, chat)
+	if err != nil {
+		return nil, err
+	}
+	return marshalChat(shown)
 }
 
 func (r *RunDesk) ArchiveChat(ctx context.Context, caller auth.Principal, id pgtype.UUID) error {
@@ -226,4 +244,26 @@ func (h *ObserveHandler) archiveChat(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+func (h *ObserveHandler) setChatScope(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	var in ScopeInput
+	if !httpapi.DecodeBody(c, &in, maxRequestBytes) {
+		return
+	}
+	raw, err := h.runs.SetChatScope(c.Request.Context(), httpapi.Caller(c), id, in)
+	var invalid *StartError
+	if errors.As(err, &invalid) {
+		httpapi.AbortText(c, http.StatusBadRequest, "invalid_request", invalid)
+		return
+	}
+	if err != nil {
+		h.service.fail(c, "set chat scope", err, slog.String("chat_id", id.String()))
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", raw)
 }

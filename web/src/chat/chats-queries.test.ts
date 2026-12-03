@@ -28,6 +28,7 @@ function chat(over: Partial<Chat> = {}): Chat {
       block_id: null,
     },
     owner: { kind: "user", name: "Ada" },
+    scope: null,
     read_only: false,
     ...over,
   }

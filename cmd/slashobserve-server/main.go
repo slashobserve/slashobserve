@@ -493,6 +493,11 @@ func run() error {
 		revisions.WithAccess(folderAccess),
 		revisions.WithThreads(threads.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
+		revisions.WithDailySpendLimit(cfg.Agent.MaxDailyCostUSD),
+		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		}),
 	}
 	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
@@ -989,11 +994,18 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 }
 
 func requirePricedModel(cfg config.Config, model string) error {
-	if model == "" || cfg.Agent.MaxRunCostUSD <= 0 {
+	setting := ""
+	switch {
+	case cfg.Agent.MaxRunCostUSD > 0:
+		setting = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
+	case cfg.Agent.MaxDailyCostUSD > 0:
+		setting = "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
+	}
+	if model == "" || setting == "" {
 		return nil
 	}
 	if price, ok := cfg.LLM.Prices.Lookup(model); !ok || !price.Complete() {
-		return fmt.Errorf("SLASHOBSERVE_AGENT_RUN_MAX_COST_USD is set but model %q has no price for every token class; add it to SLASHOBSERVE_LLM_PRICES_FILE", model)
+		return fmt.Errorf("%s is set but model %q has no price for every token class; add it to SLASHOBSERVE_LLM_PRICES_FILE", setting, model)
 	}
 	return nil
 }

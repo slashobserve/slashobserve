@@ -83,7 +83,9 @@ func TestInvestigatesWithoutObservationOnlyForAnInvestigationThatLostItsOwn(t *t
 		row  dbsqlc.AgentRequest
 		want bool
 	}{
-		{"a Home investigation in a chat", with(func(r *dbsqlc.AgentRequest) { r.ChatID = id }), true},
+		{"a private investigation from Home", with(func(r *dbsqlc.AgentRequest) { r.ChatID, r.Investigation = id, true }), false},
+		{"a private investigation about a dashboard", with(func(r *dbsqlc.AgentRequest) { r.ChatID, r.DashboardID, r.Investigation = id, id, true }), false},
+		{"a Home investigation outside a chat", with(func(r *dbsqlc.AgentRequest) { r.Investigation = true }), true},
 		{"a dashboard investigation outside a chat", with(func(r *dbsqlc.AgentRequest) { r.DashboardID = id }), true},
 		{"an investigation with its observation", with(func(r *dbsqlc.AgentRequest) { r.ChatID, r.ObservationID = id, id }), false},
 		{"a private ask about a dashboard", with(func(r *dbsqlc.AgentRequest) { r.ChatID, r.DashboardID = id, id }), false},

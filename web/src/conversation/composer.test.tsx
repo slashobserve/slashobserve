@@ -109,6 +109,8 @@ function renderComposer(
       provider: "anthropic",
       model: "claude-haiku-5-5",
       effort: "medium",
+      daily_max_cost_usd: null,
+      today_cost_usd: null,
     })
   }
   queryClient.setQueryData(datasourceKeys.list(), { datasources: [] })
@@ -386,6 +388,8 @@ describe("Composer in a chat", () => {
         provider: "anthropic",
         model: "claude-haiku-5-5",
         effort: "medium",
+        daily_max_cost_usd: null,
+        today_cost_usd: null,
       })
 
     afterEach(() => {

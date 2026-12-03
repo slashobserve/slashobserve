@@ -63,7 +63,7 @@ func TestRunMachineEventsAreKnownActivityTypes(t *testing.T) {
 }
 
 func TestRunMachineOffersOnlyWhatTheWireDocuments(t *testing.T) {
-	want := []Action{ActionCancel, ActionConclude, ActionKeepBuild, ActionContinue, ActionResume, ActionRetry, ActionPin, ActionArchive}
+	want := []Action{ActionCancel, ActionConclude, ActionKeepBuild, ActionContinue, ActionResume, ActionRetry, ActionRerun, ActionPin, ActionArchive}
 	if got := RunMachine.Offered(); !slices.Equal(got, want) {
 		t.Errorf("Offered = %v, want %v", got, want)
 	}
@@ -144,6 +144,26 @@ func TestAllowedActions(t *testing.T) {
 			f.buildPanels = 0
 		}), []Action{ActionPin, ActionArchive}},
 		{"build run failed on the provider does not resume", base(func(f *runFacts) { f.failure = FailureProviderError }), []Action{ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"a chat investigation re-runs for its requester", base(func(f *runFacts) { f.source = SourceInvestigate; f.buildPanels = 0; f.inChat = true }), []Action{ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"a chat ask from Home re-runs once it succeeded", base(func(f *runFacts) {
+			f.state = StateSucceeded
+			f.source = SourceObserve
+			f.buildPanels = 0
+			f.inChat = true
+		}), []Action{ActionRetry, ActionRerun, ActionPin, ActionArchive}},
+		{"a chat investigation never re-runs for anyone else", base(func(f *runFacts) {
+			f.source = SourceInvestigate
+			f.buildPanels = 0
+			f.inChat = true
+			f.requester = false
+		}), []Action{ActionRetry}},
+		{"a chat revise never re-runs", base(func(f *runFacts) { f.inChat = true }), []Action{ActionKeepBuild, ActionContinue, ActionRetry, ActionPin, ActionArchive}},
+		{"a running chat investigation does not re-run yet", base(func(f *runFacts) {
+			f.state = StateRunning
+			f.source = SourceInvestigate
+			f.buildPanels = 0
+			f.inChat = true
+		}), []Action{ActionCancel, ActionConclude, ActionPin, ActionArchive}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

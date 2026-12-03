@@ -116,6 +116,8 @@ function mockServer({
         provider: "anthropic",
         model: "claude-haiku-5-5",
         effort: null,
+        daily_max_cost_usd: null,
+        today_cost_usd: null,
       })
     }
     if (pathname === "/api/v1/agents") return json({ service_accounts: [] })

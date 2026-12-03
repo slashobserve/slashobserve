@@ -86,6 +86,7 @@ const (
 	minAgentSessionRenewKiB = 32
 	maxAgentSessionRenewKiB = 4096
 	maxAgentRunCostUSD      = 10000
+	maxAgentDailyCostUSD    = 1000000
 	minAgentRunModelCalls   = 20
 	maxAgentRunModelCalls   = 2000
 
@@ -168,6 +169,7 @@ const (
 	envAgentFindingGrounding   = "SLASHOBSERVE_AGENT_FINDING_GROUNDING"
 	envAgentInvestigationBrief = "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF"
 	envAgentRunMaxCostUSD      = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
+	envAgentDailyMaxCostUSD    = "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
 	envAgentRunMaxModelCalls   = "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS"
 	envAgentCodeMode           = "SLASHOBSERVE_AGENT_CODE_MODE"
 
@@ -183,7 +185,7 @@ var serverEnvNames = []string{
 	envAdminEmails, envOIDCGroupRoles,
 	envLLMProvider, envLLMModel, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
-	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
+	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
 	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile,
 }
 
@@ -218,6 +220,7 @@ type Agent struct {
 	InvestigationCallsMax int
 	FindingGrounding      string
 	MaxRunCostUSD         float64
+	MaxDailyCostUSD       float64
 	MaxRunModelCalls      int
 	InvestigationBrief    bool
 	CodeMode              bool
@@ -754,9 +757,7 @@ func loadAgent(lookup func(string) (string, bool), cfg *Config) []error {
 	if cfg.Agent.CodeMode, err = loadBool(lookup, envAgentCodeMode, false); err != nil {
 		errs = append(errs, err)
 	}
-	if err := loadRunMaxCost(lookup, cfg); err != nil {
-		errs = append(errs, err)
-	}
+	errs = append(errs, loadCostLimits(lookup, cfg)...)
 	if err := loadRunMaxModelCalls(lookup, cfg); err != nil {
 		errs = append(errs, err)
 	}
@@ -827,17 +828,30 @@ func loadEffort(lookup func(string) (string, bool), llm *LLM) error {
 	return err
 }
 
-func loadRunMaxCost(lookup func(string) (string, bool), cfg *Config) error {
-	v := get(lookup, envAgentRunMaxCostUSD)
+func loadCostLimits(lookup func(string) (string, bool), cfg *Config) []error {
+	var errs []error
+	run, err := loadCostLimit(lookup, envAgentRunMaxCostUSD, maxAgentRunCostUSD)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	daily, err := loadCostLimit(lookup, envAgentDailyMaxCostUSD, maxAgentDailyCostUSD)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	cfg.Agent.MaxRunCostUSD, cfg.Agent.MaxDailyCostUSD = run, daily
+	return errs
+}
+
+func loadCostLimit(lookup func(string) (string, bool), name string, most int) (float64, error) {
+	v := get(lookup, name)
 	if v == "" {
-		return nil
+		return 0, nil
 	}
 	usd, err := strconv.ParseFloat(v, 64)
-	if err != nil || math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 || usd > maxAgentRunCostUSD {
-		return fmt.Errorf("%s: must be a number of US dollars above 0 and at most %d, or 0 for no limit, got %q", envAgentRunMaxCostUSD, maxAgentRunCostUSD, v)
+	if err != nil || math.IsNaN(usd) || math.IsInf(usd, 0) || usd < 0 || usd > float64(most) {
+		return 0, fmt.Errorf("%s: must be a number of US dollars above 0 and at most %d, or 0 for no limit, got %q", name, most, v)
 	}
-	cfg.Agent.MaxRunCostUSD = usd
-	return nil
+	return usd, nil
 }
 
 func loadTimeout(lookup func(string) (string, bool), name string, def, minimum, maximum time.Duration) (time.Duration, error) {

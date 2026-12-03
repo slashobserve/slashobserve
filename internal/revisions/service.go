@@ -49,6 +49,9 @@ type Service struct {
 	leaseTTL     time.Duration
 	reads        *audit.Repeats
 	claimSweep   *sweepGate
+
+	datasourceReadable DatasourceReadable
+	dailyMaxCostUSD    float64
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
@@ -174,6 +177,8 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		BlockID:          p.Point.BlockID,
 		ClientID:         p.clientID,
 		AppliesFindingID: p.AppliesFindingID,
+		Scope:            scopeColumn(ctx),
+		RerunOf:          rerunOf(ctx),
 	})
 	if db.ViolatedUnique(err) == appliesFindingIndex {
 		return dbsqlc.AgentRequest{}, ErrFindingApplied
@@ -243,6 +248,7 @@ type observeTurn struct {
 	chat     chatChoice
 	retries  pgtype.UUID
 	clientID pgtype.UUID
+	from, to *time.Time
 }
 
 func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
@@ -304,6 +310,10 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		TimeZone:         timeZoneColumn(ctx),
 		AsOf:             asOfColumn(ctx),
 		ClientID:         turn.clientID,
+		ContextFrom:      timestamp(turn.from),
+		ContextTo:        timestamp(turn.to),
+		Scope:            scopeColumn(ctx),
+		RerunOf:          rerunOf(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
@@ -341,6 +351,7 @@ type InvestigateParams struct {
 	Point           Point
 	Ask             bool
 	Private         bool
+	Investigate     bool
 
 	chat     chatChoice
 	clientID pgtype.UUID
@@ -385,7 +396,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	if err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if !p.Ask && !p.Private {
+	if p.investigation() {
 		if err := checkInvestigateCaps(ctx, q, requesterID); err != nil {
 			return dbsqlc.AgentRequest{}, err
 		}
@@ -418,7 +429,9 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ClientID:         p.clientID,
 
 		SubjectObservationID: p.subject(),
-		Investigation:        p.opensObservation(),
+		Investigation:        p.investigation(),
+		Scope:                scopeColumn(ctx),
+		RerunOf:              rerunOf(ctx),
 
 		ContinuesID:  p.ContinuesID,
 		ContinueNote: pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""},
@@ -511,6 +524,10 @@ func (p InvestigateParams) opensObservation() bool {
 	return !p.Private && !p.ThreadMessageID.Valid
 }
 
+func (p InvestigateParams) investigation() bool {
+	return p.opensObservation() || p.Private && p.Investigate
+}
+
 func (p InvestigateParams) subject() pgtype.UUID {
 	if p.opensObservation() {
 		return pgtype.UUID{}
@@ -519,7 +536,7 @@ func (p InvestigateParams) subject() pgtype.UUID {
 }
 
 func (p InvestigateParams) target() RunTarget {
-	return RunTarget{Intent: IntentAsk, DashboardID: p.DashboardID, ObservationID: p.ObservationID, Files: !p.Ask && !p.Private}
+	return RunTarget{Intent: IntentAsk, DashboardID: p.DashboardID, ObservationID: p.ObservationID, Files: !p.Ask && !p.Private, Private: p.Private && p.Investigate}
 }
 
 func (s *Service) checkInvestigate(ctx context.Context, p InvestigateParams) error {

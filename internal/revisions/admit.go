@@ -97,6 +97,10 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 			return Request{}, released
 		}
 	}
+	if s.overDailySpend(ctx, c, row) {
+		s.finishLogged(ctx, row, outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit})
+		return Request{}, settled
+	}
 	requester, err := s.Requester(ctx, row)
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone):
@@ -341,6 +345,7 @@ func logAttrs(row dbsqlc.AgentRequest) []any {
 }
 
 func RequestOf(row dbsqlc.AgentRequest) Request {
+	scope := decodeScope(row.Scope)
 	return Request{
 		ID:            row.ID.String(),
 		DashboardID:   row.DashboardID.String(),
@@ -377,6 +382,9 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 		TimeZone: row.TimeZone.String,
 
 		AsOf: optionalTime(row.AsOf),
+
+		DatasourceUIDs: scope.DatasourceUIDs,
+		Services:       scope.Services,
 	}
 }
 

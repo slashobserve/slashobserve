@@ -11,6 +11,7 @@ import (
 )
 
 func Structured(statuses []datasource.Status, everyone func(uid string) bool, t Task, v View, draft json.RawMessage) tools.RunBrief {
+	statuses = inScope(statuses, t.Datasources)
 	out := tools.RunBrief{
 		Request:     structuredRequest(t),
 		Datasources: make([]tools.BriefDatasource, len(statuses)),
@@ -45,7 +46,22 @@ func structuredRequest(t Task) tools.BriefRequest {
 		Pointer: tools.BriefPointer{
 			Anchor: t.Pointer.Anchor, BlockID: nonEmpty(t.Pointer.BlockID), ObservationID: nonEmpty(t.Pointer.ObservationID), ThreadAsk: t.Pointer.ThreadAsk,
 		},
+		DatasourceUIDs: names(t.Datasources), Services: names(t.Services),
 	}
+}
+
+func inScope(statuses []datasource.Status, uids []string) []datasource.Status {
+	if len(uids) == 0 {
+		return statuses
+	}
+	return slices.DeleteFunc(slices.Clone(statuses), func(s datasource.Status) bool { return !slices.Contains(uids, s.UID) })
+}
+
+func names(in []string) []string {
+	if in == nil {
+		return []string{}
+	}
+	return slices.Clone(in)
 }
 
 func nonEmpty(s string) *string {

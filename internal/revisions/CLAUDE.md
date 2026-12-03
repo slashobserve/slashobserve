@@ -8,6 +8,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A run's `state` changes only through `RunMachine` moves, and each queue query is fenced by `RunMachine.From(action)`.
 - Every claim names a `Claimant` and takes only rows of its assignee under the claim lock.
 - `Service.admit` is the one place a claimed run is checked.
+- The daily spend limit (`spend.go`) is checked only in `admit`, at a built-in run's first claim (`checksDailySpend`), against `BuiltinSpendSince` from midnight UTC, the cost of finished built-in runs; over it the run fails with `daily_spend_limit` and no steps, and a failed sum lets the run through.
 - `Service.sweep` runs in the `agent_requests_sweep` job and in a claim's transaction at most once every `ClaimSweepEvery` (5 s) on each server (`sweepGate`), so claim polls do not each sweep under the fleet-wide claim lock; it expires outside runs unheld for `UnclaimedFor` as `agent_unavailable`.
   The claim query itself skips exhausted, canceling and committed runs, so a skipped sweep only delays settling them; an outside run just past `UnclaimedFor` may still go to its own assignee's claim in that window.
 - `queue_position` is computed on read, never stored.
@@ -35,13 +36,23 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 
 - `runAllowed` is the one rule for who may start a run, keyed by `intent` (`ask`, `apply`, `suggest`); `source` is only a label.
   `apply` needs Comment (every revise run commits as a proposal), `suggest` needs Edit, an investigation filing into an observation needs the Editor role, and any other `ask` needs Comment on its subject or the create rule.
-- A private ask (a chat `ask` with no `observation_id`) opens no observation, skips the investigation caps, has no activity owner, and is read only by its requester and Admins.
+- A private ask (a chat `ask` with no `observation_id`, `PrivateAsk`) opens no observation, has no activity owner, and is read only by its requester and Admins; one that is not an investigation skips the investigation caps.
+- A private investigation (`kind` `investigate` from `Start` with no `observation_id`) is a private ask that keeps `investigation` true, so the caps, the loop and the structured finding apply; `RunTarget.Private` lets it through with what a private ask needs on its subject, and with only the Viewer role from Home (`runAllowed`).
+  Only an investigation that files into an observation (`RunTarget.Files`) needs the Editor role, and `SubmitInvestigate` callers other than `Start` still open one.
 - A chat ask that is not an investigation (`AskedPrivately`) reached through its observation is `redacted` for anyone but the requester and Admins, until `ShareRun` shares it into a thread they can read; a failed thread read counts as unreadable.
 - Only the requester may cancel or continue: `allowedActions` (`machine.go`) is the one rule, and `requesterRow` answers others 403 (404 for an unseen new-dashboard request).
   Add no way for anyone else to stop a run.
 - `keep_build` needs Edit; `POST /dashboards/{id}/suggestions` checks Edit.
 - `ReadObserve` (`service.go`) is the one place an Admin reads a request it could not otherwise see, `read_only` with no actions; write and build-save routes use `GetObserve`.
 - A dashboard runs one non-suggest request at a time, queuing up to `MaxActive`.
+
+## Scope
+
+- A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat` stores the request's scope).
+- `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
+- A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry and continue copy all of them (`againScope`).
+- `Rerun` (`rerun.go`) is the requester's new run of a finished chat ask or investigation with another window, `as_of` or time zone: `rerunRow` builds the changed row and `resubmit` starts it, so it follows the retry paths.
+  `rerun_of` always names the question's first run (`RerunRoot`), retry and continue copy it, and `versions` lists only the runs in the read run's chat.
 
 ## Cancel, retry, continue
 

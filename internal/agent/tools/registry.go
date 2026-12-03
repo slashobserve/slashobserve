@@ -256,6 +256,10 @@ type Run struct {
 	Task          route.Task
 	AllTools      bool
 	BuiltIn       bool
+	Datasources   []string
+	Services      []string
+
+	PrivateInvestigation bool
 }
 
 func (run Run) asOf() *time.Time {

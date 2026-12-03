@@ -486,8 +486,8 @@ observe investigate --observation <observation-id> why did checkout errors rise
 ```
 
 It shows the steps like a prompt, then prints the finding's title, its answer as plain text and its address.
-Without `--observation`, each investigation opens a new observation that shows its run and receives its conclusion.
-`--json` then prints the finished request, which carries the `observation_id` of that observation, or null when no folder allowed one; see [Observations](observations.md#investigations-write-into-an-observation).
+Without `--observation`, the investigation is private: it opens no observation, and its finding stays on the run, read only by you and Admins, until you run `observe save-answer <request-id>`.
+`--json` then prints the finished request, with `observation_id` null until you save it; see [Observations](observations.md#investigations-write-into-an-observation).
 With `--observation` the run and the conclusion go into that observation.
 It must be one you can see, or the server answers `not_found`, and one you may comment on, or it answers `forbidden_role`.
 
