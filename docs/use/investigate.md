@@ -1,6 +1,6 @@
 ---
 title: Investigate
-description: Ask the agent a question about your data and get an answer in an observation, a short written conclusion with up to four evidence panels, that you can pin to a dashboard or turn into one.
+description: Ask the agent a question about your data and get an answer in an observation, a short written conclusion with up to eight evidence panels, that you can pin to a dashboard or turn into one.
 ---
 
 An investigation asks the agent a question instead of asking it for a dashboard, such as "why did checkout errors rise after 10:00?".
@@ -182,8 +182,9 @@ A Viewer does not see them.
 
 A finding is the agent's answer, written as Markdown of at most 400 words.
 An image in it shows as a link to its address, and the server never fetches it.
-It carries up to four evidence panels, each a panel whose query the server ran and checked before the finding was saved.
+It carries up to eight evidence panels, each a panel whose query the server ran and checked before the finding was saved.
 It covers one window of time, shown under the answer with when it was found.
+An evidence panel may have its own window, such as a baseline before the incident: the agent sends `from` and `to` on that panel, the server checks its query in that window, and the finding's `evidence_windows` lists the window of every panel.
 
 A finding starts with one plain sentence, names the window it used, and says what it did not check.
 It may also carry its answer as [claims](#claims), one sentence each with the evidence that shows it.

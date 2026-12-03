@@ -22,14 +22,16 @@ var _ findings.Observations = (*Service)(nil)
 
 func (s *Service) WriteConclusion(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, c findings.Conclusion) (pgtype.UUID, bool, error) {
 	evidence := make([]json.RawMessage, len(c.Evidence))
+	windows := make([]findings.Window, len(c.Evidence))
 	for i, panel := range c.Evidence {
 		raw, err := json.Marshal(panel)
 		if err != nil {
 			return pgtype.UUID{}, false, fmt.Errorf("encode evidence panel: %w", err)
 		}
 		evidence[i] = raw
+		windows[i] = c.WindowOf(panel.ID)
 	}
-	in := conclusion{runID: c.RunID, title: c.Title, markdown: findings.WithCauses(c.Markdown, c.Causes), evidence: evidence, from: c.From, to: c.To}
+	in := conclusion{runID: c.RunID, title: c.Title, markdown: findings.WithCauses(c.Markdown, c.Causes), evidence: evidence, windows: windows, from: c.From, to: c.To}
 	who := actor.In(ctx, by, c.RunID.String())
 	if c.Into.Valid {
 		return c.Into, false, s.writeIntoObservation(ctx, q, by, who, c.Into, in)

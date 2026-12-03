@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	MaxEvidence       = 4
+	MaxEvidence       = 8
 	MaxWords          = 400
 	MaxMarkdownRunes  = 4000
 	maxFirstLineRunes = 200
@@ -52,6 +52,7 @@ type Conclusion struct {
 	Title, Markdown              string
 	Evidence                     []spec.Panel
 	From, To                     time.Time
+	Windows                      map[string]Window
 	Causes                       []Cause
 }
 
@@ -76,6 +77,7 @@ type Finding struct {
 	Structured                                    Structured
 	Unverified                                    []Unverified
 	Claims                                        []Claim
+	Windows                                       map[string]Window
 	Restricted                                    bool
 	Evidence                                      []spec.Panel
 	From, To, CreatedAt                           time.Time

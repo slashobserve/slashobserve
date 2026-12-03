@@ -34,13 +34,13 @@ const (
 
 	defaultWindow = time.Hour
 
-	descFindingBase     = "Save your answer as a finding and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 4 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
+	descFindingBase     = "Save your answer as a finding and end the run: markdown of at most 400 words answering with the names and numbers that show it, plus, with counts, 1 to 8 evidence panels whose queries return data. Call it once, after checking each evidence query. Open with a plain sentence, no query jargon. Write times in the context's time zone with its label, else in UTC; never mention another product. Give only counts you read; say what you did not check unless the request names a length or a form; before saying a signal is missing, list its metrics scoped to the service; a failed read is not empty. Reads are refused once the run's model-call limit passes without a save, so batch reads and name a refused read in the finding as not read. Cite an observation as a titled /o/<id> link."
 	descFindingAskOn    = " A request on Home to change an existing dashboard is made from its own chat: find it with list_dashboards; when exactly one matches, say so and pass its id as ask_on_dashboard_id, else list the candidates by title."
 	descFindingFields   = " For an investigation also fill causes, onset (absolute time), impact (with numbers), confidence, ruled_out and next_steps, each in one or two sentences, or set no_incident when nothing was wrong; they must agree with the markdown."
 	descSaveFinding     = descFindingBase + descFindingFields + descFindingAskOn
 	propFindingMarkdown = `"markdown":{"type":"string","minLength":1,"maxLength":4000,"description":"The finding as Markdown, at most 400 words: a one-sentence answer first, then the evidence unless the request names a length or form."}`
 	propFindingTitle    = `"title":{"type":"string","maxLength":120,"description":"Three to eight words naming the answer's subject, such as Checkout 5xx errors by pod; not the question."}`
-	propFindingEvidence = `"evidence":{"type":"array","maxItems":4,"items":{"type":"object"},"description":"1 to 4 data panels in ObserveSpec form whose queries returned data; gridPos and ids are set for you."}`
+	propFindingEvidence = `"evidence":{"type":"array","maxItems":8,"items":{"type":"object"},"description":"1 to 8 data panels in ObserveSpec form whose queries returned data; gridPos and ids are set for you. A panel may add its own from and to when it shows another window than the finding's."}`
 	propFindingFrom     = `"from":{"type":"string","description":"Start of the evidence window: now-1h or an RFC 3339 time."}`
 	propFindingTo       = `"to":{"type":"string","description":"End of the evidence window: now or an RFC 3339 time."}`
 
@@ -355,8 +355,13 @@ func (r *Registry) checkFinding(ctx context.Context, principal auth.Principal, i
 		return findings.SaveInput{}, res, false, nil
 	}
 	save := findings.SaveInput{Title: title, Markdown: markdown, From: from, To: to}
-	if len(in.Evidence) > 0 {
-		d, res, ok, err := r.evidenceDashboard(ctx, principal, save, in.Evidence, now)
+	evidence, windows, res, ok := evidenceWindows(in.Evidence, from, to, now)
+	if !ok {
+		return findings.SaveInput{}, res, false, nil
+	}
+	save.Windows = windows
+	if len(evidence) > 0 {
+		d, res, ok, err := r.evidenceDashboard(ctx, principal, save, evidence, now)
 		if err != nil || !ok {
 			return findings.SaveInput{}, res, false, err
 		}
@@ -436,6 +441,49 @@ func findingWindow(in findingInput, defaultFrom, defaultTo, now time.Time) (time
 	return window.From, window.To, res, ok
 }
 
+func evidenceWindows(evidence []json.RawMessage, from, to, now time.Time) ([]json.RawMessage, map[string]findings.Window, Result, bool) {
+	out := slices.Clone(evidence)
+	var windows map[string]findings.Window
+	for i, raw := range evidence {
+		var panel map[string]json.RawMessage
+		if json.Unmarshal(raw, &panel) != nil || (panel["from"] == nil && panel["to"] == nil) {
+			continue
+		}
+		var own struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+		}
+		if err := json.Unmarshal(raw, &own); err != nil {
+			return nil, nil, invalid("evidence[%d].from and to must be time strings", i), false
+		}
+		if (own.From == "") != (own.To == "") {
+			return nil, nil, invalid("evidence[%d].from and to go together", i), false
+		}
+		delete(panel, "from")
+		delete(panel, "to")
+		stripped, err := json.Marshal(panel)
+		if err != nil {
+			return nil, nil, invalid("evidence[%d] must be a JSON object", i), false
+		}
+		out[i] = stripped
+		if own.From == "" {
+			continue
+		}
+		window, res, ok := resolveRange(own.From, own.To, now)
+		if !ok {
+			return nil, nil, res, false
+		}
+		if window.From.Equal(from) && window.To.Equal(to) {
+			continue
+		}
+		if windows == nil {
+			windows = map[string]findings.Window{}
+		}
+		windows[fmt.Sprintf("evidence-%d", i+1)] = findings.Window{From: window.From.UTC(), To: window.To.UTC()}
+	}
+	return out, windows, Result{}, true
+}
+
 func (r *Registry) evidenceDashboard(ctx context.Context, principal auth.Principal, save findings.SaveInput, evidence []json.RawMessage, now time.Time) (*spec.Dashboard, Result, bool, error) {
 	return r.evidenceDashboardWith(ctx, principal, save, evidence, nil, false, now)
 }
@@ -462,7 +510,7 @@ func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Pri
 	if issues := importOnlyIssues(d, nil); len(issues) > 0 {
 		return nil, suggestionRejected(issues), false, nil
 	}
-	issues, err := r.deps.Runner.CheckPanels(ctx, d, now, queryproxy.UserFor(principal), ids)
+	issues, err := r.checkEvidence(ctx, principal, d, save.Windows, ids, now)
 	if err != nil {
 		return nil, Result{}, false, err
 	}
@@ -470,6 +518,37 @@ func (r *Registry) evidenceDashboardWith(ctx context.Context, principal auth.Pri
 		return nil, evidenceRejected(issues, evidencePanelPointers(d)), false, nil
 	}
 	return d, Result{}, true, nil
+}
+
+func (r *Registry) checkEvidence(ctx context.Context, principal auth.Principal, d *spec.Dashboard, windows map[string]findings.Window, ids []string, now time.Time) ([]spec.Issue, error) {
+	groups := map[findings.Window][]string{}
+	var order []findings.Window
+	var shared []string
+	for _, id := range ids {
+		if w, own := windows[id]; own {
+			if groups[w] == nil {
+				order = append(order, w)
+			}
+			groups[w] = append(groups[w], id)
+		} else {
+			shared = append(shared, id)
+		}
+	}
+	user := queryproxy.UserFor(principal)
+	issues, err := r.deps.Runner.CheckPanels(ctx, d, now, user, shared)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range order {
+		inWindow := *d
+		inWindow.Time = w.Range()
+		more, err := r.deps.Runner.CheckPanels(ctx, &inWindow, now, user, groups[w])
+		if err != nil {
+			return nil, err
+		}
+		issues = append(issues, more...)
+	}
+	return issues, nil
 }
 
 func evidencePanelPointers(d *spec.Dashboard) map[string]string {

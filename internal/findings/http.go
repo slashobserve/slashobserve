@@ -160,17 +160,35 @@ func ClaimsJSON(claims []Claim) []ClaimJSON {
 	return out
 }
 
+type EvidenceWindowJSON struct {
+	PanelID string `json:"panel_id"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Own     bool   `json:"own"`
+}
+
+func EvidenceWindowsJSON(f Finding) []EvidenceWindowJSON {
+	out := make([]EvidenceWindowJSON, len(f.Evidence))
+	for i, panel := range f.Evidence {
+		_, own := f.Windows[panel.ID]
+		w := f.WindowOf(panel.ID)
+		out[i] = EvidenceWindowJSON{PanelID: panel.ID, From: httpapi.FormatTime(w.From), To: httpapi.FormatTime(w.To), Own: own}
+	}
+	return out
+}
+
 type FindingJSON struct {
-	ID             string            `json:"id"`
-	ObservationID  *string           `json:"observation_id"`
-	AgentRequestID *string           `json:"agent_request_id"`
-	DashboardID    *string           `json:"dashboard_id"`
-	FolderID       *string           `json:"folder_id"`
-	AskOn          *FindingAskOnJSON `json:"ask_on"`
-	Title          string            `json:"title"`
-	Markdown       string            `json:"markdown"`
-	Evidence       []spec.Panel      `json:"evidence"`
-	Claims         []ClaimJSON       `json:"claims"`
+	ID             string               `json:"id"`
+	ObservationID  *string              `json:"observation_id"`
+	AgentRequestID *string              `json:"agent_request_id"`
+	DashboardID    *string              `json:"dashboard_id"`
+	FolderID       *string              `json:"folder_id"`
+	AskOn          *FindingAskOnJSON    `json:"ask_on"`
+	Title          string               `json:"title"`
+	Markdown       string               `json:"markdown"`
+	Evidence       []spec.Panel         `json:"evidence"`
+	EvidenceWindow []EvidenceWindowJSON `json:"evidence_windows"`
+	Claims         []ClaimJSON          `json:"claims"`
 
 	SuggestedChange *string `json:"suggested_change"`
 	ObserveWorthy   bool    `json:"observe_worthy"`
@@ -234,6 +252,7 @@ func JSONOf(f Finding, url string) FindingJSON {
 		Title:          f.Title,
 		Markdown:       f.Markdown,
 		Evidence:       evidence,
+		EvidenceWindow: EvidenceWindowsJSON(f),
 		Claims:         ClaimsJSON(f.Claims),
 
 		SuggestedChange: httpapi.OptionalString(f.SuggestedChange),

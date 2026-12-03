@@ -6104,6 +6104,26 @@ components:
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    FindingEvidenceWindow:
+      type: object
+      additionalProperties: false
+      required: [panel_id, from, to, own]
+      properties:
+        panel_id:
+          type: string
+          pattern: "^evidence-[1-8]$"
+          description: The evidence panel, `evidence-1` for the first.
+        from:
+          type: string
+          format: date-time
+          description: The start of the window the panel's query was checked in.
+        to:
+          type: string
+          format: date-time
+          description: The end of that window.
+        own:
+          type: boolean
+          description: True when the agent gave this panel a window other than the finding's, such as a baseline before the incident; false when it is the finding's `from` and `to`.
     FindingClaimFigure:
       type: object
       additionalProperties: false
@@ -6238,10 +6258,20 @@ components:
           description: The finding as Markdown of at most 400 words.
         evidence:
           type: array
-          maxItems: 4
+          maxItems: 8
           items:
             type: object
-          description: Up to 4 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-4`.
+          description: >-
+            Up to 8 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-8`, each in its window in `evidence_windows`.
+            A finding saved before evidence windows existed has at most 4.
+        evidence_windows:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingEvidenceWindow"
+          description: >-
+            The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`.
+            `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
         claims:
           type: array
           maxItems: 8

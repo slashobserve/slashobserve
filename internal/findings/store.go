@@ -43,6 +43,10 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 	if err != nil {
 		return Finding{}, false, err
 	}
+	windows, err := encodeWindows(in.Windows)
+	if err != nil {
+		return Finding{}, false, err
+	}
 	var row dbsqlc.Finding
 	insert := func(q *dbsqlc.Queries) error {
 		observationID, created, err := conclude(q)
@@ -86,6 +90,7 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 			Unverified:         unverified,
 			Causes:             causes,
 			Claims:             claims,
+			EvidenceWindows:    windows,
 		})
 		if err != nil {
 			return err
@@ -328,6 +333,7 @@ func findingOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype
 		Structured:      StructuredOf(r),
 		Unverified:      UnverifiedOf(r.Unverified),
 		Claims:          claimsOf(r.Claims),
+		Windows:         windowsOf(r.EvidenceWindows),
 		Actor: actor.FromColumns(actor.Columns{
 			Kind: r.CreatedByKind, ID: r.CreatedByID, Name: r.CreatedByName,
 			Origin: r.Origin, Client: r.OriginClient, RunID: r.AgentRequestID,

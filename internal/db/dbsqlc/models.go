@@ -377,6 +377,7 @@ type Finding struct {
 	Causes             []byte
 	KeptAt             pgtype.Timestamptz
 	Claims             []byte
+	EvidenceWindows    []byte
 }
 
 type Folder struct {

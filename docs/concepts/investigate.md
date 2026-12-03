@@ -8,7 +8,7 @@ The agent reads your datasources with its read tools and ends the run by saving 
 The finding is the answer: the agent's final text is discarded, as it is in every run.
 
 For example, you ask "why did checkout errors rise after 10:00?" about the Checkout dashboard.
-The agent queries the error and latency series, then saves a short conclusion with up to four panels as evidence.
+The agent queries the error and latency series, then saves a short conclusion with up to eight panels as evidence.
 The conclusion and the panels appear in an observation at `/o/<id>`, filed in the dashboard's folder.
 
 [Investigate](../use/investigate.md) covers asking from the web app.
@@ -451,7 +451,7 @@ Details of `as_of`:
 | Part | Limit |
 | --- | --- |
 | Markdown | At most 400 words and 4,000 characters, as plain Markdown with no HTML. |
-| Evidence | Up to 4 data panels, with ids `evidence-1` to `evidence-4` in the order the agent sent them. |
+| Evidence | Up to 8 data panels, with ids `evidence-1` to `evidence-8` in the order the agent sent them, each in the finding's window or its own. |
 | Window | The window the finding was made for. |
 
 Details of the evidence:

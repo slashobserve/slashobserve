@@ -2738,7 +2738,7 @@ export interface paths {
         /**
          * Run the queries of one evidence panel of a finding and return their frames.
          * @deprecated
-         * @description Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved. Anyone who can read the finding may call it, `from` and `to` default to the finding's window, nothing is cached, and the response has the shape of panel data. Deprecated for saved findings, which are read through their observation (`/observations`); the route stays for chat-only answers, which have no observation, and for the web app.
+         * @description Runs one evidence panel of a finding. Only browser sessions may call it; a key gets 403 `user_session_required`. Evidence queries are stored with the finding and were checked when it was saved. Anyone who can read the finding may call it, `from` and `to` default to the panel's window in the finding's `evidence_windows` (its own window, else the finding's), nothing is cached, and the response has the shape of panel data. Deprecated for saved findings, which are read through their observation (`/observations`); the route stays for chat-only answers, which have no observation, and for the web app.
          */
         get: operations["getFindingPanelData"];
         put?: never;
@@ -7518,6 +7518,22 @@ export interface components {
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
         };
+        FindingEvidenceWindow: {
+            /** @description The evidence panel, `evidence-1` for the first. */
+            panel_id: string;
+            /**
+             * Format: date-time
+             * @description The start of the window the panel's query was checked in.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description The end of that window.
+             */
+            to: string;
+            /** @description True when the agent gave this panel a window other than the finding's, such as a baseline before the incident; false when it is the finding's `from` and `to`. */
+            own: boolean;
+        };
         /** @description One number a claim states, so a reader can show it in a monospace face and line it up with the same figure of another run. */
         FindingClaimFigure: {
             /** @description The number exactly as the claim's `text` writes it, such as "37/min" or "at least 1250"; it always occurs in `text`. */
@@ -7574,8 +7590,10 @@ export interface components {
             title: string;
             /** @description The finding as Markdown of at most 400 words. */
             markdown: string;
-            /** @description Up to 4 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-4`. */
+            /** @description Up to 8 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-8`, each in its window in `evidence_windows`. A finding saved before evidence windows existed has at most 4. */
             evidence: Record<string, unknown>[];
+            /** @description The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`. `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`. */
+            evidence_windows?: components["schemas"]["FindingEvidenceWindow"][];
             /** @description The answer as one-sentence claims, in the order of `markdown`, each with the evidence panels that show it. `markdown` stays the whole answer for readers that do not show claims. Empty when the agent listed none, and for every finding saved before claims existed. */
             claims?: components["schemas"]["FindingClaim"][];
             /** @description One plain-text sentence describing the change the person asked for or the nearest safe one, which only an ask about a dashboard may carry; null when the agent suggested none. Nothing applies it until a person starts a revision with it. */
