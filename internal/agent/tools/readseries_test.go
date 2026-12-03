@@ -14,7 +14,7 @@ func pointsFrame(service string, from time.Time, values ...float64) datasource.F
 	var times, nums []any
 	for i, v := range values {
 		times = append(times, from.Add(time.Duration(i)*time.Minute))
-		nums = append(nums, v)
+		nums = append(nums, datasource.Number(v))
 	}
 	return datasource.Frame{Labels: map[string]string{"service_name": service}, Fields: []datasource.Field{
 		{Name: "Time", Type: datasource.FieldTime, Values: times},
@@ -22,12 +22,12 @@ func pointsFrame(service string, from time.Time, values ...float64) datasource.F
 	}}
 }
 
-func TestReadSeriesGivesEveryFinitePointOfEachSeries(t *testing.T) {
+func TestReadSeriesListsNaNAndInfinitePointsApartFromTheFiniteOnes(t *testing.T) {
 	from := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
 	table := datasource.Frame{Fields: []datasource.Field{{Name: "line", Type: datasource.FieldString, Values: []any{"x"}}}}
-	got := pointsOf([]datasource.Frame{pointsFrame("cart", from, 1, math.NaN(), 3), table, pointsFrame("ad", from, 0.5)}, 120)
+	got := pointsOf([]datasource.Frame{pointsFrame("cart", from, 1, math.NaN(), 3, math.Inf(-1)), table, pointsFrame("ad", from, 0.5)}, 120)
 	raw, _ := json.Marshal(got)
-	want := `{"from":"","to":"","series":[{"labels":{"service_name":"cart"},"points":[[1795168800,1],[1795168920,3]]},{"labels":{"service_name":"ad"},"points":[[1795168800,0.5]]}]}`
+	want := `{"from":"","to":"","series":[{"labels":{"service_name":"cart"},"points":[[1795168800,1],[1795168920,3]],"non_finite":[[1795168860,"NaN"],[1795168980,"-Inf"]]},{"labels":{"service_name":"ad"},"points":[[1795168800,0.5]]}]}`
 	if string(raw) != want {
 		t.Errorf("series =\n%s\nwant\n%s", raw, want)
 	}

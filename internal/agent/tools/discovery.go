@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -848,10 +847,12 @@ func cellValue(v any, maxBytes int) any {
 	case bool:
 		return x
 	case float64:
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return nil
+		if !finite(x) {
+			return nonFiniteText(x)
 		}
 		return x
+	case datasource.NonFinite:
+		return nonFiniteText(float64(x))
 	default:
 		return clip(fmt.Sprint(x), maxBytes)
 	}

@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -170,5 +171,33 @@ func TestMeasureRefusesAStoreItCannotMeasure(t *testing.T) {
 	res, err := call(t, fake.registry(t, "loki"), nameMeasure, `{"datasource":"fake","query":"{a=\"b\"}","stat":"max"}`)
 	if err != nil || errorCode(t, res) != codeInvalidRequest || len(fake.queries) != 0 {
 		t.Fatalf("res = %#v err = %v queries = %q", res.Content, err, fake.queries)
+	}
+}
+
+func TestMeasureReportsANonFiniteValueAndLooksUpNoTimeForIt(t *testing.T) {
+	fake := &measureFake{answer: func(string) []datasource.Frame {
+		return []datasource.Frame{timeNumberFrame(nil, math.Inf(1))}
+	}}
+	r := fake.registry(t, "")
+	res, err := call(t, r, nameMeasure, `{"datasource":"fake","query":"sum(errors) / sum(requests)","stat":"max"}`)
+	if err != nil || res.IsError {
+		t.Fatalf("res = %#v err = %v", res.Content, err)
+	}
+	out := res.Content.(measureOut)
+	if out.Empty || len(out.Values) != 1 || out.Values[0].Value != nil || out.Values[0].NonFinite != "+Inf" || out.Values[0].At != "" {
+		t.Fatalf("values = %+v", out.Values)
+	}
+	if len(fake.queries) != 1 || !strings.HasSuffix(res.Step, ": +Inf") {
+		t.Errorf("queries = %q step = %q", fake.queries, res.Step)
+	}
+}
+
+func TestMeasureSkipsANonFiniteTimeOfACondition(t *testing.T) {
+	fake := &measureFake{answer: func(string) []datasource.Frame {
+		return []datasource.Frame{timeNumberFrame(nil, math.NaN())}
+	}}
+	out := measured(t, fake.registry(t, ""), `{"datasource":"fake","query":"sum(queue_depth)","stat":"first_time","where":"== 0"}`)
+	if !out.Empty || len(out.Values) != 0 {
+		t.Fatalf("out = %+v", out)
 	}
 }

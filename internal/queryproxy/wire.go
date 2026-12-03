@@ -103,3 +103,32 @@ func wireNumber(i int, v float64, entities *wireEntities) (any, *wireEntities) {
 	}
 	return v, entities
 }
+
+func UnmarshalFrames(data []byte) ([]datasource.Frame, error) {
+	var wire []wireFrame
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return nil, err
+	}
+	frames := make([]datasource.Frame, len(wire))
+	for i, wf := range wire {
+		frames[i] = datasource.Frame{Name: wf.Name, Labels: wf.Labels, Fields: make([]datasource.Field, len(wf.Fields))}
+		for j, field := range wf.Fields {
+			values := field.Values
+			if field.Entities != nil {
+				restore(values, field.Entities.NaN, math.NaN())
+				restore(values, field.Entities.Inf, math.Inf(1))
+				restore(values, field.Entities.NegInf, math.Inf(-1))
+			}
+			frames[i].Fields[j] = datasource.Field{Name: field.Name, Type: field.Type, Values: values}
+		}
+	}
+	return frames, nil
+}
+
+func restore(values []any, at []int, v float64) {
+	for _, i := range at {
+		if i >= 0 && i < len(values) {
+			values[i] = datasource.NonFinite(v)
+		}
+	}
+}

@@ -135,3 +135,45 @@ func TestMarshalFramesTagsEachFrameWithItsQueryRefInPanelOrder(t *testing.T) {
 		t.Fatalf("frames = %v, want %s", got, want)
 	}
 }
+
+func TestUnmarshalFramesRestoresNaNAndInfFromEntities(t *testing.T) {
+	ts := time.UnixMilli(1_700_000_000_000).UTC()
+	body, err := MarshalFrames(refA([]datasource.Frame{{
+		Name:   "ratio",
+		Labels: map[string]string{"job": "api"},
+		Fields: []datasource.Field{
+			{Name: "Time", Type: datasource.FieldTime, Values: []any{ts, ts, ts, ts, ts}},
+			{Name: "Value", Type: datasource.FieldNumber, Values: []any{1.5, datasource.Number(math.NaN()), nil, datasource.Number(math.Inf(1)), datasource.Number(math.Inf(-1))}},
+		},
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames, err := UnmarshalFrames(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 1 || frames[0].Name != "ratio" || frames[0].Labels["job"] != "api" || frames[0].Fields[0].Values[0] != float64(ts.UnixMilli()) {
+		t.Fatalf("frames = %+v", frames)
+	}
+	got := frames[0].Fields[1].Values
+	if got[0] != 1.5 || got[2] != nil {
+		t.Fatalf("finite and null values = %v", got)
+	}
+	if n, ok := got[1].(datasource.NonFinite); !ok || !math.IsNaN(float64(n)) {
+		t.Errorf("value 1 = %#v, want NaN", got[1])
+	}
+	if got[3] != datasource.NonFinite(math.Inf(1)) || got[4] != datasource.NonFinite(math.Inf(-1)) {
+		t.Errorf("values 3 and 4 = %#v and %#v, want +Inf and -Inf", got[3], got[4])
+	}
+}
+
+func TestUnmarshalFramesIgnoresEntitiesOutsideTheValues(t *testing.T) {
+	frames, err := UnmarshalFrames([]byte(`[{"ref":"A","fields":[{"name":"Value","type":"number","values":[null],"entities":{"nan":[0,5],"inf":[-1]}}]}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := frames[0].Fields[0].Values; len(got) != 1 || got[0] == nil {
+		t.Fatalf("values = %#v", got)
+	}
+}

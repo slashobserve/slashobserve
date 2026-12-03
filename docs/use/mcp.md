@@ -424,7 +424,7 @@ The server keeps the lifecycle of every run session, whatever agent works in it:
 The guards, the grounding check, the preflight sweep and the routing of an investigation belong to [SlashObserve's own agent](../concepts/agent.md#guards), which keeps them in its own process; an outside agent keeps whatever guards of its own it needs:
 
 - The hypothesis ledger: with `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, an investigate run has `note_hypotheses`, which a connected agent gets only in an investigate run with a run token, never outside a run; the run stores the ledger it was last given.
-- Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
+- Whole series: an investigate run with a run token also has `read_series`, never outside a run, which gives every point of a range query as `[unix seconds, value]` per series, with NaN and infinite points apart in `non_finite` as `[unix seconds, "NaN"]`, `"+Inf"` or `"-Inf"`, at most 50 series and about `max_data_points` (10 to 150, default 120) points each, with `truncated` when it cut; the built-in agent sweeps with it before its first model call, and `query_range` stays the read for checking a query.
 - The finding: in a run of SlashObserve's own agent, `save_finding` also takes the agent's own `unverified`, `reads_refused` and `unchecked` and, for each cause (or a legacy `root_cause`), `signals`, `score`, `band` and `queries`, which the agent works out from what the run read; a connected agent's values for these are ignored, and its causes are stored without a score.
 - Task types: SlashObserve's own agent sorts an investigation into a [task type](../concepts/investigate.md#task-types) and sends it once as `report_run`'s `task`; the run then lists only that type's tools, and a call to another tool answers `unknown_tool` with a line naming the run's tools; `list_more_tools`, offered only in such a run, offers every investigation tool for the rest of the run, so list the tools again after it.
 - The cost limit: when `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` is set and `report_run` or `finish_run` reports `usage` whose cost reaches it, the answer has `stop: true` and the run ends as `budget_exhausted`.
@@ -1161,6 +1161,9 @@ Runs a query over a time range and returns a compact summary: up to 20 series wi
 - It takes `variables`, an object of variable name to a list of values for each `$variable` the query uses, and `dashboard_title` for `$__dashboard`.
 - It returns `step_ms`, the step the query ran at, which is the larger of window divided by `max_data_points` and the datasource's scrape interval.
   The `min`, `max` and `last` of a series are of those sampled points.
+- `non_null` counts the points that hold a value, NaN and infinite values included.
+  `min`, `max` and `last` read only finite values; `non_finite` counts the `nan`, `inf` and `neg_inf` points, and when a series ends on one, `last` is left out and `last_non_finite` is `NaN`, `+Inf` or `-Inf`.
+  A table cell holding one reads `NaN`, `+Inf` or `-Inf`.
   On a Prometheus datasource, when the step is longer than the scrape interval, the `note` says an extreme between samples is not shown and suggests `max_over_time` or `min_over_time` over the window as a `query_instant`.
 - It returns `executed`, the text each query ran as after variables and macros were expanded, when it was sent to the datasource.
   That shows what a `$job` or a `$__rate_interval` became.
@@ -1203,6 +1206,7 @@ It runs one instant query at `to` over a range as long as the window, so the fig
   Lines whose field does not parse are skipped.
 - `by` names up to 5 labels to group by, such as `service_name`; leave it out for one figure over everything matched.
 - The result holds `store`, the datasource type, `query`, the query that ran, and one entry per group in `values` (at most 20) with `value` at full precision, or `undefined` when nothing was counted, such as a ratio whose denominator did not grow.
+  A value that comes out infinite, such as a ratio whose numerator grew while its denominator did not, has `non_finite` `+Inf` or `-Inf` in place of `value`.
   With the grounding check on, a fact of a Loki result is the logs signal of a cause, and one of Prometheus is the metrics signal.
 - An empty result says so in `note`: no series matched, which does not show the value was zero, and the note first says why, as [Empty results](#empty-results) explains.
 - On Prometheus, `max`, `min` and `avg` are `measure_window`'s, and another datasource type answers `invalid_request`.
@@ -1217,6 +1221,7 @@ The datasource computes it from every sample or step, so a peak between the poin
 - A plain selector such as `queue_depth{service="orders"}` is measured over every stored sample.
   Any other expression is evaluated every `step`, 1 minute by default and 15 seconds for a time.
 - The result holds `query`, the PromQL that ran, `sampled`, and one entry per series in `values` (at most 20): `value` at full precision, or `at` and `seconds_after_from` for a time.
+  A value that is NaN or infinite has `non_finite` (`NaN`, `+Inf` or `-Inf`) in place of `value`, and a series whose time is not finite is left out.
 - `max` and `min` of a single series also carry `at`, when the value was first reached, when a 15 second step finds it.
 - An empty result says so in `note`: no series matched, which does not show the value was zero, and the note first says why, as [Empty results](#empty-results) explains.
 - A total, a ratio or a quantile over the window comes from `measure_aggregate`.
@@ -1564,6 +1569,7 @@ Returns the observation with `allowed_actions` and its blocks in order.
 - Each block has its `kind`, `state`, `position`, `width`, `height`, `version` and a short view.
 - The short view is Markdown clipped to 2,000 characters (`markdown_truncated`), a panel block's `title`, `type`, datasources, `variables` (the values it runs with) and its full `panel`, in the shape `update_block` takes, or a snapshot's `snapshot_id`.
 - A snapshot block also has its frozen panel's `title`, `type` and `unit`, its `from` and `to`, and a `data` summary of at most 10 series within 1.5 KiB, each with its `name`, the `labels` that differ between the series (at most 5), `points`, `min`, `max` and `last` and the times `min_at` and `max_at`; `series_total` counts them all and `other_frames` counts the frames that are not series.
+  `min`, `max` and `last` read only finite values, and `non_finite` and `last_non_finite` report NaN and infinite values as `query_range` does.
   A snapshot never carries query text, so none is shown.
   When the snapshot cannot be read, the block has `data_error` instead of the summary.
 - `blocks_truncated` says the rest did not fit.
