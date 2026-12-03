@@ -3,11 +3,10 @@ import type { ReactNode } from "react"
 import type { ObserveRequest } from "@/observe/queries"
 import { cn } from "@/lib/utils"
 
-import { StageTrack } from "@/bench/run-parts"
-import { runKindOf, runStateOf } from "@/bench/run-record"
+import { RunHeaderLine, StageTrack } from "@/bench/run-parts"
 
 import { stepMarks, stepsLabel, type StepMark } from "./thread-answer-model"
-import { KindChip, StateChip, threadCardClass } from "./thread-chips"
+import { threadCardClass } from "./thread-chips"
 
 const markClasses: Record<StepMark, string> = {
   ok: "bg-status-ok",
@@ -42,14 +41,9 @@ export function ThreadRunCard({
   run: ObserveRequest
   status: ReactNode
 }) {
-  const kind = runKindOf(run)
-  const state = runStateOf(run, kind)
   return (
     <div className={threadCardClass}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <KindChip kind={kind} />
-        <StateChip>{state.word}</StateChip>
-      </div>
+      <RunHeaderLine run={run} detail={run} />
       <p className="text-[13px] font-medium wrap-anywhere">{run.title}</p>
       <StageTrack stage={run.usage?.stage} finished={false} />
       <StepStrip run={run} />

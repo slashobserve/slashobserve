@@ -13,6 +13,7 @@ import { observeRequestQuery, type ObserveRequest } from "@/observe/queries"
 import { cn } from "@/lib/utils"
 
 import { evidenceItems, type EvidenceItem } from "@/bench/claims-model"
+import { RunKindChip } from "@/bench/run-parts"
 import { runKindOf, windowText } from "@/bench/run-record"
 import { tookText } from "@/chat/turn-model"
 
@@ -30,7 +31,7 @@ import {
   evidenceNumeral,
   isSharedAsk,
 } from "./thread-answer-model"
-import { KindChip, SharedAskChip, threadCardClass } from "./thread-chips"
+import { SharedAskChip, threadCardClass } from "./thread-chips"
 
 const FindingMarkdown = lazy(() =>
   import("@/findings/finding-markdown").then((module) => ({
@@ -228,8 +229,8 @@ export function ThreadAnswer({
         </div>
       ) : run === undefined ? null : (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <KindChip kind={runKindOf(run)} />
-          <span className="font-mono text-[11px] text-muted-foreground">
+          <RunKindChip kind={runKindOf(run)} />
+          <span className="font-mono text-xs text-muted-foreground">
             {answerMetaText(
               run.steps.length,
               tookText(run.started_at, run.finished_at)

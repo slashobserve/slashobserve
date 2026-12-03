@@ -77,7 +77,7 @@ An agent request sent from a comment shows inside its thread, as one status line
 - "`<name>` was asked" for a connected agent.
 - The agent's reply once it ends.
 
-While the built-in agent runs an investigation, the line sits in a card that also shows the kind, the stage it is in, such as "Testing", the question, the stage track (Orient, Hypothesize, Test, Conclude) and a mark for each step.
+While the built-in agent runs an investigation, the line sits in a card that also shows the kind, the stage it is in, such as "Testing", the step it is on with its cost so far and time window, the question, the stage track (Orient, Hypothesize, Test, Conclude) and a mark for each step.
 The card never shows the hypothesis ledger, which only the person who asked and Admins read in the run.
 
 **View the run** opens the run's conversation at `/c/<id>`, and a reply of the built-in agent that carries no answer has the same link.
