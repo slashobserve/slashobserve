@@ -30,6 +30,7 @@ import { useCreateObservation } from "@/observations/queries"
 
 import { parseHomeTab, type HomeTab } from "./home-tab"
 import { ImportStart } from "./import-start"
+import { noDatasourcePlaceholder, useNoDatasource } from "./no-datasources"
 
 type Props = {
   tab: HomeTab
@@ -80,6 +81,7 @@ function NewObservationTab({ autoFocus }: { autoFocus: boolean }) {
 }
 
 function AskTab({ autoFocus }: { autoFocus: boolean }) {
+  const noDatasource = useNoDatasource()
   const model = useComposer({
     subject: null,
     place: { kind: "chat", chatId: null },
@@ -93,7 +95,8 @@ function AskTab({ autoFocus }: { autoFocus: boolean }) {
       framed={false}
       importLink={false}
       rows={3}
-      placeholder={composerPlaceholder}
+      disabled={noDatasource}
+      placeholder={noDatasource ? noDatasourcePlaceholder : composerPlaceholder}
       autoFocus={autoFocus}
       promptPicker
     />
