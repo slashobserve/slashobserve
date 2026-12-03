@@ -19,7 +19,7 @@ The modules of `slashobserve_bench/`:
 | `api.py` | The HTTP client for the SlashObserve API and the wait for a run's end. |
 | `server.py` | Starts the throwaway server and Postgres containers. |
 | `atif.py` | Maps a run to an ATIF trajectory. |
-| `loop_options.py` | The loop settings every adapter sends, and the record of exactly what was sent, `server default` for what was not; see [Server defaults](#server-defaults). |
+| `loop_options.py` | The loop settings and Code Mode every adapter sends, and the record of exactly what was sent, `server default` for what was not; see [Server defaults](#server-defaults) and [Code Mode](#code-mode). |
 | `ledger.py` | The job spend cap. |
 | `replay.py` | Copies and rekeys the replay fixtures for a task. |
 | `o11y.py` | The o11y-bench module. |
@@ -166,6 +166,7 @@ With `--model replay/replay` it needs no key: it writes a replay fixture for eac
 The adapter cannot read the server's defaults from outside, and they differ between images (see [Server defaults](#server-defaults)), so it does not rely on them.
 The loop, its ceiling, the preflight sweep and finding grounding are always sent, with the adapter's defaults when they are not given, and those match the defaults of an image with task types.
 `investigation_calls` is sent only when given, because unset it means one limit per task type on an image with task types, which one number cannot express.
+`code_mode` is sent only when given too, because the server keeps Code Mode off unless it is set.
 A given `--ak` value always wins over the adapter's default.
 The results file records under `settings` exactly what was sent, and `server default` for a setting that was not sent, so a job that leaves an option unset agrees with one that sets the adapter's default; a job whose trials disagree on them is refused.
 
@@ -180,6 +181,7 @@ The results file records under `settings` exactly what was sent, and `server def
 | `investigation_calls_max` | `40`, or `investigation_calls` when that is higher | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX`, 6 to 60, always sent; the adapter refuses a value below `investigation_calls`, or below 12 when that is unset, because an older image starts at 12 and refuses a lower ceiling. |
 | `finding_grounding` | `enforce` | `SLASHOBSERVE_AGENT_FINDING_GROUNDING`: `off` or `enforce`, always sent. |
 | `investigation_brief` | `on` | `SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF`: `on` or `off`, always sent; the preflight sweep of the datasources before an investigation's first model call, which `off` leaves out for a baseline. |
+| `code_mode` | server default, not sent | `SLASHOBSERVE_AGENT_CODE_MODE`: `true` or `false`; `true` gives the built-in agent `run_code` in investigations and chat questions; see [Code Mode](#code-mode). |
 | `run_max_cost_usd` | unset | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`: the server fails a run with `budget_exhausted` once its cost reaches it. The server refuses to start with it set when the model has no price, the replay model included. |
 | `spend_cap_usd`, `ledger_path` | unset | The job cap and its ledger file, which go together; see below. |
 | `wall_timeout_sec` | 540 | How long a trial may take from the start of `run`, server start-up included, under Harbor's 600 second agent timeout. |
@@ -206,6 +208,7 @@ What omitting an option means:
 - `investigation_loop`, `investigation_calls_max`, `investigation_brief` and `finding_grounding`: the adapter sends `true`, 40, `on` and `enforce`, so both kinds of image run with them, as far as the image has the setting.
 - `investigation_calls`: nothing is sent, so an image with task types gives each investigation its task type's limit and an older image gives 12; the results file records `server default`, and each attempt's `call_limit` is the limit the run ended with when the server returns it.
 - `llm_effort`: nothing is sent, so the server picks the effort per run as in the table; the results file records `server default`.
+- `code_mode`: nothing is sent, so the server keeps Code Mode off; the results file records `server default`.
 
 The configuration reference in the repository's `docs/reference/configuration.md` is the source of these values.
 
@@ -221,6 +224,22 @@ The SREGym runner takes the same values as `--investigation-calls 12 --investiga
 On `anthropic`, add `--ak llm_effort=medium` (`--llm-effort medium` for SREGym) to keep the older effort too, because unset an investigation now runs at `high`.
 Task types still sort the question and narrow its tools on such an image, since no setting turns them off, so the baseline is the older limits and loop, not the older server.
 Finding grounding `off` also leaves a finding's causes unscored, so the ORCA-bench report and the SREGym diagnosis name every cause as stated (see [Finding grounding](#finding-grounding)).
+
+### Code Mode
+
+`code_mode=true` starts the server with `SLASHOBSERVE_AGENT_CODE_MODE=true`, which gives the built-in agent `run_code` in investigations and chat questions: one tool call runs a short TypeScript program over the run's read tools, and only what it prints goes back to the model.
+The server's default is off, so the adapters send the setting only when `code_mode` is given, and `false` is sent as given.
+The results file records `true` or `false` as sent, or `server default`, and the ORCA-bench and SREGym `notes.txt` say the same.
+Code Mode on and off record different settings, so a job whose trials mix them is refused, and the comparison is two jobs over the same tasks, one with `--ak code_mode=true` and one without, each written to its own results file:
+
+```sh
+--ak code_mode=true
+```
+
+The SREGym runner takes it as `--code-mode true`.
+An image older than the setting ignores it and runs without `run_code`, so compare the two jobs on one image built with Code Mode.
+Code Mode is not the ORCA-bench `code_context`, which decides whether the run can read the demo's source code; the two are set apart.
+See the repository's `docs/concepts/investigate.md#code-mode` for what a program may call and its limits.
 
 ### Finding grounding
 
@@ -402,7 +421,7 @@ It runs on Harbor 0.20.0 with a patched `Task.checksum`, while o11y-bench pins H
 | `report.md` | The report that was written to `/app/report.md`. |
 | `trajectory.json`, `run.json`, `server.log` | As for o11y-bench. |
 | `codeserver.log` | The code server's log, when the trial started one. |
-| `notes.txt` | How traces were read, the finding grounding and loop settings that were sent, which code context applied, and the judge caveat. |
+| `notes.txt` | How traces were read, the finding grounding, loop and Code Mode settings that were sent, which code context applied, and the judge caveat. |
 
 The options are those of o11y-bench without `network`, plus `code_context`, `codeserver_image` (default `slashobserve-codeserver:local`) and `span_index` (`true`, the default, or `false`), and `wall_timeout_sec` defaults to 3300 under the task's 3600 second agent timeout.
 Leaderboard rules forbid a timeout or resource override, so leave Harbor's at their defaults.
@@ -595,7 +614,7 @@ A run that stops before the investigation (no `diagnosis` stage, the tool not ap
 | `diagnosis.txt` | The text submitted. |
 | `submission.json` | The conductor's answer to the submission, or the error. |
 | `trajectory.json`, `run.json`, `server.log` | As for o11y-bench; SREGym keeps this `trajectory.json`, because it has no converter for this agent. |
-| `notes.txt` | How each store was reached, the finding grounding and loop settings that were sent, whether kubectl was approved and marked read-only, and that no mitigation was submitted. |
+| `notes.txt` | How each store was reached, the finding grounding, loop and Code Mode settings that were sent, whether kubectl was approved and marked read-only, and that no mitigation was submitted. |
 
 The options are those of ORCA-bench without `code_context`, as `--` flags, plus `--conductor-url`, `--mcp-url`, `--prometheus-url`, `--loki-url`, `--kubectl-wait-sec`, `--without-kubectl` and `--out`.
 `--without-kubectl` is for a telemetry-only baseline, or for a run on an image older than 0.1.6, which cannot approve the tool.

@@ -533,6 +533,7 @@ class Runner:
         self._note("mitigation: not submitted; this adapter answers the diagnosis stage only")
         self._note(self.options.grounding_note())
         self._note(self.options.loop_note())
+        self._note(self.options.code_mode_note())
         forwards: list[PortForward] = []
         network = f"slashobserve-sregym-{secrets.token_hex(4)}"
         stack = None
@@ -654,6 +655,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--investigation-calls-max", type=int)
     run.add_argument("--finding-grounding", choices=("off", "enforce"))
     run.add_argument("--investigation-brief", choices=("on", "off"))
+    run.add_argument("--code-mode", choices=("true", "false"))
     run.add_argument("--run-max-cost-usd", type=float)
     run.add_argument("--spend-cap-usd", type=float)
     run.add_argument("--ledger-path")
@@ -674,8 +676,9 @@ def options_from(args: argparse.Namespace, env: dict[str, str]) -> Options:
         for key, value in vars(args).items()
         if key not in ("command", "without_kubectl") and value is not None
     }
-    if "investigation_loop" in values:
-        values["investigation_loop"] = values["investigation_loop"] == "true"
+    for flag in ("investigation_loop", "code_mode"):
+        if flag in values:
+            values[flag] = values[flag] == "true"
     values.setdefault("model", env.get("AGENT_MODEL_ID"))
     values.setdefault("conductor_url", conductor_url(env))
     values.setdefault("mcp_url", mcp_url(env))

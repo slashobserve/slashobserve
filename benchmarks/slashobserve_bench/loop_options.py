@@ -16,6 +16,7 @@ class LoopOptions(BaseModel):
     investigation_calls_max: int | None = Field(default=None, ge=6, le=60)
     finding_grounding: Literal["off", "enforce"] | None = None
     investigation_brief: Literal["on", "off"] | None = None
+    code_mode: bool | None = None
 
     @property
     def effective_loop(self) -> bool:
@@ -39,6 +40,11 @@ class LoopOptions(BaseModel):
         source = "as given" if self.finding_grounding else "the adapter's default"
         return f"finding grounding: {self.effective_grounding} ({source}); causes are scored and banded only with report or enforce, and an image without the setting ignores it"
 
+    def code_mode_note(self) -> str:
+        if self.code_mode is None:
+            return f"code mode: {SERVER_DEFAULT}, not sent, so the agent has no run_code"
+        return f"code mode: {str(self.code_mode).lower()} (as given); an image without the setting ignores it"
+
     def loop_note(self) -> str:
         calls = self.investigation_calls or f"{SERVER_DEFAULT}, by task type on an image with task types and {OLDER_IMAGE_CALLS} on an older one"
         return (
@@ -60,10 +66,12 @@ class LoopOptions(BaseModel):
             "investigation_calls_max": self.effective_calls_max,
             "finding_grounding": self.effective_grounding,
             "investigation_brief": self.effective_brief,
+            "code_mode": self.code_mode,
         }
 
     def recorded_loop_settings(self) -> dict[str, Any]:
         return {
             **self.server_settings(),
             "investigation_calls": self.investigation_calls or SERVER_DEFAULT,
+            "code_mode": SERVER_DEFAULT if self.code_mode is None else self.code_mode,
         }

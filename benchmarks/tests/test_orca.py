@@ -238,7 +238,13 @@ def test_code_context_is_a_module_and_function():
     ("value", "mode"), [(None, "codeserver"), ("off", "off"), ("my.module:register", "hook")]
 )
 def test_code_context_picks_the_code_server_off_or_a_hook(value, mode):
-    assert orca.Options(code_context=value).code_mode == mode
+    assert orca.Options(code_context=value).code_source == mode
+
+
+def test_code_mode_is_its_own_option_beside_the_code_context():
+    options = orca.Options(code_mode="true", code_context="off")
+    assert (options.code_mode, options.code_source) == (True, "off")
+    assert orca.Options().code_mode is None
 
 
 def test_a_code_context_that_is_neither_off_nor_a_hook_is_refused():
