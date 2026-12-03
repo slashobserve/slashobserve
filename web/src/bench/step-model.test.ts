@@ -130,6 +130,31 @@ describe("stepProblem", () => {
     })
   })
 
+  it("reads a member's unknown datasource as one they cannot read", () => {
+    expect(
+      stepProblem(
+        step({ status: "error", code: "unknown_datasource", message: "x" }),
+        [notChecked("no_access", "payments")]
+      )
+    ).toEqual({
+      tone: "no-access",
+      text: "You cannot read payments (Admins only). Answered without it.",
+      action: null,
+    })
+    expect(
+      stepProblem(
+        step({ status: "error", code: "unknown_datasource", message: "x" }),
+        [notChecked("no_access", "payments"), notChecked("no_access", "ledger")]
+      )
+    ).toMatchObject({ tone: "failed", text: "x" })
+    expect(
+      stepProblem(
+        step({ status: "error", code: "unknown_datasource", message: "x" }),
+        []
+      )
+    ).toMatchObject({ tone: "failed", text: "x" })
+  })
+
   it("falls back to the step's message", () => {
     expect(
       stepProblem(step({ status: "error", message: "bad query" }), [])

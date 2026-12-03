@@ -71,6 +71,14 @@ function soleName(
   return only?.datasource_name ?? only?.name ?? null
 }
 
+function noAccess(name: string): StepProblem {
+  return {
+    tone: "no-access",
+    text: `You cannot read ${name} (Admins only). Answered without it.`,
+    action: null,
+  }
+}
+
 export function stepProblem(
   step: Pick<
     AgentStep,
@@ -109,11 +117,11 @@ export function stepProblem(
       }
     case "admins_only_datasource": {
       const name = soleName(notChecked, "no_access")
-      return {
-        tone: "no-access",
-        text: `You cannot read ${name ?? "this datasource"} (Admins only). Answered without it.`,
-        action: null,
-      }
+      return noAccess(name ?? "this datasource")
+    }
+    case "unknown_datasource": {
+      const name = soleName(notChecked, "no_access")
+      if (name !== null) return noAccess(name)
     }
   }
   const refusal = stepRefusalText(step)
