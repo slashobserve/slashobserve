@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { renderWithProviders } from "@/test/render"
@@ -32,6 +33,31 @@ function renderFailure(
     />,
     { route }
   )
+}
+
+const usage = {
+  provider: "anthropic",
+  model: "m",
+  input_tokens: 0,
+  output_tokens: 0,
+  cache_read_tokens: 0,
+  cache_write_tokens: 0,
+  model_calls: 40,
+  repair_rounds: 0,
+  tool_calls: 0,
+  failed_calls: 0,
+  retries: 0,
+  model_ms: 0,
+  tool_ms: 0,
+  max_save_output_tokens: 0,
+  build_saves: 0,
+  renewals: 0,
+  compactions: 0,
+  nudges: 0,
+  save_now_refusals: 0,
+  stalled_turns: 0,
+  one_panel_refusals: 0,
+  cost_usd: null,
 }
 
 const dashboardId = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
@@ -131,30 +157,70 @@ describe("TurnFailure", () => {
     )
   })
 
-  it("titles a failed question as a question and prints the reason once", async () => {
+  it("says in one sentence where a question failed, with no title", async () => {
     renderFailure("no_progress", {
       intent: "ask",
       kind: "build",
       error: "the agent stopped making progress",
     })
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The question could not be answered"
-    )
-    expect(screen.queryByText(/could not be built/i)).toBeNull()
+    const alert = await screen.findByRole("alert")
+    expect(alert).not.toHaveTextContent(/could not be/)
+    expect(alert).toHaveTextContent("The agent stopped making progress.")
     expect(
       screen.getAllByText("The agent stopped making progress.")
     ).toHaveLength(1)
   })
 
-  it("titles a question the same for a viewer with no actions", async () => {
-    renderFailure("no_progress", {
+  it("names the step a run with steps failed at, and keeps the raw error behind Details", async () => {
+    const user = userEvent.setup()
+    renderFailure("rate_limited", {
       intent: "ask",
       kind: "build",
-      allowed_actions: [],
+      error: "the model provider is rate limiting requests",
+      steps: [
+        {
+          at: "2026-12-03T10:00:00Z",
+          attempt: 1,
+          phase: "discover",
+          tool: "list_datasources",
+          status: "ok",
+          message: "Listed 5 datasources",
+          duration_ms: 100,
+        },
+      ],
     })
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The question could not be answered"
+      "The model returned an error at step 2 (rate limited by the provider). Wait a minute, then try again."
     )
+    const raw = screen.getByText(
+      "The model provider is rate limiting requests."
+    )
+    expect(raw).not.toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Details" }))
+    expect(raw).toBeVisible()
+    expect(screen.getByText("Code rate_limited")).toBeVisible()
+  })
+
+  it("says what an investigation stopped at its ceiling keeps, with no Details", async () => {
+    renderFailure("call_ceiling", {
+      intent: "ask",
+      kind: "investigate",
+      error: "the investigation used every model call",
+      allowed_actions: ["continue"],
+      usage: {
+        ...usage,
+        call_ceiling: 30,
+        stage: "test",
+        hypotheses: [
+          { id: "h1", text: "a", status: "ruled_out", evidence: ["x", "y"] },
+          { id: "h2", text: "b", status: "open", evidence: ["z"] },
+        ],
+      },
+    })
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Stopped at the 30-call ceiling in Test. H2 is still open; 3 pieces of evidence are kept."
+    )
+    expect(screen.queryByRole("button", { name: "Details" })).toBeNull()
   })
 
   it("keeps the dashboard title for an ask that built panels, whatever the viewer may do", async () => {

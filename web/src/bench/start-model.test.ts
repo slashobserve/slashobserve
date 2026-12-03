@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  changedHeading,
+  benchKind,
+  benchState,
+  benchWindow,
+  changedCaption,
   followUpQuestions,
   movePrompts,
-  moveText,
+  moveTone,
+  scopePlaceholder,
   signalReadOf,
   suggestedCaption,
   suggestionStart,
@@ -45,13 +49,14 @@ describe("start page signals", () => {
     const replay = { ...draft, asOf: "1763110800000" }
     expect(signalReadOf(replay, true)?.asOf).toBe("1763110800000")
     expect(signalReadOf(replay, false)).toBeNull()
-    expect(suggestedCaption(draft)).toBeNull()
-    expect(suggestedCaption(replay)).toBe("Suggested as of 14 Nov 09:00 UTC")
-    expect(changedHeading(draft)).toBe(
-      "What changed · Last 1 hour against the window before"
+    expect(suggestedCaption(draft)).toBe(
+      "Built from the services and signals it found"
     )
-    expect(changedHeading(replay)).toBe(
-      "What changed · Last 1 hour as of 14 Nov 09:00 UTC against the window before"
+    expect(suggestedCaption(replay)).toBe(
+      "Built from what the data held as of 14 Nov 09:00 UTC"
+    )
+    expect(changedCaption(replay, ["prom"], 300)).toBe(
+      "The biggest moves in the 1h before 14 Nov 09:00 UTC, against the hour before. Read from prom."
     )
   })
 
@@ -62,7 +67,6 @@ describe("start page signals", () => {
       change: "up 6x",
       since: "2026-11-14T20:41:00Z",
     } as const
-    expect(moveText(move)).toBe("errors per minute up 6x")
     expect(movePrompts(move, "UTC")).toEqual({
       investigate: "Why is payments errors per minute up 6x since 20:41?",
       ask: "How did payments errors per minute change against the window before?",
@@ -108,5 +112,107 @@ describe("start page signals", () => {
         prompt: "Which checkout routes are slowest right now?",
       },
     ])
+  })
+
+  it("says what the moves compare and where they were read", () => {
+    expect(changedCaption(draft, ["prom", "ch"], 300)).toBe(
+      "The biggest moves in the last 1h, against the hour before. Read from prom and ch every 5 minutes."
+    )
+    expect(changedCaption({ ...draft, from: "now-30m" }, [], 60)).toBe(
+      "The biggest moves in the last 30m, against the 30 minutes before."
+    )
+    expect(
+      changedCaption({ ...draft, from: "now-6h" }, ["a", "b", "c"], 60)
+    ).toBe(
+      "The biggest moves in the last 6h, against the 6 hours before. Read from a, b and c every minute."
+    )
+  })
+
+  it("marks a move by whether it is bad news", () => {
+    expect(moveTone({ measure: "errors_per_minute", direction: "up" })).toBe(
+      "critical"
+    )
+    expect(moveTone({ measure: "errors_per_minute", direction: "down" })).toBe(
+      "none"
+    )
+    expect(moveTone({ measure: "p95_latency_ms", direction: "up" })).toBe(
+      "warning"
+    )
+    expect(
+      moveTone({ measure: "requests_per_second", direction: "down" })
+    ).toBe("warning")
+    expect(moveTone({ measure: "requests_per_second", direction: "up" })).toBe(
+      "none"
+    )
+  })
+
+  it("words the box from the scope", () => {
+    const three = { ...draft, services: ["checkout", "payments", "frontend"] }
+    expect(scopePlaceholder(three, false)).toBe(
+      "Ask about checkout, payments and frontend in the last 1h"
+    )
+    expect(scopePlaceholder(three, true)).toBe("Ask about the last 1h")
+    expect(
+      scopePlaceholder(
+        { ...three, services: [...three.services, "cart"] },
+        false
+      )
+    ).toBe("Ask about checkout, payments, frontend and 1 more in the last 1h")
+    expect(scopePlaceholder({ ...draft, services: [] }, false)).toBe(
+      "Ask about the last 1h"
+    )
+    expect(
+      scopePlaceholder({ ...draft, asOf: "1763110800000", services: [] }, false)
+    ).toBe("Ask about the last 1h as of 14 Nov 09:00 UTC")
+    expect(
+      scopePlaceholder(
+        { ...draft, from: "1763107200000", to: "1763110800000" },
+        false
+      )
+    ).toBe("Ask about checkout in this window")
+  })
+})
+
+describe("recent chats", () => {
+  const now = Date.parse("2026-11-14T21:00:00Z")
+  const live = {
+    from: "now-1h",
+    to: "now",
+    time_zone: "UTC",
+    as_of: null,
+  }
+
+  it("says the window, with when it ends unless it ends now", () => {
+    expect(benchWindow(null, now)).toBeNull()
+    expect(benchWindow(live, now)).toBe("1h")
+    expect(benchWindow({ ...live, from: "now-24h" }, now)).toBe("24h")
+    expect(benchWindow({ ...live, as_of: "2026-11-14T19:02:00Z" }, now)).toBe(
+      "1h · 19:02"
+    )
+    expect(benchWindow({ ...live, as_of: "2026-11-12T19:02:00Z" }, now)).toBe(
+      "1h · 12 Nov 19:02"
+    )
+    expect(
+      benchWindow(
+        {
+          ...live,
+          from: String(Date.parse("2026-11-14T13:00:00Z")),
+          to: String(Date.parse("2026-11-14T19:00:00Z")),
+          time_zone: "Asia/Kolkata",
+        },
+        now
+      )
+    ).toBe("6h · 00:30")
+  })
+
+  it("names the kind and the state of a bench", () => {
+    expect(
+      benchKind({ dashboard_id: null, last_turn: { investigation: true } })
+    ).toBe("investigate")
+    expect(benchKind({ dashboard_id: "d1", last_turn: null })).toBe("dashboard")
+    expect(benchKind({ dashboard_id: null, last_turn: null })).toBe("ask")
+    expect(benchState("succeeded").word).toBe("Answered")
+    expect(benchState("canceling").word).toBe("Running")
+    expect(benchState("failed").word).toBe("Stopped")
   })
 })

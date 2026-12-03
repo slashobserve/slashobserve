@@ -720,7 +720,7 @@ describe("AskPopover", () => {
       await screen.findByRole("button", { name: "Stop the run" })
     )
     await waitFor(() => expect(cancels).toHaveLength(1))
-    expect(await screen.findByText("You stopped this run")).toBeVisible()
+    expect(await screen.findByText("You stopped this run.")).toBeVisible()
     expect(screen.getByRole("dialog")).toBeVisible()
     expect(useCanvasTool.getState().openTurn).not.toBeNull()
   })

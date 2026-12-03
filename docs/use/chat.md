@@ -32,21 +32,30 @@ On a phone the bar folds into one line, such as "Last 1 hour · 5 datasources ·
 
 ### Start from what changed
 
-Under the box on the Ask page, the questions come from your data for the scope: [Suggested questions](#suggested-questions) such as "Investigate Why did payments errors rise at 20:41?".
-Choosing an ask or an investigation starts it at once with the scope; choosing a change to a dashboard opens the box with the text and the dashboard as a chip, so you check it and press Enter.
-Until the server has suggestions, or when it has none, the box shows the [example prompts](#footer-chips-and-examples) instead.
+The Ask page puts the scope bar at the top, above "What do you want to see?" and the line "Every answer here is for the scope above. Change it once, every run uses it.".
+The box sits at the bottom of the page, and its placeholder names the scope, such as "Ask about checkout, payments and frontend in the last 1h"; on a phone it reads "Ask about the last 1h".
 
-**What changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments, errors per minute up 6x since 20:41".
-Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed.
-Both start a new chat with the scope.
+Under the heading, **Suggested for this scope** lists [Suggested questions](#suggested-questions) built from the services and signals the scope found, one per row with its kind (Ask, Investigate or Revise), such as "Investigate Why did payments errors rise at 20:41?".
+On a phone the list is headed "Start from what is happening".
+Choosing an ask or an investigation starts it at once with the scope; choosing a Revise opens the box with the text and the dashboard as a chip, so you check it and press Enter.
+Until the server has suggestions, or when it has none, the rows show the [example prompts](#footer-chips-and-examples) instead.
+
+On a wide window a side panel beside the page has two tabs.
+**Changed** lists the biggest [moves per service](#what-changed) in the window against the window before it, such as "payments errors per minute, up 6x", under a line such as "The biggest moves in the last 1h, against the hour before. Read from prom and ch every 5 minutes."
+A rise in errors is marked red, and a rise in latency or a drop in traffic amber.
+Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed; both start a new chat with the scope.
+**Datasources** lists each datasource in the scope with its health and when it was last checked.
+**What changed** in the top bar closes the panel and opens it again; closed, and on a narrower window or a phone, the moves are listed under the suggestions.
 
 Suggestions and changes show for a window that ends now and lasts from 5 minutes to 24 hours.
-While an Admin replays a past moment with **As of**, they read the data as of that moment and say so in their heading.
+While an Admin replays a past moment with **As of**, they read the data as of that moment and say so.
+
+**Your recent chats** lists your five latest chats with **All chats**; see [Find, rename, pin and delete your chats](#find-rename-pin-and-delete-your-chats).
 
 ## Ask for a dashboard
 
 1. On Home, open **Ask Observe Agent**, or open `/ask`.
-2. Click the box that reads "Ask a question or describe a dashboard, like: checkout health by pod, last 6h" and press Enter.
+2. Click the box and press Enter; on Home it reads "Ask a question or describe a dashboard, like: checkout health by pod, last 6h", and on the Ask page it names the scope.
    For example: `checkout p99 latency, last 6h`.
    Shift+Enter adds a line.
 3. The chat opens at `/c/<request id>`.
@@ -438,11 +447,13 @@ The run itself goes on server-side either way.
 
 ### When a run fails
 
-A failed request shows "The dashboard could not be built" (or "The dashboard could not be updated" for a follow-up).
-Below it you see what the failure means, the reason the server stored, and what to do next.
+A failed request says in one sentence where it failed, such as "The model returned an error at step 5 (rate limited by the provider).", then what to do next, with its action beside it.
+A failed build or follow-up starts with "The dashboard could not be built." or "The dashboard could not be updated."
+**Details** opens the reason the server stored and the failure code.
 The advice to save or continue a build shows only while a build is left to save or continue.
 Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` and `model_call_limit` "Ask an admin about the limit, or try again."
-A run you stopped shows "You stopped this run" instead.
+An investigation that can resume or continue says "Evidence so far is kept." in place of the advice.
+A run you stopped shows "You stopped this run." instead.
 
 | Code | What it means | What to do |
 | --- | --- | --- |
@@ -462,14 +473,15 @@ A run you stopped shows "You stopped this run" instead.
 | `no_finding` | The agent ended without writing a finding. | Ask a narrower question, with the service and the time range. |
 | `budget_exhausted` | The run reached the server's cost limit. | Save what was built or continue it, or ask an admin about the limit. |
 | `model_call_limit` | The run reached the server's limit of model calls. | Save what was built or continue it, or ask an admin about the limit. |
-| `call_ceiling` | The investigation used every model call up to its ceiling before it concluded. Its evidence and hypotheses are kept. | Continue it with more calls, or ask a narrower question. |
-| `daily_spend_limit` | The workspace reached its daily spend limit for the agent, so the run did not start. | Try again after midnight UTC, or ask an admin to raise the limit. |
+| `call_ceiling` | Stopped at the 30-call ceiling in Test. H1 is still open; 4 pieces of evidence are kept. | Continue it with more calls, or ask a narrower question. |
+| `daily_spend_limit` | The workspace reached its daily agent spend limit. An admin can raise it in Settings. | Try again after midnight UTC, or ask an admin to raise the limit. |
 | `daily_spend_unread` | The server could not read today's agent spend, so the run did not start. | Try again. |
 | `agent_unavailable` | No outside agent took this run within 10 minutes. | Check that the agent is connected and asking for work, then try again. |
 | `agent_failed` | The outside agent said it could not finish the run. | Read its message, then try again. |
 
 For `validation_exhausted` and `check_failed`, the reason names the panels that kept failing.
-For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit.
+For `call_ceiling`, the sentence names the ceiling, the stage and the open hypotheses, and counts the evidence lines of the ledger, each when the run has it; with none it reads "Its evidence and hypotheses are kept."
+For `daily_spend_limit`, an Admin also gets **Open settings**, whose Agent card shows today's spend against the limit, and anyone else reads "or try again after midnight UTC" at the end.
 A code not in the table shows the server's reason alone.
 
 An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
@@ -504,8 +516,8 @@ A run that a server shutdown interrupts goes back to the queue and starts again,
 ## Find, rename, pin and delete your chats
 
 Home's **Recent chats** lists the five chats you asked in most recently, and **All chats** opens the Chats page at `/chats`.
-The Ask page's Recent chats shows the same rows.
 A chat is one row however many turns it has: its title, how many turns it has, and the dashboard it is about, if any, with the time of its last message.
+The Ask page's **Your recent chats** lists the same five chats, each with an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
 
 On the Chats page:
 
@@ -755,7 +767,7 @@ A run has no cap on model calls and no time limit by default.
 It stops after three rejected saves in a row, when it stops making progress, or when the person who asked cancels it.
 Reading past the limit of model calls without a save, or repeating a save, are examples of no progress.
 An administrator can set a time limit, a cost limit (`SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`) and a limit of model calls (`SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`), and a run stops when it reaches any of them.
-When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with "The question could not be answered" when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
+When a run stops early, the conversation ends with "The dashboard could not be built" and a **Try again** button, or with one sentence saying where it stopped when you asked a question in a chat and no dashboard was started; when it kept a build, you can also continue it.
 
 When the agent answers a question after its reads were refused at its limit of model calls, the answer ends with a line saying reading stopped early and the counts may be partial.
 The limit is twelve calls for a message in a chat with no dashboard or observation until it saves its first panel, and for an investigation or a question about a dashboard or an observation it depends on the kind of question, from twelve to thirty, unless `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` (6 to 60) sets one number for all of those.
@@ -836,7 +848,7 @@ A service and measure found in several sources is taken from the first of Promet
 The server builds every query itself, under a 15 second timeout and fixed series and row limits, and calls no model, so the same data always gives the same moves.
 Each datasource's reading is kept for 5 minutes, so the start page reads each datasource at most once every 5 minutes per window.
 `read` names the datasources the moves came from and when each was read, and `unavailable` names the rest: a type or index it does not read (`unsupported`, with a message that says why), a datasource with no span metrics or spans (`no_span_data`), a partial answer (`refused`), or one that failed or took longer than 20 seconds.
-`service` and `datasource`, each repeatable, narrow the answer to the bench's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
+`service` and `datasource`, each repeatable, narrow the answer to the chat's scope, and `limit` (1 to 20, default 5) sets how many moves come back.
 
 #### Suggested questions
 
@@ -856,7 +868,7 @@ The version comes from what the data holds: the `service_version` label on the s
 When no source carries versions, the question is left out.
 
 `tz` sets the time zone the times are written in, such as `Asia/Kolkata`, and `at` carries the same time in UTC.
-`window`, `service` and `datasource` take the bench's scope, as for what changed.
+`window`, `service` and `datasource` take the chat's scope, as for what changed.
 
 #### As of a past moment
 
@@ -866,7 +878,7 @@ A replayed time keeps its own cached readings, apart from the live ones.
 Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a time in the future answers 400.
 
 While an Admin replays a past moment with **As of** on the Ask page, the page passes that time, so the suggestions and **What changed** still show, read as of it.
-The suggestions then carry the line "Suggested as of 14 Nov 09:00 IST", and the list reads "What changed · Last 1 hour as of 14 Nov 09:00 IST against the window before".
+The suggestions then read "Built from what the data held as of 14 Nov 09:00 IST", and the changes "The biggest moves in the 1h before 14 Nov 09:00 IST, against the hour before."
 
 Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
 The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
@@ -900,10 +912,17 @@ Each run records the scope it ran with as `scope`, so a reader sees what it was 
 
 A finished question in a chat can be asked again over another window, at another replay time or in another time zone, so you can compare the answers side by side.
 
-In the chat, **Re-run** under a finished run opens a small form: **Last 1 hour**, **Same window the day before**, **Last 6 hours** or **Custom**, the time zone, and for an Admin the clock, **Live** or **As of a past time**.
-The re-run joins the chat as a new run of the same question.
-The latest run of a question then shows "2 runs of this question" with a button per run, such as "Yesterday · Dec 2, 20:19 to 21:19 IST", and **Compare**.
-Compare lines up the claims of this run against the run you pick, in order, and marks with "Moved" each claim whose numbers changed, with a line such as "2 claims' numbers moved."
+In the chat, **Re-run** under a finished run opens a small form with one row of choices: **Last 1h**, **Same window yesterday**, **Last 6h** and **Custom…**, and for an Admin **As of… (admins)**, which asks for a replay time.
+**Custom…** also sets the time zone its window is read in; otherwise the re-run keeps the run's time zone.
+**Re-run** starts it, and the re-run stacks on the card as a version of the question.
+
+The latest run of a question then shows "2 runs of this question" and one switch with a choice per run, named by the end of the window it read, such as "14:05 today" and "14:05 yesterday", and **Compare**.
+Choosing another run shows that run's claims.
+Compare shows a table with a column per run, newest window first, headed by the day and window, such as "Yesterday · 13:05 to 14:05 IST".
+Each row pairs the claims that state the same figure, such as checkout 5xx per minute, wherever each answer put them, so a claim only one run made gets a row of its own.
+A row is tinted when one of its figures changed by a fifth or more, or changed unit, with a line such as "2 claims' numbers moved."
+Each cell keeps its claim's evidence buttons.
+When both runs kept an evidence chart with the same single query, Compare draws both runs on one chart, such as "Checkout 5xx per minute, today against yesterday", the newer as a solid line and the older dashed, each from that run's own evidence read.
 The button shows only when the run offers `rerun`.
 
 Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `time_zone`; whatever you leave out keeps the original's value, and its datasources and services always stay.
@@ -1146,10 +1165,11 @@ On a narrower window, on a phone and in a dashboard's Chat tab, the evidence sta
 
 ### Start with no datasources
 
-While the workspace has no datasource you can read, the scope bar on the Ask page and in a chat reads "Datasources none yet", and a card under it reads "Nothing to observe yet": the agent answers only from your datasources, never from memory.
-The card offers each way in that you may take:
+While the workspace has no datasource you can read, the scope bar on the Ask page and in a chat reads "Datasources none yet", and a card reads "Nothing to observe yet": the agent answers only from your datasources, and connecting one fills in the scope bar.
+On the Ask page the card sits under "What do you want to see?".
+The card offers each way in that you may take, side by side:
 
-- **Add a datasource** opens Datasources, for an Admin; anyone else is told to ask an Admin.
+- **Add a datasource**, the main button, opens Datasources, for an Admin; anyone else is told to ask an Admin.
 - **Import** opens [Import from Grafana](import-grafana.md), for Editors and Admins; the dashboard's datasources are matched by name once they are added.
 - **Connect an agent** opens Agents to connect Claude Code, Cursor or another MCP client, which acts as you.
 
