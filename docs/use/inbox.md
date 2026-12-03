@@ -118,6 +118,7 @@ Items are from the last 30 days, in folders you can see, and never your own acti
 | `repaired` | A health repair you started that saved a version; a repair now ends in a proposal, which is a `proposal` item until you merge it. |
 | `proposal_closed` | A proposal you opened that someone else merged or discarded. |
 | `access_request` | An open request for [comment access](../teams/folders.md#ask-for-comment-access). |
+| `datasource_access` | An open request for [read access to a datasource](../teams/roles.md#ask-for-read-access-to-a-datasource) only Admins can read, with **Grant** and **Decline**. |
 
 Details of the rules:
 
@@ -126,6 +127,7 @@ Details of the rules:
 - A `reply` by someone else counts when you wrote earlier in the thread, or when an agent run wrote it for a run you requested; the failure reply of a run you requested that failed is left out while the `run_failed` item stands for it, but an answer the run posted before it failed stays.
 - A `repaired` item comes from a health repair you started from a dashboard or the dashboards list.
 - An `access_request` item is for a dashboard or observation in a folder you manage, or as an instance Admin when nobody manages it.
+- A `datasource_access` item is every Admin's, until an Admin grants or declines it or 30 days pass; **Grant** makes the datasource readable by everyone.
 - An item leaves the inbox when its reason stops being true, for example when the proposal is merged or the failed run is continued.
 - A comment that mentions you and also replies in a thread you wrote in is one `mention` item, not two.
 

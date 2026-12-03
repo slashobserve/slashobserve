@@ -29,6 +29,7 @@ const (
 	auditFileExport     = "an audit export is a file of up to a million rows for a person to keep; an MCP answer holds at most 16 KiB, so agents page the same events with search_audit_events"
 	chatTurnsInOrder    = "the turns of one chat run one at a time in the order they were sent, so an agent or the CLI queues the next turn by starting it with chat_id (start_run, observe --chat); the question held on the server is the web app's editable next turn"
 	personInvestigates  = "an investigation is a person's decision: no MCP tool starts, retries, re-runs, continues or resumes one, and people resume a failed investigation or chat question in the web app or the CLI"
+	datasourceAccess    = "who may read a datasource is a person's decision like a public link: no agent, MCP tool or key requests or grants it (auth.RequireUser), and the CLI signs in with a key"
 	notBuilt            = "no tool or command yet"
 )
 
@@ -218,6 +219,10 @@ var exceptions = map[string]exception{
 	"updateDatasource":              {MCP: datasourceAdmin},
 	"deleteDatasource":              {MCP: datasourceAdmin},
 	"testDatasource":                {MCP: datasourceAdmin},
+	"requestDatasourceAccess":       {MCP: datasourceAccess, CLI: datasourceAccess},
+	"listDatasourceAccessRequests":  {MCP: datasourceAccess, CLI: datasourceAccess},
+	"grantDatasourceAccess":         {MCP: datasourceAccess, CLI: datasourceAccess},
+	"declineDatasourceAccess":       {MCP: datasourceAccess, CLI: datasourceAccess},
 	"listMCPSources":                {MCP: mcpSourceAdmin},
 	"createMCPSource":               {MCP: mcpSourceAdmin},
 	"getMCPSource":                  {MCP: mcpSourceAdmin},

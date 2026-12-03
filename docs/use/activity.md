@@ -293,6 +293,7 @@ An event made through a key says which key, and an event made over MCP says whic
 | Annotation | `annotation.created`, `annotation.updated`, `annotation.deleted` | An [annotation](annotations.md) is added, edited or removed. |
 | Public link | `public_link.created`, `public_link.revoked` | A [public link](public-links.md) is created or revoked. |
 | Access request | `access_request.opened`, `access_request.granted` | A Viewer asks to comment, or a change lets them. |
+| Datasource access | `datasource_access.requested`, `datasource_access.granted`, `datasource_access.declined` | A person asks Admins to read a datasource, or an Admin decides. |
 | Finding | `finding.created`, `finding.pinned` | A finding is saved, or pinned to its dashboard. |
 | Finding | `finding.moved` | Only old events; the API that moved findings is removed. |
 | Saved search | `saved_search.created`, `saved_search.updated`, `saved_search.moved`, `saved_search.deleted` | A [saved search](logs-and-traces.md) is saved, changed, moved or deleted. |
@@ -325,6 +326,10 @@ An event made through a key says which key, and an event made over MCP says whic
   The event belongs to the dashboard or observation.
   `access_request.opened` is written when a Viewer [asks for comment access](../teams/folders.md#ask-for-comment-access).
   `access_request.granted` is written when someone changes a folder's access or a role so that the requester can comment.
+- **Datasource access.**
+  The event has no folder, so only its actor and Admins see it.
+  `datasource_access.requested` is written when a person [asks for read access](../teams/roles.md#ask-for-read-access-to-a-datasource) and holds only the datasource `uid`, never the reason.
+  `datasource_access.granted` is written for each open request when a datasource becomes readable by everyone, and `datasource_access.declined` when an Admin declines one.
 - **Finding.**
   The answer's observation records its own `observation.created` and block events.
   A finding whose run is `restricted`, or whose answer is [kept for what it is about](chat.md#answers-that-read-admin-only-data), records `finding.created` on its observation instead of its dashboard.

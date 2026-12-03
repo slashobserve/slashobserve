@@ -463,7 +463,7 @@ A step that failed says why in one sentence, with at most one thing to do about 
 
 - An unreachable datasource: "logs-eu is unreachable, so this answer leaves it out.", with **Retry with logs-eu**.
 - A read that timed out: "Timed out after 30 s.", with **Narrow to 15m**.
-- A datasource only Admins can read: "You cannot read audit-logs (Admins only). Answered without it."
+- A datasource only Admins can read: "You cannot read audit-logs (Admins only). Answered without it.", with **Ask an admin**, which asks the Admins for read access with an optional reason and then reads "Request sent to Admins" (see [Ask for read access to a datasource](../teams/roles.md#ask-for-read-access-to-a-datasource)); an Admin does not see it.
 - A read that matched nothing: "Nothing matched in this window. That is a result, not an error.", with **Widen to 6h**.
 - A read refused because its datasource is outside the chat's scope says so in words.
 

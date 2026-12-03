@@ -1,0 +1,175 @@
+datasources-uid-access-requests:
+  parameters:
+    - name: uid
+      in: path
+      required: true
+      schema:
+        type: string
+  post:
+    operationId: requestDatasourceAccess
+    x-audit: { action: datasource_access.request, target: { kind: datasource_access } }
+    summary: Ask the Admins for read access to a datasource only Admins can read.
+    description: >-
+      Puts the request, with the optional one-line reason, in the inbox of every Admin, and writes `datasource_access.requested` with the requester as its actor.
+      It changes no access.
+      Only a signed-in person may ask: a key answers 403, and no agent or MCP tool asks for access.
+      A person holds at most one open request per datasource; a request is open until an Admin grants or declines it, or for 30 days.
+      An Admin grants it with `POST /datasource-access-requests/{id}/grant`, which makes the datasource readable by everyone, or declines it; the requester may ask again after a decline or once it expired.
+      A datasource defined in the datasources file or built into the server answers 409 `datasource_read_only`, because its audience cannot be changed here, and an unknown uid answers 404 `not_found`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              reason:
+                type: string
+                maxLength: 200
+                description: Trimmed before it is stored; one line of at most 200 characters for the Admins.
+    responses:
+      "201":
+        description: The request is open.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/DatasourceAccessRequest"
+      "400":
+        description: The body is malformed (`invalid_request`) or the reason has a line break or is over 200 characters (`invalid_reason`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: >-
+          The caller can already read the datasource, because they are an Admin or it is readable by everyone (`already_readable`), the caller already has an open request on it (`request_open`, with `requested_at`), or the datasource is defined outside the app (`datasource_read_only`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  get:
+    operationId: listDatasourceAccessRequests
+    x-audit: { none: "list read; lists are not recorded", target: { kind: datasource, id: path.uid } }
+    summary: List the open requests for read access to a datasource.
+    description: >-
+      Only Admins, signed in, can call this endpoint; a key answers 403.
+      Lists the open requests on the datasource, newest first, at most 100, for its access settings.
+    responses:
+      "200":
+        description: The open requests.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 100
+                  items:
+                    $ref: "../openapi.yaml#/components/schemas/DatasourceAccessRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The datasource is defined outside the app (`datasource_read_only`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+datasource-access-requests-id-grant:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: grantDatasourceAccess
+    x-audit: { action: datasource_access.grant, target: { kind: datasource_access, id: path.id } }
+    summary: Grant an open request for read access by making the datasource readable by everyone.
+    description: >-
+      Only Admins, signed in, can call this endpoint; a key answers 403.
+      A datasource has no per-person access, so granting sets its audience to everyone through the same change as `PATCH /datasources/{uid}` with `audience: everyone`, recorded as `datasource.audience_changed`.
+      That change grants every open request on the datasource, each recorded as `datasource_access.granted`, whether it is made here or in the datasource's settings.
+      The change is refused as `PATCH /datasources/{uid}` refuses it.
+    responses:
+      "200":
+        description: The request, now `granted`.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/DatasourceAccessRequest"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: >-
+          The request is no longer open (`request_decided`, with its `state`), the datasource is defined outside the app (`datasource_read_only`), or it changed while the grant was prepared (`datasource_changed`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+datasource-access-requests-id-decline:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: declineDatasourceAccess
+    x-audit: { action: datasource_access.decline, target: { kind: datasource_access, id: path.id } }
+    summary: Decline an open request for read access to a datasource.
+    description: >-
+      Only Admins, signed in, can call this endpoint; a key answers 403.
+      The datasource stays readable by Admins only, the request leaves every Admin's inbox, and the requester may ask again.
+    responses:
+      "200":
+        description: The request, now `declined`.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/DatasourceAccessRequest"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The request is no longer open (`request_decided`, with its `state`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

@@ -75,6 +75,7 @@ type inboxTexts struct {
 	failures  map[string]string
 	closes    map[string]string
 	notes     map[string]string
+	sources   map[string]string
 }
 
 func (t inboxTexts) subjectOf(item InboxItem) objectRef {
@@ -103,7 +104,7 @@ func (t inboxTexts) excerptOf(item InboxItem) string {
 		return Excerpt(t.failures[item.TargetID], inboxExcerptRunes)
 	case item.Reason == ReasonProposalClosed:
 		return Excerpt(t.closes[item.TargetID], inboxExcerptRunes)
-	case item.Reason == ReasonAccessRequest:
+	case item.Reason == ReasonAccessRequest, item.Reason == ReasonDatasourceAccess:
 		return Excerpt(t.notes[item.TargetID], inboxExcerptRunes)
 	}
 	return ""
@@ -117,6 +118,9 @@ func (s *Store) describeInbox(ctx context.Context, a folders.Audience, items []I
 	for i := range items {
 		item := &items[i]
 		item.TargetTitle = texts.titles[texts.subjectOf(*item)]
+		if item.Reason == ReasonDatasourceAccess {
+			item.TargetTitle = texts.sources[item.TargetID]
+		}
 		item.Excerpt = texts.excerptOf(*item)
 		switch {
 		case item.Type == TypeThreadReplied:
@@ -134,6 +138,7 @@ type inboxRefs struct {
 	runs     map[string]bool
 	closed   map[string]bool
 	requests map[string]bool
+	reads    map[string]bool
 }
 
 func inboxRefsOf(items []InboxItem) inboxRefs {
@@ -143,6 +148,7 @@ func inboxRefsOf(items []InboxItem) inboxRefs {
 		runs:     map[string]bool{},
 		closed:   map[string]bool{},
 		requests: map[string]bool{},
+		reads:    map[string]bool{},
 	}
 	for _, item := range items {
 		if ref := subjectOf(item.Event); refs.byKind[ref.kind] != nil {
@@ -159,6 +165,9 @@ func inboxRefsOf(items []InboxItem) inboxRefs {
 		}
 		if item.Reason == ReasonAccessRequest {
 			refs.requests[item.TargetID] = true
+		}
+		if item.Reason == ReasonDatasourceAccess {
+			refs.reads[item.TargetID] = true
 		}
 	}
 	return refs
@@ -194,7 +203,7 @@ func (s *Store) loadInboxTexts(ctx context.Context, a folders.Audience, items []
 	q := s.db.Queries()
 	refs := inboxRefsOf(items)
 	byKind, messages, runs, closed := refs.byKind, refs.messages, refs.runs, refs.closed
-	texts := inboxTexts{titles: map[objectRef]string{}, bodies: map[string]string{}, questions: map[string]string{}, prompts: map[string]string{}, asked: map[string]string{}, subjects: map[string]objectRef{}, failures: map[string]string{}, closes: map[string]string{}, notes: map[string]string{}}
+	texts := inboxTexts{titles: map[objectRef]string{}, bodies: map[string]string{}, questions: map[string]string{}, prompts: map[string]string{}, asked: map[string]string{}, subjects: map[string]objectRef{}, failures: map[string]string{}, closes: map[string]string{}, notes: map[string]string{}, sources: map[string]string{}}
 	runRows, err := q.InboxRunTexts(ctx, uuidsOf(runs))
 	if err != nil {
 		return inboxTexts{}, fmt.Errorf("list inbox runs: %w", err)
@@ -236,6 +245,14 @@ func (s *Store) loadInboxTexts(ctx context.Context, a folders.Audience, items []
 	}
 	for _, r := range noteRows {
 		texts.notes[r.ID.String()] = r.Note
+	}
+	readRows, err := q.InboxDatasourceAccessTexts(ctx, uuidsOf(refs.reads))
+	if err != nil {
+		return inboxTexts{}, fmt.Errorf("list inbox datasource access requests: %w", err)
+	}
+	for _, r := range readRows {
+		texts.notes[r.ID.String()] = r.Reason
+		texts.sources[r.ID.String()] = r.DatasourceName
 	}
 	return texts, nil
 }

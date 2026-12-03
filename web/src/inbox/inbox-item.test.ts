@@ -768,3 +768,31 @@ describe("unreadObservationIds", () => {
     expect([...ids].sort()).toEqual([id, other].sort())
   })
 })
+
+describe("a request for read access to a datasource", () => {
+  const asked = item({
+    type: "datasource_access.requested",
+    target: { kind: "datasource_access", id: other },
+    reason: "datasource_access",
+    dashboard_id: null,
+    data: withData({ uid: "audit" }),
+    target_title: "Audit log",
+    excerpt: "for the payments incident",
+  })
+
+  test("names the datasource and links to the datasources page", () => {
+    expect(itemText(asked)).toEqual({
+      actor: "Ada",
+      verb: "asked for read access to",
+      object: "Audit log",
+    })
+    expect(itemLink(asked)).toEqual({ to: "/datasources" })
+    expect(reasonLabel("datasource_access")).toBe("Read access")
+  })
+
+  test("falls back to a datasource when its name is gone", () => {
+    expect(itemText({ ...asked, target_title: null }).object).toBe(
+      "a datasource"
+    )
+  })
+})
