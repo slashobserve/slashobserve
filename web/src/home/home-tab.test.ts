@@ -1,33 +1,25 @@
 import { describe, expect, test } from "vitest"
 
-import { homeRedirect, homeSearch, parseHomeTab } from "./home-tab"
-
-describe("parseHomeTab", () => {
-  test.each([
-    ["observe", "observe"],
-    ["import", "import"],
-    ["ask", "ask"],
-    [undefined, "ask"],
-    ["bogus", "ask"],
-    [1, "ask"],
-  ])("reads %j as %s", (value, tab) => {
-    expect(parseHomeTab(value)).toBe(tab)
-  })
-})
+import { homeRedirect, homeSearch } from "./home-tab"
 
 describe("homeSearch", () => {
-  test("leaves the address bare for the ask tab", () => {
-    expect(homeSearch("ask")).toEqual({})
-    expect(homeSearch("observe")).toEqual({ tab: "observe" })
-    expect(homeSearch("import")).toEqual({ tab: "import" })
+  test.each([
+    ["observe", { tab: "observe" }],
+    ["import", {}],
+    ["ask", {}],
+    [undefined, {}],
+    [1, {}],
+  ])("reads %j as %j", (value, search) => {
+    expect(homeSearch(value)).toEqual(search)
   })
 })
 
 describe("homeRedirect", () => {
   test.each([
     ["", null],
-    ["?tab=import", null],
+    ["?tab=observe", null],
     ["?tab=bogus", null],
+    ["?tab=import", "/import"],
     [
       "?from=now-1h&var-pod=a&var-pod=b",
       "/ask?from=now-1h&var-pod=a&var-pod=b",

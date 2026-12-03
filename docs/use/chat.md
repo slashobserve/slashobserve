@@ -3,7 +3,7 @@ title: Chat and follow-ups
 description: Ask the agent for a dashboard or an answer in plain words, watch the build, read each turn, follow up, share answers, and find, rename, pin and delete your chats.
 ---
 
-The chat on Home's **Ask Observe Agent** tab, and on the Ask page at `/ask`, turns a sentence into a saved dashboard or a written answer.
+The chat on Home and on the Ask page at `/ask` turns a sentence into a saved dashboard or a written answer.
 The server runs the agent against your configured datasources and checks every query it writes.
 A request for a dashboard saves a new dashboard, and a question gets an answer in the chat.
 The chat needs a model; see [LLM providers](../connect/llm-providers.md).
@@ -28,7 +28,7 @@ Every run in the chat uses it, so you set it once instead of writing it into eac
 - For an Admin the window pill also holds **Replay as of a time**, which replays a past moment: enter a time and every run reads data up to it.
   The window pill then reads "As of 14 Nov 09:00 08:00 to 09:00 IST", an amber **As of** pill follows the others, and a banner under them reads "Replaying as of 14 Nov 09:00 IST. Every query reads data up to that moment; nothing after it exists for this chat." with **Back to now**.
 
-On the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
+On Home and the Ask page at `/ask` the scope is part of your first question and becomes the new chat's scope.
 On the chat page the bar stays pinned under the top bar while the turns scroll.
 In a chat, a change saves at once and applies to the next run; only the chat's owner can change it, and anyone else sees the pills as text.
 On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "checkout +2", and each opens the same choices.
@@ -36,7 +36,7 @@ On a phone the pills sit on one row, such as "Last 1h", "5 datasources" and "che
 
 ### Start from what changed
 
-The Ask page puts the scope bar at the top, above "What do you want to see?" and the line "Every answer here is for the scope above. Change it once, every run uses it.".
+Home and the Ask page put the scope bar at the top, above "What do you want to see?" and the line "Every answer here is for the scope above. Change it once, every run uses it.".
 The box sits at the bottom of the page, and its placeholder names the scope, such as "Ask about checkout, payments and frontend in the last 1h"; on a phone it reads "Ask about the last 1h".
 
 Under the heading, **Suggested for this scope** lists [Suggested questions](#suggested-questions) built from the services and signals the scope found, one per row with its kind (Ask, Investigate or Revise), such as "Investigate Why did payments errors rise at 20:41?".
@@ -58,8 +58,8 @@ While an Admin replays a past moment with **As of**, they read the data as of th
 
 ## Ask for a dashboard
 
-1. On Home, open **Ask Observe Agent**, or open `/ask`.
-2. Click the box and press Enter; on Home it reads "Ask a question or describe a dashboard, like: checkout health by pod, last 6h", and on the Ask page it names the scope.
+1. Open Home or `/ask`.
+2. Type in the box at the bottom of the page, which names the scope, and press Enter.
    For example: `checkout p99 latency, last 6h`.
    Shift+Enter adds a line.
 3. The chat opens at `/c/<request id>`.
@@ -80,9 +80,9 @@ The agent adds variables only when the request asks for a breakdown people will 
 It uses the time range you state ("last 6h" becomes `now-6h` to `now`), and otherwise the last hour.
 
 If the run stops early, the chat ends with "The dashboard could not be built" and a **Try again** button; [Read a turn](#read-a-turn) lists the causes.
-To bring a dashboard over without a model, use the **Import a dashboard** tab on Home, or the **Import from Grafana** link on the Ask page.
-Both open [Import Grafana dashboards](import-grafana.md).
-With no model connected, the link sits under the "No model is connected to this server." note, and Home's **Ask Observe Agent** tab does not show it.
+To bring a dashboard over without a model, use the **Import from Grafana** link in the box's footer on Home or the Ask page.
+It opens [Import Grafana dashboards](import-grafana.md).
+With no model connected, the link sits under the "No model is connected to this server." note.
 
 ## Ask a question about your data
 
@@ -570,9 +570,8 @@ A run that a server shutdown interrupts goes back to the queue and starts again,
 
 ## Find, rename, pin and delete your chats
 
-Home's **Recent chats** lists the five chats you asked in most recently, and **All chats** opens the Chats page at `/chats`.
-A chat is one row however many turns it has: its title, how many turns it has, and the dashboard it is about, if any, with the time of its last message.
-The Ask page's **Your recent chats** lists the same five chats, each with an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
+**Your recent chats** on Home and the Ask page lists the five chats you asked in most recently, and **All chats** opens the Chats page at `/chats`.
+A chat is one row however many turns it has, with its title, an icon for an investigation, a chat about a dashboard or a question, its window (such as "1h", or "1h · 19:02" for a window that ends at 19:02), the state of its last run ("Answered", "Running" or "Stopped") and the time of its last message.
 
 On the Chats page:
 
@@ -745,7 +744,7 @@ Type the command and a space, and it takes effect.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
 - `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
-  On Home the box offers `/investigate` to every role, Viewers included, and the investigation stays private until you choose **Create observation**.
+  On Home and the Ask page the box offers `/investigate` to every role, Viewers included, and the investigation stays private until you choose **Create observation**.
 - In a chat about a dashboard, a second chip names that dashboard.
 
 #### Footer, chips and examples
@@ -758,10 +757,10 @@ Type the command and a space, and it takes effect.
 - While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
-- On the Ask page the footer also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
+- On Home and the Ask page the footer also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
 - Without a model the box is replaced by "No model is connected to this server."
-  On the Ask page the note holds the **Import from Grafana** link, and Home's **Ask Observe Agent** tab does not show it.
-- Under the example prompts, the Ask page at `/ask` lists your saved prompts and those shared with everyone.
+  On Home and the Ask page the note holds the **Import from Grafana** link.
+- Under the example prompts, Home and the Ask page list your saved prompts and those shared with everyone.
   Typing `/` at the start of an otherwise one-line box opens a picker for them; see [Saved prompts](../teams/saved-prompts.md).
 
 The example prompts under the box are built from your datasources and dashboards, at most four of them.
@@ -951,7 +950,7 @@ Anyone else gets 403 `forbidden_role`, and a relative time such as `now-1h` or a
 While an Admin replays a past moment with **As of** on the Ask page, the page passes that time, so the suggestions and **What changed** still show, read as of it.
 The suggestions then read "Built from what the data held as of 14 Nov 09:00 IST", and the changes "The biggest moves in the 1h before 14 Nov 09:00 IST, against the hour before."
 
-Home's **Ask Observe Agent** tab shows the same suggestions as the Ask page for every datasource and service over the last hour, with the example prompts until they come.
+Home shows the same suggestions as the Ask page for its scope, with the example prompts until they come.
 The suggested follow-ups above a chat's box take the questions among them, the suggestions of kind `ask`, and fall back to the example questions the same way.
 They are read for that chat's own scope, its window, datasources, services and **As of**, so they ask about what the chat is about; a chat with no scope set reads the last hour across everything, as Home does.
 
@@ -1210,6 +1209,7 @@ To change one panel by hand, see [Edit a panel](edit-panel.md).
 ### The chat page's top bar
 
 A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "Chats / New chat"; **Chats** opens the Chats page.
+Home's reads "Home", with **New observation** beside **History** and no "Only you" chip; see [Home](home.md).
 On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), and **Share** opens the share panel for your latest answered question in the chat, as described in [Share an answer](#share-an-answer).
 **Share** stays off, with the reason, while the chat has no answer of yours to share, once that answer is shared, or once it is saved in an observation.
 On a phone the top bar is a back arrow to Chats, the title with "Only you" under it, and a share button; **History** is reached from the Chats page there.
@@ -1248,8 +1248,8 @@ Close the sheet with its close button, by swiping it down or with Escape.
 
 ### Start with no datasources
 
-While the workspace has no datasource you can read, the scope bar on the Ask page and in a chat reads "Datasources none yet", and a card reads "Nothing to observe yet": the agent answers only from your datasources, and connecting one fills in the scope bar.
-On the Ask page the card sits under "What do you want to see?".
+While the workspace has no datasource you can read, the scope bar on Home, the Ask page and in a chat reads "Datasources none yet", and a card reads "Nothing to observe yet": the agent answers only from your datasources, and connecting one fills in the scope bar.
+On Home and the Ask page the card sits under "What do you want to see?".
 The card offers each way in that you may take, side by side:
 
 - **Add a datasource**, the main button, opens Datasources, for an Admin; anyone else is told to ask an Admin.

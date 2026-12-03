@@ -87,7 +87,7 @@ These behave differently without a provider:
   They are `POST /api/v1/observe` for a request the built-in agent would take, suggestions, health repairs and query drafts.
 - A message that mentions `@observe` is saved, and its `run_refusal` is `agent_unavailable`.
   Turning the agent on later does not replay it.
-- Home's **Ask Observe Agent** tab says no model is connected.
+- The box on Home and the Ask page says no model is connected.
 - `GET /api/v1/agent` answers `available: false`, and `observe doctor` reports that no model is configured.
 
 ## Allow the agent's network calls

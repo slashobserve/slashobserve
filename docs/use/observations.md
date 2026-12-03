@@ -73,7 +73,7 @@ With none chosen, the observation goes in My Dashboards when you may create ther
 The folder box names that default before you pick one.
 **Create** opens the new page.
 
-Home has a **New observation** tab with the same two fields plus an optional first note.
+Home has a **New observation** button in its top bar, which opens the same panel with an optional first note added.
 The command palette's **New observation** opens it.
 The note becomes the first text block, and links in it to a logs search, a trace or a dashboard panel of this app become panel blocks; see [Home](home.md#new-observation).
 

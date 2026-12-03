@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 
@@ -27,6 +27,10 @@ import { useExamples } from "./use-examples"
 type Props = {
   initialPrompt?: string | undefined
   dashboardId?: string | undefined
+  notice?: ReactNode
+  railCovered?: boolean
+  onUncoverRail?: () => void
+  children?: ReactNode
 }
 
 function HomeComposer({
@@ -78,7 +82,14 @@ function HomeComposer({
   )
 }
 
-export function ChatHome({ initialPrompt, dashboardId }: Props) {
+export function ChatHome({
+  initialPrompt,
+  dashboardId,
+  notice,
+  railCovered = false,
+  onUncoverRail,
+  children,
+}: Props) {
   const { principal } = useRouteContext({ from: "/_authed" })
   const [scope, setScope] = useState(() => draftOf(null, agentZone(undefined)))
   const { examples, agentReady, agentOff } = useExamples()
@@ -134,6 +145,7 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
             </p>
           )}
         </div>
+        {notice}
         {agentOff ? <DashboardsSection /> : null}
         {noDatasource ? <BenchSetup /> : null}
         {agentReady && !noDatasource ? (
@@ -141,9 +153,12 @@ export function ChatHome({ initialPrompt, dashboardId }: Props) {
             scope={scope}
             admin={principal.role === "admin"}
             examples={examples}
+            railCovered={railCovered}
+            {...(onUncoverRail === undefined ? {} : { onUncoverRail })}
           />
         ) : null}
         <RecentChats />
+        {children}
         {agentReady ? <DashboardsSection /> : null}
         <SavedPrompts />
       </div>

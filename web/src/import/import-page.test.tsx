@@ -53,13 +53,19 @@ function json(body: unknown, status = 200): Response {
 function mockServer(options: {
   preview: unknown
   save: () => Response | Promise<Response>
+  link?: () => Response
 }) {
   const previews: unknown[] = []
+  const links: unknown[] = []
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {
       const { pathname } = new URL(request.url)
       if (pathname === "/api/v1/folders") return json({ folders: [] })
+      if (pathname === "/api/v1/grafana/link" && options.link) {
+        links.push(await request.clone().json())
+        return options.link()
+      }
       if (pathname === "/api/v1/imports/preview") {
         previews.push(await request.clone().json())
         return json(options.preview)
@@ -68,7 +74,7 @@ function mockServer(options: {
       return json({ error: "not found", code: "not_found" }, 404)
     })
   )
-  return { previews }
+  return { previews, links }
 }
 
 function heldReply() {
@@ -79,13 +85,34 @@ function heldReply() {
   return { reply, release }
 }
 
-function renderPage() {
-  return renderWithProviders(
-    <ImportPage
-      initial={{ name: "checkout.json", text: grafanaJson, pasted: false }}
-    />,
-    { route: { path: "/import", url: "/import" } }
+async function renderPage() {
+  const view = renderWithProviders(<ImportPage admin />, {
+    route: { path: "/import", url: "/import" },
+  })
+  await screen.findByRole("region", { name: "Dashboard JSON" })
+  act(() => dropOnPage(grafanaJson, "checkout.json"))
+  return view
+}
+
+const link = "https://grafana.example.com/d/abc123/checkout?orgId=1"
+
+async function pasteLink(admin: boolean) {
+  const view = renderWithProviders(<ImportPage admin={admin} />, {
+    route: { path: "/import", url: "/import" },
+  })
+  await view.user.click(
+    await screen.findByRole("button", {
+      name: admin ? "Paste JSON or a link" : "Paste JSON",
+    })
   )
+  await view.user.type(
+    screen.getByRole("textbox", {
+      name: admin ? "Grafana dashboard link or JSON" : "Grafana dashboard JSON",
+    }),
+    link
+  )
+  await view.user.click(screen.getByRole("button", { name: "Preview" }))
+  return view
 }
 
 function pasteOnPage(text: string) {
@@ -96,12 +123,12 @@ function pasteOnPage(text: string) {
   )
 }
 
-function dropOnPage(text: string) {
+function dropOnPage(text: string, name = "payments.json") {
   window.dispatchEvent(
     Object.assign(new Event("drop"), {
       dataTransfer: {
         types: ["Files"],
-        files: [new File([text], "payments.json")],
+        files: [new File([text], name)],
       },
     })
   )
@@ -118,7 +145,7 @@ describe("ImportPage", () => {
     async (_, send) => {
       const held = heldReply()
       const { previews } = mockServer({ preview, save: () => held.reply })
-      const { user } = renderPage()
+      const { user } = await renderPage()
       await user.click(
         await screen.findByRole("button", { name: "Import as new dashboard" })
       )
@@ -144,7 +171,7 @@ describe("ImportPage", () => {
   it("does not offer the page as a drop target while it saves", async () => {
     const held = heldReply()
     mockServer({ preview, save: () => held.reply })
-    const { user } = renderPage()
+    const { user } = await renderPage()
     await screen.findByRole("button", { name: "Import as new dashboard" })
     const card = screen.getByRole("region", { name: "Dashboard JSON" })
     act(() => {
@@ -175,7 +202,7 @@ describe("ImportPage", () => {
       preview,
       save: () => json(imported, 201),
     })
-    const { user } = renderPage()
+    const { user } = await renderPage()
     await user.click(
       await screen.findByRole("button", { name: "Import as new dashboard" })
     )
@@ -193,7 +220,7 @@ describe("ImportPage", () => {
       preview: { ...preview, existing },
       save: () => json({ error: "busy", code: "import_running" }, 429),
     })
-    const { user } = renderPage()
+    const { user } = await renderPage()
     await user.click(
       await screen.findByRole("button", { name: "Update Checkout" })
     )
@@ -203,5 +230,38 @@ describe("ImportPage", () => {
     )
     expect(screen.getByText(/Already imported as/)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Checkout" })).toBeInTheDocument()
+  })
+
+  it("fetches a pasted dashboard link for an Admin and previews it", async () => {
+    const { previews, links } = mockServer({
+      preview,
+      save: () => json(imported, 201),
+      link: () =>
+        json({
+          connection_id: "c1",
+          uid: "abc123",
+          title: "Checkout",
+          json: grafanaJson,
+        }),
+    })
+    await pasteLink(true)
+
+    expect(await screen.findByText("Checkout")).toBeInTheDocument()
+    expect(links).toEqual([{ url: link }])
+    await waitFor(() => expect(previews).toHaveLength(1))
+  })
+
+  it("answers a pasted link from someone else without calling the server", async () => {
+    const { links } = mockServer({
+      preview,
+      save: () => json(imported, 201),
+      link: () => json({}),
+    })
+    await pasteLink(false)
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Only Admins can import from a link"
+    )
+    expect(links).toEqual([])
   })
 })

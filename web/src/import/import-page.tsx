@@ -21,7 +21,12 @@ import {
   readRememberedFolder,
   requestedFolder,
 } from "./folder-choice"
-import type { HandedImport } from "./handoff"
+import {
+  adminOnlyLinkText,
+  fetchGrafanaLink,
+  linkFailureText,
+  looksLikeLink,
+} from "./grafana-link"
 import {
   newSource,
   previewQuery,
@@ -50,13 +55,10 @@ function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") === true
 }
 
-export function ImportPage({ initial }: { initial: HandedImport | null }) {
+export function ImportPage({ admin }: { admin: boolean }) {
   const statusId = useId()
-  const [source, setSource] = useState<Source | null>(() =>
-    initial === null
-      ? null
-      : newSource(initial.name, initial.text, initial.pasted)
-  )
+  const [source, setSource] = useState<Source | null>(null)
+  const [fetching, setFetching] = useState(false)
   const [mapping, setMapping] = useState<Mapping>(noMapping)
   const [refusal, setRefusal] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -66,12 +68,8 @@ export function ImportPage({ initial }: { initial: HandedImport | null }) {
     () => folderChoices(folders.data ?? []),
     [folders.data]
   )
-  const handedFolder = folders.data?.find(
-    (candidate) => candidate.id === initial?.folder
-  )?.title
   const [remembered] = useState(readRememberedFolder)
-  const folder =
-    pickedFolder ?? handedFolder ?? defaultFolder(remembered, choices)
+  const folder = pickedFolder ?? defaultFolder(remembered, choices)
   const importDashboard = useImportDashboard()
   const createFromSpec = useCreateDashboardFromSpec()
   const resetImportMutation = importDashboard.reset
@@ -151,6 +149,27 @@ export function ImportPage({ initial }: { initial: HandedImport | null }) {
     (text: string) => accept("Pasted JSON", text, true),
     [accept]
   )
+
+  async function acceptLink(url: string) {
+    if (!admin) {
+      refuse(adminOnlyLinkText)
+      return
+    }
+    setFetching(true)
+    try {
+      const dashboard = await fetchGrafanaLink(url)
+      accept(dashboard.title, dashboard.json, true)
+    } catch (error) {
+      refuse(linkFailureText(error))
+    } finally {
+      setFetching(false)
+    }
+  }
+
+  function acceptPasted(text: string) {
+    if (looksLikeLink(text)) void acceptLink(text.trim())
+    else acceptText(text)
+  }
 
   useEffect(() => {
     let depth = 0
@@ -323,7 +342,6 @@ export function ImportPage({ initial }: { initial: HandedImport | null }) {
     <>
       <Link
         to="/"
-        search={{ tab: "import" }}
         className={cn(buttonVariants({ variant: "outline" }), "font-normal")}
       >
         Cancel
@@ -367,6 +385,8 @@ export function ImportPage({ initial }: { initial: HandedImport | null }) {
       />
       <SourceCard
         source={source}
+        admin={admin}
+        fetching={fetching}
         hint={
           specSource
             ? specSummaryLine(specSource)
@@ -379,7 +399,7 @@ export function ImportPage({ initial }: { initial: HandedImport | null }) {
         dragging={dragging && !saving}
         error={sourceError}
         onFile={(file) => void acceptFile(file)}
-        onText={acceptText}
+        onText={acceptPasted}
         onRetry={() => void preview.refetch()}
       />
       {source ? (

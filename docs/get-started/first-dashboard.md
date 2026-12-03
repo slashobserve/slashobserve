@@ -13,7 +13,7 @@ Without one, the chat shows "No model is connected to this server." and prompts 
 ## Ask for a dashboard
 
 1. Open Home at `/`.
-   Its **Ask Observe Agent** tab has a box with the placeholder "Ask a question or describe a dashboard, like: checkout health by pod, last 6h".
+   The box at the bottom of the page names the scope, such as "Ask about the last 1h".
    Pressing `/` anywhere on the page moves focus to the box.
 2. Type a prompt:
 

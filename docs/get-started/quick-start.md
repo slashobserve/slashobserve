@@ -76,7 +76,7 @@ A prompt that compares today with yesterday needs a day of running.
 ## Send a prompt
 
 1. Sign-in opens [Home](../use/home.md).
-2. On its **Ask Observe Agent** tab, type a prompt such as `checkout health by service, last hour` into the box.
+2. Type a prompt such as `checkout health by service, last hour` into the box at the bottom of the page.
 3. Press Enter.
 
 The page switches to a conversation where you watch the agent build the dashboard.
@@ -89,7 +89,7 @@ Use its **Chat** tab, a comment thread, or **Ask** on a spot of a panel; see [As
 
 Leave the Anthropic settings unset and run `make demo`.
 The stack starts, but a prompt answers `503 agent_unavailable`.
-Home's **Ask Observe Agent** tab then says no model is connected and offers **Import from Grafana**, so you can look around before you add a key.
+The box on Home then says no model is connected and offers **Import from Grafana**, so you can look around before you add a key.
 
 To add a key later, export the settings and run `make demo` again, because the server reads them only when its container starts.
 

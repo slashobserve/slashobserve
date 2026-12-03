@@ -182,12 +182,14 @@ export function StartSignals({
   scope,
   admin,
   examples,
-  listed = true,
+  railCovered = false,
+  onUncoverRail,
 }: {
   scope: ScopeDraft
   admin: boolean
   examples: readonly Example[]
-  listed?: boolean
+  railCovered?: boolean
+  onUncoverRail?: () => void
 }) {
   const read = signalReadOf(scope, admin)
   const changed = useQuery({
@@ -232,7 +234,7 @@ export function StartSignals({
 
   return (
     <>
-      {!listed || rows.length === 0 ? null : (
+      {rows.length === 0 ? null : (
         <StartRows
           heading={suggestions.length > 0 ? heading : "Try one of these"}
           caption={
@@ -253,11 +255,13 @@ export function StartSignals({
           reading={changed.isPending}
           pending={pending}
           closed={railClosed}
+          covered={railCovered}
           onStart={(kind, prompt) => void start(kind, prompt)}
           onClosedChange={setRailClosed}
+          onUncover={() => onUncoverRail?.()}
         />
       ) : null}
-      {!listed || (docks && !railClosed) || moves.length === 0 ? null : (
+      {(docks && !railClosed) || moves.length === 0 ? null : (
         <section aria-label="What changed" className="flex flex-col gap-1.5">
           <p className="flex flex-col gap-0.5 px-3 narrow:px-0">
             <span className="text-[13px] font-medium">What changed</span>

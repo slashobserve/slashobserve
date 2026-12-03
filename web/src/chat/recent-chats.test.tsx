@@ -99,11 +99,11 @@ describe("RecentChats", () => {
         )
       )
     )
-    renderWithProviders(<RecentChats title="Recent chats" />, {
+    renderWithProviders(<RecentChats />, {
       route: { path: "/", url: "/" },
     })
     expect(
-      await screen.findByRole("heading", { name: "Recent chats" })
+      await screen.findByRole("heading", { name: "Your recent chats" })
     ).toBeVisible()
     expect(await screen.findByText("Checkout health")).toBeInTheDocument()
   })
