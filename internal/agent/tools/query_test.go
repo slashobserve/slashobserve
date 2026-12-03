@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,6 +175,36 @@ func TestSummarizeSeriesStats(t *testing.T) {
 	}
 	if s.Labels["route"] != "/checkout" || got.StepMS != 18000 {
 		t.Fatalf("labels/step = %v/%d", s.Labels, got.StepMS)
+	}
+}
+
+func TestSummarizeSeriesCountsNaNAndInfiniteValuesApartFromTheFiniteOnes(t *testing.T) {
+	frame := timeNumberFrame(nil, 3, math.NaN(), 1, math.Inf(1), math.Inf(-1), math.NaN())
+	frame.Fields[1].Values = append(frame.Fields[1].Values, nil)
+	s := summarize(queryproxy.Result{Queries: []queryproxy.QueryResult{{Ref: "A", Frames: []datasource.Frame{frame}}}, Kind: queryproxy.KindRange}).Series[0]
+	if s.Points != 7 || s.NonNull != 6 || *s.Min != 1 || *s.Max != 3 || s.Last != nil || s.LastNonFinite != "NaN" {
+		t.Fatalf("stats = %+v", s)
+	}
+	if s.NonFinite == nil || *s.NonFinite != (nonFiniteOut{NaN: 2, Inf: 1, NegInf: 1}) {
+		t.Fatalf("non-finite = %+v", s.NonFinite)
+	}
+	finiteLast := summarize(queryproxy.Result{Queries: []queryproxy.QueryResult{{Ref: "A", Frames: []datasource.Frame{timeNumberFrame(nil, math.Inf(1), 2)}}}, Kind: queryproxy.KindRange}).Series[0]
+	if finiteLast.Last == nil || *finiteLast.Last != 2 || finiteLast.LastNonFinite != "" {
+		t.Fatalf("stats = %+v", finiteLast)
+	}
+}
+
+func TestCellValueWritesNaNAndInfiniteValuesAsText(t *testing.T) {
+	for v, want := range map[any]any{
+		datasource.Number(math.NaN()):   "NaN",
+		datasource.Number(math.Inf(1)):  "+Inf",
+		datasource.Number(math.Inf(-1)): "-Inf",
+		math.Inf(-1):                    "-Inf",
+		2.5:                             2.5,
+	} {
+		if got := cellValue(v, 100); got != want {
+			t.Errorf("cellValue(%v) = %#v, want %#v", v, got, want)
+		}
 	}
 }
 

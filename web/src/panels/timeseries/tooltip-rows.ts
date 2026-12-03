@@ -18,16 +18,27 @@ export type TooltipRowOptions = {
 }
 
 export function candidateRows(
-  entries: readonly { hideInTooltip: boolean; values: readonly Cell[] }[],
+  entries: readonly {
+    hideInTooltip: boolean
+    values: readonly Cell[]
+    nonFinite?: readonly Cell[] | undefined
+  }[],
   idx: number,
   isShown: (index: number) => boolean
 ): TooltipRow[] {
   return entries.flatMap((entry, index) => {
-    const value = entry.values[idx]
+    const value = entry.values[idx] ?? entry.nonFinite?.[idx]
     return !entry.hideInTooltip && isShown(index) && typeof value === "number"
       ? [{ index, value }]
       : []
   })
+}
+
+function ascending(a: TooltipRow, b: TooltipRow): number {
+  const aNaN = Number.isNaN(a.value)
+  const bNaN = Number.isNaN(b.value)
+  if (aNaN || bNaN) return aNaN === bNaN ? 0 : aNaN ? -1 : 1
+  return a.value === b.value ? 0 : a.value < b.value ? -1 : 1
 }
 
 export type TooltipRows = { rows: TooltipRow[]; total: number }
@@ -51,11 +62,14 @@ export function tooltipRows(
     .filter((row) => !hideZeros || row.value !== 0)
     .map((row) => {
       const total = totals[row.index]
-      return cumulative && stack[row.index]?.stacked && total !== undefined
+      return cumulative &&
+        stack[row.index]?.stacked &&
+        total !== undefined &&
+        Number.isFinite(row.value)
         ? { index: row.index, value: total }
         : row
     })
-  if (sort === "asc") shown.sort((a, b) => a.value - b.value)
-  if (sort === "desc") shown.sort((a, b) => b.value - a.value)
+  if (sort === "asc") shown.sort(ascending)
+  if (sort === "desc") shown.sort((a, b) => ascending(b, a))
   return { rows: shown.slice(0, limit), total: shown.length }
 }

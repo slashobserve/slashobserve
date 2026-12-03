@@ -125,6 +125,23 @@ describe("table panel", () => {
     )
   })
 
+  it.each([
+    [false, ["/low", "/mid", "/high", "/nan", "/none"]],
+    [true, ["/high", "/mid", "/low", "/nan", "/none"]],
+  ])(
+    "sorts infinite values at the ends and NaN after every number (descending %s)",
+    async (sortDesc, order) => {
+      show(
+        tableOf({ sortBy: "requests", sortDesc }),
+        frameOf(
+          text("route", ["/nan", "/high", "/none", "/low", "/mid"]),
+          number("requests", [NaN, Infinity, null, -Infinity, 3])
+        )
+      )
+      await waitFor(() => expect(cellsOf("route")).toEqual(order))
+    }
+  )
+
   it("sorts by sortBy and sortDesc, and cycles the sort from the header", async () => {
     show(tableOf({ sortBy: "requests", sortDesc: true }))
     await waitFor(() => expect(cellsOf("route")).toHaveLength(3))

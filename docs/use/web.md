@@ -278,6 +278,7 @@ The pane has three tabs:
 
 - **Data** shows the panel's results after its transforms as a table of up to 500 rows, with **Download CSV** and **Save as PNG**.
   The CSV starts a text cell that begins with `=`, `+`, `-` or `@` with a single quote, so a spreadsheet does not run it as a formula; numbers are written as they are.
+  A NaN or infinite value is written `NaN`, `+Inf` or `-Inf`, and a cell that is exactly `+Inf` or `-Inf` gets no quote.
 - **Query** shows the time range and step the server ran, and for each query its datasource, step, saved text, the text as run and the variables it uses with their selected values.
   The text as run is the query after variables and macros are expanded.
   It shows when it differs from the saved text and never on a public link.
@@ -295,12 +296,22 @@ The PNG is the panel's body at twice the screen's pixel density, on the page's b
 A time series or trend panel draws at most 50 series, across all of its queries.
 The 50 are shared evenly among the queries that returned series: a query with fewer series than its share keeps them all, and what it leaves goes to the others, with any remainder to the earlier queries.
 Within each query the server keeps the series with the largest absolute values, so a series that falls far below zero counts as much as one that rises as far above it.
+NaN and infinite values do not count toward a series' rank.
 On a tie the earlier series wins, and the kept series stay in their original order.
 The panel header says "Top 50 of 412 series" with the full sentence on hover.
 Narrow the query or add a filter to see the series that were left out.
 
 In the data response `meta.series_shown` and `meta.series_total` carry the two numbers, `meta.partial` is true and `meta.note` says which series were kept.
 They are absent when nothing was dropped.
+
+### See NaN and infinite values
+
+A query can return NaN or an infinite value, such as a Prometheus `histogram_quantile` over empty buckets or a division by zero.
+Panels show them as `NaN`, `+Inf` and `-Inf` in stat, gauge, bar gauge and table values, in legend values and in the tooltip of a time series, trend or candlestick panel.
+Charts draw them as gaps, so they never stretch an axis, and **Treat nulls as zero** leaves them out.
+A `nan` special value mapping still replaces `NaN` with its own text.
+`last`, `lastNotNull`, `first` and `firstNotNull` can pick one, and every other calculation, such as `max` or `mean`, leaves them out.
+How the server sends them is in [API behavior](../reference/api-behavior.md#nan-and-infinite-values).
 
 ### Open a panel in Logs or Traces
 

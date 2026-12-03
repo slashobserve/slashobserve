@@ -120,7 +120,7 @@ func timeNumberFrame(labels map[string]string, values ...float64) datasource.Fra
 	nums := make([]any, len(values))
 	for i, v := range values {
 		times[i] = time.Unix(int64(i)*60, 0).UTC()
-		nums[i] = v
+		nums[i] = datasource.Number(v)
 	}
 	return datasource.Frame{Labels: labels, Fields: []datasource.Field{
 		{Name: "Time", Type: datasource.FieldTime, Values: times},

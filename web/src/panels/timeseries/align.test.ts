@@ -46,6 +46,20 @@ describe("alignFrames", () => {
     ])
   })
 
+  it("plots NaN and infinite values as gaps and keeps them beside the values", () => {
+    const wire = frame("A", {}, [0, 0])
+    const field = must(wire.fields[1])
+    wire.fields[1] = {
+      ...field,
+      values: [null, 4],
+      entities: { inf: [0] },
+    }
+    const [series, second] = align([wire, frame("B", {}, [1, 2])]).series
+    expect(must(series).values).toEqual([null, 4])
+    expect(must(series).nonFinite).toEqual([Infinity, undefined])
+    expect(must(second)).not.toHaveProperty("nonFinite")
+  })
+
   it("names a series by its field and label value when a query has no legend", () => {
     const aligned = align([frame("A", { pod: "x" }, [1, 2])])
     expect(must(aligned.series[0]).label).toBe("value x")

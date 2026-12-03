@@ -24,6 +24,7 @@ function isEmpty(value: unknown): boolean {
 }
 
 function sameValue(cell: unknown, wanted: unknown): boolean {
+  if (typeof cell === "number" && Number.isNaN(cell)) return false
   if (typeof cell === "number" && typeof wanted === "number") {
     return cell === wanted
   }

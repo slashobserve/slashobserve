@@ -109,4 +109,5 @@ The agent's query tools report the same text, so an empty answer is not read as 
 A time series or heatmap query with `exemplar: true` also asks Prometheus for exemplars over the same range, through `/api/v1/query_exemplars`.
 Prometheus returns them only when it runs with `--enable-feature=exemplar-storage` and the scraped application exposes them.
 SlashObserve keeps at most one exemplar per step, the one with the highest value, and at most 2,000 per query.
+`+Inf` is the highest value, and an exemplar whose value is NaN is kept only when no other in its step has a number.
 If the exemplar request fails, the panel still shows its series.

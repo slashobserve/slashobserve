@@ -58,7 +58,7 @@ describe("formatValue", () => {
 
   it("handles missing and non-finite values", () => {
     expect(f(undefined)).toBe("-")
-    expect(f(Number.NaN, "bytes")).toBe("-")
+    expect(f(Number.NaN, "bytes")).toBe("NaN")
     expect(f(Infinity)).toBe("+Inf")
     expect(f(-Infinity, "s")).toBe("-Inf")
   })

@@ -665,9 +665,8 @@ export function formatValueParts(
   decimals?: number
 ): ValueParts {
   const whole = (amount: string) => ({ prefix: "", amount, suffix: "" })
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return whole("-")
-  }
+  if (value === null || value === undefined) return whole("-")
+  if (Number.isNaN(value)) return whole("NaN")
   if (value === Infinity) return whole("+Inf")
   if (value === -Infinity) return whole("-Inf")
   const rule = ruleFor(unit)

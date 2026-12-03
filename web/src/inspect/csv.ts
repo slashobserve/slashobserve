@@ -22,20 +22,25 @@ export type CellFormat = (
 const lineEnd = "\r\n"
 const needsQuotes = /[",\r\n]/
 const formulaStart = /^[=+\-@]/
-const plainNumber = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+const plainNumber = /^([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|[+-]Inf)$/
 
 function timeText(value: unknown): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return ""
   return new Date(value).toISOString()
 }
 
+function numberText(value: number): string {
+  if (value === Infinity) return "+Inf"
+  if (value === -Infinity) return "-Inf"
+  return String(value)
+}
+
 function valueText(field: PreparedField, value: unknown): string {
   if (field.type === "time") return timeText(value)
   if (value === null || value === undefined) return ""
   if (typeof value === "string") return value
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value)
-  }
+  if (typeof value === "number") return numberText(value)
+  if (typeof value === "boolean") return String(value)
   return JSON.stringify(value)
 }
 

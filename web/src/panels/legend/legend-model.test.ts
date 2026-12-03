@@ -71,6 +71,22 @@ describe("legendOrder", () => {
     ).toEqual([2, 3, 0, 1])
   })
 
+  it("sorts infinite values at the ends and a NaN value with the empty ones", () => {
+    const special = [
+      source("nan", [Number.NaN]),
+      source("inf", [Infinity]),
+      source("one", [1]),
+      source("neg", [-Infinity]),
+      source("inf2", [Infinity]),
+    ]
+    expect(legendOrder(special, { ...plain, sortBy: "last" })).toEqual([
+      3, 2, 1, 4, 0,
+    ])
+    expect(
+      legendOrder(special, { ...plain, sortBy: "last", sortDesc: true })
+    ).toEqual([1, 4, 2, 3, 0])
+  })
+
   it("keeps source order for equal keys in both directions", () => {
     const ties = [source("x", [5]), source("y", [5]), source("z", [5])]
     expect(legendOrder(ties, { ...plain, sortBy: "max" })).toEqual([0, 1, 2])

@@ -11,8 +11,14 @@ import {
 type SortKey = { field: string; desc?: boolean }
 export type SortOptions = SortKey & { then?: SortKey[] }
 
+function lastRank(value: unknown): number {
+  if (value === null) return 2
+  return Number.isNaN(value) ? 1 : 0
+}
+
 function compareCells(a: unknown, b: unknown, desc: boolean | undefined) {
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1
+  const rank = lastRank(a) - lastRank(b)
+  if (rank !== 0 || lastRank(a) !== 0) return rank
   return desc ? compareValues(b, a) : compareValues(a, b)
 }
 

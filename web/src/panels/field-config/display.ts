@@ -83,8 +83,8 @@ export function displayValue(
   options: DisplayOptions = {}
 ): DisplayValue {
   const absent = absentKind(value)
-  if (absent !== null) {
-    const mapping = matchSpecial(config.mappings, absent)
+  const mapping = absent === null ? null : matchSpecial(config.mappings, absent)
+  if (absent !== null && (absent !== "nan" || mapping !== null)) {
     return {
       text: mapping?.text ?? config.noValue ?? placeholder,
       numeric: null,
@@ -98,7 +98,10 @@ export function displayValue(
   const decimals = config.decimals ?? options.decimals
   const hit = matchMapping(config.mappings, value)
   const number = typeof value === "number" ? value : null
-  const threshold = thresholdStateFor(number, config, options, decimals)
+  const threshold =
+    absent === "nan"
+      ? noThreshold
+      : thresholdStateFor(number, config, options, decimals)
   const text =
     hit?.text ??
     (number === null

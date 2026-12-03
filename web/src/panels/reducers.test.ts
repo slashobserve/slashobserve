@@ -127,6 +127,20 @@ describe("reduce", () => {
     expect(reduce([null, 1, 2], "firstNotNull")).toBe(1)
   })
 
+  it("picks NaN and infinite values but leaves them out of every calculation", () => {
+    const values = [Infinity, 2, null, 4, Number.NaN, -Infinity]
+    expect(reduce(values, "first")).toBe(Infinity)
+    expect(reduce(values, "firstNotNull")).toBe(Infinity)
+    expect(reduce(values, "last")).toBe(-Infinity)
+    expect(reduce([1, Number.NaN, null], "lastNotNull")).toBeNaN()
+    expect(reduce(values, "max")).toBe(4)
+    expect(reduce(values, "min")).toBe(2)
+    expect(reduce(values, "mean")).toBe(3)
+    expect(reduce(values, "sum")).toBe(6)
+    expect(reduce(values, "count")).toBe(5)
+    expect(reduce([Infinity, Number.NaN], "max")).toBeNull()
+  })
+
   it("returns null for numeric reducers when only nulls remain", () => {
     expect(reduce([null, null], "mean")).toBeNull()
     expect(reduce([null, null], "max")).toBeNull()

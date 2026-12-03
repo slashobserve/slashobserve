@@ -120,12 +120,28 @@ func MergeMeta(frames []Frame) FrameMeta {
 	return merged
 }
 
-// NaN and Inf are not representable in JSON; they render as gaps.
+// NonFinite is a NaN or infinite number. It encodes as JSON null, so a reader
+// that does not know it sees a gap; the query proxy wire lists it in the
+// field's entities.
+type NonFinite float64
+
+func (NonFinite) MarshalJSON() ([]byte, error) { return []byte("null"), nil }
+
 func Number(v float64) any {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return nil
+		return NonFinite(v)
 	}
 	return v
+}
+
+func Float(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case NonFinite:
+		return float64(n), true
+	}
+	return 0, false
 }
 
 func (f Frame) Rows() int {

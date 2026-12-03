@@ -105,16 +105,21 @@ function byName(sortDesc: boolean) {
     a.index - b.index
 }
 
+function sortable(value: number | null): number | null {
+  return value === null || Number.isNaN(value) ? null : value
+}
+
 function byReducer(reducer: Reducer, sortDesc: boolean) {
   const direction = sortDesc ? -1 : 1
   return (a: Entry, b: Entry) => {
-    const left = reduce(a.source.values, reducer)
-    const right = reduce(b.source.values, reducer)
+    const left = sortable(reduce(a.source.values, reducer))
+    const right = sortable(reduce(b.source.values, reducer))
     if (left === null || right === null) {
       if (left === right) return a.index - b.index
       return left === null ? 1 : -1
     }
-    return direction * (left - right) || a.index - b.index
+    if (left === right) return a.index - b.index
+    return direction * (left < right ? -1 : 1)
   }
 }
 

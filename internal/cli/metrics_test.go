@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -173,5 +174,50 @@ func TestMetricsAskUsageErrors(t *testing.T) {
 		if code != 2 || !strings.Contains(stderr, c.want) || len(f.drafts)+len(f.queries) != 0 {
 			t.Errorf("%v: exit %d, stderr %q", c.args, code, stderr)
 		}
+	}
+}
+
+func TestMetricsQueryPrintsNaNAndInfiniteValuesFromTheirEntities(t *testing.T) {
+	f := newMetricsFake(t, `{"frames":[
+	{"ref":"A","labels":{"service":"cart"},"fields":[
+		{"name":"Time","type":"time","values":[1,2,3,4,5]},
+		{"name":"Value","type":"number","values":[2,null,4,null,null],"entities":{"inf":[1],"nan":[4]}}]},
+	{"ref":"A","labels":{"service":"ad"},"fields":[
+		{"name":"Time","type":"time","values":[1]},
+		{"name":"Value","type":"number","values":[null],"entities":{"neg_inf":[0]}}]}
+	],"meta":{}}`)
+	stdout, stderr, code := f.run("query", "up", "--datasource", "prom")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	want := []string{
+		`SERIES POINTS LAST MIN MAX MEAN`,
+		`{service="cart"} 4 NaN 2 4 3`,
+		`{service="ad"} 1 -Inf - - -`,
+	}
+	lines := strings.Split(strings.TrimSpace(stdout), "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("stdout %q", stdout)
+	}
+	for i, line := range want {
+		if got := strings.Join(strings.Fields(lines[i]), " "); got != line {
+			t.Errorf("line %d: %q, want %q", i, got, line)
+		}
+	}
+}
+
+func TestFrameReadsNaNAndInfiniteValuesAsNumbersAndText(t *testing.T) {
+	var f frame
+	if err := json.Unmarshal([]byte(`{"fields":[{"name":"v","type":"number","values":[null,null,1],"entities":{"inf":[0]}}]}`), &f); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := f.numberAt(0, 0); !ok || !math.IsInf(n, 1) || f.stringAt(0, 0) != "+Inf" {
+		t.Errorf("row 0 = %v %v %q", n, ok, f.stringAt(0, 0))
+	}
+	if _, ok := f.numberAt(0, 1); ok || f.stringAt(0, 1) != "" {
+		t.Errorf("row 1 is a gap, got %q", f.stringAt(0, 1))
+	}
+	if n, ok := f.numberAt(0, 2); !ok || n != 1 {
+		t.Errorf("row 2 = %v %v", n, ok)
 	}
 }

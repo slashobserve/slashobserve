@@ -67,10 +67,11 @@ type measureInput struct {
 }
 
 type measuredValue struct {
-	Labels  map[string]string `json:"labels,omitempty"`
-	Value   *float64          `json:"value,omitempty"`
-	At      string            `json:"at,omitempty"`
-	Seconds *float64          `json:"seconds_after_from,omitempty"`
+	Labels    map[string]string `json:"labels,omitempty"`
+	Value     *float64          `json:"value,omitempty"`
+	NonFinite string            `json:"non_finite,omitempty"`
+	At        string            `json:"at,omitempty"`
+	Seconds   *float64          `json:"seconds_after_from,omitempty"`
 }
 
 type measureOut struct {
@@ -263,10 +264,10 @@ func (r *Registry) measureRun(ctx context.Context, inst datasource.Instance, que
 }
 
 func (r *Registry) measureWhen(ctx context.Context, inst datasource.Instance, in measureInput, out *measureOut, rng datasource.TimeRange, window time.Duration) {
-	value := *out.Values[0].Value
-	if math.IsNaN(value) || math.IsInf(value, 0) {
+	if out.Values[0].Value == nil {
 		return
 	}
+	value := *out.Values[0].Value
 	step := measureTimeStep
 	if given, ok := parseStep(in.Step); ok {
 		step = given
@@ -289,8 +290,7 @@ func lastNumber(f datasource.Frame) (float64, bool) {
 		if field.Type != datasource.FieldNumber || len(field.Values) == 0 {
 			continue
 		}
-		v, ok := field.Values[len(field.Values)-1].(float64)
-		return v, ok
+		return datasource.Float(field.Values[len(field.Values)-1])
 	}
 	return 0, false
 }
@@ -299,18 +299,21 @@ func measuredValues(frames []datasource.Frame, times bool, from time.Time) ([]me
 	var out []measuredValue
 	for _, f := range frames {
 		v, ok := lastNumber(f)
-		if !ok {
+		if !ok || (times && !finite(v)) {
 			continue
 		}
 		if len(out) == maxSeriesOut {
 			return out, true
 		}
 		item := measuredValue{Labels: clippedLabels(f.Labels)}
-		if times {
+		switch {
+		case !finite(v):
+			item.NonFinite = nonFiniteText(v)
+		case times:
 			at := time.UnixMilli(int64(math.Round(v * 1000))).UTC()
 			seconds := at.Sub(from).Seconds()
 			item.At, item.Seconds = at.Format(time.RFC3339), &seconds
-		} else {
+		default:
 			item.Value = &v
 		}
 		out = append(out, item)
@@ -326,6 +329,8 @@ func describeMeasured(out measureOut) string {
 		return strconv.Itoa(len(out.Values)) + " series"
 	case out.Values[0].Value != nil:
 		return strconv.FormatFloat(*out.Values[0].Value, 'g', -1, 64)
+	case out.Values[0].NonFinite != "":
+		return out.Values[0].NonFinite
 	}
 	return out.Values[0].At
 }

@@ -105,8 +105,13 @@ export function insertGaps(
   return { xs: outXs, columns: out }
 }
 
-export function nullsAsZero(values: readonly Cell[]): Cell[] {
-  return values.map((value) => (value === null ? 0 : value))
+export function nullsAsZero(
+  values: readonly Cell[],
+  nonFinite: readonly Cell[] = []
+): Cell[] {
+  return values.map((value, at) =>
+    value === null && typeof nonFinite[at] !== "number" ? 0 : value
+  )
 }
 
 export function shapeNulls(
@@ -118,9 +123,16 @@ export function shapeNulls(
     ({ insertNulls, nullAsZero }) => insertNulls !== undefined || nullAsZero
   )
   if (!shaped) return aligned
+  const nonFinite = aligned.series.flatMap((entry, index) =>
+    entry.nonFinite === undefined ? [] : [{ index, column: entry.nonFinite }]
+  )
   let grid: Grid = {
     xs: aligned.xs,
-    columns: [...aligned.series.map(({ values }) => values), ...aligned.ghosts],
+    columns: [
+      ...aligned.series.map(({ values }) => values),
+      ...aligned.ghosts,
+      ...nonFinite.map(({ column }) => column),
+    ],
   }
   configs.forEach(({ insertNulls }, index) => {
     const threshold = insertNullsThresholdMs(
@@ -129,15 +141,28 @@ export function shapeNulls(
     )
     if (threshold !== undefined) grid = insertGaps(grid, index, threshold)
   })
+  const ghostsEnd = aligned.series.length + aligned.ghosts.length
+  const shapedNonFinite = new Map(
+    nonFinite.map(({ index }, at) => [
+      index,
+      pairedAt(grid.columns, ghostsEnd + at),
+    ])
+  )
   const columns = grid.columns.map((column, index) =>
-    configs[index]?.nullAsZero ? nullsAsZero(column) : column
+    configs[index]?.nullAsZero
+      ? nullsAsZero(column, shapedNonFinite.get(index))
+      : column
   )
   return {
     xs: grid.xs,
-    series: aligned.series.map((entry, index) => ({
-      ...entry,
-      values: pairedAt(columns, index),
-    })),
-    ghosts: columns.slice(aligned.series.length),
+    series: aligned.series.map((entry, index) => {
+      const kept = shapedNonFinite.get(index)
+      return {
+        ...entry,
+        values: pairedAt(columns, index),
+        ...(kept === undefined ? {} : { nonFinite: kept }),
+      }
+    }),
+    ghosts: columns.slice(aligned.series.length, ghostsEnd),
   }
 }

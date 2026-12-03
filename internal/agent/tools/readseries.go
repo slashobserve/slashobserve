@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"math"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -21,7 +20,7 @@ const (
 	maxReadSeries       = 50
 	maxReadSeriesBytes  = 120 << 10
 
-	descReadSeries   = "Read every point of a range query: each series' labels and its points as [unix seconds, value], for comparing a window with the one before it across every service. At most 50 series and about max_data_points points per series; a result over that is cut and says truncated. To check a query or read a value, use query_range or measure_window, which summarize."
+	descReadSeries   = "Read every point of a range query: each series' labels and its points as [unix seconds, value], with NaN and infinite points apart in non_finite as [unix seconds, \"NaN\", \"+Inf\" or \"-Inf\"], for comparing a window with the one before it across every service. At most 50 series and about max_data_points points per series; a result over that is cut and says truncated. To check a query or read a value, use query_range or measure_window, which summarize."
 	schemaReadSeries = `{"type":"object","properties":{` + propDatasource + `,` + propQuery + `,` + propFrom + `,` + propTo + `,"max_data_points":{"type":"integer","minimum":10,"maximum":150,"description":"Target points per series. Default 120."}},"required":["datasource","query"],"additionalProperties":false}`
 )
 
@@ -42,8 +41,9 @@ type readSeriesIn struct {
 }
 
 type seriesPoints struct {
-	Labels map[string]string `json:"labels,omitempty"`
-	Points [][2]float64      `json:"points"`
+	Labels    map[string]string `json:"labels,omitempty"`
+	Points    [][2]float64      `json:"points"`
+	NonFinite [][2]any          `json:"non_finite,omitempty"`
 }
 
 type readSeriesOut struct {
@@ -110,13 +110,17 @@ func pointsOf(frames []datasource.Frame, points int) readSeriesOut {
 			s := seriesPoints{Labels: maps.Clone(f.Labels), Points: [][2]float64{}}
 			for i, v := range field.Values {
 				at, isTime := times[i].(time.Time)
-				x, isNum := v.(float64)
-				if !isTime || !isNum || math.IsNaN(x) || math.IsInf(x, 0) {
+				x, isNum := datasource.Float(v)
+				if !isTime || !isNum {
 					continue
 				}
-				if len(s.Points) == 2*points {
+				if len(s.Points)+len(s.NonFinite) == 2*points {
 					out.Truncated = true
 					break
+				}
+				if !finite(x) {
+					s.NonFinite = append(s.NonFinite, [2]any{at.Unix(), nonFiniteText(x)})
+					continue
 				}
 				s.Points = append(s.Points, [2]float64{float64(at.Unix()), x})
 			}

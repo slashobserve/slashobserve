@@ -78,6 +78,22 @@ describe("reduceItems", () => {
     expect(result.map((item) => item.value)).toEqual([6])
   })
 
+  it("keeps a NaN or infinite value to show but never to draw", () => {
+    const ratio: WireField = {
+      name: "ratio",
+      type: "number",
+      values: [1, 2, Infinity],
+    }
+    const [reduced] = items([frame([time, ratio])])
+    expect(reduced).toMatchObject({ raw: Infinity, value: null })
+    const rows = items([frame([time, ratio])], { allValues: true })
+    expect(rows.map((item) => [item.raw, item.value])).toEqual([
+      [1, 1],
+      [2, 2],
+      [Infinity, null],
+    ])
+  })
+
   it("keeps same-named fields on distinct keys", () => {
     const result = items([frame([time, cpu]), frame([time, cpu])])
     expect(new Set(result.map((item) => item.key)).size).toBe(2)

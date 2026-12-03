@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -108,6 +109,11 @@ func fieldValues(t *testing.T, f datasource.Frame, name string) []any {
 		t.Fatalf("frame %v has no field %q", f.Labels, name)
 	}
 	return f.Fields[i].Values
+}
+
+func isNaN(v any) bool {
+	n, ok := v.(datasource.NonFinite)
+	return ok && math.IsNaN(float64(n))
 }
 
 func fieldNames(f datasource.Frame) []string {
@@ -273,8 +279,8 @@ func TestMetricQueries(t *testing.T) {
 	if got := fieldValues(t, frames[0], "Time"); got[0] != time.UnixMilli(1793962800500).UTC() {
 		t.Fatalf("times = %v", got)
 	}
-	if got := fieldValues(t, frames[1], "Value"); !slices.Equal(got, []any{1.0, nil}) {
-		t.Fatalf("values = %v, want NaN as a gap", got)
+	if got := fieldValues(t, frames[1], "Value"); len(got) != 2 || got[0] != 1.0 || !isNaN(got[1]) {
+		t.Fatalf("values = %#v, want 1 and a kept NaN", got)
 	}
 
 	ds, fake = serve(t, 0, success("vector", `[{"metric":{"service_name":"checkout"},"value":[1793966400,"7"]}]`))

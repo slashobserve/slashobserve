@@ -48,6 +48,7 @@ import { resolveColor } from "../colors"
 import { cssColorToRgb } from "../contrast"
 import type { FieldResolver, LinkScope, ResolvedLink } from "../field-config"
 import { oneClickProps } from "@/dashboards/dashboard-links"
+import { compareNumbers } from "../transforms/names"
 import type { PanelRenderer } from "../types"
 import type { AnchorColumn, AnchorRow, TableAnchorLayout } from "./anchors"
 import { ActionsCell } from "./cells/actions"
@@ -152,11 +153,17 @@ type ColumnView = {
 
 const collator = new Intl.Collator("en", { numeric: true })
 
+function lastRank(value: unknown): number {
+  if (value === null || value === undefined) return 2
+  return Number.isNaN(value) ? 1 : 0
+}
+
 function compareValues(a: unknown, b: unknown): number {
-  if (a === null || a === undefined)
-    return b === null || b === undefined ? 0 : 1
-  if (b === null || b === undefined) return -1
-  if (typeof a === "number" && typeof b === "number") return a - b
+  const rank = lastRank(a) - lastRank(b)
+  if (rank !== 0 || lastRank(a) !== 0) return rank
+  if (typeof a === "number" && typeof b === "number") {
+    return compareNumbers(a, b)
+  }
   return collator.compare(wireText(a), wireText(b))
 }
 
@@ -709,8 +716,9 @@ const TablePanel: PanelRenderer = ({
     return [...filtered].sort((a, b) => {
       const av = a.values[sort.key]
       const bv = b.values[sort.key]
-      const missing = (v: unknown) => v === null || v === undefined
-      if (missing(av) || missing(bv)) return compareValues(av, bv)
+      if (lastRank(av) !== 0 || lastRank(bv) !== 0) {
+        return compareValues(av, bv)
+      }
       return compareValues(av, bv) * factor
     })
   }, [filtered, sort])

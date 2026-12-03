@@ -22,6 +22,7 @@ type metricsQueryOptions struct {
 type seriesSummary struct {
 	Name   string
 	Points int
+	Finite int
 	Last   float64
 	Min    float64
 	Max    float64
@@ -122,6 +123,10 @@ func summarizeSeries(frames []frame) []seriesSummary {
 			}
 			s.Points++
 			s.Last = n
+			if math.IsNaN(n) || math.IsInf(n, 0) {
+				continue
+			}
+			s.Finite++
 			s.Min = math.Min(s.Min, n)
 			s.Max = math.Max(s.Max, n)
 			sum += n
@@ -129,7 +134,9 @@ func summarizeSeries(frames []frame) []seriesSummary {
 		if s.Points == 0 {
 			continue
 		}
-		s.Mean = sum / float64(s.Points)
+		if s.Finite > 0 {
+			s.Mean = sum / float64(s.Finite)
+		}
 		out = append(out, s)
 	}
 	return out
@@ -151,7 +158,10 @@ func printSeries(out *output, series []seriesSummary, instant bool) {
 	}
 	rows := make([][]string, len(series))
 	for i, s := range series {
-		rows[i] = []string{s.Name, strconv.Itoa(s.Points), number(s.Last), number(s.Min), number(s.Max), number(s.Mean)}
+		rows[i] = []string{s.Name, strconv.Itoa(s.Points), number(s.Last), "-", "-", "-"}
+		if s.Finite > 0 {
+			rows[i][3], rows[i][4], rows[i][5] = number(s.Min), number(s.Max), number(s.Mean)
+		}
 	}
 	out.table([]string{"SERIES", "POINTS", "LAST", "MIN", "MAX", "MEAN"}, rows)
 }

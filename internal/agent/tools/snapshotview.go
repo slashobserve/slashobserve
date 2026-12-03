@@ -3,12 +3,12 @@ package tools
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -37,21 +37,31 @@ type snapshotSeriesOut struct {
 	Max    *float64          `json:"max,omitempty"`
 	MaxAt  string            `json:"max_at,omitempty"`
 	Last   *float64          `json:"last,omitempty"`
+
+	LastNonFinite string        `json:"last_non_finite,omitempty"`
+	NonFinite     *nonFiniteOut `json:"non_finite,omitempty"`
 }
 
 func snapshotView(out blockViewOut, snap observations.Snapshot) (blockViewOut, error) {
 	var data struct {
-		Frames []datasource.Frame `json:"frames"`
+		Frames json.RawMessage `json:"frames"`
 	}
 	if err := json.Unmarshal(snap.Data, &data); err != nil {
 		return out, fmt.Errorf("decode snapshot frames: %w", err)
+	}
+	var frames []datasource.Frame
+	if len(data.Frames) > 0 {
+		var err error
+		if frames, err = queryproxy.UnmarshalFrames(data.Frames); err != nil {
+			return out, fmt.Errorf("decode snapshot frames: %w", err)
+		}
 	}
 	var panel spec.Panel
 	if json.Unmarshal(snap.Panel, &panel) == nil {
 		out.Title, out.Type, out.Unit = panel.Title, string(panel.Type), panel.Unit
 	}
 	out.From, out.To = snap.From.UTC().Format(time.RFC3339), snap.To.UTC().Format(time.RFC3339)
-	summary := summarizeSnapshot(data.Frames)
+	summary := summarizeSnapshot(frames)
 	out.Data = &summary
 	return out, nil
 }
@@ -127,11 +137,15 @@ func snapshotSeries(f datasource.Frame, field datasource.Field, distinct map[str
 	}
 	times := f.Fields[0].Values
 	for i, v := range field.Values {
-		n, ok := v.(float64)
-		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+		n, ok := datasource.Float(v)
+		if !ok {
 			continue
 		}
-		s.Last = &n
+		if !finite(n) {
+			s.Last, s.LastNonFinite, s.NonFinite = nil, nonFiniteText(n), s.NonFinite.add(n)
+			continue
+		}
+		s.Last, s.LastNonFinite = &n, ""
 		if s.Min == nil || n < *s.Min {
 			s.Min, s.MinAt = &n, timeAt(times, i)
 		}

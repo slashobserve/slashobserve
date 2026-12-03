@@ -1310,6 +1310,19 @@ describe("sortBy", () => {
   it("is a no-op for an unknown field", () => {
     expect(run([input], { type: "sortBy", field: "nope" })).toEqual([input])
   })
+
+  it("sorts infinite values at the ends and NaN after every number", () => {
+    const values = frame([
+      str("host", ["nan", "high", "none", "low", "mid"]),
+      num("Value", [NaN, Infinity, null, -Infinity, 3]),
+    ])
+    const [asc] = run([values], { type: "sortBy", field: "Value" })
+    defined(asc)
+    expect(columns(asc).host).toEqual(["low", "mid", "high", "nan", "none"])
+    const [desc] = run([values], { type: "sortBy", field: "Value", desc: true })
+    defined(desc)
+    expect(columns(desc).host).toEqual(["high", "mid", "low", "nan", "none"])
+  })
 })
 
 describe("limit", () => {
