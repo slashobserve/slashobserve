@@ -893,10 +893,17 @@ Each run records the scope it ran with as `scope`, so a reader sees what it was 
 
 A finished question in a chat can be asked again over another window, at another replay time or in another time zone, so you can compare the answers side by side.
 
-In the chat, **Re-run** under a finished run opens a small form: **Last 1 hour**, **Same window the day before**, **Last 6 hours** or **Custom**, the time zone, and for an Admin the clock, **Live** or **As of a past time**.
-The re-run joins the chat as a new run of the same question.
-The latest run of a question then shows "2 runs of this question" with a button per run, such as "Yesterday · Dec 2, 20:19 to 21:19 IST", and **Compare**.
-Compare lines up the claims of this run against the run you pick, in order, and marks with "Moved" each claim whose numbers changed, with a line such as "2 claims' numbers moved."
+In the chat, **Re-run** under a finished run opens a small form with one row of choices: **Last 1h**, **Same window yesterday**, **Last 6h** and **Custom…**, and for an Admin **As of… (admins)**, which asks for a replay time.
+**Custom…** also sets the time zone its window is read in; otherwise the re-run keeps the run's time zone.
+**Re-run** starts it, and the re-run stacks on the card as a version of the question.
+
+The latest run of a question then shows "2 runs of this question" and one switch with a choice per run, named by the end of the window it read, such as "14:05 today" and "14:05 yesterday", and **Compare**.
+Choosing another run shows that run's claims.
+Compare shows a table with a column per run, newest window first, headed by the day and window, such as "Yesterday · 13:05 to 14:05 IST".
+Each row pairs the claims that state the same figure, such as checkout 5xx per minute, wherever each answer put them, so a claim only one run made gets a row of its own.
+A row is tinted when one of its figures changed by a fifth or more, or changed unit, with a line such as "2 claims' numbers moved."
+Each cell keeps its claim's evidence buttons.
+When both runs kept an evidence chart with the same single query, Compare draws both runs on one chart, such as "Checkout 5xx per minute, today against yesterday", the newer as a solid line and the older dashed, each from that run's own evidence read.
 The button shows only when the run offers `rerun`.
 
 Call `POST /api/v1/observe/{id}/rerun` with a new `from` and `to`, `as_of` or `time_zone`; whatever you leave out keeps the original's value, and its datasources and services always stay.
