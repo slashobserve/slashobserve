@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -905,8 +906,11 @@ func TestColumnTyping(t *testing.T) {
 	if values("a") != float64(1) || values("b") != 1.5 || values("c") != "[1,2]" || values("d") != `{"a":1}` || values("e") != true || values("g") != "1.2.3.4" {
 		t.Errorf("unexpected values: %+v", frames[0].Fields)
 	}
-	if values("i") != nil || values("j") != nil {
-		t.Errorf("null and nan must be nil, got %v and %v", values("i"), values("j"))
+	if values("i") != nil {
+		t.Errorf("null must be nil, got %v", values("i"))
+	}
+	if n, ok := datasource.Float(values("j")); !ok || !math.IsNaN(n) {
+		t.Errorf("nan must stay NaN, got %#v", values("j"))
 	}
 	if got := values("h"); got != time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) {
 		t.Errorf("date = %v", got)

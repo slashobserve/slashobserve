@@ -234,8 +234,8 @@ func TestQueryRange(t *testing.T) {
 			t.Errorf("first field type %q, want time", f.Fields[0].Type)
 		}
 		for _, v := range f.Fields[1].Values {
-			if _, ok := v.(float64); v != nil && !ok {
-				t.Errorf("value %v (%T) is neither float64 nor nil", v, v)
+			if _, ok := datasource.Float(v); v != nil && !ok {
+				t.Errorf("value %v (%T) is neither a number nor nil", v, v)
 			}
 		}
 	}
