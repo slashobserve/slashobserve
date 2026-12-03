@@ -105,6 +105,10 @@ spec:
             - name: SLASHOBSERVE_LLM_MODEL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.llm.models }}
+            - name: SLASHOBSERVE_LLM_MODELS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- with .Values.llm.effort }}
             - name: SLASHOBSERVE_LLM_EFFORT
               value: {{ . | quote }}

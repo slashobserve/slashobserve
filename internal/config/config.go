@@ -71,6 +71,8 @@ const (
 
 	defaultLLMModel          = "claude-sonnet-5-5"
 	defaultLLMMaxTokens      = 16000
+	maxLLMModels             = 20
+	maxLLMModelBytes         = 200
 	minLLMMaxTokens          = 1024
 	maxLLMMaxTokens          = 64000
 	defaultLLMRequestTimeout = 10 * time.Minute
@@ -148,6 +150,7 @@ const (
 
 	envLLMProvider       = "SLASHOBSERVE_LLM_PROVIDER"
 	envLLMModel          = "SLASHOBSERVE_LLM_MODEL"
+	envLLMModels         = "SLASHOBSERVE_LLM_MODELS"
 	envLLMAPIKey         = "SLASHOBSERVE_LLM_API_KEY"      //nolint:gosec // an environment variable name, not a credential
 	envLLMAPIKeyFile     = "SLASHOBSERVE_LLM_API_KEY_FILE" //nolint:gosec // an environment variable name, not a credential
 	envLLMBaseURL        = "SLASHOBSERVE_LLM_BASE_URL"
@@ -183,7 +186,7 @@ var serverEnvNames = []string{
 	envPublicURL, envOIDCIssuerURL, envOIDCInternalURL, envOIDCClientID, envOIDCClientSecret,
 	envSessionTTL, envActivityRetention, envAuditRetention, envAuditOTLPEndpoint, envAuditOTLPHeaders, envAllowedEmailDomain, envAuthProviderName, envDatasourcesFile, envAPIContractCheck, envOutboundDomains, envTrustedProxies,
 	envAdminEmails, envOIDCGroupRoles,
-	envLLMProvider, envLLMModel, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
+	envLLMProvider, envLLMModel, envLLMModels, envLLMAPIKey, envLLMAPIKeyFile, envLLMBaseURL,
 	envLLMEffort, envLLMMaxTokens, envLLMRequestTimeout, envLLMIdleTimeout, envLLMReplayDir,
 	envLLMLogProviderErrors, envLLMPricesFile, envAgentRunTimeout, envAgentRunMaxCostUSD, envAgentDailyMaxCostUSD, envAgentRunMaxModelCalls, envAgentSessionRenewKiB, envAgentWorkers, envAgentInvestigationCalls, envAgentInvestigationLoop, envAgentInvestigationMax, envAgentFindingGrounding, envAgentInvestigationBrief, envAgentCodeMode,
 	envProvisionDir, envMetrics, envSecretKey, envServiceAccountsFile, envMCPSourcesFile,
@@ -197,6 +200,7 @@ type GroupRoleSetting struct {
 type LLM struct {
 	Provider       string
 	Model          string
+	Models         []string
 	APIKey         datasource.Secret
 	BaseURL        *url.URL
 	Effort         string
@@ -705,8 +709,53 @@ func loadLLM(lookup func(string) (string, bool), cfg *Config) []error {
 	llm.Prices = prices
 
 	errs = append(errs, requireLLMSettings(&llm)...)
+	models, err := loadModels(lookup, llm)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	llm.Models = models
 	cfg.LLM = llm
 	return errs
+}
+
+func loadModels(lookup func(string) (string, bool), llm LLM) ([]string, error) {
+	v := get(lookup, envLLMModels)
+	switch {
+	case v == "" && (llm.Provider == "" || llm.Model == ""):
+		return nil, nil
+	case v == "":
+		return []string{llm.Model}, nil
+	case llm.Provider == "":
+		return nil, fmt.Errorf("%s needs %s", envLLMModels, envLLMProvider)
+	case llm.Model == "":
+		return nil, fmt.Errorf("%s needs %s, the default model", envLLMModels, envLLMModel)
+	}
+	models := []string{llm.Model}
+	for _, name := range strings.Split(v, ",") {
+		name = strings.TrimSpace(name)
+		if err := checkModelName(name); err != nil {
+			return nil, fmt.Errorf("%s: %w", envLLMModels, err)
+		}
+		if !slices.Contains(models, name) {
+			models = append(models, name)
+		}
+	}
+	if len(models) > maxLLMModels {
+		return nil, fmt.Errorf("%s: at most %d models besides %s, got %d", envLLMModels, maxLLMModels-1, envLLMModel, len(models)-1)
+	}
+	return models, nil
+}
+
+func checkModelName(name string) error {
+	switch {
+	case name == "":
+		return errors.New("a model name is empty")
+	case len(name) > maxLLMModelBytes:
+		return fmt.Errorf("a model name is longer than %d bytes", maxLLMModelBytes)
+	case strings.IndexFunc(name, func(r rune) bool { return r <= ' ' || r == 0x7f || r > '~' }) >= 0:
+		return fmt.Errorf("model %q holds a space or a character outside printable ASCII", name)
+	}
+	return nil
 }
 
 func loadPrices(lookup func(string) (string, bool)) (pricing.Table, error) {

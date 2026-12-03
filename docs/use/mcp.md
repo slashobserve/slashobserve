@@ -1731,6 +1731,9 @@ Follow it with `get_run`.
   - `datasource_uids`, the only datasources the run may read, and `services`, the services it is told to focus on, at most 20 each.
   - `from` and `to`, the window an `ask` about no dashboard or observation reads, relative like `now-6h` or epoch milliseconds; any other run refuses them with `invalid_request`.
   - `time_zone`, the IANA time zone the answer writes times in.
+  - `model`, the model the built-in agent runs on, one of those an Admin allows; without it the default.
+    Any other answers `model_not_allowed`, naming the allowed ones.
+    It sets only the built-in agent's model: a connected agent's own session runs on its own.
 - In a chat with a scope (`set_chat_scope`), each part of the scope the call leaves out comes from the chat, and a revise takes no window and no `as_of`.
 - Without a `dashboard_id`, an `ask` builds a new dashboard or answers in the chat.
   `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.

@@ -52,6 +52,7 @@ type Service struct {
 
 	datasourceReadable DatasourceReadable
 	dailyMaxCostUSD    float64
+	models             []string
 	queuedKick         chan pgtype.UUID
 }
 
@@ -180,6 +181,7 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 		AppliesFindingID: p.AppliesFindingID,
 		Scope:            scopeColumn(ctx),
 		RerunOf:          rerunOf(ctx),
+		Model:            s.modelColumn(ctx, p.Assignee),
 	})
 	if db.ViolatedUnique(err) == appliesFindingIndex {
 		return dbsqlc.AgentRequest{}, ErrFindingApplied
@@ -315,6 +317,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		ContextTo:        timestamp(turn.to),
 		Scope:            scopeColumn(ctx),
 		RerunOf:          rerunOf(ctx),
+		Model:            s.modelColumn(ctx, Assignee{}),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")
@@ -438,6 +441,7 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 		ContinuesID:  p.ContinuesID,
 		ContinueNote: pgtype.Text{String: p.ContinueNote, Valid: p.ContinueNote != ""},
 		ExtraCalls:   httpapi.Int32(p.ExtraCalls),
+		Model:        s.modelColumn(ctx, p.Assignee),
 		Conclude:     p.Conclude,
 	})
 	if err != nil {

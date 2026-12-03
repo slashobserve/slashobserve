@@ -10,6 +10,7 @@ import (
 )
 
 type runOptions struct {
+	model   modelFlag
 	noWait  bool
 	timeout time.Duration
 }
@@ -37,6 +38,7 @@ func (a *app) runCommand() *cobra.Command {
 	flags := cmd.Flags()
 	flags.BoolVar(&a.run.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.run.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")
+	a.run.model.add(cmd)
 	a.addOpenFlag(cmd)
 	return cmd
 }
@@ -75,8 +77,12 @@ func (a *app) runSavedPrompt(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no shared prompt named %q; run observe run to list them", name)
 	}
 	prompt := list.Prompts[0]
+	payload := map[string]any{"prompt": prompt.Body}
+	if err := a.run.model.apply(cmd, payload); err != nil {
+		return err
+	}
 	out.notice("Running %q", text(prompt.Name))
-	return a.submit(ctx, c, map[string]any{"prompt": prompt.Body}, a.run.noWait, a.run.timeout)
+	return a.submit(ctx, c, payload, a.run.noWait, a.run.timeout)
 }
 
 func printSavedPrompts(out *output, data []byte, list savedPromptList, asJSON bool) error {

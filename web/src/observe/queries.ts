@@ -279,6 +279,7 @@ export type ObserveTurn = {
   asOf?: string
   datasourceUids?: string[]
   services?: string[]
+  model?: string
 }
 
 type AppliedChange = {
@@ -322,6 +323,7 @@ export function useCreateObserveRequest() {
       asOf,
       datasourceUids,
       services,
+      model,
       ...asked
     }: ObserveInput) =>
       resendOnceOffline(clientId, () =>
@@ -350,6 +352,7 @@ export function useCreateObserveRequest() {
               ? {}
               : { observation_id: observationId }),
             ...optionalZone(askZone(timeZone)),
+            ...(model === undefined ? {} : { model }),
           },
         })
       )

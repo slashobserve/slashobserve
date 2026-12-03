@@ -41,6 +41,7 @@ type agentRequest struct {
 	Steps         []agentStep   `json:"steps"`
 	LiveText      *string       `json:"live_text"`
 	Usage         *requestUsage `json:"usage"`
+	Model         *string       `json:"model"`
 
 	QueuePosition *int            `json:"queue_position"`
 	FailureCode   *string         `json:"failure_code"`
@@ -81,6 +82,7 @@ type requestEnvelope struct {
 type promptOptions struct {
 	window    windowFlags
 	scope     scopeFlags
+	model     modelFlag
 	dashboard string
 	revise    bool
 	newChat   bool
@@ -106,6 +108,7 @@ func (a *app) addPromptFlags(root *cobra.Command) {
 	flags.StringVar(&a.prompt.window.from, "from", "", "without --dashboard: start of the window the question reads, such as now-6h or epoch milliseconds; needs --to")
 	flags.StringVar(&a.prompt.window.to, "to", "", "without --dashboard: end of the window the question reads, such as now or epoch milliseconds; needs --from")
 	a.prompt.scope.add(root)
+	a.prompt.model.add(root)
 	flags.StringVar(&a.prompt.at, "at", "", "the spot on --dashboard the prompt is about, as the anchor JSON object or a short form such as pos:0.4,0.3")
 	flags.BoolVar(&a.prompt.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.prompt.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")
@@ -135,6 +138,9 @@ func (a *app) runPrompt(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := a.prompt.model.apply(cmd, payload); err != nil {
+		return err
+	}
 	c, err := a.newClient()
 	if err != nil {
 		return err
@@ -162,6 +168,9 @@ func (a *app) runApplyAnswer(cmd *cobra.Command, args []string) error {
 	}
 	delete(payload, "prompt")
 	payload["applies_finding_id"] = finding
+	if err := a.prompt.model.apply(cmd, payload); err != nil {
+		return err
+	}
 	c, err := a.newClient()
 	if err != nil {
 		return err
@@ -344,6 +353,9 @@ func printRequest(out *output, req agentRequest) {
 		{"Error", orDash(req.Error)},
 		{"Title", wordsOf(req, req.Title)},
 		{"Prompt", wordsOf(req, req.Prompt)},
+	}
+	if req.Model != nil {
+		fields = append(fields, [2]string{"Model", text(*req.Model)})
 	}
 	if req.SubjectID != nil {
 		fields = append(fields, [2]string{"About observation", text(*req.SubjectID)})

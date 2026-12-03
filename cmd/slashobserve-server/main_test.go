@@ -188,6 +188,25 @@ func TestCostLimitNeedsAModelWithAFullPrice(t *testing.T) {
 	}
 }
 
+func TestCostLimitNeedsAFullPriceForEveryModelPeopleMayPick(t *testing.T) {
+	prices, err := pricing.Parse([]byte("models:\n  full: { input: 1, output: 2, cache_read: 0, cache_write: 0 }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.DiscardHandler)
+	cfg := config.Config{
+		LLM:   config.LLM{Provider: config.LLMProviderOpenAI, Model: "full", Models: []string{"full", "unknown"}, Prices: prices},
+		Agent: config.Agent{MaxDailyCostUSD: 1},
+	}
+	if _, err := checkModel(cfg, logger); err == nil || !strings.Contains(errors.Unwrap(err).Error(), `"unknown"`) {
+		t.Fatalf("checkModel = %v, want the unpriced model named", err)
+	}
+	cfg.LLM.Models = []string{"full"}
+	if ok, err := checkModel(cfg, logger); err != nil || !ok {
+		t.Fatalf("checkModel = %v, %v, want the agent on", ok, err)
+	}
+}
+
 func TestVersionLineHasTheVersionAndTheCommit(t *testing.T) {
 	defer func(v, c string) { version, commit = v, c }(version, commit)
 	version, commit = "0.1.0", "abc1234"
