@@ -147,6 +147,8 @@ The dashboard changes only when you choose **Revise the dashboard** on an answer
 4. The revision ends in a [proposal](../concepts/proposals.md): nothing on the dashboard changes yet.
    The turn shows a proposal card that reads "Proposal ready", with the dashboard and "version 7 → 8", the panels added, changed, removed and moved, and one line per panel.
    A removal is spelled out, such as "This removes the panel “Error spans” and its 2 comments. They stay in version 7."
+   The card has two tabs: **Preview** lists the panels, and **Spec diff** shows what the proposal changes in the dashboard's Spec, field by field, against the version it builds on.
+   The difference is the server's, as on the proposal page; the removals stay spelled out under both tabs.
 5. Choose **Apply as version N** to save it as the next version, or **Withdraw** to drop it.
    The card then reads "Applied as version N" or "Withdrawn"; **Open proposal** opens its page with the field-by-field difference.
    When the dashboard changed since, in a way that needs a choice, **Apply** stays off and the card sends you to the proposal page.
