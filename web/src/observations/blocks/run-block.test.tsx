@@ -203,7 +203,7 @@ describe("RunBlock", () => {
     ).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Run details" })).toBeNull()
     expect(screen.getByRole("alert").textContent).toContain(
-      "The model provider is limiting requests"
+      "rate limited by the provider"
     )
   })
 
