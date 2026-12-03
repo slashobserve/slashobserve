@@ -79,7 +79,12 @@ import {
 import { evidenceItems } from "@/bench/claims-model"
 import { EditRequestForm, type RequestEdit } from "@/bench/edit-request"
 import { RunProposal } from "@/bench/run-proposal"
-import { VersionsStrip } from "@/bench/versions-strip"
+import { foldsIntoNewer, newerVersion } from "@/bench/versions"
+import {
+  useVersionsView,
+  VersionsStrip,
+  VersionTabs,
+} from "@/bench/versions-strip"
 import {
   evidenceSoFar,
   hypothesisLabel,
@@ -538,6 +543,14 @@ export function RequestTurn({
     request.status === "succeeded" &&
     detail?.finding != null &&
     !investigates
+  const newer = newerVersion(summary.id, detail?.versions)
+  const newerRun = useQuery({
+    ...observeRequestQuery(newer?.id ?? summary.id),
+    enabled: false,
+  }).data
+  const versions = useVersionsView(
+    !active && detail !== undefined && newer === null ? detail : null
+  )
   const controls =
     detail !== undefined &&
     (detail.can_cancel ||
@@ -545,6 +558,13 @@ export function RequestTurn({
       detail.conclude_requested_at !== null)
       ? detail
       : null
+
+  if (
+    newer !== null &&
+    foldsIntoNewer(newerRun?.id === newer.id ? newerRun.state : newer.state)
+  ) {
+    return null
+  }
 
   return (
     <section
@@ -562,6 +582,7 @@ export function RequestTurn({
           {shownState(kind, state) ? (
             <RunStateChip state={state} proposalId={request.proposal_id} />
           ) : null}
+          {versions === null ? null : <VersionTabs versions={versions} />}
         </div>
         <div className="ml-auto flex flex-none items-center gap-1">
           {active && controls !== null ? (
@@ -871,11 +892,7 @@ export function RequestTurn({
           </p>
         ) : null
       ) : null}
-      {!active &&
-      detail !== undefined &&
-      detail.versions?.at(-1)?.id === detail.id ? (
-        <VersionsStrip request={detail} />
-      ) : null}
+      {versions === null ? null : <VersionsStrip versions={versions} />}
       {!active && detail !== undefined && !answerOffersRerun ? (
         <RerunControl
           request={detail}

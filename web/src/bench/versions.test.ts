@@ -7,7 +7,9 @@ import {
   compareClaims,
   dayWord,
   figureParts,
+  foldsIntoNewer,
   movedCountText,
+  newerVersion,
   newestWindowFirst,
   niceCeiling,
   overlayPoints,
@@ -345,5 +347,27 @@ describe("sameWindowDayBefore", () => {
       to: String(Date.parse("2026-12-02T15:49:00Z")),
     })
     expect(sameWindowDayBefore({ from: null, to: null })).toBeNull()
+  })
+})
+
+describe("folding older versions", () => {
+  const versions = [
+    { id: "a", state: "succeeded" as const },
+    { id: "b", state: "running" as const },
+  ]
+
+  it("names the newer run only for an older version of the question", () => {
+    expect(newerVersion("a", versions)).toEqual(versions[1])
+    expect(newerVersion("b", versions)).toBeNull()
+    expect(newerVersion("c", versions)).toBeNull()
+    expect(newerVersion("a", undefined)).toBeNull()
+  })
+
+  it("folds once the newer run has settled", () => {
+    expect(foldsIntoNewer("running")).toBe(false)
+    expect(foldsIntoNewer("queued")).toBe(false)
+    expect(foldsIntoNewer("canceling")).toBe(false)
+    expect(foldsIntoNewer("succeeded")).toBe(true)
+    expect(foldsIntoNewer("failed")).toBe(true)
   })
 })
