@@ -144,12 +144,11 @@ The server attaches the chat to the new dashboard when it makes it, whichever wa
 
 ## When there is no finding
 
-When the agent ends without saving a finding, the turn reads "The question could not be answered".
-It then says "The agent ended without writing a finding." and "Ask a narrower question, with the service and the time range."
-**Try again** asks the same question again.
+When the agent ends without saving a finding, the turn says in one sentence where the run stopped and offers one action, such as **Try again**, which asks the same question again.
+**Details** opens what the server recorded about the failure, such as its failure code.
+A narrower question, naming the service and the time range, usually helps.
 
-A run that finished but saved nothing reads "The run finished without a finding."
-The other failures read as they do for a build; see [Read a turn](chat.md#read-a-turn).
+Other failures read the same way as they do for a build; see [Read a turn](chat.md#read-a-turn).
 
 An investigation that stopped at its limit of model calls or its cost limit can still conclude with what it has.
 Concluding starts a new request that keeps everything the stopped run read, files into the same observation and gets 5 more model calls only to save its finding: it reads nothing more.
