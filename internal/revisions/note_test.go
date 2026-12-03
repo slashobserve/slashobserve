@@ -62,7 +62,7 @@ func TestCheckShareNote(t *testing.T) {
 		{"500 characters pass", ptr(strings.Repeat("a", MaxShareNoteRunes)), strings.Repeat("a", MaxShareNoteRunes), true},
 		{"501 characters fail", ptr(strings.Repeat("a", MaxShareNoteRunes+1)), "", false},
 		{"a line break fails", ptr("one\ntwo"), "", false},
-		{"a bidirectional override fails", ptr("keep‮going"), "", false},
+		{"a bidirectional override fails", ptr("keep\u202egoing"), "", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
