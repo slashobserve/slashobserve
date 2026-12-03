@@ -5404,12 +5404,12 @@ export interface components {
             /** @description How long each datasource's reading is kept before it is read again. */
             refresh_seconds: number;
             moves: components["schemas"]["SignalMove"][];
-            /** @description Every datasource the moves were read from, Prometheus first, then ClickHouse, each by uid. */
+            /** @description Every datasource the moves were read from, Prometheus first, then ClickHouse, Tempo, Elasticsearch and OpenSearch, each by uid. */
             read: {
                 datasource: string;
                 /** @enum {string} */
-                type: "prometheus" | "clickhouse";
-                /** @description The span metric (its calls counter) or the table the reading came from, such as `traces_span_metrics_calls_total` or `otel_traces`. */
+                type: "prometheus" | "clickhouse" | "tempo" | "elasticsearch" | "opensearch";
+                /** @description What the reading came from: the span metric (its calls counter) such as `traces_span_metrics_calls_total`, the table `otel_traces`, the TraceQL filter `{ kind = server }`, or the index pattern of a span index. */
                 source: string;
                 /**
                  * Format: date-time
@@ -5425,7 +5425,7 @@ export interface components {
                 read_at: string;
                 /** @description The services the reading holds, after `service` narrowed it. */
                 services: number;
-                /** @description `true` when the datasource held more than 200 services and only the busiest were read. */
+                /** @description `true` when the datasource held more services than it lists (200, or 20 on Tempo) and only the busiest were read. */
                 truncated: boolean;
             }[];
             unavailable: components["schemas"]["SignalUnavailable"][];
@@ -5452,7 +5452,7 @@ export interface components {
                 };
                 /**
                  * Format: date-time
-                 * @description On an `investigate` of an error rise, about when it started; the text writes it in `tz`.
+                 * @description On an `investigate` of an error rise, about when it started, and on an `ask` about a rollout, when the new version first served; the text writes it in `tz`.
                  */
                 at?: string;
             }[];
@@ -16056,37 +16056,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        window_seconds: number;
-                        /** @description How long each datasource's reading is kept before it is read again. */
-                        refresh_seconds: number;
-                        moves: components["schemas"]["SignalMove"][];
-                        /** @description Every datasource the moves were read from, Prometheus first, then ClickHouse, Tempo, Elasticsearch and OpenSearch, each by uid. */
-                        read: {
-                            datasource: string;
-                            /** @enum {string} */
-                            type: "prometheus" | "clickhouse" | "tempo" | "elasticsearch" | "opensearch";
-                            /** @description What the reading came from: the span metric (its calls counter) such as `traces_span_metrics_calls_total`, the table `otel_traces`, the TraceQL filter `{ kind = server }`, or the index pattern of a span index. */
-                            source: string;
-                            /**
-                             * Format: date-time
-                             * @description The start of the current window; the earlier window ends here.
-                             */
-                            from: string;
-                            /**
-                             * Format: date-time
-                             * @description The end of the current window.
-                             */
-                            to: string;
-                            /** Format: date-time */
-                            read_at: string;
-                            /** @description The services the reading holds, after `service` narrowed it. */
-                            services: number;
-                            /** @description `true` when the datasource held more services than it lists (200, or 20 on Tempo) and only the busiest were read. */
-                            truncated: boolean;
-                        }[];
-                        unavailable: components["schemas"]["SignalUnavailable"][];
-                    };
+                    "application/json": components["schemas"]["SignalChanges"];
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -40,8 +40,8 @@ Until the server has suggestions, or when it has none, the box shows the [exampl
 Each move has **Investigate**, which starts an investigation of why it moved, and **Ask**, which asks how it changed.
 Both start a new chat with the scope.
 
-Suggestions and changes read the data as it is now, so they show only for a window that ends now and lasts from 5 minutes to 24 hours.
-While an Admin replays a past moment with **As of**, they are hidden and the example prompts show, which then start with the replay time.
+Suggestions and changes show for a window that ends now and lasts from 5 minutes to 24 hours.
+While an Admin replays a past moment with **As of**, they read the data as of that moment and say so in their heading.
 
 ## Ask for a dashboard
 
