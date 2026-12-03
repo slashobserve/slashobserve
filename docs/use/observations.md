@@ -270,6 +270,7 @@ The discussion is the observation's one comment thread.
 It sits in a pane on the right of the page at full height on a wide window, and below the blocks on a narrow one.
 Drag the pane's left edge to make it wider or narrower; it shares its width with a dashboard's activity pane.
 The **Discussion** button in the top row, which shows the number of messages, hides and shows the pane, and **Close panel** in the pane hides it.
+The pane's heading shows the marks of everyone who wrote in it, people and agents, each once.
 
 The pane lists the messages together with the changes to the page, newest at the bottom.
 They are grouped under a heading for each day, and each entry shows its author's mark and the time of day.
@@ -295,7 +296,7 @@ When nothing matches, the pane says so and **Clear filters** shows everything ag
 
 ### Write a message
 
-A person who can comment writes messages in the box at its foot.
+A person who can comment writes messages in the box at its foot, which reads "Comment, or type @ to ask an agent" and "Everyone on this observation sees it".
 A person who can only view the observation sees **Request comment access** there instead, which asks the people who manage the folder; see [Ask for comment access](../teams/folders.md#ask-for-comment-access).
 
 The control above the box says where the message goes: **On the whole page**, or **On** one block, which is the block chosen in **Block** until you pick another.
