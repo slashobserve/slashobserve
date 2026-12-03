@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  headerShare,
+  latestOwnAnswer,
+  noAnswerToShare,
   notSharedItems,
   previewSummary,
   refusedTargetsText,
@@ -176,5 +179,77 @@ describe("share targets", () => {
     ).toBe(
       "This answer's evidence reads a datasource only Admins can query, so it can be shared only into an observation only Admins read, and none of these is one."
     )
+  })
+})
+
+describe("the header Share button", () => {
+  const run = (
+    id: string,
+    extra: Partial<Parameters<typeof latestOwnAnswer>[0][number]> = {}
+  ) => ({
+    id,
+    status: "succeeded",
+    investigation: false,
+    requested_by: { id: "me" },
+    ...extra,
+  })
+
+  it("shares the latest answered question of the viewer", () => {
+    expect(
+      latestOwnAnswer(
+        [
+          run("a"),
+          run("b"),
+          run("c", { investigation: true }),
+          run("d", { status: "running" }),
+          run("e", { requested_by: { id: "someone" } }),
+        ],
+        "me"
+      )
+    ).toBe("b")
+    expect(latestOwnAnswer([run("a", { status: "failed" })], "me")).toBeNull()
+  })
+
+  const request = {
+    dashboard_id: null,
+    subject_observation_id: null,
+    shared_thread_id: null,
+    finding: { observation_id: null },
+  }
+
+  it("shares a Home answer into an observation, and a dashboard answer into its threads", () => {
+    expect(headerShare(request, null)).toEqual({
+      pick: { observation: "choose" },
+      target: null,
+    })
+    expect(headerShare(request, { kind: "dashboard", id: "d1" })).toEqual({
+      pick: {},
+      target: "dashboard:d1",
+    })
+    expect(
+      headerShare(
+        {
+          ...request,
+          subject_observation_id: "o1",
+          finding: { observation_id: "o2" },
+        },
+        null
+      )
+    ).toEqual({ pick: {}, target: "observation:o1" })
+  })
+
+  it("says why there is nothing to share", () => {
+    expect(headerShare({ ...request, finding: null }, null)).toEqual({
+      reason: noAnswerToShare,
+    })
+    expect(
+      headerShare({ ...request, shared_thread_id: "t1" }, null)
+    ).toHaveProperty("reason")
+    expect(
+      headerShare({ ...request, finding: { observation_id: "o1" } }, null)
+    ).toEqual({
+      reason:
+        "This answer is saved in an observation, where the team reads it.",
+    })
   })
 })

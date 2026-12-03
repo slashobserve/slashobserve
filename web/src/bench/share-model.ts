@@ -1,5 +1,6 @@
 import type { ShareTo } from "@/api/keys"
 import type { components } from "@/api/schema.gen"
+import { threadTargetOf, type Subject } from "@/conversation/send-plan"
 
 type SharePreview = components["schemas"]["SharePreview"]
 type ShareTargetList = components["schemas"]["ShareTargetList"]
@@ -156,4 +157,72 @@ export function refusedTargetsText(
   return open === 0
     ? `${why}, so it can be shared only into an observation only Admins read, and none of these is one.`
     : `${why}, so it can be shared only into an observation only Admins read; the others are unavailable.`
+}
+
+type ShareRun = {
+  id: string
+  status: string
+  investigation: boolean
+  requested_by: { id: string }
+}
+
+export function latestOwnAnswer(
+  turns: readonly ShareRun[],
+  viewerId: string
+): string | null {
+  return (
+    turns.findLast(
+      (turn) =>
+        turn.requested_by.id === viewerId &&
+        turn.status === "succeeded" &&
+        !turn.investigation
+    )?.id ?? null
+  )
+}
+
+type ShareableRequest = {
+  dashboard_id: string | null
+  subject_observation_id: string | null
+  shared_thread_id: string | null
+  finding: { observation_id: string | null } | null | undefined
+}
+
+export type HeaderShare =
+  { pick: SharePick; target: string | null } | { reason: string }
+
+export const noAnswerToShare = "There is no answer of yours to share yet."
+
+export function headerShare(
+  request: ShareableRequest,
+  about: Subject | null
+): HeaderShare {
+  const finding = request.finding
+  if (finding == null) return { reason: noAnswerToShare }
+  if (request.shared_thread_id !== null) {
+    return {
+      reason:
+        "This answer is already shared; its menu opens the thread or withdraws it.",
+    }
+  }
+  const saved = {
+    reason: "This answer is saved in an observation, where the team reads it.",
+  }
+  const subject: Subject | null =
+    request.dashboard_id === null
+      ? about
+      : { kind: "dashboard", id: request.dashboard_id }
+  const asked: Subject | null =
+    request.subject_observation_id === null
+      ? subject
+      : { kind: "observation", id: request.subject_observation_id }
+  if (asked === null) {
+    return finding.observation_id === null
+      ? { pick: { observation: "choose" }, target: null }
+      : saved
+  }
+  const shareable =
+    finding.observation_id === null ||
+    (request.subject_observation_id !== null &&
+      finding.observation_id !== request.subject_observation_id)
+  return shareable ? { pick: {}, target: threadTargetOf(asked) } : saved
 }

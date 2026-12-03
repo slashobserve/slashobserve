@@ -203,6 +203,7 @@ The **Answer actions** menu of your own answer has these choices:
 
 Only you see the two share choices; anyone else who reads the chat gets **Copy answer** alone.
 
+**Share** in the chat page's top bar does the same for your latest answered question in the chat.
 Either share choice first opens a **Share this answer** panel at the side of the page, which shows where the answer goes and what people there will read.
 **Share into** names the place, such as "Observation: Checkout errors after 20:41".
 **What people there will see** shows the answer as the thread will: "Ask" with its window, the question, the first line, a line such as "4 claims · evidence E1 to E3 · Checked prom, ch, tempo · Not checked loki", and "Shared by" you, "answered by Observe Agent".
@@ -1117,6 +1118,13 @@ Over MCP, `chat_rename` in the result of `update_observation` is `renamed`, or `
 To work on a dashboard in your own editor and model, use [MCP](mcp.md) or the [CLI](cli.md).
 To change one panel by hand, see [Edit a panel](edit-panel.md).
 
+### The chat page's top bar
+
+A chat page's top bar reads "Chats / `<chat title>`", and the Ask page's reads "Chats / New chat"; **Chats** opens the Chats page.
+On the right, beside **History** and **Evidence**, a chip says who reads the chat, "Only you" for your own (Admins can read it too), and **Share** opens the share panel for your latest answered question in the chat, as described in [Share an answer](#share-an-answer).
+**Share** stays off, with the reason, while the chat has no answer of yours to share, once that answer is shared, or once it is saved in an observation.
+On a phone the top bar is a back arrow to Chats, the title with "Only you" under it, and a share button; **History** is reached from the Chats page there.
+
 ### The evidence rail
 
 On a chat page with room for the chat's 760 px column and a 384 px side panel beside it, which takes a window about 1440 px wide with the sidebar open, the evidence of an answer moves out of the answer into a rail on the right.
@@ -1126,7 +1134,7 @@ When the chat has more than one answer with evidence, a list at the top of the r
 - A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail and move to it.
 - While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
-- **History**, saving a prompt and the add panels of **Evidence actions** take the side panel while they are open, and the rail comes back when they close.
+- **History**, saving a prompt, the share panel and the add panels of **Evidence actions** take the side panel while they are open, and the rail comes back when they close.
 
 On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
 Evidence is not yet remembered as pinned: adding a panel to a dashboard or an observation saves a copy there, and the answer does not record where it went.

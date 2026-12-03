@@ -2,6 +2,7 @@ import { useContext, useEffect, useId, useState, type ReactNode } from "react"
 import { queryOptions, useQuery } from "@tanstack/react-query"
 import { useRouteContext } from "@tanstack/react-router"
 import { FlagIcon, LockIcon, SearchIcon, ShareIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { api } from "@/api/client"
 import { problemText, unwrap } from "@/api/errors"
@@ -20,7 +21,11 @@ import {
 import { useHistoryPanel } from "@/chat/history-store"
 import { markOfAuthor } from "@/lib/author"
 import { agentZone } from "@/lib/time"
-import { sharePreviewQuery, type ObserveRequest } from "@/observe/queries"
+import {
+  sharePreviewQuery,
+  useShareAnswer,
+  type ObserveRequest,
+} from "@/observe/queries"
 import { PanelHostContext, SidePanel } from "@/shell/side-panel"
 
 import { datasourceNames } from "./claims-model"
@@ -375,5 +380,42 @@ function TargetLine({ requestId, to }: { requestId: string; to: ShareTo }) {
         {text.charAt(0).toUpperCase() + text.slice(1)}
       </p>
     </Section>
+  )
+}
+
+export function HeaderSharePanel({
+  requestId,
+  pick,
+  target,
+  onClose,
+}: {
+  requestId: string
+  pick: SharePick
+  target: string | null
+  onClose: () => void
+}) {
+  const share = useShareAnswer(requestId, target ?? "")
+  return (
+    <SharePreviewCard
+      requestId={requestId}
+      pick={pick}
+      sharing={share.isPending}
+      problem={share.error}
+      onCancel={onClose}
+      onShare={(to) =>
+        share.mutate(to, {
+          onSuccess: (result) => {
+            onClose()
+            toast.success(
+              result.replayed
+                ? "This answer is already shared in its thread"
+                : to.threadId === undefined && to.observationId === undefined
+                  ? "Everyone here can see this answer now"
+                  : "Shared to the thread"
+            )
+          },
+        })
+      }
+    />
   )
 }

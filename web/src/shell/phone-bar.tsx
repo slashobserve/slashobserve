@@ -9,6 +9,7 @@ import { useRouteSource } from "@/datasources/use-sources"
 import { useCrumbs } from "./crumbs"
 import { InboxBell } from "./inbox-bell"
 import { PaletteButton } from "./palette-button"
+import { useRouteHasPhoneHeader } from "./phone-header"
 import { phoneTitle } from "./phone-title"
 import { SidebarSheet } from "./sidebar-sheet"
 
@@ -29,6 +30,8 @@ export function PhoneBar({ title: pageTitle }: { title?: string } = {}) {
       ? "metrics"
       : "logs"
   const source = useRouteSource(exploreKind).current
+  const ownHeader = useRouteHasPhoneHeader()
+  if (ownHeader) return null
   return (
     <header className="sticky top-0 z-10 hidden h-14 flex-none items-center gap-0.5 border-b bg-background px-1 narrow:flex">
       <button
