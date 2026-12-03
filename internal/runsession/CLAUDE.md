@@ -9,6 +9,7 @@ It holds the run's lifecycle (build, settle, usage, the single `Finish`) and non
 - `with` releases the lock and the slot before it records steps.
 - `with` runs no datasource query inside its transaction: a call that needs a rebase rolls back with `errRebaseOutside`, `RebaseBuild` runs between transactions, and the call runs again with its result, at most `maxRebases` times before it treats the build as one that cannot rebase.
   So everything a session call does before it asks for a rebase must be safe to run twice.
+  A rebase that ends in `dashboards.ErrBuildChanged` is one that cannot rebase: the call discards the build and restarts from the latest version.
 - `State.classifySave` (`outcome.go`) is the one decision of how a save settles the run.
 - `Hints` (`_meta["slashobserve.com/call"]`) are honored only for a run assigned to the built-in agent (`internal/server/mcp/run.go`).
 - `agent_state` from `report_run` is stored as `State.Agent`, returned only by `get_run_brief`, never logged or read by a route.

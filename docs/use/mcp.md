@@ -430,6 +430,7 @@ The guards, the grounding check, the preflight sweep and the routing of an inves
 - The cost limit: when `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` is set and `report_run` or `finish_run` reports `usage` whose cost reaches it, the answer has `stop: true` and the run ends as `budget_exhausted`.
   Without `usage` the server cannot know the cost and never stops a run for it.
 - Conflicts: a save that finds a newer version first rebases the build onto it when the panels do not overlap, and otherwise the run restarts once from the latest version; a second conflict ends the run as `conflict`.
+  A build that keeps changing while it is rebased counts as one that does not rebase, so the run restarts the same way.
 - Overlapping saves: two build saves of one run that run at the same time never lose a panel, because each applies its change to the build as it finds it, reading the build again up to three times; when the build kept changing, the save answers the tool error `build_changed`, and reading the build with `get_panels` and sending the change again saves it.
   A save that answered success is always in the saved version: a commit that finds a newer save reads the build again first, and a save that arrives after the commit fails and ends the attempt.
 

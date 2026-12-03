@@ -106,6 +106,7 @@ type store struct {
 	discards       int
 
 	sessionLockedAtRebase bool
+	rebaseErr             error
 }
 
 func (s *store) parse() *spec.Dashboard {
@@ -200,6 +201,9 @@ func (s *store) RebaseBuild(ctx context.Context, _ auth.Principal, requestID pgt
 	err := s.d.SQLDB(s.t).QueryRowContext(ctx, "SELECT 1 FROM run_sessions WHERE agent_request_id = $1 FOR UPDATE NOWAIT", requestID.String()).Scan(&one)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		s.sessionLockedAtRebase = true
+	}
+	if s.rebaseErr != nil {
+		return 0, false, s.rebaseErr
 	}
 	if s.build == nil || !s.rebaseOK {
 		return 0, false, nil

@@ -190,6 +190,9 @@ func (sess *session) rebase(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	done.used = true
+	if errors.Is(done.err, dashboards.ErrBuildChanged) {
+		return false, nil
+	}
 	if done.err != nil {
 		return false, sess.failed(ctx, "could not rebase the build", done.err)
 	}

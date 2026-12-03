@@ -459,6 +459,21 @@ func TestFinishWithCommitOnAStaleBuildRebasesOrRestartsTheRun(t *testing.T) {
 	}
 }
 
+func TestARebaseThatKeepsFindingTheBuildChangedRestartsTheRun(t *testing.T) {
+	r := newRig(t)
+	req := r.revise()
+	r.startBuild(req, "a")
+	r.store.bump()
+	r.store.rebaseErr = dashboards.ErrBuildChanged
+	out, err := r.svc.Finish(context.Background(), req, tools.RunFinish{Outcome: "succeeded", Commit: true})
+	if err != nil || !out.Restarted || out.State != "running" {
+		t.Fatalf("finish = %+v, %v", out, err)
+	}
+	if r.stored(req).State != string(revisions.StateRunning) || r.store.discards != 1 {
+		t.Fatalf("state %s, discards %d", r.stored(req).State, r.store.discards)
+	}
+}
+
 func proposedSave(context.Context) (tools.Result, error) {
 	return tools.Result{Content: map[string]any{"code": "proposed", "proposal_id": proposalID, "revision": 1, "opened": true}}, nil
 }

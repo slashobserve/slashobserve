@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -282,5 +283,13 @@ func TestAnUnchangedLedgerIsNotAChange(t *testing.T) {
 	}
 	if !s.noteLedger([]revisions.Hypothesis{{ID: "a", Text: "t", Status: revisions.HypothesisSupport, Evidence: []string{"e"}}}) {
 		t.Fatal("a new status is not a change")
+	}
+}
+
+func TestARebaseThatFoundTheBuildChangedIsAStaleRebase(t *testing.T) {
+	sess := &session{rebased: &rebaseResult{err: fmt.Errorf("rebase: %w", dashboards.ErrBuildChanged)}}
+	rebased, err := sess.rebase(context.Background())
+	if rebased || err != nil || !sess.rebased.used {
+		t.Fatalf("rebased %v, err %v, used %v", rebased, err, sess.rebased.used)
 	}
 }
