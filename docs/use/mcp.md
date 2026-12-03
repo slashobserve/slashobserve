@@ -1857,6 +1857,8 @@ Shows the answer of a private question (`start_run` with `kind` `ask`) to the pe
   It opens a comment thread there, at the same panel or block, with the question as your message and the agent's answer as its reply.
   On an observation it also writes the answer onto the page.
 - With `thread_id` it adds both to that thread instead, which must be on the same dashboard or observation.
+- A question asked on Home, about no dashboard or observation, is shared only into an observation you can comment in: `observation_id` adds both to its page thread, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
+  A wrong target is refused with `invalid_thread` and the reason.
 - It answers `thread_id`, `message_id` and `replayed`, true when the run was already shared.
   A run is shared once.
 - Only the one who asked can share it, and only when you can comment there.

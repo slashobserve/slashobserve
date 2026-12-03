@@ -143,6 +143,24 @@ Once someone else wrote in it, the answer stays shared.
 After a withdraw you can share the answer again, which opens a new thread.
 Sharing an answer that is already shared, from another tab for example, adds nothing and says "This answer is already shared in its thread".
 
+An answer to a question asked on Home is about no dashboard or observation, so you share it into an observation you can comment in: its page thread, or another thread on it.
+It joins the thread only, and is never written onto the observation's page.
+
+### What a share shows
+
+Before you share, `GET /observe/{id}/share-preview`, with the same `thread_id` or `observation_id` the share would take, returns exactly what would leave your chat:
+
+- The question, the answer's window, its title, its first line and its [claims](investigate.md#claims).
+- Every evidence panel with its title, the datasources it reads and its window; a reader runs its queries under their own access.
+- What the answer [checked and did not check](investigate.md#checked-and-not-checked).
+- The thread it would join, or that it would open a new one, and whether the answer would also be written onto an observation's page.
+- What never leaves your chat: the rest of the chat, the run's steps and reads, the hypothesis ledger, the grounding check's list and the run's usage.
+
+When the answer reads a datasource only Admins can query, the preview names the evidence that does, says whether the share would be refused, and counts the people who wrote or were mentioned in the target thread and are not Admins.
+Such an answer is shared only where only Admins read, with `restricted_content` or `restricted_answer` refused anywhere else.
+Leaving the restricted panels out does not lift the refusal, because the answer's text and claims may carry the figures those panels read.
+Keep the answer in your chat, or share it in a folder only Admins can read.
+
 In a chat about an observation the same menu shares into that observation's threads.
 **Show to everyone** also writes the answer onto the page, **Shared in the thread** opens the observation, and a withdraw takes the answer out of the observation again, so it is no longer read or listed through it.
 The blocks the share already wrote stay on the page until the observation's editors remove them like any other block.

@@ -25,7 +25,7 @@ func answerActionsRouterAs(t *testing.T, svc *revisions.Service, who auth.Princi
 			t.Errorf("%s reached the answer save of run %s", by.Name, id)
 			return revisions.SavedAnswer{}, revisions.ErrRequestNotFound
 		},
-		ShareAnswer: func(_ context.Context, by auth.Principal, id, _ pgtype.UUID) (revisions.SharedAnswer, error) {
+		ShareAnswer: func(_ context.Context, by auth.Principal, id pgtype.UUID, _ revisions.ShareTarget) (revisions.SharedAnswer, error) {
 			t.Errorf("%s reached the answer share of run %s", by.Name, id)
 			return revisions.SharedAnswer{}, revisions.ErrRequestNotFound
 		},

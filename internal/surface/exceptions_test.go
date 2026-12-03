@@ -62,10 +62,11 @@ var exceptions = map[string]exception{
 
 	"logVolume": {MCP: notBuilt},
 
-	"listFindings":           {MCP: notBuilt, CLI: notBuilt},
-	"getFinding":             {MCP: notBuilt, CLI: notBuilt},
-	"saveFindingAsDashboard": {MCP: notBuilt, CLI: notBuilt},
-	"getFindingPanelData":    {MCP: personOnly, CLI: personOnly},
+	"listFindings":                     {MCP: notBuilt, CLI: notBuilt},
+	"getFinding":                       {MCP: notBuilt, CLI: notBuilt},
+	"previewObserveRequestAnswerShare": {MCP: notBuilt, CLI: notBuilt},
+	"saveFindingAsDashboard":           {MCP: notBuilt, CLI: notBuilt},
+	"getFindingPanelData":              {MCP: personOnly, CLI: personOnly},
 
 	"deleteObservation":      {MCP: noMCPDeletes},
 	"withdrawRca":            {MCP: noMCPDeletes},

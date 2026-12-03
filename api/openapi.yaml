@@ -242,6 +242,8 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-observation"
   /observe/{id}/share:
     $ref: "./paths/observe.yaml#/observe-id-share"
+  /observe/{id}/share-preview:
+    $ref: "./paths/observe.yaml#/observe-id-share-preview"
   /observe/{id}/build/panels/{panel_id}/data:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
@@ -6132,6 +6134,147 @@ components:
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    SharePreview:
+      type: object
+      additionalProperties: false
+      required: [run_id, finding_id, question, from, to, as_of, target, shared, not_shared, restricted]
+      description: Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written.
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        finding_id:
+          type: string
+          format: uuid
+          description: The answer that would be shared.
+        question:
+          type: string
+          description: The prompt, posted as the requester's message.
+        from:
+          type: string
+          format: date-time
+          description: The start of the answer's window.
+        to:
+          type: string
+          format: date-time
+          description: The end of the answer's window.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The time the answer was read at, when the run kept it.
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id, thread_id, new_thread, on_the_page]
+          properties:
+            kind:
+              type: string
+              enum: [dashboard, observation]
+              description: What the thread is on.
+            id:
+              type: string
+              format: uuid
+              description: The dashboard or observation.
+            thread_id:
+              type: string
+              format: uuid
+              nullable: true
+              description: The thread the question and answer would join; null when a new thread would be opened.
+            new_thread:
+              type: boolean
+              description: True when a new thread would be opened.
+            on_the_page:
+              type: boolean
+              description: True when the answer would also be written onto the observation's page, which only a question about that observation without `thread_id` does.
+        shared:
+          type: object
+          additionalProperties: false
+          required: [title, lead, claims, evidence, checked, not_checked]
+          description: The parts of the answer readers of the thread would see.
+          properties:
+            title:
+              type: string
+            lead:
+              type: string
+              description: The answer's first line, as plain text.
+            claims:
+              type: array
+              maxItems: 8
+              items:
+                $ref: "#/components/schemas/FindingClaim"
+            evidence:
+              type: array
+              maxItems: 8
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, title, datasources, from, to]
+                properties:
+                  id:
+                    type: string
+                    pattern: "^evidence-[1-8]$"
+                  title:
+                    type: string
+                  datasources:
+                    type: array
+                    items:
+                      type: string
+                    description: The uids of the datasources the panel's queries read.
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+              description: Every evidence panel, each in its window; readers run its queries under their own access.
+            checked:
+              type: array
+              items:
+                type: string
+            not_checked:
+              type: array
+              items:
+                $ref: "#/components/schemas/FindingNotChecked"
+        not_shared:
+          type: array
+          items:
+            type: string
+            enum: [chat, steps, ledger, unverified, usage]
+          description: >-
+            What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`.
+        restricted:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [code, run_read, datasources, evidence, refused, readers_without_access]
+          description: Null when the answer reads nothing only Admins can query; otherwise why it is kept with Admins.
+          properties:
+            code:
+              type: string
+              enum: [restricted_content, restricted_answer]
+              description: The code `POST /observe/{id}/share` answers when `refused` is true.
+            run_read:
+              type: boolean
+              description: True when the run read a datasource only Admins can query, so the answer's text may carry what it read even where no evidence panel does.
+            datasources:
+              type: array
+              items:
+                type: string
+              description: The uids of the Admins-only datasources the evidence reads.
+            evidence:
+              type: array
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The evidence panels that read them.
+            refused:
+              type: boolean
+              description: True when the share would be refused because the dashboard or observation is not in a folder only Admins can read; leaving evidence out does not change this, because the answer's text may carry the restricted figures.
+            readers_without_access:
+              type: integer
+              minimum: 0
+              description: How many people who are not Admins wrote in or were mentioned in the target thread, so could not read the restricted evidence; 0 for a new thread.
     FindingHypothesis:
       type: object
       additionalProperties: false

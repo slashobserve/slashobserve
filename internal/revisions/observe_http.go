@@ -47,6 +47,7 @@ type ObserveOptions struct {
 	Finding            func(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (json.RawMessage, bool, error)
 	SaveAnswer         AnswerSaver
 	ShareAnswer        AnswerSharer
+	PreviewShare       SharePreviewer
 	LiveText           func(runID string, attempt int) (string, bool)
 	ShareTitle         TitleSharer
 	ObservationVisible func(ctx context.Context, by auth.Principal, id pgtype.UUID) (bool, error)
@@ -221,6 +222,7 @@ func (h *ObserveHandler) Register(api auth.Routes) {
 	api.POST("/observe/:id/build/save", auth.RoleViewer, h.saveBuild)
 	api.POST("/observe/:id/observation", auth.RoleViewer, h.saveAnswer)
 	api.POST("/observe/:id/share", auth.RoleViewer, h.shareAnswer)
+	api.GET("/observe/:id/share-preview", auth.RoleViewer, h.previewShare)
 	api.POST("/observe/:id/cancel", auth.RoleViewer, h.cancelObserve)
 	api.POST("/observe/:id/continue", auth.RoleViewer, h.continueObserve)
 	api.POST("/observe/:id/retry", auth.RoleViewer, h.retryObserve)

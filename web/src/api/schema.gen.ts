@@ -2603,9 +2603,31 @@ export interface paths {
         put?: never;
         /**
          * Share the answer of a private question in a comment thread.
-         * @description A private question (`kind` `ask` with a `chat_id`, about a dashboard or an observation) is read only by its requester and Admins and writes nothing shared. This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page. With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation. Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread. Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404. The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
+         * @description A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared. This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page. With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation. A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page. `GET /observe/{id}/share-preview` with the same target shows what would be shared first. Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread. Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404. The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
          */
         post: operations["shareObserveRequestAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/observe/{id}/share-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Show what sharing the answer of a private question would make readable.
+         * @description Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private. When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins. The refusal stands even when evidence is left out, because the answer's text may carry what the restricted reads returned; keep such an answer in the chat, or share it where only Admins read. Only the requester may call it, with Comment on the target; anyone else, an Admin included, gets 404. Nothing is written.
+         */
+        get: operations["previewObserveRequestAnswerShare"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7525,6 +7547,94 @@ export interface components {
             hypotheses?: components["schemas"]["FindingHypothesis"][];
             /** @description The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run. */
             unverified: components["schemas"]["FindingUnverified"][];
+        };
+        /** @description Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written. */
+        SharePreview: {
+            /** Format: uuid */
+            run_id: string;
+            /**
+             * Format: uuid
+             * @description The answer that would be shared.
+             */
+            finding_id: string;
+            /** @description The prompt, posted as the requester's message. */
+            question: string;
+            /**
+             * Format: date-time
+             * @description The start of the answer's window.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description The end of the answer's window.
+             */
+            to: string;
+            /**
+             * Format: date-time
+             * @description The time the answer was read at, when the run kept it.
+             */
+            as_of: string | null;
+            target: {
+                /**
+                 * @description What the thread is on.
+                 * @enum {string}
+                 */
+                kind: "dashboard" | "observation";
+                /**
+                 * Format: uuid
+                 * @description The dashboard or observation.
+                 */
+                id: string;
+                /**
+                 * Format: uuid
+                 * @description The thread the question and answer would join; null when a new thread would be opened.
+                 */
+                thread_id: string | null;
+                /** @description True when a new thread would be opened. */
+                new_thread: boolean;
+                /** @description True when the answer would also be written onto the observation's page, which only a question about that observation without `thread_id` does. */
+                on_the_page: boolean;
+            };
+            /** @description The parts of the answer readers of the thread would see. */
+            shared: {
+                title: string;
+                /** @description The answer's first line, as plain text. */
+                lead: string;
+                claims: components["schemas"]["FindingClaim"][];
+                /** @description Every evidence panel, each in its window; readers run its queries under their own access. */
+                evidence: {
+                    id: string;
+                    title: string;
+                    /** @description The uids of the datasources the panel's queries read. */
+                    datasources: string[];
+                    /** Format: date-time */
+                    from: string;
+                    /** Format: date-time */
+                    to: string;
+                }[];
+                checked: string[];
+                not_checked: components["schemas"]["FindingNotChecked"][];
+            };
+            /** @description What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`. */
+            not_shared: ("chat" | "steps" | "ledger" | "unverified" | "usage")[];
+            /** @description Null when the answer reads nothing only Admins can query; otherwise why it is kept with Admins. */
+            restricted: {
+                /**
+                 * @description The code `POST /observe/{id}/share` answers when `refused` is true.
+                 * @enum {string}
+                 */
+                code: "restricted_content" | "restricted_answer";
+                /** @description True when the run read a datasource only Admins can query, so the answer's text may carry what it read even where no evidence panel does. */
+                run_read: boolean;
+                /** @description The uids of the Admins-only datasources the evidence reads. */
+                datasources: string[];
+                /** @description The evidence panels that read them. */
+                evidence: string[];
+                /** @description True when the share would be refused because the dashboard or observation is not in a folder only Admins can read; leaving evidence out does not change this, because the answer's text may carry the restricted figures. */
+                refused: boolean;
+                /** @description How many people who are not Admins wrote in or were mentioned in the target thread, so could not read the restricted evidence; 0 for a new thread. */
+                readers_without_access: number;
+            } | null;
         };
         FindingHypothesis: {
             /** @description The possible cause in a few words, as plain text. */
@@ -16251,9 +16361,14 @@ export interface operations {
                 "application/json": {
                     /**
                      * Format: uuid
-                     * @description A thread on the same dashboard or observation to add the question and answer to; omit to open a new one.
+                     * @description A thread on the same dashboard or observation to add the question and answer to; omit to open a new one. For a question asked on Home, a thread on an observation.
                      */
                     thread_id?: string;
+                    /**
+                     * Format: uuid
+                     * @description For a question asked on Home only, the observation whose page thread gets the question and answer; not with `thread_id`.
+                     */
+                    observation_id?: string;
                 };
             };
         };
@@ -16276,7 +16391,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerShared"];
                 };
             };
-            /** @description The body is not valid, or `thread_id` is not a thread you can comment in on the dashboard or observation the question was about (`invalid_thread`). */
+            /** @description The body is not valid, or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16288,13 +16403,62 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The request is not a private question (`not_shareable`) or has not finished with an answer (`no_answer`). Or the answer's evidence reads a datasource only Admins can query and the dashboard or observation is not in a folder only Admins can read (`restricted_content`, naming the `datasource`). Or the request read data only Admins can query, such as the audit trail, and the dashboard or observation is not in a folder only Admins can read (`restricted_answer`, saying why); keep such an answer in the chat, or share it where only Admins read. */
+            /** @description The request is not a private question asked in a chat (`not_shareable`) or has not finished with an answer (`no_answer`). Or the answer's evidence reads a datasource only Admins can query and the dashboard or observation is not in a folder only Admins can read (`restricted_content`, naming the `datasource`). Or the request read data only Admins can query, such as the audit trail, and the dashboard or observation is not in a folder only Admins can read (`restricted_answer`, saying why); keep such an answer in the chat, or share it where only Admins read. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Error"] | components["schemas"]["RestrictedContentError"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    previewObserveRequestAnswerShare: {
+        parameters: {
+            query?: {
+                /** @description The thread the share would join, as in `POST /observe/{id}/share`. */
+                thread_id?: string;
+                /** @description For a question asked on Home only, the observation the share would go to. */
+                observation_id?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the share would show. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePreview"];
+                };
+            };
+            /** @description A parameter is not a UUID (`invalid_request`), or the target is refused with `invalid_thread` and the reason, as for the share. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is not a private question asked in a chat (`not_shareable`), has not finished with an answer (`no_answer`), or is already shared (`already_shared`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             500: components["responses"]["Internal"];
