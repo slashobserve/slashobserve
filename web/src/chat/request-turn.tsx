@@ -13,7 +13,7 @@ import {
 } from "@/conversation/delivery"
 import { threadTargetOf, type Subject } from "@/conversation/send-plan"
 import { useReviseAnswer } from "@/conversation/use-revise-answer"
-import { StatusIcon, StatusLabel } from "@/components/status-label"
+import { StatusIcon } from "@/components/status-label"
 import {
   buildStatusText,
   planChangeText,
@@ -43,7 +43,7 @@ import {
   BudgetTrack,
   Ledger,
   QuerySteps,
-  RunKindChip,
+  RunHeaderLine,
   StageTrack,
 } from "@/bench/run-parts"
 import {
@@ -53,12 +53,7 @@ import {
 } from "@/bench/edit-request"
 import { RunProposal } from "@/bench/run-proposal"
 import { VersionsStrip } from "@/bench/versions-strip"
-import {
-  runKindOf,
-  runMetaText,
-  runStateOf,
-  windowText,
-} from "@/bench/run-record"
+import { runKindOf } from "@/bench/run-record"
 import { RunEvidenceContext } from "@/bench/evidence-context"
 import { FindingCard } from "@/findings/finding-card"
 import { evidencePanels, type Finding } from "@/findings/queries"
@@ -346,15 +341,7 @@ export function RequestTurn({
   })
 
   const kind = runKindOf(request)
-  const state = runStateOf(detail ?? request, kind)
   const usage = detail?.usage ?? null
-  const meta = runMetaText({
-    steps: steps.length,
-    running: active,
-    took: tookText(request.started_at, request.finished_at),
-    cost: costText(usage?.cost_usd),
-    window: detail === undefined ? null : windowText(detail),
-  })
   const tracksStages = readsData && usage?.stage !== undefined
   const editable =
     edit !== undefined &&
@@ -375,13 +362,7 @@ export function RequestTurn({
       aria-busy={active}
       className="flex scroll-mt-4 flex-col gap-3 rounded-card border px-3.5 py-3"
     >
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
-        <RunKindChip kind={kind} />
-        <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
-        {detail === undefined ? null : (
-          <span className="ml-auto text-xs text-muted-foreground">{meta}</span>
-        )}
-      </div>
+      <RunHeaderLine run={request} detail={detail} />
       <div className="flex flex-col gap-1">
         <Sender summary={request} />
         <ContinuedFrom summary={request} />

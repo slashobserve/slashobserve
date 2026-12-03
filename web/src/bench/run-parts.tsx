@@ -9,6 +9,8 @@ import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
 import { useRailRoute } from "./evidence-context"
 import { StatusIcon, StatusLabel } from "@/components/status-label"
 import { stepRefusalText } from "@/chat/failure-text"
+import { tookText } from "@/chat/turn-model"
+import { costText } from "@/observe/conversation"
 import { cn } from "@/lib/utils"
 
 import {
@@ -20,20 +22,60 @@ import {
   hypothesisWord,
   lastBudgetStep,
   queryResultText,
+  runKindOf,
+  runMetaText,
+  runStateOf,
   stageMarks,
   stages,
+  windowText,
   type RunKind,
 } from "./run-record"
 import { stepExploreTarget, type StepRange } from "./step-explore"
 
 type AgentStep = components["schemas"]["AgentStep"]
 type AgentUsage = components["schemas"]["AgentUsage"]
+type AgentRequest = components["schemas"]["AgentRequest"]
 
-export function RunKindChip({ kind }: { kind: RunKind }) {
+type HeaderRun = Parameters<typeof runKindOf>[0] &
+  Parameters<typeof runStateOf>[0] &
+  Pick<AgentRequest, "started_at" | "finished_at">
+
+function RunKindChip({ kind }: { kind: RunKind }) {
   return (
     <span className="rounded-chip border px-1.5 py-px text-xs font-medium">
       {kind}
     </span>
+  )
+}
+
+export function RunHeaderLine({
+  run,
+  detail,
+}: {
+  run: HeaderRun
+  detail: AgentRequest | undefined
+}) {
+  const kind = runKindOf(run)
+  const state = runStateOf(detail ?? run, kind)
+  const active = run.status === "queued" || run.status === "running"
+  const meta =
+    detail === undefined
+      ? null
+      : runMetaText({
+          steps: detail.steps.length,
+          running: active,
+          took: tookText(run.started_at, run.finished_at),
+          cost: costText(detail.usage?.cost_usd),
+          window: windowText(detail),
+        })
+  return (
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
+      <RunKindChip kind={kind} />
+      <StatusLabel tone={state.tone}>{state.word}</StatusLabel>
+      {meta === null ? null : (
+        <span className="ml-auto text-xs text-muted-foreground">{meta}</span>
+      )}
+    </div>
   )
 }
 
