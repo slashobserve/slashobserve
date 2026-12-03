@@ -25,6 +25,11 @@ export function useRailRoute(): RailRoute | null {
   return rail?.docked === true ? rail : null
 }
 
+export function useEvidenceInRail(requestId: string): boolean {
+  const run = useContext(RunEvidenceContext)
+  return useRailRoute() !== null && run?.requestId === requestId
+}
+
 export function useRailPicked(runId: string): string | null {
   return useRailStore((state) =>
     state.picked?.runId === runId ? state.picked.evidenceId : null

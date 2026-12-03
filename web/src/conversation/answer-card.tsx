@@ -34,10 +34,12 @@ import {
   Coverage,
   EvidenceFigure,
   revealEvidence,
+  ShowEvidenceInRail,
 } from "@/bench/claims"
 import { SharePreviewCard, type SharePick } from "@/bench/share-preview"
 import type { ShareTo } from "@/api/keys"
 import { evidenceItems } from "@/bench/claims-model"
+import { useEvidenceInRail } from "@/bench/evidence-context"
 
 import { useRevisionsAsked } from "./revisions-asked"
 import { subjectOf } from "./send-plan"
@@ -375,6 +377,8 @@ export function AnswerCard({
   const claims = finding.claims ?? []
   const [picked, setPicked] = useState<string | null>(null)
   const [unfolded, setUnfolded] = useState(false)
+  const inRail = useEvidenceInRail(requestId)
+  const shownInline = unfolded && !inRail
   const [sharePick, setSharePick] = useState<SharePick | null>(null)
   const [sharedHere, setSharedHere] = useState<string | null | undefined>()
   const share = useShareAnswer(requestId, menu?.shareTarget ?? "")
@@ -419,7 +423,7 @@ export function AnswerCard({
       .join(" ") || undefined
   const change = finding.suggested_change
   const observationId = finding.observation_id
-  const createInRow = canSave && observationId === null && !unfolded
+  const createInRow = canSave && observationId === null && !shownInline
 
   function pick(id: string) {
     setPicked(id)
@@ -461,7 +465,9 @@ export function AnswerCard({
       )}
       <Coverage finding={finding} />
       <div className="flex flex-wrap items-center gap-2">
-        {panels.length === 0 ? null : (
+        {panels.length === 0 ? null : inRail ? (
+          <ShowEvidenceInRail requestId={requestId} items={items} />
+        ) : (
           <Button
             type="button"
             variant="outline"
@@ -563,7 +569,7 @@ export function AnswerCard({
           <DuplicateAction dashboardId={starter.dashboardId} />
         </div>
       ) : null}
-      {unfolded ? (
+      {shownInline ? (
         <div id={evidenceId} className="flex flex-col gap-2.5">
           <div className="@container">
             <div className="grid grid-cols-1 gap-2.5 @[640px]:grid-cols-2">
@@ -586,6 +592,7 @@ export function AnswerCard({
                     item={item}
                     requestId={requestId}
                     selected={picked === item.id}
+                    panel={panel}
                   >
                     {chart}
                   </EvidenceFigure>

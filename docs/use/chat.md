@@ -1084,7 +1084,7 @@ The rail is a side panel titled **Evidence**: it shows the panels of one answer,
 When the chat has more than one answer with evidence, a list at the top of the rail picks the answer.
 
 - A claim's chip, a hypothesis's chip and a query's "became E1" link mark their panel in the rail and move to it.
-- Where the answer lists its evidence, each piece shows as one line with **Show in the rail**, so no chart is drawn twice.
+- While the rail is open the answer draws no chart of its own, so no chart is drawn twice; its "N evidence panels" button becomes **Show N evidence panels in the rail**.
 - **Evidence** in the top bar closes the rail and opens it again; closed, the evidence is inline under each answer as on a narrow screen.
 - **History**, saving a prompt and the add panels of **Evidence actions** take the side panel while they are open, and the rail comes back when they close.
 

@@ -117,6 +117,30 @@ const figureClass =
 const selectedClass =
   "ring-2 ring-foreground ring-offset-2 ring-offset-background"
 
+export function ShowEvidenceInRail({
+  requestId,
+  items,
+}: {
+  requestId: string
+  items: readonly EvidenceItem[]
+}) {
+  const rail = useRailRoute()
+  const first = items[0]
+  if (rail === null || first === undefined) return null
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={() => rail.pick(requestId, first.id)}
+    >
+      {items.length === 1
+        ? "Show the evidence in the rail"
+        : `Show ${String(items.length)} evidence panels in the rail`}
+    </Button>
+  )
+}
+
 export function EvidenceFigure({
   item,
   requestId,
@@ -135,34 +159,12 @@ export function EvidenceFigure({
   children: ReactNode
 }) {
   const run = useContext(RunEvidenceContext)
-  const rail = useRailRoute()
   const railPicked = useRailPicked(requestId) === item.id
   const inRail = placement === "rail"
   const dataPanel =
     run === null
       ? null
       : evidenceDataPanel(panel === undefined ? run.panels : [panel], item.id)
-  if (!inRail && run !== null && rail !== null) {
-    return (
-      <figure
-        id={evidenceElementId(requestId, item.id)}
-        tabIndex={-1}
-        className={cn(figureClass, "rounded-control border px-2.5 py-1.5")}
-      >
-        <EvidenceCaption item={item} zone={zone}>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="ml-auto"
-            aria-label={`Show ${item.label} in the evidence rail`}
-            onClick={() => rail.pick(requestId, item.id)}
-          >
-            Show in the rail
-          </Button>
-        </EvidenceCaption>
-      </figure>
-    )
-  }
   const shown = inRail ? railPicked : selected
   return (
     <figure

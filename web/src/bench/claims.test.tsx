@@ -110,22 +110,6 @@ describe("EvidenceFigure", () => {
   const item = items[0]
   if (item === undefined) throw new Error("no evidence item")
 
-  it("points to the rail instead of drawing the chart again when docked", async () => {
-    const { user, pick } = inBench(
-      <EvidenceFigure item={item} requestId="r1" selected={false}>
-        <p>chart</p>
-      </EvidenceFigure>,
-      true
-    )
-    expect(screen.queryByText("chart")).toBeNull()
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Show E1 in the evidence rail",
-      })
-    )
-    expect(pick).toHaveBeenCalledWith("r1", "evidence-1")
-  })
-
   it("draws the chart with its actions inline", async () => {
     inBench(
       <EvidenceFigure item={item} requestId="r1" selected={false}>
