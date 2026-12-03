@@ -39,7 +39,7 @@ function tableSizes(panel: DataPanel) {
     "display" in panel ? panel.display : undefined
   )
   return {
-    chrome: 100 - panelBodySize(0, 100).height,
+    chrome: 100 - panelBodySize(0, 100, false, false).height,
     header: headerPx,
     row: rowHeightPx(rowHeightOf(display)),
   }
@@ -296,6 +296,7 @@ export function RailEvidenceItem({
             from={item.from}
             to={item.to}
             height={height}
+            header={false}
           />
         )}
         {dataPanel === null ? null : (

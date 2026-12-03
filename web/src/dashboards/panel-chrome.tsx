@@ -38,13 +38,18 @@ const panelHeaderHeight = 39
 const panelBorderWidth = 1
 export const noticeRowHeight = 24
 
-export function panelBodySize(width: number, height: number, notice = false) {
+export function panelBodySize(
+  width: number,
+  height: number,
+  notice = false,
+  header = true
+) {
   return {
     width: Math.max(0, width - 2 * panelBorderWidth),
     height: Math.max(
       0,
       height -
-        panelHeaderHeight -
+        (header ? panelHeaderHeight : 0) -
         2 * panelBorderWidth -
         (notice ? noticeRowHeight : 0)
     ),
@@ -102,6 +107,7 @@ type Props = {
   arrangeable?: boolean | undefined
   grabbable?: boolean | undefined
   repeatOf?: string | undefined
+  headerHidden?: boolean | undefined
   children?: ReactNode | undefined
 }
 
@@ -125,6 +131,7 @@ export function PanelChrome({
   arrangeable = false,
   grabbable = false,
   repeatOf,
+  headerHidden = false,
   children,
 }: Props) {
   const titleId = useId()
@@ -155,6 +162,7 @@ export function PanelChrome({
       )}
     >
       <header
+        hidden={headerHidden}
         className={cn(
           "relative flex shrink-0 items-center gap-2 pt-[9px] pr-2 pb-1 @max-[15rem]/panel:gap-1",
           dragHandle ? "pl-1" : "pl-3",

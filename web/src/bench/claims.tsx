@@ -264,7 +264,8 @@ const figureClass =
 const selectedClass =
   "ring-2 ring-foreground ring-offset-2 ring-offset-background"
 
-const railSelectedClass = "bg-primary-container"
+const railSelectedClass =
+  "rounded-l-none border-l-2 border-l-selection-strong bg-selection pl-1.5"
 
 export function EvidenceFigure({
   item,

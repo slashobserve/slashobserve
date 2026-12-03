@@ -175,7 +175,7 @@ describe("FindingCard", () => {
   it("leaves the other evidence to the run's docked rail", async () => {
     const answer = finding()
     renderWithProviders(
-      <EvidenceRailContext value={{ docked: true, pick: vi.fn() }}>
+      <EvidenceRailContext value={{ routed: true, pick: vi.fn() }}>
         <RunEvidenceContext
           value={{
             requestId: "r1",

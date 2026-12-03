@@ -53,7 +53,7 @@ function panel(query: string, type = "timeseries"): Panel {
   } as unknown as Panel
 }
 
-function renderPanel(input: Panel) {
+function renderPanel(input: Panel, header = true) {
   return renderWithProviders(
     <EvidencePanel
       findingId="f1"
@@ -61,6 +61,7 @@ function renderPanel(input: Panel) {
       from="2026-11-06T10:00:00Z"
       to="2026-11-06T11:00:00Z"
       height={220}
+      header={header}
     />,
     { route: { path: "/", url: "/" } }
   )
@@ -93,5 +94,13 @@ describe("EvidencePanel", () => {
     } as Panel)
     await screen.findByRole("article", { name: "Error rate" })
     expect(screen.queryByRole("link", { name: "Open in Explore" })).toBeNull()
+  })
+
+  it("hides its header where a caption already names it, keeping its name", async () => {
+    renderPanel(panel("sum(rate(errors[5m]))"), false)
+    const article = await screen.findByRole("article", { name: "Error rate" })
+    expect(article.querySelector("header")).not.toBeVisible()
+    expect(screen.queryByRole("link", { name: "Open in Explore" })).toBeNull()
+    expect(screen.getByText("chart")).toBeVisible()
   })
 })

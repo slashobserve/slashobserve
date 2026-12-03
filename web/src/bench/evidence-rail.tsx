@@ -275,7 +275,7 @@ function SavedEvidence({
                 ? cn(
                     "border-b px-4 py-1",
                     item.id === expanded &&
-                      "border-l-2 border-l-selection-strong bg-selection pl-3.5 [&>figure]:bg-transparent"
+                      "border-l-2 border-l-selection-strong bg-selection pl-3.5 [&>figure]:border-l-0 [&>figure]:bg-transparent [&>figure]:pl-2"
                   )
                 : undefined
             }
@@ -743,7 +743,7 @@ export function EvidenceRail({
 
   const route = useMemo<RailRoute>(
     () => ({
-      docked: docked || sheet,
+      routed: docked || sheet,
       pick: (runId, evidenceId) => {
         setHistoryOpen(false)
         closeInboxIfOpen()

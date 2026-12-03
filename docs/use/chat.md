@@ -121,7 +121,7 @@ An answer without claims shows the written answer as before.
 
 Under the claims the answer draws its lead chart: the panel its cause cites, else the first panel a claim cites.
 When the answer names when the problem started, a line marks that moment on the chart, such as "deploy 2.14.0 at 20:41".
-Drag across the chart to select a range, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
+Drag across the chart to select a range, shaded in the accent colour, then choose **Ask about 20:19 to 20:45** to ask a follow-up about that range in this chat, the way [Ask about a chart](#ask-about-a-chart) does.
 
 Every answer then ends with one line on what it rests on, such as "✓ Checked prom, ch, tempo · ◎ Not checked loki (unreachable)":
 
@@ -1224,7 +1224,8 @@ The rail is a side panel titled **Evidence** with up to four tabs:
 
 - **Evidence** shows the panels of one answer, the latest with evidence unless you pick another.
   When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.
-  The panel you picked is tinted and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  The panel you picked is tinted, with an accent edge on its left, and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
+  The caption names the panel once, so the chart under it has no title of its own.
   A table shows five rows, as in "5 of 11 rows · 182ms", until you choose **Show all 11**.
   Every other panel folds to its caption, with a sparkline for a time series; choose it to open it.
 - While an answer is running, **Evidence** shows that run's reads as they arrive, each with its datasource, query and result, and "Waiting on the next read" below them; once the answer is saved, the reads it cites become its evidence.

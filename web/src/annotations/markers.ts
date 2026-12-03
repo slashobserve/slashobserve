@@ -14,6 +14,8 @@ export function annotationsFor(
   )
 }
 
+export const selectedRangeId = "selected-range"
+
 export type MarkerSpan = {
   annotation: Annotation
   x: number
