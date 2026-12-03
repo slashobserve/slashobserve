@@ -105,6 +105,8 @@ Only packages whose purpose the name does not make obvious.
 ## Access
 
 - `folders.LevelFor` is the one rule for what a caller may do with a dashboard, for web, API, MCP, CLI and runs.
+- `datasourceadmin` (`access.go`) is the one writer of `datasource_access_requests`: only a signed-in person asks (`auth.RequireUser`), one open request per person and datasource, and only an Admin grants or declines.
+  A datasource has no per-person access, so a grant goes through `Service.Update` to the `everyone` audience, and every audience change from `admins` to `everyone` grants the datasource's open requests in its transaction (`settleAccessRequests`).
 - A dashboard or folder the caller cannot see answers 404 `not_found`, the same as an unknown id; a visible one with too low a level answers 403 `forbidden_role` with `forbidden.RoleMessage` (`TestAHiddenDashboardAnswersTheSame404AsAnUnknownOne`).
   `ErrNoAccess` maps to that 404 in every handler.
 - Every HTTP route keyed by a dashboard id declares `RequireDashboard`.

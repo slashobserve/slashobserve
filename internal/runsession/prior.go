@@ -35,7 +35,7 @@ func priorSession(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, attemp
 	return p, nil
 }
 
-// continuedFrom seeds the first session of an investigation that continues or resumes another with that run's last agent state and ledger, so the agent picks up where it stopped.
+// continuedFrom seeds the first session of an investigation that continues or resumes another, or of a chat question that resumes one with no build, with that run's last agent state and ledger, so the agent picks up where it stopped.
 func continuedFrom(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, into *State) error {
 	raw, err := q.GetContinuedRunSession(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -50,6 +50,11 @@ func continuedFrom(ctx context.Context, q *dbsqlc.Queries, id pgtype.UUID, into 
 	}
 	p.seed(into)
 	return nil
+}
+
+// A build continue restarts from its build alone; a resumed chat question has none, so it starts from what the failed run read.
+func seedsFromContinued(source revisions.Source, build *tools.BuildProgress) bool {
+	return source == revisions.SourceInvestigate || build == nil
 }
 
 func (p prior) seed(into *State) {

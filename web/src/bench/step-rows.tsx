@@ -9,11 +9,11 @@ import {
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 
 import type { components } from "@/api/schema.gen"
 import { CopyButton } from "@/components/copy-button"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { datasourceTypeOf, useDatasources } from "@/datasources/queries"
 import { formatRunDuration } from "@/chat/turn-model"
 import { cn } from "@/lib/utils"
@@ -224,7 +224,7 @@ function actionWindow(action: StepAction, rerun: StepRerun) {
   }
 }
 
-export type StepAskAdmin = (step: AgentStep) => void
+export type StepAskAdmin = (step: AgentStep) => ReactNode
 
 function ProblemLine({
   step,
@@ -242,7 +242,7 @@ function ProblemLine({
       ? null
       : actionWindow(problem.action, rerun)
   return (
-    <div className="flex min-h-7 items-center gap-2.5 pl-6 font-sans text-[13px]">
+    <div className="flex min-h-7 flex-wrap items-center gap-2.5 pl-6 font-sans text-[13px]">
       <ProblemIcon tone={problem.tone} />
       <span className="min-w-0 flex-1 wrap-anywhere">{problem.text}</span>
       {action === null || rerun === null ? null : (
@@ -254,16 +254,9 @@ function ProblemLine({
           onRerun={rerun.onRerun}
         />
       )}
-      {problem.tone === "no-access" && askAdmin !== null ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => askAdmin(step)}
-        >
-          Ask an admin
-        </Button>
-      ) : null}
+      {problem.tone === "no-access" && askAdmin !== null
+        ? askAdmin(step)
+        : null}
     </div>
   )
 }

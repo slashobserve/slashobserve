@@ -25,6 +25,21 @@ function item(
 }
 
 describe("needsYouAction", () => {
+  test("a request for datasource access is decided in place", () => {
+    const asked = {
+      ...item("datasource_access", {
+        kind: "datasource_access",
+        id: requestId,
+      }),
+      target_title: "Audit log",
+    } as InboxItem
+    expect(needsYouAction(asked)).toEqual({
+      kind: "decide-access",
+      requestId,
+      name: "Audit log",
+    })
+  })
+
   test("Change role opens People for a request in General, where nothing can be shared", () => {
     const general = {
       ...item(

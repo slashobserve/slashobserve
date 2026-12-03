@@ -36,6 +36,7 @@ import {
   toggleInboxFromKeys,
   useInboxPanelStore,
 } from "./inbox-panel-store"
+import { DatasourceAccessRow } from "./datasource-access"
 import { InboxRow } from "./inbox-row"
 import { inboxFilters, inboxViews } from "./inbox-views"
 import { useLiveInboxToasts } from "./use-live-toasts"
@@ -334,6 +335,7 @@ function InboxCard() {
                     onToggleDone={toggleDone}
                     done={item.state === "done"}
                   />
+                  <DatasourceAccessRow item={item} />
                 </li>
               ))}
             </ul>

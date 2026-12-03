@@ -21,7 +21,7 @@ import (
 var (
 	ErrNoAnswer        = errors.New("the request has no answer to save")
 	ErrNoAnswerToShare = errors.New("the request has not finished with an answer to share")
-	ErrNotShareable    = errors.New("only a private question asked in a chat can be shared, and one asked on Home only into an observation")
+	ErrNotShareable    = errors.New("only a private question or investigation asked in a chat can be shared, and one asked on Home only into an observation")
 	ErrShareThread     = errors.New("thread_id must be a thread you can comment in, on the dashboard or observation the question was about")
 	ErrAlreadyShared   = errors.New("the answer is already shared; withdraw the share to share it elsewhere")
 	ErrShareNoteLong   = fmt.Errorf("note and the question together must be at most %d characters; shorten the note", MaxPromptRunes)

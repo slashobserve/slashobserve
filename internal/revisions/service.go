@@ -248,10 +248,12 @@ func (s *Service) SubmitObserve(ctx context.Context, by auth.Principal, prompt s
 }
 
 type observeTurn struct {
-	chat     chatChoice
-	retries  pgtype.UUID
-	clientID pgtype.UUID
-	from, to *time.Time
+	chat      chatChoice
+	retries   pgtype.UUID
+	continues pgtype.UUID
+	note      string
+	clientID  pgtype.UUID
+	from, to  *time.Time
 }
 
 func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
@@ -264,13 +266,13 @@ func (s *Service) submitObserve(ctx context.Context, by auth.Principal, prompt s
 	var row dbsqlc.AgentRequest
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		var err error
-		row, err = s.enqueueObserve(ctx, q, by, prompt, pgtype.UUID{}, "", turn)
+		row, err = s.enqueueObserve(ctx, q, by, prompt, turn)
 		return err
 	})
 	return row, err
 }
 
-func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, prompt string, continuesID pgtype.UUID, note string, turn observeTurn) (dbsqlc.AgentRequest, error) {
+func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, prompt string, turn observeTurn) (dbsqlc.AgentRequest, error) {
 	requesterID, err := db.ParseUUID(by.ID)
 	if err != nil {
 		return dbsqlc.AgentRequest{}, fmt.Errorf("requester id: %w", err)
@@ -306,8 +308,8 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		RequestedByEmail: pgtype.Text{String: by.Email, Valid: by.Email != ""},
 		Origin:           originKind,
 		OriginClient:     originClient,
-		ContinuesID:      continuesID,
-		ContinueNote:     pgtype.Text{String: note, Valid: note != ""},
+		ContinuesID:      turn.continues,
+		ContinueNote:     pgtype.Text{String: turn.note, Valid: turn.note != ""},
 		RetriesID:        turn.retries,
 		ChatID:           slot.chat,
 		TimeZone:         timeZoneColumn(ctx),

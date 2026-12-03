@@ -23,7 +23,7 @@ func (s *Service) sharedWith(ctx context.Context, id pgtype.UUID, by auth.Princi
 	if err != nil {
 		return dbsqlc.AgentRequest{}, false, err
 	}
-	if !AskedPrivately(row) || !row.ThreadMessageID.Valid {
+	if !SharedPrivately(row) || !row.ThreadMessageID.Valid {
 		return dbsqlc.AgentRequest{}, false, nil
 	}
 	if hidden, err := s.hidesRun(ctx, row, by); err != nil || hidden {

@@ -48,6 +48,12 @@ func TestARefusedContinueOrRetryNamesItsReason(t *testing.T) {
 		{"resume of a build run", with(func(f *runFacts) { f.failure = FailureProviderError }), ActionResume, ReasonNotAnInvestigation},
 		{"resume of an investigation that hit its budget", with(func(f *runFacts) { f.source, f.failure = SourceInvestigate, FailureCallCeiling }), ActionResume, ReasonFailureCode},
 		{"resume of a continued investigation", with(func(f *runFacts) { f.source, f.failure, f.continued = SourceInvestigate, FailureProviderError, true }), ActionResume, ReasonContinued},
+		{"resume of a chat question that made no call", with(func(f *runFacts) {
+			f.source, f.inChat, f.buildPanels, f.failure = SourceObserve, true, 0, FailureProviderError
+		}), ActionResume, ReasonNoCalls},
+		{"resume of a chat question that was refused", with(func(f *runFacts) {
+			f.source, f.inChat, f.buildPanels, f.madeCalls, f.failure = SourceObserve, true, 0, true, FailureRefused
+		}), ActionResume, ReasonFailureCode},
 	}
 	for _, tc := range tests {
 		if got := tc.facts.reasonAgainst(tc.action); got != tc.want {

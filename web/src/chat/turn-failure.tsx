@@ -240,7 +240,7 @@ export function TurnFailure({
     code: request.failure_code,
     steps: steps === undefined ? null : steps.length,
     lastStepFailed: steps?.at(-1)?.status === "error",
-    keepsEvidence: request.kind === "investigate" && (canResume || canContinue),
+    keepsEvidence: canResume || canContinue,
     buildLeft,
     admin,
     ceiling: ceilingOf(request.usage),

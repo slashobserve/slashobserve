@@ -440,6 +440,7 @@ An investigation that failed at its call budget (`call_ceiling`, `model_call_lim
 Any other request, or one that was already continued or retried, is refused with `cannot be asked to conclude`.
 
 `observe resume <request-id>` picks up an investigation of yours that failed on a model provider error (`rate_limited`, `provider_error` or `call_timeout`).
+It also picks up a question of yours asked in a chat with no dashboard that left no build, read something, and failed on the provider or at a limit (`model_call_limit`, `budget_exhausted` or `run_timeout`).
 The new request keeps what the failed one read and its budget, and writes into the same observation.
 It waits like a prompt does, accepts `--no-wait` and `--timeout`, and `--note <text>` gives the resumed run an instruction.
 Any other request, or one that was already continued or retried, is refused with `cannot be resumed`.
@@ -603,6 +604,7 @@ It needs only Comment on it, writes nothing into it and opens no observation.
 Only you read the answer, and Admins read it read only; see [Private asks](../concepts/agent.md#private-asks).
 
 `observe share-answer <request-id>` then shows that answer to everyone who can read what it was about.
+It also shares the finding of a private investigation, one started in a chat with no observation, and never the rest of the chat or the hypothesis ledger.
 It opens a comment thread there with your question and the answer, and prints `Shared in thread <id>`.
 On an observation it also writes the answer onto the page.
 `--thread <thread-id>` adds both to that thread instead.

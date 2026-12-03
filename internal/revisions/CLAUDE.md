@@ -40,6 +40,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A private investigation (`kind` `investigate` from `Start` with no `observation_id`) is a private ask that keeps `investigation` true, so the caps, the loop and the structured finding apply; `RunTarget.Private` lets it through with what a private ask needs on its subject, and with only the Viewer role from Home (`runAllowed`).
   Only an investigation that files into an observation (`RunTarget.Files`) needs the Editor role, and `SubmitInvestigate` callers other than `Start` still open one.
 - A chat ask that is not an investigation (`AskedPrivately`) reached through its observation is `redacted` for anyone but the requester and Admins, until `ShareRun` shares it into a thread they can read; a failed thread read counts as unreadable.
+- A private investigation is shared into a thread like a private ask (`SharedPrivately`, `sharedWith`); its thread readers never get the chat or the ledger (`usageShownTo`).
 - Only the requester may cancel or continue: `allowedActions` (`machine.go`) is the one rule, and `requesterRow` answers others 403 (404 for an unseen new-dashboard request).
   Add no way for anyone else to stop a run.
 - `keep_build` needs Edit; `POST /dashboards/{id}/suggestions` checks Edit.
@@ -66,6 +67,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - Retry is open to anyone who can see the run and may start that kind, and the new run is the caller's.
 - Continue moves the stopped build with `MoveAgentRequestBuild` in the insert's transaction; the stopped request stays `failed`, so its epoch never moves.
 - An investigation has no build: it continues only when it failed with a code in `moreCallsFailures` (with `extra_calls`, 1 to `MaxExtraCalls`, default the maximum) and resumes only with one in `resumeFailures`; both are a successor with `continues_id` filed into the same observation, and `continuable` and `resumable` (`machine.go`) decide, so `allowed_actions` stays the one source of what is offered.
+- A chat question with no dashboard and no build to continue (`chatQuestion`) resumes when it failed with a code in `questionFailures` after at least one tool call (`made_calls` from `ListAgentRequestBuildState`); the successor is a `continues_id` run in the same chat through `resubmit`, and a refusal or a forbidden requester only retries.
 - The build row keeps Continue and save exclusive: `MoveAgentRequestBuild` needs `build_saved_at IS NULL` and `SaveStoppedBuild` needs its delete to remove exactly one row.
 - The continue note passes `CheckContinueNote` and is stored only in `continue_note`.
 - Retry and Continue copy the thread message, context and assignee, and refuse 409 `assignee_unavailable` when the assignee is gone (`checkAssignee`); never hand the run to the built-in agent instead.

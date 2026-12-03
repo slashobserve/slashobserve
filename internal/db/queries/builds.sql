@@ -66,7 +66,8 @@ SELECT q.id::uuid AS id, b.saves, b.panels, b.planned_panels, coalesce(b.spec ->
   coalesce(rp.withdrawn, false)::boolean AS proposal_withdrawn,
   b.base_version,
   coalesce((SELECT d.latest_version FROM dashboards d WHERE d.id = b.dashboard_id), 0)::integer AS latest_version,
-  r.state AS run_state, r.result_kind, r.committed_kind, r.committed_version, r.build_saved_at, r.finished_at
+  r.state AS run_state, r.result_kind, r.committed_kind, r.committed_version, r.build_saved_at, r.finished_at,
+  EXISTS (SELECT 1 FROM jsonb_array_elements(r.steps) e WHERE coalesce(e ->> 'tool', '') <> '')::boolean AS made_calls
 FROM unnest(@ids::uuid[]) AS q(id)
 JOIN agent_requests r ON r.id = q.id
 LEFT JOIN agent_request_builds b ON b.agent_request_id = q.id

@@ -140,7 +140,8 @@ An investigation's finding reads as a table instead:
 - **Next step**: what to do about it.
 
 The lead chart follows the table.
-An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and nobody else sees it until you choose that.
+An investigation from a chat that names no observation stays "Only you": its finding offers **Create observation**, which says what the observation starts with, such as "The observation starts with the cause, E6 and the ledger.", and **Share into a thread**, and nobody else sees it until you choose one.
+**Share into a thread** opens the same **Share this answer** panel as an answer's share (see [Share an answer](#share-an-answer)): the thread gets your question and the finding with its evidence, and the rest of the chat and the hypothesis ledger stay with you and Admins.
 
 ### What an answer offers
 
@@ -465,7 +466,7 @@ A step that failed says why in one sentence, with at most one thing to do about 
 
 - An unreachable datasource: "logs-eu is unreachable, so this answer leaves it out.", with **Retry with logs-eu**.
 - A read that timed out: "Timed out after 30 s.", with **Narrow to 15m**.
-- A datasource only Admins can read: "You cannot read audit-logs (Admins only). Answered without it."
+- A datasource only Admins can read: "You cannot read audit-logs (Admins only). Answered without it.", with **Ask an admin**, which asks the Admins for read access with an optional reason and then reads "Request sent to Admins" (see [Ask for read access to a datasource](../teams/roles.md#ask-for-read-access-to-a-datasource)); an Admin does not see it.
 - A read that matched nothing: "Nothing matched in this window. That is a result, not an error.", with **Widen to 6h**.
 - A read refused because its datasource is outside the chat's scope says so in words.
 
@@ -510,7 +511,7 @@ A failed build or follow-up starts with "The dashboard could not be built." or "
 **Details** opens the reason the server stored and the failure code.
 The advice to save or continue a build shows only while a build is left to save or continue.
 Otherwise the last column reads "Try again." or "Try again with a narrower prompt.", and for `budget_exhausted` and `model_call_limit` "Ask an admin about the limit, or try again."
-An investigation that can resume or continue says "Evidence so far is kept." in place of the advice.
+An investigation that can resume or continue, or a question that can resume, says "Evidence so far is kept." in place of the advice.
 A run you stopped shows "You stopped this run." instead.
 
 | Code | What it means | What to do |
@@ -544,6 +545,8 @@ A code not in the table shows the server's reason alone.
 
 An investigation stopped by `call_ceiling`, `model_call_limit` or `budget_exhausted` shows **Continue with 20 more calls** in place of **Try again**, with **Conclude with what it has** before it when the run offers `conclude`, and one stopped by `rate_limited`, `provider_error` or `call_timeout` shows **Resume**; both keep its evidence and ledger, as [Investigate](../concepts/investigate.md#continue-with-more-calls) describes.
 **Conclude with what it has** starts a new run in the same chat that reads nothing more and saves the finding from the evidence the stopped run kept, with 5 more model calls; the chat shows that run as it starts.
+A question asked in a chat with no dashboard that left no build shows **Resume** after it read something and then stopped on the provider (`rate_limited`, `provider_error`, `call_timeout`) or at a limit (`model_call_limit`, `budget_exhausted`, `run_timeout`): the new run keeps the question, the scope, the window and what it read, and starts with fresh limits.
+A question that stopped before its first read, was refused, or whose requester lost access shows **Try again** instead.
 Each failure offers one action, and the buttons come only from the run's `allowed_actions`.
 A read the agent tried on a datasource outside the chat's scope fails as a step (`out_of_scope_datasource`) and the run goes on; the step says "This datasource is outside the scope of this chat, so the agent did not read it. Add it to the scope to let the next run read it."
 A run can also fail with `check_failed` before the agent starts, when the server could not check the run's saved version, load its requester or check the requester's access three times in a row; the reason names which.

@@ -607,9 +607,10 @@ observe-id-share:
     x-surfaces:
       cli: [observe share-answer]
       mcp: [share_answer]
-    summary: Share the answer of a private question in a comment thread.
+    summary: Share the answer of a private question or investigation in a comment thread.
     description: >-
-      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared.
+      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared, and so is a private investigation (`kind` `investigate` from a chat with no `observation_id`), whose finding stays on the run.
+      Both are shared the same way, and the thread gets the answer and its evidence only: the rest of the chat, and an investigation's hypothesis ledger, stay readable only by the requester and Admins.
       This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page.
       With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation.
       A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
@@ -695,7 +696,7 @@ observe-id-share-preview:
     x-surfaces:
       mcp: [preview_share_answer]
       cli: [observe share-answer]
-    summary: Show what sharing the answer of a private question would make readable.
+    summary: Show what sharing the answer of a private question or investigation would make readable.
     description: >-
       Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private.
       When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins.
@@ -958,12 +959,14 @@ observe-id-resume:
     x-audit: { action: run.resume, target: { kind: run, id: path.id } }
     x-surfaces:
       cli: [observe resume]
-    summary: Resume an investigation that failed on a model provider error, keeping what it read.
+    summary: Resume a failed investigation or chat question, keeping what it read.
     description: >-
       Offered as `resume` in `allowed_actions` when the request is an investigation that is `failed` with `rate_limited`, `provider_error` or `call_timeout`, and nothing continues or retries it yet.
-      The new request records `continues_id`, files into the same observation, starts from the failed run's agent state and hypothesis ledger, and keeps the budget it had: its steps open with `Resumed after the model provider failed; the ledger and the reads so far are kept`.
+      It is also offered for a question asked in a chat with no dashboard that left no build to continue, made at least one tool call, and is `failed` with `rate_limited`, `provider_error`, `call_timeout`, `model_call_limit`, `budget_exhausted` or `run_timeout`; a refusal, a requester who lost access and any other failure only retry.
+      The new request records `continues_id`, stays in the same chat with the failed request's prompt, scope, window, time zone and `as_of`, files an investigation into the same observation, and starts from the failed run's agent state and hypothesis ledger: its steps open with `Resumed where the earlier run stopped; the ledger and the reads so far are kept`.
+      An investigation keeps the budget it had, and a chat question starts with fresh limits.
       The failed request gains `continued_by`.
-      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation`, `failure_code`, `continued`, `retried` or `lost_race`.
+      Otherwise the call answers 409 `not_continuable` with its `state`, the `allowed_actions` the caller has and a `reason`: `not_investigation` (neither an investigation nor such a chat question), `failure_code`, `no_calls` (a chat question that failed before any tool call), `continued`, `retried` or `lost_race`.
       Only the principal that made the request may call it, with the same access as starting an investigation; someone else gets 403 `forbidden`.
       The new request keeps the failed request's `as_of`, counts against the same caps as `POST /investigate`, and is assigned to the same agent; a caller who is not an Admin gets 403 `forbidden_role` for a request with an `as_of`.
       The optional `note` is stored as `continue_note` and given to the agent like a continue note.

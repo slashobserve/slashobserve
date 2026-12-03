@@ -11,6 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
@@ -84,6 +85,11 @@ func recordUpdated(ctx context.Context, q *dbsqlc.Queries, by auth.Principal, id
 		audience := recordedAudience{recordedDatasource: recordedOf(after), From: string(before.Audience), To: string(after.Audience)}
 		if err := activity.AppendAdmin(ctx, q, activity.By(ctx, by), activity.TypeDatasourceAudienceChanged, id, audience); err != nil {
 			return err
+		}
+		if after.Audience == datasource.AudienceEveryone {
+			if err := settleAccessRequests(ctx, q, by, after.UID); err != nil {
+				return err
+			}
 		}
 	}
 	rest := before

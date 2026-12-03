@@ -40,6 +40,7 @@ const kindWords: Record<TargetKind, string> = {
   datasource: "a datasource",
   public_link: "a public link",
   access_request: "an access request",
+  datasource_access: "a datasource",
 }
 
 const reasonLabels: Record<InboxReason, string> = {
@@ -51,6 +52,7 @@ const reasonLabels: Record<InboxReason, string> = {
   repaired: "Repaired",
   proposal_closed: "Proposal closed",
   access_request: "Access request",
+  datasource_access: "Read access",
 }
 
 function field(item: InboxItem, key: string): unknown {
@@ -224,6 +226,12 @@ export function itemText(item: InboxItem): ItemText {
           titleOf(item) ??
           kindWords[objectRef(item)?.kind ?? "dashboard"],
       }
+    case "datasource_access.requested":
+      return {
+        actor,
+        verb: "asked for read access to",
+        object: titleOf(item) ?? "a datasource",
+      }
     case "run.failed":
       return {
         actor: "",
@@ -325,6 +333,8 @@ export function itemLink(item: InboxItem): ItemLink | null {
       return threadLink(item)
     case "access_request":
       return accessRequestLink(item)
+    case "datasource_access":
+      return page("/datasources")
     case "annotation":
       return item.dashboard_id === null
         ? null
