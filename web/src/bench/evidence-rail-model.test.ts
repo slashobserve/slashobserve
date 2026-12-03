@@ -163,14 +163,16 @@ describe("liveRunId", () => {
     id: string,
     status: "queued" | "running" | "succeeded" | "failed",
     kind: "build" | "investigate" | undefined = "investigate",
-    redacted = false
-  ) => ({ id, summary: { status, kind, redacted } })
+    redacted = false,
+    intent: "ask" | "apply" = "apply"
+  ) => ({ id, summary: { status, kind, intent, redacted } })
 
   it("names the last turn while it runs as an investigation or question", () => {
     expect(liveRunId([turn("a", "succeeded"), turn("b", "running")])).toBe("b")
     expect(liveRunId([turn("a", "queued")])).toBe("a")
     expect(liveRunId([turn("a", "running"), turn("b", "succeeded")])).toBeNull()
     expect(liveRunId([turn("a", "running", "build")])).toBeNull()
+    expect(liveRunId([turn("a", "running", "build", false, "ask")])).toBe("a")
     expect(liveRunId([turn("a", "running", "investigate", true)])).toBeNull()
     expect(liveRunId([])).toBeNull()
   })

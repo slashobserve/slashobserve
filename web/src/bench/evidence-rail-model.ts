@@ -286,15 +286,16 @@ export function liveRunId(
     summary: {
       status: "queued" | "running" | "succeeded" | "failed"
       kind?: "build" | "investigate" | undefined
+      intent?: "ask" | "apply" | undefined
       redacted: boolean
     }
   }[]
 ): string | null {
   const last = turns.at(-1)
   if (last === undefined) return null
-  const { status, kind, redacted } = last.summary
+  const { status, kind, intent, redacted } = last.summary
   return (status === "queued" || status === "running") &&
-    kind === "investigate" &&
+    (kind === "investigate" || intent === "ask") &&
     !redacted
     ? last.id
     : null

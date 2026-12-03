@@ -83,6 +83,7 @@ type RailTurn = {
   summary: {
     status: "queued" | "running" | "succeeded" | "failed"
     kind?: "build" | "investigate" | undefined
+    intent?: "ask" | "apply" | undefined
     result_kind: Parameters<typeof mayHaveFinding>[0]["result_kind"]
     prompt: string
     redacted: boolean
