@@ -914,6 +914,8 @@ observe metrics query --ask "requests per second by service" --datasource prom -
 
 `--from` and `--to` default to `now-1h` and `now` and take the same times as a dashboard.
 The output is a table with the columns `SERIES`, `POINTS`, `LAST`, `MIN`, `MAX` and `MEAN`, one row per series.
+`POINTS` counts NaN and infinite values, and `LAST` shows one as `NaN`, `+Inf` or `-Inf`; `MIN`, `MAX` and `MEAN` read only finite values and show `-` for a series with none.
+Every other command that prints values, such as a table of query rows, shows NaN and infinite values the same way.
 `--instant` evaluates the query once at the end of the range and prints `SERIES` and `VALUE`.
 A query with no series prints `No series between <from> and <to>` on standard error.
 
