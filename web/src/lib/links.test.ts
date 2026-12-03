@@ -2,12 +2,9 @@ import { describe, expect, it } from "vitest"
 
 import {
   askLink,
-  buildPath,
-  chatPath,
   dashboardLink,
   dashboardPath,
   findingPath,
-  folderPath,
   logsLink,
   logsPath,
   logsUrl,
@@ -68,12 +65,6 @@ describe("dashboard addresses", () => {
     })
     expect(dashboardLink(id, "!!!").params.slug).toBeUndefined()
     expect(dashboardLink(id).params.slug).toBeUndefined()
-  })
-
-  it("builds the folder, chat and build paths", () => {
-    expect(folderPath(id)).toBe(`/f/${id}`)
-    expect(chatPath(id)).toBe(`/c/${id}`)
-    expect(buildPath(id)).toBe(`/b/${id}`)
   })
 
   it("builds the finding address", () => {

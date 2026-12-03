@@ -14,13 +14,9 @@ import {
   previewTime,
   rememberLogsDatasource,
   traceLogLines,
-  traceLogsAddress,
   traceLogsWindow,
   withDeadline,
 } from "./trace-logs"
-
-const traceId = "4bf92f3577b34da6a3ce929d0e0e4736"
-const spanId = "00f067aa0ba902b7"
 
 function datasource(uid: string, type: string): DatasourceStatus {
   return {
@@ -109,45 +105,6 @@ describe("traceLogsWindow", () => {
       from: "1699999940000",
       to: "1700000060093",
     })
-  })
-})
-
-describe("traceLogsAddress", () => {
-  const window = { from: "1", to: "2" }
-
-  function queryOf(address: string): string | null {
-    return new URLSearchParams(address.slice(address.indexOf("?"))).get("q")
-  }
-
-  it("builds the Loki address with the broadest selector", () => {
-    const address = traceLogsAddress("loki", "loki", traceId, window)
-    expect(address.startsWith("/logs/loki?q=")).toBe(true)
-    expect(address.endsWith("&from=1&to=2")).toBe(true)
-    expect(queryOf(address)).toBe(
-      `{service_name=~".+"} | trace_id="${traceId}"`
-    )
-  })
-
-  it("adds the span id filter on Loki", () => {
-    expect(
-      queryOf(traceLogsAddress("loki", "loki", traceId, window, spanId))
-    ).toBe(`{service_name=~".+"} | trace_id="${traceId}" | span_id="${spanId}"`)
-  })
-
-  it("builds the ClickHouse address from the template SQL", () => {
-    const q = queryOf(traceLogsAddress("ch", "clickhouse", traceId, window))
-    expect(q).toContain("FROM otel_logs\n")
-    expect(q).toContain(
-      `WHERE $__timeFilter(Timestamp) AND TraceId = '${traceId}'\n`
-    )
-    expect(q).not.toContain("SpanId =")
-  })
-
-  it("adds the span id condition on ClickHouse", () => {
-    const q = queryOf(
-      traceLogsAddress("ch", "clickhouse", traceId, window, spanId)
-    )
-    expect(q).toContain(`AND TraceId = '${traceId}' AND SpanId = '${spanId}'\n`)
   })
 })
 

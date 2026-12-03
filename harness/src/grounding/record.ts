@@ -531,10 +531,3 @@ export function addFact(r: GroundingRecord, f: Omit<Fact, "id">): string {
   }
   return id
 }
-
-export function factOf(
-  r: GroundingRecord | undefined,
-  id: string
-): Fact | undefined {
-  return r?.facts.find((f) => f.id === id)
-}

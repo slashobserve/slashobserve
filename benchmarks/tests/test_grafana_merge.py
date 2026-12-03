@@ -56,7 +56,7 @@ BEFORE = spec(
 
 
 def test_identical_specs_have_no_changes():
-    assert merge.spec_changes(BEFORE, copy.deepcopy(BEFORE)).empty
+    assert merge.spec_changes(BEFORE, copy.deepcopy(BEFORE)) == merge.SpecChanges()
 
 
 def test_zero_changes_return_the_original_json_unchanged():
@@ -72,7 +72,7 @@ def test_zero_changes_return_the_original_json_unchanged():
 def test_a_moved_panel_is_not_a_changed_panel():
     after = copy.deepcopy(BEFORE)
     after["panels"][1]["gridPos"] = {"x": 12, "y": 0, "w": 12, "h": 8}
-    assert merge.spec_changes(BEFORE, after).empty
+    assert merge.spec_changes(BEFORE, after) == merge.SpecChanges()
 
 
 def test_one_added_panel_appears_alone_with_a_fresh_id_below_the_others():

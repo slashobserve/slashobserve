@@ -4,7 +4,7 @@ import { resolve } from "node:path"
 import type { Hypothesis } from "../src/brief/hypotheses"
 import { parseTime } from "../src/grounding/time"
 import { McpClient } from "../src/mcp"
-import { parseTask, type Task } from "../src/route/route"
+import { full, tasks, type Task } from "../src/route/route"
 import { cluster } from "../src/triage/cluster"
 import {
   candidateProblems,
@@ -29,7 +29,8 @@ import {
   spanKinds,
 } from "../src/triage/queries"
 import { errorLines, metricRows } from "../src/triage/rates"
-import { callToolOf, type Reader, ToolReader } from "../src/triage/reader"
+import type { RunTools } from "../src/mcp"
+import { type CallTool, type Reader, ToolReader } from "../src/triage/reader"
 import { clipText, render } from "../src/triage/render"
 import { defaultLimits, sourcesOf, sweep, sweptStep } from "../src/triage/sweep"
 import type {
@@ -42,6 +43,16 @@ import type {
   Row,
 } from "../src/triage/types"
 import { type FakeServer, startMcpServer } from "./mcpServer"
+
+const parseTask = (raw: string): Task | undefined =>
+  raw === full || tasks.some((t) => t === raw) ? (raw as Task) : undefined
+
+const callToolOf =
+  (tools: RunTools, timeoutMs: number): CallTool =>
+  async (name, args, abort) => {
+    const reply = await tools.callTool(name, args, undefined, timeoutMs, abort)
+    return { content: reply.content, isError: reply.isError }
+  }
 
 const fixtures = resolve(import.meta.dir, "fixtures", "triage")
 const updating = process.env["UPDATE_GOLDENS"] === "1"

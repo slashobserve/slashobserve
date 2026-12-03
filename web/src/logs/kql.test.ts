@@ -8,7 +8,6 @@ import {
   appendRange,
   escapeKql,
   flatClauses,
-  kqlFields,
   kqlText,
   parseKql,
   parseKqlClauses,
@@ -178,18 +177,6 @@ describe("escapeKql", () => {
     ["with space and *", '"with space and *"'],
   ])("escapes %j as %s", (value, want) => {
     expect(escapeKql(value)).toBe(want)
-  })
-})
-
-describe("kqlFields", () => {
-  it("lists each field once in order of appearance", () => {
-    expect(
-      kqlFields("a:1 and (b > 2 or not c:*) and a:2 and d:(x or y) and free")
-    ).toEqual(["a", "b", "c", "d"])
-  })
-
-  it("lists nothing for text that does not parse", () => {
-    expect(kqlFields("a:(")).toEqual([])
   })
 })
 

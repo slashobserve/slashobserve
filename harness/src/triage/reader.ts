@@ -1,6 +1,5 @@
 import { z } from "zod"
 import { parseTime } from "../grounding/time"
-import type { RunTools } from "../mcp"
 import type { PatternTrend } from "./events"
 import type { Series, TraceBucket, TraceGroup } from "./rates"
 import { stamp } from "./render"
@@ -53,13 +52,6 @@ export type CallTool = (
   args: Record<string, unknown>,
   abort: AbortSignal
 ) => Promise<{ content: string; isError: boolean }>
-
-export function callToolOf(tools: RunTools, timeoutMs: number): CallTool {
-  return async (name, args, abort) => {
-    const reply = await tools.callTool(name, args, undefined, timeoutMs, abort)
-    return { content: reply.content, isError: reply.isError }
-  }
-}
 
 export class ReadError extends Error {
   constructor(message: string) {

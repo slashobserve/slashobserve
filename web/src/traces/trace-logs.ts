@@ -8,7 +8,6 @@ import { panelRequestLimiter } from "@/dashboards/limiter"
 import type { PanelDataResponse, WireFrame } from "@/dashboards/queries"
 import type { DatasourceStatus } from "@/datasources/queries"
 import { cellText } from "@/logs/plain-table"
-import { logsUrl } from "@/lib/links"
 import { requestZone } from "@/lib/time"
 import { clickhouseLogsTemplate, lokiAllStreams } from "@/logs/context-query"
 import { rowTime } from "@/logs/frames"
@@ -202,16 +201,6 @@ export function traceLogsSearch(
     from: window.from,
     to: window.to,
   }
-}
-
-export function traceLogsAddress(
-  uid: string,
-  type: string,
-  traceId: string,
-  window: TraceLogsWindow,
-  spanId?: string
-): string {
-  return logsUrl(uid, traceLogsSearch(type, traceId, window, spanId))
 }
 
 function bodyField(frame: WireFrame) {

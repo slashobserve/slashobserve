@@ -2,7 +2,6 @@ import type { StatusTone } from "@/components/status-label"
 import { buildStatusText } from "@/observe/build"
 import { requestStatusView, type RequestSummary } from "@/observe/queries"
 import { requestOrigin } from "@/observe/request-origin"
-import { keysOf } from "@/lib/parse"
 
 export function chatState(state: RequestSummary["state"]): {
   word: "Running" | "Stopped" | "Done"
@@ -19,23 +18,6 @@ export function chatState(state: RequestSummary["state"]): {
     case "canceled":
       return { word: "Stopped", tone: "warning" }
   }
-}
-
-export type ChatStateFilter = "running" | "stopped" | "done"
-
-const everyState = {
-  queued: true,
-  running: true,
-  canceling: true,
-  succeeded: true,
-  failed: true,
-  canceled: true,
-} satisfies Record<RequestSummary["state"], true>
-
-export function statesFor(filter: ChatStateFilter): RequestSummary["state"][] {
-  return keysOf(everyState).filter(
-    (state) => chatState(state).word.toLowerCase() === filter
-  )
 }
 
 function savedText(request: RequestSummary): string {

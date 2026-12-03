@@ -86,13 +86,6 @@ export function parseUserTime(
   return readTimeInput(input, zone).value ?? null
 }
 
-export function userTimeProblem(
-  input: string,
-  zone: string | undefined
-): string | null {
-  return readTimeInput(input, zone).problem ?? null
-}
-
 export function timeFormatHint(
   zone: string | undefined,
   now: number = Date.now()
@@ -139,10 +132,6 @@ export function formatDateTime(value: string | number | Date): string {
 
 export function formatDateTimeMs(value: string | number | Date): string {
   return zonedDateTimeMs(value, undefined)
-}
-
-export function formatTimeValue(value: string): string {
-  return zonedTimeValue(value, undefined)
 }
 
 export function displayZone(

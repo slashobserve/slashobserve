@@ -47,20 +47,6 @@ const reasonWords: Record<NotChecked["reason"], string> = {
   not_a_source: "holds nothing about this",
 }
 
-export function notCheckedText(
-  item: NotChecked,
-  names: ReadonlyMap<string, string>
-): string {
-  const name =
-    item.datasource !== null && item.name === item.datasource
-      ? (names.get(item.datasource) ?? item.name)
-      : item.name
-  const reason = reasonWords[item.reason]
-  return item.note === null
-    ? `${name} (${reason})`
-    : `${name} (${reason}: ${item.note})`
-}
-
 export function datasourceNames(
   finding: {
     checked_datasources?: readonly CheckedDatasource[] | undefined
@@ -77,13 +63,6 @@ export function datasourceNames(
       names.set(item.datasource, item.datasource_name)
   }
   return names
-}
-
-export function checkedText(
-  uids: readonly string[],
-  names: ReadonlyMap<string, string>
-): string {
-  return uids.map((uid) => names.get(uid) ?? uid).join(", ")
 }
 
 export function refusedText(count: number): string | null {

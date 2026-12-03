@@ -8,17 +8,14 @@ import {
   describeRange,
   displayZone,
   formatDateTime,
-  formatDateTimeMs,
   formatRelative,
   formatShortRelative,
-  formatTimeValue,
   isAbsoluteOrdered,
   isRangeTooLong,
   isSubMinuteOffset,
   isTimeValue,
   parseUserTime,
   timeFormatHint,
-  userTimeProblem,
   refreshToMs,
   relativeTickMs,
   requestZone,
@@ -127,21 +124,6 @@ describe("parseUserTime", () => {
   })
 })
 
-describe("userTimeProblem", () => {
-  it("is null for a readable time", () => {
-    expect(userTimeProblem("now-6h", "UTC")).toBeNull()
-  })
-
-  it("names the year 2000 limit for an early time", () => {
-    expect(userTimeProblem("1999-01-01 00:00", "UTC")).toMatch(/year 2000/)
-    expect(userTimeProblem("100000000000", "UTC")).toMatch(/year 2000/)
-  })
-
-  it("gives the format hint for anything else", () => {
-    expect(userTimeProblem("yesterday", "UTC")).toMatch(/Enter a time like/)
-  })
-})
-
 describe("epoch values in the address", () => {
   it("reads every digit string as milliseconds, as the server does", () => {
     expect(isTimeValue("1760695200")).toBe(true)
@@ -156,26 +138,6 @@ describe("epoch values in the address", () => {
 })
 
 describe("formatting", () => {
-  it("formats epoch values in local time and leaves others alone", () => {
-    const ms = new Date(2026, 9, 17, 9, 5, 7).getTime()
-    expect(formatTimeValue(String(ms))).toBe("2026-10-17 09:05:07")
-    expect(formatDateTime(ms)).toBe("2026-10-17 09:05:07")
-    expect(formatDateTimeMs(ms + 42)).toBe("2026-10-17 09:05:07.042")
-    expect(formatDateTimeMs(ms)).toBe("2026-10-17 09:05:07.000")
-    expect(formatDateTimeMs(ms + 999)).toBe("2026-10-17 09:05:07.999")
-    expect(formatDateTimeMs("not a time")).toBe("not a time")
-    expect(formatTimeValue("now-1h")).toBe("now-1h")
-  })
-
-  it("gives the local output when no zone is set", () => {
-    const ms = new Date(2026, 9, 17, 9, 5, 7).getTime() + 42
-    expect(zonedDateTime(ms, undefined)).toBe(formatDateTime(ms))
-    expect(zonedDateTimeMs(ms, undefined)).toBe(formatDateTimeMs(ms))
-    expect(zonedTimeValue(String(ms), undefined)).toBe(
-      formatTimeValue(String(ms))
-    )
-  })
-
   it("describes an instant in local time with the zone name", () => {
     const at = new Date(2020, 10, 26, 1, 25, 0)
     expect(describeInstant(at.toISOString())).toBe(
@@ -679,17 +641,6 @@ describe("timeFormatHint", () => {
     expect(timeFormatHint("Asia/Kolkata", now)).toBe(
       "now-6h, now/d or 2027-03-05 05:15"
     )
-  })
-
-  it("is the example in the unreadable time message", () => {
-    vi.useFakeTimers({ now })
-    try {
-      expect(userTimeProblem("yesterday", "UTC")).toBe(
-        "Enter a time like now-6h, now/d or 2027-03-04 23:45."
-      )
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 

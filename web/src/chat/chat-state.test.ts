@@ -9,7 +9,6 @@ import {
   deleteObservationLabel,
   deleteTurnsText,
   savedObservations,
-  statesFor,
 } from "./chat-state"
 
 function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
@@ -79,16 +78,6 @@ describe("chatState", () => {
     ["canceled", "Stopped", "warning"],
   ] as const)("shows %s as %s", (state, word, tone) => {
     expect(chatState(state)).toEqual({ word, tone })
-  })
-})
-
-describe("statesFor", () => {
-  test.each([
-    ["running", ["queued", "running", "canceling"]],
-    ["stopped", ["failed", "canceled"]],
-    ["done", ["succeeded"]],
-  ] as const)("lists the states shown as %s", (filter, states) => {
-    expect(statesFor(filter)).toEqual(states)
   })
 })
 

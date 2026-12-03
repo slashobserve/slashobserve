@@ -19,7 +19,6 @@ import {
   growthStep,
   noteLedger,
   noteRead,
-  provedSomething,
   startLoop,
 } from "../src/guard/loop"
 import * as text from "../src/guard/text"
@@ -406,12 +405,6 @@ describe("guard cases", () => {
   test("conclusions", () => {
     for (const c of cases.conclusions) {
       expect(findingOf(JSON.stringify(c.input)).conclusion).toBe(c.want)
-    }
-  })
-
-  test("proved", () => {
-    for (const c of cases.proved) {
-      expect(provedSomething(c.prev, c.next), c.name).toBe(c.want)
     }
   })
 

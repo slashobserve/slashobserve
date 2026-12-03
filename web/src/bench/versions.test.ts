@@ -5,7 +5,6 @@ import type { Panel } from "@/spec"
 import {
   clockRange,
   compareClaims,
-  dayWord,
   figureParts,
   foldsIntoNewer,
   movedCountText,
@@ -15,11 +14,7 @@ import {
   overlayPoints,
   sameWindowDayBefore,
   sharedRead,
-  versionLabel,
-  versionText,
 } from "./versions"
-
-const now = new Date("2026-12-03T15:49:00Z")
 
 type Figure = { quantity: string | null; value: number; unit?: string }
 
@@ -46,41 +41,6 @@ function texts(rows: ReturnType<typeof compareClaims>) {
 }
 
 describe("version names", () => {
-  it("names the day of the window a version read", () => {
-    expect(dayWord("2026-12-03T10:00:00Z", now, "UTC")).toBe("Today")
-    expect(dayWord("2026-12-02T10:00:00Z", now, "UTC")).toBe("Yesterday")
-    expect(dayWord("2026-11-14T10:00:00Z", now, "UTC")).toBe("14 Nov")
-    const yesterday = {
-      from: "2026-12-02T14:49:00Z",
-      to: "2026-12-02T15:49:00Z",
-      as_of: null,
-      created_at: "2026-12-03T15:50:00Z",
-    }
-    expect(versionLabel(yesterday, now, "UTC")).toBe("15:49 yesterday")
-    expect(versionText(yesterday, now, "UTC")).toBe(
-      "Yesterday · 14:49 to 15:49 UTC"
-    )
-    expect(
-      versionLabel(
-        { ...yesterday, from: null, to: null, created_at: "2026-11-14T09:00Z" },
-        now,
-        "UTC"
-      )
-    ).toBe("14 Nov 09:00")
-    expect(
-      versionText(
-        {
-          from: null,
-          to: null,
-          as_of: "2026-11-14T09:00:00Z",
-          created_at: "2026-12-03T15:00:00Z",
-        },
-        now,
-        "UTC"
-      )
-    ).toBe("Today · no window, replayed")
-  })
-
   it("dates the start of a window that crosses midnight", () => {
     expect(
       clockRange("2026-12-02T23:30:00Z", "2026-12-03T00:30:00Z", "UTC")

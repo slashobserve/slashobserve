@@ -4,8 +4,9 @@ import type { WireFrame } from "@/dashboards/queries"
 import type { DashboardLink, DataPanel, Link } from "@/spec"
 import { defined } from "@/panels/must"
 
+import { appendLinkParams } from "./links"
+
 import {
-  appendLinkParams,
   createFieldResolver,
   dashboardLinks,
   interpolateText,

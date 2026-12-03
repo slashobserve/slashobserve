@@ -21,17 +21,6 @@ class SpecChanges:
     removed_variables: list[dict[str, Any]] = field(default_factory=list)
 
     @property
-    def empty(self) -> bool:
-        return not (
-            self.added_panels
-            or self.changed_panels
-            or self.removed_panels
-            or self.added_variables
-            or self.changed_variables
-            or self.removed_variables
-        )
-
-    @property
     def written_panel_ids(self) -> list[str]:
         return [panel["id"] for panel in self.added_panels] + [after["id"] for _, after in self.changed_panels]
 

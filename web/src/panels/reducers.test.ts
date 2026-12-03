@@ -8,7 +8,6 @@ import {
   isReducer,
   reduce,
   reduceAny,
-  reduceField,
   reducerKind,
   reducerIds,
   reducerLabel,
@@ -177,12 +176,6 @@ describe("reduce", () => {
     const big = Array.from({ length: 300_000 }, (_, index) => index)
     expect(reduce(big, "max")).toBe(299_999)
     expect(reduce(big, "min")).toBe(0)
-  })
-
-  it("reduces a field's values", () => {
-    expect(
-      reduceField({ name: "v", type: "number", values: [1, 2, 3] }, "sum")
-    ).toBe(6)
   })
 
   it("labels the original reducers as before", () => {

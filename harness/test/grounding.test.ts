@@ -15,7 +15,7 @@ import {
   savedFinding,
   startGrounding,
 } from "../src/grounding/grounding"
-import { parseTask, type Task } from "../src/route/route"
+import { full, tasks, type Task } from "../src/route/route"
 import { uncitedFigures } from "../src/grounding/needfact"
 import { sendBackProblems } from "../src/grounding/problems"
 import {
@@ -46,6 +46,9 @@ import {
 } from "../src/grounding/review"
 import { parseTime } from "../src/grounding/time"
 import { traceIDProblems } from "../src/grounding/traceids"
+
+const parseTask = (raw: string): Task | undefined =>
+  raw === full || tasks.some((t) => t === raw) ? (raw as Task) : undefined
 
 const fixtures = resolve(import.meta.dir, "fixtures", "grounding")
 

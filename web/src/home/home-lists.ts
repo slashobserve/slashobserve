@@ -1,6 +1,4 @@
 import type { components } from "@/api/schema.gen"
-import type { StatusTone } from "@/components/status-label"
-import { importStatus } from "@/import/record-summary"
 import type { InboxItem } from "@/inbox/inbox-item"
 import {
   markOfAuthor,
@@ -17,14 +15,6 @@ export function needsYou(
   limit: number
 ): InboxItem[] {
   return items.filter((item) => item.reason !== null).slice(0, limit)
-}
-
-export function createdBy<T extends { created_by: { id: string } }>(
-  items: readonly T[],
-  personId: string,
-  limit: number
-): T[] {
-  return items.filter((item) => item.created_by.id === personId).slice(0, limit)
 }
 
 export function pickUp(
@@ -48,7 +38,6 @@ export function pickUp(
 }
 
 export type WorkingRun = components["schemas"]["WorkingRuns"]["items"][number]
-type ImportCounts = components["schemas"]["ImportCounts"]
 
 export type WorkingTarget =
   | { kind: "chat"; id: string }
@@ -109,25 +98,4 @@ export function elapsedText(ms: number): string {
 export function runningText(run: WorkingRun, now: number): string {
   if (run.started_at === null) return "Queued"
   return `Running, ${elapsedText(now - Date.parse(run.started_at))}`
-}
-
-export function messageCountText(count: number): string | null {
-  if (count <= 0) return null
-  return count === 1 ? "1 message" : `${count} messages`
-}
-
-export function importMeta(counts: ImportCounts): {
-  status: { tone: StatusTone; text: string } | null
-  counts: string
-} {
-  const panels = `${counts.total} ${counts.total === 1 ? "panel" : "panels"}`
-  const placeholders =
-    counts.placeholder === 0
-      ? ""
-      : `, ${counts.placeholder} ${counts.placeholder === 1 ? "placeholder" : "placeholders"}`
-  const placeholdersOnly = counts.unverified === 0 && counts.placeholder > 0
-  return {
-    status: placeholdersOnly ? null : importStatus(counts),
-    counts: panels + placeholders,
-  }
 }

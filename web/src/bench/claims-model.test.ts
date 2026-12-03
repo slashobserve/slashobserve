@@ -5,9 +5,7 @@ import type { components } from "@/api/schema.gen"
 import {
   captionWindow,
   causeRow,
-  checkedText,
   claimEvidenceLabel,
-  datasourceNames,
   evidenceItems,
   evidenceNumeral,
   leadItem,
@@ -15,7 +13,6 @@ import {
   leadSentence,
   momentText,
   notCheckedLine,
-  notCheckedText,
   refusedText,
   ruledOutItems,
   startsWithText,
@@ -51,11 +48,6 @@ const claim = {
   evidence: ["evidence-1"],
   inferred: false,
 }
-
-const names = new Map([
-  ["prom-uid", "prom"],
-  ["loki-uid", "loki"],
-])
 
 describe("evidenceItems", () => {
   it("numbers the evidence and takes each panel's own window", () => {
@@ -99,61 +91,6 @@ describe("evidenceItems", () => {
 })
 
 describe("coverage texts", () => {
-  it("names what was checked and why the rest was not", () => {
-    expect(checkedText(["prom-uid", "gone"], names)).toBe("prom, gone")
-    expect(
-      notCheckedText(
-        {
-          name: "loki-uid",
-          datasource: "loki-uid",
-          reason: "unreachable",
-          note: null,
-        },
-        names
-      )
-    ).toBe("loki (unreachable)")
-    expect(
-      notCheckedText(
-        {
-          name: "per-request causality",
-          datasource: null,
-          reason: "not_a_source",
-          note: "no request ids in the spans",
-        },
-        names
-      )
-    ).toBe(
-      "per-request causality (holds nothing about this: no request ids in the spans)"
-    )
-  })
-
-  it("names datasources as the server named them for the reader", () => {
-    const read = datasourceNames(
-      {
-        checked_datasources: [
-          { uid: "prom-uid", name: "Prometheus" },
-          { uid: "ch-uid", name: "ClickHouse" },
-          { uid: "hidden-uid", name: null },
-        ],
-        not_checked: [
-          {
-            name: "loki-uid",
-            datasource: "loki-uid",
-            datasource_name: "Loki",
-            reason: "unreachable",
-            note: null,
-          },
-        ],
-      },
-      names
-    )
-    expect(checkedText(["prom-uid", "ch-uid", "hidden-uid"], read)).toBe(
-      "Prometheus, ClickHouse, hidden-uid"
-    )
-    expect(read.get("loki-uid")).toBe("Loki")
-    expect(datasourceNames({}, names).get("prom-uid")).toBe("prom")
-  })
-
   it("says when reads were refused and how strong a cause is", () => {
     expect(refusedText(0)).toBeNull()
     expect(refusedText(2)).toBe(

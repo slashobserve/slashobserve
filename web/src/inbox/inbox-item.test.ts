@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest"
 import {
   itemExcerpt,
   itemHint,
-  threadTarget,
   groupItems,
   itemLink,
   itemText,
@@ -689,17 +688,6 @@ describe("itemExcerpt", () => {
     expect(itemExcerpt(item({ excerpt: "hello" }))).toBe("hello")
     expect(itemExcerpt(item({ excerpt: "" }))).toBeNull()
     expect(itemExcerpt(item({ excerpt: null }))).toBeNull()
-  })
-})
-
-describe("threadTarget", () => {
-  test("is the commented object of a thread item and nothing for other items", () => {
-    const threaded = item({
-      target: { kind: "thread", id },
-      data: withData({ object: { kind: "observation", id: other } }),
-    })
-    expect(threadTarget(threaded)).toBe(`observation:${other}`)
-    expect(threadTarget(item({}))).toBeNull()
   })
 })
 

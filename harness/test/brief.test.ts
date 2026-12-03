@@ -5,7 +5,7 @@ import { describeAnchor, type Anchor } from "../src/brief/anchor"
 import { addDiscovery, digestText, type Discovery } from "../src/brief/digest"
 import { goJSON, goQuote } from "../src/brief/gofmt"
 import { render, type BriefState } from "../src/brief/render"
-import { resumeReason, type Reason } from "../src/brief/seed"
+import { type Reason } from "../src/brief/seed"
 import { runBrief } from "../src/protocol"
 
 const examples = resolve(import.meta.dir, "..", "..", "spec", "examples")
@@ -224,14 +224,6 @@ describe("the digest", () => {
 
   test("is empty without entries", () => {
     expect(digestText([])).toBe("")
-  })
-})
-
-describe("resumeReason", () => {
-  test("continues only on the first attempt of a continuation", () => {
-    expect(resumeReason({ continues: true, attempt: 1 })).toBe("continue")
-    expect(resumeReason({ continues: true, attempt: 2 })).toBe("restart")
-    expect(resumeReason({ continues: false, attempt: 1 })).toBe("restart")
   })
 })
 

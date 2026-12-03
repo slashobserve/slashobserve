@@ -4,7 +4,6 @@ import {
   domainList,
   isAllowAll,
   isOnline,
-  joinDomains,
   providerLabel,
 } from "./sign-in-policy"
 
@@ -26,16 +25,6 @@ describe("domainList", () => {
       "a.com",
       "b.com",
     ])
-  })
-})
-
-describe("joinDomains", () => {
-  test("joins one, two and three domains", () => {
-    expect(joinDomains(["a.com"])).toBe("a.com")
-    expect(joinDomains(["a.com", "b.com"])).toBe("a.com or b.com")
-    expect(joinDomains(["a.com", "b.com", "c.com"])).toBe(
-      "a.com, b.com or c.com"
-    )
   })
 })
 

@@ -6,7 +6,6 @@ export {
 } from "./display"
 export { dataRange, gaugeFraction, gaugeRange } from "./gauge-range"
 export {
-  appendLinkParams,
   dashboardLinks,
   interpolateText,
   isDataLink,

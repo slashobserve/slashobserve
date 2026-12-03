@@ -71,10 +71,6 @@ export const factSources: Record<string, FactSource> = {
   },
 }
 
-export function issuesFacts(tool: string): boolean {
-  return Object.hasOwn(factSources, tool)
-}
-
 const labelFields = new Set([
   "route",
   "service",

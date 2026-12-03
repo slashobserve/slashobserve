@@ -29,12 +29,6 @@ export function domainSeparator(index: number, count: number): string {
   return index === count - 1 ? " or " : ", "
 }
 
-export function joinDomains(domains: string[]): string {
-  return domains
-    .map((domain, index) => domainSeparator(index, domains.length) + domain)
-    .join("")
-}
-
 export function isOnline(lastSeenAt: string | null, now: number): boolean {
   if (lastSeenAt === null) return false
   const seen = Date.parse(lastSeenAt)

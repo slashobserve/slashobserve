@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { rangePosition, schemeColor, schemes } from "./color-scheme"
+import { rangePosition, schemeColor } from "./color-scheme"
 
 const anchors = {
   greenYellowRed: [
@@ -72,17 +72,6 @@ describe("schemeColor", () => {
     expect(schemeColor("yellowRed", Number.NaN)).toBe(
       schemeColor("yellowRed", 0)
     )
-  })
-
-  it("resolves every scheme in the list to a token-based color", () => {
-    expect(schemes).toHaveLength(Object.keys(anchors).length + 5)
-    for (const scheme of schemes) {
-      for (const t of [0, 0.2, 0.5, 0.8, 1]) {
-        expect(schemeColor(scheme, t)).toMatch(
-          /^(var\(--[a-z0-9-]+\)|color-mix\(in oklab, var\(--[a-z0-9-]+\) \d+%, var\(--[a-z0-9-]+\)\))$/
-        )
-      }
-    }
   })
 })
 

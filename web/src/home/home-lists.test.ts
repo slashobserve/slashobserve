@@ -4,10 +4,7 @@ import type { InboxItem } from "@/inbox/inbox-item"
 
 import {
   agentMark,
-  createdBy,
   elapsedText,
-  importMeta,
-  messageCountText,
   needsYou,
   pickUp,
   runningText,
@@ -36,18 +33,6 @@ describe("needsYou", () => {
       inboxItem(6, "run_failed"),
     ]
     expect(needsYou(items, 3).map((item) => item.seq)).toEqual([2, 3, 5])
-  })
-})
-
-describe("createdBy", () => {
-  test("keeps only the person's own items and cuts to the limit", () => {
-    const items = [
-      { id: "a", created_by: { id: "me" } },
-      { id: "b", created_by: { id: "other" } },
-      { id: "c", created_by: { id: "me" } },
-      { id: "d", created_by: { id: "me" } },
-    ]
-    expect(createdBy(items, "me", 2).map((item) => item.id)).toEqual(["a", "c"])
   })
 })
 
@@ -202,51 +187,5 @@ describe("runningText", () => {
     expect(
       runningText(working({ state: "queued", started_at: null }), now)
     ).toBe("Queued")
-  })
-})
-
-describe("messageCountText", () => {
-  test.each([
-    [0, null],
-    [1, "1 message"],
-    [4, "4 messages"],
-  ])("%d reads %s", (count, text) => {
-    expect(messageCountText(count)).toBe(text)
-  })
-})
-
-describe("importMeta", () => {
-  const counts = {
-    total: 18,
-    imported: 16,
-    partial: 0,
-    placeholder: 2,
-    unverified: 0,
-  }
-
-  test("adds the placeholders to the panel count and drops the duplicate status", () => {
-    expect(importMeta(counts)).toEqual({
-      status: null,
-      counts: "18 panels, 2 placeholders",
-    })
-  })
-
-  test("keeps the status of an import with unverified panels", () => {
-    expect(importMeta({ ...counts, unverified: 1 })).toEqual({
-      status: { tone: "warning", text: "1 unverified" },
-      counts: "18 panels, 2 placeholders",
-    })
-  })
-
-  test("is plain for a clean import", () => {
-    expect(
-      importMeta({
-        total: 1,
-        imported: 1,
-        partial: 0,
-        placeholder: 0,
-        unverified: 0,
-      })
-    ).toEqual({ status: { tone: "ok", text: "Imported" }, counts: "1 panel" })
   })
 })
