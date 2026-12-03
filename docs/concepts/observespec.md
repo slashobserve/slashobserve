@@ -279,6 +279,7 @@ A `table` panel's `display` takes `header` (shown by default) and `footer` (up t
 - `pagination` (pages of rows sized to the panel, with previous and next buttons).
 - `frozenColumns` (0 to 10 columns from the left that stay in view while the table scrolls sideways, which also fixes the column widths).
 - `sortBy` (a column name, as written in the header) with `sortDesc`, which set the sort the table starts with.
+  In either direction NaN sorts after every number and empty cells sort last, while `-Inf` and `+Inf` sort as the lowest and highest numbers.
 - `footerFields` (column names; the footer then covers only those columns).
 - `footerCountRows` (a footer row with the number of rows).
 
@@ -810,6 +811,7 @@ The steps are `merge`, `seriesToRows`, `organize`, `reduce`, `joinByField`, `fil
 - `filterFieldsByName` takes `include`, `includeRegex`, `exclude` and `excludeRegex`.
 - `calculateField` takes an `alias` for the new field and an `expr` such as `Value #A * 2`, or `reduceRow` to reduce each row.
 - `sortBy` takes a `field` and `desc`, and `limit` takes a `count` from 1 to 100000.
+  It sorts NaN after every number and empty values last in either direction, and `-Inf` and `+Inf` as the lowest and highest numbers.
 
 ### Field and row transform steps
 
@@ -820,6 +822,7 @@ Seven more steps reshape single fields and filter rows:
 - `formatTime` (`field`, a date `format` made of `YYYY YY MM M DD D HH H hh h mm ss SSS A a`, and `utc`).
 - `renameByRegex` (`regex` and `renameTo`, where `$1` is a captured group).
 - `filterByValue` (`keep` of `include` or `exclude`, `match` of `any` or `all`, and up to 20 `filters` of `field`, `op` (`gt`, `gte`, `lt`, `lte`, `eq`, `neq`, `null`, `notNull`, `regex` or `range`) and `value`, or `from` and `to` for `range`).
+  A comparison or `eq` never matches NaN, so `neq` keeps it, and `+Inf` and `-Inf` compare as numbers.
 - `filterByRefId` (`include` lists the query refs to keep).
 - `extractFields` (`field`, `format` of `auto`, `json`, `kvp`, `delimiter` or `regexp`, `paths`, `delimiter`, `regex`, `replace` and `keepTime`).
 

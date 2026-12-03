@@ -3,7 +3,6 @@ import type { WireFrame } from "@/dashboards/queries"
 import type { FieldProps } from "@/spec"
 
 import { seriesLabel, type WireField } from "../frames"
-import { isNumber } from "../reducers"
 
 export type PreparedField = WireField & {
   seriesName?: string | undefined
@@ -100,8 +99,17 @@ export function lastPresent(values: readonly unknown[]): unknown {
   return null
 }
 
+export function compareNumbers(a: number, b: number): number {
+  if (Number.isNaN(a) || Number.isNaN(b)) {
+    return Number(Number.isNaN(a)) - Number(Number.isNaN(b))
+  }
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 export function compareValues(a: unknown, b: unknown): number {
-  if (isNumber(a) && isNumber(b)) return a - b
+  if (typeof a === "number" && typeof b === "number") {
+    return compareNumbers(a, b)
+  }
   if (typeof a === "boolean" && typeof b === "boolean") {
     return Number(a) - Number(b)
   }
