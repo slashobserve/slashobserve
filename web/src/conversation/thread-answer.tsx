@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, useMemo, useState } from "react"
+import { lazy, Suspense, useId, useMemo, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react"
@@ -25,11 +25,14 @@ import {
 } from "./answer-card"
 import { useRevisionsAsked } from "./revisions-asked"
 import {
+  answerKind,
   answerMetaText,
   citesEvidence,
   coverageLineText,
   evidenceNumeral,
   isSharedAsk,
+  runSummaryText,
+  runToolsText,
 } from "./thread-answer-model"
 import { SharedAskChip, threadCardClass } from "./thread-chips"
 
@@ -42,6 +45,7 @@ const FindingMarkdown = lazy(() =>
 const evidenceHeight = 180
 
 type Claim = components["schemas"]["FindingClaim"]
+type RunSummary = components["schemas"]["AnswerRunSummary"]
 
 export type ThreadRevise = {
   onRevise: () => Promise<RevisionAsked>
@@ -172,20 +176,41 @@ function ReviseAction({
   )
 }
 
+function RunSummaryLine({
+  finding,
+  summary,
+}: {
+  finding: Finding
+  summary: RunSummary
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+      <RunKindChip kind={answerKind(finding)} />
+      <span className="font-mono text-xs text-muted-foreground">
+        {runSummaryText(summary)}
+      </span>
+    </div>
+  )
+}
+
 export function ThreadAnswer({
   finding,
   requestId,
   run,
+  summary = null,
   openable,
   canSave,
   revise,
+  actions,
 }: {
   finding: Finding
   requestId: string
   run: ObserveRequest | undefined
+  summary?: RunSummary | null | undefined
   openable: boolean
   canSave: boolean
   revise?: ThreadRevise | undefined
+  actions?: ReactNode
 }) {
   const panels = useMemo(() => evidencePanels(finding), [finding])
   const items = useMemo(() => evidenceItems(finding), [finding])
@@ -213,10 +238,12 @@ export function ThreadAnswer({
           items[index]?.id === shown ? [{ panel, item: items[index] }] : []
         )
   const createObservation = canSave && finding.observation_id === null
-  const actions =
+  const tools = shared || summary === null ? null : runToolsText(summary)
+  const actionRow =
     (openable && !shared) ||
     createObservation ||
-    (panels.length > 0 && !chipped)
+    (panels.length > 0 && !chipped) ||
+    actions != null
 
   return (
     <div className={threadCardClass}>
@@ -227,7 +254,11 @@ export function ThreadAnswer({
             answer and evidence only, not the conversation
           </span>
         </div>
-      ) : run === undefined ? null : (
+      ) : run === undefined ? (
+        summary === null ? null : (
+          <RunSummaryLine finding={finding} summary={summary} />
+        )
+      ) : (
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <RunKindChip kind={runKindOf(run)} />
           <span className="font-mono text-xs text-muted-foreground">
@@ -287,10 +318,15 @@ export function ThreadAnswer({
           {coverage}
         </p>
       )}
+      {tools === null ? null : (
+        <p className="text-[11.5px] wrap-anywhere text-muted-foreground">
+          {tools}
+        </p>
+      )}
       {change === null || revise === undefined ? null : (
         <ReviseAction finding={finding} revise={revise} />
       )}
-      {actions ? (
+      {actionRow ? (
         <div className="-ml-1.5 flex flex-wrap items-center gap-1.5">
           {openable && !shared ? (
             <Link
@@ -324,6 +360,7 @@ export function ThreadAnswer({
           {createObservation ? (
             <CreateObservation requestId={requestId} variant="outline" />
           ) : null}
+          {actions}
         </div>
       ) : null}
     </div>

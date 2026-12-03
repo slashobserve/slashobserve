@@ -507,6 +507,46 @@ describe("ThreadView", () => {
     expect(screen.queryByRole("link", { name: "View the run" })).toBeNull()
   })
 
+  it("heads a connected agent's answer with its calls, who worked it and what it read", async () => {
+    stubFetch({})
+    const answer = answered({}, false, {
+      ...ada,
+      label: "Ada (via Claude Code)",
+    })
+    show({
+      thread: thread(),
+      messages: [
+        {
+          ...question,
+          run: { id: runId, status: "succeeded", assigned_kind: "grant" },
+        },
+        {
+          ...answer,
+          answer: {
+            finding: finding(),
+            can_save: false,
+            run: {
+              calls: 14,
+              assigned_kind: "grant",
+              tools: [
+                { name: "query_traces", source: null },
+                { name: "call_mcp_tool", source: "source code" },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    expect(
+      await screen.findByText("14 MCP calls · connected agent")
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        "Read through MCP: query_traces, call_mcp_tool (source code)"
+      )
+    ).toBeVisible()
+  })
+
   it("offers Create observation only to the person who asked", async () => {
     stubFetch({})
     show({

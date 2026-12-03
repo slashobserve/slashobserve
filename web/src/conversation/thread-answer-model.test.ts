@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  answerKind,
   answerMetaText,
   citesEvidence,
   coverageLineText,
   evidenceNumeral,
   isSharedAsk,
+  runSummaryText,
+  runToolsText,
   shownStepMarks,
   stepMarks,
   stepsLabel,
@@ -122,5 +125,57 @@ describe("stepsLabel", () => {
   it("says how many steps ran and whether one is in progress", () => {
     expect(stepsLabel(1, false)).toBe("1 step")
     expect(stepsLabel(6, true)).toBe("6 steps, working on the next")
+  })
+})
+
+describe("the run behind a thread answer", () => {
+  const connected = {
+    calls: 14,
+    assigned_kind: "grant" as const,
+    tools: [
+      { name: "query_traces", source: null },
+      { name: "call_mcp_tool", source: "source code" },
+    ],
+  }
+
+  it("counts its calls and says who worked it", () => {
+    expect(runSummaryText(connected)).toBe("14 MCP calls · connected agent")
+    expect(runSummaryText({ calls: 1, assigned_kind: "service_account" })).toBe(
+      "1 MCP call · service account"
+    )
+    expect(runSummaryText({ calls: 9, assigned_kind: "builtin" })).toBe(
+      "9 calls · Observe Agent"
+    )
+  })
+
+  it("lists what a connected agent read, with each MCP source", () => {
+    expect(runToolsText(connected)).toBe(
+      "Read through MCP: query_traces, call_mcp_tool (source code)"
+    )
+    expect(runToolsText({ ...connected, tools: [] })).toBeNull()
+  })
+
+  it("lists only the MCP sources the built-in agent called", () => {
+    expect(runToolsText({ ...connected, assigned_kind: "builtin" })).toBe(
+      "Read through MCP: call_mcp_tool (source code)"
+    )
+    expect(
+      runToolsText({
+        assigned_kind: "builtin",
+        tools: [{ name: "query_range", source: null }],
+      })
+    ).toBeNull()
+  })
+
+  it("reads an answer with causes or hypotheses as an investigation", () => {
+    expect(answerKind({ root_cause: null, causes: [], hypotheses: [] })).toBe(
+      "Ask"
+    )
+    expect(answerKind({ root_cause: null, hypotheses: [] })).toBe("Ask")
+    expect(
+      answerKind({
+        causes: [{ component: "a", trigger: "b", kind: "x" }],
+      } as never)
+    ).toBe("Investigate")
   })
 })
