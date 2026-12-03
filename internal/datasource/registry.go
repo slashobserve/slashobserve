@@ -22,6 +22,8 @@ const (
 	recheckInterval = 2 * time.Second
 	healthTimeout   = 5 * time.Second
 	closeGrace      = 30 * time.Second
+
+	SlowCheck = 2 * time.Second
 )
 
 var ErrServerOwned = errors.New("a datasource from the datasources file or built into the server already has this uid")
@@ -62,6 +64,8 @@ type Status struct {
 	Message     string    `json:"message,omitempty"`
 	Detail      string    `json:"detail,omitempty"`
 	CheckedAt   time.Time `json:"checked_at"`
+	LatencyMs   *int64    `json:"latency_ms,omitempty"`
+	Slow        bool      `json:"slow,omitempty"`
 
 	HealthState HealthState `json:"health_state"`
 	FailureKind FailureKind `json:"failure_kind,omitempty"`
@@ -458,13 +462,24 @@ func checked(in Instance, err error, at time.Time) (s Status, conclusive bool) {
 	return s, true
 }
 
+func (s Status) withLatency(took time.Duration) Status {
+	ms := max(took.Milliseconds(), 0)
+	s.LatencyMs = &ms
+	s.Slow = s.HealthState == HealthHealthy && took >= SlowCheck
+	return s
+}
+
 func (r *Registry) check(ctx context.Context, in Instance) Status {
 	started := r.now()
 	checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthTimeout)
 	defer cancel()
 	err := r.safeCheckHealth(checkCtx, in)
 
-	s, conclusive := checked(in, err, r.now())
+	finished := r.now()
+	s, conclusive := checked(in, err, finished)
+	if conclusive {
+		s = s.withLatency(finished.Sub(started))
+	}
 
 	r.mu.Lock()
 	prev, seen := r.cached[in.UID]

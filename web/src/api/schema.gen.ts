@@ -5148,6 +5148,10 @@ export interface components {
              * @description When the server last checked the datasource; checks are cached for 10 seconds, and `POST /datasources/{uid}/recheck` runs a new one.
              */
             checked_at: string;
+            /** @description How long the last check that answered took, in milliseconds, whether it passed or failed. Absent when no check answered (`unchecked`), and after a query answered for a datasource whose last check failed. */
+            latency_ms?: number;
+            /** @description `true` when the datasource is `healthy` but its last check took 2 seconds or more, so its queries are likely to be slow too. Absent otherwise; a failing datasource is never `slow`. */
+            slow?: boolean;
             /** @description Dashboards whose latest version uses this datasource. */
             dashboard_count: number;
         };

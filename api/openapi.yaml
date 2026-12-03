@@ -1744,6 +1744,17 @@ components:
           type: string
           format: date-time
           description: When the server last checked the datasource; checks are cached for 10 seconds, and `POST /datasources/{uid}/recheck` runs a new one.
+        latency_ms:
+          type: integer
+          minimum: 0
+          description: >-
+            How long the last check that answered took, in milliseconds, whether it passed or failed.
+            Absent when no check answered (`unchecked`), and after a query answered for a datasource whose last check failed.
+        slow:
+          type: boolean
+          description: >-
+            `true` when the datasource is `healthy` but its last check took 2 seconds or more, so its queries are likely to be slow too.
+            Absent otherwise; a failing datasource is never `slow`.
         dashboard_count:
           type: integer
           minimum: 0
