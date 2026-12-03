@@ -105,7 +105,7 @@ func (a *app) addPromptFlags(root *cobra.Command) {
 	flags.BoolVar(&a.prompt.newChat, "new-chat", false, "start a new chat instead of joining your latest one on --dashboard")
 	flags.StringVar(&a.prompt.window.from, "from", "", "without --dashboard: start of the window the question reads, such as now-6h or epoch milliseconds; needs --to")
 	flags.StringVar(&a.prompt.window.to, "to", "", "without --dashboard: end of the window the question reads, such as now or epoch milliseconds; needs --from")
-	a.prompt.scope.add(flags)
+	a.prompt.scope.add(root)
 	flags.StringVar(&a.prompt.at, "at", "", "the spot on --dashboard the prompt is about, as the anchor JSON object or a short form such as pos:0.4,0.3")
 	flags.BoolVar(&a.prompt.noWait, "no-wait", false, "print the request id and exit without waiting")
 	flags.DurationVar(&a.prompt.timeout, "timeout", defaultTimeout, "stop waiting after this long; the request keeps running on the server")

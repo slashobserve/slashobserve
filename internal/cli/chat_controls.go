@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 )
 
 const (
@@ -22,7 +21,8 @@ type scopeFlags struct {
 	services    []string
 }
 
-func (s *scopeFlags) add(flags *pflag.FlagSet) {
+func (s *scopeFlags) add(cmd *cobra.Command) {
+	flags := cmd.Flags()
 	flags.StringArrayVar(&s.datasources, "datasource", nil, "a datasource uid the run may read, from observe datasources list; repeat it for more, at most 20; without it the chat's, else every one you can read")
 	flags.StringArrayVar(&s.services, "service", nil, "a service the run is told to focus on; repeat it for more, at most 20")
 }
@@ -168,7 +168,7 @@ func (a *app) chatsScopeCommand() *cobra.Command {
 	flags.StringVar(&opts.window.to, "to", "", "end of the window, such as now or epoch milliseconds; needs --from")
 	flags.StringVar(&opts.timeZone, "time-zone", "", "the IANA time zone answers write times in, such as Asia/Kolkata")
 	flags.StringVar(&opts.asOf, "as-of", "", "Admin only: the time later turns replay as of, as epoch milliseconds or an RFC 3339 time in the past")
-	opts.scope.add(flags)
+	opts.scope.add(cmd)
 	flags.BoolVar(&opts.clear, "clear", false, "unset the whole scope")
 	return cmd
 }
