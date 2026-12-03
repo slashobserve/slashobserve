@@ -454,6 +454,7 @@ A result of a call that ran also carries `call`, what the call did that its cont
 - `discovered`: `{"datasource", "of", "names"}` for a read that listed names, such as metrics or labels, or `null`.
 - `ranges`: each time range the call resolved and read, as `{"from", "to"}` in RFC 3339 UTC, in the order it read them; empty when it read none.
 `get_run` and `GET /api/v1/observe/{id}` return the same `settled` value for a running run (never `restarted`, which describes one call), so a reader can tell a run that already has its result from one still working.
+From the moment a run's version, proposal or finding is written, they also return what it succeeds with while its `state` is still `running`: `result_kind`, `result_version`, `dashboard_id` (also of a new dashboard) and a `build_state` of `committed` or `proposed`.
 They also return `check_failures` and `check_failures_max`: a run going back to the queue with that count rising is waiting on a server check, and it fails with `check_failed` at the limit.
 Some results also carry a note after the content, which an agent reads like any other tool text.
 

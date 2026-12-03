@@ -159,8 +159,8 @@ This state is computed from stored fields on every read; nothing stores it.
 | `stale` | A stopped build whose dashboard has a newer version than the one it started from: it can no longer be kept, and Continue moves it onto the newer version. |
 | `kept` | The requester saved the stopped build as a version (`build_saved_at` is set). |
 | `moved` | Another run continues this one and took the build (`continued_by` names it). |
-| `committed` | The run finished and its build became the version in `result_version`. |
-| `proposed` | The run finished and its build became a proposal. |
+| `committed` | The run's build became the version in `result_version`; a run still `running` or `canceling` reads it from the moment that version is saved. |
+| `proposed` | The run's build became a proposal; a run still `running` or `canceling` reads it from the moment that proposal is opened. |
 
 ## Thread reply
 

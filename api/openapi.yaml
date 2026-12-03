@@ -4812,7 +4812,7 @@ components:
     RunResultKind:
       type: string
       enum: [none, version, partial_version, proposal, suggestion, observation, answer]
-      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version."
+      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written."
     AgentStep:
       type: object
       additionalProperties: false
@@ -5235,7 +5235,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The dashboard the request targets; for a new-dashboard request it is null until the request has succeeded.
+          description: The dashboard the request targets; for a new-dashboard request it is null until the request has saved its version, which a `running` or `canceling` request shows with `settled` set to `saved`.
         base_version:
           type: integer
           minimum: 1
@@ -5273,7 +5273,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the request saved, set when the status is `succeeded` unless the agent answered with a finding and, once the requester saved a stopped build, when it is `failed`.
+          description: The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`.
         url:
           type: string
           nullable: true
@@ -5339,6 +5339,7 @@ components:
             What a `running` or `canceling` request has already settled, before its state changes:
             `saved` (a version), `proposed` (a proposal), `finding` (an answer or finding), `suggested` (a panel suggestion)
             or `ended` (the agent stopped and the request is about to finish).
+            Once its version, proposal or finding is written, `result_kind`, `result_version`, `intent` and `dashboard_id` already read what the request succeeds with, and `build_state` reads `committed` or `proposed`.
             Null while the agent is still working and for a queued or finished request, whose `result_kind` says what it produced.
         check_failures:
           type: integer

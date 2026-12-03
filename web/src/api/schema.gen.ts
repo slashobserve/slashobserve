@@ -6801,7 +6801,7 @@ export interface components {
          */
         RunStatus: "queued" | "running" | "succeeded" | "failed";
         /**
-         * @description What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version.
+         * @description What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written.
          * @enum {string}
          */
         RunResultKind: "none" | "version" | "partial_version" | "proposal" | "suggestion" | "observation" | "answer";
@@ -7013,7 +7013,7 @@ export interface components {
             prompt: string;
             /**
              * Format: uuid
-             * @description The dashboard the request targets; for a new-dashboard request it is null until the request has succeeded.
+             * @description The dashboard the request targets; for a new-dashboard request it is null until the request has saved its version, which a `running` or `canceling` request shows with `settled` set to `saved`.
              */
             dashboard_id: string | null;
             /** @description The version a revision was requested against; null for a new-dashboard request. */
@@ -7029,7 +7029,7 @@ export interface components {
             attempt: number;
             /** @description What the caller may do with the request now, in display order. `retry` is offered to anyone who can see a finished request and may start that kind of request, not only the requester; every other action is the requester's. The list comes from the same table as `docs/reference/states.md`. */
             allowed_actions: ("cancel" | "keep_build" | "continue" | "retry" | "pin" | "archive")[];
-            /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding and, once the requester saved a stopped build, when it is `failed`. */
+            /** @description The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. */
             result_version: number | null;
             /** @description The address of the dashboard, or of the observation for an investigation or for a question whose answer was saved as an observation, set when the status is `succeeded`; null while an answer is only on the request. */
             url: string | null;
@@ -7065,7 +7065,7 @@ export interface components {
             /** @description 1-based place among queued requests in claim order, null unless queued. The worker skips a request whose dashboard already has a running revision, so the order can shift. */
             queue_position: number | null;
             /**
-             * @description What a `running` or `canceling` request has already settled, before its state changes: `saved` (a version), `proposed` (a proposal), `finding` (an answer or finding), `suggested` (a panel suggestion) or `ended` (the agent stopped and the request is about to finish). Null while the agent is still working and for a queued or finished request, whose `result_kind` says what it produced.
+             * @description What a `running` or `canceling` request has already settled, before its state changes: `saved` (a version), `proposed` (a proposal), `finding` (an answer or finding), `suggested` (a panel suggestion) or `ended` (the agent stopped and the request is about to finish). Once its version, proposal or finding is written, `result_kind`, `result_version`, `intent` and `dashboard_id` already read what the request succeeds with, and `build_state` reads `committed` or `proposed`. Null while the agent is still working and for a queued or finished request, whose `result_kind` says what it produced.
              * @enum {string|null}
              */
             settled: "saved" | "proposed" | "finding" | "suggested" | "ended" | null;

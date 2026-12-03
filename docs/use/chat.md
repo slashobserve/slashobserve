@@ -467,6 +467,8 @@ curl -fsS -X POST "$OBSERVE_SERVER/api/v1/observe" \
   -d '{"prompt": "checkout p99 latency, last 6h"}'
 ```
 
+The request shows the saved version and its dashboard as soon as the version is saved, with `settled: saved`, while its `state` still reads `running` for the moment the run takes to finish.
+
 The CLI and MCP also manage chats and requests:
 
 | Task | Web app | CLI | MCP |
