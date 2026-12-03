@@ -568,7 +568,9 @@ describe("Conversation", () => {
         finding: { ...finding, observation_id: observationId },
       })
     )
-    expect(await screen.findByText(/^Found/)).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Finding actions" })
+    ).toBeVisible()
     expect(
       screen.queryByRole("button", { name: "Revise the dashboard" })
     ).toBeNull()
@@ -665,18 +667,15 @@ describe("Conversation", () => {
     expect(screen.queryByRole("menuitem", { name: /^Withdraw/ })).toBeNull()
   })
 
-  it("puts Ask again in the answer's own row of actions, before the menu", async () => {
+  it("puts Ask again in the answer's menu", async () => {
     stubServer(chatAbout({ dashboard_id: dashboardId }))
-    renderConversation(answered({ kind: "build" }))
-    const askAgain = await screen.findByRole("button", { name: "Ask again" })
-    const menu = screen.getByRole("button", { name: "Answer actions" })
-    const row = askAgain.parentElement
-    expect(row).toBe(menu.parentElement)
-    const children = Array.from(row!.children)
-    expect(children.indexOf(askAgain)).toBeLessThan(children.indexOf(menu))
-    expect(row!.parentElement).toContainElement(
-      screen.getByText("p99 rose after the deploy.")
-    )
+    const { user } = renderConversation(answered({ kind: "build" }))
+    expect(await screen.findByText("p99 rose after the deploy.")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull()
+    await openAnswerMenu(user)
+    expect(
+      await screen.findByRole("menuitem", { name: /^Ask again/ })
+    ).toBeVisible()
   })
 
   it("suggests two follow-ups in the side panel of a chat that nothing was asked in yet, and asks one there", async () => {

@@ -10,6 +10,12 @@ import { Discussion, DiscussionFeed } from "./discussion"
 import { must } from "@/test/must"
 import { anyString } from "@/test/matchers"
 
+vi.mock("@/bench/lead-chart", () => ({
+  LeadChart: ({ item }: { item: { title: string } }) => (
+    <figure aria-label={`Lead chart: ${item.title}`} />
+  ),
+}))
+
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useRouteContext: () => ({ principal: { id: "viewer-1" } }),
@@ -414,7 +420,7 @@ describe("Discussion with a run", () => {
     expect(await within(list).findByText("doubled")).toBeInTheDocument()
     expect(within(list).queryByText("Answered.")).not.toBeInTheDocument()
     expect(
-      within(list).getByRole("button", { name: "1 evidence panel" })
+      within(list).getByRole("figure", { name: /^Lead chart/ })
     ).toBeInTheDocument()
   })
 
@@ -456,7 +462,7 @@ describe("Discussion with a run", () => {
     mockServer({ threads: [thread], messages: saveableAnswers })
     renderDiscussion({ route: { path: "/", url: "/" } })
     expect(
-      await screen.findByRole("button", { name: "1 evidence panel" })
+      await screen.findByRole("figure", { name: /^Lead chart/ })
     ).toBeInTheDocument()
     expect(
       screen.queryByRole("button", { name: "Create observation" })

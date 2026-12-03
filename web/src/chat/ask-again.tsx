@@ -1,7 +1,7 @@
 import { RotateCcwIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { Button } from "@/components/ui/button"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import {
   describeSubmitError,
   useCreateObserveRequest,
@@ -17,6 +17,8 @@ type AskInChat = {
   afterSent?: (() => void) | undefined
 }
 
+export type Investigation = { from: string; to: string }
+
 export function useAskInChat({
   subject = null,
   chatId,
@@ -25,12 +27,18 @@ export function useAskInChat({
 }: AskInChat) {
   const create = useCreateObserveRequest()
 
-  async function ask(prompt: string) {
+  async function ask(prompt: string, investigate?: Investigation) {
     const plan = planSend(
       { kind: "chat", chatId: chatId ?? null },
       subject,
       { to: "agent", visibleTo: "me" },
-      { body: prompt, clientId: crypto.randomUUID() }
+      {
+        body: prompt,
+        clientId: crypto.randomUUID(),
+        ...(investigate === undefined
+          ? {}
+          : { command: "investigate", range: investigate }),
+      }
     )
     if ("error" in plan || plan.via !== "chat.turn") return
     try {
@@ -63,16 +71,18 @@ export function AskAgainButton({
   const { ask, pending } = useAskInChat({ subject, chatId, onSent, afterSent })
 
   return (
-    <Button
-      variant="ghost"
-      size="sm"
+    <DropdownMenuItem
       disabled={disabled || pending}
-      focusableWhenDisabled
       aria-busy={pending}
       onClick={() => void ask(prompt)}
     >
       <RotateCcwIcon aria-hidden="true" />
-      Ask again
-    </Button>
+      <span className="flex min-w-0 flex-col">
+        <span>Ask again</span>
+        <span className="text-xs text-muted-foreground">
+          Sends the same question as a new turn of this chat.
+        </span>
+      </span>
+    </DropdownMenuItem>
   )
 }
