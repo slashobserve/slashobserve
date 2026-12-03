@@ -1129,5 +1129,6 @@ The card offers each way in that you may take:
 - **Connect an agent** opens Agents to connect Claude Code, Cursor or another MCP client, which acts as you.
 
 It also points to `make demo`, which starts the Astronomy Shop with every datasource wired (see [Demo](../operate/demo.md)).
-The card goes away as soon as one datasource is listed.
+Until then the Ask box is closed, with the placeholder "Add a datasource to ask. The agent will not answer from memory.", and the example prompts are hidden.
+The card goes away and the box opens as soon as one datasource is listed.
 
