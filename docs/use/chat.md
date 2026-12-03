@@ -469,7 +469,7 @@ While a run works, a row of ticks shows each step so far, green when it returned
 Under it, the current step reads what the agent is doing now and how long it has been at it.
 An ask notes that the answer is written once the steps finish, so every claim can point at evidence, and how many pieces it has so far.
 
-Each step is one line, such as "query Prometheus · Errors per minute", with its datasource and how long it took.
+Each step is one line, such as "query Prometheus · Errors per minute", with its datasource and how long it took in seconds, such as "0.4s".
 Choose a query's line to see the query itself with **Copy** and **Open in Explore**, and what it returned, such as "11 rows", "2 series, 60 points" or "no data".
 **Open in Explore** opens the Metrics, Logs or Traces page for that datasource with the query and the run's window filled in; an instant query opens as a table.
 It is left out for a datasource no explorer reads, and for a query that names a dashboard variable such as `$service`, which only the agent's run could fill in.
@@ -1248,7 +1248,7 @@ The rail is a side panel titled **Evidence** with up to four tabs:
   When the chat has more than one answer with evidence, a list at the top of the tab picks the answer.
   The panel you picked is tinted, with an accent edge on its left, and open, with its query, what the read returned and how long it took, its chart and a footer of **Open in Explore**, **Copy query** and **Pin**; the first panel is open when you picked none.
   The caption names the panel once, so the chart under it has no title of its own.
-  A table shows five rows, as in "5 of 11 rows · 182ms", until you choose **Show all 11**.
+  A table shows five rows, as in "5 of 11 rows · 0.2s", until you choose **Show all 11**.
   Every other panel folds to its caption, with a sparkline for a time series; choose it to open it.
 - While an answer is running, **Evidence** shows that run's reads as they arrive, each with its datasource, query and result, and "Waiting on the next read" below them; once the answer is saved, the reads it cites become its evidence.
 - **Ledger**, on an investigation, lists the hypotheses H1, H2 and on, under "Ruled-out rows stay: what it is not is part of the answer."

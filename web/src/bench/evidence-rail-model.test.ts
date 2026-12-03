@@ -61,11 +61,11 @@ describe("evidenceRead and readCount", () => {
 describe("readMeta", () => {
   it("says how many table rows show until the person asks for all", () => {
     expect(readMeta(read("evidence-1", 11), true, false)).toEqual({
-      text: "5 of 11 rows · 182ms",
+      text: "5 of 11 rows · 0.2s",
       hiddenRows: 11,
     })
     expect(readMeta(read("evidence-1", 11), true, true)).toEqual({
-      text: "11 rows · 182ms",
+      text: "11 rows · 0.2s",
       hiddenRows: null,
     })
     expect(readMeta(read("evidence-1", 3), true, false).hiddenRows).toBeNull()

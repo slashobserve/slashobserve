@@ -387,7 +387,7 @@ export function queryResultText(
 }
 
 export function durationText(ms: number): string {
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`
+  if (ms < 50) return "<0.1s"
   return `${(ms / 1000).toFixed(1)}s`
 }
 

@@ -222,9 +222,9 @@ describe("EvidenceRail", () => {
     expect(
       await panel.findByText("SELECT span, duration FROM spans")
     ).toBeInTheDocument()
-    expect(panel.getByText("5 of 11 rows · 182ms")).toBeInTheDocument()
+    expect(panel.getByText("5 of 11 rows · 0.2s")).toBeInTheDocument()
     await user.click(panel.getByRole("button", { name: "Show all 11" }))
-    expect(panel.getByText("11 rows · 182ms")).toBeInTheDocument()
+    expect(panel.getByText("11 rows · 0.2s")).toBeInTheDocument()
     expect(
       panel.getByRole("button", { name: "Copy query" })
     ).toBeInTheDocument()

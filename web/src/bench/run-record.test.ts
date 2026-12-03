@@ -5,6 +5,7 @@ import type { components } from "@/api/schema.gen"
 import {
   budgetOf,
   budgetStepText,
+  durationText,
   evidenceLabel,
   evidenceSoFar,
   hypothesisLabel,
@@ -214,6 +215,13 @@ describe("the budget", () => {
 })
 
 describe("run texts", () => {
+  it("writes how long a step took in seconds", () => {
+    expect(durationText(400)).toBe("0.4s")
+    expect(durationText(3200)).toBe("3.2s")
+    expect(durationText(30000)).toBe("30.0s")
+    expect(durationText(10)).toBe("<0.1s")
+  })
+
   it("writes the meta line", () => {
     expect(
       runMetaText({
