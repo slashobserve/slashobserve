@@ -119,6 +119,9 @@ The Grafana needs a [connection](switch-from-grafana.md#connect) in Settings.
    The **Folder** field there chooses the folder the import page starts on.
 3. Continue as in [Import a dashboard in the web app](#import-a-dashboard-in-the-web-app).
 
+On the **Import from Grafana** page, an Admin's **Paste JSON or a link** takes a link the same way, and the page fetches the dashboard before it shows it.
+A failure shows under the box, with the reasons in the table below.
+
 Only Admins can do this, because the connection's token is an Admin's credential and could read every dashboard it is allowed to.
 Everyone else pastes the JSON.
 
