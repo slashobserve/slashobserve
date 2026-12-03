@@ -7553,6 +7553,8 @@ export interface components {
              * @description When the requester asked a running investigation to conclude (`POST /observe/{id}/conclude`), or when an investigation concluding one stopped at its call budget was queued; null when they did not. The agent learns it from its next lease renewal, stops reading and saves its finding with the evidence it has; the request then ends like any other.
              */
             conclude_requested_at: string | null;
+            /** @description For an Admin only, on a request that failed with `daily_spend_limit`: the daily limit in US dollars the built-in agent is configured with now (`SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`), so the failure can name it; absent otherwise. `GET /agent` gives an Admin the same limit and today's cost. */
+            daily_spend_limit_usd?: number;
             /** @description Who asked to cancel the request; the email is never set. */
             canceled_by: components["schemas"]["Author"] | null;
             /** @description Whether the caller may cancel this request now; the same as `cancel` in `allowed_actions`. Only the requester may, while it is queued, running or canceling, and never a suggestion. */

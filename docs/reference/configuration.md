@@ -364,6 +364,7 @@ The server does not start when the value is set and the configured model has no 
 The value is a number of US dollars above 0, at most 1000000, and unset or `0` means no limit.
 It caps the instance's built-in agent spend per UTC day: the cost of every built-in agent run that finished since midnight UTC, plus what each built-in run still running has cost so far, across all servers.
 When the built-in agent claims a new request and that cost has reached the value, the request ends at once as `failed` with `daily_spend_limit` and no steps.
+An Admin reading such a request also gets `daily_spend_limit_usd`, the value set now, so the failure can name it; nobody else does.
 Requests are still accepted, and they start again after midnight UTC.
 When the server cannot read that cost at the claim, the request ends the same way with `daily_spend_unread` and the error is logged, so a broken read never lets a run past the limit.
 

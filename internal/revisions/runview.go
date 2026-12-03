@@ -437,6 +437,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
 	out.LiveText = r.liveText(row)
+	out.DailySpendLimitUSD = r.service.spendLimitShownTo(row, caller)
 	return out
 }
 
