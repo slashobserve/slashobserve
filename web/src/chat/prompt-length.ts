@@ -17,9 +17,6 @@ export function promptCounter(
   }
 }
 
-export const composerPlaceholder =
-  "Ask a question or describe a dashboard, like: checkout health by pod, last 6h"
-
 export function emptyPromptText(input: { dashboardId?: string }): string {
   return input.dashboardId === undefined
     ? "Ask a question or describe a dashboard first."
