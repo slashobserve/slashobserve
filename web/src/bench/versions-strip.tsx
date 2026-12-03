@@ -11,6 +11,7 @@ import { Claims, revealEvidence } from "./claims"
 import {
   claimEvidenceLabel,
   evidenceItems,
+  evidenceNumeral,
   type EvidenceItem,
 } from "./claims-model"
 import { useRailRoute } from "./evidence-context"
@@ -72,9 +73,9 @@ function ClaimCell({
             type="button"
             aria-label={`Evidence ${label}`}
             onClick={() => pick(runId, id)}
-            className="ml-1.5 rounded-chip border bg-background px-1 align-baseline font-mono text-[11px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-chip bg-primary-container px-1 align-[0.1em] font-mono text-[11px] leading-none font-semibold text-on-primary-container outline-none hover:bg-primary hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {label}
+            {evidenceNumeral(label)}
           </button>
         )
       })}
@@ -93,7 +94,7 @@ function ColumnHeading({
 }) {
   const end = version.to ?? version.created_at
   return (
-    <span role="columnheader" className="px-3.5 py-2">
+    <span role="columnheader" className="px-4 py-2">
       {dayWord(end, now, zone)} ·{" "}
       <span className="font-mono">
         {version.from === null || version.to === null
@@ -138,7 +139,7 @@ function CompareTable({
       <div
         role="table"
         aria-label="Claims compared"
-        className="overflow-hidden rounded-card border text-[13px]"
+        className="-mx-4 border-y text-[13.5px]"
       >
         <div
           role="row"
@@ -156,7 +157,7 @@ function CompareTable({
               row.moved && "bg-status-warning-container"
             )}
           >
-            <span role="cell" className="px-3.5 py-2.5">
+            <span role="cell" className="px-4 py-2.5">
               {row.moved ? (
                 <span className="sr-only">Numbers moved: </span>
               ) : null}
@@ -166,7 +167,7 @@ function CompareTable({
                 items={leftItems}
               />
             </span>
-            <span role="cell" className="px-3.5 py-2.5">
+            <span role="cell" className="px-4 py-2.5">
               <ClaimCell
                 claim={row.right}
                 runId={right.request.id}
