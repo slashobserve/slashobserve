@@ -15,7 +15,7 @@ dashboards-id-proposals:
     summary: List the proposals on a dashboard, newest first.
     description: >-
       Needs View on the dashboard.
-      A proposal is a change to a dashboard saved by someone who may comment but not edit, or by a connection in propose mode, for a person who can edit to merge or discard.
+      A proposal is a change to a dashboard that waits to be merged as its next version or discarded: the change of every revise run, whoever asked for it, and a save by someone who may comment but not edit or by a connection in propose mode.
       The list holds the open proposals unless `state` says otherwise.
     parameters:
       - name: state
@@ -77,6 +77,8 @@ proposals-id:
       Needs View on the dashboard; a proposal on a dashboard the caller cannot see answers 404.
       `changes` compares the head revision with `base_version`.
       `conflicts` lists, while the proposal is open and behind, the units that the proposal and the newer versions both changed.
+      `target_version`, `panel_counts` and `panel_changes` are its preview: the version a merge makes, and what happens to each panel, with the comments that stay on the older versions of every removed one.
+      `waiting_for` names who is expected to act while it is open.
     responses:
       "200":
         description: The proposal.
@@ -176,6 +178,7 @@ proposals-id-discard:
     summary: Close a proposal without saving it.
     description: >-
       The author of the proposal, or anyone who may merge it, may discard it.
+      This is also how the requester of a revise run withdraws the proposal it ended in, whatever `awaits` says.
       The body is empty or an object with an optional `reason`, trimmed and at most 500 characters (400 `invalid_request` beyond that), which the proposal then shows as `close_reason`; the activity event does not carry it.
     requestBody:
       required: false

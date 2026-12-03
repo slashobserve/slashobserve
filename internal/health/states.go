@@ -35,7 +35,7 @@ var RepairOutcomes = lifecycle.Derived{Name: "health repair", States: []lifecycl
 	{Name: OutcomeRunning, When: "The repair run is running or stopping."},
 	{Name: OutcomeRepaired, When: "The run saved a version that the health check has not checked yet, or that the check found without a `no_data`, `query_failed` or `variable_failed` problem."},
 	{Name: OutcomeStillFailing, When: "The run saved a version and the check that ran on it, or on a later version, still finds a `no_data`, `query_failed` or `variable_failed` problem."},
-	{Name: OutcomeProposed, When: "The run succeeded with a proposal, which waits for an Editor to merge it."},
+	{Name: OutcomeProposed, When: "The run succeeded with a proposal, which changes nothing until its requester, or another Editor, merges it."},
 	{Name: OutcomeFailed, When: "The run failed or was canceled."},
 }}
 

@@ -3465,7 +3465,7 @@ components:
     ProposalSummary:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions]
       description: A proposed change to a dashboard, without its document.
       properties:
         id:
@@ -3510,6 +3510,14 @@ components:
           format: uuid
           nullable: true
           description: The agent request whose saves the proposal holds; null for a proposal made by a person or an MCP client.
+        awaits:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            Who the proposal waits for, decided each time a revision is saved.
+            `requester` when its author could have saved the change: every revise run of a requester who can edit the dashboard ends in such a proposal, which the requester merges as the next version or discards, and only the author's inbox lists it.
+            `editors` when its author can only comment, or saved through a connection in propose mode: the inbox of everyone else who can edit the dashboard lists it.
+            Anyone who can edit may merge either kind; see `allowed_actions`.
         created_at:
           type: string
           format: date-time
@@ -3558,7 +3566,7 @@ components:
     Proposal:
       type: object
       additionalProperties: false
-      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability]
+      required: [id, dashboard_id, state, title, revision, base_version, summary, author, actor, origin, origin_client, run_id, awaits, created_at, updated_at, closed_at, closed_by, close_reason, merged_version, behind, latest_version, allowed_actions, spec, changes, diff, conflicts, mergeability, target_version, panel_counts, panel_changes, waiting_for]
       description: A proposed change to a dashboard with its head revision's document and what it changes.
       properties:
         id:
@@ -3603,6 +3611,14 @@ components:
           format: uuid
           nullable: true
           description: The agent request whose saves the proposal holds; null for a proposal made by a person or an MCP client.
+        awaits:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            Who the proposal waits for, decided each time a revision is saved.
+            `requester` when its author could have saved the change: every revise run of a requester who can edit the dashboard ends in such a proposal, which the requester merges as the next version or discards, and only the author's inbox lists it.
+            `editors` when its author can only comment, or saved through a connection in propose mode: the inbox of everyone else who can edit the dashboard lists it.
+            Anyone who can edit may merge either kind; see `allowed_actions`.
         created_at:
           type: string
           format: date-time
@@ -3675,6 +3691,101 @@ components:
             `behind_conflicting` needs a choice for each conflict, and `blocked` has a conflict whose reason is `invalid`,
             which no choice resolves: a merge answers 409 `version_conflict` until the author saves a new revision.
             `allowed_actions` still lists `merge` in every one of them. See docs/reference/states.md.
+        target_version:
+          type: integer
+          minimum: 2
+          nullable: true
+          description: >-
+            The version a merge makes, for a preview such as "version 7 → 8" with `latest_version`:
+            `latest_version` plus one while the proposal is open, `merged_version` once it is merged, and null once it is discarded.
+        panel_counts:
+          $ref: "#/components/schemas/ProposalPanelCounts"
+        panel_changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalPanelChange"
+          description: >-
+            One entry per panel in `changes`, rows included and in the same order:
+            the panels of the head revision first, then the removed ones.
+        waiting_for:
+          allOf:
+            - $ref: "#/components/schemas/ProposalWaitingFor"
+          nullable: true
+          description: Who can act on the proposal now, for a line such as "Waiting for Priya" or "Waiting for an editor"; null once it is merged or discarded.
+    ProposalWaitingFor:
+      type: object
+      additionalProperties: false
+      required: [kind, person]
+      description: >-
+        Who an open proposal waits for, read from `awaits`.
+        It names who is expected to act, not who may: `allowed_actions` says what the caller may do.
+      properties:
+        kind:
+          type: string
+          enum: [requester, editors]
+          description: >-
+            `requester` when the proposal waits for its author to merge it as the next version or discard it,
+            and `editors` when it waits for someone else who can edit the dashboard; its author may still withdraw it with the discard route.
+        person:
+          allOf:
+            - $ref: "#/components/schemas/Author"
+          nullable: true
+          description: >-
+            For `requester`, the author.
+            For `editors`, the person who saved the dashboard's most recent version among those who can edit it now, other than the author, checked at read time;
+            null when no such person is found, which reads "Waiting for an editor".
+    ProposalPanelCounts:
+      type: object
+      additionalProperties: false
+      required: [added, changed, removed, moved]
+      description: How many panels the head revision adds, changes, removes and only moves compared with `base_version`, counted from `changes`.
+      properties:
+        added:
+          type: integer
+          minimum: 0
+        changed:
+          type: integer
+          minimum: 0
+        removed:
+          type: integer
+          minimum: 0
+        moved:
+          type: integer
+          minimum: 0
+          description: Panels whose content is unchanged and whose position or row changed.
+    ProposalPanelChange:
+      type: object
+      additionalProperties: false
+      required: [id, title, type, change, fields, comments]
+      description: What the head revision does to one panel compared with `base_version`, computed from `changes` and `diff`.
+      properties:
+        id:
+          type: string
+          description: The panel id.
+        title:
+          type: string
+          description: The panel's title in the head revision, or in `base_version` for a removed panel; empty when the panel has none.
+        type:
+          type: string
+          description: The panel type in the head revision, or in `base_version` for a removed panel.
+        change:
+          type: string
+          enum: [added, changed, removed, moved]
+        fields:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+          description: >-
+            The panel's top-level Spec fields that `diff` changes, sorted, such as `title`, `queries` or `gridPos`;
+            empty for an added or removed panel and for a panel moved into another row.
+        comments:
+          type: integer
+          minimum: 0
+          nullable: true
+          description: >-
+            For a removed panel, the comments in the dashboard's threads on that panel, which stay on the versions they were made on after a merge;
+            null for every other change.
     ProposalChange:
       type: object
       additionalProperties: false
@@ -4815,6 +4926,7 @@ components:
         - continues_id
         - continued_by
         - retried_by
+        - proposal_id
         - continue_note
         - redacted
         - requested_by
@@ -4875,7 +4987,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the revision saved, set when the status is `succeeded` unless the agent answered with a finding, and from the moment that version is saved while the revision is still `running` or `canceling`.
+          description: "The version the revision saved, which a revise run never sets: its change waits as the proposal `proposal_id` names, and merging that proposal saves the version (the proposal's `merged_version`). Set only on older revisions that saved a version when they finished."
         error:
           type: string
           nullable: true
@@ -4914,6 +5026,11 @@ components:
           format: uuid
           nullable: true
           description: The request that retried this failed or stopped one. It cannot be retried again, so a second retry is refused instead of making a duplicate.
+        proposal_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
         continue_note:
           type: string
           nullable: true
@@ -5082,7 +5199,7 @@ components:
     RunResultKind:
       type: string
       enum: [none, version, partial_version, proposal, suggestion, observation, answer]
-      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (reserved), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written."
+      description: "What the request left behind: `none`, `version` (a saved dashboard version), `partial_version` (the requester kept the build of a stopped request as a version), `proposal` (a revise run's change, waiting as the proposal `proposal_id` names until it is merged as the dashboard's next version or discarded; every finished revise run that changed the dashboard ends in one, whoever asked), `suggestion`, `observation` (a finding written into an observation, which `observation_id` names) or `answer` (a finding kept on the run with `observation_id` null until its requester saves it with `POST /observe/{id}/observation`, which turns it into `observation`). A finding wins over a version. A `running` or `canceling` request reads its result kind from the moment that result is written."
     AgentStep:
       type: object
       additionalProperties: false
@@ -5457,6 +5574,7 @@ components:
         - continue_note
         - continued_by
         - retried_by
+        - proposal_id
         - requested_by
         - assigned_to
         - origin
@@ -5543,7 +5661,7 @@ components:
           type: integer
           minimum: 1
           nullable: true
-          description: The version the request saved, set when the status is `succeeded` unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`.
+          description: "The version the request saved, set when a build of a new dashboard succeeds unless the agent answered with a finding, from the moment that version is saved while the request is still `running` or `canceling`, and, once the requester saved a stopped build, when it is `failed`. A revise run that finishes keeps it null: its change waits as the proposal `proposal_id` names until it is merged as the next version."
         url:
           type: string
           nullable: true
@@ -5657,6 +5775,11 @@ components:
           format: uuid
           nullable: true
           description: The request that retried this failed or stopped one. It cannot be retried again, so a second retry is refused instead of making a duplicate.
+        proposal_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
         requested_by:
           $ref: "#/components/schemas/Author"
         assigned_to:
@@ -5903,6 +6026,7 @@ components:
         - continues_id
         - continued_by
         - retried_by
+        - proposal_id
         - continue_note
         - observation_id
         - observation_title
@@ -6023,6 +6147,11 @@ components:
           format: uuid
           nullable: true
           description: The request that retried this failed or stopped one. It cannot be retried again, so a second retry is refused instead of making a duplicate.
+        proposal_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: "The proposal this revise run ended in, from `GET /proposals/{proposal_id}`, set from the moment the run's build is proposed, while the run may still read `running`, and null for every run that made no proposal. Every revise run, whoever asked for it, ends in a proposal that changes nothing until it is merged as the dashboard's next version."
         continue_note:
           type: string
           nullable: true

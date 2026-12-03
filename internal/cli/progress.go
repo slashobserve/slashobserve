@@ -227,6 +227,28 @@ func titled(address, dashboardID, title string) string {
 	return links.Dashboard(parsed, dashboardID, title)
 }
 
+func printProposalReady(out *output, p proposalDetail, address string) {
+	ready := "Proposal ready; nothing changes until it is merged"
+	if p.TargetVersion != nil {
+		ready += " as version " + strconv.Itoa(*p.TargetVersion)
+	}
+	if out.terminal && !out.quiet {
+		out.line("%s", out.color.green(ready))
+	} else {
+		out.notice("%s", ready)
+	}
+	if c := p.PanelCounts; c != nil {
+		out.notice("Panels: %d added, %d changed, %d removed, %d moved", c.Added, c.Changed, c.Removed, c.Moved)
+	}
+	if w := p.WaitingFor; w != nil && w.Kind != "requester" {
+		out.notice("Waiting for %s", w.String())
+	} else if p.Revision > 0 {
+		out.notice("Merge it with: observe proposals merge %s --revision %d", text(p.ID), p.Revision)
+		out.notice("Or discard it with: observe proposals discard %s", text(p.ID))
+	}
+	out.line("%s", address)
+}
+
 func reportSaved(out *output, version *int, address string) {
 	if version == nil {
 		out.line("%s", address)

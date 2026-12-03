@@ -277,6 +277,11 @@ Without `--revise`, `--dashboard` asks about that dashboard privately, as `obser
 With `--revise`, the prompt is a follow-up that changes that dashboard, as [Chat and follow-ups](chat.md) describes.
 `--revise` without `--dashboard` exits 2.
 
+A revision ends in a [proposal](../concepts/proposals.md), so the dashboard does not change until it is merged.
+Instead of `Saved version N`, the command prints `Proposal ready; nothing changes until it is merged as version N` and the proposal's panel counts on standard error, then the proposal's address on standard output.
+When the proposal waits for you, it also prints the `observe proposals merge <id> --revision <n>` and `observe proposals discard <id>` commands that apply or withdraw it.
+When you can only comment, it prints `Waiting for` and the editor it waits for instead.
+
 Four more flags shape a follow-up:
 
 - `--apply <finding-id>`, with `--revise` and `--dashboard` and no prompt, revises the dashboard with the suggested change of that answer instead of a prompt you write.
@@ -335,13 +340,14 @@ While a request runs, `status` prints a `Live text` section with what the agent 
 The text is not kept and is gone once the run ends, and `--json` carries it as `live_text`.
 
 Details of what `observe status` prints.
-The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `Cost`, `Dashboard`, `Version`, `URL`, `Error`, `Title` and `Prompt`, then the steps, with these rules:
+The fields are `ID`, `Status`, `State`, `Intent`, `Investigation`, `Trigger`, `Cost`, `Dashboard`, `Version`, `Proposal`, `URL`, `Error`, `Title` and `Prompt`, then the steps, with these rules:
 
 - `State` reads as in the web app: Queued, Running, Stopping, Done, Failed or Canceled.
   `--json` carries it as `state`, with the server's `queued`, `running`, `canceling`, `succeeded`, `failed` and `canceled`.
   `Status` is the older `queued`, `running`, `succeeded` or `failed`, in which a canceled request reads `failed`.
 - `Investigation` is `yes` for a run started as an investigation that writes into an observation and `no` for an ask.
   `--json` carries it as `investigation`, and it never changes once the run is queued.
+- `Version` is the version the request saved, and `Proposal` the id of the proposal a revision ended in, which `observe proposals show` prints.
 - `Trigger` says what started the request.
   It is `person` for a prompt, a follow-up or an investigation the requester asked for, and `mention` for a run that a comment asked for, as `--to agent` does.
 - `Title` and `Prompt` tell requests apart without opening the browser.
@@ -1339,7 +1345,7 @@ Another kind of thread answers 400 `invalid_thread`, and a finding that is not i
 
 It posts `Revise the dashboard: <suggested change>` in the thread as you, and prints `Asked to revise the dashboard in thread <id>`.
 Then it starts a run, yours and taken by the agent that answered.
-The run saves a new version when you can edit the dashboard, and opens a proposal when you can only comment.
+The run ends in a proposal, which you merge with `observe proposals merge` when you can edit the dashboard, and which waits for its editors when you can only comment.
 
 Applying the same answer again while that run is queued or running, or after it succeeded, starts nothing and prints `Already applied by run <id>`.
 An answer without a suggested change is refused with `no_suggested_change`.
@@ -1387,8 +1393,8 @@ The reply reads `Observe Agent for <your name>` when the built-in agent took the
 The reply is a status line the server writes, not the model's text.
 It is one of these:
 
-- `Saved version N of this dashboard.`
-- `Opened a proposal: <title>.`, or `Opened a proposal.` when it has no title.
+- `Saved version N of this dashboard.`, for a version saved directly, such as a kept build.
+- `Opened a proposal: <title>.`, or `Opened a proposal.` when it has no title, which is how every revision ends.
 - `Answered.` when the run saved an answer.
   The thread carries the answer with the reply, so everyone who can read the thread reads it, and `comments list` prints the answer's title after the line.
 - `The run finished.` when it succeeded with no version, proposal or answer.
@@ -1407,7 +1413,7 @@ Nothing is posted in the thread.
 
 ### Proposals
 
-A proposal is a change that someone who cannot edit a dashboard, or whose connection is in propose mode, saved for a person who can edit to merge; see [Proposals](../concepts/proposals.md).
+A proposal is a change waiting to be merged into a dashboard: every revise run ends in one, and so does a save by someone who cannot edit it or whose connection is in propose mode; see [Proposals](../concepts/proposals.md).
 
 ```sh
 observe proposals list <dashboard-id>
@@ -1422,6 +1428,9 @@ The columns are `ID`, `STATE`, `REVISION`, `BEHIND` and `TITLE`, and `BEHIND` re
 The default is 50 and the most is 100.
 
 `proposals show <proposal-id>` prints the proposal's details, then `Changes`, one line for each panel, variable or setting it adds, changes, removes or moves, such as `added panel p4`.
+While the proposal is open, the details include `Merges as version <n>` and `Waiting for`, the requester or an editor who is expected to act on it.
+`Panels` counts the panels it adds, changes, removes and moves.
+A panel's line adds its title and the fields that changed, such as `changed panel p2 "Errors" (queries, title)`, and a removed panel's line says how many of its comments stay on older versions.
 It then prints `Conflicts` with the units a merge onto the latest version would hit, and the actions you may take now.
 
 `proposals merge <proposal-id> --revision <n>` merges the proposal as the next version of its dashboard and prints `Merged as version <n>`.

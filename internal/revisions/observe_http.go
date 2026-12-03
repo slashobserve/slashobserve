@@ -122,6 +122,7 @@ type agentRequestJSON struct {
 	ContinueNote      *string     `json:"continue_note"`
 	ContinuedBy       *string     `json:"continued_by"`
 	RetriedBy         *string     `json:"retried_by"`
+	ProposalID        *string     `json:"proposal_id"`
 
 	PinnedAt      *string         `json:"pinned_at"`
 	ArchivedAt    *string         `json:"archived_at"`
@@ -184,6 +185,7 @@ type requestSummaryJSON struct {
 	ContinuesID  *string            `json:"continues_id"`
 	ContinuedBy  *string            `json:"continued_by"`
 	RetriedBy    *string            `json:"retried_by"`
+	ProposalID   *string            `json:"proposal_id"`
 	ContinueNote *string            `json:"continue_note"`
 
 	ObservationID    *string  `json:"observation_id"`

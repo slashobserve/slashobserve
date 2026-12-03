@@ -174,7 +174,7 @@ func repairState(r *healthRepair) string {
 	case r.Outcome == "still_failing" && r.Version != nil:
 		return "repair saved version " + strconv.Itoa(*r.Version) + ", still failing"
 	case r.Outcome == "proposed":
-		return "repair proposed, waiting for an editor to merge it"
+		return "repair proposed, waiting to be merged"
 	case r.Outcome == "failed" && r.Error != nil:
 		return "repair failed: " + text(*r.Error)
 	}

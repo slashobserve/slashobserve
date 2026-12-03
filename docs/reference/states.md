@@ -134,7 +134,7 @@ A proposal is a change to a dashboard that someone who can edit merges or discar
 
 | State | Meaning | Actions |
 | --- | --- | --- |
-| `open` | Waiting for someone who can edit to merge or discard it. | `update`, `merge`, `discard` |
+| `open` | Waiting to be merged as the dashboard's next version or discarded: by its requester when `awaits` is `requester`, else by someone who can edit. | `update`, `merge`, `discard` |
 | `merged` | Its change was saved as a new version of the dashboard. Final. | - |
 | `discarded` | Closed without saving its change. Final. | - |
 
@@ -222,7 +222,7 @@ This state is computed from stored fields on every read; nothing stores it.
 | `running` | The repair run is running or stopping. |
 | `repaired` | The run saved a version that the health check has not checked yet, or that the check found without a `no_data`, `query_failed` or `variable_failed` problem. |
 | `still_failing` | The run saved a version and the check that ran on it, or on a later version, still finds a `no_data`, `query_failed` or `variable_failed` problem. |
-| `proposed` | The run succeeded with a proposal, which waits for an Editor to merge it. |
+| `proposed` | The run succeeded with a proposal, which changes nothing until its requester, or another Editor, merges it. |
 | `failed` | The run failed or was canceled. |
 
 ## Webhook

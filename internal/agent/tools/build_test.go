@@ -1513,6 +1513,24 @@ func TestAFinishSaveByARequesterWhoCannotEditAnswersProposedAndSavesNoVersion(t 
 	}
 }
 
+func TestAnEditorsFinishSaveAnswersAProposalForTheRequesterAndSavesNoVersion(t *testing.T) {
+	rig := newPanelsRig(t)
+	id := rig.seedStats(t)
+	run := rig.reviseRun(rig.ctx, t, id)
+
+	res, _ := run.run(t, nameUpdatePanels, `{"dashboard_id":"`+id+`","parent_version":1,"summary":"Change","upsert":[`+suggestStat("p1", "Proposed", "count(up)", 0)+`],"finish":true}`)
+	out, ok := res.Content.(proposedOut)
+	if res.IsError || !ok || out.Code != codeProposed || out.ProposalID == "" || out.Message != proposedForRequester {
+		t.Fatalf("res = %#v", res.Content)
+	}
+	if res.Step != proposedForRequesterStep {
+		t.Errorf("step = %q, want %q", res.Step, proposedForRequesterStep)
+	}
+	if got := rig.latest(t, id).Number; got != 1 {
+		t.Fatalf("the finish saved version %d", got)
+	}
+}
+
 func TestAProposeModeFinishThatRemovedAPanelAnswersProposalRequiredAndKeepsTheBuild(t *testing.T) {
 	rig := newPanelsRig(t)
 	id := rig.seedStats(t)

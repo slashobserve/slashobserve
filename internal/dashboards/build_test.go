@@ -194,20 +194,18 @@ func TestACommentersBuildCommitsAsAProposalAndDeletesTheBuild(t *testing.T) {
 	}
 }
 
-func TestAnEditorsBuildCommitsAsAVersionUnlessTheRunActsInProposeMode(t *testing.T) {
+func TestAnEditorsBuildCommitsAsAProposalThatWaitsForTheRequesterUnlessTheRunActsInProposeMode(t *testing.T) {
 	for _, tc := range []struct {
-		name          string
-		ctx           func(context.Context) context.Context
-		wantProposal  bool
-		wantVersion   int
-		wantProposals int
+		name       string
+		ctx        func(context.Context) context.Context
+		wantAwaits Awaits
 	}{
-		{"direct", func(ctx context.Context) context.Context { return ctx }, false, 2, 0},
-		{"propose mode", func(ctx context.Context) context.Context { return grantmode.With(ctx, grantmode.Propose) }, true, 0, 1},
+		{"direct", func(ctx context.Context) context.Context { return ctx }, AwaitsRequester},
+		{"propose mode", func(ctx context.Context) context.Context { return grantmode.With(ctx, grantmode.Propose) }, AwaitsEditors},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _ := newProbeRig(t)
-			_, id := r.runningRevision(t)
+			dash, id := r.runningRevision(t)
 			var seen []ProposeInput
 			r.proposeThroughTheDatabase(&seen)
 
@@ -215,8 +213,11 @@ func TestAnEditorsBuildCommitsAsAVersionUnlessTheRunActsInProposeMode(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			if (commit.Proposal != nil) != tc.wantProposal || commit.Version.Number != tc.wantVersion || len(seen) != tc.wantProposals {
-				t.Fatalf("proposal %+v, version %d, proposer calls %d, want proposal %v, version %d, calls %d", commit.Proposal, commit.Version.Number, len(seen), tc.wantProposal, tc.wantVersion, tc.wantProposals)
+			if commit.Proposal == nil || commit.Version.Number != 0 || len(seen) != 1 || seen[0].Awaits != tc.wantAwaits || !seen[0].Checked {
+				t.Fatalf("proposal %+v, version %d, proposer saw %+v, want one checked proposal awaiting %s", commit.Proposal, commit.Version.Number, seen, tc.wantAwaits)
+			}
+			if got := r.latestNumber(t, dash); got != 1 {
+				t.Fatalf("latest = %d, want no new version", got)
 			}
 		})
 	}
@@ -247,8 +248,8 @@ func TestAProposeModeBuildThatRemovedAPanelIsRefusedAtCommitAndKeepsTheBuild(t *
 	}
 
 	commit, err := r.service.CommitBuild(reading(t.Context()), testUser, id, buildEpoch)
-	if err != nil || commit.Version.Number != 2 {
-		t.Fatalf("the same build outside propose mode: version %d, err %v", commit.Version.Number, err)
+	if err != nil || commit.Proposal == nil || len(seen) != 1 || seen[0].Awaits != AwaitsRequester {
+		t.Fatalf("the same build outside propose mode: proposal %+v, proposer saw %+v, err %v", commit.Proposal, seen, err)
 	}
 }
 

@@ -12,18 +12,19 @@ import (
 )
 
 const advanceProposalRevision = `-- name: AdvanceProposalRevision :one
-UPDATE proposals SET revision = revision + 1, title = $1, updated_at = clock_timestamp()
-WHERE id = $2 AND state = 'open'
+UPDATE proposals SET revision = revision + 1, title = $1, awaits = $2, updated_at = clock_timestamp()
+WHERE id = $3 AND state = 'open'
 RETURNING revision
 `
 
 type AdvanceProposalRevisionParams struct {
-	Title string
-	ID    pgtype.UUID
+	Title  string
+	Awaits string
+	ID     pgtype.UUID
 }
 
 func (q *Queries) AdvanceProposalRevision(ctx context.Context, arg AdvanceProposalRevisionParams) (int32, error) {
-	row := q.db.QueryRow(ctx, advanceProposalRevision, arg.Title, arg.ID)
+	row := q.db.QueryRow(ctx, advanceProposalRevision, arg.Title, arg.Awaits, arg.ID)
 	var revision int32
 	err := row.Scan(&revision)
 	return revision, err
@@ -64,8 +65,48 @@ func (q *Queries) CloseProposal(ctx context.Context, arg CloseProposalParams) (i
 	return result.RowsAffected(), nil
 }
 
+const countPanelComments = `-- name: CountPanelComments :many
+SELECT t.panel_id::text AS panel_id, count(m.id)::int AS comments
+FROM threads t
+JOIN thread_messages m ON m.thread_id = t.id
+WHERE t.dashboard_id = $1
+  AND t.proposal_id IS NULL
+  AND t.panel_id = ANY($2::text[])
+GROUP BY t.panel_id
+`
+
+type CountPanelCommentsParams struct {
+	DashboardID pgtype.UUID
+	PanelIds    []string
+}
+
+type CountPanelCommentsRow struct {
+	PanelID  string
+	Comments int32
+}
+
+func (q *Queries) CountPanelComments(ctx context.Context, arg CountPanelCommentsParams) ([]CountPanelCommentsRow, error) {
+	rows, err := q.db.Query(ctx, countPanelComments, arg.DashboardID, arg.PanelIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountPanelCommentsRow
+	for rows.Next() {
+		var i CountPanelCommentsRow
+		if err := rows.Scan(&i.PanelID, &i.Comments); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getProposal = `-- name: GetProposal :one
-SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, r.base_version, r.summary, r.spec, v.version AS merged_version
+SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, p.awaits, r.base_version, r.summary, r.spec, v.version AS merged_version
 FROM proposals p
 JOIN proposal_revisions r ON r.proposal_id = p.id AND r.revision = p.revision
 LEFT JOIN dashboard_versions v ON v.merged_proposal_id = p.id
@@ -102,6 +143,7 @@ func (q *Queries) GetProposal(ctx context.Context, id pgtype.UUID) (GetProposalR
 		&i.Proposal.CreatedAt,
 		&i.Proposal.UpdatedAt,
 		&i.Proposal.CloseReason,
+		&i.Proposal.Awaits,
 		&i.BaseVersion,
 		&i.Summary,
 		&i.Spec,
@@ -111,10 +153,10 @@ func (q *Queries) GetProposal(ctx context.Context, id pgtype.UUID) (GetProposalR
 }
 
 const insertProposal = `-- name: InsertProposal :one
-INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id)
+INSERT INTO proposals (dashboard_id, title, author_kind, author_id, author_name, origin, origin_client, run_id, awaits)
 VALUES ($1, $2, $3, $4, $5,
-  $6::text, $7::text, $8::uuid)
-RETURNING id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason
+  $6::text, $7::text, $8::uuid, $9)
+RETURNING id, dashboard_id, state, title, revision, author_kind, author_id, author_name, origin, origin_client, run_id, closed_at, closed_by_kind, closed_by_id, closed_by_name, created_at, updated_at, close_reason, awaits
 `
 
 type InsertProposalParams struct {
@@ -126,6 +168,7 @@ type InsertProposalParams struct {
 	Origin       pgtype.Text
 	OriginClient pgtype.Text
 	RunID        pgtype.UUID
+	Awaits       string
 }
 
 func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) (Proposal, error) {
@@ -138,6 +181,7 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 		arg.Origin,
 		arg.OriginClient,
 		arg.RunID,
+		arg.Awaits,
 	)
 	var i Proposal
 	err := row.Scan(
@@ -159,6 +203,7 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.CloseReason,
+		&i.Awaits,
 	)
 	return i, err
 }
@@ -188,7 +233,7 @@ func (q *Queries) InsertProposalRevision(ctx context.Context, arg InsertProposal
 }
 
 const listDashboardProposals = `-- name: ListDashboardProposals :many
-SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, r.base_version, r.summary, v.version AS merged_version
+SELECT p.id, p.dashboard_id, p.state, p.title, p.revision, p.author_kind, p.author_id, p.author_name, p.origin, p.origin_client, p.run_id, p.closed_at, p.closed_by_kind, p.closed_by_id, p.closed_by_name, p.created_at, p.updated_at, p.close_reason, p.awaits, r.base_version, r.summary, v.version AS merged_version
 FROM proposals p
 JOIN proposal_revisions r ON r.proposal_id = p.id AND r.revision = p.revision
 LEFT JOIN dashboard_versions v ON v.merged_proposal_id = p.id
@@ -252,6 +297,7 @@ func (q *Queries) ListDashboardProposals(ctx context.Context, arg ListDashboardP
 			&i.Proposal.CreatedAt,
 			&i.Proposal.UpdatedAt,
 			&i.Proposal.CloseReason,
+			&i.Proposal.Awaits,
 			&i.BaseVersion,
 			&i.Summary,
 			&i.MergedVersion,
@@ -326,4 +372,38 @@ type LockProposalSlotParams struct {
 func (q *Queries) LockProposalSlot(ctx context.Context, arg LockProposalSlotParams) error {
 	_, err := q.db.Exec(ctx, lockProposalSlot, arg.DashboardID, arg.Slot)
 	return err
+}
+
+const proposalEditorCandidates = `-- name: ProposalEditorCandidates :many
+SELECT v.author_id
+FROM dashboard_versions v
+WHERE v.dashboard_id = $1 AND v.author_kind = 'user' AND v.author_id <> $2
+GROUP BY v.author_id
+ORDER BY max(v.version) DESC, v.author_id
+LIMIT 5
+`
+
+type ProposalEditorCandidatesParams struct {
+	DashboardID pgtype.UUID
+	AuthorID    pgtype.UUID
+}
+
+func (q *Queries) ProposalEditorCandidates(ctx context.Context, arg ProposalEditorCandidatesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, proposalEditorCandidates, arg.DashboardID, arg.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var author_id pgtype.UUID
+		if err := rows.Scan(&author_id); err != nil {
+			return nil, err
+		}
+		items = append(items, author_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

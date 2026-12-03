@@ -49,6 +49,7 @@ function summary(over: Partial<ProposalSummary> = {}): ProposalSummary {
     behind: false,
     latest_version: 3,
     allowed_actions: ["merge", "discard"],
+    awaits: "editors",
     ...over,
   }
 }
@@ -77,6 +78,10 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
     diff: [],
     conflicts: [],
     mergeability: "current",
+    target_version: 4,
+    panel_counts: { added: 0, changed: 0, removed: 0, moved: 0 },
+    panel_changes: [],
+    waiting_for: { kind: "editors", person: null },
     ...over,
   }
 }

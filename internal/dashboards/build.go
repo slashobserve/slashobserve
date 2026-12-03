@@ -292,7 +292,7 @@ func (s *Service) commitRead(ctx context.Context, by auth.Principal, build Build
 		if access.Provisioned {
 			return Commit{}, folders.ErrProvisioned
 		}
-		if mustPropose(ctx, access.Abilities) && access.Abilities.Comment && s.proposer != nil {
+		if access.Abilities.Comment && s.proposer != nil {
 			return s.proposeBuild(ctx, by, build, access, func(q *dbsqlc.Queries) error {
 				return commitFenced(q, committedProposal, pgtype.UUID{}, 0)
 			})
@@ -373,6 +373,8 @@ func (s *Service) proposeBuild(ctx context.Context, by auth.Principal, build Bui
 		Summary:     build.Summary,
 		RequestID:   build.RequestID,
 		Partial:     true,
+		Checked:     true,
+		Awaits:      awaitsFor(ctx, access.Abilities),
 		InTx:        deleteBuild,
 	})
 	if err != nil {
@@ -383,6 +385,13 @@ func (s *Service) proposeBuild(ctx context.Context, by auth.Principal, build Bui
 		return Commit{}, err
 	}
 	return Commit{Dashboard: dash.WithAccess(access), Proposal: &ref}, nil
+}
+
+func awaitsFor(ctx context.Context, a folders.Abilities) Awaits {
+	if mustPropose(ctx, a) {
+		return AwaitsEditors
+	}
+	return AwaitsRequester
 }
 
 func (s *Service) proposedByRun(ctx context.Context, by auth.Principal, requestID pgtype.UUID, claimEpoch int) (Commit, bool, error) {

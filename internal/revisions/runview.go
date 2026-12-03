@@ -378,6 +378,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		ContinueNote:      httpapi.OptionalString(row.ContinueNote.String),
 		ContinuedBy:       state.continuedBy,
 		RetriedBy:         state.retriedBy,
+		ProposalID:        state.proposalID,
 
 		PinnedAt:   httpapi.FormatOptionalTime(optionalTime(row.PinnedAt)),
 		ArchivedAt: httpapi.FormatOptionalTime(optionalTime(row.ArchivedAt)),
@@ -564,6 +565,7 @@ func (r *RunDesk) summary(row dbsqlc.ListAgentRequestsByRow, caller auth.Princip
 		ContinuesID:  optionalUUID(row.ContinuesID),
 		ContinuedBy:  state.continuedBy,
 		RetriedBy:    state.retriedBy,
+		ProposalID:   state.proposalID,
 		ContinueNote: httpapi.OptionalString(row.ContinueNote.String),
 
 		ObservationID:    visibleObservationID(row),

@@ -49,6 +49,7 @@ func TestAddresses(t *testing.T) {
 		{"folder", Folder(public, id), "https://observe.example/team/f/" + id},
 		{"chat", Chat(public, id), "https://observe.example/team/c/" + id},
 		{"build", Build(nil, id), "/b/" + id},
+		{"proposal", Proposal(public, id), "https://observe.example/team/proposals/" + id},
 		{"observation", Observation(public, "abc"), "https://observe.example/team/o/abc"},
 		{"relative observation", Observation(nil, "abc"), "/o/abc"},
 		{"logs search", Logs(public, "loki", url.Values{"q": {`{app="shop"}`}}), "https://observe.example/team/logs/loki?q=%7Bapp%3D%22shop%22%7D"},

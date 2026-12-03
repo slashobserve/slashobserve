@@ -295,10 +295,11 @@ After a scoped `list_metrics`, saves tell you which metric families no panel use
 ## Review a change with proposals and comments
 
 When an agent or person who can only comment changes a dashboard, the change waits as a [proposal](../concepts/proposals.md).
+Every revise run ends in one too, whoever asked for it: an Editor's own revise waits for that Editor to merge it, and a Commenter's for the dashboard's editors.
 An Editor reviews it:
 
 1. `list_proposals` shows the open proposals of a dashboard.
-2. `get_proposal` returns the proposal with its changes, the conflicts a merge would hit and the field-by-field diff.
+2. `get_proposal` returns the proposal with its changes and preview, the conflicts a merge would hit and the field-by-field diff.
 3. `merge_proposal` saves it as a new version, or `discard_proposal` closes it.
 
 Comments work the same way over MCP as in the web app.
@@ -952,6 +953,7 @@ Use it only to rewrite most of a dashboard; for anything smaller, use `update_pa
 - It saves a [proposal](../concepts/proposals.md) instead when the caller can comment but not edit, or when its connection is in propose mode.
   The answer is a success, not a tool error.
   Its code is `proposed`, and it carries `proposal_id`, `revision`, `opened` (false when the save added a revision to the caller's open proposal) and the dashboard's `url`.
+  The finishing save of a revise run's build answers `proposed` too, also for an Editor, whose step reads "Proposed for its requester to merge".
   A Viewer still gets `forbidden_role`.
 
 #### `update_panels`
@@ -1432,6 +1434,8 @@ Returns a proposal with these fields:
 - The `conflicts` a merge would hit while it is open and behind the dashboard.
 - Its `mergeability` while it is open: `current`, `behind_clean`, `behind_conflicting` (send a choice per conflict) or `blocked` (a conflict has the reason `invalid`, so no merge succeeds until the author saves a new revision).
 - The `allowed_actions` of the caller.
+- Its preview: `target_version`, the version a merge makes, `panel_counts`, and `panel_changes` with each changed panel's fields and, for a removed panel, the comments that stay on older versions.
+- `awaits` and `waiting_for`, the requester or the editor it waits for while it is open.
 - The field-by-field `diff`.
   The diff is left out, with the step saying so, when it would take the result over 128 KiB.
   A result over 128 KiB without it answers `too_large`.
@@ -1531,7 +1535,7 @@ An answer may carry `suggested_change`, one sentence on the change the person as
 
 - It takes `comment_id` and the answer's `finding_id` from `get_run`.
 - It posts "Revise the dashboard: <suggested change>" in that thread as you, and starts a run that makes the change.
-  The run saves a version when you can edit the dashboard and opens a proposal when you can only comment.
+  The run ends in a proposal: you merge it with `merge_proposal` when you can edit the dashboard, and it waits for someone who can when you can only comment.
 - The run is yours and goes to the agent that answered.
 - A repeat call while it is queued or running, or after it succeeded, posts nothing and returns that run with `replayed` true.
 - An id that is not an answer given in this thread answers `not_found`, and an answer without a suggested change `invalid_request`.
@@ -1710,7 +1714,7 @@ Follow it with `get_run`.
   - `block_id`, a block of `observation_id`: the one the anchor sits on, or without an anchor the whole block the prompt is about.
   - `client_id`, `new_chat`, `applies_finding_id` and `as_of`.
 - Without a `dashboard_id`, an `ask` builds a new dashboard or answers in the chat.
-  `kind: revise` with a `dashboard_id` changes that dashboard and saves a version.
+  `kind: revise` with a `dashboard_id` changes that dashboard as a proposal: the finished run has `result_kind` `proposal` and a `proposal_id`, and nothing changes until `merge_proposal` saves it as the next version.
 - An `ask` with one of `dashboard_id` or `observation_id` is a [private ask](../concepts/agent.md#private-asks): it only answers, changes nothing, and is read only by you and Admins.
 - `kind: investigate` is refused, because an investigation is a person's decision.
 - An Admin may pass `as_of`, an RFC 3339 time or epoch milliseconds in the past, to run as of that time.

@@ -707,6 +707,7 @@ type Proposal struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	CloseReason  pgtype.Text
+	Awaits       string
 }
 
 type ProposalRevision struct {

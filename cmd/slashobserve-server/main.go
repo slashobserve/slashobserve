@@ -443,6 +443,7 @@ func run() error {
 	dashboardsService := dashboards.New(database, runner, folderAccess, logger)
 	proposalsService := proposals.New(database, folderAccess, dashboardsService, logger)
 	dashboardsService.SetProposer(proposalsService.Propose)
+	proposalsService.LoadPrincipalsWith(authService.Principal)
 	proxyRunner := queryproxy.NewRunner(registry, logger, queryproxy.WithSlots(slots), queryproxy.WithValueCache(), queryproxy.WithMetrics(serverMetrics.Proxy()))
 	proxyHandler := proxyhttp.NewHandler(proxyRunner, dashboardsService, dashboardsService, folderAccess, registry, logger)
 	signalsService := signals.New(signals.Deps{Datasources: registry, Runner: proxyRunner, Dashboards: signals.ListedDashboards{Lister: dashboardsService}, Logger: logger})

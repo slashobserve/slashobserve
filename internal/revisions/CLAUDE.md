@@ -29,12 +29,12 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - The marker never sets `dashboard_id`, `result_version` or the state.
 - A marked run is final: never claimed or requeued again, and settled as succeeded once its lease expires (`TestACommittedRunIsNeverHandedOutAgainAndSettlesAsSucceeded`).
 - `dashboard_versions.agent_request_id` is unique: a request commits at most one version.
-- A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`.
+- A run proposal counts as saved: the run succeeds with `result_kind = 'proposal'` and no `result_version`, and `proposal_id` is read in `ListAgentRequestBuildState` (its latest proposal by `run_id`).
 
 ## Who may act
 
 - `runAllowed` is the one rule for who may start a run, keyed by `intent` (`ask`, `apply`, `suggest`); `source` is only a label.
-  `apply` needs Comment (a Commenter's run commits as a proposal), `suggest` needs Edit, an investigation filing into an observation needs the Editor role, and any other `ask` needs Comment on its subject or the create rule.
+  `apply` needs Comment (every revise run commits as a proposal), `suggest` needs Edit, an investigation filing into an observation needs the Editor role, and any other `ask` needs Comment on its subject or the create rule.
 - A private ask (a chat `ask` with no `observation_id`) opens no observation, skips the investigation caps, has no activity owner, and is read only by its requester and Admins.
 - A chat ask that is not an investigation (`AskedPrivately`) reached through its observation is `redacted` for anyone but the requester and Admins, until `ShareRun` shares it into a thread they can read; a failed thread read counts as unreadable.
 - Only the requester may cancel or continue: `allowedActions` (`machine.go`) is the one rule, and `requesterRow` answers others 403 (404 for an unseen new-dashboard request).

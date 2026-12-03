@@ -33,7 +33,9 @@ type agentRequest struct {
 	SubjectID     *string       `json:"subject_observation_id"`
 	Status        string        `json:"status"`
 	State         string        `json:"state"`
+	ResultKind    string        `json:"result_kind"`
 	ResultVer     *int          `json:"result_version"`
+	ProposalID    *string       `json:"proposal_id"`
 	URL           *string       `json:"url"`
 	Error         *string       `json:"error"`
 	Steps         []agentStep   `json:"steps"`
@@ -327,6 +329,7 @@ func printRequest(out *output, req agentRequest) {
 		{"Cost", costText(req.Usage)},
 		{"Dashboard", orDash(req.DashboardID)},
 		{"Version", version},
+		{"Proposal", orDash(req.ProposalID)},
 		{"URL", orDash(req.URL)},
 		{"Error", orDash(req.Error)},
 		{"Title", wordsOf(req, req.Title)},
@@ -393,6 +396,10 @@ func (a *app) waitAndReport(ctx context.Context, c *client, id string, timeout t
 	if req.Kind == kindInvestigate || req.Finding != nil {
 		return a.reportFinding(out, req)
 	}
+	if req.ProposalID != nil {
+		a.reportProposal(ctx, c, out, *req.ProposalID)
+		return nil
+	}
 	address, err := dashboardAddress(c, req)
 	if a.json {
 		if err == nil {
@@ -411,6 +418,23 @@ func (a *app) waitAndReport(ctx context.Context, c *client, id string, timeout t
 	reportSaved(out, req.ResultVer, address)
 	a.openLink(out, address)
 	return nil
+}
+
+func (a *app) reportProposal(ctx context.Context, c *client, out *output, id string) {
+	address := links.Proposal(c.base, text(id))
+	if !a.json {
+		data, err := c.get(ctx, "proposals/"+id, nil)
+		var p proposalDetail
+		if err == nil {
+			p, err = decode[proposalDetail](data)
+		}
+		if err != nil {
+			out.warn("could not read the proposal: %s", text(err.Error()))
+			p = proposalDetail{proposalRow: proposalRow{ID: id}}
+		}
+		printProposalReady(out, p, address)
+	}
+	a.openLink(out, address)
 }
 
 func (a *app) reportFinding(out *output, req agentRequest) error {

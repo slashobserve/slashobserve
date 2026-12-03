@@ -29,6 +29,7 @@ type SummaryJSON struct {
 	Origin         *string     `json:"origin"`
 	OriginClient   *string     `json:"origin_client"`
 	RunID          *string     `json:"run_id"`
+	Awaits         string      `json:"awaits"`
 	CreatedAt      string      `json:"created_at"`
 	UpdatedAt      string      `json:"updated_at"`
 	ClosedAt       *string     `json:"closed_at"`
@@ -43,11 +44,20 @@ type SummaryJSON struct {
 
 type ProposalJSON struct {
 	SummaryJSON
-	Spec         *spec.Dashboard   `json:"spec"`
-	Changes      []spec.UnitChange `json:"changes"`
-	Diff         []spec.Change     `json:"diff"`
-	Conflicts    []spec.Conflict   `json:"conflicts"`
-	Mergeability *string           `json:"mergeability"`
+	Spec          *spec.Dashboard   `json:"spec"`
+	Changes       []spec.UnitChange `json:"changes"`
+	Diff          []spec.Change     `json:"diff"`
+	Conflicts     []spec.Conflict   `json:"conflicts"`
+	Mergeability  *string           `json:"mergeability"`
+	TargetVersion *int              `json:"target_version"`
+	PanelCounts   PanelCounts       `json:"panel_counts"`
+	PanelChanges  []PanelChange     `json:"panel_changes"`
+	WaitingFor    *waitingForJSON   `json:"waiting_for"`
+}
+
+type waitingForJSON struct {
+	Kind   string      `json:"kind"`
+	Person *authorJSON `json:"person"`
 }
 
 type listJSON struct {
@@ -106,6 +116,7 @@ func NewSummaryJSON(i Item) SummaryJSON {
 		Origin:         httpapi.OptionalString(i.Origin),
 		OriginClient:   httpapi.OptionalString(i.OriginClient),
 		RunID:          httpapi.OptionalString(i.RunID),
+		Awaits:         string(i.Awaits),
 		CreatedAt:      httpapi.FormatTime(i.CreatedAt),
 		UpdatedAt:      httpapi.FormatTime(i.UpdatedAt),
 		ClosedAt:       timeText(i.ClosedAt),
@@ -124,11 +135,27 @@ func NewSummaryJSON(i Item) SummaryJSON {
 
 func NewProposalJSON(p Proposal) ProposalJSON {
 	return ProposalJSON{
-		SummaryJSON:  NewSummaryJSON(p.Item),
-		Spec:         p.Spec,
-		Changes:      p.Changes,
-		Diff:         p.Diff,
-		Conflicts:    p.Conflicts,
-		Mergeability: httpapi.OptionalString(string(p.Mergeability())),
+		SummaryJSON:   NewSummaryJSON(p.Item),
+		Spec:          p.Spec,
+		Changes:       p.Changes,
+		Diff:          p.Diff,
+		Conflicts:     p.Conflicts,
+		Mergeability:  httpapi.OptionalString(string(p.Mergeability())),
+		TargetVersion: p.Target,
+		PanelCounts:   p.Counts,
+		PanelChanges:  p.Panels,
+		WaitingFor:    newWaitingForJSON(p.Waiting),
 	}
+}
+
+func newWaitingForJSON(w *WaitingFor) *waitingForJSON {
+	if w == nil {
+		return nil
+	}
+	out := &waitingForJSON{Kind: string(w.Kind)}
+	if w.Person != nil {
+		person := newAuthorJSON(*w.Person)
+		out.Person = &person
+	}
+	return out
 }

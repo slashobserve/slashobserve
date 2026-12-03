@@ -61,6 +61,7 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
     behind: true,
     latest_version: 4,
     allowed_actions: ["merge", "discard"],
+    awaits: "editors",
     spec: {
       specVersion: "0",
       panels: [{ id: "p-errors", title: "Errors" }],
@@ -69,6 +70,19 @@ function proposal(over: Partial<Proposal> = {}): Proposal {
     diff: [],
     conflicts: [clash],
     mergeability: "behind_conflicting",
+    target_version: 5,
+    panel_counts: { added: 0, changed: 1, removed: 0, moved: 0 },
+    panel_changes: [
+      {
+        id: "p-errors",
+        title: "Errors",
+        type: "timeseries",
+        change: "changed",
+        fields: [],
+        comments: null,
+      },
+    ],
+    waiting_for: { kind: "editors", person: null },
     ...over,
   }
 }

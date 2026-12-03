@@ -88,7 +88,8 @@ A request that no loaded thread holds shows "`<name>` asked the agent" and one o
 - "The agent could not finish: `<reason>`".
 
 A request from someone else's private chat reads "Asked in a private chat" in place of its message.
-A run by someone who cannot edit ends in a [proposal](../concepts/proposals.md), and its status links to the proposal and follows it: "Proposal merged as version N" or "Proposal discarded".
+Every run that changes the dashboard ends in a [proposal](../concepts/proposals.md), whoever asked for it, and its status links to the proposal and follows it: "Proposal merged as version N" or "Proposal discarded".
+The dashboard changes only when the proposal is applied: by its requester when they can edit the dashboard, else by someone who can.
 
 While the agent works, the entry reads "Agent is working on it" with its latest step and the step number.
 It reads "Queued, position N" while it is queued, and "Canceling" after its requester cancels it.
@@ -170,6 +171,7 @@ Without it you see "You can view dashboards in `<folder>`. To comment, ask the p
 **Request comment access** sends them that request, with an optional note, through their inbox; see [Ask for comment access](../teams/folders.md#ask-for-comment-access).
 
 With Comment but not Edit you see "You can view and comment in `<folder>`. What the agent changes for you reaches the dashboard as a proposal that someone with Edit on this folder merges."
+With Edit, what the agent changes for you is a proposal too, which you apply as the next version or discard.
 See [Roles](../teams/roles.md) and [Folders](../teams/folders.md).
 
 ## Edit a comment and mention people
@@ -301,7 +303,7 @@ The reply's own text is "Answered.", which the thread shows only when you cannot
 When the answer suggests a change to the dashboard, every reader sees "Suggested change: `<change>`".
 Someone who may reply in the thread also gets **Revise the dashboard**.
 It posts "Revise the dashboard: `<change>`" in the thread as you and starts a run, yours and taken by the agent that answered.
-That run saves a new version when you can edit the dashboard, and opens a proposal when you can only comment.
+That run ends in a proposal, which you apply as the next version when you can edit the dashboard, and which waits for someone who can edit it when you can only comment.
 
 Once the change is asked for, or was already applied from that answer, the button reads **Revision asked for** and is off until you reload the page.
 Asking again while that run is waiting or running, or after it succeeded, posts nothing more.
