@@ -28,6 +28,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useRouteContext: () => ({ principal: { id: "u1", role: session.role } }),
 }))
 
+vi.mock("@/lib/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth")>()),
+  signedInPrincipalId: () => "u1",
+}))
+
 const toasts = vi.hoisted(() => ({ message: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast: toasts }))
 
@@ -104,7 +109,8 @@ function ChatComposer({
 
 function renderComposer(
   props: Omit<Parameters<typeof ChatComposer>[0], "onSent"> = {},
-  agentLoaded = true
+  agentLoaded = true,
+  models?: string[]
 ) {
   const queryClient = testQueryClient()
   if (agentLoaded) {
@@ -112,6 +118,7 @@ function renderComposer(
       available: true,
       provider: "anthropic",
       model: "claude-haiku-5-5",
+      ...(models === undefined ? {} : { models }),
       effort: "medium",
       daily_max_cost_usd: null,
       today_cost_usd: null,
@@ -355,6 +362,70 @@ describe("Composer in a chat", () => {
     expect(
       await screen.findByText("claude-haiku-5-5, medium")
     ).toBeInTheDocument()
+  })
+
+  it("keeps the model as plain text when only one is allowed", async () => {
+    renderComposer({}, true, ["claude-haiku-5-5"])
+    expect(
+      await screen.findByText("claude-haiku-5-5, medium")
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull()
+  })
+
+  describe("with more than one model allowed", () => {
+    const models = ["claude-haiku-5-5", "claude-sonnet-5-5"]
+
+    it("sends no model until one is picked, so the server's default runs", async () => {
+      const fetch = stubCreate()
+      const { user, onSent } = renderComposer({}, true, models)
+      expect(
+        await screen.findByRole("combobox", { name: "Model" })
+      ).toHaveTextContent("claude-haiku-5-5, medium")
+      await user.type(await box(), "latency of checkout{Enter}")
+      await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+      expect(await sentBody(fetch)).not.toHaveProperty("model")
+    })
+
+    it("lists the default first, sends the picked model and remembers it", async () => {
+      const fetch = stubCreate()
+      const { user, onSent, unmount } = renderComposer({}, true, models)
+      await user.click(await screen.findByRole("combobox", { name: "Model" }))
+      const options = await screen.findAllByRole("option")
+      expect(options.map((option) => option.textContent)).toEqual([
+        "claude-haiku-5-5default",
+        "claude-sonnet-5-5",
+      ])
+      await user.click(must(options[1]))
+      expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
+        "claude-sonnet-5-5, medium"
+      )
+      await user.type(await box(), "latency of checkout{Enter}")
+      await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+      expect(await sentBody(fetch)).toMatchObject({
+        model: "claude-sonnet-5-5",
+      })
+      unmount()
+
+      renderComposer({}, true, models)
+      expect(
+        await screen.findByRole("combobox", { name: "Model" })
+      ).toHaveTextContent("claude-sonnet-5-5, medium")
+    })
+
+    it("falls back to the default when the remembered model is no longer allowed", async () => {
+      localStorage.setItem(
+        "slashobserve-chat-model:u1",
+        JSON.stringify("gone-m")
+      )
+      const fetch = stubCreate()
+      const { user, onSent } = renderComposer({}, true, models)
+      expect(
+        await screen.findByRole("combobox", { name: "Model" })
+      ).toHaveTextContent("claude-haiku-5-5, medium")
+      await user.type(await box(), "latency of checkout{Enter}")
+      await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+      expect(await sentBody(fetch)).not.toHaveProperty("model")
+    })
   })
 
   it("asks for a question or a dashboard when empty, and for a change on a dashboard", async () => {

@@ -1,42 +1,30 @@
-import { useState } from "react"
-import { ShareIcon } from "lucide-react"
+import { useState, type ReactNode } from "react"
 
-import { Button } from "@/components/ui/button"
 import { HeaderSharePanel } from "@/bench/share-preview"
 import { headerShare } from "@/bench/share-model"
 import type { Subject } from "@/conversation/send-plan"
 import type { ObserveRequest } from "@/observe/queries"
 
-export function ShareFinding({
-  request,
-  about,
-}: {
-  request: ObserveRequest
-  about: Subject | null
-}) {
+export function useShareFinding(
+  request: ObserveRequest | undefined,
+  about: Subject | null,
+  own: boolean
+): { onShare: (() => void) | undefined; panel: ReactNode } {
   const [open, setOpen] = useState(false)
-  if (!request.investigation) return null
+  if (request === undefined || !own || !request.investigation) {
+    return { onShare: undefined, panel: null }
+  }
   const share = headerShare(request, about)
-  if ("reason" in share) return null
-  return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => setOpen(true)}
-      >
-        <ShareIcon aria-hidden="true" />
-        Share into a thread
-      </Button>
-      {open ? (
-        <HeaderSharePanel
-          requestId={request.id}
-          pick={share.pick}
-          target={share.target}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
-    </>
-  )
+  if ("reason" in share) return { onShare: undefined, panel: null }
+  return {
+    onShare: () => setOpen(true),
+    panel: open ? (
+      <HeaderSharePanel
+        requestId={request.id}
+        pick={share.pick}
+        target={share.target}
+        onClose={() => setOpen(false)}
+      />
+    ) : null,
+  }
 }

@@ -21,10 +21,11 @@ func failQuestion(t *testing.T, d *dbtest.Database, id pgtype.UUID, code string,
 const readStep = `[{"at":"2026-01-01T00:00:00Z","attempt":1,"phase":"read","tool":"query_range","status":"ok","message":"query_range","duration_ms":5}]`
 
 func TestAFailedChatQuestionThatMadeCallsResumesInANewRunOfTheSameChat(t *testing.T) {
-	svc, d := newService(t, succeedWith(2))
+	_, d := newService(t, succeedWith(2))
+	svc := newTestService(d.DB, succeedWith(2), quietLogger(), revisions.WithModels([]string{"default-m", "other-m"}))
 	ctx := reading(context.Background())
-	prompt, zone, from, to := "why is checkout slow", "Asia/Kolkata", "2026-01-01T10:00:00Z", "2026-01-01T11:00:00Z"
-	started, err := svc.Start(ctx, user, revisions.StartRequest{Prompt: &prompt, TimeZone: &zone, From: &from, To: &to})
+	prompt, zone, from, to, model := "why is checkout slow", "Asia/Kolkata", "2026-01-01T10:00:00Z", "2026-01-01T11:00:00Z", "other-m"
+	started, err := svc.Start(ctx, user, revisions.StartRequest{Prompt: &prompt, TimeZone: &zone, From: &from, To: &to, Model: &model})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +44,8 @@ func TestAFailedChatQuestionThatMadeCallsResumesInANewRunOfTheSameChat(t *testin
 	case next.Prompt != first.Prompt || next.TimeZone != first.TimeZone || next.ContextFrom != first.ContextFrom || next.ContextTo != first.ContextTo:
 		t.Fatalf("the resumed run asks %q in %v from %v to %v, want the failed run's %q in %v from %v to %v",
 			next.Prompt, next.TimeZone, next.ContextFrom, next.ContextTo, first.Prompt, first.TimeZone, first.ContextFrom, first.ContextTo)
+	case next.Model != first.Model || first.Model.String != model:
+		t.Fatalf("the resumed run runs on %+v, want the failed run's %+v (%s)", next.Model, first.Model, model)
 	case string(next.Scope) != string(first.Scope):
 		t.Fatalf("the resumed run's scope is %s, want %s", next.Scope, first.Scope)
 	case revisions.SourceOf(next) != revisions.SourceObserve:

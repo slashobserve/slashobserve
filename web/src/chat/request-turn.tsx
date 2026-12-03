@@ -99,7 +99,7 @@ import { evidencePanels, type Finding } from "@/findings/queries"
 import { AskOnDashboard } from "./ask-on-dashboard"
 import { BuildCard } from "./build-card"
 import { ResultCard } from "./result-card"
-import { ShareFinding } from "./share-finding"
+import { useShareFinding } from "./share-finding"
 import { StepTimeline, type AnswerTarget } from "./step-timeline"
 import {
   RetryButton,
@@ -431,6 +431,7 @@ export function RequestTurn({
         }
   const openNewRun = useOpenNewRun(request, onRetried, opensRunsIn)
   const own = request.requested_by.id === principal.id
+  const shareFinding = useShareFinding(detail, about, own)
   const mayReadBuild = own || live?.read_only === true
   const active = isActive(request.status)
   const stalled = active && stopsPolling(query.error)
@@ -849,19 +850,12 @@ export function RequestTurn({
                   finding={detail.finding}
                   showOpenLink
                   chatId={detail.chat_id ?? undefined}
-                  actions={
-                    own ? (
-                      <>
-                        {answerActions}
-                        <ShareFinding request={detail} about={about} />
-                      </>
-                    ) : (
-                      answerActions
-                    )
-                  }
+                  actions={answerActions}
                   canSave={own}
+                  onShareIntoThread={shareFinding.onShare}
                 />
               )}
+              {shareFinding.panel}
               {detail.finding.ask_on !== null && words !== null ? (
                 <AskOnDashboard askOn={detail.finding.ask_on} prompt={words} />
               ) : null}

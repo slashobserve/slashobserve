@@ -36,6 +36,7 @@ logFormat: json
 llm:
   provider: ""
   model: ""
+  models: []
   effort: ""
   apiKey:
     existingSecret: ""

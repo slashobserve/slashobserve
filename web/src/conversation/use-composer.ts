@@ -77,6 +77,7 @@ import {
   type GateInput,
   type Place,
 } from "./delivery"
+import { useSentModel, withModel } from "./model-choice"
 import {
   planSend,
   threadTargetOf,
@@ -262,6 +263,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
   const replyToThread = useReplyToThread(target)
   const applyChange = useApplySuggestedChange(target)
   const createRequest = useCreateObserveRequest()
+  const chosenModel = useSentModel()
 
   async function deliver(send: Send): Promise<SentResult> {
     switch (send.via) {
@@ -302,10 +304,15 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
       case "chat.turn":
         return {
           via: "chat",
-          request: await createRequest.mutateAsync({
-            ...send.input,
-            ...(timeZone === undefined ? {} : { timeZone }),
-          }),
+          request: await createRequest.mutateAsync(
+            withModel(
+              {
+                ...send.input,
+                ...(timeZone === undefined ? {} : { timeZone }),
+              },
+              chosenModel()
+            )
+          ),
           opens: send.opens,
         }
     }

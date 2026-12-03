@@ -14,7 +14,7 @@ INSERT INTO agent_requests (
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   continues_id, continue_note, retries_id,
   assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
-  chat_id, anchor, block_id, client_id, applies_finding_id, scope, rerun_of
+  chat_id, anchor, block_id, client_id, applies_finding_id, scope, rerun_of, model
 ) VALUES (
   coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), @dashboard_id, @intent, 'build', sqlc.narg('comment_id'), @prompt, sqlc.narg('panel_id'), @base_version::integer,
   @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('requested_by_email'),
@@ -23,7 +23,7 @@ INSERT INTO agent_requests (
   coalesce(sqlc.narg('assigned_kind')::text, 'builtin'), sqlc.narg('assigned_id')::uuid, coalesce(sqlc.narg('trigger')::text, 'person'),
   sqlc.narg('thread_message_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz,
   sqlc.narg('chat_id')::uuid, sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid, sqlc.narg('client_id')::uuid,
-  sqlc.narg('applies_finding_id')::uuid, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid
+  sqlc.narg('applies_finding_id')::uuid, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid, sqlc.narg('model')::text
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
@@ -284,11 +284,12 @@ SELECT count(*) FROM agent_requests WHERE kind = 'build' AND intent = 'ask' AND 
   AND (chat_id IS NULL OR NOT EXISTS (SELECT 1 FROM chats c WHERE c.id = chat_id AND c.observation_id IS NOT NULL));
 
 -- name: EnqueueObserveRequest :one
-INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of)
+INSERT INTO agent_requests (id, intent, kind, prompt, requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, continues_id, continue_note, retries_id, chat_id, thread_context, time_zone, as_of, client_id, context_from, context_to, scope, rerun_of, model)
 VALUES (coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), 'ask', 'build', @prompt, @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('requested_by_email'),
   sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, sqlc.narg('retries_id')::uuid,
   sqlc.narg('chat_id')::uuid, sqlc.narg('thread_context')::text, sqlc.narg('time_zone')::text, sqlc.narg('as_of')::timestamptz, sqlc.narg('client_id')::uuid,
-  sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid)
+  sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid,
+  sqlc.narg('model')::text)
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -462,11 +463,11 @@ SELECT count(*) FROM agent_requests WHERE intent = 'suggest' AND status IN ('que
 -- name: EnqueueSuggestRequest :one
 INSERT INTO agent_requests (
   dashboard_id, intent, kind, prompt, panel_id, base_version, draft,
-  requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client
+  requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client, model
 ) VALUES (
   @dashboard_id, 'suggest', 'build', @prompt, @panel_id, @base_version::integer, sqlc.narg('draft')::jsonb,
   @requested_by_kind, @requested_by_id, @requested_by_name, sqlc.narg('requested_by_email'),
-  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text
+  sqlc.narg('origin')::text, sqlc.narg('origin_client')::text, sqlc.narg('model')::text
 )
 RETURNING *;
 
@@ -491,7 +492,7 @@ INSERT INTO agent_requests (
   requested_by_kind, requested_by_id, requested_by_name, requested_by_email, origin, origin_client,
   retries_id, assigned_kind, assigned_id, trigger, thread_message_id, thread_context, time_zone, as_of,
   chat_id, anchor, block_id, client_id, subject_observation_id, investigation, scope, rerun_of,
-  continues_id, continue_note, extra_calls, conclude_requested_at
+  continues_id, continue_note, extra_calls, conclude_requested_at, model
 ) VALUES (
   coalesce(sqlc.narg('id')::uuid, gen_random_uuid()), sqlc.narg('dashboard_id')::uuid, 'ask', 'investigate', @prompt, sqlc.narg('panel_id')::text,
   sqlc.narg('context_from')::timestamptz, sqlc.narg('context_to')::timestamptz,
@@ -502,7 +503,7 @@ INSERT INTO agent_requests (
   sqlc.narg('chat_id')::uuid, sqlc.narg('anchor')::jsonb, sqlc.narg('block_id')::uuid, sqlc.narg('client_id')::uuid,
   sqlc.narg('subject_observation_id')::uuid, @investigation::boolean, sqlc.narg('scope')::jsonb, sqlc.narg('rerun_of')::uuid,
   sqlc.narg('continues_id')::uuid, sqlc.narg('continue_note')::text, @extra_calls::integer,
-  CASE WHEN @conclude::boolean THEN clock_timestamp() END
+  CASE WHEN @conclude::boolean THEN clock_timestamp() END, sqlc.narg('model')::text
 )
 ON CONFLICT (requested_by_kind, requested_by_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
 RETURNING *;

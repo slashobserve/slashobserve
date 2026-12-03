@@ -118,6 +118,7 @@ type AgentRequest struct {
 	RerunOf                pgtype.UUID
 	ConcludeRequestedAt    pgtype.Timestamptz
 	ExtraCalls             int32
+	Model                  pgtype.Text
 }
 
 type AgentRequestBuild struct {
@@ -247,6 +248,7 @@ type ChatQueuedTurn struct {
 	StartAttempts   int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	Model           pgtype.Text
 }
 
 type Dashboard struct {

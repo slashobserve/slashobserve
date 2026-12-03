@@ -2,6 +2,8 @@ package config
 
 import (
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -265,4 +267,53 @@ func TestProvisionDirSetting(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLLMModelsListsTheDefaultFirst(t *testing.T) {
+	tests := []struct {
+		name string
+		set  map[string]string
+		want []string
+		fail string
+	}{
+		{name: "unset is the default alone", set: map[string]string{envLLMProvider: LLMProviderAnthropic, envLLMAPIKey: "k"}, want: []string{defaultLLMModel}},
+		{name: "no provider lists nothing", set: map[string]string{envLLMModel: "m"}},
+		{name: "replay without a model lists nothing", set: map[string]string{envLLMProvider: LLMProviderReplay, envLLMReplayDir: "f"}},
+		{
+			name: "trimmed, default first, repeats dropped",
+			set:  map[string]string{envLLMProvider: LLMProviderOpenAI, envLLMModel: "a", envLLMModels: " b , a,c,b "},
+			want: []string{"a", "b", "c"},
+		},
+		{name: "needs a provider", set: map[string]string{envLLMModels: "b"}, fail: envLLMModels + " needs " + envLLMProvider},
+		{name: "replay needs a model", set: map[string]string{envLLMProvider: LLMProviderReplay, envLLMReplayDir: "f", envLLMModels: "b"}, fail: envLLMModels + " needs " + envLLMModel},
+		{name: "empty entry", set: map[string]string{envLLMProvider: LLMProviderOpenAI, envLLMModel: "a", envLLMModels: "b,,c"}, fail: "a model name is empty"},
+		{name: "space inside", set: map[string]string{envLLMProvider: LLMProviderOpenAI, envLLMModel: "a", envLLMModels: "b c"}, fail: "outside printable ASCII"},
+		{name: "too long", set: map[string]string{envLLMProvider: LLMProviderOpenAI, envLLMModel: "a", envLLMModels: strings.Repeat("m", maxLLMModelBytes+1)}, fail: "longer than"},
+		{name: "too many", set: map[string]string{envLLMProvider: LLMProviderOpenAI, envLLMModel: "a", envLLMModels: manyModels(maxLLMModels)}, fail: "at most"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := Load(envOf(llmEnv(tt.set)))
+			if tt.fail != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.fail) {
+					t.Fatalf("expected an error with %q, got %v", tt.fail, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if !slices.Equal(cfg.LLM.Models, tt.want) {
+				t.Fatalf("models = %v, want %v", cfg.LLM.Models, tt.want)
+			}
+		})
+	}
+}
+
+func manyModels(n int) string {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = "m" + strconv.Itoa(i)
+	}
+	return strings.Join(names, ",")
 }

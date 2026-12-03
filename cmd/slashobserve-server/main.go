@@ -1014,8 +1014,10 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 		return false, nil
 	}
 	logger.Info("llm provider configured", slog.String("provider", provider), slog.String("model", model))
-	if err := requirePricedModel(cfg, model); err != nil {
-		return false, described("invalid_config", err)
+	for _, name := range append([]string{model}, cfg.LLM.Models...) {
+		if err := requirePricedModel(cfg, name); err != nil {
+			return false, described("invalid_config", err)
+		}
 	}
 	return true, nil
 }
@@ -1050,7 +1052,7 @@ func withBuiltInAgent(cfg config.LLM, observe revisions.ObserveOptions, opts []r
 	}
 	observe.Provider, observe.Model = provider, model
 	observe.Effort = reportedEffort(cfg)
-	return observe, append(opts, revisions.WithBuiltInAgent())
+	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithModels(cfg.Models))
 }
 
 func reportedEffort(llm config.LLM) string {

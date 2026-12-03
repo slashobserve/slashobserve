@@ -56,7 +56,11 @@ func (s *Service) modelFor(c Claimer, req revisions.Request) *ModelSettings {
 	if c.Kind != revisions.AssignBuiltin || s.model == nil {
 		return nil
 	}
-	return s.model(req.Investigates())
+	settings := s.model(req.Investigates())
+	if settings != nil && req.Model != "" {
+		settings.Model = req.Model
+	}
+	return settings
 }
 
 func (s *Service) sessionBase(c Claimer) *url.URL {

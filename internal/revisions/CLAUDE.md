@@ -52,6 +52,7 @@ It takes builds through its `Builds` interface (`buildStore` in `cmd/slashobserv
 - A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat` stores the request's scope).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry and continue copy all of them (`againScope`).
+- A built-in run records its model in `model` at enqueue (`modelColumn`, the default when none was picked), and only `checkModel` refuses a model outside `WithModels` (400 `model_not_allowed`); retry, continue, resume and re-run copy it through `againScope`, a queued turn keeps the model it was queued with (NULL for the default), and `runModel` puts a model no longer listed back on the default, at enqueue, at a queued turn's start and at claim.
 - `Rerun` (`rerun.go`) is the requester's new run of a finished chat ask or investigation with another window, `as_of` or time zone: `rerunRow` builds the changed row and `resubmit` starts it, so it follows the retry paths.
   `rerun_of` always names the question's first run (`RerunRoot`), retry and continue copy it, and `versions` lists only the runs in the read run's chat.
 

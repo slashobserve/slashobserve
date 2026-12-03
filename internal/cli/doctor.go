@@ -59,10 +59,11 @@ type instanceInfo struct {
 }
 
 type agentInfo struct {
-	Available bool    `json:"available"`
-	Provider  *string `json:"provider"`
-	Model     *string `json:"model"`
-	Effort    *string `json:"effort"`
+	Available bool     `json:"available"`
+	Provider  *string  `json:"provider"`
+	Model     *string  `json:"model"`
+	Models    []string `json:"models"`
+	Effort    *string  `json:"effort"`
 }
 
 type datasourceEntry struct {
@@ -326,6 +327,9 @@ func checkModel(ctx context.Context, c *client) (string, string) {
 	detail := strings.TrimSpace(orEmpty(info.Provider) + " " + orEmpty(info.Model))
 	if info.Effort != nil && *info.Effort != "" {
 		detail += ", effort " + *info.Effort
+	}
+	if others := slices.DeleteFunc(slices.Clone(info.Models), func(m string) bool { return m == orEmpty(info.Model) }); len(others) > 0 {
+		detail += "; --model also takes " + strings.Join(others, ", ")
 	}
 	return checkOK, detail
 }

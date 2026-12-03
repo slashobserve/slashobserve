@@ -66,6 +66,7 @@ type QueuedTurn struct {
 type QueueTurnInput struct {
 	Prompt *string `json:"prompt"`
 	Kind   *string `json:"kind"`
+	Model  *string `json:"model"`
 }
 
 func queuedTurnOf(row dbsqlc.ChatQueuedTurn) *QueuedTurn {
@@ -116,6 +117,10 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		return fmt.Errorf("chat owner: %w", err)
 	}
 	originKind, _ := origin.From(ctx).Columns()
+	model, err := s.checkModel(in.Model)
+	if err != nil {
+		return err
+	}
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		chat, err := q.GetOwnChatForQueue(ctx, dbsqlc.GetOwnChatForQueueParams{ID: id, OwnerKind: string(by.Kind), OwnerID: ownerID})
 		switch {
@@ -131,7 +136,7 @@ func (s *Service) QueueTurn(ctx context.Context, by auth.Principal, id pgtype.UU
 		if !chat.Active {
 			return ErrNoActiveTurn
 		}
-		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind})
+		_, err = q.UpsertChatQueuedTurn(ctx, dbsqlc.UpsertChatQueuedTurnParams{ChatID: id, Prompt: prompt, Kind: kind, RequestedByName: by.Name, Origin: originKind, Model: pgtype.Text{String: model, Valid: model != ""}})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrQueuedTurnStarting
@@ -305,7 +310,7 @@ func (s *Service) startQueued(ctx context.Context, turn dbsqlc.ChatQueuedTurn) e
 	case err != nil:
 		return s.queuedTurnFailed(ctx, turn, chat, fmt.Errorf("load chat owner: %w", err))
 	}
-	_, err = s.Start(queuedTurnContext(ctx, requester, turn), requester, queuedStartRequest(turn, chat))
+	_, err = s.Start(queuedTurnContext(ctx, requester, turn), requester, s.queuedStartRequest(turn, chat))
 	if err == nil {
 		if _, err := q.DeleteStartedChatQueuedTurn(ctx, dbsqlc.DeleteStartedChatQueuedTurnParams{ChatID: turn.ChatID, ClientID: turn.ClientID}); err != nil {
 			return fmt.Errorf("delete started queued chat turn: %w", err)
@@ -324,9 +329,12 @@ func queuedTurnContext(ctx context.Context, requester auth.Principal, turn dbsql
 	return datasource.WithAccess(ctx, datasource.Access{By: requester})
 }
 
-func queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
+func (s *Service) queuedStartRequest(turn dbsqlc.ChatQueuedTurn, chat dbsqlc.GetChatOfQueuedTurnRow) StartRequest {
 	prompt, kind, chatID, clientID := turn.Prompt, turn.Kind, turn.ChatID.String(), turn.ClientID.String()
 	req := StartRequest{Prompt: &prompt, Kind: &kind, ChatID: &chatID, ClientID: &clientID}
+	if model := s.runModel(turn.Model.String); turn.Model.Valid && model != "" {
+		req.Model = &model
+	}
 	if chat.DashboardID.Valid {
 		dashboard := chat.DashboardID.String()
 		req.DashboardID = &dashboard
