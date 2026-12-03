@@ -27,6 +27,7 @@ import { useDatasources } from "@/datasources/queries"
 import { useNarrow } from "@/lib/use-narrow"
 import { cn } from "@/lib/utils"
 
+import { BenchSetup } from "./bench-setup"
 import { signalServicesQuery } from "./queries"
 import {
   asOfText,
@@ -434,33 +435,37 @@ export function ScopeBar(props: Props) {
     datasourcesInScope(props.value, all).length,
     all.length
   )
+  const empty = datasources.data !== undefined && all.length === 0
   return (
-    <section
-      aria-label="Scope of this chat"
-      className="w-full rounded-card border text-[13px]"
-    >
-      {narrow ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={() => setExpanded((open) => !open)}
-          className="flex w-full min-w-0 items-center gap-2 rounded-card px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <span className="min-w-0 flex-1 truncate">{line}</span>
-          <ChevronDownIcon
-            aria-hidden="true"
-            className={cn(
-              "size-4 flex-none motion-safe:transition-transform",
-              expanded && "rotate-180"
-            )}
-          />
-        </button>
-      ) : null}
-      <div id={panelId} hidden={narrow && !expanded}>
-        <ScopeControls {...props} />
-      </div>
-      <ReplayNote {...props} />
-    </section>
+    <>
+      <section
+        aria-label="Scope of this chat"
+        className="w-full rounded-card border text-[13px]"
+      >
+        {narrow ? (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            onClick={() => setExpanded((open) => !open)}
+            className="flex w-full min-w-0 items-center gap-2 rounded-card px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="min-w-0 flex-1 truncate">{line}</span>
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                "size-4 flex-none motion-safe:transition-transform",
+                expanded && "rotate-180"
+              )}
+            />
+          </button>
+        ) : null}
+        <div id={panelId} hidden={narrow && !expanded}>
+          <ScopeControls {...props} />
+        </div>
+        <ReplayNote {...props} />
+      </section>
+      {empty && props.editable ? <BenchSetup /> : null}
+    </>
   )
 }

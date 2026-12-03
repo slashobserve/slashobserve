@@ -1090,3 +1090,16 @@ When the chat has more than one answer with evidence, a list at the top of the r
 
 On a narrower window, on a phone and in a dashboard's Chat tab, the evidence stays inline under each answer.
 Evidence is not yet remembered as pinned: adding a panel to a dashboard or an observation saves a copy there, and the answer does not record where it went.
+
+### Start with no datasources
+
+While the workspace has no datasource you can read, the scope bar on the Ask page and in a chat reads "Datasources none yet", and a card under it reads "Nothing to observe yet": the agent answers only from your datasources, never from memory.
+The card offers each way in that you may take:
+
+- **Add a datasource** opens Datasources, for an Admin; anyone else is told to ask an Admin.
+- **Import** opens [Import from Grafana](import-grafana.md), for Editors and Admins; the dashboard's datasources are matched by name once they are added.
+- **Connect an agent** opens Agents to connect Claude Code, Cursor or another MCP client, which acts as you.
+
+It also points to `make demo`, which starts the Astronomy Shop with every datasource wired (see [Demo](../operate/demo.md)).
+The card goes away as soon as one datasource is listed.
+
