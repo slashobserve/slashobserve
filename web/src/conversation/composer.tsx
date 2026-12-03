@@ -27,7 +27,11 @@ import { StopRequestButton } from "@/observe/request-actions"
 import { PromptPicker } from "@/prompts/prompt-picker"
 import { usePromptPicker } from "@/prompts/use-prompt-picker"
 
-import { ComposerFooter, RunKindControl } from "./composer-parts"
+import {
+  ComposerFooter,
+  PhoneModelPicker,
+  RunKindControl,
+} from "./composer-parts"
 import { everyoneHere, type ComposerModel } from "./use-composer"
 
 export function ReplyingChip({
@@ -248,22 +252,28 @@ function SendArrow({
   model: ComposerModel
   label: string
   disabled: boolean
-  size: "icon-sm" | "icon"
+  size: "icon-sm" | "icon" | "touch"
 }) {
   return (
     <Button
       type="submit"
-      size={size}
+      size={size === "touch" ? "icon" : size}
       aria-label={label}
       title={label}
       disabled={disabled}
       focusableWhenDisabled
       aria-busy={model.pending || undefined}
-      className={size === "icon" ? "size-8" : undefined}
+      className={cn(size === "icon" && "size-8", size === "touch" && "size-11")}
     >
       <ArrowUpIcon
         aria-hidden="true"
-        className={size === "icon" ? "size-[15px]" : undefined}
+        className={
+          size === "icon"
+            ? "size-[15px]"
+            : size === "touch"
+              ? "size-[18px]"
+              : undefined
+        }
       />
     </Button>
   )
@@ -527,14 +537,18 @@ function PageComposer({
   const actions = (
     <div className="flex flex-none items-center gap-1.5">
       {importLink && !narrow ? <ImportLink /> : null}
+      {narrow ? <PhoneModelPicker /> : null}
       {model.runningRequestId !== undefined ? (
-        <StopRequestButton requestId={model.runningRequestId} />
+        <StopRequestButton
+          requestId={model.runningRequestId}
+          className={narrow ? "size-11" : undefined}
+        />
       ) : null}
       {showsSend ? (
         <SendArrow
           model={model}
           label={run?.sends === true ? "Queue a follow-up" : "Send"}
-          size="icon"
+          size={narrow ? "touch" : "icon"}
           disabled={busy || disabled}
         />
       ) : null}

@@ -729,6 +729,7 @@ Above the box, **Ask**, **Investigate** and **Revise** pick what the next send s
 - The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise, until you pick another.
   After a send it goes back to that kind.
 - On a phone the three sit across the top of the box, and the box is one row with the send button beside it.
+  The send and stop buttons are 44 pixels square there, and when an Admin allows more than one model, a **Model** menu sits beside them, because a phone's box has no footer.
 
 #### Slash commands
 

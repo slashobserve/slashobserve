@@ -1,6 +1,6 @@
 import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
-import { LockIcon, UsersIcon } from "lucide-react"
+import { CpuIcon, LockIcon, UsersIcon } from "lucide-react"
 
 import { AgentMark } from "@/components/agent-mark"
 import {
@@ -132,16 +132,32 @@ export function ComposerFooter({
   )
 }
 
+export function PhoneModelPicker() {
+  const choice = useModelChoice()
+  if (choice.models.length < 2 || choice.model === null) return null
+  return (
+    <ModelPicker
+      models={choice.models}
+      value={choice.model}
+      text={choice.model}
+      onChange={choice.choose}
+      compact
+    />
+  )
+}
+
 function ModelPicker({
   models,
   value,
   text,
   onChange,
+  compact = false,
 }: {
   models: readonly string[]
   value: string
   text: string
   onChange: (model: string) => void
+  compact?: boolean
 }) {
   const items = models.map((model) => ({ value: model, label: model }))
   return (
@@ -152,16 +168,27 @@ function ModelPicker({
         if (next !== null) onChange(next)
       }}
     >
-      <SelectTrigger
-        size="sm"
-        aria-label="Model"
-        className="gap-0.5 border-0 px-1 py-0 font-mono text-xs text-muted-foreground hover:text-foreground data-[size=sm]:h-5 [&_svg:not([class*='size-'])]:size-3"
-      >
-        {text}
-      </SelectTrigger>
+      {compact ? (
+        <SelectTrigger
+          aria-label={`Model: ${text}`}
+          title={text}
+          icon={<span className="hidden" />}
+          className="size-11 justify-center border-0 p-0 text-muted-foreground hover:text-foreground data-[size=default]:h-11"
+        >
+          <CpuIcon aria-hidden="true" className="size-[18px]" />
+        </SelectTrigger>
+      ) : (
+        <SelectTrigger
+          size="sm"
+          aria-label="Model"
+          className="gap-0.5 border-0 px-1 py-0 font-mono text-xs text-muted-foreground hover:text-foreground data-[size=sm]:h-5 [&_svg:not([class*='size-'])]:size-3"
+        >
+          {text}
+        </SelectTrigger>
+      )}
       <SelectContent
         alignItemWithTrigger={false}
-        align="start"
+        align={compact ? "end" : "start"}
         side="top"
         className="w-auto"
       >

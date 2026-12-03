@@ -11,6 +11,7 @@ import { problemText } from "@/api/errors"
 import { RerunForm } from "@/bench/rerun-form"
 import type { RerunWindow } from "@/bench/step-model"
 import { agentZone } from "@/lib/time"
+import { cn } from "@/lib/utils"
 
 import { cancelErrorText, continueErrorText, continueNoteError } from "./build"
 import {
@@ -296,9 +297,11 @@ export function RunStopButton({
 export function StopRequestButton({
   requestId,
   variant = "icon",
+  className,
 }: {
   requestId: string
   variant?: "icon" | "text"
+  className?: string | undefined
 }) {
   const request = useQuery(observeRequestQuery(requestId)).data
   const cancel = useCancelRun(requestId)
@@ -323,7 +326,7 @@ export function StopRequestButton({
       type="button"
       variant="outline"
       size="icon"
-      className="size-8"
+      className={cn("size-8", className)}
       aria-label={stopping ? "Stopping" : "Stop the run"}
       disabled={stopping}
       aria-busy={cancel.pending}
