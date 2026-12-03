@@ -138,8 +138,8 @@ function StartRows({
 }) {
   const headingId = useId()
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-0.5">
-      <p className="flex flex-wrap items-baseline gap-x-2 px-3 pb-1.5 narrow:px-0">
+    <section aria-labelledby={headingId} className="flex flex-col gap-1">
+      <p className="flex flex-wrap items-baseline gap-x-2 px-3 narrow:px-0">
         <span id={headingId} className="text-[13px] font-medium">
           {heading}
         </span>
@@ -147,14 +147,18 @@ function StartRows({
           <span className="text-xs text-muted-foreground">{caption}</span>
         )}
       </p>
-      <ul role="group" aria-label={label} className="flex flex-col">
+      <ul
+        role="group"
+        aria-label={label}
+        className="flex flex-col gap-1 narrow:gap-0"
+      >
         {rows.map((row) => (
           <li key={row.key} className="narrow:border-b">
             <button
               type="button"
               disabled={disabled}
               onClick={row.onChoose}
-              className="flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 narrow:rounded-none narrow:px-0 narrow:hover:bg-transparent"
+              className="flex min-h-11 w-full items-center gap-3 rounded-control px-3 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 narrow:min-h-[52px] narrow:rounded-none narrow:px-0 narrow:hover:bg-transparent"
             >
               <KindChip kind={row.kind} />
               <span className="min-w-0 flex-1 wrap-anywhere">{row.text}</span>

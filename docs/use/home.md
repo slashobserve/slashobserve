@@ -16,7 +16,7 @@ Below your recent chats it lists what needs you, what agents are running and wha
 4. Send it.
    The chat opens at `/c/<request id>` with the answer, as it does from the Ask page.
 
-The page is headed "What do you want to see?" and reads "Every answer here is for the scope above. Change it once, every run uses it."
+The page is headed "What do you want to see?" and reads "Every answer here is for the scope above. Change it once, every run uses it."; a phone leaves that line out.
 The box names the scope, such as "Ask about the last 1h".
 
 **Suggested for this scope** lists the suggestions for that scope, one per row with its kind (Ask, Investigate or Revise); see [Start from what changed](chat.md#start-from-what-changed).

@@ -103,6 +103,7 @@ export function ChatHome({
   const dashboards = useQuery(dashboardTitlesQuery())
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const narrow = useNarrow()
 
   const listed = dashboards.data?.find(
     (dashboard) => dashboard.id === dashboardId
@@ -133,18 +134,20 @@ export function ChatHome({
 
   return (
     <div className="flex min-h-full w-full flex-col items-center">
-      <div className="flex w-full max-w-[760px] flex-1 flex-col gap-6 pb-8">
-        <ScopeBar
-          value={scope}
-          onChange={setScope}
-          editable={!noDatasource}
-          admin={principal.role === "admin"}
-        />
-        <div className="flex flex-col gap-1.5 pt-12 narrow:pt-4">
-          <h1 className="text-[26px] font-semibold tracking-[-0.01em]">
+      <div className="flex w-full max-w-[760px] flex-1 flex-col gap-7 pb-8 narrow:gap-5">
+        <div className="-mt-1 narrow:-mt-[5px]">
+          <ScopeBar
+            value={scope}
+            onChange={setScope}
+            editable={!noDatasource}
+            admin={principal.role === "admin"}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5 pt-[38px] narrow:pt-3">
+          <h1 className="text-[28px] font-semibold tracking-[-0.01em] narrow:text-[24px]">
             What do you want to see?
           </h1>
-          {noDatasource ? null : (
+          {noDatasource || narrow ? null : (
             <p className="text-sm text-muted-foreground">
               Every answer here is for the scope above. Change it once, every
               run uses it.
@@ -168,7 +171,7 @@ export function ChatHome({
         {agentReady ? <DashboardsSection /> : null}
         <SavedPrompts />
       </div>
-      <div className="sticky -bottom-7 w-full max-w-[760px] bg-background pt-2 pb-1">
+      <div className="sticky -bottom-7 w-full max-w-[760px] bg-background pt-2 pb-2.5 narrow:-mx-4 narrow:w-[calc(100%+2rem)] narrow:max-w-none narrow:border-t narrow:px-4">
         {unaskable === undefined ? null : (
           <p className="pb-1.5 text-center text-xs text-muted-foreground">
             You cannot ask about {unaskable.title}, because you cannot comment
