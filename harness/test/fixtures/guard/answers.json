@@ -19,7 +19,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_instant","input":{"datasource":"ch","query":"SELECT 1"}},"result":{"is_error":true}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[{"datasource":"loki","code":"query_timeout"}]}}
+        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[{"datasource":"loki","code":"query_timeout"}],"checked":[]}}
       ]
     },
     {
@@ -32,7 +32,7 @@
         {"turn":{"saves":0}},
         {"call":{"name":"query_range","input":{"datasource":"loki","query":"{service=\"checkout\"} |= \"error\""}},"result":{}},
         {"turn":{"saves":0}},
-        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[]}}
+        {"call":{"name":"save_finding","input":{"markdown":"x"}},"expect":{"verdict":"dispatch","unchecked":[],"checked":["loki"]}}
       ]
     },
     {

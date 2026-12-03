@@ -41,6 +41,7 @@ export type Admission = {
   note?: string
   readsRefused?: number
   unchecked?: Unchecked[]
+  checked?: string[]
 }
 
 export type CallResult = {

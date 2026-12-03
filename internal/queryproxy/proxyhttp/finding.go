@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,13 +12,12 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
-	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
 const findingSessionRequiredMessage = "the evidence data of a finding is for signed-in users; MCP clients and scripts use query_range"
 
 type FindingSpecs interface {
-	EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (*spec.Dashboard, error)
+	EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (findings.Evidence, error)
 }
 
 type FindingData struct {
@@ -54,24 +54,28 @@ func (d *FindingData) data(c *gin.Context) {
 		d.h.fail(c, err)
 		return
 	}
-	v, ok := d.load(c, principal)
+	evidence, ok := d.load(c, principal)
 	if !ok {
 		return
 	}
-	d.h.serveData(c, p, v, c.Param("panel_id"), nil)
+	panelID := c.Param("panel_id")
+	if w, own := evidence.Windows[panelID]; own && p.from == "" && p.to == "" {
+		p.from, p.to = w.From.Format(time.RFC3339Nano), w.To.Format(time.RFC3339Nano)
+	}
+	d.h.serveData(c, p, loadedVersion{dashboard: evidence.Dashboard}, panelID, nil)
 }
 
-func (d *FindingData) load(c *gin.Context, principal auth.Principal) (loadedVersion, bool) {
+func (d *FindingData) load(c *gin.Context, principal auth.Principal) (findings.Evidence, bool) {
 	ctx := c.Request.Context()
 	id, ok := parseID(c.Param("id"))
 	if !ok {
 		d.h.fail(c, invalidf("id must be a UUID"))
-		return loadedVersion{}, false
+		return findings.Evidence{}, false
 	}
-	dashboard, err := d.findings.EvidenceDashboard(ctx, principal, id)
+	evidence, err := d.findings.EvidenceDashboard(ctx, principal, id)
 	switch {
 	case err == nil:
-		return loadedVersion{dashboard: dashboard}, true
+		return evidence, true
 	case errors.Is(err, findings.ErrNotFound):
 		abortError(c, http.StatusNotFound, string(queryproxy.CodeNotFound), "finding not found")
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
@@ -80,5 +84,5 @@ func (d *FindingData) load(c *gin.Context, principal auth.Principal) (loadedVers
 		d.h.logger.ErrorContext(ctx, "load finding evidence", failureAttrs(err)...)
 		d.h.fail(c, errInternal)
 	}
-	return loadedVersion{}, false
+	return findings.Evidence{}, false
 }

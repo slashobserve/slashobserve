@@ -2,6 +2,7 @@ package revisions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -18,9 +19,16 @@ import (
 var (
 	ErrNoAnswer        = errors.New("the request has no answer to save")
 	ErrNoAnswerToShare = errors.New("the request has not finished with an answer to share")
-	ErrNotShareable    = errors.New("only a private question about a dashboard or an observation, asked in a chat, can be shared")
+	ErrNotShareable    = errors.New("only a private question asked in a chat can be shared, and one asked on Home only into an observation")
 	ErrShareThread     = errors.New("thread_id must be a thread you can comment in, on the dashboard or observation the question was about")
+	ErrAlreadyShared   = errors.New("the answer is already shared; withdraw the share to share it elsewhere")
 )
+
+type ShareTargetError struct{ Message string }
+
+func (e *ShareTargetError) Error() string { return e.Message }
+
+func (e *ShareTargetError) Is(target error) bool { return target == ErrShareThread }
 
 type SavedAnswer struct {
 	ObservationID string
@@ -78,10 +86,72 @@ type SharedAnswer struct {
 	Replayed  bool
 }
 
-type AnswerSharer func(ctx context.Context, by auth.Principal, requestID, threadID pgtype.UUID) (SharedAnswer, error)
+type ShareTarget struct {
+	ThreadID      pgtype.UUID
+	ObservationID pgtype.UUID
+}
+
+type AnswerSharer func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target ShareTarget) (SharedAnswer, error)
+
+type SharePreviewer func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target ShareTarget) (json.RawMessage, error)
 
 type shareAnswerRequest struct {
-	ThreadID *string `json:"thread_id"`
+	ThreadID      *string `json:"thread_id"`
+	ObservationID *string `json:"observation_id"`
+}
+
+func shareTargetOf(threadID, observationID *string) (ShareTarget, string, bool) {
+	var out ShareTarget
+	for _, f := range []struct {
+		name string
+		raw  *string
+		into *pgtype.UUID
+	}{{"thread_id", threadID, &out.ThreadID}, {"observation_id", observationID, &out.ObservationID}} {
+		if f.raw == nil {
+			continue
+		}
+		parsed, err := db.ParseUUID(*f.raw)
+		if err != nil {
+			return ShareTarget{}, f.name + " must be a UUID", false
+		}
+		*f.into = parsed
+	}
+	return out, "", true
+}
+
+func optionalQuery(c *gin.Context, name string) *string {
+	if v, ok := c.GetQuery(name); ok {
+		return &v
+	}
+	return nil
+}
+
+func (h *ObserveHandler) previewShare(c *gin.Context) {
+	id, ok := httpapi.UUIDParam(c, "id")
+	if !ok {
+		return
+	}
+	target, problem, ok := shareTargetOf(optionalQuery(c, "thread_id"), optionalQuery(c, "observation_id"))
+	if !ok {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", problem)
+		return
+	}
+	ctx, caller := c.Request.Context(), httpapi.Caller(c)
+	row, err := h.service.GetObserve(ctx, id, caller)
+	if err == nil && !isRequester(row, caller) {
+		err = ErrRequestNotFound
+	}
+	var preview json.RawMessage
+	if err == nil {
+		preview, err = h.opts.PreviewShare(ctx, caller, row.ID, target)
+	}
+	if err != nil {
+		if !failShare(c, err) {
+			h.failBuild(c, "preview agent request answer share", err, slog.String("agent_request_id", id.String()))
+		}
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", preview)
 }
 
 type sharedAnswerJSON struct {
@@ -99,14 +169,10 @@ func (h *ObserveHandler) shareAnswer(c *gin.Context) {
 	if !decodeOptionalBody(c, &req, maxRequestBytes) {
 		return
 	}
-	var threadID pgtype.UUID
-	if req.ThreadID != nil {
-		parsed, err := db.ParseUUID(*req.ThreadID)
-		if err != nil {
-			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "thread_id must be a UUID")
-			return
-		}
-		threadID = parsed
+	target, problem, ok := shareTargetOf(req.ThreadID, req.ObservationID)
+	if !ok {
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", problem)
+		return
 	}
 	ctx, caller := c.Request.Context(), httpapi.Caller(c)
 	row, err := h.service.GetObserve(ctx, id, caller)
@@ -115,7 +181,7 @@ func (h *ObserveHandler) shareAnswer(c *gin.Context) {
 	}
 	var shared SharedAnswer
 	if err == nil {
-		shared, err = h.opts.ShareAnswer(ctx, caller, row.ID, threadID)
+		shared, err = h.opts.ShareAnswer(ctx, caller, row.ID, target)
 	}
 	if err != nil {
 		if !failShare(c, err) {
@@ -131,7 +197,12 @@ func (h *ObserveHandler) shareAnswer(c *gin.Context) {
 }
 
 func failShare(c *gin.Context, err error) bool {
+	var target *ShareTargetError
 	switch {
+	case errors.As(err, &target):
+		httpapi.AbortError(c, http.StatusBadRequest, "invalid_thread", target.Message)
+	case errors.Is(err, ErrAlreadyShared):
+		httpapi.AbortError(c, http.StatusConflict, "already_shared", err.Error())
 	case errors.Is(err, ErrNoAnswerToShare):
 		httpapi.AbortError(c, http.StatusConflict, "no_answer", err.Error())
 	case errors.Is(err, ErrNotShareable):

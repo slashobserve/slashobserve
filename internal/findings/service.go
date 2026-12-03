@@ -71,6 +71,9 @@ type SaveInput struct {
 	ObserveWorthy   bool
 	Structured      Structured
 	Unverified      []Unverified
+	Claims          []Claim
+	Coverage        Coverage
+	Windows         map[string]Window
 	ClaimEpoch      int
 }
 
@@ -94,7 +97,7 @@ func (s *Service) Save(ctx context.Context, by auth.Principal, in SaveInput) (Fi
 	}
 	conclusion := Conclusion{
 		RunID: in.AgentRequestID, DashboardID: in.DashboardID, FolderID: in.FolderID,
-		Title: in.Title, Markdown: in.Markdown, Evidence: in.Evidence, From: in.From, To: in.To, Causes: in.Structured.Causes,
+		Title: in.Title, Markdown: in.Markdown, Evidence: in.Evidence, From: in.From, To: in.To, Windows: in.Windows, Causes: in.Structured.Causes,
 	}
 	conclude := func(q *dbsqlc.Queries) (pgtype.UUID, bool, error) {
 		return s.observations.WriteConclusion(ctx, q, by, conclusion)
@@ -163,7 +166,7 @@ func (s *Service) SaveAsObservation(ctx context.Context, by auth.Principal, requ
 		}
 		return Finding{}, "", ErrRequesterOnly
 	}
-	conclusion := Conclusion{RunID: requestID, Title: f.Title, Markdown: f.Markdown, Evidence: f.Evidence, From: f.From, To: f.To, Causes: f.Structured.Causes}
+	conclusion := Conclusion{RunID: requestID, Title: f.Title, Markdown: f.Markdown, Evidence: f.Evidence, From: f.From, To: f.To, Windows: f.Windows, Causes: f.Structured.Causes}
 	if f.DashboardID != "" {
 		if conclusion.DashboardID, err = db.ParseUUID(f.DashboardID); err != nil {
 			return Finding{}, "", err
@@ -219,7 +222,7 @@ func (s *Service) ShowIn(ctx context.Context, q *dbsqlc.Queries, by auth.Princip
 	if current == observationID {
 		return nil
 	}
-	conclusion := Conclusion{RunID: requestID, Into: observationID, Title: f.Title, Markdown: f.Markdown, Evidence: f.Evidence, From: f.From, To: f.To, Causes: f.Structured.Causes}
+	conclusion := Conclusion{RunID: requestID, Into: observationID, Title: f.Title, Markdown: f.Markdown, Evidence: f.Evidence, From: f.From, To: f.To, Windows: f.Windows, Causes: f.Structured.Causes}
 	if _, _, err := s.observations.WriteConclusion(ctx, q, by, conclusion); err != nil {
 		return err
 	}
@@ -317,12 +320,12 @@ func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Find
 	return f, nil
 }
 
-func (s *Service) EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (*spec.Dashboard, error) {
+func (s *Service) EvidenceDashboard(ctx context.Context, by auth.Principal, id pgtype.UUID) (Evidence, error) {
 	f, err := s.Get(ctx, by, id)
 	if err != nil {
-		return nil, err
+		return Evidence{}, err
 	}
-	return f.Spec(), nil
+	return Evidence{Dashboard: f.Spec(), Windows: f.Windows}, nil
 }
 
 type ListFilter struct {

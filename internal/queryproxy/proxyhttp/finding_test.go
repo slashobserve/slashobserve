@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,17 +17,18 @@ import (
 )
 
 type fakeFindings struct {
-	mu    sync.Mutex
-	spec  *spec.Dashboard
-	err   error
-	calls int
+	mu      sync.Mutex
+	spec    *spec.Dashboard
+	windows map[string]findings.Window
+	err     error
+	calls   int
 }
 
-func (f *fakeFindings) EvidenceDashboard(context.Context, auth.Principal, pgtype.UUID) (*spec.Dashboard, error) {
+func (f *fakeFindings) EvidenceDashboard(context.Context, auth.Principal, pgtype.UUID) (findings.Evidence, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
-	return f.spec, f.err
+	return findings.Evidence{Dashboard: f.spec, Windows: f.windows}, f.err
 }
 
 func (f *fakeFindings) lookups() int {
@@ -94,5 +96,21 @@ func TestFindingEvidenceDataRefusals(t *testing.T) {
 	}
 	if hn.heldSlots() != 0 {
 		t.Fatalf("%d slots held after the refusals", hn.heldSlots())
+	}
+}
+
+func TestFindingEvidenceDataReadsAPanelInItsOwnWindowUnlessAskedForAnother(t *testing.T) {
+	hn := newHarness(t)
+	from := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	to := from.Add(30 * time.Minute)
+	router := hn.findingRouter(&fakeFindings{spec: testDashboard(), windows: map[string]findings.Window{"p_ts": {From: from, To: to}}})
+	base := "/api/v1/findings/" + hn.id.String() + "/panels/p_ts/data"
+	decodeData(t, findingGet(router, base, auth.KindUser))
+	if got := hn.ds.rangeRange; !got.From.Equal(from) || !got.To.Equal(to) {
+		t.Fatalf("range = %v..%v, want the panel's own %v..%v", got.From, got.To, from, to)
+	}
+	decodeData(t, findingGet(router, base+"?"+window, auth.KindUser))
+	if got := hn.ds.rangeRange; got.From.Equal(from) {
+		t.Fatalf("range = %v..%v, want the asked window", got.From, got.To)
 	}
 }

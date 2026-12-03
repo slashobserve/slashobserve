@@ -6,8 +6,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 27762,
-      "sha256": "9661c99c5905f0afd86764fb72016c114ccc56364211d9926b08b5c0343ee9bd"
+      "bytes": 27870,
+      "sha256": "b24caeac6486ab998a8d6e203b13416294b9ec0832bf643ac468c88798e60394"
     },
     {
       "task": "",
@@ -15,8 +15,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 28549,
-      "sha256": "caf670b97cb69f19bc1097b71d1571e5f80b8b4eb443c8a7d96fd7a926fd3809"
+      "bytes": 28657,
+      "sha256": "6b1cb4808b604b5f16d10259e124b6832e3fcf573f67b28b7071449aef919b35"
     },
     {
       "task": "",
@@ -24,8 +24,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 29415,
-      "sha256": "1b6e07d1a987433ac7547252ff9c7286640bd59861475035878f6d5d89cdcd1c"
+      "bytes": 29523,
+      "sha256": "ce8ac1381810709b16579a7a7b7ddaf118e76e1f4d9a582a9538fc15d8e04d2b"
     },
     {
       "task": "",
@@ -33,8 +33,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 30202,
-      "sha256": "d7b99e248c3898353cd5b7ff03a2e5a4d9fedee676fb62a0a8e44a87236fdea7"
+      "bytes": 30310,
+      "sha256": "bafbb73c6f3ee578b7796a85a1af8350676304898fac6ad3b64a3a3da7b385ab"
     },
     {
       "task": "",
@@ -42,8 +42,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 28312,
-      "sha256": "6dc5197c37926dfa6d9ac12ea757cc870026775c9d0d51ea41d4419b4c644947"
+      "bytes": 28420,
+      "sha256": "bdf09f98569154046f018e35ccc71861d65e9479453f7a4a5c27da9c75159655"
     },
     {
       "task": "",
@@ -51,8 +51,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 29099,
-      "sha256": "0fc5466a40d611f5211423a648a73196e109993b95b5ce3966c1da112187ab21"
+      "bytes": 29207,
+      "sha256": "9cb43e604998109091cb3bf87747f749eca67875992243c8249f009cf9fbb5a4"
     },
     {
       "task": "",
@@ -60,8 +60,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 29965,
-      "sha256": "c36a885279307bbd533241a0104d3c6e155c487b7d9c9105739f2d4d5590f4e5"
+      "bytes": 30073,
+      "sha256": "003de6adfdcd27bed04c400954ae0b8eb396ec97639eef05ed262e6516a05289"
     },
     {
       "task": "",
@@ -69,8 +69,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 30752,
-      "sha256": "67a90728585e4330a219f151b64cdf55b20f734cb3cfa8837e0bd5b3da82202a"
+      "bytes": 30860,
+      "sha256": "ce145e5d3733c69e281be50706178f6f41a66bc53e7772c02973d87185fd64d9"
     },
     {
       "task": "measure",
@@ -78,8 +78,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20068,
-      "sha256": "93579620ba9a4ba50032edd026ce0e54df397d6e26e8b1ab271a2d2c4ea98c40"
+      "bytes": 20176,
+      "sha256": "eb76f918a180bfa78c2af35e12d79e34c489885e4ecf9fdc69b7024ecd26252e"
     },
     {
       "task": "measure",
@@ -87,8 +87,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20855,
-      "sha256": "8af5dfedbb1e2305ceda3ba53093dffb1e53e1598c05f6567ba52b7c2cfe249f"
+      "bytes": 20963,
+      "sha256": "4513c61b06b5d031ff7724bba802f5bb38d69143d922a23718c092388a121755"
     },
     {
       "task": "measure",
@@ -96,8 +96,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 21721,
-      "sha256": "732e5ec84d17bc47545dea6da90f5b81d6def2dd8454473e698dc5b38bad7900"
+      "bytes": 21829,
+      "sha256": "21b9b7f04c0191ac6de561e533f86046fa6747cb7c0c1842920df85d4a184eaf"
     },
     {
       "task": "measure",
@@ -105,8 +105,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 22508,
-      "sha256": "24db39c20429c1bd290323eb9b2a175eacf4ac7571507ff272365a6a55a4d616"
+      "bytes": 22616,
+      "sha256": "5b1d66d83b6625ba64a479cd456edd6cea2ae51758e956e2af07b0a2374a3f66"
     },
     {
       "task": "measure",
@@ -114,8 +114,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20618,
-      "sha256": "2a88b2f046dc0c6465e081e1ea1e74f0ebeec6dcf7e0f6cd16d06772dd56efee"
+      "bytes": 20726,
+      "sha256": "deaa459ba654e4e07a89aa7eea41fc0bd21d21a965e06f1b0b87ba6cecdfd41f"
     },
     {
       "task": "measure",
@@ -123,8 +123,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21405,
-      "sha256": "145633a3bdef413e962bc44da1b822956abb268a33108fa3ad2c09bd21fe09cc"
+      "bytes": 21513,
+      "sha256": "ac69b22230f376c48e485cbd5272481a478af88310cae6aa685a4d11c387c906"
     },
     {
       "task": "measure",
@@ -132,8 +132,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 22271,
-      "sha256": "23ad2b44aefe4d82473bdfe89b9c5d4ba0ba4b70f5d156cc6f932c1fe8b6ce53"
+      "bytes": 22379,
+      "sha256": "2e897cb923d6e9011c028e9e04277bd3ab65d372739590cd252a86bf29477279"
     },
     {
       "task": "measure",
@@ -141,8 +141,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 23058,
-      "sha256": "3df4276e3ba7ec7720e865aed544e9180fd3e909c26b098db4b460717cd62b1a"
+      "bytes": 23166,
+      "sha256": "696a127eaaf01fc7ffe4ab7e7efa7cf613fcf07710ccb7832c9b78f088ea2d14"
     },
     {
       "task": "logs",
@@ -150,8 +150,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 18959,
-      "sha256": "897851a45ede7010b5b0af4ac5b7047a637d0a3d1d1162dbb023d09db622b1ec"
+      "bytes": 19067,
+      "sha256": "d3217c15040393de1d165414724b3757b1e589ccf51d6c4f8c638ec9a3a87eb2"
     },
     {
       "task": "logs",
@@ -159,8 +159,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 19746,
-      "sha256": "63b3ed7a8c7f844d8fbe12c209c85e26d6a170b2e850ad591a98674b01e9f96d"
+      "bytes": 19854,
+      "sha256": "2d572fc24c627b413f207ce20e523cee2d9e4a48f1919926f5db38373978d372"
     },
     {
       "task": "logs",
@@ -168,8 +168,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20612,
-      "sha256": "f375af05c5dfd45169c867295143700313d71f4e2a4ee5cea8fc371315c5771b"
+      "bytes": 20720,
+      "sha256": "0bbae8f9699d1f838a62e5f38aeee68a2cf6fdb9bf1ae6df902fc5b5df814713"
     },
     {
       "task": "logs",
@@ -177,8 +177,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21399,
-      "sha256": "572b54a99ccbea9cfc489745b879db38c2ab0942668630907793d6c37cf028b0"
+      "bytes": 21507,
+      "sha256": "d6069a6f2d8a0d592c060555481bcac28b599b429e3f9988688b9eba58703cf2"
     },
     {
       "task": "logs",
@@ -186,8 +186,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 19509,
-      "sha256": "165cd9596dbf9da1427a2cd9f68f688671451d13165bc6f7dab290cb43f63ac6"
+      "bytes": 19617,
+      "sha256": "3caabba409d9ce5bcc0248a81503344feff3f9c9d45c5ed8443230f8ec2db91e"
     },
     {
       "task": "logs",
@@ -195,8 +195,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20296,
-      "sha256": "27fc6fbe77ba1d42403bbc7ac7adec2ac9e816d9c0d8eb11db50c08f1448a7a8"
+      "bytes": 20404,
+      "sha256": "de0b92e4fd7d1a3eaa09e2b9d2ee528019b61929336205ba6517a78dde91fe1e"
     },
     {
       "task": "logs",
@@ -204,8 +204,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 21162,
-      "sha256": "0abe1b9284bfa7931d6a4c30a9a3cc44d345457aba83d5575eb64e8b3866f7b4"
+      "bytes": 21270,
+      "sha256": "f32f3c860bb0d3dedf90a6508a1e8e969714a5ebd9b2fffb4f491de32669c042"
     },
     {
       "task": "logs",
@@ -213,8 +213,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21949,
-      "sha256": "a9e7755dd90f142785dc05b8d28a9cfd94a9c8b7cc3b985410e64ff8b81009ea"
+      "bytes": 22057,
+      "sha256": "d6390feca8c27bc09be4c5246359713a18c06952dcd03d1b0ffa8e2391b866f7"
     },
     {
       "task": "traces",
@@ -222,8 +222,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 19267,
-      "sha256": "bac0f323150bbcd291e35228ae680eaecb9cf22ee052e31d25874ec90c3e578c"
+      "bytes": 19375,
+      "sha256": "37d010741c002176b5c663a123fafe7d45c9ab29ccd247a2012a78fbdbeda066"
     },
     {
       "task": "traces",
@@ -231,8 +231,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20054,
-      "sha256": "9f7d4c0c420cc6967c22a1be4a97ff537fc57c5f90bfc61007423a8b1c980683"
+      "bytes": 20162,
+      "sha256": "28f94a9ac223ecba1f768e2fe853c9f11959d759cd5f122322f7baf4085dfe68"
     },
     {
       "task": "traces",
@@ -240,8 +240,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20920,
-      "sha256": "9e861fb1f1888a1b127f67b1050b56f9d615998f6bb224f1f7d8d7045744e043"
+      "bytes": 21028,
+      "sha256": "6c21e1052ffa05bbe8994d8e807d1b11110e18eedaea39159dfafc90c11b3a60"
     },
     {
       "task": "traces",
@@ -249,8 +249,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21707,
-      "sha256": "baccbfc2be66f373ba9d04a1ee7127373b4042c446dba75a18a5c269be89318e"
+      "bytes": 21815,
+      "sha256": "380435d1d7ffb53d26d6872717c85e3e11fa0a5a398df545f1ab404a98ba4920"
     },
     {
       "task": "traces",
@@ -258,8 +258,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 19817,
-      "sha256": "cf1a03be599a313206a9421c6eda05616553bdf5a39e19b40a8a617360ba5e04"
+      "bytes": 19925,
+      "sha256": "ad0e2d7d28bc90f30fe18e694d43a02a44097037f65e6b2ffc20aad1521eaf15"
     },
     {
       "task": "traces",
@@ -267,8 +267,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20604,
-      "sha256": "12696d7685e662d860026160a8d5b5793566565ea8f45f252204327e70dcda5f"
+      "bytes": 20712,
+      "sha256": "5c8480607997fea05e8e83c04190a537e11a8f89fb2fbcaeb740c2799256277c"
     },
     {
       "task": "traces",
@@ -276,8 +276,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 21470,
-      "sha256": "6515b4c974ca0169aa8e2dc5f64c6d81d054b0a41336ab8bb421ca96f73b7411"
+      "bytes": 21578,
+      "sha256": "91d2e00910e0188ab750fd84d54738ab5e8df91b97b1bb27b018435163201788"
     },
     {
       "task": "traces",
@@ -285,8 +285,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 22257,
-      "sha256": "1ae866da67c66d72e11ecb0589dca07ccf927b9345765e37568e6dab7ea81283"
+      "bytes": 22365,
+      "sha256": "9c0870f07b2563b27f538948cf8a9bb16f6db3bf8c29f0e3ed17014fe3858579"
     },
     {
       "task": "incident",
@@ -294,8 +294,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20357,
-      "sha256": "b2ea9d2fcf34659a8624f1b0a1810e208df9e7d308969cd2178634a02d910c90"
+      "bytes": 20465,
+      "sha256": "5f9d9463340a7dcc2325f4490f3d0dfde49558b5db910bdc367908fccc8292f3"
     },
     {
       "task": "incident",
@@ -303,8 +303,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21144,
-      "sha256": "794f3b1f19b710faf5489f3d52ea74fd1bd389155f37765ffcd29a48cf48a20f"
+      "bytes": 21252,
+      "sha256": "c6326664b4ce08d1ce4efa85b0bd57bc78730508d9d4f5b2e7048b740e7aca8d"
     },
     {
       "task": "incident",
@@ -312,8 +312,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 22010,
-      "sha256": "65494f9c9ee39166b099e31cf324348d1b74ace58a9f5169b2c1c2a870ac1d0a"
+      "bytes": 22118,
+      "sha256": "0640c59d6b2021b0a153161df4dfe370a2d0e6b6db144bde0c027b74d413b644"
     },
     {
       "task": "incident",
@@ -321,8 +321,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 22797,
-      "sha256": "e0f843e9b5a84531715cd642a3203ff93824ed5adea555ee73c629564d336138"
+      "bytes": 22905,
+      "sha256": "cd22fed7311d91f4c3ee833584a9eca319956260d669f50c22a44d2816a186c8"
     },
     {
       "task": "incident",
@@ -330,8 +330,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20907,
-      "sha256": "78802f0f3275f49d72f0c27be21e3b983a26a4546aaa17fac15ddf96c96ceb29"
+      "bytes": 21015,
+      "sha256": "cb3be888bcd6d33c71f7fccafb3d29dec2c19a14b59907bc7c4f8f74d39ce6d1"
     },
     {
       "task": "incident",
@@ -339,8 +339,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21694,
-      "sha256": "262576939cc98c2788b5f71510e20a571b5acf6ff63d741a814251f175fa05b8"
+      "bytes": 21802,
+      "sha256": "39a26ded098aa707d26e3a44b73c615d2c86183bae43c1b5a5f2ebedc19efb84"
     },
     {
       "task": "incident",
@@ -348,8 +348,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 22560,
-      "sha256": "8e040c4b8d5026ef3545fc01fc8e56656fd0d46dd62c83266bd2c3ab0c145d9f"
+      "bytes": 22668,
+      "sha256": "fe7415f48c9a9fb04b8037216402a4e7950048d5da38fc0f74e1c330141132bf"
     },
     {
       "task": "incident",
@@ -357,8 +357,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 23347,
-      "sha256": "e1dcd65f45a9380af5ed606eb8339d5ecb220d2603d883f4520072fc9a6adbcb"
+      "bytes": 23455,
+      "sha256": "79df93c3d9326510c2d163822f92da7934bc1a9490d078ea433d5927c1d58a58"
     },
     {
       "task": "inventory",
@@ -366,8 +366,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 18420,
-      "sha256": "b9aec1c279b3d80b3e387182635f46c6bb32e0449a7c799a417d2f056f0549ae"
+      "bytes": 18528,
+      "sha256": "766fe1ce05fdc897b8d309e5203ff61d9afd2d4fb45d60e3b7ffb5ca4613a010"
     },
     {
       "task": "inventory",
@@ -375,8 +375,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 19207,
-      "sha256": "d4bdc33516c8e527104f8550bb3c7b27239853debb82adee4696f28f66592d9d"
+      "bytes": 19315,
+      "sha256": "d83b27d5531842373a1e0a0399e5122b48663eac895c12fc1a417babed4e4a3e"
     },
     {
       "task": "inventory",
@@ -384,8 +384,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20073,
-      "sha256": "da0dcc6e8e9245e894559da61dbebcd5adabbe42b26ae2b6ad04787781ee5f6d"
+      "bytes": 20181,
+      "sha256": "6aaab1325fcd90b9d76d66318d895187c4e90d6b3ad538f36756f149ff3b3852"
     },
     {
       "task": "inventory",
@@ -393,8 +393,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20860,
-      "sha256": "f019fcc30c8ec2064886c81088b88b8959a19ea1affa9dc1e59a3e9c1324dd10"
+      "bytes": 20968,
+      "sha256": "453da99fff77490e6323578ba5eb62213d1df29e92366f948860d12b42f5066f"
     },
     {
       "task": "inventory",
@@ -402,8 +402,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 18970,
-      "sha256": "2528dccfa4a19fe462f82287c86f6d3486998f78bb12c5bba4d3818b286b20eb"
+      "bytes": 19078,
+      "sha256": "106191c006b1e34d206e505c6df0cc07c92a76bbc4be8efa891a067898cd95e4"
     },
     {
       "task": "inventory",
@@ -411,8 +411,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 19757,
-      "sha256": "d6c3bd63e7a1e12282445a4dd18af679381b932aa93a891d744e16fd723ac7a5"
+      "bytes": 19865,
+      "sha256": "ded4cfdaeedd3e912f3169e4111b78395bb01a85efd7127f6cbc6b90afe4bd60"
     },
     {
       "task": "inventory",
@@ -420,8 +420,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20623,
-      "sha256": "9ff520904a0d8c44f0c1a8a7665796a3e18026b1210f5d7b08f1752de891c25d"
+      "bytes": 20731,
+      "sha256": "fa23e123d6bd812f2d706b3e00c91e54e796aa9648dc1508e0ca52e98636ed09"
     },
     {
       "task": "inventory",
@@ -429,8 +429,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21410,
-      "sha256": "47f4af53773eb84904d24296ec29a2a27dcf911ba73d4cf941b8445c49420f51"
+      "bytes": 21518,
+      "sha256": "4cc503c0f85d1ddad3ed2e4f2f91000b5a4be085b43e53bf3053cae4ca44f58a"
     },
     {
       "task": "explain",
@@ -438,8 +438,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 19221,
-      "sha256": "a0e026d1594541267497cbf0e23b5540f0f199abed0ae1cb8d139170ce4c81f7"
+      "bytes": 19329,
+      "sha256": "739c00fdebbfbe0d636ada705aa30e92f7da4dc7c5dedd0578d6624e2befc064"
     },
     {
       "task": "explain",
@@ -447,8 +447,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20008,
-      "sha256": "4d7cd0e7d5aa34225b9685a0ba63c661563b7c008bbe5d30e5809379be1c1750"
+      "bytes": 20116,
+      "sha256": "96e8d7a82cbc98dc1477e8bf98ee898bf34e90279e9ab46e35211290a2963818"
     },
     {
       "task": "explain",
@@ -456,8 +456,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 20874,
-      "sha256": "18464fbaea0e432e81808cc60a7af89fa5281c23b9c463418233f4cadfed22ce"
+      "bytes": 20982,
+      "sha256": "8b5bfff7a6ba1db89dc56044e6b0e383e67f9d3a654b38b763c79512b2bead61"
     },
     {
       "task": "explain",
@@ -465,8 +465,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 21661,
-      "sha256": "57ac841a747fe5f6ceaab6838e16b9db4a9a64ce4d5f631ca5af792607d535ff"
+      "bytes": 21769,
+      "sha256": "7b879aba486168feb0e696db3e4366cb040f41bef21d7381652ac0573da74594"
     },
     {
       "task": "explain",
@@ -474,8 +474,8 @@
       "ledger": false,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 19771,
-      "sha256": "0739f9810b63954514ad105d5733c0a3a1a8ee8db0a793b13f15b2c72bab2ef6"
+      "bytes": 19879,
+      "sha256": "974e7ea16141671fe1464f42b0515e0774d49f8dc875765e4a21aa1b4f966c50"
     },
     {
       "task": "explain",
@@ -483,8 +483,8 @@
       "ledger": false,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 20558,
-      "sha256": "1101fbaa1edcbfe51ca064c2148bf0757386aee4789d19c0626b9f3abc8c01ff"
+      "bytes": 20666,
+      "sha256": "65859aface0fc87958de8ac39ec8f2bd5c9414eb7a43293ea6e5539b5e30a256"
     },
     {
       "task": "explain",
@@ -492,8 +492,8 @@
       "ledger": true,
       "code": false,
       "guide": "guide-prometheus.md",
-      "bytes": 21424,
-      "sha256": "5c3d2bf8159d27afe891e6757e40f893d9542c859c9599b28ffa8dff5acbf2d0"
+      "bytes": 21532,
+      "sha256": "c6d29671a60747fb62ce352638a7bed348ccccd4d11c2386181093fc66c3708b"
     },
     {
       "task": "explain",
@@ -501,8 +501,8 @@
       "ledger": true,
       "code": true,
       "guide": "guide-prometheus.md",
-      "bytes": 22211,
-      "sha256": "e0a3fd18b86fbea7a282f2cfd4c490ecf4d2cc8732849c2831ac48f49c3d6e6b"
+      "bytes": 22319,
+      "sha256": "3c8f25f523ab2672068bf4385a7c3a0894a88312480a043342049e3f539e5fc4"
     }
   ],
   "build": [

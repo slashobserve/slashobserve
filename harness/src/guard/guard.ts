@@ -86,6 +86,7 @@ export type GuardState = {
   writeKeys: string[]
   writes: number
   unchecked: Array<Unchecked & { tool: string }>
+  checked?: string[]
   evidence: answer.Evidence
   sentBack: Latches
   watch: { ledger: boolean; grounding: boolean }
@@ -194,6 +195,7 @@ export function newGuardState(options: GuardOptions): GuardState {
     writeKeys: [],
     writes: 0,
     unchecked: [],
+    checked: [],
     evidence: answer.noEvidence(),
     sentBack: {
       absence: false,
@@ -809,6 +811,7 @@ export class Guard {
         ...adm,
         readsRefused: s.window.refused,
         unchecked: this.uncheckedReads(),
+        checked: [...(s.checked ?? [])],
       }
     }
     return adm
@@ -936,6 +939,14 @@ export class Guard {
       }
     } else if (!result.isError) {
       s.unchecked = s.unchecked.filter((u) => !same(u))
+      const checked = (s.checked ??= [])
+      if (
+        readsData(call.name) &&
+        !checked.includes(datasource) &&
+        checked.length < text.maxChecked
+      ) {
+        checked.push(datasource)
+      }
     }
   }
 

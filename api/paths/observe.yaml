@@ -581,9 +581,11 @@ observe-id-share:
       mcp: [share_answer]
     summary: Share the answer of a private question in a comment thread.
     description: >-
-      A private question (`kind` `ask` with a `chat_id`, about a dashboard or an observation) is read only by its requester and Admins and writes nothing shared.
+      A private question (`kind` `ask` with a `chat_id`) is read only by its requester and Admins and writes nothing shared.
       This shows its answer to everyone who can read what it was about: it opens a comment thread there at the question's panel, block or anchor, with the prompt as the caller's message and the agent's answer as the reply, and on an observation it also writes the answer onto the page.
       With `thread_id` the two are added to that thread instead, which must be on the same dashboard or observation.
+      A question asked on Home, about no dashboard or observation, is shared only into an observation the caller can comment in: `observation_id` adds the two to its page thread, opening it when there is none, and `thread_id` to a thread on an observation; neither writes the answer onto the page.
+      `GET /observe/{id}/share-preview` with the same target shows what would be shared first.
       Both are written in one transaction and the run is shared once; a repeat call answers 200 with `replayed` true and the first thread.
       Only the requester may call it, with Comment there; anyone else, an Admin included, gets 404.
       The request itself and the rest of its chat stay readable only by the requester and Admins, and the answer is then read through the thread.
@@ -598,7 +600,11 @@ observe-id-share:
               thread_id:
                 type: string
                 format: uuid
-                description: A thread on the same dashboard or observation to add the question and answer to; omit to open a new one.
+                description: A thread on the same dashboard or observation to add the question and answer to; omit to open a new one. For a question asked on Home, a thread on an observation.
+              observation_id:
+                type: string
+                format: uuid
+                description: For a question asked on Home only, the observation whose page thread gets the question and answer; not with `thread_id`.
     responses:
       "200":
         description: The run was already shared; nothing changed.
@@ -614,7 +620,7 @@ observe-id-share:
               $ref: "../openapi.yaml#/components/schemas/AnswerShared"
       "400":
         description: >-
-          The body is not valid, or `thread_id` is not a thread you can comment in on the dashboard or observation the question was about (`invalid_thread`).
+          The body is not valid, or the target is refused with `invalid_thread` and the reason: `thread_id` is not a thread you can comment in on the dashboard or observation the question was about, `observation_id` was sent for a question about a dashboard or observation or names one you cannot comment in, both were sent, or a question asked on Home names no observation.
         content:
           application/json:
             schema:
@@ -627,7 +633,7 @@ observe-id-share:
         $ref: "../openapi.yaml#/components/responses/NotFound"
       "409":
         description: >-
-          The request is not a private question (`not_shareable`) or has not finished with an answer (`no_answer`).
+          The request is not a private question asked in a chat (`not_shareable`) or has not finished with an answer (`no_answer`).
           Or the answer's evidence reads a datasource only Admins can query and the dashboard or observation is not in a folder only Admins can read (`restricted_content`, naming the `datasource`).
           Or the request read data only Admins can query, such as the audit trail, and the dashboard or observation is not in a folder only Admins can read (`restricted_answer`, saying why); keep such an answer in the chat, or share it where only Admins read.
         content:
@@ -636,6 +642,63 @@ observe-id-share:
               anyOf:
                 - $ref: "../openapi.yaml#/components/schemas/Error"
                 - $ref: "../openapi.yaml#/components/schemas/RestrictedContentError"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+observe-id-share-preview:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: previewObserveRequestAnswerShare
+    x-audit: { none: "read of the requester's own answer; nothing leaves private until the share", target: { kind: run, id: path.id } }
+    summary: Show what sharing the answer of a private question would make readable.
+    description: >-
+      Returns exactly what `POST /observe/{id}/share` with the same `thread_id` or `observation_id` would show to others: the question, the window, the claims, every evidence panel with its datasources and window, what was checked and not checked, the thread it would join, and what stays private.
+      When the answer reads a datasource only Admins can query, `restricted` says which evidence does, whether the share would be refused, and how many people in the target thread are not Admins.
+      The refusal stands even when evidence is left out, because the answer's text may carry what the restricted reads returned; keep such an answer in the chat, or share it where only Admins read.
+      Only the requester may call it, with Comment on the target; anyone else, an Admin included, gets 404. Nothing is written.
+    parameters:
+      - name: thread_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        description: The thread the share would join, as in `POST /observe/{id}/share`.
+      - name: observation_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        description: For a question asked on Home only, the observation the share would go to.
+    responses:
+      "200":
+        description: What the share would show.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SharePreview"
+      "400":
+        description: A parameter is not a UUID (`invalid_request`), or the target is refused with `invalid_thread` and the reason, as for the share.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The request is not a private question asked in a chat (`not_shareable`), has not finished with an answer (`no_answer`), or is already shared (`already_shared`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 observe-id-cancel:

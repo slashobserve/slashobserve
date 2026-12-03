@@ -238,3 +238,12 @@ SELECT EXISTS (SELECT 1 FROM oauth_grants WHERE id = @id AND oauth_grant_live(oa
 
 -- name: ListAnsweredRuns :many
 SELECT agent_request_id::uuid FROM findings WHERE agent_request_id = ANY(@run_ids::uuid[]);
+
+-- name: CountThreadPeopleNotAdmins :one
+SELECT count(*)::int FROM users u
+WHERE u.role <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
+  SELECT m.author_id FROM thread_messages m WHERE m.thread_id = @thread_id AND m.author_kind = 'user'
+  UNION
+  SELECT tm.user_id FROM thread_mentions tm JOIN thread_messages m ON m.id = tm.message_id
+  WHERE m.thread_id = @thread_id AND tm.user_id IS NOT NULL
+);

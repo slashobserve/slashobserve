@@ -55,6 +55,23 @@ func (q *Queries) CountObservationMessages(ctx context.Context, observationIds [
 	return items, nil
 }
 
+const countThreadPeopleNotAdmins = `-- name: CountThreadPeopleNotAdmins :one
+SELECT count(*)::int FROM users u
+WHERE u.role <> 'admin' AND u.deactivated_at IS NULL AND u.id IN (
+  SELECT m.author_id FROM thread_messages m WHERE m.thread_id = $1 AND m.author_kind = 'user'
+  UNION
+  SELECT tm.user_id FROM thread_mentions tm JOIN thread_messages m ON m.id = tm.message_id
+  WHERE m.thread_id = $1 AND tm.user_id IS NOT NULL
+)
+`
+
+func (q *Queries) CountThreadPeopleNotAdmins(ctx context.Context, threadID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countThreadPeopleNotAdmins, threadID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createMessage = `-- name: CreateMessage :one
 WITH clock AS (SELECT coalesce($13::timestamptz, clock_timestamp()) AS at)
 INSERT INTO thread_messages (

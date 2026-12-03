@@ -252,6 +252,8 @@ paths:
     $ref: "./paths/observe.yaml#/observe-id-observation"
   /observe/{id}/share:
     $ref: "./paths/observe.yaml#/observe-id-share"
+  /observe/{id}/share-preview:
+    $ref: "./paths/observe.yaml#/observe-id-share-preview"
   /observe/{id}/build/panels/{panel_id}/data:
     $ref: "./paths/observe.yaml#/observe-id-build-panels-panel-id-data"
   /observe/{id}/build/variables/{name}/values:
@@ -6506,6 +6508,13 @@ components:
           additionalProperties: false
           required: [facts, trace_ids, queries]
           properties:
+            panels:
+              type: array
+              maxItems: 8
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The finding's evidence panels that show this cause, `evidence-1` being the first; empty when the agent named none, and for a finding saved before cause panels existed.
             facts:
               type: array
               maxItems: 12
@@ -6544,6 +6553,13 @@ components:
         stated:
           type: boolean
           description: True when the finding states the cause, a medium or high one or any unscored one; false for an unconfirmed cause.
+        reads:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: >-
+            How many distinct reads back this cause, counted at save: each query its cited facts came from (each cited fact when the run kept no queries), each query of its cited evidence panels not already counted, and each cited trace.
+            Null for a finding saved before reads were counted.
     FindingUnverified:
       type: object
       additionalProperties: false
@@ -6609,12 +6625,294 @@ components:
         no_incident:
           type: boolean
           description: True when the investigation found nothing wrong.
+        strength:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: The `reads` of the root cause, the first stated cause that is not a knock-on, so a reader can show how many reads confirm it; null when there is no such cause or its reads were not counted.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/FindingHypothesis"
+          description: >-
+            The possible causes the investigation tested and settled, each `confirmed` or `ruled_out` with the evidence panels that decided it.
+            When the agent sent no `ruled_out`, that list holds the text of each ruled-out hypothesis for readers that do not show hypotheses.
+            Empty when the agent listed none, outside an investigation, and for a finding saved before hypotheses existed.
         unverified:
           type: array
           maxItems: 20
           items:
             $ref: "#/components/schemas/FindingUnverified"
           description: The figures, root cause component and onset in the finding that the grounding check did not find in what the run read, when `SLASHOBSERVE_AGENT_FINDING_GROUNDING` is `enforce`; empty when the check found none or did not run.
+    SharePreview:
+      type: object
+      additionalProperties: false
+      required: [run_id, finding_id, question, from, to, as_of, target, shared, not_shared, restricted]
+      description: Exactly what `POST /observe/{id}/share` with the same target would make readable to others; nothing here is written.
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        finding_id:
+          type: string
+          format: uuid
+          description: The answer that would be shared.
+        question:
+          type: string
+          description: The prompt, posted as the requester's message.
+        from:
+          type: string
+          format: date-time
+          description: The start of the answer's window.
+        to:
+          type: string
+          format: date-time
+          description: The end of the answer's window.
+        as_of:
+          type: string
+          format: date-time
+          nullable: true
+          description: The time the answer was read at, when the run kept it.
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind, id, thread_id, new_thread, on_the_page]
+          properties:
+            kind:
+              type: string
+              enum: [dashboard, observation]
+              description: What the thread is on.
+            id:
+              type: string
+              format: uuid
+              description: The dashboard or observation.
+            thread_id:
+              type: string
+              format: uuid
+              nullable: true
+              description: The thread the question and answer would join; null when a new thread would be opened.
+            new_thread:
+              type: boolean
+              description: True when a new thread would be opened.
+            on_the_page:
+              type: boolean
+              description: True when the answer would also be written onto the observation's page, which only a question about that observation without `thread_id` does.
+        shared:
+          type: object
+          additionalProperties: false
+          required: [title, lead, claims, evidence, checked, not_checked]
+          description: The parts of the answer readers of the thread would see.
+          properties:
+            title:
+              type: string
+            lead:
+              type: string
+              description: The answer's first line, as plain text.
+            claims:
+              type: array
+              maxItems: 8
+              items:
+                $ref: "#/components/schemas/FindingClaim"
+            evidence:
+              type: array
+              maxItems: 8
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, title, datasources, from, to]
+                properties:
+                  id:
+                    type: string
+                    pattern: "^evidence-[1-8]$"
+                  title:
+                    type: string
+                  datasources:
+                    type: array
+                    items:
+                      type: string
+                    description: The uids of the datasources the panel's queries read.
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+              description: Every evidence panel, each in its window; readers run its queries under their own access.
+            checked:
+              type: array
+              items:
+                type: string
+            not_checked:
+              type: array
+              items:
+                $ref: "#/components/schemas/FindingNotChecked"
+        not_shared:
+          type: array
+          items:
+            type: string
+            enum: [chat, steps, ledger, unverified, usage]
+          description: >-
+            What stays readable only by the requester and Admins whatever the target: the rest of the `chat`, the run's `steps` and the reads behind them, the hypothesis `ledger`, the grounding check's `unverified` list and the run's `usage`.
+        restricted:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [code, run_read, datasources, evidence, refused, readers_without_access]
+          description: Null when the answer reads nothing only Admins can query; otherwise why it is kept with Admins.
+          properties:
+            code:
+              type: string
+              enum: [restricted_content, restricted_answer]
+              description: The code `POST /observe/{id}/share` answers when `refused` is true.
+            run_read:
+              type: boolean
+              description: True when the run read a datasource only Admins can query, so the answer's text may carry what it read even where no evidence panel does.
+            datasources:
+              type: array
+              items:
+                type: string
+              description: The uids of the Admins-only datasources the evidence reads.
+            evidence:
+              type: array
+              items:
+                type: string
+                pattern: "^evidence-[1-8]$"
+              description: The evidence panels that read them.
+            refused:
+              type: boolean
+              description: True when the share would be refused because the dashboard or observation is not in a folder only Admins can read; leaving evidence out does not change this, because the answer's text may carry the restricted figures.
+            readers_without_access:
+              type: integer
+              minimum: 0
+              description: How many people who are not Admins wrote in or were mentioned in the target thread, so could not read the restricted evidence; 0 for a new thread.
+    FindingHypothesis:
+      type: object
+      additionalProperties: false
+      required: [text, status, evidence, detail]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: The possible cause in a few words, as plain text.
+        status:
+          type: string
+          enum: [confirmed, ruled_out]
+          description: "`confirmed` when the reads support it, `ruled_out` when they exclude it."
+        evidence:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            pattern: "^evidence-[1-8]$"
+          description: The finding's evidence panels that decided it; empty when the agent named none.
+        detail:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: One plain line on what decided it; null when there is none.
+    FindingNotChecked:
+      type: object
+      additionalProperties: false
+      required: [name, datasource, reason, note]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: The store, signal or service not checked, such as payment logs; the datasource uid when the agent gave no name.
+        datasource:
+          type: string
+          nullable: true
+          maxLength: 40
+          description: The datasource uid, when the item is one datasource; null otherwise.
+        reason:
+          type: string
+          enum: [unreachable, no_access, no_match, timed_out, out_of_scope, not_a_source]
+          description: >-
+            Why it was not checked: `unreachable` (the datasource did not answer), `no_access` (the requester cannot query it), `no_match` (reads ran but no line or series matched), `timed_out` (a read did not finish in time, or the server was too busy to send it), `out_of_scope` (outside what the question asked), or `not_a_source` (it holds nothing about this question).
+        note:
+          type: string
+          nullable: true
+          maxLength: 200
+          description: One plain line saying more, shown as text; null when there is none.
+    FindingEvidenceWindow:
+      type: object
+      additionalProperties: false
+      required: [panel_id, from, to, own]
+      properties:
+        panel_id:
+          type: string
+          pattern: "^evidence-[1-8]$"
+          description: The evidence panel, `evidence-1` for the first.
+        from:
+          type: string
+          format: date-time
+          description: The start of the window the panel's query was checked in.
+        to:
+          type: string
+          format: date-time
+          description: The end of that window.
+        own:
+          type: boolean
+          description: True when the agent gave this panel a window other than the finding's, such as a baseline before the incident; false when it is the finding's `from` and `to`.
+    FindingClaimFigure:
+      type: object
+      additionalProperties: false
+      required: [text, value, unit, quantity]
+      description: One number a claim states, so a reader can show it in a monospace face and line it up with the same figure of another run.
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The number exactly as the claim's `text` writes it, such as "37/min" or "at least 1250"; it always occurs in `text`.
+        value:
+          type: number
+          description: The value the figure stands for, in `unit`; for a built-in agent's claim it is the value of the fact the figure cites, converted to the unit it is shown in.
+        unit:
+          type: string
+          nullable: true
+          maxLength: 16
+          description: The unit of `value`, such as "ms", "%" or "/min"; null when the figure has none.
+        quantity:
+          type: string
+          nullable: true
+          maxLength: 80
+          description: What the figure measures in a few words, such as "checkout 5xx per minute", for matching it across runs; null when the agent named none, which the built-in agent never does.
+    FindingClaim:
+      type: object
+      additionalProperties: false
+      required: [text, figures, evidence, inferred]
+      description: >-
+        One sentence of the answer.
+        Claim text is agent text: render it as plain text, never as Markdown or HTML.
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: The sentence, one line with no Markdown; a built-in agent's citations of facts are already written out as their values.
+        figures:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/FindingClaimFigure"
+          description: >-
+            The numbers the sentence states, in the order the agent gave them.
+            The built-in agent's figures are exactly the facts the sentence cites, each read by the run and checked by its grounding; a connected agent's are its own.
+            Empty when the sentence states no number or the agent listed none.
+        evidence:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            pattern: "^evidence-[1-8]$"
+          description: The ids of the finding's evidence panels that show the claim, such as `evidence-1`; each is the `id` of a panel in `evidence`, numbered E1 to E8 in that order.
+        inferred:
+          type: boolean
+          description: True when the claim cites no evidence panel, so the agent reasoned it from what it read rather than showing it.
     FindingAskOn:
       type: object
       additionalProperties: false
@@ -6693,10 +6991,53 @@ components:
           description: The finding as Markdown of at most 400 words.
         evidence:
           type: array
-          maxItems: 4
+          maxItems: 8
           items:
             type: object
-          description: Up to 4 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-4`.
+          description: >-
+            Up to 8 panel Specs whose queries were checked when the finding was saved, with ids `evidence-1` to `evidence-8`, each in its window in `evidence_windows`.
+            A finding saved before evidence windows existed has at most 4.
+        evidence_windows:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingEvidenceWindow"
+          description: >-
+            The window of each `evidence` panel, in the same order: the panel's own window when the agent gave it one, else the finding's `from` and `to`.
+            `GET /findings/{id}/panels/{panel_id}/data` reads a panel in this window when the request sends no `from` and `to`.
+        claims:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingClaim"
+          description: >-
+            The answer as one-sentence claims, in the order of `markdown`, each with the evidence panels that show it.
+            `markdown` stays the whole answer for readers that do not show claims.
+            Empty when the agent listed none, and for every finding saved before claims existed.
+        checked:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: >-
+            The uids of the datasources the answer was read from.
+            For the built-in agent the server records every datasource a read of the run returned from, whatever the model says; a connected agent lists its own.
+            A uid may name a datasource the reader cannot query, or one since removed; show the uid then.
+            Empty when the agent listed none, and for every finding saved before coverage existed.
+        not_checked:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/FindingNotChecked"
+          description: >-
+            What the answer did not check and why, the agent's own items first.
+            For the built-in agent the server adds each datasource whose read did not finish (`timed_out` or `unreachable`), unless it is in `checked` or already listed.
+            The Markdown still ends with the same caveat for readers that do not show this list.
+        reads_refused:
+          type: integer
+          minimum: 0
+          maximum: 1000
+          description: How many of the built-in agent's reads were refused after the run reached its limit of model calls, so the counts may be partial; 0 for a connected agent and when none was refused.
         suggested_change:
           type: string
           nullable: true
@@ -6753,6 +7094,20 @@ components:
         no_incident:
           type: boolean
           description: True when the investigation found nothing wrong.
+        strength:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: The `reads` of the root cause, the first stated cause that is not a knock-on, so a reader can show how many reads confirm it; null when there is no such cause or its reads were not counted.
+        hypotheses:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/FindingHypothesis"
+          description: >-
+            The possible causes the investigation tested and settled, each `confirmed` or `ruled_out` with the evidence panels that decided it.
+            When the agent sent no `ruled_out`, that list holds the text of each ruled-out hypothesis for readers that do not show hypotheses.
+            Empty when the agent listed none, outside an investigation, and for a finding saved before hypotheses existed.
         unverified:
           type: array
           maxItems: 20

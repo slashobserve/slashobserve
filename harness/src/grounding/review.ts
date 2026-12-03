@@ -434,7 +434,13 @@ function textsOf(in_: FindingInput): string[] {
   for (const c of in_.causes ?? []) {
     texts.push(c.mechanism ?? "")
   }
-  return [...texts, ...(in_.ruled_out ?? []), ...(in_.next_steps ?? [])]
+  return [
+    ...texts,
+    ...(in_.claims ?? []),
+    ...(in_.ruled_out ?? []),
+    ...(in_.next_steps ?? []),
+    ...(in_.hypotheses ?? []),
+  ]
 }
 
 export function review(
@@ -457,15 +463,16 @@ export function review(
   const answers = in_.answers ?? []
   const markdown = in_.markdown ?? ""
   const impact = in_.impact ?? ""
+  const claims = in_.claims ?? []
   out.add(...answerProblems(ledger, answers))
-  out.add(...unstated(ledger, answers, markdown, impact))
-  out.add(...conflicts(ledger, markdown, impact))
+  out.add(...unstated(ledger, answers, markdown, impact, ...claims))
+  out.add(...conflicts(ledger, markdown, impact, ...claims))
   const seen = sortedReads(r)
-  for (const text of [markdown, impact]) {
+  for (const text of [markdown, impact, ...claims]) {
     out.add(...figureProblems(ledger, seen, text, q))
   }
   const known = knownIDs(r, ledger)
-  for (const text of [markdown, impact]) {
+  for (const text of [markdown, impact, ...claims]) {
     out.add(...traceIDProblems(text, known))
   }
   out.add(...nameAndTimeProblems(r, in_))

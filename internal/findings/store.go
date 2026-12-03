@@ -25,6 +25,28 @@ type store struct {
 
 type conclude func(q *dbsqlc.Queries) (id pgtype.UUID, created bool, err error)
 
+type answerParts struct {
+	claims, windows, coverage, hypotheses []byte
+}
+
+func encodeParts(in SaveInput) (answerParts, error) {
+	var out answerParts
+	var err error
+	if out.claims, err = encodeClaims(in.Claims); err != nil {
+		return answerParts{}, err
+	}
+	if out.windows, err = encodeWindows(in.Windows); err != nil {
+		return answerParts{}, err
+	}
+	if out.coverage, err = encodeCoverage(in.Coverage); err != nil {
+		return answerParts{}, err
+	}
+	if out.hypotheses, err = encodeHypotheses(in.Structured.Hypotheses); err != nil {
+		return answerParts{}, err
+	}
+	return out, nil
+}
+
 func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclude conclude) (Finding, bool, error) {
 	cols, err := by.Columns()
 	if err != nil {
@@ -36,6 +58,10 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 	}
 	cause := rootCauseColumns(in.Structured.RootCause)
 	unverified, causes, err := encodeChecks(in)
+	if err != nil {
+		return Finding{}, false, err
+	}
+	parts, err := encodeParts(in)
 	if err != nil {
 		return Finding{}, false, err
 	}
@@ -81,6 +107,10 @@ func (s *store) insert(ctx context.Context, by actor.Actor, in SaveInput, conclu
 			NoIncident:         pgtype.Bool{Bool: true, Valid: in.Structured.NoIncident},
 			Unverified:         unverified,
 			Causes:             causes,
+			Claims:             parts.claims,
+			EvidenceWindows:    parts.windows,
+			Coverage:           parts.coverage,
+			Hypotheses:         parts.hypotheses,
 		})
 		if err != nil {
 			return err
@@ -322,6 +352,9 @@ func findingOf(r dbsqlc.Finding, observationFolder pgtype.UUID, requestTo pgtype
 		ObserveWorthy:   r.ObserveWorthy,
 		Structured:      StructuredOf(r),
 		Unverified:      UnverifiedOf(r.Unverified),
+		Claims:          claimsOf(r.Claims),
+		Coverage:        coverageOf(r.Coverage),
+		Windows:         windowsOf(r.EvidenceWindows),
 		Actor: actor.FromColumns(actor.Columns{
 			Kind: r.CreatedByKind, ID: r.CreatedByID, Name: r.CreatedByName,
 			Origin: r.Origin, Client: r.OriginClient, RunID: r.AgentRequestID,
@@ -422,5 +455,6 @@ func StructuredOf(r dbsqlc.Finding) Structured {
 		s.RootCause = &RootCause{Component: r.RootCauseComponent.String, Kind: r.RootCauseKind.String, Summary: r.RootCauseSummary.String}
 	}
 	s.Causes = causesOf(r.Causes, s.RootCause, s.Onset, s.Confidence)
+	s.Hypotheses = hypothesesOf(r.Hypotheses)
 	return s
 }

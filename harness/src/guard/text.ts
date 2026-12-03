@@ -10,6 +10,7 @@ export const maxChangesPerPanel = 4
 export const maxChurnedSavesInRow = 3
 export const maxWritesPerAttempt = 8
 export const maxUnchecked = 8
+export const maxChecked = 20
 export const maxReasonsShown = 2
 export const limitGrowth = 3
 export const quietTurnsToNudge = 2
@@ -53,7 +54,7 @@ export const messageReminder =
   "You read for two turns without changing your hypotheses. Send the updated ledger with your next reads, or call save_finding."
 
 export const faultNoEvidence =
-  "the finding gives counts but no evidence panel: add 1 to 4 evidence panels whose queries you ran and that returned data, so the numbers can be checked; if no query returned data, send it again unchanged"
+  "the finding gives counts but no evidence panel: add 1 to 8 evidence panels whose queries you ran and that returned data, so the numbers can be checked; if no query returned data, send it again unchanged"
 export const faultTitle =
   "the title names a cause, but the text calls it likely or unconfirmed: title the symptom you saw instead, such as the service and what failed, or send it again unchanged when you did confirm the cause"
 export const faultNoMetrics =

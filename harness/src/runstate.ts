@@ -525,6 +525,9 @@ export class RunState implements Watch {
     if (adm.unchecked !== undefined) {
       sent["unchecked"] = adm.unchecked
     }
+    if (adm.checked !== undefined) {
+      sent["checked"] = adm.checked
+    }
     return { refused: false, args: sent, hints }
   }
 

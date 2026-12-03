@@ -446,7 +446,7 @@ var agentToolTextAllowances = map[string]int{
 	nameListActivity:  3600,
 	nameQueryInstant:  2300,
 	nameReportRun:     4800,
-	nameSaveFinding:   6700,
+	nameSaveFinding:   8600,
 	nameStartRun:      2200,
 	nameUpdatePanels:  3700,
 }
@@ -555,7 +555,7 @@ func TestSaveFindingOffersAskOnDashboardOnlyToAHomeRun(t *testing.T) {
 func TestToolTextNamesTheEvidenceRuleAndTheClickHouseErrorStatus(t *testing.T) {
 	byName := toolsByName(t)
 	for name, want := range map[string]string{
-		nameSaveFinding: "with counts, 1 to 4 evidence panels",
+		nameSaveFinding: "with counts, 1 to 8 evidence panels",
 		nameTraceStats:  "StatusCode = 'Error' (StatusCode is Unset, Ok or Error)",
 	} {
 		tool, ok := byName[name]

@@ -184,9 +184,9 @@ func TestOfferedInSplitsTheToolsByMode(t *testing.T) {
 func TestSaveFindingRefusesWhatAFindingCannotHold(t *testing.T) {
 	r := newFindingRig(t)
 	run := investigateRun(time.Time{}, time.Time{})
-	five := []string{}
-	for i := range 5 {
-		five = append(five, evidencePanel(fmt.Sprintf("P%d", i), "up"))
+	nine := []string{}
+	for i := range 9 {
+		nine = append(nine, evidencePanel(fmt.Sprintf("P%d", i), "up"))
 	}
 	cases := []struct {
 		name, input, code, message string
@@ -197,7 +197,7 @@ func TestSaveFindingRefusesWhatAFindingCannotHold(t *testing.T) {
 		{"control character", findingBody("checkout\u0007 failed"), codeInvalidRequest, "markdown must not contain control characters other than line breaks and tabs; remove them"},
 		{"override character", findingBody("checkout\u202e failed"), codeInvalidRequest, "markdown must not contain bidirectional override characters (U+202A to U+202E, U+2066 to U+2069); remove them"},
 		{"invisible only", findingBody("\u200b"), codeInvalidRequest, "markdown has no visible character; enter 1 to 4000 characters of visible text"},
-		{"five panels", findingBody("checkout failed", five...), codeInvalidRequest, "evidence takes at most 4 panels"},
+		{"nine panels", findingBody("checkout failed", nine...), codeInvalidRequest, "evidence takes at most 8 panels"},
 		{"a text panel", findingBody("checkout failed", `{"type":"text","title":"Notes","content":"hi"}`), codeInvalidRequest, "evidence[0] must be a data panel with queries, not text"},
 		{"half a window", `{"markdown":"checkout failed","from":"now-1h"}`, codeInvalidRequest, "from and to go together"},
 	}
@@ -859,5 +859,165 @@ func TestMarkdownWithoutSuggestedChangeOnlyWhenTheFieldIsSet(t *testing.T) {
 	}
 	if got := markdownWithoutSuggestedChange(in, "Add a p99 panel."); got != "Errors doubled." {
 		t.Errorf("field set: got %q", got)
+	}
+}
+
+func TestSaveFindingKeepsEachClaimWithTheEvidenceItCites(t *testing.T) {
+	r := newFindingRig(t)
+	run := Run{Mode: ModeCreate, Prompt: "what is going on with checkout"}
+	body := `{"markdown":"Checkout 5xx rose to 37/min.","evidence":[` + evidencePanel("Errors", "up") + `],"claims":[` +
+		`{"text":"Checkout 5xx rose to 37/min.","evidence":["evidence-1"],"figures":[{"text":"37/min","value":37,"unit":"/min"}]},` +
+		`{"text":"Frontend errors repeat the checkout failures."}]}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, body)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Claims) != 2 || f.Claims[0].Evidence[0] != "evidence-1" || f.Claims[0].Figures[0].Value != 37 || !f.Claims[1].Inferred() {
+		t.Errorf("claims = %+v", f.Claims)
+	}
+	res = r.callIn(t, &Run{Mode: ModeCreate, Prompt: "again"}, editorCaller, nameSaveFinding, `{"markdown":"x","claims":[{"text":"x","evidence":["evidence-1"]}]}`)
+	if body, ok := res.Content.(errorBody); !res.IsError || !ok || !strings.Contains(body.Message, "claims[0].evidence names evidence-1") {
+		t.Errorf("a claim citing a panel the finding lacks: %#v", res.Content)
+	}
+}
+
+func TestEvidenceWindowsKeepOnlyAWindowOtherThanTheFindings(t *testing.T) {
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	from, to := now.Add(-time.Hour), now
+	panels := []json.RawMessage{
+		json.RawMessage(`{"type":"timeseries","title":"a","from":"now-6h","to":"now-5h"}`),
+		json.RawMessage(`{"type":"timeseries","title":"b","from":"now-1h","to":"now"}`),
+		json.RawMessage(`{"type":"timeseries","title":"c"}`),
+	}
+	out, windows, res, ok := evidenceWindows(panels, from, to, now)
+	if !ok {
+		t.Fatalf("refused: %#v", res.Content)
+	}
+	if len(windows) != 1 || !windows["evidence-1"].From.Equal(now.Add(-6*time.Hour)) || !windows["evidence-1"].To.Equal(now.Add(-5*time.Hour)) {
+		t.Fatalf("windows = %+v, want only evidence-1 at 6h to 5h ago", windows)
+	}
+	for i, raw := range out[:2] {
+		if strings.Contains(string(raw), `"from"`) || strings.Contains(string(raw), `"to"`) {
+			t.Errorf("evidence[%d] still carries its window: %s", i, raw)
+		}
+	}
+	if string(out[2]) != string(panels[2]) {
+		t.Errorf("a panel without a window changed: %s", out[2])
+	}
+	for _, bad := range []string{
+		`{"type":"timeseries","from":"now-1h"}`,
+		`{"type":"timeseries","from":1,"to":2}`,
+		`{"type":"timeseries","from":"now","to":"now-1h"}`,
+	} {
+		if _, _, _, ok := evidenceWindows([]json.RawMessage{json.RawMessage(bad)}, from, to, now); ok {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
+
+func TestSaveFindingKeepsAnEvidencePanelsOwnWindow(t *testing.T) {
+	r := newFindingRig(t)
+	run := Run{Mode: ModeCreate, Prompt: "what is going on with checkout"}
+	own := `{"type":"timeseries","title":"Before","datasource":"` + fakeUID + `","queries":[{"query":"up"}],"from":"2026-02-01T10:00:00Z","to":"2026-02-01T11:00:00Z"}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, `{"markdown":"Checkout 5xx rose.","evidence":[`+evidencePanel("Errors", "up")+`,`+own+`]}`)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 2, 1, 10, 0, 0, 0, time.UTC)
+	if _, shared := f.Windows["evidence-1"]; shared || !f.WindowOf("evidence-2").From.Equal(want) || len(f.Evidence) != 2 {
+		t.Errorf("windows = %+v, want only evidence-2 from %v", f.Windows, want)
+	}
+}
+
+func TestACoverageNamesWhatTheRunDidNotFinishReading(t *testing.T) {
+	ctx := WithReadsRefused(WithUnchecked(t.Context(), []Unchecked{
+		{Datasource: "prom", Code: string(queryproxy.CodeQueryTimeout)},
+		{Datasource: "loki", Code: string(queryproxy.CodeDatasourceDown)},
+		{Datasource: "tempo", Code: string(queryproxy.CodeTooManyRequests)},
+	}), 3)
+	in := findingInput{Checked: []string{"prom"}, NotChecked: []findings.NotCheckedInput{{Name: "payment logs", Reason: findings.NotCheckedNoAccess}}}
+	save, res, ok, err := withCoverage(ctx, findings.SaveInput{}, in)
+	if err != nil || !ok {
+		t.Fatalf("refused: %#v, %v", res.Content, err)
+	}
+	got := save.Coverage
+	if got.ReadsRefused != 3 || len(got.NotChecked) != 3 {
+		t.Fatalf("coverage = %+v, want the agent's item, loki and tempo, and 3 refused reads", got)
+	}
+	if got.NotChecked[1].Datasource != "loki" || got.NotChecked[1].Reason != findings.NotCheckedUnreachable || got.NotChecked[2].Reason != findings.NotCheckedTimedOut {
+		t.Errorf("not checked = %+v", got.NotChecked)
+	}
+	if _, res, ok, _ := withCoverage(t.Context(), findings.SaveInput{}, findingInput{NotChecked: []findings.NotCheckedInput{{Name: "x", Reason: "skipped"}}}); ok || !res.IsError {
+		t.Errorf("an unknown reason was accepted")
+	}
+}
+
+func TestSaveFindingKeepsWhatItCheckedAndWhatNot(t *testing.T) {
+	r := newFindingRig(t)
+	run := Run{Mode: ModeCreate, Prompt: "what is going on with checkout"}
+	body := `{"markdown":"Checkout 5xx rose.","checked":["` + fakeUID + `"],"not_checked":[{"name":"payment logs","reason":"no_access"}]}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, body)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Coverage.Checked) != 1 || len(f.Coverage.NotChecked) != 1 || f.Coverage.NotChecked[0].Reason != findings.NotCheckedNoAccess {
+		t.Errorf("coverage = %+v", f.Coverage)
+	}
+}
+
+func TestAnInvestigationKeepsItsHypothesesAndTheReadsBehindItsCause(t *testing.T) {
+	r := newFindingRig(t)
+	run := investigateRun(time.Time{}, time.Time{})
+	body := `{"markdown":"Cart failed after the deploy.","evidence":[` + evidencePanel("Errors", "up") + `],` +
+		`"causes":[{"component":{"kind":"service","name":"cart"},"kind":"deploy","mechanism":"Cart failed after the deploy.","evidence":{"panels":["evidence-1"]}}],` +
+		`"hypotheses":[{"text":"The deploy","status":"confirmed","evidence":["evidence-1"]},{"text":"Node pressure","status":"ruled_out"}]}`
+	res := r.callIn(t, &run, editorCaller, nameSaveFinding, body)
+	saved, ok := res.Content.(findingSavedOut)
+	if res.IsError || !ok {
+		t.Fatalf("save: %#v", res.Content)
+	}
+	id, err := db.ParseUUID(saved.FindingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := r.findings.Get(reading(t.Context()), editorCaller, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := f.Structured
+	if strength := s.Strength(); strength == nil || *strength != 1 || len(s.Hypotheses) != 2 || strings.Join(s.RuledOut, "|") != "Node pressure" {
+		t.Errorf("structured = %+v, want strength 1, two hypotheses and ruled_out filled", s)
+	}
+	bad := strings.Replace(body, `"panels":["evidence-1"]`, `"panels":["evidence-2"]`, 1)
+	res = r.callIn(t, &Run{Mode: ModeInvestigate, Prompt: "again", Investigation: true}, editorCaller, nameSaveFinding, bad)
+	if body, ok := res.Content.(errorBody); !res.IsError || !ok || !strings.Contains(body.Message, "causes[0].evidence.panels names evidence-2") {
+		t.Errorf("a cause citing a panel the finding lacks: %#v", res.Content)
 	}
 }

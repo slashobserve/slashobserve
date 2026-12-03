@@ -479,6 +479,7 @@ func run() error {
 		Finding:            findingOfRequest(findingsService, findingURL),
 		SaveAnswer:         saveAnswerOf(findingsService),
 		ShareAnswer:        shareAnswerOf(threadsService),
+		PreviewShare:       previewShareOf(threadsService, findingsService),
 		LiveText:           liveText.Text,
 		ShareTitle:         observationsService.RenameFromChat,
 		ObservationVisible: observationsService.Visible,
@@ -789,8 +790,8 @@ func saveAnswerError(err error) error {
 }
 
 func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
-	return func(ctx context.Context, by auth.Principal, requestID, threadID pgtype.UUID) (revisions.SharedAnswer, error) {
-		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: threadID})
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (revisions.SharedAnswer, error) {
+		shared, err := service.ShareRun(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
 		if err != nil {
 			return revisions.SharedAnswer{}, shareAnswerError(err)
 		}
@@ -798,9 +799,52 @@ func shareAnswerOf(service *threads.Service) revisions.AnswerSharer {
 	}
 }
 
+func previewShareOf(service *threads.Service, answers *findings.Service) revisions.SharePreviewer {
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
+		preview, err := service.PreviewShare(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+		if err != nil {
+			return nil, shareAnswerError(err)
+		}
+		f, err := answers.Get(ctx, by, preview.FindingID)
+		if errors.Is(err, findings.ErrNotFound) {
+			return nil, revisions.ErrNoAnswerToShare
+		}
+		if err != nil {
+			return nil, err
+		}
+		parts := findings.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shareTargetJSON(preview)}
+		for _, panel := range f.Evidence {
+			raw, err := json.Marshal(panel)
+			if err != nil {
+				return nil, fmt.Errorf("encode evidence panel: %w", err)
+			}
+			if parts.Datasources[panel.ID], err = placement.PanelRefs(raw, nil); err != nil {
+				return nil, err
+			}
+		}
+		if r := preview.Restricted; r != nil {
+			parts.Restricted = &findings.ShareRestriction{RunRead: r.RunRead, Datasources: r.Datasources, Evidence: r.Evidence, Refused: r.Refused, ReadersWithoutAccess: r.ReadersWithoutAccess}
+		}
+		return json.Marshal(findings.SharePreviewJSONOf(f, parts))
+	}
+}
+
+func shareTargetJSON(p threads.SharePreview) findings.ShareTargetJSON {
+	out := findings.ShareTargetJSON{Kind: string(p.Target.Kind), ID: p.Target.ID.String(), NewThread: !p.ThreadID.Valid, OnThePage: p.OnThePage}
+	if p.ThreadID.Valid {
+		id := p.ThreadID.String()
+		out.ThreadID = &id
+	}
+	return out
+}
+
 func shareAnswerError(err error) error {
 	var invalid *threads.InvalidInputError
 	switch {
+	case errors.Is(err, threads.ErrAlreadyShared):
+		return revisions.ErrAlreadyShared
+	case errors.As(err, &invalid) && invalid.Code == threads.CodeWrongThread && !errors.Is(err, threads.ErrNotFound):
+		return &revisions.ShareTargetError{Message: invalid.Message}
 	case errors.Is(err, threads.ErrRunNotFound):
 		return revisions.ErrRequestNotFound
 	case errors.Is(err, threads.ErrNoAnswer):

@@ -378,6 +378,10 @@ type Finding struct {
 	Unverified         []byte
 	Causes             []byte
 	KeptAt             pgtype.Timestamptz
+	Claims             []byte
+	EvidenceWindows    []byte
+	Coverage           []byte
+	Hypotheses         []byte
 }
 
 type Folder struct {

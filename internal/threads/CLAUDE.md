@@ -21,6 +21,7 @@
 - `to` defaults to the recipient rule over HTTP and to `everyone` over MCP and the CLI.
 - Only an `@observe` (`builtin`) ask needs the model provider.
 - `ShareRun` writes the question and the run's reply in one transaction and checks the evidence against the thread folder's placement rule.
+- A Home chat answer (no dashboard or subject observation) is shared only into an observation thread the requester can comment in (`shareTarget`), never onto the page; `PreviewShare` computes the same target and the Admins-only refusal without writing, and leaving restricted evidence out never lifts that refusal.
 - A grant mention must be the author's live connected agent, and a service account must take runs (`recordMentions`); a key author may not mention a grant.
 
 ## Run replies
