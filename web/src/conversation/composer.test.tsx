@@ -8,6 +8,7 @@ import { completing } from "@/test/api-fixtures"
 import { renderWithProviders, testQueryClient } from "@/test/render"
 
 import { Composer, holdingText } from "./composer"
+import type { RunKind } from "./composer-kind"
 import { ungated } from "./delivery"
 import type { Subject } from "./send-plan"
 import {
@@ -55,6 +56,7 @@ function ChatComposer({
   chatId: initialChatId = null,
   initialText,
   runningRequestId,
+  defaultKind,
   onSent,
 }: {
   subject?: Subject | null
@@ -64,6 +66,7 @@ function ChatComposer({
   chatId?: string | null
   initialText?: string
   runningRequestId?: string
+  defaultKind?: RunKind
   onSent: (sent: SentResult) => void
 }) {
   const [subject, setSubject] = useState(initialSubject)
@@ -74,6 +77,7 @@ function ChatComposer({
     gate: ungated,
     initialText,
     runningRequestId,
+    defaultKind,
     onSent,
   })
   return (
@@ -152,18 +156,81 @@ afterEach(() => {
 })
 
 describe("Composer in a chat", () => {
-  it("shows the keyboard hint to everyone, not only to screen readers", async () => {
+  it("gives the keyboard hint to screen readers as the box's description", async () => {
     renderComposer()
-    const hint = await screen.findByText(/Enter sends\. Shift\+Enter/)
-    expect(hint).not.toHaveClass("sr-only")
+    expect(await box()).toHaveAccessibleDescription(
+      /Enter sends\. Shift\+Enter/
+    )
   })
 
-  it("names who reads the message, with chips that do not turn", async () => {
+  it("names who reads the message in the footer, with no chips to turn", async () => {
     renderComposer()
     await box()
-    expect(screen.getByText("To: Observe Agent")).toBeVisible()
-    expect(screen.getByText("Visible to: only you")).toBeVisible()
-    expect(screen.queryByRole("button", { name: /To:/ })).toBeNull()
+    expect(screen.getByText("Observe Agent")).toBeVisible()
+    expect(screen.getByText("Only you")).toBeVisible()
+    expect(screen.queryByText(/To:/)).toBeNull()
+    expect(screen.queryByText(/Visible to:/)).toBeNull()
+  })
+
+  it("offers Ask and Investigate on Home and Revise only about a dashboard", async () => {
+    renderComposer()
+    await box()
+    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(screen.getByRole("button", { name: "Investigate" })).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Revise" })).toBeDisabled()
+  })
+
+  it("sends an investigation when Investigate is picked", async () => {
+    const fetch = stubCreate()
+    const { user, onSent } = renderComposer()
+    await user.click(await screen.findByRole("button", { name: "Investigate" }))
+    await user.type(await box(), "why is checkout slow{Enter}")
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(await sentBody(fetch)).toMatchObject({
+      prompt: "why is checkout slow",
+      kind: "investigate",
+    })
+    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+  })
+
+  it("sends a revision of the chat's dashboard when Revise is picked", async () => {
+    const fetch = stubCreate()
+    const { user, onSent } = renderComposer({
+      subject: { kind: "dashboard", id: dashboardId },
+      chatId: "c1",
+    })
+    await user.click(await screen.findByRole("button", { name: "Revise" }))
+    await user.type(await box(), "add a p95 row{Enter}")
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    const body = await sentBody(fetch)
+    expect(body).toMatchObject({
+      prompt: "add a p95 row",
+      kind: "revise",
+      dashboard_id: dashboardId,
+      chat_id: "c1",
+    })
+    expect(body).not.toHaveProperty("from")
+  })
+
+  it("starts on the kind it is given and keeps a kind the person cannot use off", async () => {
+    session.role = "commenter"
+    renderComposer({
+      subject: { kind: "dashboard", id: dashboardId },
+      chatId: "c1",
+      defaultKind: "investigate",
+    })
+    await box()
+    expect(screen.getByRole("button", { name: "Investigate" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
   })
 
   it("adds a new line on Shift+Enter and sends nothing", async () => {
@@ -258,13 +325,14 @@ describe("Composer in a chat", () => {
     }
   )
 
-  it("turns a typed /investigate into a chip and sends an investigation", async () => {
+  it("turns a typed /investigate into the Investigate kind and sends an investigation", async () => {
     const fetch = stubCreate()
     const { user, onSent } = renderComposer()
     await user.type(await box(), "/investigate ")
     expect(await box()).toHaveValue("")
-    expect(screen.getByRole("list", { name: "Context" })).toHaveTextContent(
-      "Investigate"
+    expect(screen.getByRole("button", { name: "Investigate" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
     )
     await user.type(await box(), "why is checkout slow{Enter}")
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
@@ -285,7 +353,7 @@ describe("Composer in a chat", () => {
   it("shows the model and effort in the footer", async () => {
     renderComposer()
     expect(
-      await screen.findByText("claude-haiku-5-5, medium effort")
+      await screen.findByText("claude-haiku-5-5, medium")
     ).toBeInTheDocument()
   })
 

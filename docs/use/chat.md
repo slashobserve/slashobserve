@@ -145,7 +145,7 @@ An investigation's answer shows as the observation's finding instead, with its e
 
 A message in a dashboard's chat is a question about that dashboard.
 It gets an answer in the chat and leaves the dashboard as it is, even when it asks for a change.
-The dashboard changes only when you choose **Revise the dashboard** on an answer.
+The dashboard changes only when you choose **Revise the dashboard** on an answer, or send with **Revise** picked in the box.
 
 1. Ask about the dashboard, for example in its **Chat** tab: "Add a latency row".
 2. When a change fits, the answer offers it with **Revise the dashboard**.
@@ -179,6 +179,9 @@ It keeps panel ids, positions and everything else you did not ask to change.
 It does not delete panels marked unverified unless you ask.
 It saves only after the same checks as a new dashboard.
 If someone saves a version while it works, it restarts once from the newest one.
+
+With **Revise** picked above the box, which a chat about a dashboard offers, the box shows a "Dashboard: `<title>`" chip and reads "Describe another change to `<title>`".
+Your message is then the revision's prompt, and the turn ends in a proposal like the one above.
 
 ### Change an existing dashboard from Home
 
@@ -620,7 +623,7 @@ See [CLI](cli.md#your-requests) and [MCP](mcp.md).
 Type into the box and press Enter.
 Its visible hint is "Ask a question or describe a dashboard, like: checkout health by pod, last 6h", and its accessible name is "Message the agent".
 Shift+Enter adds a line, and on a touch device Enter adds a line and the arrow button sends.
-Inside the box a line says so ("Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands."); on a touch device it is not shown.
+Screen readers hear the box described as "Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands."; on a touch device it is left out.
 Pressing `/` outside a text field moves the cursor to the box.
 
 #### Prompt rules
@@ -644,18 +647,30 @@ The chip appears for a dashboard you can comment on, because asking about one ne
 The box stays closed for a moment while the dashboard is looked up, so a prompt is never sent before the chip is there.
 For a dashboard you cannot comment on, the box says "You cannot ask about `<title>`, because you cannot comment on it; this message asks without it."
 
+#### Run kind
+
+Above the box, **Ask**, **Investigate** and **Revise** pick what the next send starts.
+
+- **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
+- **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
+  It is off where `/investigate` is not offered.
+- **Revise** revises the dashboard the chat is about and ends in a proposal; it is off in a chat or on the Ask page with no dashboard.
+- The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise, until you pick another.
+  After a send it goes back to that kind.
+- On a phone the three sit across the top of the box, and the box is one row with the send button beside it.
+
 #### Slash commands
 
 A slash command at the start of the box changes what the send does.
-Type the command and a space, and it turns into a chip above the box.
+Type the command and a space, and it takes effect.
 
-| Command | Chip | What the send does |
+| Command | Shows as | What the send does |
 | --- | --- | --- |
-| `/investigate` | Investigate | Asks a question and answers in an observation, see [Investigate](investigate.md). |
-| `/import` | Import | Imports a Grafana dashboard from a link or its JSON. |
+| `/investigate` | **Investigate** picked above the box | Asks a question and answers in an observation, see [Investigate](investigate.md). |
+| `/import` | An Import chip | Imports a Grafana dashboard from a link or its JSON. |
 
 - While you type a command, a line under the box lists the matching commands and says "Type a space after the command to use it."
-- Remove the chip with its button, or press Backspace in the empty box.
+- Remove the Import chip with its button, or press Backspace in the empty box.
 - In a chat that already has a dashboard, a send without a command asks about that dashboard.
 - `/import` works only in the chat, and no command works in a dashboard's activity pane.
 - `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
@@ -664,11 +679,12 @@ Type the command and a space, and it turns into a chip above the box.
 
 #### Footer, chips and examples
 
-- The footer shows the model and, when the server sets one, its effort, for example "claude-haiku-5-5, medium effort".
+- The footer reads "Observe Agent · Only you" and the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
   The model comes from the server's configuration and cannot be picked in the chat box.
 - While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", sits next to the send button and cancels it; see [Cancel a run](#cancel-a-run).
-- The chips under the box list the healthy datasources.
+- The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
+- On the Ask page and in a chat the footer also holds the **Import from Grafana** link; on a phone it is left out.
 - Without a model the box is replaced by "No model is connected to this server."
   On the Ask page the note holds the **Import from Grafana** link, and Home's **Ask Observe Agent** tab does not show it.
 - Under the example prompts, the Ask page at `/ask` lists your saved prompts and those shared with everyone.
