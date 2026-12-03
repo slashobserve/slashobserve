@@ -6399,6 +6399,9 @@ components:
           enum: [ask, revise, investigate]
           default: ask
           description: What the turn may do; `revise` needs a chat about a dashboard.
+        model:
+          type: string
+          description: The model of the built-in agent the turn runs on, as `model` on `POST /observe`; without it the default when it starts, and a model no longer allowed by then runs on the default.
     ChatList:
       type: object
       additionalProperties: false

@@ -130,6 +130,54 @@ func TestARetryOfAModelNoLongerListedRunsOnTheDefault(t *testing.T) {
 	assertModel(t, "the retry", retried, "default-m")
 }
 
+func TestAQueuedFollowUpRunsOnTheModelItWasQueuedWith(t *testing.T) {
+	cases := map[string]struct {
+		model string
+		want  string
+		ends  func(svc, defaultOnly *revisions.Service) *revisions.Service
+	}{
+		"a picked model":          {model: "other-m", want: "other-m", ends: func(svc, _ *revisions.Service) *revisions.Service { return svc }},
+		"no model":                {want: "default-m", ends: func(svc, _ *revisions.Service) *revisions.Service { return svc }},
+		"a model taken off since": {model: "other-m", want: "default-m", ends: func(_, defaultOnly *revisions.Service) *revisions.Service { return defaultOnly }},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, defaultOnly := modelsService(t)
+			chat := chatWithAQueuedTurn(t, svc)
+			prompt, kind := "and the latency?", revisions.KindAsk
+			in := revisions.QueueTurnInput{Prompt: &prompt, Kind: &kind}
+			if tc.model != "" {
+				in.Model = &tc.model
+			}
+			if err := svc.QueueTurn(t.Context(), user, chat, in); err != nil {
+				t.Fatal(err)
+			}
+			starter := tc.ends(svc, defaultOnly)
+			if _, err := starter.Cancel(reading(t.Context()), chat, user); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := starter.StartDueQueuedTurns(reading(t.Context())); err != nil || n != 1 {
+				t.Fatalf("started %d (%v), want 1", n, err)
+			}
+			_, turns := queuedOf(t, svc, chat)
+			assertModel(t, "the queued turn", turns[len(turns)-1], tc.want)
+		})
+	}
+}
+
+func TestAnUnlistedModelQueuesNothing(t *testing.T) {
+	svc, _ := modelsService(t)
+	chat := chatWithAQueuedTurn(t, svc)
+	prompt := "and the latency?"
+	err := svc.QueueTurn(t.Context(), user, chat, revisions.QueueTurnInput{Prompt: &prompt, Model: text("third-m")})
+	if !errors.Is(err, revisions.ErrModelNotAllowed) {
+		t.Fatalf("QueueTurn = %v, want %v", err, revisions.ErrModelNotAllowed)
+	}
+	if got, _ := queuedOf(t, svc, chat); got != nil {
+		t.Fatalf("queued %+v", got)
+	}
+}
+
 func assertModel(t *testing.T, what string, row dbsqlc.AgentRequest, want string) {
 	t.Helper()
 	if !row.Model.Valid || row.Model.String != want {

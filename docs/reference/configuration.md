@@ -327,6 +327,7 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 - A run picks its model with `model` on `POST /observe`, and a model outside the list answers 400 `model_not_allowed`.
   `GET /agent` lists the allowed models, the default first, and each request records the model it runs on as `model`.
 - A retry, re-run, continue or resume runs on the model of the request it repeats, or on the default when that model is no longer listed.
+- A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and runs on it when it starts, or on the default when that model is no longer listed by then.
 - Each run's cost comes from the price of the model it ran on.
   With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
 

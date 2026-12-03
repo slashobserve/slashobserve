@@ -248,6 +248,7 @@ type ChatQueuedTurn struct {
 	StartAttempts   int32
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	Model           pgtype.Text
 }
 
 type Dashboard struct {

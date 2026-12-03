@@ -19,7 +19,7 @@ SET due_at = coalesce(q.due_at, clock_timestamp()),
 WHERE q.chat_id = $2
   AND (q.due_at IS NOT NULL OR NOT EXISTS (SELECT 1 FROM agent_requests r WHERE r.chat_id = q.chat_id AND r.status IN ('queued', 'running')))
   AND (q.starting_until IS NULL OR q.starting_until < clock_timestamp())
-RETURNING q.chat_id, q.prompt, q.kind, q.client_id, q.requested_by_name, q.origin, q.due_at, q.starting_until, q.start_attempts, q.created_at, q.updated_at
+RETURNING q.chat_id, q.prompt, q.kind, q.client_id, q.requested_by_name, q.origin, q.due_at, q.starting_until, q.start_attempts, q.created_at, q.updated_at, q.model
 `
 
 type ClaimChatQueuedTurnParams struct {
@@ -42,6 +42,7 @@ func (q *Queries) ClaimChatQueuedTurn(ctx context.Context, arg ClaimChatQueuedTu
 		&i.StartAttempts,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Model,
 	)
 	return i, err
 }
@@ -61,7 +62,7 @@ SET due_at = coalesce(q.due_at, clock_timestamp()),
   start_attempts = q.start_attempts + 1
 FROM due
 WHERE q.chat_id = due.chat_id
-RETURNING q.chat_id, q.prompt, q.kind, q.client_id, q.requested_by_name, q.origin, q.due_at, q.starting_until, q.start_attempts, q.created_at, q.updated_at
+RETURNING q.chat_id, q.prompt, q.kind, q.client_id, q.requested_by_name, q.origin, q.due_at, q.starting_until, q.start_attempts, q.created_at, q.updated_at, q.model
 `
 
 type ClaimDueChatQueuedTurnsParams struct {
@@ -90,6 +91,7 @@ func (q *Queries) ClaimDueChatQueuedTurns(ctx context.Context, arg ClaimDueChatQ
 			&i.StartAttempts,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -155,7 +157,7 @@ func (q *Queries) GetChatOfQueuedTurn(ctx context.Context, id pgtype.UUID) (GetC
 }
 
 const getChatQueuedTurn = `-- name: GetChatQueuedTurn :one
-SELECT chat_id, prompt, kind, client_id, requested_by_name, origin, due_at, starting_until, start_attempts, created_at, updated_at FROM chat_queued_turns WHERE chat_id = $1
+SELECT chat_id, prompt, kind, client_id, requested_by_name, origin, due_at, starting_until, start_attempts, created_at, updated_at, model FROM chat_queued_turns WHERE chat_id = $1
 `
 
 func (q *Queries) GetChatQueuedTurn(ctx context.Context, chatID pgtype.UUID) (ChatQueuedTurn, error) {
@@ -173,6 +175,7 @@ func (q *Queries) GetChatQueuedTurn(ctx context.Context, chatID pgtype.UUID) (Ch
 		&i.StartAttempts,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Model,
 	)
 	return i, err
 }
@@ -335,7 +338,7 @@ func (q *Queries) InsertRefusedChatTurn(ctx context.Context, arg InsertRefusedCh
 }
 
 const listChatQueuedTurns = `-- name: ListChatQueuedTurns :many
-SELECT chat_id, prompt, kind, client_id, requested_by_name, origin, due_at, starting_until, start_attempts, created_at, updated_at FROM chat_queued_turns WHERE chat_id = ANY($1::uuid[])
+SELECT chat_id, prompt, kind, client_id, requested_by_name, origin, due_at, starting_until, start_attempts, created_at, updated_at, model FROM chat_queued_turns WHERE chat_id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListChatQueuedTurns(ctx context.Context, chatIds []pgtype.UUID) ([]ChatQueuedTurn, error) {
@@ -359,6 +362,7 @@ func (q *Queries) ListChatQueuedTurns(ctx context.Context, chatIds []pgtype.UUID
 			&i.StartAttempts,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -407,12 +411,12 @@ func (q *Queries) TouchQueuedChat(ctx context.Context, id pgtype.UUID) error {
 }
 
 const upsertChatQueuedTurn = `-- name: UpsertChatQueuedTurn :one
-INSERT INTO chat_queued_turns (chat_id, prompt, kind, requested_by_name, origin)
-VALUES ($1, $2, $3, $4, $5::text)
+INSERT INTO chat_queued_turns (chat_id, prompt, kind, requested_by_name, origin, model)
+VALUES ($1, $2, $3, $4, $5::text, $6::text)
 ON CONFLICT (chat_id) DO UPDATE
-SET prompt = EXCLUDED.prompt, kind = EXCLUDED.kind, requested_by_name = EXCLUDED.requested_by_name, origin = EXCLUDED.origin, updated_at = clock_timestamp()
+SET prompt = EXCLUDED.prompt, kind = EXCLUDED.kind, requested_by_name = EXCLUDED.requested_by_name, origin = EXCLUDED.origin, model = EXCLUDED.model, updated_at = clock_timestamp()
 WHERE chat_queued_turns.due_at IS NULL AND chat_queued_turns.starting_until IS NULL
-RETURNING chat_id, prompt, kind, client_id, requested_by_name, origin, due_at, starting_until, start_attempts, created_at, updated_at
+RETURNING chat_id, prompt, kind, client_id, requested_by_name, origin, due_at, starting_until, start_attempts, created_at, updated_at, model
 `
 
 type UpsertChatQueuedTurnParams struct {
@@ -421,6 +425,7 @@ type UpsertChatQueuedTurnParams struct {
 	Kind            string
 	RequestedByName string
 	Origin          pgtype.Text
+	Model           pgtype.Text
 }
 
 func (q *Queries) UpsertChatQueuedTurn(ctx context.Context, arg UpsertChatQueuedTurnParams) (ChatQueuedTurn, error) {
@@ -430,6 +435,7 @@ func (q *Queries) UpsertChatQueuedTurn(ctx context.Context, arg UpsertChatQueued
 		arg.Kind,
 		arg.RequestedByName,
 		arg.Origin,
+		arg.Model,
 	)
 	var i ChatQueuedTurn
 	err := row.Scan(
@@ -444,6 +450,7 @@ func (q *Queries) UpsertChatQueuedTurn(ctx context.Context, arg UpsertChatQueued
 		&i.StartAttempts,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Model,
 	)
 	return i, err
 }
