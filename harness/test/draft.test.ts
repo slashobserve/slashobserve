@@ -186,6 +186,22 @@ describe("a draft", () => {
     expect(JSON.stringify(drafts.finished)).not.toContain("never sent")
   })
 
+  it.each(["up", "[1]", '"up"', "null"])(
+    "reports a tool input %p that is not an object as an empty one, so the server can answer it",
+    async (input) => {
+      const drafts = new Drafts()
+      const { make } = scripted([turn([["submit_query", input]], "tool_use")])
+      await runDraft(drafts, job(), make, new AbortController().signal)
+      expect(drafts.finished).toMatchObject([
+        {
+          turn: {
+            tool_calls: [{ id: "c0", name: "submit_query", input: {} }],
+          },
+        },
+      ])
+    }
+  )
+
   it("reports a failed model call by its failure and stops", async () => {
     const drafts = new Drafts()
     drafts.answers = [{ done: false, results: [] }]

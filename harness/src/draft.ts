@@ -1,6 +1,6 @@
 import { userMessage } from "./brief/render"
 import { log } from "./log"
-import { aborted } from "./narrow"
+import { aborted, isRecord } from "./narrow"
 import type { DraftApi } from "./mcp"
 import type { DraftFailure, DraftJob, FinishDraftInput } from "./protocol"
 import { failedCallFields } from "./run"
@@ -108,11 +108,12 @@ function toolsOf(job: DraftJob): ToolSpec[] {
   }))
 }
 
-function parsedInput(text: string): unknown {
+function parsedInput(text: string): Record<string, unknown> {
   try {
-    return JSON.parse(text)
+    const value: unknown = JSON.parse(text)
+    return isRecord(value) ? value : {}
   } catch {
-    return text
+    return {}
   }
 }
 
