@@ -386,10 +386,11 @@ func (tb *targetBuild) elasticMetric(path string, metric map[string]any, all []m
 		}}, "", ""
 	case elasticPipelines[typ]:
 		agg := elasticAgg{"buckets_path": bucketsPath(all, asString(metric["pipelineAgg"]))}
-		if unit := asString(settings["unit"]); unit != "" {
+		allowed := elasticMetricSetting[typ]
+		if unit := asString(settings["unit"]); unit != "" && slices.Contains(allowed, "unit") {
 			agg["unit"] = unit
 		}
-		if lag, ok := intSetting(settings["lag"]); ok {
+		if lag, ok := intSetting(settings["lag"]); ok && slices.Contains(allowed, "lag") {
 			agg["lag"] = lag
 		}
 		return elasticAgg{typ: agg}, "", ""

@@ -26,5 +26,9 @@ func TestElasticsearchQueriesBecomeQueryDSL(t *testing.T) {
 				"/panels/0/queries/1/query": `"lucene:*"`,
 				"/panels/0/queries/2/query": `"{\"aggs\":{\"1\":{\"aggs\":{\"2\":{\"date_histogram\":{\"extended_bounds\":{\"max\":\"$__to\",\"min\":\"$__from\"},\"field\":\"other\",\"fixed_interval\":\"$__interval\",\"min_doc_count\":0}}},\"filters\":{\"filters\":{\"*\":{\"query_string\":{\"analyze_wildcard\":true,\"query\":\"*\"}},\"A\":{\"query_string\":{\"analyze_wildcard\":true,\"query\":\"a\"}}}}}},\"query\":{\"query_string\":{\"analyze_wildcard\":true,\"query\":\"*\"}}}"`,
 			}},
+		{name: "a pipeline keeps only the settings its aggregation takes", raw: targetsPanel(t, es,
+			`{"refId":"A","timeField":"ts","metrics":[{"id":"1","type":"count"},{"id":"2","type":"derivative","pipelineAgg":"1","settings":{"unit":"1m","lag":2}},{"id":"3","type":"cumulative_sum","pipelineAgg":"1","settings":{"unit":"1m"}},{"id":"4","type":"serial_diff","pipelineAgg":"1","settings":{"lag":3,"unit":"1m"}}],"bucketAggs":[{"id":"9","type":"date_histogram"}]}`),
+			lines: []string{"panels[0] timeseries partial: Some Grafana options of this query are not supported yet. [targets[0].metrics[1].settings.lag targets[0].metrics[2].settings.unit targets[0].metrics[3].settings.unit]"},
+			at:    map[string]string{"/panels/0/queries/0/query": `"{\"aggs\":{\"9\":{\"aggs\":{\"2\":{\"derivative\":{\"buckets_path\":\"_count\",\"unit\":\"1m\"}},\"3\":{\"cumulative_sum\":{\"buckets_path\":\"_count\"}},\"4\":{\"serial_diff\":{\"buckets_path\":\"_count\",\"lag\":3}}},\"date_histogram\":{\"extended_bounds\":{\"max\":\"$__to\",\"min\":\"$__from\"},\"field\":\"ts\",\"fixed_interval\":\"$__interval\",\"min_doc_count\":0}}},\"query\":{\"query_string\":{\"analyze_wildcard\":true,\"query\":\"*\"}}}"`}},
 	})
 }
