@@ -193,6 +193,29 @@ func TestAMissingBinaryIsLoggedAndRetried(t *testing.T) {
 	}
 }
 
+type cancelOnLine struct {
+	line   []byte
+	cancel context.CancelFunc
+}
+
+func (c cancelOnLine) Write(p []byte) (int, error) {
+	if bytes.Contains(p, c.line) {
+		c.cancel()
+	}
+	return len(p), nil
+}
+
+func TestASupervisorStoppedDuringItsBackoffStopsWithoutWaitingItOut(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	logs := cancelOnLine{line: []byte("harness waiting to restart"), cancel: cancel}
+	s := NewSupervisor(SupervisorConfig{Path: filepath.Join(t.TempDir(), "missing"), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	s.Run(ctx)
+	if s.State() != StateStopping {
+		t.Errorf("state %q", s.State())
+	}
+}
+
 func TestFindBinaryLooksOnThePath(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
