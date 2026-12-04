@@ -17,19 +17,12 @@ func TestOnlyProposeParsesAsProposeAndEverythingElseIsDirect(t *testing.T) {
 func TestAContextCarriesItsModeAndDefaultsToDirect(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	cases := []struct {
-		name string
+	for name, c := range map[string]struct {
 		ctx  context.Context
 		want Mode
-	}{
-		{"unset", ctx, Direct},
-		{"empty", With(ctx, ""), Direct},
-		{"propose", With(ctx, Propose), Propose},
-		{"direct", With(ctx, Direct), Direct},
-	}
-	for _, c := range cases {
+	}{"unset": {ctx, Direct}, "empty": {With(ctx, ""), Direct}, "propose": {With(ctx, Propose), Propose}, "direct": {With(ctx, Direct), Direct}} {
 		if got := From(c.ctx); got != c.want {
-			t.Errorf("%s: From = %q, want %q", c.name, got, c.want)
+			t.Errorf("%s: From = %q, want %q", name, got, c.want)
 		}
 	}
 }
