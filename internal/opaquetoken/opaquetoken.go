@@ -13,9 +13,7 @@ var bodyLength = base64.RawURLEncoding.EncodedLen(randomBytes)
 
 func New(prefix string) (plaintext string, hash []byte, err error) {
 	b := make([]byte, randomBytes)
-	if _, err := rand.Read(b); err != nil {
-		return "", nil, err
-	}
+	_, _ = rand.Read(b)
 	plaintext = prefix + base64.RawURLEncoding.EncodeToString(b)
 	return plaintext, Hash(plaintext), nil
 }
