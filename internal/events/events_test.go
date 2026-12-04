@@ -291,3 +291,27 @@ func TestNotifySendsTheSequenceAndLiveEventOnTheOneChannel(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+type cancelOnWrite struct{ cancel context.CancelFunc }
+
+func (c cancelOnWrite) Write(p []byte) (int, error) {
+	c.cancel()
+	return len(p), nil
+}
+
+func TestCancellingDuringTheRetryWaitStopsTheBrokerWithoutAnotherAttempt(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	attempts := 0
+	b := NewBroker(func(context.Context, string, func(), func(string)) error {
+		attempts++
+		return errors.New("dial failed")
+	}, slog.New(slog.NewTextHandler(cancelOnWrite{cancel}, nil)))
+	b.minBackoff, b.maxBackoff = time.Hour, time.Hour
+	done := make(chan struct{})
+	go func() { b.Run(ctx); close(done) }()
+	next(t, done)
+	if attempts != 1 {
+		t.Errorf("attempts = %d, want 1", attempts)
+	}
+}

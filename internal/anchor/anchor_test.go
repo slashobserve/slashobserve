@@ -96,6 +96,7 @@ func TestValidateRefusesAnAnchorThatBreaksAFieldRule(t *testing.T) {
 	t.Parallel()
 	from := time.Date(2026, 11, 20, 23, 56, 0, 0, time.UTC)
 	before := from.Add(-time.Minute)
+	unencodable := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
 	long := strings.Repeat("x", 201)
 	cases := []struct {
 		a    anchor.Anchor
@@ -122,6 +123,7 @@ func TestValidateRefusesAnAnchorThatBreaksAFieldRule(t *testing.T) {
 		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: long, To: "now"}}, "window is longer than 200 characters"},
 		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: "\x02", To: "now"}}, "window from must not contain control characters other than line breaks and tabs; remove them"},
 		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: "now-1h", To: "\x02"}}, "window to must not contain control characters other than line breaks and tabs; remove them"},
+		{anchor.Anchor{Kind: anchor.Time, From: &unencodable}, "encode: json: error calling MarshalJSON for type *time.Time: year outside of range [0,9999]"},
 		{anchor.Anchor{Kind: anchor.Series, Series: labels(16, 50)}, "1744 bytes once encoded, over the limit of 1536 bytes; send fewer or shorter labels"},
 	}
 	for _, c := range cases {

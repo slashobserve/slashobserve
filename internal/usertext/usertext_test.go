@@ -22,6 +22,8 @@ func TestCheckRefusesTextThatHidesOrMisleads(t *testing.T) {
 		{" \t ", Line(10), ReasonEmpty},
 		{"\u200b\u2800", Line(10), ReasonInvisibleOnly},
 		{"a\u200bb", Line(10), ReasonInvisible},
+		{"word\u2060joiner", Line(20), ReasonInvisible},
+		{"a\u206fb", Line(10), ReasonInvisible},
 		{"a\U000E0041b", Text(10), ReasonInvisible},
 		{"a\U000E0000b", Line(10), ReasonInvisible},
 		{"a\U000E007Fb", Line(10), ReasonInvisible},

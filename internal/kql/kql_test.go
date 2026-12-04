@@ -227,6 +227,7 @@ func TestGlobMatch(t *testing.T) {
 		{"a*b*c", "axxcyy", false},
 		{"a*b*b", "axb", false},
 		{"a*c", "abcbd", false},
+		{"log.level", "log.level", true},
 	}
 	for _, c := range cases {
 		if got := globMatch(c.pattern, c.name); got != c.want {
