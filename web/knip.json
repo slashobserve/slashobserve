@@ -10,7 +10,7 @@
     "src/panels/must.ts",
     "src/panels/anchor-harness.tsx",
     "src/audit/stream-fake.ts",
-    "e2e/*.ts"
+    "e2e/*.spec.ts"
   ],
   "project": ["src/**/*.{ts,tsx,css}", "scripts/**/*.mjs", "e2e/**/*.ts"],
   "ignoreIssues": {

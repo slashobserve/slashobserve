@@ -1,20 +1,9 @@
 import type { APIRequestContext } from "@playwright/test"
 
-import { createServiceAccount, createServiceAccountKey } from "./api"
-
 type ToolResult = {
   isError?: boolean
   structuredContent?: unknown
   content?: Array<{ type: string; text?: string }>
-}
-
-export async function mcpKey(
-  request: APIRequestContext,
-  accountName: string
-): Promise<string> {
-  const account = await createServiceAccount(request, accountName)
-  const key = await createServiceAccountKey(request, account.id, "journey")
-  return key.token
 }
 
 function parseBody(contentType: string, text: string): unknown {
