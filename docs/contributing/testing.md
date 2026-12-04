@@ -197,7 +197,8 @@ A new package needs a floor line.
 
 Run `make mutate MUTATE_PKGS="./pkg/spec ./internal/kql"` to change the code of each package in small ways, one mutant at a time, and run its tests against each mutant.
 It prints how many mutants the tests killed and the test efficacy, the share of covered mutants they killed.
-A pure-logic package should keep its efficacy at 100%, so a mutant that lives names an assertion the tests are missing.
+A mutant that lives names an assertion the tests are missing, unless the change does not alter what the code does.
+It runs in a temporary copy of the files git tracks or does not ignore, uncommitted changes included, because gremlins copies the module once for each of its four workers and `node_modules` alone would fill the disk.
 It is slow, about 20 minutes for `pkg/spec`, and CI does not run it.
 
 ## Check the docs

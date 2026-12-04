@@ -103,7 +103,9 @@ lint-deploy:
 
 MUTATE_PKGS ?= ./pkg/spec
 mutate:
-	@set -e; for pkg in $(MUTATE_PKGS); do \
+	@set -e; tree=$$(mktemp -d); trap 'rm -rf "$$tree"' EXIT; \
+	git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C "$$tree"; \
+	cd "$$tree"; for pkg in $(MUTATE_PKGS); do \
 		echo "== $$pkg"; \
 		go tool -modfile=tools/gremlins/go.mod gremlins unleash --workers 4 --timeout-coefficient 20 "$$pkg" | grep -E '^(Killed|Lived|Not covered|Timed out|Not viable|Test efficacy|Mutator coverage)'; \
 	done
