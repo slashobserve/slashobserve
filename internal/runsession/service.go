@@ -221,6 +221,9 @@ func (s *Service) open(ctx context.Context, q *dbsqlc.Queries, req revisions.Req
 	if err := json.Unmarshal(stored.State, &sess.state); err != nil {
 		return nil, fmt.Errorf("decode run session: %w", err)
 	}
+	if sess.state.Settled.Kind == settledEnded {
+		return nil, errRunNotRunning
+	}
 	return sess, nil
 }
 
@@ -299,12 +302,6 @@ func buildProgress(b dashboards.Build) *tools.BuildProgress {
 }
 
 func (sess *session) store(ctx context.Context) error {
-	if sess.ended {
-		if err := sess.q.DeleteRunSession(ctx, dbsqlc.DeleteRunSessionParams{AgentRequestID: sess.id, Attempt: httpapi.Int32(sess.req.Attempt)}); err != nil {
-			return fmt.Errorf("delete run session: %w", err)
-		}
-		return nil
-	}
 	sess.state.Live = sess.state.storedUsage(sess.s.prices)
 	raw, err := json.Marshal(sess.state)
 	if err != nil {

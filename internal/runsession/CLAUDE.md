@@ -3,7 +3,8 @@
 Every call of a run token session, and a claimer's `report_run`, `finish_run` and `get_run_brief`, go through `runsession`.
 It holds the run's lifecycle (build, settle, usage, the single `Finish`) and none of the agent's guards; the harness owns guards, grounding, the sweep and routing.
 
-- State lives in `run_sessions`, so a restart or another replica resumes it; rows of runs that ended outside the session go only by cascade delete.
+- State lives in `run_sessions`, so a restart or another replica resumes it; a row goes only when a later attempt replaces it or by cascade delete.
+  An attempt that ends keeps its last state, marked `ended`, for `continuedFrom`, and `open` answers it as not running.
 - `with` takes the per-run in-process lock (`runLocks`) before an `inFlight` slot, so a busy run waits without holding a slot or a pool connection.
   The `FOR UPDATE` row lock stays the guard across replicas.
 - `with` releases the lock and the slot before it records steps, except the steps of a call that ends the run: steps are written only to a running run, so `finish` writes them before `End`.

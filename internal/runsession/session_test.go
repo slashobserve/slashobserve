@@ -92,8 +92,8 @@ func TestACreateRunBuildsCommitsOnceAndThenAnswersOnlyThatItEnded(t *testing.T) 
 	if again := w.finish(req, tools.RunFinish{Outcome: "failed"}); again.State != "succeeded" || *again.ResultVersion != 2 {
 		t.Errorf("a second finish = %+v", again)
 	}
-	if _, ok := w.session(req); ok {
-		t.Errorf("an ended run keeps its session")
+	if state, ok := w.session(req); !ok || state.Settled.Kind != settledEnded {
+		t.Errorf("an ended run's session = %+v, %v", state.Settled, ok)
 	}
 	if msgs := w.messages(req); !strings.Contains(msgs, "create_dashboard:ok:create_dashboard") || !strings.Contains(msgs, "create_folder:ok") {
 		t.Errorf("steps = %s", msgs)
@@ -658,5 +658,37 @@ func TestAContinuedInvestigationStartsFromTheStoppedRunsAgentStateAndLedger(t *t
 	}
 	if state, _ := w.session(next); state.Agent == nil || state.Agent.Continued {
 		t.Errorf("the next report kept the continued mark: %+v", state.Agent)
+	}
+}
+
+func TestAContinueSeedsFromARunThatEndedThroughFinish(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	ada := w.user("Ada")
+	ctx := t.Context()
+	req := w.claimed(ada, investigate("Why is checkout slow?"))
+	carry := []byte(`{"read":["p1"]}`)
+	if err := w.svc.NoteAgent(ctx, req, tools.AgentReport{State: &tools.AgentState{Carry: carry}}); err != nil {
+		t.Fatal(err)
+	}
+	w.call(req, "note_hypotheses", tools.Result{Content: map[string]any{}, Ledger: []revisions.Hypothesis{{ID: "h1", Text: "cache", Status: "open"}}})
+	w.finish(req, tools.RunFinish{Outcome: outcomeFailed, FailureCode: string(revisions.FailureCallCeiling)})
+	if a := w.call(req, "list_dashboards", tools.Result{Content: map[string]any{}}); settledOf(a) != settledEnded {
+		t.Errorf("a call after the finish = %+v", a)
+	}
+	if again := w.finish(req, tools.RunFinish{Outcome: outcomeDone}); again.State != "failed" {
+		t.Errorf("a second finish = %+v", again)
+	}
+
+	if _, err := w.runs.ContinueWith(ctx, w.id(req), ada, "", 2); err != nil {
+		t.Fatal(err)
+	}
+	next := w.claim()
+	seeded, err := w.svc.Brief(ctx, next, "")
+	if err != nil || seeded.AgentState == nil || !seeded.AgentState.Continued || !sameJSON(seeded.AgentState.Carry, string(carry)) {
+		t.Fatalf("the successor's brief = %+v, %v", seeded.AgentState, err)
+	}
+	if state, _ := w.session(next); len(state.Ledger) != 1 || state.Ledger[0].ID != "h1" {
+		t.Errorf("seeded ledger = %+v", state.Ledger)
 	}
 }
