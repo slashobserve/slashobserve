@@ -50,6 +50,7 @@ export function SourceList({
         <li>
           <Link
             to={path}
+            activeOptions={{ exact: true }}
             onClick={onNavigate}
             aria-label={`More ${word} sources`}
             className={subNavMoreClass}

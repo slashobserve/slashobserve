@@ -150,9 +150,9 @@ describe("sidebar on a wide screen", () => {
     ])
     expect(links[0]).toHaveAttribute("aria-current", "page")
     expect(links[1]).not.toHaveAttribute("aria-current")
-    expect(
-      within(logs).getByRole("link", { name: "More log sources" })
-    ).toHaveAttribute("href", "/logs")
+    const more = within(logs).getByRole("link", { name: "More log sources" })
+    expect(more).toHaveAttribute("href", "/logs")
+    expect(more).not.toHaveAttribute("aria-current")
     expect(
       await within(nav).findByRole("list", { name: "Trace sources" })
     ).toBeInTheDocument()
