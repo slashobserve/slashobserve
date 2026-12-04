@@ -272,7 +272,7 @@ describe("an investigation's answer", () => {
       within(request).getByRole("list", { name: "Investigation stages" })
     ).toHaveTextContent("Orient, doneHypothesize, doneTest, doneConclude, done")
     expect(
-      within(request).getByRole("button", {
+      await within(request).findByRole("button", {
         name: /^Annotation: deploy api v2 at 21 Nov 10:05/,
       })
     ).toBeInTheDocument()
