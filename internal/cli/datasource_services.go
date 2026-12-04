@@ -111,8 +111,8 @@ func (a *app) runServicesAll(cmd *cobra.Command, opts servicesOptions) error {
 		})
 	}
 	_ = group.Wait()
-	if err := cmd.Context().Err(); err != nil {
-		return err
+	if cmd.Context().Err() != nil {
+		return errInterrupted
 	}
 	if opts.service != "" {
 		sources = holdingService(sources, opts.service)
