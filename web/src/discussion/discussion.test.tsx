@@ -1,0 +1,458 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import type {
+  Message,
+  Thread,
+  ThreadWithMessages,
+} from "@/comments/thread-queries"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import { problem, serveApi } from "@/test/api-routes"
+import { renderAuthed } from "@/test/authed-render"
+
+import { Discussion, DiscussionFeed } from "./discussion"
+import { filterEntries, isFiltered, noFilter } from "./discussion-filter"
+import {
+  discussionEntries,
+  discussionModel,
+  messageCount,
+  messageVerb,
+  quotedText,
+  threadAllowsReply,
+  type DiscussionChange,
+} from "./discussion-model"
+import { threadParam } from "./thread-param"
+
+const target = "observation:o1"
+
+function actor(id: string, label: string) {
+  return {
+    kind: "user" as const,
+    id,
+    name: label,
+    label,
+    origin: null,
+    client: null,
+    run_id: null,
+  }
+}
+
+function thread(partial: Partially<Thread>): Thread {
+  return fixture(componentSchemas.Thread, {
+    status: "open",
+    allowed_actions: ["reply", "resolve"],
+    anchor: null,
+    block_id: null,
+    created_at: "2026-12-01T10:00:00Z",
+    ...partial,
+  })
+}
+
+function message(partial: Partially<Message>): Message {
+  return fixture(componentSchemas.Message, {
+    actor: actor("u2", "Grace"),
+    created_at: "2026-12-01T10:00:00Z",
+    block_id: null,
+    reply_to: null,
+    edited_at: null,
+    ...partial,
+  })
+}
+
+function change(partial: Partial<DiscussionChange>): DiscussionChange {
+  return {
+    key: "c1",
+    at: "2026-12-01T10:30:00Z",
+    actor: actor("u3", "Lin"),
+    verb: "edited",
+    subject: { id: "b1", title: "Latency" },
+    detail: null,
+    ...partial,
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("threadParam", () => {
+  it.each([
+    ["t-1_A", "t-1_A"],
+    [["t1", "t2"], "t1"],
+    ["bad id", undefined],
+    ["x".repeat(65), undefined],
+    [3, undefined],
+  ])("reads %j as %j", (value, id) => {
+    expect(threadParam(value)).toBe(id)
+  })
+})
+
+describe("discussion model", () => {
+  const page = thread({ id: "t1" })
+  const block = thread({ id: "t2", block_id: "b1", allowed_actions: ["reply"] })
+  const closed = thread({ id: "t3", block_id: "b2", allowed_actions: [] })
+
+  it.each([
+    [message({ id: "m1", thread_id: "m1" }), "commented"],
+    [message({ id: "m2", thread_id: "m1" }), "replied"],
+    [
+      message({
+        id: "m2",
+        thread_id: "m1",
+        reply_to: { id: "m1", actor: actor("u1", "Ada"), excerpt: "" },
+      }),
+      "replied to Ada",
+    ],
+    [
+      message({
+        id: "m1",
+        thread_id: "m1",
+        mentions: [{ kind: "agent", id: "a", name: "observe" }],
+      }),
+      "mentioned the agent",
+    ],
+    [
+      message({
+        id: "m1",
+        thread_id: "m1",
+        mentions: [{ kind: "agent", id: "a", name: "observe" }],
+        run: { id: "r1", status: "running", assigned_kind: "builtin" },
+      }),
+      "asked the agent",
+    ],
+    [
+      message({
+        id: "m1",
+        thread_id: "m1",
+        mentions: [{ kind: "user", id: "u1", name: "Ada" }],
+      }),
+      "commented",
+    ],
+  ])("names what a message did", (item, verb) => {
+    expect(messageVerb(item)).toBe(verb)
+  })
+
+  it("posts to the page thread when it allows replies", () => {
+    const model = discussionModel(
+      [
+        {
+          thread: page,
+          messages: [message({ id: "b", created_at: "2026-12-01T11:00:00Z" })],
+        },
+        {
+          thread: block,
+          messages: [message({ id: "a", created_at: "2026-12-01T11:00:00Z" })],
+        },
+      ],
+      false,
+      null
+    )
+    expect(model.messages.map((item) => item.id)).toEqual(["a", "b"])
+    expect(model.posting.thread?.thread).toBe(page)
+    expect(model.posting.canWrite).toBe(true)
+  })
+
+  it("posts into the quoted thread when replying, if it allows replies", () => {
+    const threads = [
+      { thread: block, messages: [] },
+      { thread: closed, messages: [] },
+    ]
+    expect(
+      discussionModel(threads, false, { thread_id: "t2" }).posting.thread
+        ?.thread
+    ).toBe(block)
+    expect(discussionModel(threads, true, { thread_id: "t3" }).posting).toEqual(
+      {
+        thread: null,
+        canWrite: true,
+      }
+    )
+  })
+
+  it("cannot write when the page thread refuses replies", () => {
+    const readOnly = thread({ id: "t1", allowed_actions: [] })
+    expect(
+      discussionModel([{ thread: readOnly, messages: [] }], true, null).posting
+    ).toEqual({
+      thread: null,
+      canWrite: false,
+    })
+  })
+
+  it("knows which threads take replies and counts messages", () => {
+    const threads: ThreadWithMessages[] = [
+      { thread: page, messages: [message({ id: "a" }), message({ id: "b" })] },
+      { thread: closed, messages: [message({ id: "c" })] },
+    ]
+    expect(threadAllowsReply(threads, "t1")).toBe(true)
+    expect(threadAllowsReply(threads, "t3")).toBe(false)
+    expect(threadAllowsReply(threads, "zz")).toBe(false)
+    expect(messageCount(threads)).toBe(3)
+  })
+
+  it("quotes mentions by name", () => {
+    expect(
+      quotedText("hi @[Ada](user:11111111-1111-4111-8111-111111111111) look")
+    ).toBe("hi @Ada look")
+  })
+
+  it("orders changes before messages at the same moment", () => {
+    const entries = discussionEntries(
+      [
+        message({
+          id: "m1",
+          thread_id: "m1",
+          created_at: "2026-12-01T10:30:00Z",
+        }),
+      ],
+      [change({ key: "b" }), change({ key: "a", at: "2026-12-01T09:00:00Z" })]
+    )
+    expect(entries.map((entry) => entry.key)).toEqual([
+      "change:a",
+      "change:b",
+      "message:m1",
+    ])
+  })
+})
+
+describe("filterEntries", () => {
+  const root = message({ id: "m1", thread_id: "m1", block_id: "b1" })
+  const reply = message({
+    id: "m2",
+    thread_id: "m1",
+    reply_to: { id: "m1", actor: actor("u2", "Grace"), excerpt: "" },
+  })
+  const other = message({ id: "m3", thread_id: "m3", block_id: "b2" })
+  const entries = discussionEntries(
+    [root, reply, other],
+    [
+      change({ key: "on-b1" }),
+      change({ key: "on-b2", subject: { id: "b2", title: "B2" } }),
+    ]
+  )
+  const keys = (filter: typeof noFilter) =>
+    filterEntries(entries, filter).map((entry) => entry.key)
+
+  it.each([
+    [
+      noFilter,
+      [
+        "message:m1",
+        "message:m2",
+        "message:m3",
+        "change:on-b1",
+        "change:on-b2",
+      ].sort(),
+    ],
+    [
+      { show: "messages", blockId: null },
+      ["message:m1", "message:m2", "message:m3"],
+    ],
+    [{ show: "changes", blockId: null }, ["change:on-b1", "change:on-b2"]],
+    [
+      { show: "everything", blockId: "b1" },
+      ["change:on-b1", "message:m1", "message:m2"],
+    ],
+  ] as const)("keeps what the filter asks for", (filter, kept) => {
+    expect(keys(filter).sort()).toEqual([...kept].sort())
+    expect(isFiltered(filter)).toBe(filter !== noFilter)
+  })
+})
+
+describe("Discussion", () => {
+  function serveThreads(pages: {
+    threads: Thread[]
+    messages: Message[]
+    can_comment: boolean
+  }) {
+    return serveApi({
+      "GET /threads": { ...pages, next_cursor: null },
+      "GET /mentionables": { people: [], agents: [] },
+    })
+  }
+
+  it("shows messages and changes by day and jumps to a changed block", async () => {
+    serveThreads({
+      threads: [thread({ id: "m1", block_id: "b1" })],
+      messages: [
+        message({
+          id: "m1",
+          thread_id: "m1",
+          body: "Latency is up",
+          block_id: "b1",
+        }),
+        message({
+          id: "m2",
+          thread_id: "m1",
+          body: "Agreed",
+          actor: actor("u1", "Ada"),
+          created_at: "2026-12-01T12:00:00Z",
+          edited_at: "2026-12-01T12:05:00Z",
+          reply_to: {
+            id: "m1",
+            actor: actor("u2", "Grace"),
+            excerpt:
+              "Latency @[Ada](user:11111111-1111-4111-8111-111111111111)",
+          },
+        }),
+      ],
+      can_comment: true,
+    })
+    const onSelect = vi.fn()
+    const onShow = vi.fn()
+    const { user } = renderAuthed(
+      <DiscussionFeed
+        target={target}
+        hint="Visible to everyone"
+        emptyText="Nothing yet"
+        changes={{ entries: [change({})], onSelect }}
+        blocks={{
+          items: [{ id: "b1", title: "Latency" }],
+          anchor: null,
+          onAnchorChange: () => {},
+          onShow,
+        }}
+      />
+    )
+    const list = await screen.findByRole("list", { name: "Discussion" })
+    expect(within(list).getByText("Latency is up")).toBeInTheDocument()
+    expect(within(list).getByText("Latency @Ada")).toBeInTheDocument()
+    expect(within(list).getByText("replied to Grace")).toBeInTheDocument()
+    expect(within(list).getByText("edited")).toBeInTheDocument()
+    await user.click(within(list).getByRole("button", { name: "Show Latency" }))
+    expect(onShow).toHaveBeenCalledWith("b1")
+    expect(
+      screen.getByRole("combobox", { name: "Write on" })
+    ).toHaveTextContent("On the whole page")
+  })
+
+  it("lets a reader reply to a message and stop replying", async () => {
+    serveThreads({
+      threads: [thread({ id: "m1" })],
+      messages: [message({ id: "m1", thread_id: "m1", body: "First" })],
+      can_comment: true,
+    })
+    const { user } = renderAuthed(
+      <DiscussionFeed
+        target={target}
+        hint=""
+        emptyText="Nothing yet"
+        messageActions={(_, { reply }) =>
+          reply === null ? null : (
+            <button type="button" onClick={reply}>
+              Reply
+            </button>
+          )
+        }
+      />
+    )
+    await user.click(await screen.findByRole("button", { name: "Reply" }))
+    expect(screen.getByText("Replying to Grace")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Stop replying" }))
+    expect(screen.queryByText("Replying to Grace")).not.toBeInTheDocument()
+  })
+
+  it("explains an empty discussion and a filtered one", async () => {
+    serveThreads({ threads: [], messages: [], can_comment: true })
+    const onClear = vi.fn()
+    const { user } = renderAuthed(
+      <>
+        <DiscussionFeed target={target} hint="" emptyText="No messages yet" />
+        <DiscussionFeed
+          target={target}
+          hint=""
+          emptyText="unused"
+          view={{ filter: { show: "changes", blockId: null }, onClear }}
+        />
+      </>
+    )
+    expect(await screen.findByText("No messages yet")).toBeInTheDocument()
+    expect(
+      screen.getByText("No entries match these filters.")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Clear filters" }))
+    expect(onClear).toHaveBeenCalledOnce()
+  })
+
+  it("shows a read-only reader the read-only action instead of writing", async () => {
+    serveThreads({
+      threads: [thread({ id: "t1", allowed_actions: [] })],
+      messages: [],
+      can_comment: false,
+    })
+    renderAuthed(
+      <DiscussionFeed
+        target={target}
+        hint=""
+        emptyText="Nothing"
+        readOnlyAction={<button type="button">Ask for access</button>}
+      />
+    )
+    expect(
+      await screen.findByRole("button", { name: "Ask for access" })
+    ).toBeInTheDocument()
+  })
+
+  it("offers a retry when the discussion cannot load", async () => {
+    let fail = true
+    serveApi({
+      "GET /threads": () =>
+        fail
+          ? problem(500, "internal", "database is down")
+          : { threads: [], messages: [], next_cursor: null, can_comment: true },
+    })
+    const { user } = renderAuthed(
+      <DiscussionFeed target={target} hint="" emptyText="Nothing here" />
+    )
+    expect(
+      await screen.findByText("Could not load the discussion")
+    ).toBeInTheDocument()
+    expect(screen.getByText("Database is down.")).toBeInTheDocument()
+    fail = false
+    await user.click(screen.getByRole("button", { name: /Try again|Retry/ }))
+    expect(await screen.findByText("Nothing here")).toBeInTheDocument()
+  })
+
+  it("announces new messages from other people", async () => {
+    let messages = [message({ id: "m1", thread_id: "m1" })]
+    serveApi({
+      "GET /threads": () => ({
+        threads: [thread({ id: "m1" })],
+        messages,
+        next_cursor: null,
+        can_comment: true,
+      }),
+    })
+    const { queryClient } = renderAuthed(
+      <Discussion target={target} hint="" emptyText="Nothing" />
+    )
+    expect(
+      await screen.findByRole("complementary", { name: "Discussion" })
+    ).toBeInTheDocument()
+    await screen.findByRole("list", { name: "Discussion" })
+    messages = [
+      ...messages,
+      message({
+        id: "m2",
+        thread_id: "m1",
+        actor: actor("u5", "Lin"),
+        created_at: "2026-12-01T11:00:00Z",
+      }),
+      message({
+        id: "m3",
+        thread_id: "m1",
+        actor: actor("u1", "Ada"),
+        created_at: "2026-12-01T11:01:00Z",
+      }),
+    ]
+    await queryClient.invalidateQueries()
+    const statusText = () =>
+      screen
+        .getAllByRole("status")
+        .map((status) => status.textContent)
+        .join(" ")
+    await waitFor(() => expect(statusText()).toContain("New message from Lin"))
+    expect(statusText()).not.toContain("from Ada")
+  })
+})
