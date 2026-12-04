@@ -53,12 +53,12 @@ function wrapLon(lon: number): number {
   return ((((lon + 180) % 360) + 360) % 360) - 180
 }
 
-export function subsolarPoint(date: Date): LonLat {
+function subsolarPoint(date: Date): LonLat {
   const { declination, subsolarLon } = solarPosition(date)
   return { lat: degrees(declination), lon: wrapLon(subsolarLon) }
 }
 
-export function terminator(date: Date): LonLat[] {
+function terminator(date: Date): LonLat[] {
   const { declination, subsolarLon } = solarPosition(date)
   const northern = declination >= 0
   const tilt =

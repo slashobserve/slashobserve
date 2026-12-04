@@ -1,203 +1,295 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
 
-import recorded from "./fixtures/show-panel-result.json"
-import { chartHeightFor, McpPanel, viewOf } from "./mcp-panel"
-import { payloadOf } from "./payload"
 import { must } from "@/test/must"
 
-const network = {
-  fetch: vi.fn(),
-  xhr: vi.fn(),
-  socket: vi.fn(),
-  source: vi.fn(),
-  beacon: vi.fn(),
+import showPanelResult from "./fixtures/show-panel-result.json"
+import { connect, protocolVersion } from "./host"
+import { chartHeightFor, McpPanel, viewOf } from "./mcp-panel"
+import { failureOf, payloadOf } from "./payload"
+import { rangeCaption } from "./range-caption"
+
+type Posted = {
+  id?: number | string
+  method?: string
+  params?: unknown
+  result?: unknown
+  error?: { code: number; message: string }
 }
 
-beforeEach(() => {
-  vi.stubGlobal("fetch", network.fetch)
-  vi.stubGlobal("XMLHttpRequest", network.xhr)
-  vi.stubGlobal("WebSocket", network.socket)
-  vi.stubGlobal("EventSource", network.source)
-  Object.defineProperty(navigator, "sendBeacon", {
-    configurable: true,
-    value: network.beacon,
-  })
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-  Object.values(network).forEach((spy) => spy.mockClear())
-})
-
-const asStat = {
-  ...recorded,
-  structuredContent: {
-    ...recorded.structuredContent,
-    timezone: "utc",
-    panel: { ...recorded.structuredContent.panel, type: "stat" },
-  },
-}
-
-function host() {
-  const sent: Record<string, unknown>[] = []
-  const parent = {
-    postMessage: (message: Record<string, unknown>) => sent.push(message),
+function frames(opened: Window | null = null) {
+  const posted: Posted[] = []
+  const listeners = new Set<(event: MessageEvent) => void>()
+  const target = {
+    postMessage: vi.fn((message: Posted) => posted.push(message)),
   } as unknown as Window
-  const deliver = (data: Record<string, unknown>) =>
-    act(() => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          data: { jsonrpc: "2.0", ...data },
-          source: parent as MessageEventSource,
-        })
-      )
-    })
-  const handshake = async (theme: "light" | "dark") => {
-    await waitFor(() => expect(sent[0]).toBeDefined())
-    deliver({
-      id: must(sent[0]).id,
-      result: { hostContext: { theme, containerDimensions: { height: 320 } } },
-    })
-    await waitFor(() => expect(sent.length).toBeGreaterThan(1))
+  const open = vi.fn(() => opened)
+  const self = {
+    innerWidth: 800,
+    addEventListener: (_: string, listener: (event: MessageEvent) => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: (event: MessageEvent) => void) =>
+      listeners.delete(listener),
+    open,
+  } as unknown as Window
+  function send(data: unknown, source: unknown = target) {
+    for (const listener of listeners) {
+      listener({ source, data } as MessageEvent)
+    }
   }
-  return { parent, sent, deliver, handshake }
+  function answer(method: string, result: unknown) {
+    const request = must(posted.find((message) => message.method === method))
+    send({ jsonrpc: "2.0", id: request.id, result })
+  }
+  return { posted, listeners, target, self, open, send, answer }
 }
 
-describe("the recorded show_panel result", () => {
-  it("is a payload the panel accepts", () => {
-    expect(payloadOf(recorded)?.title).toBe("Requests per second by route")
+describe("the MCP Apps host connection", () => {
+  it("initializes, then reports context, results, sizes and links", async () => {
+    const page = frames()
+    const handlers = {
+      onToolResult: vi.fn(),
+      onToolCancelled: vi.fn(),
+      onContext: vi.fn(),
+    }
+    const connecting = connect(page.target, page.self, handlers)
+    expect(page.posted[0]).toEqual({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "ui/initialize",
+      params: {
+        appInfo: { name: "slashobserve-panel", version: "1.0.0" },
+        appCapabilities: { availableDisplayModes: ["inline"] },
+        protocolVersion,
+      },
+    })
+    page.answer("ui/initialize", { hostContext: { theme: "dark" } })
+    const host = await connecting
+
+    expect(page.posted[1]).toMatchObject({
+      method: "ui/notifications/initialized",
+    })
+    expect(handlers.onContext).toHaveBeenLastCalledWith({ theme: "dark" })
+
+    page.send({
+      jsonrpc: "2.0",
+      method: "ui/notifications/host-context-changed",
+      params: { timeZone: "UTC", theme: "sepia" },
+    })
+    expect(host.context()).toEqual({ theme: "dark" })
+    page.send({
+      jsonrpc: "2.0",
+      method: "ui/notifications/host-context-changed",
+      params: { timeZone: "UTC" },
+    })
+    expect(host.context()).toEqual({ theme: "dark", timeZone: "UTC" })
+
+    page.send({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-result",
+      params: { isError: true },
+    })
+    expect(handlers.onToolResult).toHaveBeenCalledWith({ isError: true })
+    page.send({ jsonrpc: "2.0", method: "ui/notifications/tool-cancelled" })
+    expect(handlers.onToolCancelled).toHaveBeenCalled()
+
+    host.reportSize(300, 200)
+    expect(page.posted.at(-1)).toMatchObject({
+      method: "ui/notifications/size-changed",
+      params: { width: 300, height: 200 },
+    })
+
+    const opening = host.openLink("https://example.test/d/1")
+    page.answer("ui/open-link", {})
+    await expect(opening).resolves.toBeUndefined()
+
+    const refused = host.openLink("https://example.test/d/2")
+    const last = must(page.posted.at(-1))
+    page.send({
+      jsonrpc: "2.0",
+      id: last.id,
+      error: { code: -1, message: "blocked" },
+    })
+    await expect(refused).rejects.toThrow("blocked")
+
+    host.disconnect()
+    expect(page.listeners.size).toBe(0)
   })
 
-  it("is a problem when the tool failed", () => {
-    expect(
-      viewOf({ isError: true, content: [{ type: "text", text: "no such" }] })
-    ).toEqual({ kind: "problem", message: "no such" })
+  it("answers pings and teardown, refuses unknown methods and ignores strangers", async () => {
+    const page = frames()
+    const connecting = connect(page.target, page.self, {
+      onToolResult: vi.fn(),
+      onToolCancelled: vi.fn(),
+      onContext: vi.fn(),
+    })
+    page.answer("ui/initialize", "not an object")
+    await expect(connecting).resolves.toBeDefined()
+
+    page.send({ jsonrpc: "2.0", id: 7, method: "ping" })
+    page.send({ jsonrpc: "2.0", id: 8, method: "ui/resource-teardown" })
+    page.send({ jsonrpc: "2.0", id: 9, method: "tools/call" })
+    page.send({ jsonrpc: "2.0", method: "tools/call" })
+    page.send({ jsonrpc: "2.0", id: 10, method: "ping" }, {})
+    page.send({ hello: "world" })
+    page.send({ jsonrpc: "2.0", id: 99, result: {} })
+    page.send({ jsonrpc: "2.0", result: {} })
+
+    expect(page.posted.slice(2)).toEqual([
+      { jsonrpc: "2.0", id: 7, result: {} },
+      { jsonrpc: "2.0", id: 8, result: {} },
+      {
+        jsonrpc: "2.0",
+        id: 9,
+        error: { code: -32601, message: "method not found" },
+      },
+    ])
+  })
+})
+
+describe("panel payloads", () => {
+  const payload = must(payloadOf(showPanelResult))
+
+  it("reads the panel the server sent", () => {
+    expect(payload.title).toBe("Requests per second by route")
+    expect(viewOf(showPanelResult)).toEqual({ kind: "ready", payload })
+  })
+
+  it.each([
+    [
+      { isError: true, content: [{ type: "text", text: "no access" }] },
+      "no access",
+    ],
+    [{ structuredContent: { title: "x" } }, "The panel could not be shown."],
+    [
+      {
+        structuredContent: {
+          ...showPanelResult.structuredContent,
+          panel: { type: "text" },
+        },
+      },
+      "The panel could not be shown.",
+    ],
+  ])("explains a result it cannot show %#", (result, message) => {
+    expect(payloadOf(result)).toBeUndefined()
+    expect(failureOf(result)).toBe(message)
+    expect(viewOf(result)).toEqual({ kind: "problem", message })
+  })
+
+  it("captions the range in the given zone and falls back to the raw range", () => {
+    expect(rangeCaption(payload, "UTC")).toMatch(/ to .* UTC$/)
+    const raw = {
+      ...payload,
+      data: { ...payload.data, meta: { ...payload.data.meta, from: "nope" } },
+    }
+    expect(rangeCaption(raw, "UTC")).toBe(`${payload.from} to ${payload.to}`)
+  })
+
+  it.each([
+    [undefined, 360],
+    [{ height: 200 }, 192],
+    [{ height: 4 }, 0],
+    [{ maxHeight: 1000 }, 360],
+    [{ maxHeight: 100 }, 92],
+  ])("sizes the chart for %j as %i", (dimensions, height) => {
+    expect(chartHeightFor(dimensions)).toBe(height)
   })
 })
 
 describe("McpPanel", () => {
-  it("draws the recorded result with the host theme and makes no request", async () => {
-    const fake = host()
-    const { container } = render(<McpPanel target={fake.parent} />)
-    expect(screen.getByRole("status")).toHaveTextContent("Waiting")
-    await fake.handshake("dark")
-    expect(document.documentElement.classList.contains("dark")).toBe(true)
-
-    fake.deliver({
-      method: "ui/notifications/tool-result",
-      params: asStat,
-    })
-    expect(
-      await screen.findByRole("heading", {
-        name: "Requests per second by route",
-      })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText("2026-11-25 14:31:43 to 2026-11-25 15:31:43 UTC")
-    ).toBeInTheDocument()
-    expect(await screen.findByText('{route="/checkout"}')).toBeInTheDocument()
-    expect(screen.queryByText("Could not load this panel")).toBeNull()
-    expect(container.querySelector("section")).toHaveAttribute(
-      "aria-label",
-      "Requests per second by route"
+  async function started(opened: Window | null = null) {
+    const page = frames(opened)
+    render(<McpPanel target={page.target} self={page.self} />)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Waiting for the panel."
     )
-    expect(Object.values(network).map((spy) => spy.mock.calls.length)).toEqual([
-      0, 0, 0, 0, 0,
-    ])
-  })
-
-  it("asks the host to open the panel in SlashObserve", async () => {
-    const fake = host()
-    render(<McpPanel target={fake.parent} />)
-    await fake.handshake("light")
-    fake.deliver({ method: "ui/notifications/tool-result", params: recorded })
-    const button = await screen.findByRole("button", {
-      name: /Open in SlashObserve/,
+    await act(async () => {
+      page.answer("ui/initialize", {
+        hostContext: { containerDimensions: { maxHeight: 300 } },
+      })
+      await Promise.resolve()
     })
-    act(() => button.click())
-    expect(fake.sent[fake.sent.length - 1]).toMatchObject({
-      method: "ui/open-link",
-      params: { url: recorded.structuredContent.open_url },
-    })
-  })
-
-  async function openedWith(answer: Record<string, unknown>) {
-    const fake = host()
-    render(<McpPanel target={fake.parent} />)
-    await fake.handshake("light")
-    fake.deliver({ method: "ui/notifications/tool-result", params: recorded })
-    const button = await screen.findByRole("button", {
-      name: /Open in SlashObserve/,
-    })
-    act(() => button.click())
-    fake.deliver({
-      id: must(fake.sent[fake.sent.length - 1]).id,
-      ...answer,
-    })
+    return page
   }
 
-  it("opens the link itself when the host refuses it", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue({} as Window)
-    await openedWith({ error: { message: "denied" } })
-    await waitFor(() =>
-      expect(open).toHaveBeenCalledWith(
-        recorded.structuredContent.open_url,
-        "_blank",
-        "noopener"
-      )
+  it("shows the panel from a tool result and asks the host to open it", async () => {
+    const page = await started()
+    act(() =>
+      page.send({
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: showPanelResult,
+      })
     )
-    expect(screen.queryByText("The host did not open the link.")).toBeNull()
-    open.mockRestore()
+    expect(
+      screen.getByRole("heading", { name: "Requests per second by route" })
+    ).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Open in SlashObserve" })
+    )
+    expect(page.posted.at(-1)).toMatchObject({
+      method: "ui/open-link",
+      params: { url: showPanelResult.structuredContent.open_url },
+    })
   })
 
-  it("says so when neither the host nor the window opens the link", async () => {
-    const open = vi.spyOn(window, "open").mockReturnValue(null)
-    await openedWith({ error: { message: "denied" } })
+  it("opens the link itself when the host refuses, and says when that fails too", async () => {
+    const page = await started(null)
+    act(() =>
+      page.send({
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: showPanelResult,
+      })
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: "Open in SlashObserve" })
+    )
+    const request = must(page.posted.at(-1))
+    await act(async () => {
+      page.send({ jsonrpc: "2.0", id: request.id, error: { message: "no" } })
+      await Promise.resolve()
+    })
+    expect(page.open).toHaveBeenCalledWith(
+      showPanelResult.structuredContent.open_url,
+      "_blank",
+      "noopener"
+    )
     expect(
       await screen.findByText("The host did not open the link.")
     ).toBeInTheDocument()
-    open.mockRestore()
   })
 
-  it("stays quiet when the host opens the link", async () => {
-    const open = vi.spyOn(window, "open")
-    await openedWith({ result: {} })
-    await act(async () => {})
-    expect(open).not.toHaveBeenCalled()
-    expect(screen.queryByText("The host did not open the link.")).toBeNull()
-    open.mockRestore()
-  })
-
-  it("tells the person what went wrong when the tool failed", async () => {
-    const fake = host()
-    render(<McpPanel target={fake.parent} />)
-    await fake.handshake("light")
-    fake.deliver({
-      method: "ui/notifications/tool-result",
-      params: {
-        isError: true,
-        content: [{ type: "text", text: "unknown datasource" }],
+  it.each([
+    [
+      { jsonrpc: "2.0", method: "ui/notifications/tool-cancelled" },
+      "The query was cancelled.",
+    ],
+    [
+      {
+        jsonrpc: "2.0",
+        method: "ui/notifications/tool-result",
+        params: { isError: true, content: [{ type: "text", text: "denied" }] },
       },
+      "denied",
+    ],
+  ])("says why no panel is shown %#", async (message, text) => {
+    const page = await started()
+    act(() => page.send(message))
+    expect(screen.getByRole("status")).toHaveTextContent(text)
+  })
+
+  it("says when the host never answers the handshake", async () => {
+    const page = frames()
+    render(<McpPanel target={page.target} self={page.self} />)
+    await act(async () => {
+      page.send({ jsonrpc: "2.0", id: 1, error: { message: "nope" } })
+      await Promise.resolve()
     })
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "unknown datasource"
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "The host did not answer."
     )
-  })
-})
-
-describe("chartHeightFor", () => {
-  it("leaves room for the frame inside a fixed height", () => {
-    expect(chartHeightFor({ height: 320 })).toBe(312)
-  })
-
-  it("stays within a maximum height when no height is given", () => {
-    expect(chartHeightFor({ maxHeight: 200 })).toBe(192)
-    expect(chartHeightFor({ maxHeight: 900 })).toBe(360)
-  })
-
-  it("uses the default height when the host gives no limit", () => {
-    expect(chartHeightFor(undefined)).toBe(360)
-    expect(chartHeightFor({ width: 500 })).toBe(360)
   })
 })

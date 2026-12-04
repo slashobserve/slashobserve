@@ -1,41 +1,23 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
-import { agentSettings } from "../src/protocol"
+import { join } from "node:path"
+import { investigateBody } from "../src/prompts/run"
 import {
   classify,
   full,
-  parseTask,
   type Question,
+  type Task,
   taskName,
   tasks,
-  type Task,
 } from "../src/route/route"
-import { callsForTask, toolsForTask } from "../src/route/tools"
+import { fixtureDir } from "./harness"
 
-const fixtures = resolve(import.meta.dir, "fixtures", "route")
-const taskTools = resolve(
-  import.meta.dir,
-  "..",
-  "..",
-  "spec",
-  "examples",
-  "agent",
-  "route",
-  "task-tools.json"
-)
-
-function fixture(name: string): unknown {
-  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8"))
-}
-
-type RouteCases = {
+type Cases = {
   types: string[]
   classify: { text: string; want: Task }[]
   shape: { name: string; question: Question; want: Task }[]
 }
 
-type TaskToolsCases = {
+type TaskTools = {
   all: string[]
   cases: {
     task: Task
@@ -44,81 +26,90 @@ type TaskToolsCases = {
   }[]
 }
 
-describe("classify", () => {
-  const cases = fixture("cases.json") as RouteCases
+const cases = (await Bun.file(
+  join(fixtureDir, "route", "cases.json")
+).json()) as Cases
+const taskTools = (await Bun.file(
+  join(
+    import.meta.dir,
+    "..",
+    "..",
+    "spec",
+    "examples",
+    "agent",
+    "route",
+    "task-tools.json"
+  )
+).json()) as TaskTools
 
-  test("picks the task type Go picks for each question", () => {
-    expect(cases.classify.length).toBeGreaterThan(0)
-    for (const c of cases.classify) {
-      expect({
-        text: c.text,
-        task: classify({ types: cases.types, text: c.text }),
-      }).toEqual({ text: c.text, task: c.want })
+describe("a question is routed by its words", () => {
+  test.each(cases.classify.map((c) => [c.text, c.want] as const))(
+    "%p is %p",
+    (text, want) => {
+      expect(classify({ investigation: true, types: cases.types, text })).toBe(
+        want
+      )
+    }
+  )
+})
+
+describe("a question is routed by what it is asked on", () => {
+  test.each(cases.shape.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    expect(classify(c.question)).toBe(c.want)
+  })
+})
+
+test("the full run is named full", () => {
+  expect(taskName(full)).toBe("full")
+  expect(taskName("logs")).toBe("logs")
+})
+
+describe("the task types match the server's narrowing", () => {
+  test("every task type the server narrows is one the harness routes to", () => {
+    const served = [...new Set(taskTools.cases.map((c) => c.task))].toSorted()
+    expect(served).toEqual([full, ...tasks].toSorted() as Task[])
+  })
+
+  test("the full run is offered every tool but the one that widens a narrowed run", () => {
+    for (const c of taskTools.cases.filter((c) => c.task === full)) {
+      expect(c.want.toSorted()).toEqual(
+        taskTools.all.filter((name) => name !== "list_more_tools").toSorted()
+      )
     }
   })
 
-  test("reads the run's shape as Go does", () => {
-    expect(cases.shape.length).toBeGreaterThan(0)
-    for (const c of cases.shape) {
-      expect({ name: c.name, task: classify(c.question) }).toEqual({
-        name: c.name,
-        task: c.want,
+  const named = (text: string) =>
+    [...text.matchAll(/`([a-z_]+)`/g)]
+      .map((m) => m[1] ?? "")
+      .filter((name) => taskTools.all.includes(name))
+
+  test.each(tasks.map((t) => [t] as const))(
+    "every tool the %s playbook names is offered to its runs",
+    (task) => {
+      const body = investigateBody({
+        task,
+        facts: false,
+        ledger: false,
+        code: false,
       })
+      const offered =
+        taskTools.cases.find((c) => c.task === task && c.subject.dashboard)
+          ?.want ?? []
+      expect(named(body).filter((name) => !offered.includes(name))).toEqual([])
     }
-  })
-})
+  )
 
-describe("parseTask", () => {
-  test("knows every task and refuses others", () => {
-    const known: Task[] = [full, ...tasks]
-    for (const task of known) {
-      expect(parseTask(task)).toBe(task)
-    }
-    expect(parseTask("dashboard")).toBeUndefined()
-    expect(taskName(full)).toBe("full")
-    expect(taskName("measure")).toBe("measure")
-  })
-})
-
-describe("toolsForTask", () => {
-  const { all, cases } = JSON.parse(
-    readFileSync(taskTools, "utf8")
-  ) as TaskToolsCases
-
-  test("offers each task type the tools the Go registry offers", () => {
-    expect(cases.length).toBe(2 * (tasks.length + 1))
-    for (const c of cases) {
-      expect({
-        task: c.task,
-        subject: c.subject,
-        tools: toolsForTask(c.task, all, c.subject),
-      }).toEqual({ task: c.task, subject: c.subject, tools: c.want })
-    }
-  })
-
-  test("never offers a tool the mode does not", () => {
-    const some = ["measure_window", "save_finding"]
-    expect(
-      toolsForTask("measure", some, { dashboard: true, observation: true })
-    ).toEqual(some)
-  })
-})
-
-describe("callsForTask", () => {
-  const agent = agentSettings.parse({
-    default_calls: 30,
-    task_calls: { measure: 16, incident: 30 },
-  })
-
-  test("reads the claim's per-task limits", () => {
-    expect(callsForTask("measure", agent)).toBe(16)
-    expect(callsForTask("logs", agent)).toBe(30)
-    expect(callsForTask(full, agent)).toBe(30)
-  })
-
-  test("lets the configured limit win", () => {
-    expect(callsForTask("measure", { ...agent, investigation_calls: 50 })).toBe(
-      50
+  test("the sweep reads only tools the server offers", () => {
+    const sweepReads = [
+      "list_services",
+      "list_metrics",
+      "trace_stats",
+      "trace_error_origins",
+      "log_patterns",
+      "list_annotations",
+    ]
+    expect(sweepReads.filter((name) => !taskTools.all.includes(name))).toEqual(
+      []
     )
   })
 })

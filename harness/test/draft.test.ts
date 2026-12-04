@@ -1,5 +1,4 @@
-import { describe, expect, test } from "bun:test"
-
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
 import { draftFailure, draftLoop, runDraft } from "../src/draft"
 import type { DraftApi } from "../src/mcp"
 import {
@@ -12,190 +11,288 @@ import {
 import {
   CallError,
   NoFixtureError,
-  type Session,
   type SessionFactory,
   type Start,
   type ToolResult,
   type Turn,
+  type TurnIO,
 } from "../src/session/types"
+import { checkClaimInput } from "./claimSchemas"
+import { factory, fixtureDir } from "./harness"
 
-const job: DraftJob = {
-  id: "draft_1",
-  system: "You write queries.",
-  prompt: "errors from checkout",
-  context: "values of service_name: checkout",
-  tools: [
-    {
-      name: "submit_query",
-      description: "Answer with the query.",
-      input_schema: { type: "object" },
-    },
-  ],
-  model: modelSettings.parse({ provider: "anthropic", model: "m" }),
-  timeout_seconds: 60,
-}
+let logs: string[] = []
+let restoreStderr = () => {}
 
-function turn(input: string): Turn {
+beforeEach(() => {
+  logs = []
+  const spy = spyOn(process.stderr, "write").mockImplementation((line) => {
+    logs.push(String(line))
+    return true
+  })
+  restoreStderr = () => {
+    spy.mockRestore()
+  }
+})
+
+afterEach(() => {
+  restoreStderr()
+})
+
+function job(extra: Partial<DraftJob> = {}): DraftJob {
   return {
-    text: "",
-    toolCalls: [{ id: "call-1", name: "submit_query", input }],
-    stop: "tool_use",
-    usage: {
-      inputTokens: 40,
-      outputTokens: 4,
-      cacheReadTokens: 1,
-      cacheWriteTokens: 2,
-      calls: 1,
-    },
+    id: "draft-1",
+    system: "draft system",
+    prompt: "p95 of checkout",
+    context: "metrics: http_request_duration_seconds",
+    tools: [
+      {
+        name: "submit_query",
+        description: "Submits the query.",
+        input_schema: { type: "object" },
+      },
+    ],
+    model: modelSettings.parse({ provider: "replay" }),
+    timeout_seconds: 60,
+    ...extra,
   }
 }
 
-class FakeDrafts implements DraftApi {
-  finished: FinishDraftInput[] = []
-  claims: Array<ClaimDraftAnswer | Error>
-
-  constructor(
-    private readonly answers: FinishDraftAnswer[],
-    claims: Array<ClaimDraftAnswer | Error> = []
-  ) {
-    this.claims = claims
-  }
+class Drafts implements DraftApi {
+  readonly finished: FinishDraftInput[] = []
+  claims: Array<ClaimDraftAnswer | Error> = []
+  answers: FinishDraftAnswer[] = []
+  readonly stopper = new AbortController()
 
   claimDraft(): Promise<ClaimDraftAnswer> {
-    const next = this.claims.shift() ?? { draft: null }
+    const next = this.claims.shift()
+    if (next === undefined) {
+      this.stopper.abort()
+      return Promise.resolve({ draft: null })
+    }
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next)
   }
 
   finishDraft(input: FinishDraftInput): Promise<FinishDraftAnswer> {
+    checkClaimInput("finish_draft", input)
     this.finished.push(input)
     return Promise.resolve(this.answers.shift() ?? { done: true, results: [] })
   }
 }
 
-function scripted(turns: Array<Turn | Error>): {
-  factory: SessionFactory
-  starts: Start[]
-  sent: Array<ToolResult[] | undefined>
-} {
-  const starts: Start[] = []
-  const sent: Array<ToolResult[] | undefined> = []
-  const factory: SessionFactory = (_settings, start) => {
-    starts.push(start)
-    const session: Session = {
-      next: (results) => {
-        sent.push(results)
-        const next = turns.shift()
-        if (next === undefined || next instanceof Error) {
-          return Promise.reject(next ?? new Error("no turn"))
-        }
-        return Promise.resolve({ turn: next, attempts: 1 })
-      },
-      compact: () => Promise.resolve(),
-    }
-    return Promise.resolve(session)
+function turn(calls: Array<[string, string]>, stop: Turn["stop"]): Turn {
+  return {
+    text: "never sent",
+    toolCalls: calls.map(([name, input], i) => ({ id: `c${i}`, name, input })),
+    stop,
+    usage: {
+      inputTokens: 5,
+      outputTokens: 6,
+      cacheReadTokens: 7,
+      cacheWriteTokens: 8,
+      calls: 1,
+    },
   }
-  return { factory, starts, sent }
 }
 
-describe("runDraft", () => {
-  test("sends each turn and the tool results back until the server ends the draft", async () => {
-    const drafts = new FakeDrafts([
+function scripted(steps: Array<Turn | Error>) {
+  const seen = {
+    starts: [] as Start[],
+    results: [] as Array<ToolResult[] | undefined>,
+    ios: [] as TurnIO[],
+  }
+  const make: SessionFactory = (_settings, start) => {
+    seen.starts.push(start)
+    return Promise.resolve({
+      compact: () => Promise.resolve(),
+      next: (results, io) => {
+        seen.results.push(results)
+        seen.ios.push(io)
+        const step = steps.shift()
+        if (step === undefined || step instanceof Error) {
+          return Promise.reject(step ?? new Error("no more turns"))
+        }
+        return Promise.resolve({ turn: step, attempts: 1 })
+      },
+    })
+  }
+  return { make, seen }
+}
+
+describe("a draft", () => {
+  it("reports each turn and feeds the server's results into the next", async () => {
+    const drafts = new Drafts()
+    drafts.answers = [
       {
         done: false,
-        results: [{ call_id: "call-1", content: "fix it", is_error: true }],
+        results: [{ call_id: "c0", content: "bad query", is_error: true }],
       },
       { done: true, results: [] },
+    ]
+    const { make, seen } = scripted([
+      turn([["submit_query", '{"query":"up"}']], "tool_use"),
+      turn([["submit_query", '{"query":"rate(up[5m])"}']], "tool_use"),
     ])
-    const model = scripted([turn(`{"query":"x"}`), turn(`{"query":"y"}`)])
-    await runDraft(drafts, job, model.factory, new AbortController().signal)
-
-    expect(model.starts).toEqual([
+    await runDraft(drafts, job(), make, new AbortController().signal)
+    expect(drafts.finished).toMatchObject([
       {
-        system: "You write queries.",
-        prompt: "errors from checkout",
-        userMessage:
-          "values of service_name: checkout\n\n<request>\nerrors from checkout\n</request>",
-        buildSaves: 0,
-        pruning: { keepTurns: 0, stepBytes: 0 },
-        logFields: { draft_id: job.id },
+        id: "draft-1",
+        turn: {
+          stop: "tool_use",
+          tool_calls: [
+            { id: "c0", name: "submit_query", input: { query: "up" } },
+          ],
+        },
+        usage: {
+          input_tokens: 5,
+          output_tokens: 6,
+          cache_read_tokens: 7,
+          cache_write_tokens: 8,
+        },
       },
+      expect.objectContaining({
+        turn: {
+          stop: "tool_use",
+          tool_calls: [
+            {
+              id: "c0",
+              name: "submit_query",
+              input: { query: "rate(up[5m])" },
+            },
+          ],
+        },
+      }),
     ])
-    expect(model.sent).toEqual([
+    expect(seen.results).toEqual([
       undefined,
-      [{ callId: "call-1", content: "fix it", isError: true, prunable: false }],
+      [{ callId: "c0", content: "bad query", isError: true, prunable: false }],
     ])
-    expect(drafts.finished.map((f) => f.turn?.tool_calls[0]?.input)).toEqual([
-      { query: "x" },
-      { query: "y" },
-    ])
-    expect(drafts.finished[0]?.usage).toEqual({
-      input_tokens: 40,
-      output_tokens: 4,
-      cache_read_tokens: 1,
-      cache_write_tokens: 2,
+    expect(seen.starts[0]).toMatchObject({
+      system: "draft system",
+      prompt: "p95 of checkout",
+      buildSaves: 0,
+      pruning: { keepTurns: 0, stepBytes: 0 },
+      logFields: { draft_id: "draft-1" },
     })
-  })
-
-  test("reports a model failure once and stops", async () => {
-    const drafts = new FakeDrafts([])
-    const model = scripted([new CallError("anthropic", "rate_limited", 429)])
-    await runDraft(drafts, job, model.factory, new AbortController().signal)
-    expect(drafts.finished.map((f) => [f.failure, f.turn])).toEqual([
-      ["rate_limited", undefined],
-    ])
-  })
-
-  test("reports a session that could not start", async () => {
-    const drafts = new FakeDrafts([])
-    const factory: SessionFactory = () => Promise.reject(new NoFixtureError())
-    await runDraft(drafts, job, factory, new AbortController().signal)
-    expect(drafts.finished.map((f) => f.failure)).toEqual(["no_fixture"])
-  })
-
-  test("sends a tool input that is not JSON as text, for the server to refuse", async () => {
-    const drafts = new FakeDrafts([])
-    const model = scripted([turn("not json")])
-    await runDraft(drafts, job, model.factory, new AbortController().signal)
-    expect(drafts.finished[0]?.turn?.tool_calls[0]?.input).toBe("not json")
-  })
-})
-
-describe("draftFailure", () => {
-  test("names the failure the server maps to a draft error", () => {
-    expect(draftFailure(new CallError("openai", "call_timeout"))).toBe(
-      "call_timeout"
+    expect(seen.starts[0]?.userMessage).toContain(
+      "metrics: http_request_duration_seconds"
     )
-    expect(draftFailure(new CallError("openai", "provider_error", 500))).toBe(
-      "provider_error"
-    )
-    expect(draftFailure(new NoFixtureError())).toBe("no_fixture")
-    expect(draftFailure(new Error("boom"))).toBe("error")
-  })
-})
-
-describe("draftLoop", () => {
-  test("answers each claimed draft and keeps polling after an idle claim or an error", async () => {
-    const controller = new AbortController()
-    const drafts = new FakeDrafts(
-      [],
-      [{ draft: null }, new Error("connection reset"), { draft: job }]
-    )
-    const model = scripted([turn(`{"query":"x"}`)])
-    let claims = 0
-    const counting: DraftApi = {
-      claimDraft: () => {
-        claims++
-        if (claims > 3) {
-          controller.abort()
-        }
-        return drafts.claimDraft()
+    expect(seen.ios[0]?.tools).toEqual([
+      {
+        name: "submit_query",
+        description: "Submits the query.",
+        inputSchema: { type: "object" },
       },
-      finishDraft: (input) => drafts.finishDraft(input),
+    ])
+    expect(JSON.stringify(drafts.finished)).not.toContain("never sent")
+  })
+
+  it.each(["up", "[1]", '"up"', "null"])(
+    "reports a tool input %p that is not an object as an empty one, so the server can answer it",
+    async (input) => {
+      const drafts = new Drafts()
+      const { make } = scripted([turn([["submit_query", input]], "tool_use")])
+      await runDraft(drafts, job(), make, new AbortController().signal)
+      expect(drafts.finished).toMatchObject([
+        {
+          turn: {
+            tool_calls: [{ id: "c0", name: "submit_query", input: {} }],
+          },
+        },
+      ])
     }
-    await draftLoop(counting, model.factory, controller.signal, {
-      sleep: () => Promise.resolve(),
+  )
+
+  it("reports a failed model call by its failure and stops", async () => {
+    const drafts = new Drafts()
+    drafts.answers = [{ done: false, results: [] }]
+    const { make } = scripted([new CallError("anthropic", "rate_limited", 429)])
+    await runDraft(drafts, job(), make, new AbortController().signal)
+    expect(drafts.finished).toMatchObject([
+      { id: "draft-1", failure: "rate_limited" },
+    ])
+    expect(logs.find((l) => l.includes("llm call finished"))).toContain(
+      '"draft_id":"draft-1"'
+    )
+  })
+
+  it("reports a session that cannot start", async () => {
+    const drafts = new Drafts()
+    await runDraft(
+      drafts,
+      job({
+        prompt: "no fixture has this prompt",
+        model: modelSettings.parse({
+          provider: "replay",
+          replay_dir: fixtureDir,
+        }),
+      }),
+      factory,
+      new AbortController().signal
+    )
+    expect(drafts.finished).toMatchObject([
+      { id: "draft-1", failure: "no_fixture" },
+    ])
+  })
+
+  it.each([
+    [new NoFixtureError(), "no_fixture"],
+    [new CallError("openai", "call_timeout"), "call_timeout"],
+    [new CallError("openai", "provider_error", 500), "provider_error"],
+    [new Error("x"), "error"],
+  ])("names the failure of %p as %s", (error, failure) => {
+    expect<string>(draftFailure(error)).toBe(failure)
+  })
+})
+
+describe("the draft loop", () => {
+  it("keeps claiming while drafts run and waits for them before it returns", async () => {
+    const drafts = new Drafts()
+    drafts.claims = [
+      { draft: null },
+      new Error("down"),
+      { draft: job({ id: "a" }) },
+      { draft: job({ id: "b" }) },
+    ]
+    const sleeps: number[] = []
+    const { make } = scripted([
+      turn([], "end_turn"),
+      new CallError("anthropic", "provider_error", 500),
+    ])
+    await draftLoop(drafts, make, drafts.stopper.signal, {
+      waitSeconds: 0,
+      initialBackoffMs: 10,
+      sleep: (ms) => {
+        sleeps.push(ms)
+        return Promise.resolve()
+      },
     })
-    expect(drafts.finished.map((f) => f.id)).toEqual(["draft_1"])
-    expect(claims).toBeGreaterThanOrEqual(4)
+    expect(sleeps).toEqual([10])
+    expect(drafts.finished.map((f) => [f.id, f.failure])).toEqual([
+      ["a", undefined],
+      ["b", "provider_error"],
+    ])
+  })
+
+  it("logs a draft whose finish fails and stops on shutdown", async () => {
+    const drafts = new Drafts()
+    drafts.claims = [{ draft: job() }]
+    drafts.finishDraft = () => Promise.reject(new Error("gone"))
+    await draftLoop(
+      drafts,
+      scripted([turn([], "end_turn")]).make,
+      drafts.stopper.signal,
+      { sleep: () => Promise.resolve() }
+    )
+    expect(logs.some((l) => l.includes('"msg":"draft failed"'))).toBe(true)
+  })
+
+  it("stops when claiming fails after shutdown", async () => {
+    const drafts = new Drafts()
+    drafts.claimDraft = () => {
+      drafts.stopper.abort()
+      return Promise.reject(new Error("aborted"))
+    }
+    await draftLoop(drafts, factory, drafts.stopper.signal)
+    expect(logs.some((l) => l.includes("claim_draft failed"))).toBe(false)
   })
 })

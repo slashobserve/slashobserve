@@ -8,131 +8,94 @@ import (
 	"testing"
 )
 
-const anthropicPricing = `models:
-  claude-haiku-5-5: { input: 0.10, output: 0.50, cache_read: 0.01, cache_write: 0.125, match: [claude-haiku-5] }
-  claude-sonnet-5-5: { input: 2.00, output: 10.00, cache_read: 0.20, cache_write: 2.50, match: [claude-sonnet-5, claude-sonnet-5-5] }
-  partial: { input: 1.00, output: null, match: [partial-] }
-`
-
-func parseFixture(t *testing.T, body string) Table {
-	t.Helper()
-	table, err := Parse([]byte(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return table
-}
-
-func TestTableLooksUpExactThenLongestPrefix(t *testing.T) {
-	table := parseFixture(t, anthropicPricing)
-	million := Tokens{Input: 1e6, Output: 1e6, CacheRead: 1e6, CacheWrite: 1e6}
-	cases := map[string]float64{
-		"claude-haiku-5-5":          0.10 + 0.50 + 0.01 + 0.125,
-		"claude-haiku-5-5-20261001": 0.10 + 0.50 + 0.01 + 0.125,
-		"claude-sonnet-5-5-latest":  2 + 10 + 0.20 + 2.50,
-	}
-	for name, want := range cases {
-		got, ok := table.Cost(name, million)
-		if !ok || math.Abs(got-want) > 1e-9 {
-			t.Errorf("%s: cost %v, %t, want %v", name, got, ok, want)
-		}
-	}
-	if _, ok := table.Lookup("claude-opus-5-5"); ok {
-		t.Error("an unlisted model must stay unknown")
-	}
-	if got, ok := table.Cost("claude-opus-5-5", Tokens{Input: 10, Output: 10}); ok || got != 0 {
-		t.Errorf("an unknown model has no known cost, got %v, %t", got, ok)
-	}
-}
-
-func TestZeroTablePricesNothing(t *testing.T) {
-	if _, ok := (Table{}).Lookup("claude-haiku-5-5"); ok {
-		t.Fatal("the zero table must not price any model")
-	}
-}
-
-func TestCostIsBlankWhenAUsedRateIsNull(t *testing.T) {
-	table := parseFixture(t, anthropicPricing)
-	if got, ok := table.Cost("partial-1", Tokens{Input: 1e6}); !ok || got != 1 {
-		t.Fatalf("only priced token classes were used: %v, %t", got, ok)
-	}
-	if got, ok := table.Cost("partial-1", Tokens{Input: 1e6, Output: 1}); ok || got != 0 {
-		t.Fatalf("output tokens at a null rate must leave the cost blank, got %v, %t", got, ok)
-	}
-}
-
-func TestPriceCompleteNeedsEveryRate(t *testing.T) {
-	one := 1.0
-	cases := map[string]struct {
-		price Price
-		want  bool
-	}{
-		"all four":       {Price{&one, &one, &one, &one}, true},
-		"no input":       {Price{nil, &one, &one, &one}, false},
-		"no output":      {Price{&one, nil, &one, &one}, false},
-		"no cache read":  {Price{&one, &one, nil, &one}, false},
-		"no cache write": {Price{&one, &one, &one, nil}, false},
-		"none":           {Price{}, false},
-	}
-	for name, tc := range cases {
-		if got := tc.price.Complete(); got != tc.want {
-			t.Errorf("%s: Complete = %t, want %t", name, got, tc.want)
-		}
-	}
-}
-
-func TestParseRejectsAmbiguousOrNegativeEntries(t *testing.T) {
-	cases := map[string]string{
-		"is also listed by":           "models:\n  a: { input: 1, match: [claude-] }\n  b: { input: 1, match: [claude-] }\n",
-		"must not contain an empty":   "models:\n  a: { input: 1, match: [''] }\n",
-		"prices must not be negative": "models:\n  a: { input: -1 }\n",
-		"unknown field":               "models:\n  a: { input: 1, matches: [a] }\n",
-		"empty file":                  "",
-		"multiple YAML documents":     "models:\n  a: { input: 1 }\n---\nmodels:\n  b: { input: 1 }\n",
-	}
-	for want, body := range cases {
-		if _, err := Parse([]byte(body)); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("error %v, want %q", err, want)
-		}
-	}
-}
-
-func TestLoadNamesTheFileInErrors(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "prices.yaml")
-	if err := os.WriteFile(path, []byte("models:\n  a: { input: -1 }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), path) {
-		t.Fatalf("error %v must name %s", err, path)
-	}
-	if _, err := Load(filepath.Join(t.TempDir(), "missing.yaml")); err == nil {
-		t.Fatal("a missing file must fail")
-	}
-	if err := os.WriteFile(path, []byte(anthropicPricing), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	table, err := Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := table.Lookup("claude-haiku-5-5"); !ok {
-		t.Fatal("a valid file must load")
-	}
-}
-
-func TestDefaultPricesTheAnthropicModelsByPrefixAndReplayAtZero(t *testing.T) {
+func TestTheBuiltInTablePricesKnownModelsByNameOrLongestPrefix(t *testing.T) {
+	t.Parallel()
 	table := Default()
-	used := Tokens{Input: 1000, Output: 1000, CacheRead: 1000, CacheWrite: 1000}
-	for _, name := range []string{"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5-20261001", "claude-opus-5-5-latest"} {
-		price, ok := table.Lookup(name)
-		if !ok || !price.Complete() {
-			t.Errorf("%s has no complete price", name)
-		}
-		if got, ok := table.Cost(name, used); !ok || got <= 0 {
-			t.Errorf("%s: cost %v, %t", name, got, ok)
+	cases := []struct {
+		model string
+		n     Tokens
+		want  float64
+		ok    bool
+	}{
+		{"claude-opus-5-5", Tokens{Input: 1_000_000, Output: 1_000_000, CacheRead: 1_000_000, CacheWrite: 1_000_000}, 29.2, true},
+		{"claude-sonnet-5-5-20260101", Tokens{Input: 500_000}, 1, true},
+		{"replay", Tokens{Input: 10, Output: 10}, 0, true},
+		{"gpt-unknown", Tokens{Input: 1}, 0, false},
+	}
+	for _, c := range cases {
+		got, ok := table.Cost(c.model, c.n)
+		if ok != c.ok || math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("Cost(%s) = %v, %v, want %v, %v", c.model, got, ok, c.want, c.ok)
 		}
 	}
-	if got, ok := table.Cost("replay", used); !ok || got != 0 {
-		t.Errorf("replay must be priced at zero, got %v, %t", got, ok)
+	if p, ok := table.Lookup("claude-haiku-5-5"); !ok || !p.Complete() {
+		t.Errorf("haiku = %+v, %v", p, ok)
+	}
+}
+
+func TestAModelWithoutACompletePriceIsNeverPricedAsZero(t *testing.T) {
+	t.Parallel()
+	table, err := Parse([]byte("models:\n  half: { input: 1.5 }\n  long: { input: 2, output: 2, cache_read: 2, cache_write: 2, match: [ab, abc] }\n  short: { input: 1, output: 1, cache_read: 1, cache_write: 1, match: [a] }\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := table.Lookup("half")
+	if !ok || p.Complete() {
+		t.Fatalf("half = %+v, %v", p, ok)
+	}
+	if got, ok := table.Cost("half", Tokens{Input: 2_000_000}); !ok || got != 3 {
+		t.Errorf("input only = %v, %v, want 3, true", got, ok)
+	}
+	if got, ok := table.Cost("half", Tokens{Input: 1, Output: 1}); ok || got != 0 {
+		t.Errorf("unpriced output = %v, %v, want 0, false", got, ok)
+	}
+	if got, _ := table.Cost("abcd", Tokens{Input: 1_000_000}); got != 2 {
+		t.Errorf("longest prefix cost = %v, want 2", got)
+	}
+	if got, _ := table.Cost("ax", Tokens{Input: 1_000_000}); got != 1 {
+		t.Errorf("short prefix cost = %v, want 1", got)
+	}
+}
+
+func TestABrokenTableIsRefused(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"":                                 "empty file",
+		"models: {}\n---\nmodels: {}\n":    "multiple YAML documents are not supported",
+		"models:\n  a: { input: -1 }\n":    "models.a: prices must not be negative",
+		"models:\n  a: { match: [' '] }\n": "models.a.match must not contain an empty entry",
+		"models:\n  a: { match: [x] }\n  b: { match: [x] }\n": `models.b.match prefix "x" is also listed by a`,
+		"models:\n  a: { price: 1 }\n":                        "unknown field",
+	}
+	for in, want := range cases {
+		if _, err := Parse([]byte(in)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Parse(%q) err = %v, want %q", in, err, want)
+		}
+	}
+}
+
+func TestLoadNamesTheFileInItsError(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.yaml")
+	bad := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(good, []byte("models:\n  m: { input: 1, output: 1, cache_read: 1, cache_write: 1 }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	table, err := Load(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := table.Lookup("m"); !ok {
+		t.Errorf("loaded table lacks m")
+	}
+	if _, err := Load(bad); err == nil || err.Error() != bad+": empty file" {
+		t.Errorf("Load(bad) err = %v", err)
+	}
+	if _, err := Load(filepath.Join(dir, "missing.yaml")); !os.IsNotExist(err) {
+		t.Errorf("Load(missing) err = %v", err)
 	}
 }

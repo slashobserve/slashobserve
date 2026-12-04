@@ -17,8 +17,8 @@ A change adds no new check unless the owner asks for one.
 - `scripts/e2e.sh` holds a `flock` on `/tmp/<project>-run.lock` for a whole run; the path is fixed because `TMPDIR` differs between shells and agents, so never remove or rename it during a run.
 - Every `docker compose exec` uses `-T` with stdin from `/dev/null`, because an inherited stdin once hung a run.
 - Checks on telemetry that may still be arriving poll with a bound instead of asserting once.
-- A check that reads four minutes of Prometheus history (the imports) calls `await_history` first and runs near the end of `run`.
-- The API suite and the live fault spec both set `paymentFailure` and reset it, so never run them at the same time against one stack.
+- A check that reads four minutes of Prometheus history waits for that history first and runs near the end of `run`.
+- A check that sets `paymentFailure` resets it, so never run the API and browser suites at the same time against one stack.
   Fault checks read only the last two minutes of data, so an earlier run's errors cannot satisfy them.
 
 ## Replay model

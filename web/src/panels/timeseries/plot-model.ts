@@ -287,7 +287,7 @@ export function tooltipAnchor(
   return { idx, left, top: cursor.top ?? 0, peer: !pointerOver }
 }
 
-export const hiddenCursor = { left: -10, top: -10 }
+const hiddenCursor = { left: -10, top: -10 }
 
 export function peerCursorAt(
   left: number | null,

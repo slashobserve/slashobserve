@@ -187,7 +187,7 @@ func (a *app) observationWithdrawCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "withdraw <observation-id> <revision> --yes",
 		Short: "Withdraw a published RCA revision",
-		Long:  "withdraw deletes one published RCA revision, for example one published with a mistake, so a corrected revision can be published.\nYou need Edit on the observation's folder.\nA revision with public links is refused with rca_shared until a person revokes the links in the web app.\nIt cannot be undone, so --yes is required.",
+		Long:  "withdraw deletes one published RCA revision, for example one published with a mistake, so a corrected revision can be published.\nYou need Edit on the observation's folder.\nA revision with live public links is refused with rca_shared until they are revoked with observe o rca-links revoke.\nIt cannot be undone, so --yes is required.",
 		Args:  exactArgs(2, "one observation id and a revision number"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID(args[0])

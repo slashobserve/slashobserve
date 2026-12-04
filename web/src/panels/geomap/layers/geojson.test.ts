@@ -1,508 +1,552 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/api/errors"
 
-import { project } from "../projection"
 import {
+  fetchGeojson,
   geojsonModel,
-  geojsonUrlUsable,
-  maxCoordinates,
-  maxFeatures,
   parseGeojson,
   remoteGeojson,
   retryGeojson,
-  ruleMatches,
-  unwrapRing,
   type Feature,
-  type Position,
 } from "./geojson"
 
-function must<T>(value: T | undefined): T {
-  expect(value).toBeDefined()
-  return value as T
+const paint = (color: unknown) => `paint(${String(color)})`
+
+function feature(
+  geometry: Feature["geometry"],
+  properties: Record<string, unknown> = {}
+): Feature {
+  return { properties, geometry }
 }
 
-const paint = (value: unknown) =>
-  typeof value === "string" ? `var(--${value})` : undefined
-
-function point(properties: Record<string, unknown>, lon = 10, lat = 20) {
-  return {
-    type: "Feature",
-    properties,
-    geometry: { type: "Point", coordinates: [lon, lat] },
-  }
-}
-
-function square(lon: number, lat: number, size = 1): Feature {
-  return {
-    properties: {},
-    geometry: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [lon, lat],
-          [lon + size, lat],
-          [lon + size, lat + size],
-          [lon, lat + size],
-          [lon, lat],
-        ],
-      ],
-    },
-  }
-}
-
-describe("parseGeojson", () => {
-  it("reads a feature collection", () => {
+describe("parsing GeoJSON", () => {
+  it("reads every geometry type from collections and features", () => {
     const features = parseGeojson({
       type: "FeatureCollection",
-      features: [point({ name: "a" }), point({ name: "b" })],
-    })
-    expect(features.map((feature) => feature.properties.name)).toEqual([
-      "a",
-      "b",
-    ])
-  })
-
-  it("reads a single feature, keeping its id", () => {
-    const features = parseGeojson({ ...point({}), id: 7 })
-    expect(features).toHaveLength(1)
-    expect(must(features[0]).id).toBe(7)
-  })
-
-  it("reads a bare geometry", () => {
-    expect(
-      parseGeojson({
-        type: "LineString",
-        coordinates: [
-          [0, 0],
-          [1, 1],
-        ],
-      })
-    ).toHaveLength(1)
-  })
-
-  it("gives a geometry collection's members the feature's properties", () => {
-    const features = parseGeojson({
-      type: "Feature",
-      properties: { name: "both" },
-      geometry: {
-        type: "GeometryCollection",
-        geometries: [
-          { type: "Point", coordinates: [0, 0] },
-          { type: "Point", coordinates: [1, 1] },
-        ],
-      },
-    })
-    expect(features).toHaveLength(2)
-    expect(
-      features.every((feature) => feature.properties.name === "both")
-    ).toBe(true)
-  })
-
-  it("returns nothing for text, numbers, null and unknown types", () => {
-    for (const raw of [
-      "x",
-      3,
-      null,
-      undefined,
-      [],
-      {},
-      { type: "Topology" },
-      { type: "FeatureCollection" },
-      { type: "Point" },
-      { type: "Circle", coordinates: [0, 0] },
-    ]) {
-      expect(parseGeojson(raw)).toEqual([])
-    }
-  })
-
-  it("stops at deeply nested collections", () => {
-    let nested: unknown = { type: "Point", coordinates: [0, 0] }
-    for (let i = 0; i < 10; i++) {
-      nested = { type: "FeatureCollection", features: [nested] }
-    }
-    expect(parseGeojson(nested)).toEqual([])
-  })
-})
-
-describe("ruleMatches", () => {
-  const rule = (operation: string, value: string | number) => ({
-    property: "p",
-    operation,
-    value,
-  })
-
-  it("compares equality as text for string values and as numbers for numbers", () => {
-    expect(ruleMatches(rule("eq", "a"), { p: "a" })).toBe(true)
-    expect(ruleMatches(rule("eq", "a"), { p: "b" })).toBe(false)
-    expect(ruleMatches(rule("eq", "3"), { p: 3 })).toBe(true)
-    expect(ruleMatches(rule("eq", 3), { p: "3" })).toBe(true)
-    expect(ruleMatches(rule("eq", 3), { p: 4 })).toBe(false)
-  })
-
-  it("negates equality, and a missing property is not equal", () => {
-    expect(ruleMatches(rule("neq", "a"), { p: "b" })).toBe(true)
-    expect(ruleMatches(rule("neq", "a"), { p: "a" })).toBe(false)
-    expect(ruleMatches(rule("neq", "a"), {})).toBe(true)
-    expect(ruleMatches(rule("eq", "a"), {})).toBe(false)
-  })
-
-  it("orders numbers", () => {
-    expect(ruleMatches(rule("lt", 5), { p: 4 })).toBe(true)
-    expect(ruleMatches(rule("lt", 5), { p: 5 })).toBe(false)
-    expect(ruleMatches(rule("lte", 5), { p: 5 })).toBe(true)
-    expect(ruleMatches(rule("gt", 5), { p: 6 })).toBe(true)
-    expect(ruleMatches(rule("gt", 5), { p: 5 })).toBe(false)
-    expect(ruleMatches(rule("gte", 5), { p: 5 })).toBe(true)
-    expect(ruleMatches(rule("gte", "5"), { p: "7" })).toBe(true)
-  })
-
-  it("never matches an ordering on a missing or non-numeric property", () => {
-    for (const operation of ["lt", "lte", "gt", "gte"]) {
-      expect(ruleMatches(rule(operation, 5), {})).toBe(false)
-      expect(ruleMatches(rule(operation, 5), { p: "abc" })).toBe(false)
-      expect(ruleMatches(rule(operation, 5), { p: "" })).toBe(false)
-      expect(ruleMatches(rule(operation, 5), { p: null })).toBe(false)
-    }
-  })
-
-  it("never matches an unknown operation", () => {
-    expect(ruleMatches(rule("between", 5), { p: 5 })).toBe(false)
-  })
-})
-
-describe("geojsonModel rules", () => {
-  const features: Feature[] = parseGeojson({
-    type: "FeatureCollection",
-    features: [point({ n: 5 }), point({ n: 50 })],
-  })
-
-  it("colors a feature by the first rule that matches", () => {
-    const model = geojsonModel(
-      features,
-      {
-        rules: [
-          { property: "n", operation: "gte", value: 10, color: "first" },
-          { property: "n", operation: "gte", value: 1, color: "second" },
-        ],
-      },
-      paint
-    )
-    expect(must(model.features[0]).style.stroke).toBe("var(--second)")
-    expect(must(model.features[1]).style.stroke).toBe("var(--first)")
-  })
-
-  it("fills at half opacity unless the rule sets one", () => {
-    const rules = (opacity?: number) => ({
-      rules: [
-        { property: "n", operation: "gt", value: 0, color: "c", opacity },
+      features: [
+        {
+          type: "Feature",
+          id: 7,
+          properties: { name: "a" },
+          geometry: { type: "Point", coordinates: [1, 2] },
+        },
+        {
+          type: "Feature",
+          id: { no: 1 },
+          properties: null,
+          geometry: { type: "MultiPoint", coordinates: [[1, 2], "x"] },
+        },
+        {
+          type: "LineString",
+          coordinates: [
+            [1, 2],
+            [3, 4],
+          ],
+        },
+        { type: "MultiLineString", coordinates: [[[1, 2]], [[3, 4]]] },
+        {
+          type: "Polygon",
+          coordinates: [
+            [
+              [0, 0],
+              [1, 0],
+              [1, 1],
+            ],
+          ],
+        },
+        {
+          type: "MultiPolygon",
+          coordinates: [
+            [
+              [
+                [0, 0],
+                [1, 0],
+                [1, 1],
+              ],
+            ],
+          ],
+        },
+        {
+          type: "Feature",
+          id: "g",
+          properties: { kind: "pair" },
+          geometry: {
+            type: "GeometryCollection",
+            geometries: [
+              { type: "Point", coordinates: [5, 6] },
+              { type: "Point", coordinates: [7, 8] },
+            ],
+          },
+        },
       ],
     })
-    expect(
-      must(geojsonModel(features, rules(), paint).features[0]).style
-    ).toEqual({
-      fill: "var(--c)",
-      fillOpacity: 0.5,
-      stroke: "var(--c)",
-      strokeOpacity: 1,
-    })
-    expect(
-      must(geojsonModel(features, rules(0.2), paint).features[0]).style
-        .fillOpacity
-    ).toBe(0.2)
-  })
-
-  it("draws an outline in the foreground with no fill by default", () => {
-    expect(must(geojsonModel(features, {}, paint).features[0]).style).toEqual({
-      fill: null,
-      fillOpacity: 0,
-      stroke: "var(--foreground)",
-      strokeOpacity: 0.6,
+    expect(features.map((f) => f.geometry.type)).toEqual([
+      "Point",
+      "MultiPoint",
+      "LineString",
+      "MultiLineString",
+      "Polygon",
+      "MultiPolygon",
+      "Point",
+      "Point",
+    ])
+    expect(features[0]?.id).toBe(7)
+    expect(features[1]).not.toHaveProperty("id")
+    expect(features[1]?.properties).toEqual({})
+    expect(features.at(-1)).toMatchObject({
+      id: "g",
+      properties: { kind: "pair" },
     })
   })
 
-  it("falls back to the outline when the rule's color cannot be painted", () => {
-    const model = geojsonModel(
-      features,
-      { rules: [{ property: "n", operation: "gt", value: 0, color: 3 }] },
-      paint
-    )
-    expect(must(model.features[0]).style.fill).toBeNull()
-  })
-
-  it("ignores rules that are not well formed", () => {
-    const model = geojsonModel(
-      features,
-      { rules: [null, "x", { property: "n" }, { operation: "eq", value: 1 }] },
-      paint
-    )
-    expect(must(model.features[0]).style.fill).toBeNull()
+  it.each<[string, unknown]>([
+    ["a value that is not an object", "x"],
+    ["a collection without features", { type: "FeatureCollection" }],
+    [
+      "a geometry collection without geometries",
+      { type: "GeometryCollection" },
+    ],
+    ["a point without a position", { type: "Point", coordinates: ["a", 1] }],
+    ["a line that is not a list", { type: "LineString", coordinates: 3 }],
+    [
+      "a polygon whose ring is not a list",
+      { type: "Polygon", coordinates: [3] },
+    ],
+    [
+      "a multi polygon that is not a list",
+      { type: "MultiPolygon", coordinates: 3 },
+    ],
+    ["an unknown geometry type", { type: "Circle", coordinates: [1, 2] }],
+    ["a value without a type", { coordinates: [1, 2] }],
+    [
+      "geometry nested deeper than four collections",
+      {
+        type: "GeometryCollection",
+        geometries: [
+          {
+            type: "GeometryCollection",
+            geometries: [
+              {
+                type: "GeometryCollection",
+                geometries: [
+                  {
+                    type: "GeometryCollection",
+                    geometries: [
+                      {
+                        type: "GeometryCollection",
+                        geometries: [{ type: "Point", coordinates: [1, 2] }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  ])("reads nothing from %s", (_, raw) => {
+    expect(parseGeojson(raw)).toEqual([])
   })
 })
 
-describe("geojsonModel drawing", () => {
-  it("draws points as dots and lines and polygons as paths", () => {
+describe("drawing GeoJSON", () => {
+  it("draws points, lines and rings and fits their corners", () => {
     const model = geojsonModel(
       [
-        ...parseGeojson(point({}, 10, 20)),
-        ...parseGeojson({
+        feature({ type: "Point", coordinates: [10, 10] }),
+        feature({ type: "MultiPoint", coordinates: [[20, 20]] }),
+        feature({
           type: "LineString",
           coordinates: [
             [0, 0],
-            [10, 10],
+            [5, 5],
           ],
         }),
-        square(0, 0),
+        feature({
+          type: "MultiLineString",
+          coordinates: [
+            [
+              [0, 0],
+              [1, 1],
+            ],
+          ],
+        }),
+        feature({
+          type: "Polygon",
+          coordinates: [
+            [
+              [0, 0],
+              [1, 0],
+              [1, 1],
+            ],
+          ],
+        }),
+        feature({
+          type: "MultiPolygon",
+          coordinates: [
+            [
+              [
+                [0, 0],
+                [1, 0],
+                [1, 1],
+              ],
+            ],
+          ],
+        }),
+        feature({ type: "LineString", coordinates: [] }),
       ],
       {},
       paint
     )
-    expect(must(model.features[0]).dots).toEqual([project(10, 20)])
-    expect(must(model.features[0]).path).toBe("")
-    expect(must(model.features[1]).path).toMatch(/^M[-\d.e]+ [-\d.e]+L/)
-    expect(must(model.features[1]).path).not.toContain("Z")
-    expect(must(model.features[2]).path.endsWith("Z")).toBe(true)
-  })
-
-  it("reports the extent of what it drew as two corners", () => {
-    const model = geojsonModel(
-      [square(10, 20, 5), square(-30, -5, 5)],
-      {},
-      paint
-    )
+    expect(model.features).toHaveLength(6)
+    expect(model.features[0]?.dots).toHaveLength(1)
+    expect(model.features[2]?.path).toMatch(/^M[\d.-]+ [\d.-]+L/)
+    expect(model.features[4]?.path).toMatch(/Z$/)
     expect(model.corners).toEqual([
-      { lon: -30, lat: -5 },
-      { lon: 15, lat: 25 },
+      { lon: 0, lat: 0 },
+      { lon: 20, lat: 20 },
     ])
   })
 
-  it("gives each feature bounds in the unit square", () => {
-    const drawn = must(geojsonModel([square(0, 0, 10)], {}, paint).features[0])
-    const low = project(0, 10)
-    const high = project(10, 0)
-    expect(drawn.bounds).toEqual({
-      minX: low.x,
-      minY: low.y,
-      maxX: high.x,
-      maxY: high.y,
+  it("has no corners when nothing is drawn", () => {
+    expect(geojsonModel([], {}, paint)).toEqual({
+      features: [],
+      corners: [],
+      tooLarge: false,
     })
   })
 
-  it("names a feature by its name property, else by its place in the list", () => {
+  it("breaks a line that crosses the antimeridian", () => {
     const model = geojsonModel(
       [
-        ...parseGeojson(point({ Name: "Paris", population: 2 })),
-        ...parseGeojson(point({})),
-      ],
-      {},
-      paint
-    )
-    expect(must(model.features[0]).tip.label).toBe("Paris")
-    expect(must(model.features[0]).tip.details).toEqual([
-      { name: "Name", text: "Paris" },
-      { name: "population", text: "2" },
-    ])
-    expect(must(model.features[1]).tip.label).toBe("Feature 2")
-  })
-
-  it("clips long property text", () => {
-    const drawn = must(
-      geojsonModel(parseGeojson(point({ note: "x".repeat(500) })), {}, paint)
-        .features[0]
-    )
-    expect(must(drawn.tip.details[0]).text).toHaveLength(123)
-    expect(must(drawn.tip.details[0]).text.endsWith("...")).toBe(true)
-  })
-
-  it("skips features with no usable coordinates", () => {
-    const model = geojsonModel(
-      [
-        {
-          properties: {},
-          geometry: { type: "Point", coordinates: ["a", "b"] as never },
-        },
-        {
-          properties: {},
-          geometry: { type: "LineString", coordinates: [] },
-        },
-      ],
-      {},
-      paint
-    )
-    expect(model.features).toEqual([])
-    expect(model.corners).toEqual([])
-    expect(model.tooLarge).toBe(false)
-  })
-
-  it("draws a ring that crosses the antimeridian twice, once on each side", () => {
-    const ring: Position[] = [
-      [170, 0],
-      [-170, 0],
-      [-170, 10],
-      [170, 10],
-      [170, 0],
-    ]
-    const drawn = must(
-      geojsonModel(
-        [
-          {
-            properties: {},
-            geometry: { type: "Polygon", coordinates: [ring] },
-          },
-        ],
-        {},
-        paint
-      ).features[0]
-    )
-    expect(drawn.path.match(/Z/g)).toHaveLength(2)
-    expect(drawn.bounds.minX).toBeLessThan(0.01)
-    expect(drawn.bounds.maxX).toBeGreaterThan(0.99)
-  })
-
-  it("draws a ring that stays on one side once", () => {
-    const drawn = must(geojsonModel([square(0, 0)], {}, paint).features[0])
-    expect(drawn.path.match(/Z/g)).toHaveLength(1)
-  })
-
-  it("starts a new subpath when an open line jumps across the antimeridian", () => {
-    const drawn = must(
-      geojsonModel(
-        parseGeojson({
+        feature({
           type: "LineString",
           coordinates: [
             [170, 0],
             [-170, 0],
           ],
         }),
+      ],
+      {},
+      paint
+    )
+    expect(model.features[0]?.path.match(/M/g)).toHaveLength(2)
+  })
+
+  it("draws a ring that crosses the antimeridian twice", () => {
+    const model = geojsonModel(
+      [
+        feature({
+          type: "Polygon",
+          coordinates: [
+            [
+              [170, 0],
+              [-170, 0],
+              [-170, 10],
+              [170, 10],
+            ],
+          ],
+        }),
+        feature({
+          type: "Polygon",
+          coordinates: [
+            [
+              [-170, 0],
+              [170, 0],
+              [170, 10],
+              [-170, 10],
+            ],
+          ],
+        }),
+      ],
+      {},
+      paint
+    )
+    for (const drawn of model.features) {
+      expect(drawn.path.match(/Z/g)).toHaveLength(2)
+    }
+    expect(model.corners[0]?.lon).toBe(-180)
+  })
+
+  it("refuses more than five thousand features", () => {
+    const many = Array.from({ length: 5_001 }, () =>
+      feature({ type: "Point", coordinates: [0, 0] })
+    )
+    expect(geojsonModel(many, {}, paint).tooLarge).toBe(true)
+  })
+
+  it("refuses more than two hundred thousand coordinates", () => {
+    const line = Array.from({ length: 200_001 }, (): [number, number] => [0, 0])
+    expect(
+      geojsonModel(
+        [feature({ type: "LineString", coordinates: line })],
         {},
         paint
-      ).features[0]
+      ).tooLarge
+    ).toBe(true)
+  })
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>, boolean]>([
+    [
+      "matches equal text",
+      { property: "kind", operation: "eq", value: "a" },
+      { kind: "a" },
+      true,
+    ],
+    [
+      "matches equal numbers written as text",
+      { property: "n", operation: "eq", value: 2 },
+      { n: "2" },
+      true,
+    ],
+    [
+      "refuses text that is not a number",
+      { property: "n", operation: "eq", value: 2 },
+      { n: "x" },
+      false,
+    ],
+    [
+      "refuses an empty string as a number",
+      { property: "n", operation: "eq", value: 0 },
+      { n: " " },
+      false,
+    ],
+    [
+      "refuses a value that is not a scalar",
+      { property: "kind", operation: "eq", value: "a" },
+      { kind: ["a"] },
+      false,
+    ],
+    [
+      "matches unequal values",
+      { property: "kind", operation: "neq", value: "a" },
+      { kind: "b" },
+      true,
+    ],
+    [
+      "matches less than",
+      { property: "n", operation: "lt", value: 3 },
+      { n: 2 },
+      true,
+    ],
+    [
+      "matches at most",
+      { property: "n", operation: "lte", value: 2 },
+      { n: 2 },
+      true,
+    ],
+    [
+      "matches more than",
+      { property: "n", operation: "gt", value: 1 },
+      { n: 2 },
+      true,
+    ],
+    [
+      "matches at least",
+      { property: "n", operation: "gte", value: 2 },
+      { n: 2 },
+      true,
+    ],
+    [
+      "refuses an unknown operation",
+      { property: "n", operation: "near", value: 2 },
+      { n: 2 },
+      false,
+    ],
+    [
+      "refuses a compared value that is not a number",
+      { property: "n", operation: "lt", value: 3 },
+      { n: Infinity },
+      false,
+    ],
+  ])("a rule %s", (_, rule, properties, matched) => {
+    const model = geojsonModel(
+      [feature({ type: "Point", coordinates: [0, 0] }, properties)],
+      { rules: [{ ...rule, color: "red" }, { property: "x" }, "rule"] },
+      paint
     )
-    expect(drawn.path.match(/M/g)).toHaveLength(2)
-  })
-})
-
-describe("geojsonModel caps", () => {
-  it("draws 5,000 features", () => {
-    const features = Array.from({ length: maxFeatures }, () => square(0, 0))
-    const model = geojsonModel(features, {}, paint)
-    expect(model.tooLarge).toBe(false)
-    expect(model.features).toHaveLength(maxFeatures)
+    expect(model.features[0]?.style.fill).toBe(matched ? "paint(red)" : null)
   })
 
-  it("draws nothing for 5,001 features", () => {
-    const features = Array.from({ length: maxFeatures + 1 }, () => square(0, 0))
-    expect(geojsonModel(features, {}, paint)).toEqual({
-      features: [],
-      corners: [],
-      tooLarge: true,
-    })
-  })
-
-  it("draws nothing once the coordinates pass 200,000", () => {
-    const line = (count: number): Feature => ({
-      properties: {},
-      geometry: {
-        type: "LineString",
-        coordinates: Array.from({ length: count }, (_, i) => [i % 180, 0]),
+  it("styles a matched feature with its rule color and opacity", () => {
+    const model = geojsonModel(
+      [feature({ type: "Point", coordinates: [0, 0] }, { kind: "a" })],
+      {
+        rules: [
+          {
+            property: "kind",
+            operation: "eq",
+            value: "a",
+            color: "red",
+            opacity: 0.2,
+          },
+        ],
       },
-    })
-    expect(geojsonModel([line(maxCoordinates)], {}, paint).tooLarge).toBe(false)
-    expect(geojsonModel([line(maxCoordinates), line(1)], {}, paint)).toEqual({
-      features: [],
-      corners: [],
-      tooLarge: true,
+      paint
+    )
+    expect(model.features[0]?.style).toEqual({
+      fill: "paint(red)",
+      fillOpacity: 0.2,
+      stroke: "paint(red)",
+      strokeOpacity: 1,
     })
   })
-})
 
-describe("unwrapRing", () => {
-  it("makes longitudes continuous across the antimeridian", () => {
-    expect(
-      unwrapRing([
-        [170, 0],
-        [-170, 1],
-        [-160, 2],
-      ]).map(([lon]) => lon)
-    ).toEqual([170, 190, 200])
-    expect(
-      unwrapRing([
-        [-170, 0],
-        [170, 1],
-      ]).map(([lon]) => lon)
-    ).toEqual([-170, -190])
+  it("fills a colored feature at the default opacity and skips an empty ring", () => {
+    const model = geojsonModel(
+      [
+        feature({ type: "Point", coordinates: [0, 0] }, { kind: "a" }),
+        feature({ type: "Polygon", coordinates: [[]] }),
+      ],
+      {
+        rules: [
+          { property: "kind", operation: "eq", value: "a", color: "red" },
+        ],
+      },
+      paint
+    )
+    expect(model.features).toHaveLength(1)
+    expect(model.features[0]?.style.fillOpacity).toBeGreaterThan(0)
   })
 
-  it("leaves a ring that does not cross alone", () => {
-    expect(
-      unwrapRing([
-        [0, 0],
-        [10, 10],
-      ])
-    ).toEqual([
-      [0, 0],
-      [10, 10],
+  it("outlines a feature no rule colors, with the rule opacity", () => {
+    const model = geojsonModel(
+      [feature({ type: "Point", coordinates: [0, 0] }, { kind: "a" })],
+      {
+        rules: [
+          { property: "kind", operation: "eq", value: "a", opacity: 0.4 },
+        ],
+      },
+      paint
+    )
+    expect(model.features[0]?.style).toMatchObject({
+      fill: null,
+      strokeOpacity: 0.4,
+    })
+  })
+
+  it("names a feature by its name property and lists its details", () => {
+    const long = "x".repeat(130)
+    const model = geojsonModel(
+      [
+        feature(
+          { type: "Point", coordinates: [0, 0] },
+          { Name: "Paris", long, list: [1] }
+        ),
+        feature(
+          { type: "Point", coordinates: [0, 0] },
+          { name: "", n: undefined }
+        ),
+      ],
+      {},
+      paint
+    )
+    expect(model.features[0]?.tip.label).toBe("Paris")
+    expect(model.features[0]?.tip.details).toEqual([
+      { name: "Name", text: "Paris" },
+      { name: "long", text: `${"x".repeat(120)}...` },
+      { name: "list", text: "[1]" },
     ])
+    expect(model.features[1]?.tip.label).toBe("Feature 2")
+    expect(model.features[1]?.tip.details[1]).toEqual({
+      name: "n",
+      text: "undefined",
+    })
   })
 })
 
-describe("geojsonUrlUsable", () => {
-  it("accepts remote https URLs only", () => {
-    expect(geojsonUrlUsable("https://data.example/a.geojson")).toBe(true)
-    expect(geojsonUrlUsable("http://data.example/a.geojson")).toBe(false)
-    expect(geojsonUrlUsable("/local.geojson")).toBe(false)
-    expect(geojsonUrlUsable("javascript:alert(1)")).toBe(false)
-    expect(geojsonUrlUsable("")).toBe(false)
-  })
-})
-
-describe("retryGeojson", () => {
-  it("never retries a 4xx", () => {
-    expect(
-      retryGeojson(0, new ApiError(403, "outbound_domain_not_allowed", "x"))
-    ).toBe(false)
+describe("loading GeoJSON", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
-  it("retries other failures twice", () => {
-    expect(retryGeojson(0, new ApiError(502, "bad_gateway", "x"))).toBe(true)
-    expect(retryGeojson(1, new TypeError("network"))).toBe(true)
-    expect(retryGeojson(2, new TypeError("network"))).toBe(false)
-  })
-})
-
-describe("remoteGeojson", () => {
-  const url = "https://Data.Example/a.geojson"
-  const loaded = parseGeojson(point({}))
-
-  it("is ready with data", () => {
-    expect(
-      remoteGeojson({ status: "success", data: loaded, error: null }, url)
-    ).toEqual({ state: "ready", features: loaded })
+  it.each<[number, unknown, boolean]>([
+    [0, new Error("network"), true],
+    [2, new Error("network"), false],
+    [0, new ApiError(404, "not_found", "gone"), false],
+    [0, new ApiError(500, "internal", "broke"), true],
+  ])("retries after %d failures of %s: %s", (count, error, retry) => {
+    expect(retryGeojson(count, error)).toBe(retry)
   })
 
-  it("is loading while pending", () => {
-    expect(
-      remoteGeojson({ status: "pending", data: undefined, error: null }, url)
-    ).toEqual({ state: "loading" })
+  it("refuses a URL that is not remote https", async () => {
+    await expect(
+      fetchGeojson("http://x/a.json", new AbortController().signal)
+    ).rejects.toMatchObject({ code: "invalid_asset_url" })
   })
 
-  it("names the host when the allowlist refuses it", () => {
-    const error = new ApiError(403, "outbound_domain_not_allowed", "x")
-    expect(
-      remoteGeojson({ status: "error", data: undefined, error }, url)
-    ).toEqual({ state: "blocked", host: "data.example" })
-  })
-
-  it("fails for any other error", () => {
-    const error = new ApiError(502, "upstream_failed", "x")
-    expect(
-      remoteGeojson({ status: "error", data: undefined, error }, url)
-    ).toEqual({ state: "failed" })
-    expect(
-      remoteGeojson(
-        { status: "error", data: undefined, error: new Error("x") },
-        url
+  it("parses the body of a GeoJSON answer through the asset route", async () => {
+    const fetch = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ type: "Point", coordinates: [1, 2] }), {
+          status: 200,
+        })
       )
-    ).toEqual({ state: "failed" })
+    )
+    vi.stubGlobal("fetch", fetch)
+    const features = await fetchGeojson(
+      "https://maps.example/a.json",
+      new AbortController().signal
+    )
+    expect(features).toHaveLength(1)
+    expect(String(fetch.mock.calls[0]?.[0 as never])).toContain(
+      "/api/v1/assets/"
+    )
+  })
+
+  it("turns a failed answer into an API error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response("not json", { status: 502 })))
+    )
+    await expect(
+      fetchGeojson("https://maps.example/a.json", new AbortController().signal)
+    ).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it.each<
+    [
+      string,
+      Parameters<typeof remoteGeojson>[0],
+      ReturnType<typeof remoteGeojson>,
+    ]
+  >([
+    [
+      "is ready with data",
+      { status: "success", data: [], error: null },
+      { state: "ready", features: [] },
+    ],
+    [
+      "loads while pending",
+      { status: "pending", data: undefined, error: null },
+      { state: "loading" },
+    ],
+    [
+      "is blocked by the outbound domain list",
+      {
+        status: "error",
+        data: undefined,
+        error: new ApiError(403, "outbound_domain_not_allowed", "no"),
+      },
+      { state: "blocked", host: "maps.example" },
+    ],
+    [
+      "fails on another error",
+      {
+        status: "error",
+        data: undefined,
+        error: new ApiError(502, "bad_gateway", "no"),
+      },
+      { state: "failed" },
+    ],
+    [
+      "fails on a plain error",
+      { status: "error", data: undefined, error: new Error("x") },
+      { state: "failed" },
+    ],
+  ])("a remote layer %s", (_, query, state) => {
+    expect(remoteGeojson(query, "https://maps.example/a.json")).toEqual(state)
   })
 })

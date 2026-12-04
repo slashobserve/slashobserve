@@ -1,221 +1,140 @@
-import { describe, expect, test } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { groupChanges, panelTitles, type DiffChange } from "./diff-groups"
 
 const titles = {
-  from: new Map([["p", "Old P"]]),
+  from: new Map([
+    ["p1", "Old CPU"],
+    ["gone", "Gone"],
+  ]),
   to: new Map([
-    ["p", "P"],
-    ["r", "Row"],
-    ["c", "Child"],
+    ["p2", "Errors"],
+    ["p1", "CPU"],
   ]),
 }
 
-function group(changes: DiffChange[]) {
-  return groupChanges(changes, titles).map((g) => ({
-    key: g.key,
-    label: g.label,
-    fields: g.changes.map((c) => c.field),
+function fields(changes: DiffChange[]) {
+  return groupChanges(changes, titles).map(({ key, label, changes: list }) => ({
+    key,
+    label,
+    fields: list.map(({ field }) => field),
   }))
 }
 
-describe("groupChanges", () => {
-  test("groups a top-level panel change under the panel", () => {
+describe("panel titles", () => {
+  it("reads titles from nested panels, using the id when a title is missing", () => {
     expect(
-      group([{ op: "replace", path: "/panels/p/title", from: "a", to: "b" }])
-    ).toEqual([{ key: "panel:p", label: 'Panel "P"', fields: ["title"] }])
-  })
-
-  test("files a row child change under the child", () => {
-    expect(
-      group([
-        { op: "replace", path: "/panels/r/panels/c/title", from: "a", to: "b" },
-      ])
-    ).toEqual([{ key: "panel:c", label: 'Panel "Child"', fields: ["title"] }])
-  })
-
-  test("files an added row child under the child with no field", () => {
-    expect(
-      group([{ op: "add", path: "/panels/r/panels/c", to: { id: "c" } }])
-    ).toEqual([{ key: "panel:c", label: 'Panel "Child"', fields: [""] }])
-  })
-
-  test("keeps the top-level panel order on the dashboard", () => {
-    expect(
-      group([{ op: "reorder", path: "/panels", from: ["a"], to: ["b"] }])
-    ).toEqual([
-      {
-        key: "dashboard",
-        label: "Dashboard settings",
-        fields: ["panel order"],
-      },
-    ])
-  })
-
-  test("files a row's child order under the row", () => {
-    expect(
-      group([
-        { op: "reorder", path: "/panels/r/panels", from: ["c"], to: ["d"] },
-      ])
-    ).toEqual([
-      { key: "panel:r", label: 'Panel "Row"', fields: ["panel order"] },
-    ])
-  })
-
-  test("names a query change by ref", () => {
-    expect(
-      group([
-        {
-          op: "replace",
-          path: "/panels/p/queries/B/query",
-          from: "a",
-          to: "b",
-        },
-      ])
-    ).toEqual([
-      { key: "panel:p", label: 'Panel "P"', fields: ["queries.B.query"] },
-    ])
-  })
-
-  test("names an override change by its match kind and value", () => {
-    expect(
-      group([
-        {
-          op: "replace",
-          path: "/panels/p/overrides/query:B/unit",
-          from: "s",
-          to: "ms",
-        },
-        {
-          op: "replace",
-          path: "/panels/p/overrides/seriesRegex:api.v1~1.*/unit",
-          from: "s",
-          to: "ms",
-        },
-        {
-          op: "add",
-          path: "/panels/p/overrides/series:a~1b",
-          to: { match: { series: "a/b" } },
-        },
-      ])
-    ).toEqual([
-      {
-        key: "panel:p",
-        label: 'Panel "P"',
-        fields: [
-          'override query "B" > unit',
-          'override seriesRegex "api.v1/.*" > unit',
-          'override series "a/b"',
+      panelTitles({
+        panels: [
+          null,
+          { id: "a", title: "A" },
+          { id: 2, title: "number id" },
+          { title: "no id" },
+          { id: "row", panels: [{ id: "b" }, { id: "c", title: 3 }] },
         ],
-      },
-    ])
-  })
-
-  test("labels query and override reorders like panel order", () => {
-    expect(
-      group([
-        { op: "reorder", path: "/panels/p/queries", from: ["A"], to: ["B"] },
-        { op: "reorder", path: "/panels/p/overrides", from: ["a"], to: ["b"] },
+      })
+    ).toEqual(
+      new Map([
+        ["a", "A"],
+        ["row", "row"],
+        ["b", "b"],
+        ["c", "c"],
       ])
-    ).toEqual([
-      {
-        key: "panel:p",
-        label: 'Panel "P"',
-        fields: ["query order", "override order"],
-      },
-    ])
+    )
   })
 
-  test("sorts an edited untitled panel with the present panels", () => {
-    const spec = {
-      panels: [
-        { id: "t", type: "text" },
-        { id: "s", title: "S" },
-      ],
+  it.each<[unknown]>([[null], ["spec"], [{}], [{ panels: {} }]])(
+    "reads no titles from %j",
+    (spec) => {
+      expect(panelTitles(spec).size).toBe(0)
     }
-    const present = panelTitles(spec)
-    const labels = groupChanges(
-      [
-        { op: "remove", path: "/panels/gone/description" },
-        { op: "replace", path: "/panels/t/content", from: "a", to: "b" },
-        { op: "replace", path: "/panels/s/title", from: "a", to: "b" },
-      ],
-      { from: new Map(), to: present }
-    ).map((g) => g.label)
-    expect(labels).toEqual(['Panel "t"', 'Panel "S"', 'Panel "gone"'])
-  })
-
-  test("falls back to the old title and then the id", () => {
-    expect(
-      groupChanges(
-        [
-          { op: "remove", path: "/panels/p/description" },
-          { op: "remove", path: "/panels/gone/description" },
-        ],
-        { from: new Map([["p", "Old P"]]), to: new Map() }
-      ).map((g) => g.label)
-    ).toEqual(['Panel "Old P"', 'Panel "gone"'])
-  })
-
-  test("leaves variable and dashboard changes unchanged", () => {
-    expect(
-      group([
-        { op: "replace", path: "/title", from: "a", to: "b" },
-        { op: "replace", path: "/variables/pod/label", from: "a", to: "b" },
-        { op: "reorder", path: "/variables", from: ["a"], to: ["b"] },
-      ])
-    ).toEqual([
-      {
-        key: "dashboard",
-        label: "Dashboard settings",
-        fields: ["title", "variable order"],
-      },
-      { key: "variable:pod", label: 'Variable "pod"', fields: ["label"] },
-    ])
-  })
+  )
 })
 
-describe("panelTitles", () => {
-  test("records every panel id in document order, children included", () => {
-    expect([
-      ...panelTitles({
-        panels: [
-          { id: "a", title: "A" },
-          { id: "r", panels: [{ id: "c" }] },
-          { id: "t", type: "text" },
-        ],
-      }),
-    ]).toEqual([
-      ["a", "A"],
-      ["r", "r"],
-      ["c", "c"],
-      ["t", "t"],
+describe("group changes", () => {
+  it("puts dashboard settings first, panels in their new order, removed panels, then variables", () => {
+    expect(
+      fields([
+        { op: "replace", path: "/variables/env/default", from: "a", to: "b" },
+        { op: "remove", path: "/panels/gone" },
+        { op: "replace", path: "/panels/p1/title" },
+        { op: "replace", path: "/panels/p2/gridPos/w" },
+        { op: "replace", path: "/panels/p2/gridPos/h" },
+        { op: "replace", path: "/time/from" },
+        { op: "add", path: "/variables/env/label" },
+        { op: "add", path: "/panels/new/type" },
+      ])
+    ).toEqual([
+      { key: "dashboard", label: "Dashboard settings", fields: ["time.from"] },
+      {
+        key: "panel:p2",
+        label: 'Panel "Errors"',
+        fields: ["gridPos.w", "gridPos.h"],
+      },
+      { key: "panel:p1", label: 'Panel "CPU"', fields: ["title"] },
+      { key: "panel:gone", label: 'Panel "Gone"', fields: [""] },
+      { key: "panel:new", label: 'Panel "new"', fields: ["type"] },
+      {
+        key: "variable:env",
+        label: 'Variable "env"',
+        fields: ["default", "label"],
+      },
     ])
   })
 
-  test("keeps document order for integer-like ids", () => {
-    expect([
-      ...panelTitles({
-        panels: [{ id: "b" }, { id: "10" }, { id: "2" }],
-      }).keys(),
-    ]).toEqual(["b", "10", "2"])
+  it("names whole-dashboard and top-level order changes", () => {
+    expect(
+      fields([
+        { op: "replace", path: "" },
+        { op: "reorder", path: "/panels" },
+        { op: "reorder", path: "/variables" },
+        { op: "reorder", path: "/tags" },
+        { op: "replace", path: "/variables" },
+        { op: "replace", path: "/a~1b/c~0d" },
+      ])[0]?.fields
+    ).toEqual([
+      "whole dashboard",
+      "panel order",
+      "variable order",
+      "tags",
+      "variables",
+      "a/b.c~d",
+    ])
   })
 
-  test("orders grouped panels by document order for integer-like ids", () => {
-    const to = panelTitles({ panels: [{ id: "b" }, { id: "10" }, { id: "2" }] })
+  it("groups a nested panel's change under the innermost panel", () => {
+    expect(
+      fields([{ op: "replace", path: "/panels/row/panels/p1/title" }])
+    ).toEqual([{ key: "panel:p1", label: 'Panel "CPU"', fields: ["title"] }])
+  })
+
+  it.each<[DiffChange["op"], string, string]>([
+    ["reorder", "/panels/p1/queries", "query order"],
+    ["reorder", "/panels/p1/overrides", "override order"],
+    ["reorder", "/panels/p1/panels", "panel order"],
+    ["reorder", "/panels/p1/links", "links"],
+    ["reorder", "/panels/p1/toString", "toString"],
+    ["replace", "/panels/p1/queries", "queries"],
+    ["reorder", "/panels/p1/queries/A/x", "queries.A.x"],
+    [
+      "replace",
+      "/panels/p1/overrides/field:cpu/unit",
+      'override field "cpu" > unit',
+    ],
+    ["add", "/panels/p1/overrides/regex:a:b", 'override regex "a:b"'],
+    ["add", "/panels/p1/overrides/plain", "overrides.plain"],
+    ["add", "/panels/p1/overrides", "overrides"],
+  ])("names a %s of %s as %s", (op, path, field) => {
+    expect(fields([{ op, path }])[0]?.fields).toEqual([field])
+  })
+
+  it("keeps the values a change carries and has no groups without changes", () => {
     expect(
       groupChanges(
-        [
-          { op: "remove", path: "/panels/2/description" },
-          { op: "remove", path: "/panels/10/description" },
-          { op: "remove", path: "/panels/b/description" },
-        ],
-        { from: new Map(), to }
-      ).map((g) => g.key)
-    ).toEqual(["panel:b", "panel:10", "panel:2"])
-  })
-
-  test("ignores a non-dashboard value", () => {
-    expect(panelTitles(null).size).toBe(0)
+        [{ op: "replace", path: "/title", from: "a", to: "b" }],
+        titles
+      )[0]?.changes
+    ).toEqual([{ op: "replace", field: "title", from: "a", to: "b" }])
+    expect(groupChanges([], titles)).toEqual([])
   })
 })

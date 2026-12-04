@@ -26,7 +26,7 @@ export type Pill = {
 
 export type NewPill = Omit<Pill, "id">
 
-export const maxPills = 50
+const maxPills = 50
 
 const maxFieldLength = 256
 const negateFlag = 1

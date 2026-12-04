@@ -1,0 +1,730 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+
+const instance = fixture(componentSchemas.Instance, {
+  public_url: "https://observe.example.com",
+  mcp_url: "https://observe.example.com/mcp",
+  oidc_issuer_url: "https://id.example.com",
+  oidc_provider_name: "Okta",
+  allowed_email_domains: ["example.com", " example.com ", "corp.example"],
+  any_email_domain: false,
+  session_ttl_seconds: 7 * 86400,
+  version: "1.2.3",
+})
+
+const agentInfo = fixture(componentSchemas.AgentInfo, {
+  available: true,
+  provider: "anthropic",
+  model: "claude-opus",
+  effort: "xhigh",
+  daily_max_cost_usd: 20,
+  today_cost_usd: 1.25,
+})
+
+function grant(id: string, name: string | null, person = "Ada Lovelace") {
+  return fixture(componentSchemas.ConnectedAgent, {
+    id,
+    client: { name, redirect_host: "localhost:3000" },
+    person: { name: person, email: "someone@example.com" },
+    mode: "direct",
+    last_used_at: null,
+  })
+}
+
+function settings(
+  url: string,
+  routes: Routes = {},
+  role: "admin" | "editor" | "viewer" = "admin"
+) {
+  return renderApp(url, {
+    principal: asRole(role),
+    routes: {
+      "GET /instance": instance,
+      "GET /agent": agentInfo,
+      ...routes,
+    },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
+
+describe("Settings page", () => {
+  it("opens on the server's addresses and agent", async () => {
+    settings("/settings")
+    expect(
+      await screen.findByRole("heading", { name: "Settings", level: 1 })
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText("https://observe.example.com/mcp")
+    ).toBeInTheDocument()
+    expect(screen.getByText("1.2.3")).toBeInTheDocument()
+    expect(await screen.findByText("Anthropic")).toBeInTheDocument()
+    expect(screen.getByText("claude-opus")).toBeInTheDocument()
+    expect(screen.getByText("Extra high")).toBeInTheDocument()
+    expect(
+      screen.getByText("$1.25 of $20.00 since midnight UTC")
+    ).toBeInTheDocument()
+    expect(screen.getByText("Connected")).toBeInTheDocument()
+    expect(document.title).toBe("Settings - SlashObserve")
+    const nav = screen.getByRole("navigation", { name: "Settings sections" })
+    expect(within(nav).getByRole("link", { name: "Server" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+  })
+
+  it("says when the agent has no provider", async () => {
+    settings("/settings#server", {
+      "GET /agent": {
+        ...agentInfo,
+        available: false,
+        provider: null,
+        model: null,
+        effort: null,
+        today_cost_usd: null,
+      },
+    })
+    expect(
+      await screen.findByText(
+        "Not configured. Set SLASHOBSERVE_LLM_PROVIDER and restart."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getAllByText("Not set")).toHaveLength(3)
+    expect(screen.queryByText(/since midnight UTC/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["GET /instance", "Could not load the server settings"],
+    ["GET /agent", "Could not load the agent settings"],
+  ])("says when %s fails", async (route, title) => {
+    settings("/settings", { [route]: problem(500, "internal", "Down") })
+    expect(await screen.findByText(title)).toBeInTheDocument()
+  })
+
+  it("shows who can sign in", async () => {
+    settings("/settings#sign-in")
+    expect(await screen.findByText("Okta")).toBeInTheDocument()
+    expect(screen.getByText("https://id.example.com")).toBeInTheDocument()
+    expect(screen.getByText("example.com, corp.example")).toBeInTheDocument()
+    expect(screen.getByText("7 days")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Open People" })).toHaveAttribute(
+      "href",
+      "/people"
+    )
+  })
+
+  it("shows an open sign-in to a member without the People link", async () => {
+    settings(
+      "/settings#sign-in",
+      {
+        "GET /instance": {
+          ...instance,
+          oidc_provider_name: " ",
+          any_email_domain: true,
+        },
+      },
+      "viewer"
+    )
+    expect(await screen.findByText("Any domain")).toBeInTheDocument()
+    expect(screen.getByText("Not set")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("link", { name: "Open People" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Admins also manage Grafana, webhooks and agent access here."
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("says when the sign-in settings cannot be loaded", async () => {
+    settings("/settings#sign-in", { "GET /instance": problem(500, "internal") })
+    expect(
+      await screen.findByText("Could not load the sign-in settings")
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ["agent", "Server"],
+    ["grafana-connection", "Grafana connection"],
+  ])("opens the renamed #%s section", async (hash, label) => {
+    settings(`/settings#${hash}`, {
+      "GET /grafana/connections": { connections: [] },
+    })
+    const nav = await screen.findByRole("navigation", {
+      name: "Settings sections",
+    })
+    expect(within(nav).getByRole("link", { name: label })).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+    expect(
+      screen.queryByRole("status", { name: /no section/ })
+    ).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      "admin",
+      "nonsense",
+      'Settings has no section named "nonsense". Showing Server.',
+    ],
+    [
+      "viewer",
+      "webhooks",
+      "Only Admins can open that section. Showing Server.",
+    ],
+  ] as const)(
+    "as %s explains why #%s shows Server",
+    async (role, hash, text) => {
+      settings(`/settings#${hash}`, {}, role)
+      expect(await screen.findByText(text)).toBeInTheDocument()
+    }
+  )
+
+  it.each([
+    [
+      "viewer",
+      ["Appearance", "Home dashboard", "Connected agents", "Server", "Sign-in"],
+    ],
+    [
+      "editor",
+      [
+        "Appearance",
+        "Home dashboard",
+        "Connected agents",
+        "Server",
+        "Sign-in",
+        "Outbound access",
+      ],
+    ],
+    [
+      "admin",
+      [
+        "Appearance",
+        "Home dashboard",
+        "Connected agents",
+        "Server",
+        "Sign-in",
+        "Outbound access",
+        "Agent access",
+        "Grafana connection",
+        "Webhooks",
+      ],
+    ],
+  ] as const)("lists the sections a %s can open", async (role, labels) => {
+    settings("/settings", {}, role)
+    const nav = await screen.findByRole("navigation", {
+      name: "Settings sections",
+    })
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+    ).toEqual(labels)
+  })
+
+  it("moves between sections from the nav and the section picker", async () => {
+    const { user, router } = settings("/settings")
+    const nav = await screen.findByRole("navigation", {
+      name: "Settings sections",
+    })
+    await user.click(within(nav).getByRole("link", { name: "Sign-in" }))
+    await waitFor(() => {
+      expect(router.state.location.hash).toBe("sign-in")
+    })
+    await user.click(screen.getByRole("combobox", { name: "Settings section" }))
+    await user.click(await screen.findByRole("option", { name: "Appearance" }))
+    await waitFor(() => {
+      expect(router.state.location.hash).toBe("appearance")
+    })
+    expect(
+      await screen.findByRole("radiogroup", { name: "Theme" })
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ["/settings#audit-log", "/audit"],
+    ["/settings#mcp-sources", "/datasources/mcp-sources"],
+    ["/settings/keys", "/keys"],
+  ])("sends %s to %s", async (url, path) => {
+    const { router } = settings(url)
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(path)
+    })
+  })
+
+  it("sends the old Grafana address to its section with the search kept", async () => {
+    const { router } = settings("/settings/grafana?connection=c1", {
+      "GET /grafana/connections": { connections: [] },
+    })
+    await waitFor(() => {
+      expect(router.state.location.hash).toBe("grafana")
+    })
+    expect(router.state.location.pathname).toBe("/settings")
+    expect(router.state.location.search).toMatchObject({ connection: "c1" })
+  })
+})
+
+describe("Appearance", () => {
+  it("keeps the chosen theme and time zone in this browser", async () => {
+    const { user } = settings("/settings#appearance")
+    const themes = await screen.findByRole("radiogroup", { name: "Theme" })
+    await user.click(within(themes).getByRole("radio", { name: "Dark" }))
+    await waitFor(() => {
+      expect(within(themes).getByRole("radio", { name: "Dark" })).toBeChecked()
+    })
+    expect(document.documentElement).toHaveClass("dark")
+    const zone = screen.getByRole("combobox", { name: "Time zone" })
+    await user.click(zone)
+    await user.clear(zone)
+    await user.type(zone, "Tokyo")
+    await user.click(await screen.findByRole("option", { name: "Asia/Tokyo" }))
+    await waitFor(() => {
+      expect(JSON.stringify(localStorage)).toContain("Asia/Tokyo")
+    })
+  })
+
+  it("says when no time zone matches", async () => {
+    const { user } = settings("/settings#appearance")
+    const zone = await screen.findByRole("combobox", { name: "Time zone" })
+    await user.clear(zone)
+    await user.type(zone, "Atlantis")
+    expect(await screen.findByText("No time zones found")).toBeInTheDocument()
+  })
+})
+
+describe("Home dashboard", () => {
+  it("names the chosen dashboard and clears it", async () => {
+    const { user, calls } = settings("/settings#home-dashboard", {
+      "GET /me/home-dashboard": {
+        status: "ok",
+        dashboard: {
+          id: "d1",
+          title: "Checkout",
+          folder_id: "f1",
+          folder_title: "Payments",
+        },
+        set_at: "2026-12-01T00:00:00Z",
+      },
+      "DELETE /me/home-dashboard": null,
+    })
+    expect(
+      await screen.findByRole("link", { name: "Checkout" })
+    ).toHaveAttribute("href", "/d/d1/checkout")
+    expect(screen.getByText(/in Payments/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Clear" }))
+    await waitFor(() => {
+      expect(calls("DELETE", "/me/home-dashboard")).toHaveLength(1)
+    })
+  })
+
+  it.each([
+    [
+      { status: "none", dashboard: null, set_at: null },
+      "None chosen, Home opens after sign-in.",
+    ],
+    [
+      { status: "gone", dashboard: null, set_at: null },
+      "The dashboard was deleted, so Home opens instead.",
+    ],
+    [
+      { status: "unreadable", dashboard: null, set_at: null },
+      "You can no longer view the dashboard, so Home opens instead.",
+    ],
+  ])("explains a home dashboard of %j", async (home, text) => {
+    settings("/settings#home-dashboard", { "GET /me/home-dashboard": home })
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Clear" }) === null).toBe(
+      home.status === "none"
+    )
+  })
+
+  it("says when the home dashboard cannot be loaded", async () => {
+    settings("/settings#home-dashboard", {
+      "GET /me/home-dashboard": problem(500, "internal"),
+    })
+    expect(
+      await screen.findByText("Could not load your home dashboard")
+    ).toBeInTheDocument()
+  })
+})
+
+describe("Connected agents", () => {
+  it("lists the person's agents with their mode and disconnects one", async () => {
+    const { user, calls } = settings("/settings#connected-agents", {
+      "GET /me/grants": {
+        grants: [grant("g1", "Claude Code"), grant("g2", null)],
+        next_cursor: null,
+      },
+      "DELETE /me/grants/g1": null,
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Your connected agents",
+    })
+    expect(within(grid).getByText("Claude Code")).toBeInTheDocument()
+    expect(within(grid).getByText("Unnamed MCP client")).toBeInTheDocument()
+    expect(within(grid).getAllByText("Not used yet")).toHaveLength(2)
+    expect(
+      within(grid).getByRole("combobox", { name: "Mode for Claude Code" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Direct: saves change dashboards. Propose: saves become proposals an editor merges."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText("Connect another")).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        "claude mcp add --transport http slashobserve https://observe.example.com/mcp"
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Agents page" })).toHaveAttribute(
+      "href",
+      "/agents"
+    )
+    await user.click(
+      within(grid).getByRole("button", { name: "Disconnect Claude Code" })
+    )
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Disconnect Claude Code?",
+    })
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect" }))
+    expect(
+      await screen.findByText("Disconnected Claude Code")
+    ).toBeInTheDocument()
+    expect(calls("DELETE", "/me/grants/g1")).toHaveLength(1)
+  })
+
+  it("closes the disconnect quietly when the agent was already gone", async () => {
+    const { user } = settings("/settings#connected-agents", {
+      "GET /me/grants": {
+        grants: [grant("g1", "Claude Code")],
+        next_cursor: null,
+      },
+      "DELETE /me/grants/g1": problem(404, "not_found"),
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Your connected agents",
+    })
+    await user.click(
+      within(grid).getByRole("button", { name: "Disconnect Claude Code" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    })
+  })
+
+  it("keeps the disconnect open with the problem when it fails", async () => {
+    const { user } = settings("/settings#connected-agents", {
+      "GET /me/grants": {
+        grants: [grant("g1", "Claude Code")],
+        next_cursor: null,
+      },
+      "DELETE /me/grants/g1": problem(500, "internal", "Store down"),
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Your connected agents",
+    })
+    await user.click(
+      within(grid).getByRole("button", { name: "Disconnect Claude Code" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Disconnect" }))
+    expect(await within(dialog).findByText(/Store down/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    })
+  })
+
+  it("changes an agent's mode and says when that fails", async () => {
+    const { user, calls } = settings("/settings#connected-agents", {
+      "GET /me/grants": {
+        grants: [grant("g1", "Claude Code")],
+        next_cursor: null,
+      },
+      "PATCH /me/grants/g1": problem(500, "internal", "Store down"),
+    })
+    await user.click(
+      await screen.findByRole("combobox", { name: "Mode for Claude Code" })
+    )
+    await user.click(await screen.findByRole("option", { name: /Propose/ }))
+    expect(await screen.findByText(/Store down/)).toBeInTheDocument()
+    expect(calls("PATCH", "/me/grants/g1")[0]?.body).toEqual({
+      mode: "propose",
+    })
+  })
+
+  it("updates the listed mode when the change is saved", async () => {
+    let mode: "direct" | "propose" = "direct"
+    const { user } = settings("/settings#connected-agents", {
+      "GET /me/grants": () => ({
+        grants: [{ ...grant("g1", "Claude Code"), mode }],
+        next_cursor: null,
+      }),
+      "PATCH /me/grants/g1": () => {
+        mode = "propose"
+        return { ...grant("g1", "Claude Code"), mode }
+      },
+    })
+    const select = await screen.findByRole("combobox", {
+      name: "Mode for Claude Code",
+    })
+    await user.click(select)
+    await user.click(await screen.findByRole("option", { name: /Propose/ }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole("combobox", { name: "Mode for Claude Code" })
+      ).toHaveTextContent("Propose")
+    })
+  })
+
+  it("prompts to connect when there are no agents", async () => {
+    settings("/settings#connected-agents", {
+      "GET /me/grants": { grants: [], next_cursor: null },
+    })
+    expect(await screen.findByText("No agents connected.")).toBeInTheDocument()
+    expect(screen.getByText("Connect an agent")).toBeInTheDocument()
+  })
+
+  it("loads more of the person's agents", async () => {
+    const { user, calls } = settings("/settings#connected-agents", {
+      "GET /me/grants": (request: { search: URLSearchParams }) =>
+        request.search.get("cursor") === null
+          ? { grants: [grant("g1", "Claude Code")], next_cursor: "c2" }
+          : { grants: [grant("g2", "Cursor")], next_cursor: null },
+    })
+    await user.click(await screen.findByRole("button", { name: "Show more" }))
+    expect(await screen.findByText("Cursor")).toBeInTheDocument()
+    expect(calls("GET", "/me/grants")[1]?.search.get("cursor")).toBe("c2")
+  })
+
+  it("says when the agents cannot be loaded", async () => {
+    settings("/settings#connected-agents", {
+      "GET /me/grants": problem(500, "internal"),
+    })
+    expect(
+      await screen.findByText("Could not load connected agents")
+    ).toBeInTheDocument()
+  })
+})
+
+describe("Agent access", () => {
+  it("lists everyone's agents for an Admin to disconnect", async () => {
+    const { user, calls } = settings("/settings#agent-access", {
+      "GET /grants": {
+        grants: [grant("g1", "Claude Code", "Grace Hopper")],
+        next_cursor: null,
+      },
+      "DELETE /grants/g1": null,
+    })
+    const grid = await screen.findByRole("grid", {
+      name: "Everyone's connected agents",
+    })
+    expect(
+      within(grid).getByText("Grace Hopper (someone@example.com)")
+    ).toBeInTheDocument()
+    expect(within(grid).getByText("Direct")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Open API keys" })).toHaveAttribute(
+      "href",
+      "/keys"
+    )
+    await user.click(
+      within(grid).getByRole("button", {
+        name: "Disconnect Claude Code of Grace Hopper",
+      })
+    )
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Disconnect",
+      })
+    )
+    await waitFor(() => {
+      expect(calls("DELETE", "/grants/g1")).toHaveLength(1)
+    })
+  })
+
+  it.each([
+    [{ grants: [], next_cursor: null }, "No agents connected."],
+    [problem(500, "internal"), "Could not load everyone's connected agents"],
+  ])("says what everyone's agents hold", async (answer, text) => {
+    settings("/settings#agent-access", { "GET /grants": answer })
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+})
+
+describe("Outbound access", () => {
+  const domains = {
+    managed_by: "settings" as const,
+    domains: [
+      fixture(componentSchemas.OutboundDomain, {
+        domain: "news.example.com",
+        from_connection: false,
+        used_by: [{ kind: "webhook", name: "Pager" }],
+        added_at: "2026-12-01T00:00:00Z",
+        added_by: "Grace Hopper",
+      }),
+      fixture(componentSchemas.OutboundDomain, {
+        domain: "*.grafana.net",
+        from_connection: true,
+        used_by: [],
+        added_at: "2026-12-01T00:00:00Z",
+      }),
+    ],
+  }
+
+  it("lists allowed domains with where they came from", async () => {
+    settings("/settings#outbound-access", { "GET /outbound-domains": domains })
+    expect(await screen.findByText("news.example.com")).toBeInTheDocument()
+    expect(
+      screen.getByText(/Only news\.example\.com - Added by Grace Hopper/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /Subdomains of grafana\.net - Added for a connection or datasource/
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("allows a domain", async () => {
+    const { user, calls } = settings("/settings#outbound-access", {
+      "GET /outbound-domains": domains,
+      "POST /outbound-domains": domains.domains[0],
+    })
+    const input = await screen.findByRole("textbox", { name: "Domain" })
+    const allow = screen.getByRole("button", { name: "Allow domain" })
+    expect(allow).toBeDisabled()
+    await user.type(input, "https://example.com")
+    expect(
+      screen.getByText("Enter a domain, not a URL: example.com")
+    ).toBeInTheDocument()
+    expect(input).toHaveAttribute("aria-invalid", "true")
+    await user.clear(input)
+    await user.type(input, "a b")
+    expect(
+      screen.getByText(
+        "Enter only the domain name, like example.com or *.example.com."
+      )
+    ).toBeInTheDocument()
+    await user.clear(input)
+    await user.type(input, " feeds.example.com {Enter}")
+    await waitFor(() => {
+      expect(calls("POST", "/outbound-domains")[0]?.body).toEqual({
+        domain: "feeds.example.com",
+      })
+    })
+    await waitFor(() => {
+      expect(input).toHaveValue("")
+    })
+  })
+
+  it("says why a domain cannot be allowed", async () => {
+    const { user } = settings("/settings#outbound-access", {
+      "GET /outbound-domains": domains,
+      "POST /outbound-domains": problem(409, "domain_exists"),
+    })
+    await user.type(
+      await screen.findByRole("textbox", { name: "Domain" }),
+      "news.example.com"
+    )
+    await user.click(screen.getByRole("button", { name: "Allow domain" }))
+    expect(
+      await screen.findByText("That domain is already allowed.")
+    ).toBeInTheDocument()
+  })
+
+  it("removes a domain after naming what loses it", async () => {
+    const { user, calls } = settings("/settings#outbound-access", {
+      "GET /outbound-domains": domains,
+      "DELETE /outbound-domains/news.example.com": null,
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Remove news.example.com" })
+    )
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Stop allowing news.example.com?",
+    })
+    expect(
+      within(dialog).getByText(/Webhook Pager can no longer reach it\./)
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("button", { name: "Remove domain" })
+      ).not.toHaveAttribute("aria-disabled", "true")
+    })
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove domain" })
+    )
+    expect(
+      await screen.findByText("Removed news.example.com")
+    ).toBeInTheDocument()
+    expect(calls("DELETE", "/outbound-domains/news.example.com")).toHaveLength(
+      1
+    )
+  })
+
+  it("says when a removal fails", async () => {
+    const { user } = settings("/settings#outbound-access", {
+      "GET /outbound-domains": domains,
+      "DELETE /outbound-domains/news.example.com": problem(404, "not_found"),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Remove news.example.com" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("button", { name: "Remove domain" })
+      ).not.toHaveAttribute("aria-disabled", "true")
+    })
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove domain" })
+    )
+    expect(
+      await screen.findByText("That domain was already removed.")
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      "admin",
+      { managed_by: "config" as const, domains: [] },
+      "Set by SLASHOBSERVE_OUTBOUND_DOMAINS on the server. Change it there and restart.",
+    ],
+    [
+      "editor",
+      { managed_by: "settings" as const, domains: [] },
+      "Only Admins can change outbound access.",
+    ],
+  ] as const)("locks the list for %s", async (role, list, text) => {
+    settings(
+      "/settings#outbound-access",
+      { "GET /outbound-domains": list },
+      role
+    )
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.getByText(/No domains are allowed/)).toBeInTheDocument()
+    expect(
+      screen.queryByRole("textbox", { name: "Domain" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("says when outbound access cannot be loaded", async () => {
+    settings("/settings#outbound-access", {
+      "GET /outbound-domains": problem(500, "internal"),
+    })
+    expect(
+      await screen.findByText("Could not load outbound access")
+    ).toBeInTheDocument()
+  })
+})

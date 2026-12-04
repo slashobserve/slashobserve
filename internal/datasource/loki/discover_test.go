@@ -1,277 +1,288 @@
 package loki_test
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"strings"
-	"sync"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/datasource/loki"
 )
 
-type routedLoki struct {
-	mu       sync.Mutex
-	bodies   map[string]string
-	requests []request
-}
+const appValuesPath = "/loki/api/v1/label/app/values"
 
-func (f *routedLoki) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	f.mu.Lock()
-	f.requests = append(f.requests, request{path: r.URL.Path, params: r.URL.Query()})
-	body, ok := f.bodies[r.URL.Path]
-	f.mu.Unlock()
-	if !ok {
-		http.NotFound(w, r)
-		return
+func TestDiscoverListsLabelsAndTheirValues(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer(labelsPath, 200, strs("level", "app", "env"))
+	f.answer(appValuesPath, 200, strs("shop", "cart", "checkout"))
+	d := open(t, f)
+	cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverMetrics})
+	if err != nil || !reflect.DeepEqual(cat, &datasource.Catalog{}) || len(f.recorded()) != 0 {
+		t.Errorf("metrics = %+v, %v", cat, err)
 	}
-	_, _ = w.Write([]byte(body))
-}
-
-func (f *routedLoki) to(path string) []request {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []request
-	for _, r := range f.requests {
-		if r.path == path {
-			out = append(out, r)
-		}
+	cat, err = d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Metric: `{app="shop"}`, Range: r1, Search: "e"})
+	if err != nil || !reflect.DeepEqual(cat.Labels, []string{"env", "level"}) {
+		t.Errorf("labels = %+v, %v", cat, err)
 	}
-	return out
-}
-
-func serveRoutes(t *testing.T, bodies map[string]string) (*loki.Datasource, *routedLoki) {
-	t.Helper()
-	fake := &routedLoki{bodies: bodies}
-	srv := httptest.NewServer(fake)
-	t.Cleanup(srv.Close)
-	ds, err := loki.New(loki.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatalf("New: %v", err)
+	if params := f.last(t, labelsPath).Params; params.Get("query") != `{app="shop"}` || params.Get("start") != "2026-11-06T11:00:00Z" {
+		t.Errorf("labels params = %v", params)
 	}
-	t.Cleanup(func() { _ = ds.Close() })
-	return ds, fake
-}
-
-func labelList(names ...string) string {
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = fmt.Sprintf("%q", n)
+	cat, err = d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "app", Limit: 2})
+	if err != nil || !reflect.DeepEqual(cat.Values, []string{"cart", "checkout"}) {
+		t.Errorf("values = %+v, %v", cat, err)
 	}
-	return `{"status":"success","data":[` + strings.Join(quoted, ",") + `]}`
-}
-
-const (
-	labelsPath = "/loki/api/v1/labels"
-	rangePath  = "/loki/api/v1/query_range"
-	seriesPath = "/loki/api/v1/series"
-)
-
-func window(t *testing.T, r request) time.Duration {
-	t.Helper()
-	start, err := time.Parse(time.RFC3339Nano, r.params.Get("start"))
-	if err != nil {
-		t.Fatalf("start %q: %v", r.params.Get("start"), err)
+	if params := f.last(t, appValuesPath).Params; len(params) != 0 {
+		t.Errorf("values params = %v", params)
 	}
-	end, err := time.Parse(time.RFC3339Nano, r.params.Get("end"))
-	if err != nil {
-		t.Fatalf("end %q: %v", r.params.Get("end"), err)
-	}
-	return end.Sub(start)
-}
-
-func TestDiscoverLabelsSendsTheSelector(t *testing.T) {
-	ds, fake := serveRoutes(t, map[string]string{labelsPath: labelList("level", "service_name")})
-	if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Metric: `{service_name="payments"}`}); err != nil {
-		t.Fatal(err)
-	}
-	if got := fake.to(labelsPath)[0].params.Get("query"); got != `{service_name="payments"}` {
-		t.Fatalf("query = %q", got)
-	}
-}
-
-func TestDiscoverLabelsSendTheRange(t *testing.T) {
-	const valuesPath = "/loki/api/v1/label/service_name/values"
-	from := time.Date(2026, 11, 6, 6, 0, 0, 0, time.UTC)
-	rng := datasource.TimeRange{From: from, To: from.Add(6 * time.Hour)}
-	ds, fake := serveRoutes(t, map[string]string{labelsPath: labelList("service_name"), valuesPath: labelList("checkout")})
-	for _, req := range []datasource.DiscoverRequest{
-		{Kind: datasource.DiscoverLabels, Range: rng},
-		{Kind: datasource.DiscoverLabelValues, Label: "service_name", Range: rng},
-		{Kind: datasource.DiscoverLabels},
-		{Kind: datasource.DiscoverLabelValues, Label: "service_name"},
+	for name, req := range map[string]datasource.DiscoverRequest{
+		"kind":  {Kind: datasource.DiscoverTables},
+		"label": {Kind: datasource.DiscoverLabelValues, Label: "service.name"},
 	} {
-		if _, err := ds.Discover(context.Background(), req); err != nil {
-			t.Fatal(err)
+		if _, err := d.Discover(t.Context(), req); !errors.Is(err, datasource.ErrInvalidQuery) {
+			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	for _, path := range []string{labelsPath, valuesPath} {
-		sent := fake.to(path)
-		if len(sent) != 2 {
-			t.Fatalf("%s: %d requests, want 2", path, len(sent))
+	f.answer(labelsPath, 200, ok(`{}`))
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels}); !unreadable(err) {
+		t.Errorf("unreadable = %v", err)
+	}
+	f.answer(labelsPath, 200, `{"status":"success"}`)
+	if cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels}); err != nil || len(cat.Labels) != 0 {
+		t.Errorf("no data = %+v, %v", cat, err)
+	}
+	f.answer(appValuesPath, 503, `down`)
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "app"}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("down = %v", err)
+	}
+}
+
+func TestDiscoverFallsBackToDetectedFieldValues(t *testing.T) {
+	t.Parallel()
+	const fieldPath = "/loki/api/v1/detected_field/trace_id/values"
+	f := newFake(t)
+	f.answer("/loki/api/v1/label/trace_id/values", 200, `{"status":"success"}`)
+	f.answer(labelsPath, 200, strs("__stream_shard__", "job", "app"))
+	f.answer(fieldPath, 200, `{"values":["b","a"]}`)
+	d := open(t, f)
+	cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "trace_id"})
+	if err != nil || !reflect.DeepEqual(cat.Values, []string{"a", "b"}) {
+		t.Errorf("values = %+v, %v", cat, err)
+	}
+	if q := f.last(t, fieldPath).Params.Get("query"); q != `{job=~".+"}` {
+		t.Errorf("query = %q", q)
+	}
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "trace_id", Metric: `{app="shop"}`}); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.last(t, fieldPath).Params.Get("query"); q != `{app="shop"}` {
+		t.Errorf("query with a metric = %q", q)
+	}
+
+	for name, tc := range map[string]struct {
+		labels, field reply
+		kind          error
+	}{
+		"no labels":    {reply{200, strs("__name__")}, reply{200, `{"values":["x"]}`}, nil},
+		"not enabled":  {reply{200, strs("app")}, reply{404, `not found`}, nil},
+		"field down":   {reply{200, strs("app")}, reply{500, `boom`}, datasource.ErrUnavailable},
+		"field broken": {reply{200, strs("app")}, reply{200, `{"values":{}}`}, errUnreadable},
+		"labels down":  {reply{503, `down`}, reply{200, `{"values":[]}`}, datasource.ErrUnavailable},
+	} {
+		g := newFake(t)
+		g.answer("/loki/api/v1/label/trace_id/values", 200, ok(`[]`))
+		g.answer(labelsPath, tc.labels.status, tc.labels.body)
+		g.answer(fieldPath, tc.field.status, tc.field.body)
+		cat, err := open(t, g).Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "trace_id"})
+		if tc.kind != nil {
+			if !isKind(err, tc.kind) {
+				t.Errorf("%s: err = %v", name, err)
+			}
+			continue
 		}
-		if got := sent[0].params; got.Get("start") != "2026-11-06T06:00:00Z" || got.Get("end") != "2026-11-06T12:00:00Z" {
-			t.Fatalf("%s: ranged request sent start %q end %q", path, got.Get("start"), got.Get("end"))
-		}
-		if got := sent[1].params; got.Has("start") || got.Has("end") {
-			t.Fatalf("%s: a request without a range sent start %q end %q", path, got.Get("start"), got.Get("end"))
+		if err != nil || len(cat.Values) != 0 {
+			t.Errorf("%s: %+v, %v", name, cat, err)
 		}
 	}
 }
 
-func TestDiscoverSampleMergesStreamsNewestFirst(t *testing.T) {
-	streams := success("streams", `[
-		{"stream":{"service_name":"checkout"},"values":[["1793966400000000003","checkout line"],["1793966400000000001","older checkout line"]]},
-		{"stream":{"service_name":"payments","level":"error","pod":"p-1"},"values":[["1793966400000000002","payment failed"]]}
-	]`)
-	ds, fake := serveRoutes(t, map[string]string{
-		labelsPath: labelList("__stream_shard__", "job", "service_name"),
-		rangePath:  streams,
-	})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Limit: 50})
-	if err != nil {
-		t.Fatal(err)
+func TestDiscoverSamplesTheNewestLines(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer(labelsPath, 200, strs("__stream_shard__", "service_name", "app"))
+	f.answer(rangePath, 200, streams(
+		streamJSON(`{"service_name":"shop","level":"warn"}`, entry{t0.Add(-time.Second), "slow"}, entry{t0.Add(-3 * time.Second), "old"}),
+		streamJSON(`{"app":"cart"}`, entry{t0.Add(-2 * time.Second), "added"}),
+	))
+	d := open(t, f)
+	ctx := datasource.WithNow(t.Context(), t0)
+	cat, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Limit: 2})
+	if err != nil || cat.Sample == nil {
+		t.Fatalf("sample = %+v, %v", cat, err)
 	}
-	labelsReq := fake.to(labelsPath)
-	if len(labelsReq) != 1 || window(t, labelsReq[0]) != 15*time.Minute {
-		t.Fatalf("labels requests = %+v", labelsReq)
-	}
-	query := fake.to(rangePath)[0]
-	if query.params.Get("query") != `{service_name=~".+"}` || query.params.Get("limit") != "20" || query.params.Get("direction") != "backward" || window(t, query) != 15*time.Minute {
-		t.Fatalf("query params = %v", query.params)
+	params := f.last(t, rangePath).Params
+	if params.Get("query") != `{service_name=~".+"}` || params.Get("limit") != "2" || params.Get("start") != "2026-11-06T10:45:00Z" || params.Get("end") != "2026-11-06T11:00:00Z" {
+		t.Errorf("params = %v", params)
 	}
 	var names []string
-	for _, f := range got.Sample.Fields {
-		names = append(names, f.Name)
+	for _, field := range cat.Sample.Fields {
+		names = append(names, field.Name)
 	}
-	if want := []string{"Time", "Body", "level", "level", "pod", "service_name"}; !reflect.DeepEqual(names, want) {
-		t.Fatalf("fields = %v, want %v", names, want)
+	if !reflect.DeepEqual(names, []string{"Time", "Body", "level", "app", "level", "service_name"}) {
+		t.Errorf("columns = %v", names)
 	}
-	values := func(i int) []any { return got.Sample.Fields[i].Values }
-	if want := []any{"checkout line", "payment failed", "older checkout line"}; !reflect.DeepEqual(values(1), want) {
-		t.Fatalf("bodies = %v, want %v", values(1), want)
+	if !reflect.DeepEqual(column(t, *cat.Sample, "Body"), []any{"slow", "added"}) || !reflect.DeepEqual(column(t, *cat.Sample, "app"), []any{nil, "cart"}) {
+		t.Errorf("sample = %+v", cat.Sample.Fields)
 	}
-	if want := []any{nil, "error", nil}; !reflect.DeepEqual(values(2), want) {
-		t.Fatalf("levels = %v, want %v", values(2), want)
+
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Table: ` {app="cart"} `, Limit: 50}); err != nil {
+		t.Fatal(err)
 	}
-	if want := []any{nil, "p-1", nil}; !reflect.DeepEqual(values(4), want) {
-		t.Fatalf("pods = %v, want %v", values(4), want)
+	if params := f.last(t, rangePath).Params; params.Get("query") != `{app="cart"}` || params.Get("limit") != "20" {
+		t.Errorf("table params = %v", params)
 	}
-	if want := []any{"checkout", "payments", "checkout"}; !reflect.DeepEqual(values(5), want) {
-		t.Fatalf("services = %v, want %v", values(5), want)
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows}); err != nil || f.last(t, rangePath).Params.Get("limit") != "5" {
+		t.Errorf("default limit = %v", err)
 	}
-	if first, ok := values(0)[0].(time.Time); !ok || first.UnixNano() != 1793966400000000003 {
-		t.Fatalf("first time = %v", values(0)[0])
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Table: "logs"}); !errors.Is(err, datasource.ErrInvalidQuery) {
+		t.Errorf("a table name = %v", err)
+	}
+	f.answer(labelsPath, 200, strs("__stream_shard__"))
+	cat, err = d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows})
+	if err != nil || !reflect.DeepEqual(cat.Sample, &datasource.Frame{}) {
+		t.Errorf("nothing to sample = %+v, %v", cat, err)
+	}
+	f.answer(labelsPath, 503, `down`)
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("labels down = %v", err)
+	}
+	f.answer(rangePath, 503, `down`)
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Table: "{a=\"b\"}"}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("lines down = %v", err)
 	}
 }
 
-func TestDiscoverSampleLimit(t *testing.T) {
-	cases := []struct {
-		limit int
-		want  string
-	}{{0, "5"}, {3, "3"}, {21, "20"}}
-	for _, tc := range cases {
-		ds, fake := serveRoutes(t, map[string]string{labelsPath: labelList("app"), rangePath: success("streams", "[]")})
-		got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Limit: tc.limit})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if limit := fake.to(rangePath)[0].params.Get("limit"); limit != tc.want {
-			t.Errorf("limit %d sent %s, want %s", tc.limit, limit, tc.want)
-		}
-		if len(got.Sample.Fields) != 2 || len(got.Sample.Fields[0].Values) != 0 {
-			t.Errorf("no lines answered %+v", got.Sample)
-		}
+func TestDiscoverInventoryCountsStreamsPerLabel(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/loki/api/v1/series", 200, ok(`[{"app":"shop","level":"error","__stream_shard__":"1"},{"app":"cart"}]`))
+	d := open(t, f)
+	ctx := datasource.WithNow(t.Context(), t0)
+	cat, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: ` {app=~".+"}`})
+	want := &datasource.Catalog{Families: []datasource.Family{{Name: "app", Type: "label", Series: 2}, {Name: "level", Type: "label", Series: 1}}, FamiliesTotal: 2}
+	if err != nil || !reflect.DeepEqual(cat, want) {
+		t.Errorf("inventory = %+v, %v", cat, err)
+	}
+	if params := f.last(t, "/loki/api/v1/series").Params; params.Get("match[]") != `{app=~".+"}` || params.Get("start") != "2026-11-06T10:00:00Z" {
+		t.Errorf("params = %v", params)
+	}
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: "app"}); !errors.Is(err, datasource.ErrInvalidQuery) {
+		t.Errorf("bad scope = %v", err)
+	}
+	f.answer("/loki/api/v1/series", 200, ok(`{}`))
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: "{}"}); !unreadable(err) {
+		t.Errorf("unreadable = %v", err)
+	}
+	f.answer("/loki/api/v1/series", 503, `down`)
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: "{}"}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("down = %v", err)
 	}
 }
 
-func TestDiscoverSamplePicksTheServiceLabel(t *testing.T) {
-	cases := []struct {
-		labels []string
-		want   string
+func TestVariableValuesReadLabelValues(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		text  string
+		vars  []datasource.Variable
+		query string
 	}{
-		{[]string{"app", "job"}, `{job=~".+"}`},
-		{[]string{"zone", "app", "__name__"}, `{app=~".+"}`},
-	}
-	for _, tc := range cases {
-		ds, fake := serveRoutes(t, map[string]string{labelsPath: labelList(tc.labels...), rangePath: success("streams", "[]")})
-		if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows}); err != nil {
-			t.Fatal(err)
+		"label":    {text: "label_values(app)"},
+		"selector": {text: ` label_values({env="a,b"}, app) `, query: `{env="a,b"}`},
+		"raw":      {text: "label_values({env=`a,b`, x=\"\\\"\"}, app)", query: "{env=`a,b`, x=\"\\\"\"}"},
+		"variable": {text: `label_values({env="$env"}, app)`, vars: []datasource.Variable{{Name: "env", Values: []string{"prod"}}}, query: `{env="prod"}`},
+	} {
+		f := newFake(t)
+		f.answer(appValuesPath, 200, strs("b", "a", "b"))
+		got, err := open(t, f).VariableValues(t.Context(), datasource.Query{Text: tc.text, Variables: tc.vars}, r1)
+		if err != nil || !reflect.DeepEqual(got, []string{"a", "b"}) {
+			t.Errorf("%s: %v, %v", name, got, err)
+			continue
 		}
-		if got := fake.to(rangePath)[0].params.Get("query"); got != tc.want {
-			t.Errorf("labels %v queried %s, want %s", tc.labels, got, tc.want)
+		params := f.last(t, appValuesPath).Params
+		if params.Get("query") != tc.query || params.Get("start") != "2026-11-06T11:00:00Z" {
+			t.Errorf("%s: params = %v", name, params)
 		}
 	}
-
-	ds, fake := serveRoutes(t, map[string]string{labelsPath: labelList("__stream_shard__")})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows})
-	if err != nil {
-		t.Fatal(err)
+	f := newFake(t)
+	d := open(t, f)
+	for name, tc := range map[string]struct {
+		text string
+		r    datasource.TimeRange
+		want string
+	}{
+		"other":    {"query_result(x)", r1, "invalid query: unsupported variable query; use label_values(label) or label_values({selector}, label)"},
+		"label":    {"label_values({a=\"b\"}, 9x)", r1, "invalid query: label must match"},
+		"no range": {"label_values(app)", datasource.TimeRange{}, "invalid query: time range requires from and to"},
+		"macro":    {"label_values(${)", r1, "invalid query: "},
+	} {
+		if _, err := d.VariableValues(t.Context(), datasource.Query{Text: tc.text}, tc.r); !hasPrefix(err, tc.want) {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
-	if got.Sample == nil || len(got.Sample.Fields) != 0 || len(fake.to(rangePath)) != 0 {
-		t.Fatalf("no labels answered %+v after %d queries", got.Sample, len(fake.to(rangePath)))
+	many := make([]string, 10_001)
+	for i := range many {
+		many[i] = "v" + strconv.Itoa(i)
+	}
+	f.answer(appValuesPath, 200, strs(many...))
+	if _, err := d.VariableValues(t.Context(), datasource.Query{Text: "label_values(app)"}, r1); !hasPrefix(err, "query limit exceeded: variable returned 10001 values, max 10000") {
+		t.Errorf("many = %v", err)
+	}
+	f.answer(appValuesPath, 503, `down`)
+	if _, err := d.VariableValues(t.Context(), datasource.Query{Text: "label_values(app)"}, r1); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("down = %v", err)
 	}
 }
 
-func TestDiscoverSampleTakesASelector(t *testing.T) {
-	ds, fake := serveRoutes(t, map[string]string{rangePath: success("streams", "[]")})
-	if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Table: ` {service_name="payments"} `}); err != nil {
-		t.Fatal(err)
+func TestServicesComeFromTheFirstServiceLabelWithValues(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/loki/api/v1/label/service_name/values", 200, strs("shop", "cart", "ads"))
+	d := open(t, f)
+	got, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 2})
+	if err != nil || !reflect.DeepEqual(got, datasource.ServiceList{Signal: datasource.SignalLogs, Field: "service_name", Values: []string{"ads", "cart"}}) {
+		t.Errorf("services = %+v, %v", got, err)
 	}
-	if len(fake.to(labelsPath)) != 0 || fake.to(rangePath)[0].params.Get("query") != `{service_name="payments"}` {
-		t.Fatalf("requests = %+v", fake.requests)
-	}
-	if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Table: "payments"}); !errors.Is(err, datasource.ErrInvalidQuery) {
-		t.Fatalf("a table name: err = %v", err)
-	}
-}
 
-func TestDiscoverStreamInventory(t *testing.T) {
-	body := `{"status":"success","data":[
-		{"service_name":"checkout","level":"info","__stream_shard__":"1"},
-		{"service_name":"checkout","level":"error"},
-		{"service_name":"payments"}
-	]}`
-	ds, fake := serveRoutes(t, map[string]string{seriesPath: body})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: ` {namespace="shop"}`})
-	if err != nil {
-		t.Fatal(err)
+	f.answer("/loki/api/v1/label/service_name/values", 200, ok(`[]`))
+	f.answer(labelsPath, 200, strs("app", "job"))
+	f.answer("/loki/api/v1/label/app/values", 200, ok(`[]`))
+	f.answer("/loki/api/v1/label/job/values", 200, strs("shop/api"))
+	got, err = d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 10})
+	if err != nil || !reflect.DeepEqual(got, datasource.ServiceList{Signal: datasource.SignalLogs, Field: "job", Values: []string{"shop/api"}}) {
+		t.Errorf("job = %+v, %v", got, err)
 	}
-	want := []datasource.Family{{Name: "level", Type: "label", Series: 2}, {Name: "service_name", Type: "label", Series: 3}}
-	if !reflect.DeepEqual(got.Families, want) || got.FamiliesTotal != 2 || got.Truncated {
-		t.Fatalf("catalog = %+v", got)
+	if len(f.all("/loki/api/v1/label/service/values")) != 0 {
+		t.Error("a label the store does not have was read")
 	}
-	req := fake.to(seriesPath)[0]
-	if req.params.Get("match[]") != `{namespace="shop"}` || window(t, req) != time.Hour {
-		t.Fatalf("series params = %v", req.params)
+	f.answer("/loki/api/v1/label/job/values", 200, ok(`[]`))
+	got, err = d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 10})
+	if err != nil || !reflect.DeepEqual(got, datasource.ServiceList{Signal: datasource.SignalLogs, Field: "service_name", Values: []string{}}) {
+		t.Errorf("none = %+v, %v", got, err)
 	}
-	if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: "checkout"}); !errors.Is(err, datasource.ErrInvalidQuery) {
-		t.Fatalf("a scope without a selector: err = %v", err)
+	f.answer("/loki/api/v1/label/app/values", 503, `down`)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 10}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("app down = %v", err)
 	}
-}
-
-func TestDiscoverStreamInventoryCapsStreams(t *testing.T) {
-	var b strings.Builder
-	b.WriteString(`{"status":"success","data":[`)
-	for i := range 50_001 {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteString(`{"a":"b"}`)
+	f.answer(labelsPath, 503, `down`)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 10}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("labels down = %v", err)
 	}
-	b.WriteString(`]}`)
-	ds, _ := serveRoutes(t, map[string]string{seriesPath: b.String()})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: `{a="b"}`})
-	if err != nil {
-		t.Fatal(err)
+	f.answer("/loki/api/v1/label/service_name/values", 503, `down`)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 10}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("service_name down = %v", err)
 	}
-	if !got.Truncated || len(got.Families) != 1 || got.Families[0].Series != 50_000 {
-		t.Fatalf("catalog = %+v", got)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Signal: datasource.SignalTraces}); !errors.Is(err, datasource.ErrInvalidQuery) {
+		t.Errorf("traces = %v", err)
 	}
 }

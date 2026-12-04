@@ -1,616 +1,269 @@
-package egress
+package egress_test
 
 import (
-	"compress/gzip"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"errors"
-	"fmt"
-	"math/big"
-	"net"
+	"io"
 	"net/http"
-	"net/http/httptest"
-	"strconv"
+	"net/netip"
+	"reflect"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
 
+	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
+	"github.com/slashobserve/slashobserve/internal/egress/egresstest"
 )
 
-const feedXML = `<rss version="2.0"><channel><title>t</title></channel></rss>`
-
-var rssTypes = []string{"application/rss+xml", "application/atom+xml"}
-
-type fakeAllow struct {
-	mu   sync.Mutex
+type allowlist struct {
 	list domains.List
 	err  error
 }
 
-func newAllow(t *testing.T, entries ...string) *fakeAllow {
-	t.Helper()
-	a := &fakeAllow{}
-	a.set(t, entries...)
-	return a
-}
+func (a allowlist) Allowed(context.Context) (domains.List, error) { return a.list, a.err }
 
-func (a *fakeAllow) set(t *testing.T, entries ...string) {
+func allowing(t *testing.T, patterns ...string) allowlist {
 	t.Helper()
 	var list domains.List
-	for _, e := range entries {
-		p, err := domains.ParsePattern(e)
-		if err != nil {
-			t.Fatalf("pattern %q: %v", e, err)
-		}
-		list = append(list, p)
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.list = list
-}
-
-func (a *fakeAllow) Allowed(context.Context) (domains.List, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.list, a.err
-}
-
-type seen struct {
-	Path, Cookie, Authorization, UserAgent, Accept, Referer string
-}
-
-type upstream struct {
-	server *httptest.Server
-	hits   atomic.Int64
-	mu     sync.Mutex
-	seen   []seen
-}
-
-func (u *upstream) last() seen {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.seen[len(u.seen)-1]
-}
-
-func testCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "egress test"},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-		IsCA:                  true,
-		DNSNames:              []string{"feed.test", "other.test", "bad.test", "nope.test", "sub.feed.test"},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	leaf, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pool := x509.NewCertPool()
-	pool.AddCert(leaf)
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pool
-}
-
-func newUpstream(t *testing.T, allow Allowlist, mux *http.ServeMux) (*upstream, *Client) {
-	t.Helper()
-	cert, pool := testCertificate(t)
-	up := &upstream{}
-	up.server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		up.hits.Add(1)
-		up.mu.Lock()
-		up.seen = append(up.seen, seen{
-			Path: r.URL.Path, Cookie: r.Header.Get("Cookie"), Authorization: r.Header.Get("Authorization"),
-			UserAgent: r.Header.Get("User-Agent"), Accept: r.Header.Get("Accept"), Referer: r.Header.Get("Referer"),
-		})
-		up.mu.Unlock()
-		mux.ServeHTTP(w, r)
-	}))
-	up.server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-	up.server.StartTLS()
-	t.Cleanup(up.server.Close)
-	addr := up.server.Listener.Addr().String()
-	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
-	}
-	c := newClient(allow, Options{UserAgent: "TestAgent/1"}, dial, dial, dial, pool)
-	t.Cleanup(c.transport.CloseIdleConnections)
-	t.Cleanup(c.private.CloseIdleConnections)
-	return up, c
-}
-
-func serveFeed(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
-	_, _ = w.Write([]byte(feedXML))
-}
-
-func newFeedMux() *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/feed", serveFeed)
-	mux.HandleFunc("/cookie", func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "session", Value: "abc", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-		serveFeed(w, r)
-	})
-	mux.HandleFunc("/to-other", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "https://other.test/feed", http.StatusFound)
-	})
-	mux.HandleFunc("/to-bad", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "https://bad.test/feed", http.StatusFound)
-	})
-	mux.HandleFunc("/to-plain", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "http://other.test/feed", http.StatusFound)
-	})
-	mux.HandleFunc("/chain/", func(w http.ResponseWriter, r *http.Request) {
-		n, _ := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/chain/"))
-		if n == 0 {
-			serveFeed(w, r)
-			return
-		}
-		http.Redirect(w, r, fmt.Sprintf("/chain/%d", n-1), http.StatusFound)
-	})
-	mux.HandleFunc("/html", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html")
-		_, _ = w.Write([]byte("<html></html>"))
-	})
-	mux.HandleFunc("/none", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header()["Content-Type"] = nil
-		_, _ = w.Write([]byte("x"))
-	})
-	mux.HandleFunc("/boom", func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, "boom", http.StatusInternalServerError)
-	})
-	mux.HandleFunc("/big", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/rss+xml")
-		_, _ = w.Write([]byte(strings.Repeat("a", 1001)))
-	})
-	mux.HandleFunc("/exact", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/rss+xml")
-		_, _ = w.Write([]byte(strings.Repeat("a", 1000)))
-	})
-	mux.HandleFunc("/declared-big", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/rss+xml")
-		w.Header().Set("Content-Length", "5000")
-		_, _ = w.Write([]byte(strings.Repeat("a", 5000)))
-	})
-	mux.HandleFunc("/gzip-big", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/rss+xml")
-		w.Header().Set("Content-Encoding", "gzip")
-		zw := gzip.NewWriter(w)
-		_, _ = zw.Write([]byte(strings.Repeat("a", 5000)))
-		_ = zw.Close()
-	})
-	return mux
-}
-
-func fetchURL(host, path string) string { return "https://" + host + path }
-
-func TestFetchReturnsAllowedFeed(t *testing.T) {
-	up, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-	before := time.Now()
-	resp, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", "/feed#frag"), Accept: rssTypes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(resp.Body) != feedXML || resp.ContentType != "application/rss+xml" || resp.Charset != "utf-8" {
-		t.Errorf("response = %q %q %q", resp.Body, resp.ContentType, resp.Charset)
-	}
-	if resp.FinalURL != "https://feed.test/feed" {
-		t.Errorf("FinalURL = %q", resp.FinalURL)
-	}
-	if resp.FetchedAt.Before(before) || resp.FetchedAt.After(time.Now()) {
-		t.Errorf("FetchedAt = %v", resp.FetchedAt)
-	}
-	got := up.last()
-	if got.UserAgent != "TestAgent/1" || got.Accept != "application/rss+xml, application/atom+xml" {
-		t.Errorf("request headers = %+v", got)
-	}
-}
-
-func TestFetchRefusesUnlistedAndInvalidWithoutNetwork(t *testing.T) {
-	cases := []struct {
-		name     string
-		url      string
-		allow    []string
-		wantErr  error
-		wantHost string
-	}{
-		{"unlisted host", fetchURL("nope.test", "/feed"), []string{"feed.test"}, ErrNotAllowed, "nope.test"},
-		{"empty allowlist", fetchURL("feed.test", "/feed"), nil, ErrNotAllowed, "feed.test"},
-		{"apex not matched by wildcard", fetchURL("feed.test", "/feed"), []string{"*.feed.test"}, ErrNotAllowed, "feed.test"},
-		{"plain http", "http://feed.test/feed", []string{"feed.test"}, ErrInvalidURL, "feed.test"},
-		{"user info", "https://user:pw@feed.test/feed", []string{"feed.test"}, ErrInvalidURL, "feed.test"},
-		{"other port", "https://feed.test:8443/feed", []string{"feed.test"}, ErrInvalidURL, "feed.test"},
-		{"ipv4 literal", "https://127.0.0.1/feed", []string{"feed.test"}, ErrInvalidURL, "127.0.0.1"},
-		{"ipv6 literal", "https://[::1]/feed", []string{"feed.test"}, ErrInvalidURL, "::1"},
-		{"single label host", "https://localhost/feed", []string{"feed.test"}, ErrInvalidURL, "localhost"},
-		{"no host", "https:///feed", []string{"feed.test"}, ErrInvalidURL, ""},
-		{"unparsable", "https://%zz/feed", []string{"feed.test"}, ErrInvalidURL, ""},
-		{"no scheme", "feed.test/feed", []string{"feed.test"}, ErrInvalidURL, ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			up, c := newUpstream(t, newAllow(t, tc.allow...), newFeedMux())
-			_, err := c.Fetch(context.Background(), Request{URL: tc.url, Accept: rssTypes})
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tc.wantErr)
-			}
-			var hostErr *HostError
-			if tc.wantHost != "" && (!errors.As(err, &hostErr) || hostErr.Host != tc.wantHost) {
-				t.Errorf("error = %#v, want HostError for %q", err, tc.wantHost)
-			}
-			if up.hits.Load() != 0 {
-				t.Errorf("upstream saw %d requests", up.hits.Load())
-			}
-		})
-	}
-}
-
-func TestFetchFollowsRedirectsOnlyToAllowedHosts(t *testing.T) {
-	cases := []struct {
-		name     string
-		path     string
-		allow    []string
-		wantErr  error
-		wantHost string
-	}{
-		{"redirect to allowed host", "/to-other", []string{"feed.test", "other.test"}, nil, ""},
-		{"redirect to unlisted host", "/to-bad", []string{"feed.test", "other.test"}, ErrNotAllowed, "bad.test"},
-		{"redirect to plain http", "/to-plain", []string{"feed.test", "other.test"}, ErrInvalidURL, "other.test"},
-		{"five redirects", "/chain/5", []string{"feed.test"}, nil, ""},
-		{"six redirects", "/chain/6", []string{"feed.test"}, ErrUnavailable, "feed.test"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			up, c := newUpstream(t, newAllow(t, tc.allow...), newFeedMux())
-			resp, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", tc.path), Accept: rssTypes})
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tc.wantErr)
-			}
-			if tc.wantErr == nil {
-				if string(resp.Body) != feedXML {
-					t.Errorf("body = %q", resp.Body)
-				}
-				return
-			}
-			var hostErr *HostError
-			if !errors.As(err, &hostErr) || hostErr.Host != tc.wantHost {
-				t.Errorf("error = %#v, want HostError for %q", err, tc.wantHost)
-			}
-			if errors.Is(tc.wantErr, ErrNotAllowed) && up.hits.Load() != 1 {
-				t.Errorf("upstream saw %d requests, want only the first hop", up.hits.Load())
-			}
-		})
-	}
-}
-
-func TestRedirectHopsDropReferer(t *testing.T) {
-	up, c := newUpstream(t, newAllow(t, "feed.test", "other.test"), newFeedMux())
-	resp, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", "/to-other"), Accept: rssTypes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.FinalURL != "https://other.test/feed" {
-		t.Errorf("FinalURL = %q", resp.FinalURL)
-	}
-	if got := up.last(); got.Path != "/feed" || got.Referer != "" {
-		t.Errorf("redirected request = %+v", got)
-	}
-}
-
-func TestFetchEnforcesSizeAndContentType(t *testing.T) {
-	cases := []struct {
-		name    string
-		path    string
-		accept  []string
-		max     int64
-		wantErr error
-	}{
-		{"one byte over the cap", "/big", rssTypes, 1000, ErrTooLarge},
-		{"exactly at the cap", "/exact", rssTypes, 1000, nil},
-		{"declared length over the cap", "/declared-big", rssTypes, 1000, ErrTooLarge},
-		{"gzip body decoded over the cap", "/gzip-big", rssTypes, 1000, ErrTooLarge},
-		{"gzip body within the cap", "/gzip-big", rssTypes, 6000, nil},
-		{"html when a feed is expected", "/html", rssTypes, 0, ErrContentType},
-		{"missing content type", "/none", rssTypes, 0, ErrContentType},
-		{"media type matched case-insensitively", "/feed", []string{"Application/RSS+XML"}, 0, nil},
-		{"server error", "/boom", rssTypes, 0, ErrUnavailable},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-			_, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", tc.path), Accept: tc.accept, MaxBytes: tc.max})
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("error = %v, want %v", err, tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestClampBytes(t *testing.T) {
-	cases := map[int64]int64{-5: 1 << 20, 0: 1 << 20, 1: 1, 4096: 4096, 8 << 20: 8 << 20, 9 << 20: 8 << 20}
-	for in, want := range cases {
-		if got := clampBytes(in); got != want {
-			t.Errorf("clampBytes(%d) = %d, want %d", in, got, want)
-		}
-	}
-}
-
-func TestFetchServesRepeatsFromCache(t *testing.T) {
-	up, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-	req := Request{URL: fetchURL("feed.test", "/feed"), Accept: rssTypes}
-	first, err := c.Fetch(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := c.Fetch(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if up.hits.Load() != 1 {
-		t.Errorf("upstream saw %d requests, want 1", up.hits.Load())
-	}
-	if !first.FetchedAt.Equal(second.FetchedAt) {
-		t.Errorf("FetchedAt changed from %v to %v", first.FetchedAt, second.FetchedAt)
-	}
-	if _, err := c.Fetch(context.Background(), Request{URL: req.URL, Accept: rssTypes, MaxBytes: 5000}); err != nil {
-		t.Fatal(err)
-	}
-	if up.hits.Load() != 2 {
-		t.Errorf("a different size cap shared a cache entry: %d requests", up.hits.Load())
-	}
-}
-
-func TestCacheBytesBoundsWhatTheClientRemembers(t *testing.T) {
-	cert, pool := testCertificate(t)
-	mux := http.NewServeMux()
-	mux.HandleFunc("/a", serveFeed)
-	mux.HandleFunc("/b", serveFeed)
-	server := httptest.NewUnstartedServer(mux)
-	server.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-	server.StartTLS()
-	t.Cleanup(server.Close)
-	var hits atomic.Int64
-	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
-		hits.Add(1)
-		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
-	}
-	c := newClient(newAllow(t, "feed.test"), Options{CacheBytes: 500}, dial, dial, dial, pool)
-	t.Cleanup(c.transport.CloseIdleConnections)
-	c.transport.DisableKeepAlives = true
-
-	fetch := func(path string) {
-		t.Helper()
-		if _, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", path), Accept: rssTypes}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	fetch("/a")
-	fetch("/a")
-	if hits.Load() != 1 {
-		t.Fatalf("a repeat was not served from cache: %d connections", hits.Load())
-	}
-	fetch("/b")
-	fetch("/a")
-	if hits.Load() != 3 {
-		t.Errorf("the older entry survived a full cache: %d connections, want 3", hits.Load())
-	}
-}
-
-func TestCallerMutatingABodyDoesNotCorruptTheCache(t *testing.T) {
-	_, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-	req := Request{URL: fetchURL("feed.test", "/feed"), Accept: rssTypes}
-	for i := range 3 {
-		resp, err := c.Fetch(context.Background(), req)
+	for _, p := range patterns {
+		pattern, err := domains.ParsePattern(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(resp.Body) != feedXML {
-			t.Fatalf("fetch %d body = %q, want the feed unchanged by earlier callers", i+1, resp.Body)
+		list = append(list, pattern)
+	}
+	return allowlist{list: list}
+}
+
+func roundTrip(rt http.RoundTripper, req *http.Request) error {
+	resp, err := rt.RoundTrip(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	return err
+}
+
+func hostErr(host string, err error) error { return &egress.HostError{Host: host, Err: err} }
+
+func TestMetadataAndLinkLocalAddressesAreTheOneSharedList(t *testing.T) {
+	t.Parallel()
+	for addr, want := range map[string]bool{
+		"169.254.169.254":        true,
+		"::ffff:169.254.169.254": true,
+		"fe80::1":                true,
+		"ff02::1":                true,
+		"224.0.0.251":            true,
+		"0.0.0.0":                true,
+		"::":                     true,
+		"100.100.100.200":        true,
+		"192.0.0.192":            true,
+		"168.63.129.16":          true,
+		"fd00:ec2::254":          true,
+		"fd00:ec2::23":           true,
+		"fd20:ce::254":           true,
+		"10.0.0.1":               false,
+		"127.0.0.1":              false,
+		"100.100.100.201":        false,
+		"8.8.8.8":                false,
+	} {
+		if got := egress.MetadataOrLinkLocal(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("%s: got %v", addr, got)
 		}
-		clear(resp.Body)
 	}
 }
 
-func TestCachedEntryIsServedOnlyWhileEveryVisitedHostIsAllowed(t *testing.T) {
+func TestEveryPublicFetchRefusesAPrivateOrReservedAddressBeforeConnecting(t *testing.T) {
+	t.Parallel()
+	allow := allowing(t, "api.example.com")
+	for _, addr := range []string{
+		"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "0.0.0.1", "100.64.0.1",
+		"192.0.0.8", "192.0.2.1", "198.18.0.1", "198.51.100.1", "203.0.113.1", "224.0.0.1", "240.0.0.1",
+		"255.255.255.255", "100.100.100.200", "168.63.129.16",
+	} {
+		c := egress.NewDialingTo(allow, egress.Options{}, addr+":443", nil)
+		want := hostErr("api.example.com", egress.ErrBlockedAddress)
+		if _, err := c.Fetch(t.Context(), egress.Request{URL: "https://api.example.com/x", Accept: []string{"text/plain"}}); !reflect.DeepEqual(err, want) {
+			t.Errorf("fetch via %s: got %v", addr, err)
+		}
+		if _, err := c.Send(t.Context(), egress.SendRequest{Method: http.MethodPost, URL: "https://api.example.com/hook"}); !reflect.DeepEqual(err, want) {
+			t.Errorf("send via %s: got %v", addr, err)
+		}
+		if _, err := c.FetchAuthorized(t.Context(), egress.AuthorizedRequest{Request: egress.Request{URL: "https://api.example.com/x"}}); !reflect.DeepEqual(err, want) {
+			t.Errorf("authorized fetch via %s: got %v", addr, err)
+		}
+	}
+}
+
+func TestPrivateAndCallTrippersStillRefuseMetadataAddresses(t *testing.T) {
+	t.Parallel()
+	allow := allowing(t, "api.example.com")
+	for _, addr := range []string{"169.254.169.254", "100.100.100.200", "192.0.0.192", "168.63.129.16", "0.0.0.0"} {
+		c := egress.NewDialingTo(allow, egress.Options{}, addr+":80", nil)
+		for name, rt := range map[string]http.RoundTripper{"call": c.CallTripper(), "private": c.PrivateCallTripper()} {
+			req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://api.example.com:8080/", nil)
+			if err := roundTrip(rt, req); !errors.Is(err, egress.ErrBlockedAddress) {
+				t.Errorf("%s via %s: got %v", name, addr, err)
+			}
+		}
+		_, err := c.FetchAuthorized(t.Context(), egress.AuthorizedRequest{Request: egress.Request{URL: "http://api.example.com:8080/"}, AllowPrivate: true})
+		if !reflect.DeepEqual(err, hostErr("api.example.com", egress.ErrBlockedAddress)) {
+			t.Errorf("private fetch via %s: got %v", addr, err)
+		}
+	}
+}
+
+func TestOnlyHTTPSOnTheDefaultPortToAnAllowedDomainIsFetched(t *testing.T) {
+	t.Parallel()
+	c := egress.New(allowing(t, "*.example.com"), egress.Options{})
 	cases := []struct {
-		name     string
-		dropped  []string
-		wantHost string
-	}{
-		{"initial host removed", []string{"other.test"}, "feed.test"},
-		{"redirect host removed", []string{"feed.test"}, "other.test"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			allow := newAllow(t, "feed.test", "other.test")
-			up, c := newUpstream(t, allow, newFeedMux())
-			req := Request{URL: fetchURL("feed.test", "/to-other"), Accept: rssTypes}
-			if _, err := c.Fetch(context.Background(), req); err != nil {
-				t.Fatal(err)
-			}
-			allow.set(t, tc.dropped...)
-			_, err := c.Fetch(context.Background(), req)
-			var hostErr *HostError
-			if !errors.Is(err, ErrNotAllowed) || !errors.As(err, &hostErr) || hostErr.Host != tc.wantHost {
-				t.Fatalf("error = %#v, want ErrNotAllowed for %q", err, tc.wantHost)
-			}
-			if up.hits.Load() != 2 {
-				t.Errorf("upstream saw %d requests, want the 2 hops of the first fetch", up.hits.Load())
-			}
-		})
-	}
-}
-
-func TestFailuresAreCachedBriefly(t *testing.T) {
-	up, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-	req := Request{URL: fetchURL("feed.test", "/boom"), Accept: rssTypes}
-	for i := 0; i < 2; i++ {
-		if _, err := c.Fetch(context.Background(), req); !errors.Is(err, ErrUnavailable) {
-			t.Fatalf("fetch %d error = %v", i, err)
-		}
-	}
-	if up.hits.Load() != 1 {
-		t.Errorf("upstream saw %d requests, want 1", up.hits.Load())
-	}
-}
-
-func TestRefusalsAreNotCached(t *testing.T) {
-	allow := newAllow(t)
-	up, c := newUpstream(t, allow, newFeedMux())
-	req := Request{URL: fetchURL("feed.test", "/feed"), Accept: rssTypes}
-	if _, err := c.Fetch(context.Background(), req); !errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("error = %v", err)
-	}
-	allow.set(t, "feed.test")
-	if _, err := c.Fetch(context.Background(), req); err != nil {
-		t.Fatalf("after allowing: %v", err)
-	}
-	if up.hits.Load() != 1 {
-		t.Errorf("upstream saw %d requests, want 1", up.hits.Load())
-	}
-}
-
-func TestBlockedAddressIsReportedAndCached(t *testing.T) {
-	allow := newAllow(t, "feed.test")
-	var dials atomic.Int64
-	dial := func(context.Context, string, string) (net.Conn, error) {
-		dials.Add(1)
-		return nil, &net.OpError{Op: "dial", Err: refuseBlocked("tcp", "10.0.0.5:443", nil)}
-	}
-	c := newClient(allow, Options{}, dial, dial, dial, nil)
-	req := Request{URL: fetchURL("feed.test", "/feed"), Accept: rssTypes}
-	for i := 0; i < 2; i++ {
-		_, err := c.Fetch(context.Background(), req)
-		var hostErr *HostError
-		if !errors.Is(err, ErrBlockedAddress) || !errors.As(err, &hostErr) || hostErr.Host != "feed.test" {
-			t.Fatalf("fetch %d error = %#v", i, err)
-		}
-	}
-	if dials.Load() != 1 {
-		t.Errorf("dialed %d times, want 1", dials.Load())
-	}
-}
-
-func TestFailureCacheIsBoundedByKeySize(t *testing.T) {
-	allow := newAllow(t, "feed.test")
-	var dials atomic.Int64
-	dial := func(context.Context, string, string) (net.Conn, error) {
-		dials.Add(1)
-		return nil, &net.OpError{Op: "dial", Err: refuseBlocked("tcp", "10.0.0.5:443", nil)}
-	}
-	c := newClient(allow, Options{}, dial, dial, dial, nil)
-	pad := strings.Repeat("x", 1500)
-	fetch := func(n int) {
-		req := Request{URL: fetchURL("feed.test", "/"+pad+strconv.Itoa(n)), Accept: rssTypes}
-		if _, err := c.Fetch(context.Background(), req); !errors.Is(err, ErrBlockedAddress) {
-			t.Fatalf("fetch %d error = %v", n, err)
-		}
-	}
-	fetch(0)
-	const distinct = 4000
-	for n := 1; n <= distinct; n++ {
-		fetch(n)
-	}
-	fetch(0)
-	if got := dials.Load(); got != distinct+2 {
-		t.Errorf("dialed %d times, want %d: the oldest failure should have been evicted", got, distinct+2)
-	}
-}
-
-func TestFetchSendsNoCredentialsOrCookies(t *testing.T) {
-	up, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-	if _, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", "/cookie"), Accept: rssTypes}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", "/feed"), Accept: rssTypes}); err != nil {
-		t.Fatal(err)
-	}
-	if up.hits.Load() != 2 {
-		t.Fatalf("upstream saw %d requests", up.hits.Load())
-	}
-	got := up.last()
-	if got.Cookie != "" || got.Authorization != "" || got.UserAgent != "TestAgent/1" {
-		t.Errorf("second request = %+v", got)
-	}
-}
-
-func TestAllowlistErrorStopsTheFetch(t *testing.T) {
-	allow := newAllow(t, "feed.test")
-	allow.err = errors.New("store down")
-	up, c := newUpstream(t, allow, newFeedMux())
-	_, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", "/feed"), Accept: rssTypes})
-	if err == nil || !strings.Contains(err.Error(), "store down") || errors.Is(err, ErrNotAllowed) {
-		t.Fatalf("error = %v", err)
-	}
-	if up.hits.Load() != 0 {
-		t.Errorf("upstream saw %d requests", up.hits.Load())
-	}
-}
-
-func TestErrorTextNeverContainsThePathOrQuery(t *testing.T) {
-	const tail = "/secret/path?token=abc"
-	cases := []struct {
-		name string
 		url  string
+		want error
 	}{
-		{"unlisted host", fetchURL("nope.test", tail)},
-		{"plain http", "http://feed.test" + tail},
-		{"other port", "https://feed.test:8443" + tail},
-		{"server error", fetchURL("feed.test", "/boom?token=abc")},
-		{"wrong content type", fetchURL("feed.test", "/html?token=abc")},
-		{"too large", fetchURL("feed.test", "/big?token=abc")},
-		{"redirect to unlisted host", fetchURL("feed.test", "/to-bad?token=abc")},
-		{"redirect limit", fetchURL("feed.test", "/chain/6?token=abc")},
-		{"unparsable", "https://%zz/secret?token=abc"},
+		{"://", egress.ErrInvalidURL},
+		{"http://api.example.com/", hostErr("api.example.com", egress.ErrInvalidURL)},
+		{"https://api.example.com:8443/", hostErr("api.example.com", egress.ErrInvalidURL)},
+		{"https://user@api.example.com/", hostErr("api.example.com", egress.ErrInvalidURL)},
+		{"ftp://api.example.com/", hostErr("api.example.com", egress.ErrInvalidURL)},
+		{"https://10.0.0.1/", hostErr("10.0.0.1", egress.ErrInvalidURL)},
+		{"https:///path", egress.ErrInvalidURL},
+		{"https://example.com/", hostErr("example.com", egress.ErrNotAllowed)},
+		{"https://api.example.org:443/", hostErr("api.example.org", egress.ErrNotAllowed)},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, c := newUpstream(t, newAllow(t, "feed.test"), newFeedMux())
-			_, err := c.Fetch(context.Background(), Request{URL: tc.url, Accept: rssTypes, MaxBytes: 1000})
-			if err == nil {
-				t.Fatal("fetch succeeded")
-			}
-			for _, leak := range []string{"token", "abc", "secret", "/boom", "/html", "/big", "/chain"} {
-				if strings.Contains(err.Error(), leak) {
-					t.Errorf("error %q contains %q", err, leak)
-				}
-			}
+		_, err := c.Fetch(t.Context(), egress.Request{URL: tc.url})
+		if !reflect.DeepEqual(err, tc.want) {
+			t.Errorf("fetch %s: got %v, want %v", tc.url, err, tc.want)
+		}
+		_, err = c.Send(t.Context(), egress.SendRequest{Method: http.MethodPost, URL: tc.url})
+		if !reflect.DeepEqual(err, tc.want) {
+			t.Errorf("send %s: got %v, want %v", tc.url, err, tc.want)
+		}
+		_, err = c.FetchAuthorized(t.Context(), egress.AuthorizedRequest{Request: egress.Request{URL: tc.url}})
+		if !reflect.DeepEqual(err, tc.want) {
+			t.Errorf("authorized fetch %s: got %v, want %v", tc.url, err, tc.want)
+		}
+	}
+	if err := hostErr("a.example.com", egress.ErrNotAllowed); err.Error() != "a.example.com: domain not allowed" {
+		t.Fatalf("got %q", err)
+	}
+}
+
+func TestAnUnreadableAllowlistRefusesEveryRequest(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("db down")
+	c := egress.New(allowlist{err: broken}, egress.Options{})
+	const u = "https://api.example.com/"
+	_, fetchErr := c.Fetch(t.Context(), egress.Request{URL: u})
+	_, sendErr := c.Send(t.Context(), egress.SendRequest{Method: http.MethodPost, URL: u})
+	_, authErr := c.FetchAuthorized(t.Context(), egress.AuthorizedRequest{Request: egress.Request{URL: u}})
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, u, nil)
+	tripErr := roundTrip(c.CallTripper(), req)
+	for _, err := range []error{fetchErr, sendErr, authErr} {
+		if !errors.Is(err, broken) || err.Error() != "read outbound allowlist: db down" {
+			t.Errorf("got %v", err)
+		}
+	}
+	if !errors.Is(tripErr, broken) || tripErr.Error() != "db down" {
+		t.Errorf("got %v", tripErr)
+	}
+}
+
+func TestTheCallTripperReachesAnAllowedHostOnAnyPort(t *testing.T) {
+	t.Parallel()
+	var agents []string
+	c := egresstest.NewClient(t, allowing(t, "mcp.example.com"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		agents = append(agents, r.UserAgent())
+		_, _ = io.WriteString(w, "ok")
+	}), "mcp.example.com")
+	client := &http.Client{Transport: c.CallTripper()}
+	for _, agent := range []string{"", "Custom/2"} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://mcp.example.com:9443/mcp", nil)
+		if agent != "" {
+			req.Header.Set("User-Agent", agent)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if string(body) != "ok" {
+			t.Fatalf("got %q", body)
+		}
+	}
+	if strings.Join(agents, ",") != "TestAgent/1,Custom/2" {
+		t.Fatalf("got %v", agents)
+	}
+	for url, want := range map[string]error{
+		"https://other.example.com/": hostErr("other.example.com", egress.ErrNotAllowed),
+		"ftp://mcp.example.com/":     hostErr("mcp.example.com", egress.ErrInvalidURL),
+	} {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+		if err := roundTrip(c.PrivateCallTripper(), req); !reflect.DeepEqual(err, want) {
+			t.Errorf("%s: got %v", url, err)
+		}
+	}
+}
+
+func TestAFetchThroughTheTestSeamIsStillRefusedTheLoopbackServer(t *testing.T) {
+	t.Parallel()
+	hits := 0
+	c := egresstest.NewClient(t, allowing(t, "api.example.com"), http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }), "api.example.com")
+	for range 2 {
+		_, err := c.Fetch(t.Context(), egress.Request{URL: "https://api.example.com/x", Accept: []string{"text/plain"}})
+		if !reflect.DeepEqual(err, hostErr("api.example.com", egress.ErrBlockedAddress)) {
+			t.Fatalf("got %v", err)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("the server was reached %d times", hits)
+	}
+}
+
+func TestAnAuthorizedPrivateFetchSendsTheCredentialAndRefusesRedirects(t *testing.T) {
+	t.Parallel()
+	var seen http.Header
+	mux := http.NewServeMux()
+	mux.HandleFunc("/spec", func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_, _ = io.WriteString(w, `{"a":1}`)
+	})
+	mux.HandleFunc("/moved", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/spec", http.StatusFound) })
+	mux.HandleFunc("/missing", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, "nope")
+	})
+	mux.HandleFunc("/html", func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Content-Type", "text/html") })
+	c := egresstest.NewClient(t, allowing(t, "grafana.example.com"), mux, "grafana.example.com")
+	fetch := func(path string) ([]byte, error) {
+		return c.FetchAuthorized(t.Context(), egress.AuthorizedRequest{
+			Request:       egress.Request{URL: "https://grafana.example.com:3000" + path + "#frag", Accept: []string{"application/json", "text/plain"}},
+			Authorization: "Bearer glsa_x",
+			AllowPrivate:  true,
 		})
 	}
-}
-
-func TestUnreachableHostIsUnavailable(t *testing.T) {
-	dial := func(context.Context, string, string) (net.Conn, error) {
-		return nil, errors.New("connect: refused for https://feed.test/secret?token=abc")
+	body, err := fetch("/spec")
+	if err != nil || string(body) != `{"a":1}` {
+		t.Fatalf("got %s %v", body, err)
 	}
-	c := newClient(newAllow(t, "feed.test"), Options{}, dial, dial, dial, nil)
-	_, err := c.Fetch(context.Background(), Request{URL: fetchURL("feed.test", "/secret?token=abc"), Accept: rssTypes})
-	if !errors.Is(err, ErrUnavailable) || strings.Contains(err.Error(), "token") {
-		t.Fatalf("error = %v", err)
+	if seen.Get("Authorization") != "Bearer glsa_x" || seen.Get("Accept") != "application/json, text/plain" || seen.Get("User-Agent") != "TestAgent/1" {
+		t.Fatalf("headers %v", seen)
 	}
-}
-
-func TestHostErrorUnwrapsToItsKind(t *testing.T) {
-	err := error(&HostError{Host: "feed.test", Err: ErrNotAllowed})
-	if err.Error() != "feed.test: domain not allowed" || !errors.Is(err, ErrNotAllowed) {
-		t.Errorf("error = %q", err)
+	for path, want := range map[string]error{
+		"/moved":   hostErr("grafana.example.com", egress.ErrRedirected),
+		"/missing": hostErr("grafana.example.com", &egress.StatusError{Status: http.StatusNotFound}),
+		"/html":    hostErr("grafana.example.com", egress.ErrContentType),
+	} {
+		if _, err := fetch(path); !reflect.DeepEqual(err, want) {
+			t.Errorf("%s: got %v, want %v", path, err, want)
+		}
+	}
+	if _, err := fetch("/missing"); err.Error() != "grafana.example.com: unexpected status 404" {
+		t.Fatalf("got %q", err)
+	}
+	_, err = c.FetchAuthorized(t.Context(), egress.AuthorizedRequest{Request: egress.Request{URL: "https://grafana.example.com/spec"}})
+	if !reflect.DeepEqual(err, hostErr("grafana.example.com", egress.ErrBlockedAddress)) {
+		t.Fatalf("a public authorized fetch reached loopback: %v", err)
 	}
 }

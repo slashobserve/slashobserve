@@ -55,7 +55,7 @@ import {
 } from "./canvas-composer"
 import { isAbout, ownerOf, spotTarget, type CanvasSubject } from "./canvas-host"
 
-export type AskSpot = {
+type AskSpot = {
   ownerId: string
   anchor: Anchor | null
   at: Point | null
@@ -65,7 +65,7 @@ export type AskSpot = {
 type AskedTurn = { requestId: string; chatId: string }
 
 export const privateText = "Only you and Admins can see this."
-export const reviseSharedText =
+const reviseSharedText =
   "A revision is visible to everyone who can see the dashboard."
 export const noModelAskText =
   "No model is connected to this server, so the agent cannot answer."

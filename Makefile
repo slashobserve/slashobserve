@@ -13,13 +13,13 @@ GO_TEST_RACE ?= -race
 GO_TEST_FLAGS := $(GO_TEST_RACE) -timeout 20m $(if $(COVER),-coverprofile=coverage.out -covermode=atomic)
 GO_TEST_PKGS ?= ./...
 WEB_TEST_FLAGS := $(if $(COVER),--coverage)
-# cross-spawn's fix (7.1.0, 2026-11-28) is younger than the 14 day pin rule; the bug needs Windows batch files and every build and image runs on Linux; remove after 2026-12-12
-CROSS_SPAWN_ADVISORY := GHSA-ghv9-86vm-4v8m
+# cross-spawn's fixes (7.1.0, 2026-11-28) are younger than the 14 day pin rule; both bugs need Windows and every build and image runs on Linux; remove after 2026-12-12
+CROSS_SPAWN_ADVISORY := GHSA-ghv9-86vm-4v8m GHSA-m6qr-m48x-3xhh
 # zod 3 under the shadcn CLI, a dev-only tool that pins zod ^3 and ships in no build
 WEB_AUDIT_IGNORE := GHSA-mrhx-c7xc-m3w5 $(CROSS_SPAWN_ADVISORY)
 HARNESS_AUDIT_IGNORE := $(CROSS_SPAWN_ADVISORY)
 
-.PHONY: build server cli harness harness-deps web web-deps generate test test-go test-web test-harness test-scripts test-benchmarks lint lint-go lint-web lint-web-types lint-web-eslint lint-web-knip lint-web-format lint-harness lint-deploy ci audit demo demo-build demo-search demo-code demo-down demo-reset demo-check demo-fault demo-fault-reset helm-kind helm-kind-down replicas-up replicas-down replicas-check loadtest e2e e2e-warm e2e-up e2e-browser e2e-all golden tidy-check clean
+.PHONY: build server cli harness harness-deps web web-deps generate test test-go test-web test-harness test-scripts test-benchmarks lint lint-go lint-web lint-web-types lint-web-eslint lint-web-knip lint-web-format lint-harness lint-deploy ci audit demo demo-build demo-search demo-code demo-down demo-reset demo-check demo-fault demo-fault-reset helm-kind helm-kind-down replicas-up replicas-down replicas-check loadtest e2e e2e-warm e2e-up e2e-browser e2e-all golden mutate tidy-check clean
 
 build: web
 	$(MAKE) server cli harness
@@ -53,21 +53,16 @@ test: test-go test-web test-harness test-scripts test-benchmarks
 test-go:
 	go test $(GO_TEST_FLAGS) $(GO_TEST_PKGS)
 	$(if $(COVER),go tool cover -func=coverage.out | tail -1)
+	$(if $(COVER),scripts/coverage-floor.sh coverage.out)
 
 test-web: web-deps
 	cd web && bun run test $(WEB_TEST_FLAGS)
 
 test-harness: harness-deps
-	cd harness && bun test
+	cd harness && bun run test $(if $(COVER),--coverage)
 
 test-scripts:
-	scripts/release-scripts-test.sh
-	scripts/install-test.sh
-	scripts/docs-lint-test.sh
-	scripts/ci-changes-test.sh
-	scripts/astronomy-test.sh
-	scripts/replicas-test.sh
-	scripts/redact-test.sh
+	@set -e; for test in scripts/*-test.sh; do bash "$$test"; done
 
 test-benchmarks:
 	uv run --locked --project benchmarks pytest benchmarks/tests
@@ -105,6 +100,15 @@ lint-harness: harness-deps
 lint-deploy:
 	scripts/docs-lint.sh
 	scripts/helm-check.sh
+
+MUTATE_PKGS ?= ./pkg/spec
+mutate:
+	@set -e; tree=$$(mktemp -d); trap 'rm -rf "$$tree"' EXIT; \
+	git ls-files -z --cached --others --exclude-standard | tar --null --ignore-failed-read -T - -cf - 2>/dev/null | tar -xf - -C "$$tree"; \
+	cd "$$tree"; for pkg in $(MUTATE_PKGS); do \
+		echo "== $$pkg"; \
+		go tool -modfile=tools/gremlins/go.mod gremlins unleash --workers 4 --timeout-coefficient 20 "$$pkg" | grep -E '^(Killed|Lived|Not covered|Timed out|Not viable|Test efficacy|Mutator coverage)'; \
+	done
 
 golden:
 	go test ./pkg/grafana -run 'TestCorpusGoldens|TestOptionMapIsCurrent' -update

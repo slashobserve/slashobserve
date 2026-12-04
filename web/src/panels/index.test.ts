@@ -1,64 +1,62 @@
 import { describe, expect, it } from "vitest"
 
 import schemaText from "../../../spec/schema/observespec.v0.json?raw"
+import {
+  isRenderable,
+  isStaticPanel,
+  preloadRenderer,
+  rendererManifests,
+} from "./index"
 
-import { rendererManifests } from "./index"
-import type { RendererManifest } from "./types"
+type Schema = { $defs: Record<string, { properties: { type: unknown } }> }
 
-const found = import.meta.glob<{ manifest: RendererManifest }>(
-  "./*/manifest.ts",
-  { eager: true }
-)
+const schema = JSON.parse(schemaText) as Schema
 
-type PanelDef = { properties: { type: { enum?: string[]; const?: string } } }
-
-const schema = JSON.parse(schemaText) as {
-  $defs: {
-    dataPanel: PanelDef
-    textPanel: PanelDef
-    placeholderPanel: PanelDef
-    dashlistPanel: PanelDef
-    newsPanel: PanelDef
+function typesOf(def: string): string[] {
+  const type = schema.$defs[def]?.properties.type as {
+    enum?: string[]
+    const?: string
   }
+  return type.enum ?? (type.const === undefined ? [] : [type.const])
 }
 
-const schemaPanelTypes = [
-  schema.$defs.dataPanel,
-  schema.$defs.textPanel,
-  schema.$defs.placeholderPanel,
-  schema.$defs.dashlistPanel,
-  schema.$defs.newsPanel,
-].flatMap((def) => def.properties.type.enum ?? [def.properties.type.const!])
+const schemaTypes = [
+  ...typesOf("dataPanel"),
+  ...["textPanel", "placeholderPanel", "dashlistPanel", "newsPanel"].flatMap(
+    typesOf
+  ),
+]
 
-const entries = Object.entries(found).map(([path, { manifest }]) => ({
-  folder: path.split("/")[1],
-  manifest,
-}))
-
-describe("renderer registry", () => {
-  it("has only manifests of schema panel types, each named after its folder", () => {
-    for (const { manifest } of entries) {
-      expect(schemaPanelTypes).toContain(manifest.type)
-    }
-    for (const { folder, manifest } of entries) {
-      expect(manifest.type).toBe(folder)
-    }
+describe("renderer manifests", () => {
+  it("cover every panel type in the schema and nothing else", () => {
+    expect([...rendererManifests.keys()].sort()).toEqual(
+      [...schemaTypes].sort()
+    )
   })
 
-  it("has a manifest for every schema panel type", () => {
-    const manifested = entries.map(({ manifest }) => manifest.type)
-    for (const type of schemaPanelTypes) {
-      expect(manifested).toContain(type)
-    }
+  it.each(schemaTypes)("make %s renderable", (type) => {
+    expect(isRenderable(type)).toBe(true)
   })
 
-  it("keeps every manifest: no two share a type", () => {
-    expect(rendererManifests.size).toBe(entries.length)
+  it("make an unknown type unrenderable and ignore its preload", () => {
+    expect(isRenderable("worldmap")).toBe(false)
+    expect(() => preloadRenderer("worldmap")).not.toThrow()
   })
 
-  it("gives every supported manifest a loader", () => {
+  it("keep every minimum size positive", () => {
     for (const manifest of rendererManifests.values()) {
-      if (manifest.supported) expect(manifest.load).toBeTypeOf("function")
+      expect(manifest.minWidth ?? 1).toBeGreaterThan(0)
+      expect(manifest.minHeight ?? 1).toBeGreaterThan(0)
     }
+  })
+
+  it.each([
+    ["text", true],
+    ["placeholder", true],
+    ["dashlist", true],
+    ["news", true],
+    ["timeseries", false],
+  ])("treat %s as static: %s", (type, expected) => {
+    expect(isStaticPanel({ type })).toBe(expected)
   })
 })

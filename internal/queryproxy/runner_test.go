@@ -4,1616 +4,685 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"maps"
 	"math"
-	"slices"
+	"reflect"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/queryproxy/expr"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-func TestQueryKind(t *testing.T) {
-	tests := []struct {
-		panelType spec.PanelType
-		instant   bool
-		want      Kind
-	}{
-		{spec.Timeseries, false, KindRange},
-		{spec.Heatmap, false, KindRange},
-		{spec.StateTimeline, false, KindRange},
-		{spec.Histogram, false, KindRange},
-		{spec.Stat, false, KindRange},
-		{spec.Gauge, false, KindRange},
-		{spec.BarGauge, false, KindRange},
-		{spec.PieChart, false, KindRange},
-		{spec.Table, false, KindInstant},
-		{spec.Logs, false, KindInstant},
-		{spec.NodeGraph, false, KindInstant},
-		{spec.Traces, false, KindInstant},
-		{spec.FlameGraph, false, KindInstant},
-		{spec.Geomap, false, KindInstant},
-		{spec.AlertList, false, KindInstant},
-		{spec.BarChart, false, KindRange},
-		{spec.StatusHistory, false, KindRange},
-		{spec.Trend, false, KindRange},
-		{spec.XYChart, false, KindRange},
-		{spec.Candlestick, false, KindRange},
-		{spec.Canvas, false, KindRange},
-		{spec.BarChart, true, KindInstant},
-		{spec.PanelType("unknown"), false, KindRange},
-		{spec.Stat, true, KindInstant},
-		{spec.Table, true, KindInstant},
-		{spec.Timeseries, true, KindInstant},
-		{spec.Heatmap, true, KindInstant},
-	}
-	for _, tt := range tests {
-		t.Run(fmt.Sprintf("%s instant=%v", tt.panelType, tt.instant), func(t *testing.T) {
-			p := &spec.Panel{Type: tt.panelType}
-			if got := QueryKind(p, spec.Query{Instant: tt.instant}); got != tt.want {
-				t.Fatalf("QueryKind = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestPanelKind(t *testing.T) {
-	tests := []struct {
-		name  string
-		panel spec.Panel
-		want  Kind
-	}{
-		{"range query", spec.Panel{Type: spec.Timeseries, Queries: []spec.Query{{Query: "a"}}}, KindRange},
-		{"instant only", spec.Panel{Type: spec.Timeseries, Queries: []spec.Query{{Query: "a", Instant: true}}}, KindInstant},
-		{"one range among instants", spec.Panel{Type: spec.Timeseries, Queries: []spec.Query{{Query: "a", Instant: true}, {Query: "b"}}}, KindRange},
-		{"hidden range ignored", spec.Panel{Type: spec.Timeseries, Queries: []spec.Query{{Query: "a", Instant: true}, {Query: "b", Hide: true}}}, KindInstant},
-		{"all hidden", spec.Panel{Type: spec.Timeseries, Queries: []spec.Query{{Query: "a", Hide: true}}}, KindInstant},
-		{"table", spec.Panel{Type: spec.Table, Queries: []spec.Query{{Query: "a"}}}, KindInstant},
-		{"stat", spec.Panel{Type: spec.Stat, Queries: []spec.Query{{Query: "a"}}}, KindRange},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := PanelKind(&tt.panel); got != tt.want {
-				t.Fatalf("PanelKind = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestQueryStep(t *testing.T) {
-	base := 22 * time.Second
-	tests := []struct {
-		name    string
-		minimum time.Duration
-		factor  int
-		want    time.Duration
-	}{
-		{"no minimum and no factor", 0, 0, base},
-		{"minimum below base", 5 * time.Second, 0, base},
-		{"minimum above base", time.Minute, 0, time.Minute},
-		{"factor one changes nothing", 0, 1, base},
-		{"factor doubles the base", 0, 2, 44 * time.Second},
-		{"factor applies after the minimum", time.Minute, 2, 2 * time.Minute},
-		{"factor applies to a base that beat the minimum", 5 * time.Second, 5, 110 * time.Second},
-		{"negative factor counts as one", 0, -3, base},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := QueryStep(base, tt.minimum, tt.factor); got != tt.want {
-				t.Fatalf("QueryStep = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestStepFor(t *testing.T) {
-	span := func(d time.Duration) datasource.TimeRange {
-		return datasource.TimeRange{From: testNow.Add(-d), To: testNow}
-	}
-	tests := []struct {
-		name          string
-		rng           datasource.TimeRange
-		maxDataPoints int
-		want          time.Duration
-	}{
-		{"6h at 1000 rounds 21.6s up", span(6 * time.Hour), 1000, 22 * time.Second},
-		{"zero uses default 1000", span(6 * time.Hour), 0, 22 * time.Second},
-		{"save uses 200", span(6 * time.Hour), 200, 108 * time.Second},
-		{"below minimum clamps to 10", span(6 * time.Hour), 5, 2160 * time.Second},
-		{"negative clamps to 10", span(6 * time.Hour), -3, 2160 * time.Second},
-		{"exactly minimum", span(100 * time.Second), 10, 10 * time.Second},
-		{"above maximum clamps to 11000", span(6 * time.Hour), 20000, 2 * time.Second},
-		{"exactly maximum", span(11000 * time.Second), 11000, time.Second},
-		{"just above maximum clamps", span(11000 * time.Second), 11001, time.Second},
-		{"just under maximum rounds up", span(11000 * time.Second), 10999, 2 * time.Second},
-		{"exact division stays whole", span(1000 * time.Second), 1000, time.Second},
-		{"one nanosecond over rounds up", span(1000*time.Second + time.Nanosecond), 1000, 2 * time.Second},
-		{"sub-second raw step floors to 1s", span(time.Hour), 11000, time.Second},
-		{"tiny span floors to 1s", span(time.Millisecond), 1000, time.Second},
-		{"zero span", datasource.TimeRange{From: testNow, To: testNow}, 1000, time.Second},
-		{"inverted span", datasource.TimeRange{From: testNow, To: testNow.Add(-time.Hour)}, 1000, time.Second},
-		{"30d at 200", span(30 * 24 * time.Hour), 200, 12960 * time.Second},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := StepFor(tt.rng, tt.maxDataPoints)
-			if got != tt.want {
-				t.Fatalf("StepFor = %v, want %v", got, tt.want)
-			}
-			if got%time.Second != 0 || got < time.Second {
-				t.Fatalf("step %v is not a whole number of seconds >= 1s", got)
-			}
-		})
-	}
-}
-
-func TestRunPanelDispatch(t *testing.T) {
-	tests := []struct {
-		name          string
-		panelType     spec.PanelType
-		maxDataPoints int
-		wantKind      Kind
-		wantMethod    string
-		wantStep      time.Duration
-	}{
-		{"timeseries uses range with step", spec.Timeseries, 200, KindRange, "range", 108 * time.Second},
-		{"timeseries default points", spec.Timeseries, 0, KindRange, "range", 22 * time.Second},
-		{"stat uses range with step", spec.Stat, 200, KindRange, "range", 108 * time.Second},
-		{"table uses instant", spec.Table, 200, KindInstant, "instant", 0},
-		{"bargauge uses range with step", spec.BarGauge, 200, KindRange, "range", 108 * time.Second},
-		{"logs uses instant", spec.Logs, 200, KindInstant, "instant", 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			d := dashboardOf([]spec.Panel{panelOf("p1", tt.panelType, "prom", "up")})
-			res, err := runner.RunPanel(reading(t.Context()), Request{
-				Dashboard:     d,
-				PanelID:       "p1",
-				Range:         testRange(),
-				MaxDataPoints: tt.maxDataPoints,
-			})
-			if err != nil {
-				t.Fatalf("RunPanel: %v", err)
-			}
-			if res.Kind != tt.wantKind || res.Step != tt.wantStep || res.Range != testRange() {
-				t.Fatalf("result kind=%q step=%v range=%v, want kind=%q step=%v", res.Kind, res.Step, res.Range, tt.wantKind, tt.wantStep)
-			}
-			if len(res.Frames()) == 0 {
-				t.Fatal("no frames returned")
-			}
-			calls := fake.recorded()
-			if len(calls) != 1 || calls[0].method != tt.wantMethod || calls[0].step != tt.wantStep {
-				t.Fatalf("calls = %+v, want one %s call with step %v", calls, tt.wantMethod, tt.wantStep)
-			}
-			if calls[0].query.Text != "up" || calls[0].rng != testRange() {
-				t.Fatalf("query/range not forwarded: %+v", calls[0])
-			}
-		})
-	}
-}
-
-func TestRunPanelReportsTheTextTheDatasourceRan(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = func(_ context.Context, q datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		q.Expanded("up{job=\"checkout\"}")
-		return dataFrames(), nil
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up{job=\"$job\"}")})
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange(), MaxDataPoints: 200})
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if len(res.Queries) != 1 || res.Queries[0].Executed != "up{job=\"checkout\"}" {
-		t.Fatalf("executed = %+v", res.Queries)
-	}
-}
-
-func TestRunPanelProxyPassesZeroLimits(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if got := fake.recorded()[0].query.Limits; got != (datasource.Limits{}) {
-		t.Fatalf("limits = %+v, want zero", got)
-	}
-}
-
-func TestRunPanelRunsRowChildren(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{
-		panelOf("p0", spec.Stat, "prom", "up"),
-		{ID: "r1", Type: spec.Row, Panels: []spec.Panel{panelOf("child", spec.Stat, "prom", "child_query")}},
-	})
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "child", Range: testRange()}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if got := fake.recorded(); len(got) != 1 || got[0].query.Text != "child_query" {
-		t.Fatalf("calls = %+v, want one call with the row child's query", got)
-	}
-}
-
-func TestRunPanelErrors(t *testing.T) {
-	tests := []struct {
-		name    string
-		d       *spec.Dashboard
-		panelID string
-		rng     datasource.TimeRange
-		want    error
-	}{
-		{"nil dashboard", nil, "p1", testRange(), ErrPanelNotFound},
-		{"unknown panel", dashboardOf([]spec.Panel{panelOf("p1", spec.Stat, "prom", "up")}), "nope", testRange(), ErrPanelNotFound},
-		{"unknown datasource", dashboardOf([]spec.Panel{panelOf("p1", spec.Stat, "missing", "up")}), "p1", testRange(), ErrUnknownDatasource},
-		{"text panel", dashboardOf([]spec.Panel{{ID: "t", Type: spec.Text}}), "t", testRange(), ErrPanelNotFound},
-		{"row", dashboardOf([]spec.Panel{{ID: "r", Type: spec.Row}}), "r", testRange(), ErrPanelNotFound},
-		{"zero range", dashboardOf([]spec.Panel{panelOf("p1", spec.Stat, "prom", "up")}), "p1", datasource.TimeRange{}, ErrInvalidRequest},
-		{
-			"inverted range",
-			dashboardOf([]spec.Panel{panelOf("p1", spec.Stat, "prom", "up")}), "p1",
-			datasource.TimeRange{From: testNow, To: testNow.Add(-time.Hour)}, ErrInvalidRequest,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: tt.d, PanelID: tt.panelID, Range: tt.rng})
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("err = %v, want %v", err, tt.want)
-			}
-			if errors.Is(tt.want, ErrInvalidRequest) && (errors.Is(err, datasource.ErrInvalidQuery) || strings.Contains(err.Error(), "invalid query")) {
-				t.Fatalf("err = %v, want no invalid query text", err)
-			}
-			if fake.callCount() != 0 {
-				t.Fatalf("upstream called %d times", fake.callCount())
-			}
-		})
-	}
-}
-
-func TestRunPanelPropagatesUpstreamError(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = failWith(datasource.Errorf(datasource.ErrUnavailable, "connection refused"))
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-	if !errors.Is(err, datasource.ErrUnavailable) {
-		t.Fatalf("err = %v, want ErrUnavailable", err)
-	}
-	if res.Queries != nil || res.Kind != "" {
-		t.Fatalf("result on error = %+v, want zero", res)
-	}
-}
-
-func TestRunPanelSelectionValidation(t *testing.T) {
-	strings101 := make([]string, 101)
-	for i := range strings101 {
-		strings101[i] = "v"
-	}
-	strings100 := strings101[:100]
-	tests := []struct {
-		name    string
-		sel     Selection
-		wantErr bool
-	}{
-		{"plain value", Selection{Values: []string{"checkout-0"}}, false},
-		{"non-ascii value", Selection{Values: []string{"café"}}, false},
-		{"value with tab-free punctuation", Selection{Values: []string{`a"b'c\d`}}, false},
-		{"exactly 100 values", Selection{Values: strings100}, false},
-		{"exactly 1024 bytes", Selection{Values: []string{strings.Repeat("a", 1024)}}, false},
-		{"all selection", Selection{All: true}, false},
-		{"nul byte", Selection{Values: []string{"a\x00b"}}, true},
-		{"newline", Selection{Values: []string{"a\nb"}}, true},
-		{"tab", Selection{Values: []string{"a\tb"}}, true},
-		{"escape", Selection{Values: []string{"\x1b[0m"}}, true},
-		{"delete", Selection{Values: []string{"a\x7fb"}}, true},
-		{"control in second value", Selection{Values: []string{"ok", "bad\x01"}}, true},
-		{"101 values", Selection{Values: strings101}, true},
-		{"1025 bytes", Selection{Values: []string{strings.Repeat("a", 1025)}}, true},
-		{"control byte with all set", Selection{Values: []string{"a\x00"}, All: true}, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			v := queryVariable("pod", "prom", "label_values(pod)")
-			v.Multi, v.IncludeAll = true, true
-			d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up{pod=~$pod}")}, v)
-			_, err := runner.RunPanel(reading(t.Context()), Request{
-				Dashboard:  d,
-				PanelID:    "p1",
-				Range:      testRange(),
-				Selections: map[string]Selection{"pod": tt.sel},
-			})
-			if !tt.wantErr {
-				if err != nil {
-					t.Fatalf("RunPanel: %v", err)
-				}
-				return
-			}
-			if !errors.Is(err, ErrInvalidRequest) || errors.Is(err, datasource.ErrInvalidQuery) {
-				t.Fatalf("err = %v, want only ErrInvalidRequest", err)
-			}
-			if fake.callCount() != 0 {
-				t.Fatalf("upstream called %d times before validation failed", fake.callCount())
-			}
-		})
-	}
-}
-
-func TestRunPanelPassesSelectionsInDeclarationOrder(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	a, b := customVariable("a", "a1"), customVariable("b", "b1", "b2")
-	b.Multi = true
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Stat, "prom", "up")}, a, b)
-	_, err := runner.RunPanel(reading(t.Context()), Request{
-		Dashboard: d,
-		PanelID:   "p1",
-		Range:     testRange(),
-		Selections: map[string]Selection{
-			"b": {Values: []string{"b1", "b2"}},
-			"a": {Values: []string{"a1"}},
-		},
-	})
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	got := fake.recorded()[0].query.Variables
-	want := []datasource.Variable{{Name: "a", Values: []string{"a1"}}, {Name: "b", Values: []string{"b1", "b2"}}}
-	if !equalVariables(got, want) {
-		t.Fatalf("variables = %+v, want %+v", got, want)
-	}
-}
-
-func TestRunPanelRecoversFromPanic(t *testing.T) {
-	const secret = "s3cret-token-value"
-	for _, kind := range []string{"range", "instant"} {
-		t.Run(kind, func(t *testing.T) {
-			fake := newFake("prometheus")
-			fake.onRange = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-				panic(secret)
-			}
-			fake.onInstant = func(context.Context, datasource.Query, datasource.TimeRange) ([]datasource.Frame, error) {
-				panic(errors.New(secret))
-			}
-			var logs bytes.Buffer
-			runner := newTestRunner(t, slog.New(slog.NewTextHandler(&logs, nil)), map[string]*fakeDatasource{"prom": fake})
-			panelType := spec.Timeseries
-			if kind == "instant" {
-				panelType = spec.Stat
-			}
-			d := dashboardOf([]spec.Panel{panelOf("p1", panelType, "prom", "up")})
-			_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-			if err == nil {
-				t.Fatal("RunPanel returned nil error after panic")
-			}
-			status, code, message := Classify(err)
-			if status != 500 || code != "internal" || message != "internal error" {
-				t.Fatalf("Classify = %d %q %q, want 500 internal %q", status, code, message, "internal error")
-			}
-			if strings.Contains(err.Error(), secret) || strings.Contains(message, secret) {
-				t.Fatalf("panic value leaked into error: %v / %q", err, message)
-			}
-			if !strings.Contains(logs.String(), "datasource call panicked") {
-				t.Fatalf("panic not logged: %q", logs.String())
-			}
-			if strings.Contains(logs.String(), secret) {
-				t.Fatalf("panic value leaked into logs: %q", logs.String())
-			}
-		})
-	}
-}
-
-func TestPanicReleasesSemaphoreSlot(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-		panic("boom")
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-	ctx, cancel := context.WithTimeout(reading(t.Context()), 10*time.Second)
-	defer cancel()
-	for i := range maxUpstreamCalls + 8 {
-		_, err := runner.RunPanel(ctx, Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-		if !errors.Is(err, errInternal) {
-			t.Fatalf("call %d: err = %v, want internal error", i, err)
-		}
-	}
-}
-
-func holdUpstreamSlots(t *testing.T, runner *Runner, fake *fakeDatasource, d *spec.Dashboard, n int) (release func(), wait func()) {
+func run(t *testing.T, r *Runner, req Request) (Result, error) {
 	t.Helper()
-	var wg sync.WaitGroup
-	gate := make(chan struct{})
-	fake.onRange = func(ctx context.Context, _ datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		select {
-		case <-gate:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-		return dataFrames(), nil
+	if req.Range == (datasource.TimeRange{}) {
+		req.Range = hour
 	}
-	selections := map[string]Selection{}
-	for _, v := range d.Variables {
-		selections[v.Name] = Selection{Values: []string{"x"}}
+	if req.MaxDataPoints == 0 {
+		req.MaxDataPoints = 60
 	}
-	for range n {
-		wg.Go(func() {
-			if _, err := runner.RunPanel(reading(context.Background()), Request{Dashboard: d, PanelID: "p1", Range: testRange(), Selections: selections}); err != nil {
-				t.Errorf("blocked RunPanel: %v", err)
-			}
-		})
+	if req.Selections == nil {
+		req.Selections = map[string]Selection{}
 	}
-	var once sync.Once
-	release = func() { once.Do(func() { close(gate) }) }
-	t.Cleanup(func() { release(); wg.Wait() })
-	return release, wg.Wait
+	return r.RunPanel(viewer(), req)
 }
 
-func TestUpstreamConcurrencyNeverExceeds32(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-
-	release, wait := holdUpstreamSlots(t, runner, fake, d, maxUpstreamCalls+16)
-	waitFor(t, "32 concurrent upstream calls", func() bool { return fake.inflightNow() == maxUpstreamCalls })
-	time.Sleep(50 * time.Millisecond)
-	if got := fake.inflightNow(); got != maxUpstreamCalls {
-		t.Fatalf("inflight = %d while saturated, want exactly %d", got, maxUpstreamCalls)
-	}
-	if got := fake.callCount(); got != maxUpstreamCalls {
-		t.Fatalf("upstream calls started = %d while saturated, want %d", got, maxUpstreamCalls)
-	}
-	release()
-	wait()
-	if got := fake.peakInflight(); got != maxUpstreamCalls {
-		t.Fatalf("peak inflight = %d, want %d", got, maxUpstreamCalls)
-	}
-	if got := fake.callCount(); got != maxUpstreamCalls+16 {
-		t.Fatalf("total calls = %d, want %d", got, maxUpstreamCalls+16)
-	}
-}
-
-func TestUpstreamSemaphoreWaitHonorsContext(t *testing.T) {
-	tests := []struct {
-		name       string
-		makeCtx    func(t *testing.T) (context.Context, func())
-		wantErr    error
-		wantStatus int
-		wantCode   string
-	}{
-		{
-			name: "canceled",
-			makeCtx: func(t *testing.T) (context.Context, func()) {
-				ctx, cancel := context.WithCancel(reading(t.Context()))
-				return ctx, func() { time.Sleep(20 * time.Millisecond); cancel() }
-			},
-			wantErr:    context.Canceled,
-			wantStatus: statusCanceled,
-			wantCode:   "canceled",
-		},
-		{
-			name: "deadline",
-			makeCtx: func(t *testing.T) (context.Context, func()) {
-				ctx, cancel := context.WithTimeout(reading(t.Context()), 30*time.Millisecond)
-				t.Cleanup(cancel)
-				return ctx, func() {}
-			},
-			wantErr:    context.DeadlineExceeded,
-			wantStatus: 504,
-			wantCode:   "query_timeout",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-			holdUpstreamSlots(t, runner, fake, d, maxUpstreamCalls)
-			waitFor(t, "saturated semaphore", func() bool { return fake.inflightNow() == maxUpstreamCalls })
-
-			ctx, trigger := tt.makeCtx(t)
-			done := make(chan error, 1)
-			go func() {
-				_, err := runner.RunPanel(ctx, Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-				done <- err
-			}()
-			trigger()
-			select {
-			case err := <-done:
-				if !errors.Is(err, tt.wantErr) {
-					t.Fatalf("err = %v, want %v", err, tt.wantErr)
-				}
-				status, code, _ := Classify(err)
-				if status != tt.wantStatus || code != tt.wantCode {
-					t.Fatalf("Classify = %d %q, want %d %q", status, code, tt.wantStatus, tt.wantCode)
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("RunPanel did not return after context ended while waiting for a slot")
-			}
-			if got := fake.callCount(); got != maxUpstreamCalls {
-				t.Fatalf("upstream calls = %d, want %d (waiter must not reach upstream)", got, maxUpstreamCalls)
-			}
-		})
-	}
-}
-
-func TestUpstreamSemaphoreSharedByVariableLookups(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")}, queryVariable("v", "prom", "label_values(job)"))
-	holdUpstreamSlots(t, runner, fake, d, maxUpstreamCalls)
-	waitFor(t, "saturated semaphore", func() bool { return fake.inflightNow() == maxUpstreamCalls })
-
-	ctx, cancel := context.WithTimeout(reading(t.Context()), 30*time.Millisecond)
-	defer cancel()
-	_, _, err := runner.VariableValues(ctx, d, "v", testRange(), nil, datasource.QueryUser{})
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want DeadlineExceeded", err)
-	}
-	if fake.callsTo("variable") != nil {
-		t.Fatal("variable lookup reached upstream while semaphore was full")
-	}
-}
-
-func equalVariables(a, b []datasource.Variable) bool {
-	return slices.EqualFunc(a, b, func(x, y datasource.Variable) bool {
-		return x.Name == y.Name && x.All == y.All && slices.Equal(x.Values, y.Values)
-	})
-}
-
-func TestUpstreamLogsInternalErrorsOnceWithoutSecrets(t *testing.T) {
-	const secret = "hunter2-token"
-	tests := []struct {
-		name    string
-		fail    error
-		wantLog bool
-	}{
-		{"unclassified error", errors.New("dial tcp 10.0.0.5:9090: password=" + secret), true},
-		{"postgres error", fmt.Errorf("query: %w", &pgconn.PgError{Code: "57014", Message: "canceling statement for password=" + secret, Detail: "secret_query"}), true},
-		{"classified error", datasource.Errorf(datasource.ErrUnavailable, "connection refused"), false},
-		{"invalid query", datasource.Errorf(datasource.ErrInvalidQuery, "bad syntax"), false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			fake.onRange = failWith(tt.fail)
-			var logs bytes.Buffer
-			runner := newTestRunner(t, slog.New(slog.NewTextHandler(&logs, nil)), map[string]*fakeDatasource{"prom": fake})
-			d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up{secret_query=1}")})
-			_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-			if err == nil {
-				t.Fatal("RunPanel returned nil error")
-			}
-			if got := strings.Count(logs.String(), "datasource call failed"); (got == 1) != tt.wantLog || got > 1 {
-				t.Fatalf("log count = %d, want logged=%v: %q", got, tt.wantLog, logs.String())
-			}
-			if tt.wantLog {
-				wantType := "error_type=*errors.errorString"
-				wantExtra := "error_code=internal"
-				if strings.HasPrefix(tt.name, "postgres") {
-					wantType = "error_type=*pgconn.PgError"
-					wantExtra = "sqlstate=57014"
-				}
-				for _, want := range []string{"subject=p1", "datasource=prom", "datasource_type=prometheus", "error_code=internal", wantType, wantExtra} {
-					if !strings.Contains(logs.String(), want) {
-						t.Fatalf("log missing %q: %q", want, logs.String())
-					}
-				}
-				if strings.Contains(logs.String(), " error=") {
-					t.Fatalf("error text logged: %q", logs.String())
-				}
-			}
-			for _, leak := range []string{"secret_query", secret, "10.0.0.5", "canceling statement"} {
-				if strings.Contains(logs.String(), leak) {
-					t.Fatalf("log leaks %q: %q", leak, logs.String())
-				}
-			}
-			if _, _, message := Classify(err); strings.Contains(message, secret) {
-				t.Fatalf("message leaked detail: %q", message)
-			}
-		})
-	}
-}
-
-func TestUpstreamLogsVariableLookupSubject(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onVariable = func(context.Context, datasource.Query, datasource.TimeRange) ([]string, error) {
-		return nil, errors.New("boom")
-	}
-	var logs bytes.Buffer
-	runner := newTestRunner(t, slog.New(slog.NewTextHandler(&logs, nil)), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf(nil, queryVariable("job", "prom", "label_values(job)"))
-	if _, _, err := runner.VariableValues(reading(t.Context()), d, "job", testRange(), nil, datasource.QueryUser{}); err == nil {
-		t.Fatal("VariableValues returned nil error")
-	}
-	if !strings.Contains(logs.String(), "subject=variable:job") {
-		t.Fatalf("log = %q", logs.String())
-	}
-}
-
-func multiPanel(typ spec.PanelType, queries ...spec.Query) spec.Panel {
-	return spec.Panel{ID: "p1", Type: typ, Title: "p1", Datasource: "prom", Queries: queries}
-}
-
-func TestRunPanelRunsEveryVisibleQuery(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = func(_ context.Context, q datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		return []datasource.Frame{{Name: q.Text, Fields: dataFrames()[0].Fields}}, nil
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries,
-		spec.Query{Query: "a"},
-		spec.Query{Ref: "Z", Query: "b"},
-		spec.Query{Query: "hidden", Hide: true},
-		spec.Query{Query: "c"},
-	)})
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange(), MaxDataPoints: 200})
+func TestRunPanelRunsARangeQueryAtTheStepForMaxDataPoints(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus", expanded: "up{}"}
+	r := newRunner(t, nil, inst("prom", prom))
+	d := dash([]spec.Panel{panel("p", spec.Timeseries, "prom", q("A", "up"), spec.Query{Ref: "B", Query: "down", Hide: true})})
+	res, err := run(t, r, Request{Dashboard: d, PanelID: "p", Limits: datasource.Limits{MaxRows: 7}, User: UserFor(auth.Principal{ID: "u", Name: "Ann"})})
 	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
+		t.Fatal(err)
 	}
-	var refs, names []string
-	for _, q := range res.Queries {
-		refs = append(refs, q.Ref)
+	want := Result{Kind: KindRange, Step: time.Minute, Range: hour, Queries: []QueryResult{{
+		Ref: "A", Kind: KindRange, Step: time.Minute, Frames: []datasource.Frame{series(nil, t0, 1.0)}, Executed: "up{}",
+	}}}
+	if !reflect.DeepEqual(res, want) {
+		t.Fatalf("RunPanel = %+v, want %+v", res, want)
 	}
-	for _, f := range res.Frames() {
-		names = append(names, f.Name)
+	if got := res.Frames(); len(got) != 1 {
+		t.Fatalf("Frames = %v", got)
 	}
-	if !slices.Equal(refs, []string{"A", "Z", "D"}) || !slices.Equal(names, []string{"a", "b", "c"}) {
-		t.Fatalf("refs = %v, frames = %v; want refs [A Z D] in panel order and frames [a b c]", refs, names)
-	}
-	if fake.callCount() != 3 {
-		t.Fatalf("upstream calls = %d, want 3 (the hidden query never runs)", fake.callCount())
-	}
-	if res.Kind != KindRange || res.Step != 108*time.Second {
-		t.Fatalf("kind = %q, step = %v", res.Kind, res.Step)
+	calls := prom.seen()
+	if len(calls) != 1 || calls[0].Range != hour || calls[0].Step != time.Minute || calls[0].Limits.MaxRows != 7 || calls[0].Text != "up" {
+		t.Fatalf("calls = %+v", calls)
 	}
 }
 
-func TestRunPanelIncludeHiddenRunsHiddenQueriesWithoutReportingThem(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "a"}, spec.Query{Query: "h", Hide: true})})
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange(), IncludeHidden: true})
+func TestRunPanelAlignsAWiderStepToTheZone(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := newRunner(t, nil, inst("prom", minStepDS{prom, 30 * time.Second}))
+	p := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Interval: "1h"}, spec.Query{Ref: "B", Query: "x", IntervalFactor: 3})
+	d := dash([]spec.Panel{p})
+	d.Timezone = "Asia/Kolkata"
+	rng := datasource.TimeRange{From: t0.Add(10 * time.Minute), To: t0.Add(5 * time.Hour)}
+	res, err := run(t, r, Request{Dashboard: d, PanelID: "p", Range: rng, MaxDataPoints: 1000})
 	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
+		t.Fatal(err)
 	}
-	if fake.callCount() != 2 || len(res.Queries) != 1 || res.Queries[0].Ref != "A" {
-		t.Fatalf("calls = %d, queries = %+v; want 2 calls and only query A reported", fake.callCount(), res.Queries)
+	if res.Queries[0].Step != time.Hour || res.Queries[1].Step != 90*time.Second || res.Step != 18*time.Second {
+		t.Fatalf("steps = %v %v %v", res.Queries[0].Step, res.Queries[1].Step, res.Step)
+	}
+	byText := map[string]call{}
+	for _, c := range prom.seen() {
+		byText[c.Text] = c
+	}
+	if got, want := byText["up"].Range, (datasource.TimeRange{From: t0.Add(-30 * time.Minute), To: t0.Add(4*time.Hour + 30*time.Minute)}); got != want {
+		t.Errorf("aligned range = %v, want %v", got, want)
+	}
+	if byText["up"].TimeZone != "Asia/Kolkata" {
+		t.Errorf("time zone = %q", byText["up"].TimeZone)
+	}
+	_, err = run(t, r, Request{Dashboard: d, PanelID: "p", Range: rng, MaxDataPoints: 1000, Zone: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := prom.seen()[2]; c.TimeZone != "" {
+		t.Errorf("a UTC zone sent %q", c.TimeZone)
 	}
 }
 
-func TestRunPanelAllHiddenReturnsNoQueries(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "a", Hide: true})})
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
+func TestRunPanelRunsInstantPanelsWithTheMinInterval(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := newRunner(t, nil, inst("prom", prom))
+	p := panel("p", spec.Table, "prom", q("A", "up"))
+	p.Interval = "2m"
+	res, err := run(t, r, Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p"})
 	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
+		t.Fatal(err)
 	}
-	if len(res.Queries) != 0 || res.Kind != KindInstant || res.Step != 0 || fake.callCount() != 0 {
-		t.Fatalf("result = %+v, calls = %d; want no queries, instant, step 0, no calls", res, fake.callCount())
+	if res.Kind != KindInstant || res.Step != 0 || res.Queries[0].Kind != KindInstant {
+		t.Fatalf("result = %+v", res)
+	}
+	if c := prom.seen()[0]; !c.Instant || c.Min != 2*time.Minute || c.Range != hour {
+		t.Fatalf("call = %+v", c)
 	}
 }
 
-func TestRunPanelPerQueryKindAndStep(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	p := multiPanel(spec.Timeseries,
-		spec.Query{Query: "plain"},
-		spec.Query{Query: "slow", Interval: "5m"},
-		spec.Query{Query: "point", Instant: true},
-	)
-	p.Interval = "1m"
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: dashboardOf([]spec.Panel{p}), PanelID: "p1", Range: testRange(), MaxDataPoints: 200})
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	want := []struct {
-		kind Kind
+func TestRunPanelReadsTheMinStepFromAnIntervalVariable(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := newRunner(t, nil, inst("prom", prom))
+	iv := spec.Variable{Name: "iv", Type: spec.IntervalVariable, Auto: true, AutoSteps: 10, Options: spec.PlainOptions("5m", "10m")}
+	text := spec.Variable{Name: "tb", Type: spec.TextboxVariable}
+	p := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Interval: "${iv}"})
+	cases := []struct {
+		vars []spec.Variable
+		sel  map[string]Selection
 		step time.Duration
-	}{{KindRange, 108 * time.Second}, {KindRange, 5 * time.Minute}, {KindInstant, 0}}
-	for i, q := range res.Queries {
-		if q.Kind != want[i].kind || q.Step != want[i].step {
-			t.Fatalf("query %d kind=%q step=%v, want kind=%q step=%v", i, q.Kind, q.Step, want[i].kind, want[i].step)
-		}
-	}
-	steps := map[string]time.Duration{}
-	for _, c := range fake.callsTo("range") {
-		steps[c.query.Text] = c.step
-	}
-	if steps["plain"] != 108*time.Second || steps["slow"] != 5*time.Minute || len(fake.callsTo("instant")) != 1 {
-		t.Fatalf("range steps = %v, instant calls = %d", steps, len(fake.callsTo("instant")))
-	}
-}
-
-func TestRunPanelGivesInstantQueriesTheirMinimumInterval(t *testing.T) {
-	fake := newFake("clickhouse")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	p := multiPanel(spec.Table,
-		spec.Query{Query: "panel interval"},
-		spec.Query{Query: "own interval", Interval: "5m"},
-	)
-	p.Interval = "1m"
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: dashboardOf([]spec.Panel{p}), PanelID: "p1", Range: testRange(), MaxDataPoints: 200}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	got := map[string]time.Duration{}
-	for _, c := range fake.callsTo("instant") {
-		got[c.query.Text] = c.query.MinInterval
-	}
-	want := map[string]time.Duration{"panel interval": time.Minute, "own interval": 5 * time.Minute}
-	if !maps.Equal(got, want) {
-		t.Fatalf("instant minimum intervals = %v, want %v", got, want)
-	}
-}
-
-func TestRunPanelLeavesTheMinimumIntervalEmptyWithoutAnInterval(t *testing.T) {
-	fake := newFake("clickhouse")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	p := multiPanel(spec.Table, spec.Query{Query: "plain"})
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: dashboardOf([]spec.Panel{p}), PanelID: "p1", Range: testRange(), MaxDataPoints: 200}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	calls := fake.callsTo("instant")
-	if len(calls) != 1 || calls[0].query.MinInterval != 0 {
-		t.Fatalf("instant calls = %+v, want one with no minimum interval", calls)
-	}
-}
-
-func stepsByQuery(fake *fakeDatasource) map[string]time.Duration {
-	steps := map[string]time.Duration{}
-	for _, c := range fake.callsTo("range") {
-		steps[c.query.Text] = c.step
-	}
-	return steps
-}
-
-func TestRunPanelResolvesAMinStepFromAnIntervalVariable(t *testing.T) {
-	tests := []struct {
-		name      string
-		selection string
-		panelIv   string
-		query     spec.Query
-		want      time.Duration
+		err  string
 	}{
-		{"query names the variable", "5m", "", spec.Query{Query: "q", Interval: "${iv}"}, 5 * time.Minute},
-		{"panel names the variable", "5m", "${iv}", spec.Query{Query: "q"}, 5 * time.Minute},
-		{"query wins over the panel", "5m", "1m", spec.Query{Query: "q", Interval: "${iv}"}, 5 * time.Minute},
-		{"selection below the base step", "1ms", "", spec.Query{Query: "q", Interval: "${iv}"}, 108 * time.Second},
-		{"auto follows the range", "$__auto", "", spec.Query{Query: "q", Interval: "${iv}"}, 15 * time.Minute},
-		{"factor multiplies the selected step", "5m", "", spec.Query{Query: "q", Interval: "${iv}", IntervalFactor: 2}, 10 * time.Minute},
+		{[]spec.Variable{iv}, map[string]Selection{"iv": {Values: []string{"10m"}}}, 10 * time.Minute, ""},
+		{[]spec.Variable{iv}, map[string]Selection{"iv": {Values: []string{spec.SelectAuto}}}, 10 * time.Minute, ""},
+		{[]spec.Variable{iv}, map[string]Selection{"iv": {Values: []string{"7m"}}}, 0, `invalid request: variable "iv" has a value that is not one of its options`},
+		{[]spec.Variable{{Name: "iv", Type: spec.TextboxVariable}}, map[string]Selection{"iv": {Values: []string{"x"}}}, 0, `invalid request: min step "iv" is not an interval variable`},
+		{[]spec.Variable{text}, map[string]Selection{"tb": {Values: []string{"x"}}}, 0, `invalid request: min step "iv" is not an interval variable`},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			p := multiPanel(spec.Timeseries, tt.query)
-			p.Interval = tt.panelIv
-			iv := intervalVariable("iv", "1ms", "1m", "5m")
-			iv.Auto = true
-			req := Request{
-				Dashboard:     dashboardOf([]spec.Panel{p}, iv),
-				PanelID:       "p1",
-				Range:         testRange(),
-				MaxDataPoints: 200,
-				Selections:    map[string]Selection{"iv": {Values: []string{tt.selection}}},
+	for _, c := range cases {
+		res, err := run(t, r, Request{Dashboard: dash([]spec.Panel{p}, c.vars...), PanelID: "p", Selections: c.sel})
+		if c.err != "" {
+			if err == nil || err.Error() != c.err {
+				t.Errorf("%v: err = %v, want %s", c.sel, err, c.err)
 			}
-			res, err := runner.RunPanel(reading(t.Context()), req)
-			if err != nil {
-				t.Fatalf("RunPanel: %v", err)
-			}
-			if got := stepsByQuery(fake)["q"]; got != tt.want {
-				t.Fatalf("step = %v, want %v", got, tt.want)
-			}
-			if res.Queries[0].Step != tt.want {
-				t.Fatalf("result step = %v, want %v", res.Queries[0].Step, tt.want)
-			}
-		})
-	}
-}
-
-func TestRunPanelAppliesTheResolutionFactorToTheBaseStep(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	p := multiPanel(spec.Timeseries,
-		spec.Query{Query: "plain"},
-		spec.Query{Query: "doubled", IntervalFactor: 2},
-		spec.Query{Query: "literal", Interval: "5m", IntervalFactor: 3},
-	)
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: dashboardOf([]spec.Panel{p}), PanelID: "p1", Range: testRange(), MaxDataPoints: 200}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	want := map[string]time.Duration{"plain": 108 * time.Second, "doubled": 216 * time.Second, "literal": 15 * time.Minute}
-	if got := stepsByQuery(fake); !maps.Equal(got, want) {
-		t.Fatalf("steps = %v, want %v", got, want)
-	}
-}
-
-func TestRunPanelRaisesARangeStepToTheDatasourceMinimumStep(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.minStep = 15 * time.Second
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	p := multiPanel(spec.Timeseries,
-		spec.Query{Query: "plain"},
-		spec.Query{Query: "doubled", IntervalFactor: 2},
-		spec.Query{Query: "literal", Interval: "5s"},
-	)
-	rng := datasource.TimeRange{From: testNow.Add(-time.Hour + 7*time.Second), To: testNow.Add(7 * time.Second)}
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: dashboardOf([]spec.Panel{p}), PanelID: "p1", Range: rng, MaxDataPoints: 1100})
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	want := map[string]time.Duration{"plain": 15 * time.Second, "doubled": 30 * time.Second, "literal": 5 * time.Second}
-	if got := stepsByQuery(fake); !maps.Equal(got, want) {
-		t.Fatalf("steps = %v, want %v", got, want)
-	}
-	for i, text := range []string{"plain", "doubled", "literal"} {
-		if got := res.Queries[i].Step; got != want[text] {
-			t.Fatalf("result step of %s = %v, want %v", text, got, want[text])
+			continue
+		}
+		if err != nil || res.Queries[0].Step != c.step {
+			t.Errorf("%v: step = %+v, %v; want %v", c.sel, res, err, c.step)
 		}
 	}
-	for _, c := range fake.callsTo("range") {
-		if c.query.Text == "plain" && (c.rng.From.UnixMilli()%15000 != 0 || c.rng.To.UnixMilli()%15000 != 0) {
-			t.Fatalf("plain range = %v, want it aligned to the 15s step", c.rng)
-		}
+	bad := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Interval: "soon"})
+	if _, err := run(t, r, Request{Dashboard: dash([]spec.Panel{bad}), PanelID: "p"}); err == nil || !strings.HasPrefix(err.Error(), "invalid request: min step: ") {
+		t.Errorf("bad interval: err = %v", err)
 	}
 }
 
-func TestRunPanelFailsAQueryWhoseMinStepVariableHasNoUsableSelection(t *testing.T) {
-	tests := []struct {
-		name       string
-		variables  []spec.Variable
-		selections map[string]Selection
-		interval   string
+func TestRunPanelRefusesBadRequests(t *testing.T) {
+	t.Parallel()
+	r := newRunner(t, nil, inst("prom", &fakeDS{typ: "prometheus"}))
+	v := spec.Variable{Name: "c", Type: spec.ConstantVariable, Value: "x"}
+	panels := []spec.Panel{
+		panel("p", spec.Timeseries, "prom", q("A", "up")),
+		panel("r", spec.Timeseries, "", spec.Query{Source: &spec.DashboardSource{Panel: "p"}}),
+		panel("u", spec.Timeseries, "nope", q("A", "up")),
+		panel("ds", spec.Timeseries, "${ds}", q("A", "up")),
+	}
+	cases := []struct {
+		req  Request
+		want string
+		is   error
 	}{
-		{"not selected", []spec.Variable{intervalVariable("iv", "1m")}, nil, "${iv}"},
-		{"not an interval", []spec.Variable{intervalVariable("iv", "1m"), customVariable("c", "30s")}, map[string]Selection{"iv": {Values: []string{"1m"}}, "c": {Values: []string{"30s"}}}, "${c}"},
-		{"undeclared", nil, nil, "${missing}"},
-		{"not a duration", []spec.Variable{intervalVariable("iv", "1m", "soon")}, map[string]Selection{"iv": {Values: []string{"soon"}}}, "${iv}"},
+		{Request{Dashboard: nil, PanelID: "p"}, `panel not found: "p"`, ErrPanelNotFound},
+		{Request{Dashboard: dash(panels, v), PanelID: "zz"}, `panel not found: "zz"`, ErrPanelNotFound},
+		{Request{Dashboard: dash(panels, v), PanelID: "r"}, `invalid request: panel "r" reuses another panel's results; run that panel`, ErrInvalidRequest},
+		{Request{Dashboard: dash(panels, v), PanelID: "p", Range: datasource.TimeRange{From: t0, To: t0}, Selections: map[string]Selection{"c": {Values: []string{"x"}}}}, "invalid request: time range from must be before to", ErrInvalidRequest},
+		{Request{Dashboard: dash(panels, v), PanelID: "p", Selections: map[string]Selection{"zz": {}}}, `unknown variable: "zz"`, ErrUnknownVariable},
+		{Request{Dashboard: dash(panels, v), PanelID: "p"}, `invalid request: no selection for variable "c"`, ErrInvalidRequest},
+		{Request{Dashboard: dash(panels), PanelID: "u"}, `unknown datasource: "nope": datasource not visible`, ErrUnknownDatasource},
+		{Request{Dashboard: dash(panels), PanelID: "ds"}, `unknown variable: "ds"`, ErrUnknownVariable},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			p := multiPanel(spec.Timeseries, spec.Query{Query: "q", Interval: tt.interval})
-			_, _, errs, err := runner.runQueries(reading(t.Context()), Request{Dashboard: dashboardOf([]spec.Panel{p}, tt.variables...), PanelID: "p1", Range: testRange(), Selections: tt.selections}, newVarState(), false)
-			if err != nil {
-				t.Fatalf("runQueries: %v", err)
-			}
-			var qe *QueryError
-			if !errors.As(errs[0], &qe) || !errors.Is(qe.Err, ErrInvalidRequest) {
-				t.Fatalf("query error = %v, want an invalid request", errs[0])
-			}
-			if status, code, _ := Classify(errs[0]); status != 400 || code != string(CodeInvalidRequest) {
-				t.Fatalf("Classify = %d %s, want 400 invalid_request", status, code)
-			}
-			if len(fake.recorded()) != 0 {
-				t.Fatalf("datasource calls = %+v, want none", fake.recorded())
-			}
-		})
-	}
-}
-
-func TestRunPanelInstantQueryTakesTheSelectedMinStepAndIgnoresTheFactor(t *testing.T) {
-	fake := newFake("clickhouse")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	p := multiPanel(spec.Table, spec.Query{Query: "q", Interval: "${iv}", IntervalFactor: 4})
-	req := Request{
-		Dashboard:  dashboardOf([]spec.Panel{p}, intervalVariable("iv", "1m", "5m")),
-		PanelID:    "p1",
-		Range:      testRange(),
-		Selections: map[string]Selection{"iv": {Values: []string{"5m"}}},
-	}
-	if _, err := runner.RunPanel(reading(t.Context()), req); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	calls := fake.callsTo("instant")
-	if len(calls) != 1 || calls[0].query.MinInterval != 5*time.Minute {
-		t.Fatalf("instant calls = %+v, want one with a 5m minimum interval", calls)
-	}
-}
-
-func TestRunPanelReportsLowestIndexFailureAfterAllQueriesFinish(t *testing.T) {
-	fake := newFake("prometheus")
-	release := make(chan struct{})
-	fake.onRange = func(ctx context.Context, q datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		switch q.Text {
-		case "late":
-			select {
-			case <-release:
-			case <-ctx.Done():
-			}
-			return nil, datasource.Errorf(datasource.ErrInvalidQuery, "late failure")
-		case "early":
-			close(release)
-			return nil, datasource.Errorf(datasource.ErrLimitExceeded, "early failure")
+	for _, c := range cases {
+		_, err := run(t, r, c.req)
+		if err == nil || err.Error() != c.want || !errors.Is(err, c.is) {
+			t.Errorf("%s: err = %v, want %s", c.req.PanelID, err, c.want)
 		}
-		return dataFrames(), nil
 	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "late"}, spec.Query{Query: "ok"}, spec.Query{Query: "early"})})
-	_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
 	var qe *QueryError
-	if !errors.As(err, &qe) || qe.Index != 0 || qe.Ref != "A" || !errors.Is(err, datasource.ErrInvalidQuery) {
-		t.Fatalf("err = %v (%+v), want the lowest-index failure, query A", err, qe)
+	if _, err := run(t, r, Request{Dashboard: dash(panels), PanelID: "u"}); !errors.As(err, &qe) || qe.Ref != "A" || qe.Index != 0 {
+		t.Errorf("a query failure is a QueryError naming the ref: %#v", err)
 	}
-	if fake.callCount() != 3 {
-		t.Fatalf("upstream calls = %d, want 3: every query runs to completion", fake.callCount())
-	}
-}
-
-func TestRunPanelQueryErrorNamesTheQueryRef(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = func(_ context.Context, q datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		if q.Text == "bad" {
-			return nil, datasource.Errorf(datasource.ErrLimitExceeded, "too many series")
-		}
-		return dataFrames(), nil
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "ok"}, spec.Query{Ref: "errs", Query: "bad"})})
-	_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-	var qe *QueryError
-	if !errors.As(err, &qe) || qe.Ref != "errs" || qe.Index != 1 {
-		t.Fatalf("err = %v, want a QueryError for ref errs at index 1", err)
-	}
-	if status, code, _ := Classify(err); status != 422 || code != string(CodeLimitExceeded) {
-		t.Fatalf("Classify = %d %s", status, code)
+	if _, err := r.RunPanel(context.Background(), Request{Dashboard: dash(panels), PanelID: "p", Range: hour}); !errors.Is(err, datasource.ErrNoAccess) {
+		t.Errorf("no access in the context: err = %v", err)
 	}
 }
 
-func TestRunPanelQueryDatasourceOverride(t *testing.T) {
-	main, other := newFake("prometheus"), newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": main, "other": other})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "a"}, spec.Query{Query: "b", Datasource: "other"})})
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if main.callCount() != 1 || other.callCount() != 1 {
-		t.Fatalf("calls main=%d other=%d, want 1 each", main.callCount(), other.callCount())
-	}
-	missing := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "a"}, spec.Query{Ref: "B", Query: "b", Datasource: "gone"})})
-	_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: missing, PanelID: "p1", Range: testRange()})
-	var qe *QueryError
-	if !errors.Is(err, ErrUnknownDatasource) || !errors.As(err, &qe) || qe.Ref != "B" {
-		t.Fatalf("err = %v, want ErrUnknownDatasource for query B", err)
-	}
+type recordedMetrics struct {
+	queries []string
+	hits    []bool
 }
 
-func TestRunPanelQueriesRunConcurrentlyUpToFour(t *testing.T) {
-	const total = 10
-	fake := newFake("prometheus")
-	entered := make(chan struct{}, total)
-	release := make(chan struct{})
-	fake.onRange = func(ctx context.Context, _ datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		entered <- struct{}{}
-		select {
-		case <-release:
-		case <-ctx.Done():
-		}
-		return dataFrames(), nil
+func (m *recordedMetrics) ProxyQuery(typ, outcome string, _ time.Duration) {
+	m.queries = append(m.queries, typ+":"+outcome)
+}
+func (m *recordedMetrics) ProxyCache(hit bool) { m.hits = append(m.hits, hit) }
+
+func TestRunPanelRecordsOutcomesAndTurnsAPanicIntoAnInternalError(t *testing.T) {
+	t.Parallel()
+	failing := &fakeDS{typ: "loki", frames: func(datasource.Query, datasource.TimeRange) ([]datasource.Frame, error) {
+		return nil, datasource.Errorf(datasource.ErrTimeout, "slow")
+	}}
+	panicking := &fakeDS{typ: "loki", frames: func(datasource.Query, datasource.TimeRange) ([]datasource.Frame, error) { panic("boom") }}
+	reg := newRegistry(t, inst("bad", failing), inst("boom", panicking))
+	if err := reg.AddBuiltIn(inst("audit", &fakeDS{typ: "audit"})); err != nil {
+		t.Fatal(err)
 	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	queries := make([]spec.Query, total)
-	for i := range queries {
-		queries[i] = spec.Query{Query: fmt.Sprintf("q%d", i)}
-	}
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, queries...)})
-	done := make(chan error, 1)
-	go func() {
-		_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-		done <- err
-	}()
-	for range queryParallelism {
-		select {
-		case <-entered:
-		case <-time.After(5 * time.Second):
-			t.Fatal("timed out waiting for four queries to run at once")
+	m := &recordedMetrics{}
+	r := NewRunner(reg, quiet(), WithSlots(NewSlots(nil, nil)), WithMetrics(m))
+	r.RecordCacheLookup(true)
+	ctx := datasource.WithAccess(context.Background(), datasource.Access{System: true})
+	for uid, want := range map[string]string{"bad": "query timed out: slow", "boom": "internal error", "audit": ""} {
+		_, err := r.RunPanel(ctx, Request{Dashboard: dash([]spec.Panel{panel("p", spec.Table, uid, q("A", "x"))}), PanelID: "p", Range: hour})
+		if (err == nil && want != "") || (err != nil && err.Error() != want) {
+			t.Errorf("%s: err = %v, want %q", uid, err, want)
 		}
 	}
-	if got := fake.inflightNow(); got != queryParallelism {
-		t.Fatalf("in flight = %d, want %d while the first four are blocked", got, queryParallelism)
-	}
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if got := fake.peakInflight(); got != queryParallelism {
-		t.Fatalf("peak concurrent queries = %d, want exactly %d", got, queryParallelism)
-	}
-	if got := fake.callCount(); got != total {
-		t.Fatalf("upstream calls = %d, want %d", got, total)
+	if !reflect.DeepEqual(m.queries, []string{"loki:query_timeout"}) || !reflect.DeepEqual(m.hits, []bool{true}) {
+		t.Errorf("metrics = %+v", m)
 	}
 }
 
-func TestFloorHandlesTimesBeforeTheEpoch(t *testing.T) {
-	got := Floor(time.UnixMilli(-1500), time.Second)
-	if want := time.UnixMilli(-2000); !got.Equal(want) {
-		t.Fatalf("Floor = %v, want %v", got, want)
-	}
-}
-
-func TestRunPanelAlignsAQueryWithALargerStepToItsOwnGrid(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries,
-		spec.Query{Query: "plain"},
-		spec.Query{Query: "slow", Interval: "5m"},
-	)})
-	rng := datasource.TimeRange{From: testNow.Add(-6*time.Hour + 37*time.Second), To: testNow.Add(37 * time.Second)}
-	res, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: rng, MaxDataPoints: 200})
+func TestExpressionsEvaluateOverTheirInputs(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus", frames: func(q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+		if q.Text == "fail" {
+			return nil, datasource.Errorf(datasource.ErrInvalidQuery, "bad")
+		}
+		return []datasource.Frame{series(nil, r.From, 2.0)}, nil
+	}}
+	r := newRunner(t, nil, inst("prom", prom))
+	p := panel("p", spec.Table, "prom",
+		spec.Query{Ref: "A", Query: "up", Hide: true},
+		mathQ("B", "$A * 3"),
+		mathQ("C", "$Z + 1"),
+		mathQ("D", "$F + 1"),
+		spec.Query{Ref: "F", Query: "fail", Hide: true},
+		mathQ("G", "$H"),
+		mathQ("H", "$G"),
+		spec.Query{Ref: "I", Expression: &spec.Expression{Type: spec.ExpressionReduce, Input: "B", Reducer: "last"}},
+	)
+	_, res, errs, err := r.runQueries(viewer(), Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Range: hour, MaxDataPoints: 60, Selections: map[string]Selection{}}, newVarState(), true)
 	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
+		t.Fatal(err)
 	}
-	ranges := map[string]datasource.TimeRange{}
-	for _, c := range fake.callsTo("range") {
-		ranges[c.query.Text] = c.rng
-	}
-	if ranges["plain"] != rng {
-		t.Fatalf("plain range = %v, want the request range %v", ranges["plain"], rng)
-	}
-	wantSlow := datasource.TimeRange{From: testNow.Add(-6 * time.Hour), To: testNow}
-	if !ranges["slow"].From.Equal(wantSlow.From) || !ranges["slow"].To.Equal(wantSlow.To) {
-		t.Fatalf("slow range = %v, want %v", ranges["slow"], wantSlow)
-	}
-	if res.Range != rng {
-		t.Fatalf("result range = %v, want the request range %v", res.Range, rng)
-	}
-}
-
-func TestRunPanelNotesEachQueryOverTheRangeItWasRunOver(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries,
-		spec.Query{Query: "plain"},
-		spec.Query{Query: "slow", Interval: "5m"},
-	)})
-	rng := datasource.TimeRange{From: testNow.Add(-6*time.Hour + 37*time.Second), To: testNow.Add(37 * time.Second)}
-	ctx := audit.Open(reading(t.Context()), audit.Scope{})
-	if _, err := runner.RunPanel(ctx, Request{Dashboard: d, PanelID: "p1", Range: rng, MaxDataPoints: 200}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	ran := map[string]datasource.TimeRange{}
-	for _, c := range fake.callsTo("range") {
-		ran[c.query.Text] = c.rng
-	}
-	noted := map[string]audit.Query{}
-	for _, q := range audit.Noted(ctx) {
-		noted[q.Text] = q
-	}
-	for _, text := range []string{"plain", "slow"} {
-		if got := noted[text]; !got.From.Equal(ran[text].From) || !got.To.Equal(ran[text].To) {
-			t.Errorf("%s noted over %v to %v, ran over %v", text, got.From, got.To, ran[text])
+	wantErrs := map[int]string{2: `expression failed: input "Z" is not a query of this panel`, 3: `expression failed: input "F" failed`, 4: "invalid query: bad", 5: "expression failed: it depends on itself", 6: "expression failed: it depends on itself"}
+	for j, e := range errs {
+		if got := ""; e != nil {
+			got = e.Error()
+			if got != wantErrs[j] {
+				t.Errorf("errs[%d] = %q, want %q", j, got, wantErrs[j])
+			}
+		} else if wantErrs[j] != "" {
+			t.Errorf("errs[%d] = nil, want %q", j, wantErrs[j])
 		}
 	}
-}
-
-func TestRunPanelKeepsARangeNonEmptyWhenAQueryStepIsLongerThanIt(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, spec.Query{Query: "daily", Interval: "1d"})})
-	rng := datasource.TimeRange{From: testNow.Add(-time.Hour), To: testNow}
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: rng, MaxDataPoints: 200}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
+	if len(res.Queries) != 2 || res.Queries[0].Ref != "B" || res.Queries[0].Kind != KindInstant || res.Queries[1].Ref != "I" {
+		t.Fatalf("queries = %+v", res.Queries)
 	}
-	got := fake.callsTo("range")[0].rng
-	if !got.To.After(got.From) || got.To.Sub(got.From) != 24*time.Hour {
-		t.Fatalf("range = %v, want one day wide", got)
+	if got := res.Queries[0].Frames[0].Fields[1].Values; !reflect.DeepEqual(got, []any{6.0}) {
+		t.Errorf("B = %v", got)
+	}
+	ranged := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Hide: true}, mathQ("B", "$A + 1"))
+	out, err := run(t, r, Request{Dashboard: dash([]spec.Panel{ranged}), PanelID: "p"})
+	if err != nil || out.Queries[0].Kind != KindRange || out.Queries[0].Step != time.Minute {
+		t.Fatalf("range expression = %+v, %v", out, err)
 	}
 }
 
-func TestRunPanelStopsAtThePanelDeadlineAndNamesTheLowestUnfinishedQuery(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = func(ctx context.Context, q datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		if q.Text == "fast" {
-			return dataFrames(), nil
-		}
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	runner.panelDeadline = 50 * time.Millisecond
-	queries := []spec.Query{{Query: "fast"}}
-	for i := range 9 {
-		queries = append(queries, spec.Query{Query: fmt.Sprintf("slow%d", i)})
-	}
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, queries...)})
-	start := time.Now()
-	_, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Fatalf("RunPanel took %v, want it to stop at the panel deadline", elapsed)
-	}
-	var qe *QueryError
-	if !errors.As(err, &qe) || qe.Index != 1 || qe.Ref != "B" {
-		t.Fatalf("err = %v (%+v), want a QueryError for the lowest unfinished query B", err, qe)
-	}
-	if status, code, _ := Classify(err); status != 504 || code != string(CodeQueryTimeout) {
-		t.Fatalf("Classify = %d %s, want 504 query_timeout", status, code)
-	}
-}
-
-func TestRunPanelAdmitSeesEachVisibleQueryAndCanRefuseOne(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries,
-		spec.Query{Query: "a"},
-		spec.Query{Query: "hidden", Hide: true},
-		spec.Query{Ref: "big", Query: "b"},
-	)})
-	refused := errors.New("too big")
-	var mu sync.Mutex
-	admitted := map[int]string{}
-	_, err := runner.RunPanel(reading(t.Context()), Request{
-		Dashboard: d, PanelID: "p1", Range: testRange(), IncludeHidden: true,
-		Admit: func(index int, q QueryResult) error {
-			mu.Lock()
-			defer mu.Unlock()
-			admitted[index] = q.Ref
-			if q.Ref == "big" {
+func TestAdmitCanRefuseAQueryOrAbortThePanel(t *testing.T) {
+	t.Parallel()
+	r := newRunner(t, nil, inst("prom", &fakeDS{typ: "prometheus"}))
+	p := panel("p", spec.Stat, "prom", q("A", "up"), mathQ("B", "$A"))
+	refused := errors.New("refused")
+	cases := []struct {
+		admit func(int, QueryResult) error
+		want  string
+	}{
+		{func(int, QueryResult) error { return &AbortError{Err: refused} }, "refused"},
+		{func(i int, _ QueryResult) error {
+			if i == 1 {
+				return &AbortError{Err: refused}
+			}
+			return nil
+		}, "refused"},
+		{func(int, QueryResult) error { return refused }, "refused"},
+		{func(i int, _ QueryResult) error {
+			if i == 1 {
 				return refused
 			}
 			return nil
-		},
-	})
-	var qe *QueryError
-	if !errors.As(err, &qe) || qe.Index != 2 || qe.Ref != "big" || !errors.Is(err, refused) {
-		t.Fatalf("err = %v (%+v), want the refusal as a QueryError for big", err, qe)
+		}, "refused"},
 	}
-	if len(admitted) != 2 || admitted[0] != "A" || admitted[2] != "big" {
-		t.Fatalf("admitted = %v, want only the visible queries 0 and 2", admitted)
-	}
-}
-
-func TestRunPanelAbortFromAdmitCancelsTheOthersAndOutranksQueryErrors(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = func(ctx context.Context, q datasource.Query, _ datasource.TimeRange, _ time.Duration) ([]datasource.Frame, error) {
-		switch q.Text {
-		case "stuck":
-			<-ctx.Done()
-			return nil, ctx.Err()
-		case "bad":
-			return nil, datasource.Errorf(datasource.ErrInvalidQuery, "nope")
+	for i, c := range cases {
+		_, err := run(t, r, Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Admit: c.admit})
+		if err == nil || err.Error() != c.want {
+			t.Errorf("case %d: err = %v", i, err)
 		}
-		return dataFrames(), nil
+		var qe *QueryError
+		if isQuery := errors.As(err, &qe); isQuery != (i >= 2) {
+			t.Errorf("case %d: QueryError %v", i, isQuery)
+		}
 	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{multiPanel(spec.Timeseries,
-		spec.Query{Query: "bad"},
-		spec.Query{Query: "stuck"},
-		spec.Query{Query: "big"},
-	)})
-	stop := errors.New("stop")
-	_, err := runner.RunPanel(reading(t.Context()), Request{
-		Dashboard: d, PanelID: "p1", Range: testRange(),
-		Admit: func(index int, _ QueryResult) error {
-			if index == 2 {
-				return &AbortError{Err: stop}
-			}
-			return nil
-		},
-	})
-	var qe *QueryError
-	if !errors.Is(err, stop) || errors.As(err, &qe) {
-		t.Fatalf("err = %v, want the abort error alone, without a query ref", err)
+	if e := (&AbortError{Err: refused}); e.Error() != "refused" || !errors.Is(e, refused) {
+		t.Error("AbortError does not wrap its error")
 	}
 }
 
-func TestUserForPrefersTheEmailForTheLogin(t *testing.T) {
-	tests := []struct {
-		name string
-		in   auth.Principal
-		want datasource.QueryUser
+func exemplarFrame(at time.Time, values ...any) datasource.Frame {
+	times := make([]any, len(values))
+	for i := range values {
+		times[i] = at.Add(time.Duration(i) * time.Second)
+	}
+	return datasource.Frame{Fields: []datasource.Field{{Name: "Time", Type: datasource.FieldTime, Values: times}, {Name: "Value", Type: datasource.FieldNumber, Values: values}}}
+}
+
+func TestExemplarsAreThinnedToOnePerStepAndCapped(t *testing.T) {
+	t.Parallel()
+	nan := datasource.NonFinite(math.NaN())
+	many := make([]any, 2500)
+	for i := range many {
+		many[i] = 1.0
+	}
+	big := exemplarFrame(t0, many...)
+	for i := range big.Fields[0].Values {
+		big.Fields[0].Values[i] = t0.Add(time.Duration(i) * time.Minute)
+	}
+	cases := map[string]struct {
+		source func() ([]datasource.Frame, error)
+		status string
+		rows   int
 	}{
-		{"user", auth.Principal{Kind: auth.KindUser, ID: "u1", Email: "ada@example.com", Name: "Ada"}, datasource.QueryUser{ID: "u1", Login: "ada@example.com", Email: "ada@example.com", Name: "Ada"}},
-		{"service account", auth.Principal{Kind: auth.KindServiceAccount, ID: "k1", Name: "ci"}, datasource.QueryUser{ID: "k1", Login: "ci", Name: "ci"}},
-		{"nobody", auth.Principal{}, datasource.QueryUser{}},
+		"thinned": {func() ([]datasource.Frame, error) {
+			f := exemplarFrame(t0, 1.0, 5.0, nan, "x", nil)
+			f.Fields[0].Values[2] = "not a time"
+			return []datasource.Frame{f, {Fields: []datasource.Field{{Type: datasource.FieldTime}}}, exemplarFrame(t0, nan, 2.0)}, nil
+		}, ExemplarsOK, 2},
+		"failed":    {func() ([]datasource.Frame, error) { return nil, datasource.Errorf(datasource.ErrUnavailable, "down") }, ExemplarsUnavailable, 0},
+		"truncated": {func() ([]datasource.Frame, error) { return []datasource.Frame{big}, nil }, ExemplarsTruncated, 0},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := UserFor(tt.in); got != tt.want {
-				t.Fatalf("UserFor = %+v, want %+v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestRunPanelPassesTheDashboardTitleAndCallerToEveryQuery(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := dashboardOf([]spec.Panel{
-		multiPanel(spec.Timeseries, spec.Query{Query: "a"}, spec.Query{Query: "b"}),
-		{ID: "p2", Type: spec.Table, Title: "p2", Datasource: "prom", Queries: []spec.Query{{Query: "c"}}},
-	}, queryVariable("job", "prom", "label_values(job)"))
-	d.Title = "Checkout health"
-	user := datasource.QueryUser{ID: "u1", Login: "ada@example.com", Email: "ada@example.com", Name: "Ada"}
-
-	for _, panelID := range []string{"p1", "p2"} {
-		if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: panelID, Range: testRange(), Selections: map[string]Selection{"job": {Values: []string{"v1"}}}, User: user}); err != nil {
-			t.Fatalf("RunPanel %s: %v", panelID, err)
+	for name, c := range cases {
+		r := newRunner(t, nil, inst("prom", exemplarDS{&fakeDS{typ: "prometheus"}, c.source}))
+		p := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Exemplar: true})
+		res, err := run(t, r, Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Exemplars: true, MaxDataPoints: 11000, Range: datasource.TimeRange{From: t0, To: t0.Add(48 * time.Hour)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := res.Queries[0]
+		if got.ExemplarStatus != c.status {
+			t.Errorf("%s: status = %q", name, got.ExemplarStatus)
+		}
+		rows := 0
+		for _, f := range got.Exemplars {
+			rows += f.Rows()
+		}
+		if name == "truncated" {
+			c.rows = maxExemplars
+		}
+		if rows != c.rows {
+			t.Errorf("%s: %d rows: %+v", name, rows, got.Exemplars)
 		}
 	}
-	if _, _, err := runner.VariableValues(reading(t.Context()), d, "job", testRange(), nil, user); err != nil {
-		t.Fatalf("VariableValues: %v", err)
-	}
-	if _, err := runner.Defaults(reading(t.Context()), d, testRange(), nil, user); err != nil {
-		t.Fatalf("Defaults: %v", err)
-	}
-
-	calls := fake.recorded()
-	if len(calls) != 5 {
-		t.Fatalf("%d upstream calls, want 5: %+v", len(calls), calls)
-	}
-	for _, c := range calls {
-		if c.query.Dashboard != "Checkout health" || c.query.User != user {
-			t.Errorf("%s call %q saw dashboard %q and user %+v", c.method, c.query.Text, c.query.Dashboard, c.query.User)
-		}
+	plain := newRunner(t, nil, inst("prom", &fakeDS{typ: "prometheus"}))
+	p := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Exemplar: true})
+	res, _ := run(t, plain, Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Exemplars: true})
+	if res.Queries[0].ExemplarStatus != ExemplarsUnsupported {
+		t.Errorf("no exemplar source: %q", res.Queries[0].ExemplarStatus)
 	}
 }
 
-func exemplarFrameOf(labels map[string]string, times []time.Time, values []any) datasource.Frame {
-	timeValues := make([]any, len(times))
-	traces := make([]any, len(times))
-	for i, at := range times {
-		timeValues[i] = at
-		traces[i] = fmt.Sprintf("trace-%d", at.UnixMilli())
+func TestCapExemplarsKeepsTheNewest(t *testing.T) {
+	t.Parallel()
+	a := exemplarFrame(t0, 1.0, 2.0, 3.0)
+	b := exemplarFrame(t0.Add(time.Hour), 4.0)
+	got, truncated := capExemplars([]datasource.Frame{a, b}, 2)
+	if !truncated || len(got) != 2 || got[0].Rows() != 1 || got[0].Fields[1].Values[0] != 3.0 || got[1].Fields[1].Values[0] != 4.0 {
+		t.Fatalf("capExemplars = %+v, %v", got, truncated)
 	}
-	return datasource.Frame{Labels: labels, Fields: []datasource.Field{
-		{Name: "Time", Type: datasource.FieldTime, Values: timeValues},
-		{Name: "Value", Type: datasource.FieldNumber, Values: values},
-		{Name: "trace_id", Type: datasource.FieldString, Values: traces},
-	}}
-}
-
-func exemplarRequest(d *spec.Dashboard) Request {
-	return Request{Dashboard: d, PanelID: "p1", Range: testRange(), Exemplars: true}
-}
-
-func exemplarPanel(queries ...spec.Query) *spec.Dashboard {
-	return dashboardOf([]spec.Panel{multiPanel(spec.Timeseries, queries...)})
-}
-
-func TestRunPanelFetchesExemplarsForTheRangeCallsStepAndRange(t *testing.T) {
-	fake := newFake("prometheus")
-	at := testRange().From.Add(time.Hour)
-	fake.onExemplar = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-		return []datasource.Frame{exemplarFrameOf(map[string]string{"job": "api"}, []time.Time{at}, []any{0.5})}, nil
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := exemplarPanel(spec.Query{Query: "up", Exemplar: true, IntervalFactor: 2})
-	res, err := runner.RunPanel(reading(t.Context()), exemplarRequest(d))
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	q := res.Queries[0]
-	if q.ExemplarStatus != ExemplarsOK || len(q.Exemplars) != 1 || q.Exemplars[0].Labels["job"] != "api" {
-		t.Fatalf("exemplars = %+v status %q, want one ok frame for job api", q.Exemplars, q.ExemplarStatus)
-	}
-	if len(q.Frames) == 0 {
-		t.Fatal("the range frames are missing")
-	}
-	ranges, exemplars := fake.callsTo("range"), fake.callsTo("exemplars")
-	if len(ranges) != 1 || len(exemplars) != 1 {
-		t.Fatalf("calls = %+v, want one range and one exemplars call", fake.recorded())
-	}
-	if exemplars[0].step != ranges[0].step || exemplars[0].rng != ranges[0].rng || exemplars[0].query.Text != "up" {
-		t.Fatalf("exemplars call %+v differs from range call %+v", exemplars[0], ranges[0])
+	got, truncated = capExemplars([]datasource.Frame{a, b}, 1)
+	if !truncated || len(got) != 1 || got[0].Fields[1].Values[0] != 4.0 {
+		t.Fatalf("a frame with no row left is dropped: %+v, %v", got, truncated)
 	}
 }
 
-func TestRunPanelDoesNotFetchExemplarsUnlessAsked(t *testing.T) {
-	tests := []struct {
-		name    string
-		request bool
-		query   spec.Query
+func TestStepAndFloorArithmetic(t *testing.T) {
+	t.Parallel()
+	steps := []struct {
+		rng    datasource.TimeRange
+		points int
+		want   time.Duration
 	}{
-		{"request does not ask", false, spec.Query{Query: "up", Exemplar: true}},
-		{"query does not ask", true, spec.Query{Query: "up"}},
-		{"hidden query never runs", true, spec.Query{Query: "up", Exemplar: true, Hide: true}},
+		{hour, 0, 4 * time.Second},
+		{hour, 1, 6 * time.Minute},
+		{hour, 100000, time.Second},
+		{datasource.TimeRange{From: t0, To: t0}, 10, time.Second},
+		{datasource.TimeRange{From: t0, To: t0.Add(1001 * time.Second)}, 1000, 2 * time.Second},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			req := exemplarRequest(exemplarPanel(tt.query, spec.Query{Ref: "other", Query: "other"}))
-			req.Exemplars = tt.request
-			res, err := runner.RunPanel(reading(t.Context()), req)
-			if err != nil {
-				t.Fatalf("RunPanel: %v", err)
-			}
-			if n := len(fake.callsTo("exemplars")); n != 0 {
-				t.Fatalf("%d exemplars calls, want none", n)
-			}
-			for _, q := range res.Queries {
-				if q.ExemplarStatus != "" || q.Exemplars != nil {
-					t.Fatalf("query %s has exemplar status %q, want none", q.Ref, q.ExemplarStatus)
-				}
-			}
-		})
-	}
-}
-
-func TestRunPanelMarksOnlyTheQueriesThatAskedForExemplars(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	d := exemplarPanel(spec.Query{Ref: "asks", Query: "a", Exemplar: true}, spec.Query{Ref: "quiet", Query: "b"})
-	res, err := runner.RunPanel(reading(t.Context()), exemplarRequest(d))
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if res.Queries[0].ExemplarStatus != ExemplarsOK || res.Queries[1].ExemplarStatus != "" {
-		t.Fatalf("statuses = %q and %q, want ok and empty", res.Queries[0].ExemplarStatus, res.Queries[1].ExemplarStatus)
-	}
-}
-
-func TestRunPanelReportsExemplarsUnavailableWithoutFailingThePanel(t *testing.T) {
-	const secret = "hunter2-token"
-	fake := newFake("prometheus")
-	fake.onExemplar = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-		return nil, datasource.Errorf(datasource.ErrTimeout, "exemplars slow, password="+secret)
-	}
-	logger, logs := logtest.New()
-	runner := newTestRunner(t, logger, map[string]*fakeDatasource{"prom": fake})
-	d := exemplarPanel(spec.Query{Ref: "asks", Query: "a", Exemplar: true})
-	res, err := runner.RunPanel(reading(t.Context()), exemplarRequest(d))
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	q := res.Queries[0]
-	if q.ExemplarStatus != ExemplarsUnavailable || len(q.Exemplars) != 0 || len(q.Frames) == 0 {
-		t.Fatalf("query = %+v, want unavailable exemplars next to the range frames", q)
-	}
-	record := logs.Find(t, "exemplar fetch failed")
-	if record["level"] != "WARN" || record["query_ref"] != "asks" {
-		t.Fatalf("log record = %v, want a WARN naming query_ref asks", record)
-	}
-	logs.AssertSafeFailure(t, record, "query_timeout", secret)
-}
-
-func TestRunPanelReportsExemplarsUnsupported(t *testing.T) {
-	tests := []struct {
-		name  string
-		query spec.Query
-		inst  func(*fakeDatasource) datasource.Datasource
-	}{
-		{"datasource without exemplars", spec.Query{Query: "up", Exemplar: true}, func(f *fakeDatasource) datasource.Datasource { return withoutExemplars{f} }},
-		{"instant query", spec.Query{Query: "up", Exemplar: true, Instant: true}, func(f *fakeDatasource) datasource.Datasource { return f }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			runner := newRunnerOf(t, discardLogger(), datasource.Instance{UID: "prom", Datasource: tt.inst(fake)})
-			res, err := runner.RunPanel(reading(t.Context()), exemplarRequest(exemplarPanel(tt.query)))
-			if err != nil {
-				t.Fatalf("RunPanel: %v", err)
-			}
-			q := res.Queries[0]
-			if q.ExemplarStatus != ExemplarsUnsupported || len(q.Exemplars) != 0 || len(q.Frames) == 0 {
-				t.Fatalf("query = %+v, want unsupported with its frames", q)
-			}
-			if n := len(fake.callsTo("exemplars")); n != 0 {
-				t.Fatalf("%d exemplars calls, want none", n)
-			}
-		})
-	}
-}
-
-func TestRunPanelSkipsExemplarsWhenTheRangeQueryFails(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = failWith(datasource.Errorf(datasource.ErrUnavailable, "down"))
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	_, err := runner.RunPanel(reading(t.Context()), exemplarRequest(exemplarPanel(spec.Query{Query: "up", Exemplar: true})))
-	if err == nil {
-		t.Fatal("RunPanel succeeded, want the range error")
-	}
-	if n := len(fake.callsTo("exemplars")); n != 0 {
-		t.Fatalf("%d exemplars calls after a failed range query, want none", n)
-	}
-}
-
-func TestRunPanelKeepsTheHighestExemplarPerStepBucket(t *testing.T) {
-	from := testRange().From
-	step := 22 * time.Second
-	at := func(bucket int, offset time.Duration) time.Time { return from.Add(time.Duration(bucket)*step + offset) }
-	fake := newFake("prometheus")
-	fake.onExemplar = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-		return []datasource.Frame{
-			exemplarFrameOf(map[string]string{"job": "a"},
-				[]time.Time{at(3, time.Second), at(3, 5*time.Second), at(3, 9*time.Second), at(4, 0), at(7, time.Second)},
-				[]any{1.0, 9.0, 4.0, nil, 2.0}),
-			exemplarFrameOf(map[string]string{"job": "b"}, []time.Time{at(3, 2*time.Second)}, []any{0.1}),
-		}, nil
-	}
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	res, err := runner.RunPanel(reading(t.Context()), exemplarRequest(exemplarPanel(spec.Query{Query: "up", Exemplar: true})))
-	if err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	q := res.Queries[0]
-	if q.ExemplarStatus != ExemplarsOK || len(q.Exemplars) != 2 {
-		t.Fatalf("status %q with %d frames, want ok and 2", q.ExemplarStatus, len(q.Exemplars))
-	}
-	wantTimes := []any{at(3, 5*time.Second), at(4, 0), at(7, time.Second)}
-	wantValues := []any{9.0, nil, 2.0}
-	if got := q.Exemplars[0].Fields[0].Values; !slices.Equal(got, wantTimes) {
-		t.Fatalf("job a times = %v, want %v", got, wantTimes)
-	}
-	if got := q.Exemplars[0].Fields[1].Values; !slices.Equal(got, wantValues) {
-		t.Fatalf("job a values = %v, want %v", got, wantValues)
-	}
-	if got := q.Exemplars[0].Fields[2].Values; got[0] != fmt.Sprintf("trace-%d", at(3, 5*time.Second).UnixMilli()) {
-		t.Fatalf("job a trace_id = %v, want the trace of the kept exemplar", got)
-	}
-	if q.Exemplars[1].Labels["job"] != "b" {
-		t.Fatalf("second frame = %v, want job b kept apart from job a", q.Exemplars[1].Labels)
-	}
-}
-
-func TestThinExemplarsKeepsInfiniteValuesInOrderAndNaNBelowEveryNumber(t *testing.T) {
-	from := testRange().From
-	step := 10 * time.Second
-	at := func(bucket int, offset time.Duration) time.Time { return from.Add(time.Duration(bucket)*step + offset) }
-	nan, inf, negInf := datasource.Number(math.NaN()), datasource.Number(math.Inf(1)), datasource.Number(math.Inf(-1))
-	frame := exemplarFrameOf(nil,
-		[]time.Time{
-			at(0, 0), at(0, time.Second), at(0, 2*time.Second),
-			at(1, 0), at(1, time.Second),
-			at(2, 0), at(2, time.Second),
-			at(3, 0), at(3, time.Second),
-		},
-		[]any{nan, 3.0, nan, nil, nan, negInf, 1.0, 2.0, inf})
-	thinned, ok := thinExemplarFrame(frame, from, step)
-	if !ok {
-		t.Fatal("nothing kept")
-	}
-	want := []any{at(0, time.Second), at(1, time.Second), at(2, time.Second), at(3, time.Second)}
-	if got := thinned.Fields[0].Values; !slices.Equal(got, want) {
-		t.Fatalf("kept %v, want %v", got, want)
-	}
-}
-
-func TestRunPanelCapsExemplarsAtTheNewest2000(t *testing.T) {
-	const step = 2 * time.Second
-	from := testRange().From
-	build := func(n int) []datasource.Frame {
-		var evens, odds []time.Time
-		var evenValues, oddValues []any
-		for i := 0; i < n; i++ {
-			at := from.Add(time.Duration(i) * step)
-			if i%2 == 0 {
-				evens, evenValues = append(evens, at), append(evenValues, 1.0)
-			} else {
-				odds, oddValues = append(odds, at), append(oddValues, 1.0)
-			}
-		}
-		return []datasource.Frame{
-			exemplarFrameOf(map[string]string{"parity": "even"}, evens, evenValues),
-			exemplarFrameOf(map[string]string{"parity": "odd"}, odds, oddValues),
+	for _, s := range steps {
+		if got := StepFor(s.rng, s.points); got != s.want {
+			t.Errorf("StepFor(%v, %d) = %v, want %v", s.rng, s.points, got, s.want)
 		}
 	}
-	tests := []struct {
-		name       string
-		count      int
-		wantStatus string
-		wantOldest time.Time
+	if got := Floor(time.UnixMilli(-1500), time.Second); !got.Equal(time.UnixMilli(-2000)) {
+		t.Errorf("Floor before the epoch = %v", got)
+	}
+	ny, _ := time.LoadLocation("America/New_York")
+	at := time.Date(2024, 3, 10, 7, 30, 0, 0, time.UTC)
+	if got := FloorIn(at, 24*time.Hour, ny); !got.Equal(time.Date(2024, 3, 10, 5, 0, 0, 0, time.UTC)) {
+		t.Errorf("FloorIn across a DST change = %v", got)
+	}
+	if got := FloorIn(at, time.Hour, nil); !got.Equal(time.Date(2024, 3, 10, 7, 0, 0, 0, time.UTC)) {
+		t.Errorf("FloorIn(nil) = %v", got)
+	}
+	if got := alignToStep(datasource.TimeRange{From: t0.Add(time.Minute), To: t0.Add(2 * time.Minute)}, time.Hour, time.UTC); got != (datasource.TimeRange{From: t0, To: t0.Add(time.Hour)}) {
+		t.Errorf("alignToStep of a short range = %v", got)
+	}
+	if QueryStep(time.Second, 0, 0) != time.Second || QueryStep(time.Second, time.Minute, 2) != 2*time.Minute {
+		t.Error("QueryStep")
+	}
+}
+
+func TestPanelKindIsRangeWhenAVisibleQueryOrExpressionIsRange(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		p    spec.Panel
+		want Kind
 	}{
-		{"2000 fit", 2000, ExemplarsOK, from},
-		{"2001 truncate to the newest", 2001, ExemplarsTruncated, from.Add(step)},
+		{panel("p", spec.Timeseries, "x", q("A", "up")), KindRange},
+		{panel("p", spec.Timeseries, "x", spec.Query{Ref: "A", Query: "up", Instant: true}), KindInstant},
+		{panel("p", spec.Table, "x", q("A", "up")), KindInstant},
+		{panel("p", spec.Timeseries, "x", spec.Query{Ref: "A", Query: "up", Hide: true}), KindInstant},
+		{panel("p", spec.Timeseries, "x", spec.Query{Ref: "A", Query: "up", Hide: true}, mathQ("B", "$A")), KindRange},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			fake := newFake("prometheus")
-			fake.onExemplar = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-				return build(tt.count), nil
-			}
-			runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-			req := exemplarRequest(exemplarPanel(spec.Query{Query: "up", Exemplar: true}))
-			req.MaxDataPoints = 11000
-			res, err := runner.RunPanel(reading(t.Context()), req)
-			if err != nil {
-				t.Fatalf("RunPanel: %v", err)
-			}
-			q := res.Queries[0]
-			if q.Step != step {
-				t.Fatalf("step = %v, want %v for this test's buckets", q.Step, step)
-			}
-			total, oldest := 0, time.Time{}
-			for _, f := range q.Exemplars {
-				for _, v := range f.Fields[0].Values {
-					total++
-					if at := v.(time.Time); oldest.IsZero() || at.Before(oldest) {
-						oldest = at
-					}
-				}
-			}
-			if q.ExemplarStatus != tt.wantStatus || total != 2000 || !oldest.Equal(tt.wantOldest) {
-				t.Fatalf("status %q with %d exemplars from %v, want %q with 2000 from %v", q.ExemplarStatus, total, oldest, tt.wantStatus, tt.wantOldest)
-			}
-		})
+	for i, c := range cases {
+		if got := PanelKind(&c.p); got != c.want {
+			t.Errorf("case %d: PanelKind = %s, want %s", i, got, c.want)
+		}
 	}
 }
 
-func TestRunPanelHoldsTheUpstreamSlotDuringTheExemplarCall(t *testing.T) {
-	fake := newFake("prometheus")
-	runner := newTestRunner(t, discardLogger(), map[string]*fakeDatasource{"prom": fake})
-	var held bool
-	fake.onExemplar = func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-		held = slotsInUse(runner, "prom") == 1
-		return nil, nil
+func TestAcquireUpstreamBoundedAnswersBusyAfterTheWait(t *testing.T) {
+	t.Parallel()
+	slots := NewSlots(map[string]int{"prom": 1}, nil)
+	r := NewRunner(newRegistry(t), quiet(), WithSlots(slots), WithUpstreamWait(time.Millisecond))
+	if r.UpstreamWait() != time.Millisecond || r.Registry() == nil || (*Runner)(nil).Registry() != nil {
+		t.Fatal("accessors")
 	}
-	if _, err := runner.RunPanel(reading(t.Context()), exemplarRequest(exemplarPanel(spec.Query{Query: "up", Exemplar: true}))); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if !held {
-		t.Fatal("the datasource's slot was free during the exemplars call, want the query's slot held")
-	}
-}
-
-type healthCheckFails struct{ *fakeDatasource }
-
-func (healthCheckFails) CheckHealth(context.Context) error {
-	return datasource.Errorf(datasource.ErrUnavailable, "upstream returned HTTP 503")
-}
-
-func TestASuccessfulPanelQueryClearsTheDatasourceFailure(t *testing.T) {
-	runner := newRunnerOf(t, discardLogger(), datasource.Instance{UID: "prom", Datasource: healthCheckFails{newFake("prometheus")}})
-	if got := runner.reg.Health(reading(t.Context()))[0]; got.Healthy {
-		t.Fatalf("status before the query = %+v", got)
-	}
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-	if _, err := runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()}); err != nil {
-		t.Fatalf("RunPanel: %v", err)
-	}
-	if got := runner.reg.Health(reading(t.Context()))[0]; !got.Healthy {
-		t.Fatalf("status after a successful query = %+v", got)
-	}
-}
-
-func TestAFailedPanelQueryKeepsTheDatasourceFailure(t *testing.T) {
-	fake := newFake("prometheus")
-	fake.onRange = failWith(datasource.Errorf(datasource.ErrUnavailable, "connection failed"))
-	runner := newRunnerOf(t, discardLogger(), datasource.Instance{UID: "prom", Datasource: healthCheckFails{fake}})
-	runner.reg.Health(reading(t.Context()))
-	d := dashboardOf([]spec.Panel{panelOf("p1", spec.Timeseries, "prom", "up")})
-	_, _ = runner.RunPanel(reading(t.Context()), Request{Dashboard: d, PanelID: "p1", Range: testRange()})
-	if got := runner.reg.Health(reading(t.Context()))[0]; got.Healthy {
-		t.Fatalf("status after a failed query = %+v", got)
-	}
-}
-
-func TestASuccessfulPageClearsTheDatasourceFailure(t *testing.T) {
-	source := &fakePageSource{fakeDatasource: newFake("loki")}
-	inst := datasource.Instance{UID: "logs", Datasource: unhealthyPage{source}}
-	r := newRunnerOf(t, discardLogger(), inst)
-	if got := r.reg.Health(reading(t.Context()))[0]; got.Healthy {
-		t.Fatalf("status before the page = %+v", got)
-	}
-	if _, err := r.RunPage(context.Background(), inst, pageParams(1, "")); err != nil {
+	release, err := r.AcquireUpstreamBounded(context.Background(), "prom")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := r.reg.Health(reading(t.Context()))[0]; !got.Healthy {
-		t.Fatalf("status after a page = %+v", got)
+	if _, err := r.AcquireUpstreamBounded(context.Background(), "prom"); !errors.Is(err, ErrUpstreamBusy) {
+		t.Errorf("err = %v, want busy", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := r.AcquireUpstreamBounded(ctx, "prom"); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want canceled", err)
+	}
+	release()
+	if usage := slots.Usage(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", Limit: 1}}) {
+		t.Errorf("Usage = %+v", usage)
 	}
 }
 
-type unhealthyPage struct{ *fakePageSource }
+func TestSlotsShareTheTotalAndWakeWaiters(t *testing.T) {
+	t.Parallel()
+	s := NewSlots(map[string]int{"a": 4}, func(total int) int { return total / 4 })
+	release, err := s.Acquire(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	if _, err := s.Acquire(ctx, "a"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("second acquire = %v", err)
+	}
+	got := make(chan error, 1)
+	go func() {
+		r, err := s.Acquire(context.Background(), "a")
+		if err == nil {
+			r()
+		}
+		got <- err
+	}()
+	s.SetTotal("a", 8)
+	if err := <-got; err != nil {
+		t.Fatal(err)
+	}
+	release()
+	s.SetTotal("a", 0)
+	if usage := s.Usage(); !reflect.DeepEqual(usage, []SlotUsage{}) {
+		t.Errorf("Usage = %+v", usage)
+	}
+	if s.limit("b") != DefaultMaxConcurrentQueries/4 {
+		t.Errorf("default limit = %d", s.limit("b"))
+	}
+	full := NewSlots(nil, nil)
+	for range maxUpstreamCalls {
+		if _, err := full.Acquire(context.Background(), "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := full.Acquire(ctx, "y"); err == nil {
+		t.Error("the process limit did not hold")
+	}
+}
 
-func (unhealthyPage) CheckHealth(context.Context) error {
-	return datasource.Errorf(datasource.ErrUnavailable, "upstream returned HTTP 503")
+func TestClassifyMapsEveryErrorKind(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		err    error
+		status int
+		code   string
+		msg    string
+	}{
+		{nil, 200, "", ""},
+		{context.Canceled, 0, "canceled", "request canceled"},
+		{ErrInvalidRequest, 400, "invalid_request", "invalid request"},
+		{datasource.Errorf(datasource.ErrRangeInFuture, "later"), 422, "time_range_in_future", "invalid query: later"},
+		{datasource.Errorf(datasource.ErrRangeTooLong, "long"), 422, "time_range_too_long", "query limit exceeded: long"},
+		{datasource.Errorf(datasource.ErrInvalidQuery, "x"), 422, "query_invalid", "invalid query: x"},
+		{datasource.Errorf(datasource.ErrForbiddenQuery, "x"), 422, "query_forbidden", "query not allowed: x"},
+		{expr.ErrExpression, 422, "expression_error", "expression failed"},
+		{datasource.Errorf(datasource.ErrLimitExceeded, "x"), 422, "limit_exceeded", "query limit exceeded: x"},
+		{datasource.Errorf(datasource.ErrTimeout, "x"), 504, "query_timeout", "query timed out: x"},
+		{context.DeadlineExceeded, 504, "query_timeout", "query timed out"},
+		{datasource.Errorf(datasource.ErrUnavailable, "x"), 502, "datasource_unavailable", "datasource unavailable: x"},
+		{datasource.Errorf(datasource.ErrNotFound, "x"), 404, "not_found", "not found: x"},
+		{ErrPanelNotFound, 404, "panel_not_found", "panel not found"},
+		{ErrUnknownDatasource, 422, "unknown_datasource", "unknown datasource"},
+		{ErrUnknownVariable, 400, "invalid_request", "unknown variable"},
+		{ErrUpstreamBusy, 429, "too_many_requests", upstreamBusyMessage},
+		{ErrVariableEmpty, 422, "variable_empty", "variable has no values"},
+		{errors.New("secret"), 500, "internal", "internal error"},
+	}
+	for _, c := range cases {
+		status, code, msg := Classify(c.err)
+		if status != c.status || code != c.code || msg != c.msg {
+			t.Errorf("Classify(%v) = %d %s %q", c.err, status, code, msg)
+		}
+	}
+}
+
+func TestPanelRangeAppliesTimeFromAndTimeShift(t *testing.T) {
+	t.Parallel()
+	now := t0.Add(10 * time.Hour)
+	opts := spec.TimeOptions{Location: time.UTC, NowDelay: time.Minute}
+	cases := []struct {
+		from, shift string
+		want        datasource.TimeRange
+	}{
+		{"", "", hour},
+		{"now-2h", "", datasource.TimeRange{From: now.Add(-2*time.Hour - time.Minute), To: now.Add(-time.Minute)}},
+		{"", "1d", datasource.TimeRange{From: t0.Add(-24 * time.Hour), To: t0.Add(-23 * time.Hour)}},
+		{"bad", "bad", hour},
+	}
+	for _, c := range cases {
+		p := &spec.Panel{TimeFrom: c.from, TimeShift: c.shift}
+		if got := PanelRange(p, hour, now, opts); got != c.want {
+			t.Errorf("%q/%q: %v, want %v", c.from, c.shift, got, c.want)
+		}
+	}
+}
+
+func TestHigherRanksNumbersAboveNaNAndNaNAboveNonNumbers(t *testing.T) {
+	t.Parallel()
+	nan := math.NaN()
+	cases := []struct {
+		a, b any
+		want bool
+	}{
+		{2.0, 1.0, true},
+		{1.0, 2.0, false},
+		{"x", 1.0, false},
+		{nan, 1.0, false},
+		{nan, "x", true},
+		{1.0, nan, true},
+		{1.0, "x", true},
+	}
+	for _, c := range cases {
+		if got := higher(c.a, c.b); got != c.want {
+			t.Errorf("higher(%v, %v) = %v", c.a, c.b, got)
+		}
+	}
+}
+
+func TestAnExpressionFailsWithItsInputsTimeoutOrItsOwnError(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus", frames: func(q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+		if q.Text == "slow" {
+			return nil, context.DeadlineExceeded
+		}
+		return []datasource.Frame{series(nil, r.From, 2.0)}, nil
+	}}
+	r := newRunner(t, nil, inst("prom", prom))
+	p := panel("p", spec.Table, "prom",
+		spec.Query{Ref: "A", Query: "up", Hide: true},
+		spec.Query{Ref: "S", Query: "slow", Hide: true},
+		mathQ("B", "$S * 2"),
+		mathQ("C", "$A +"),
+	)
+	_, _, errs, err := r.runQueries(viewer(), Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Range: hour, MaxDataPoints: 60, Selections: map[string]Selection{}}, newVarState(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(errs[2], context.DeadlineExceeded) || !errors.Is(errs[3], expr.ErrExpression) {
+		t.Errorf("errs = %v", errs)
+	}
+}
+
+func TestRunPanelSendsANamedZoneAndRefusesASelectedDatasourceOfTheWrongType(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := NewRunner(newRegistry(t, inst("prom", prom), inst("loki", &fakeDS{typ: "loki"})), nil, WithSlots(NewSlots(nil, nil)))
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))})
+	if _, err := run(t, r, Request{Dashboard: d, PanelID: "p", Zone: time.FixedZone("Here", 3600)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := prom.seen()[0].TimeZone; got != "Here" {
+		t.Errorf("time zone = %q", got)
+	}
+	byVar := dash([]spec.Panel{panel("p", spec.Table, "${ds}", q("A", "up"))}, spec.Variable{Name: "ds", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus})
+	_, err := run(t, r, Request{Dashboard: byVar, PanelID: "p", Selections: map[string]Selection{"ds": {Values: []string{"loki"}}}})
+	if err == nil || err.Error() != `invalid request: variable "ds" has a value that is not one of its datasources` {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestGroupByOnlyAppliesToItsOwnDatasource(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := newRunner(t, nil, inst("prom", prom), inst("prom2", &fakeDS{typ: "prometheus"}))
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))},
+		spec.Variable{Name: "gb", Type: spec.GroupByVariable, Datasource: "prom2"},
+		spec.Variable{Name: "mine", Type: spec.GroupByVariable, Datasource: "prom"},
+	)
+	if _, err := run(t, r, Request{Dashboard: d, PanelID: "p", Selections: map[string]Selection{"gb": {Values: []string{"job"}}, "mine": {Values: []string{"env"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := prom.seen()[0].GroupBy; !reflect.DeepEqual(got, []string{"env"}) {
+		t.Errorf("group by = %v", got)
+	}
+}
+
+func TestACanceledCallAndAnUnexpectedUpstreamFailure(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	failing := &fakeDS{typ: "prometheus", frames: func(datasource.Query, datasource.TimeRange) ([]datasource.Frame, error) {
+		return nil, errors.New("boom")
+	}}
+	r := NewRunner(newRegistry(t, inst("prom", failing)), slog.New(slog.NewTextHandler(&logs, nil)), WithSlots(NewSlots(nil, nil)))
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))})
+	if _, err := run(t, r, Request{Dashboard: d, PanelID: "p"}); err == nil || err.Error() != "boom" {
+		t.Errorf("err = %v", err)
+	}
+	if !strings.Contains(logs.String(), `msg="datasource call failed" subject=`) || !strings.Contains(logs.String(), "error_code=internal") {
+		t.Errorf("logs = %s", logs.String())
+	}
+	ctx, cancel := context.WithCancel(viewer())
+	cancel()
+	if _, err := r.RunPanel(ctx, Request{Dashboard: d, PanelID: "p", Range: hour, MaxDataPoints: 60}); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: err = %v", err)
+	}
+}
+
+func TestAnExemplarFetchCanceledWithItsCallerFailsTheQuery(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(viewer())
+	r := newRunner(t, nil, inst("prom", exemplarDS{&fakeDS{typ: "prometheus"}, func() ([]datasource.Frame, error) {
+		cancel()
+		return nil, context.Canceled
+	}}))
+	p := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Exemplar: true})
+	if _, err := r.RunPanel(ctx, Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Range: hour, MaxDataPoints: 60, Exemplars: true}); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestFloorInKeepsTheFirstOfARepeatedHour(t *testing.T) {
+	t.Parallel()
+	london, err := time.LoadLocation("Europe/London")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2024, 10, 27, 0, 20, 0, 0, time.UTC)
+	if got, want := FloorIn(at, time.Hour, london), time.Date(2024, 10, 27, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("FloorIn = %v, want %v", got, want)
+	}
 }

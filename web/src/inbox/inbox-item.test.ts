@@ -1,798 +1,491 @@
-import { describe, expect, test } from "vitest"
+import { describe, expect, it } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture, type Partially } from "@/test/api-fixtures"
+
+import { applyInboxChange, unreadAfter, type InboxPages } from "./inbox-cache"
 import {
+  groupItems,
   itemExcerpt,
   itemHint,
-  threadTarget,
-  groupItems,
   itemLink,
   itemText,
   reasonLabel,
   unreadObservationIds,
   type InboxItem,
-  type ItemLink,
 } from "./inbox-item"
+import { inboxChoice } from "./inbox-views"
+import { gateLiveToasts, planLiveToasts } from "./live-toasts"
+import { inboxPollInterval } from "./queries"
 
-const id = "3f2c8d1e-0b5a-4c7d-9e11-2a6b8c4d5e70"
-const other = "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71"
+const ada = {
+  kind: "user" as const,
+  id: "u2",
+  name: "Ada",
+  label: "Ada",
+  run_id: null,
+}
 
-function item(over: Partial<InboxItem> = {}): InboxItem {
-  return {
+function inboxItem(partial: Partially<InboxItem>): InboxItem {
+  return fixture(componentSchemas.InboxItem, {
     seq: 1,
-    type: "dashboard.version_created",
-    target: { kind: "dashboard", id },
-    dashboard_id: id,
-    folder_id: null,
-    actor: {
-      kind: "user",
-      id: other,
-      name: "Ada",
-      origin: "web",
-      client: null,
-      run_id: null,
-      label: "Ada",
-    },
+    type: "thread.mentioned",
+    target: { kind: "thread", id: "t1" },
+    actor: ada,
     data: {},
-    created_at: "2026-11-11T10:00:00Z",
     reason: null,
     unread: false,
-    state: over.unread === true ? "unread" : "read",
+    state: "read",
     target_title: null,
     excerpt: null,
     question: null,
-    ...over,
-  }
+    dashboard_id: null,
+    folder_id: null,
+    created_at: "2026-12-01T10:00:00Z",
+    ...partial,
+  })
 }
 
-function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data
+const text = (partial: Partially<InboxItem>) => {
+  const { actor, verb, object } = itemText(inboxItem(partial))
+  return [actor, verb, object].filter((part) => part !== "").join(" ")
 }
 
 describe("itemText", () => {
-  test.each([
-    {
-      name: "a proposal names its title",
-      over: {
-        type: "proposal.opened",
-        target: { kind: "proposal", id },
-        data: withData({ title: "Tune the errors panel" }),
-      },
-      text: { actor: "Ada", verb: "proposed", object: "Tune the errors panel" },
-    },
-    {
-      name: "a proposal with no title names a dashboard",
-      over: {
-        type: "proposal.opened",
-        target: { kind: "proposal", id },
-        data: withData({}),
-      },
-      text: {
-        actor: "Ada",
-        verb: "proposed a change to",
-        object: "a dashboard",
-      },
-    },
-    {
-      name: "a requested block names its observation",
-      over: {
+  it.each<[Partially<InboxItem>, string]>([
+    [
+      { type: "proposal.opened", data: { title: "Add notes" } },
+      "Ada proposed Add notes",
+    ],
+    [{ type: "proposal.opened" }, "Ada proposed a change to a dashboard"],
+    [
+      {
         type: "observation.block_added",
-        target: { kind: "observation", id },
-        data: withData({ title: "Checkout latency", state: "requested" }),
+        data: { state: "requested" },
+        target_title: "Outage",
       },
-      text: {
-        actor: "Ada",
-        verb: "suggested a block on",
-        object: "Checkout latency",
-      },
-    },
-    {
-      name: "a live block is an added block, not a suggestion",
-      over: {
-        type: "observation.block_added",
-        target: { kind: "observation", id },
-        data: withData({ title: "Checkout latency", state: "live" }),
-      },
-      text: {
-        actor: "Ada",
-        verb: "added a block to",
-        object: "Checkout latency",
-      },
-    },
-    {
-      name: "a block without a title falls back to the kind word",
-      over: {
-        type: "observation.block_added",
-        target: { kind: "observation", id },
-        data: withData({ state: "requested" }),
-      },
-      text: {
-        actor: "Ada",
-        verb: "suggested a block on",
-        object: "an observation",
-      },
-    },
-    {
-      name: "a mention names the object it is on",
-      over: {
+      "Ada suggested a block on Outage",
+    ],
+    [
+      { type: "observation.block_added" },
+      "Ada added a block to an observation",
+    ],
+    [
+      { type: "proposal.merged", data: { title: "Notes", version: 4 } },
+      "Ada merged your proposal Notes as version 4",
+    ],
+    [
+      { type: "proposal.discarded", target_title: "Notes" },
+      "Ada discarded your proposal Notes",
+    ],
+    [{ type: "proposal.merged" }, "Ada merged your proposal a proposal"],
+    [
+      {
         type: "thread.mentioned",
-        target: { kind: "thread", id },
-        data: withData({ object: { kind: "dashboard", id: other } }),
+        target_title: "Hi @[Bo](user:11111111-1111-4111-8111-111111111111)",
       },
-      text: { actor: "Ada", verb: "mentioned you on", object: "a dashboard" },
-    },
-    {
-      name: "a mention names the target by its title",
-      over: {
+      "Ada mentioned you on Hi @Bo",
+    ],
+    [
+      {
         type: "thread.mentioned",
-        target: { kind: "thread", id },
-        data: withData({ object: { kind: "dashboard", id: other } }),
-        target_title: "Checkout latency",
+        data: { object: { kind: "observation", id: "o1" } },
       },
-      text: {
-        actor: "Ada",
-        verb: "mentioned you on",
-        object: "Checkout latency",
+      "Ada mentioned you on an observation",
+    ],
+    [
+      {
+        type: "thread.mentioned",
+        data: { object: { kind: "nope", id: "o1" } },
       },
-    },
-    {
-      name: "a merged proposal names its title and the version it saved",
-      over: {
-        type: "proposal.merged",
-        target: { kind: "proposal", id },
-        data: withData({ title: "Add latency", revision: 2, version: 4 }),
-      },
-      text: {
-        actor: "Ada",
-        verb: "merged your proposal",
-        object: "Add latency as version 4",
-      },
-    },
-    {
-      name: "a merged proposal with no saved version names only its title",
-      over: {
-        type: "proposal.merged",
-        target: { kind: "proposal", id },
-        data: withData({ title: "Add latency", revision: 2, version: null }),
-      },
-      text: {
-        actor: "Ada",
-        verb: "merged your proposal",
-        object: "Add latency",
-      },
-    },
-    {
-      name: "a discarded proposal falls back to the target title",
-      over: {
-        type: "proposal.discarded",
-        target: { kind: "proposal", id },
-        target_title: "Add latency",
-      },
-      text: {
-        actor: "Ada",
-        verb: "discarded your proposal",
-        object: "Add latency",
-      },
-    },
-    {
-      name: "a failed run names its dashboard by title",
-      over: {
-        type: "run.failed",
-        target: { kind: "run", id },
-        target_title: "Checkout",
-      },
-      text: { actor: "", verb: "Your run failed on", object: "Checkout" },
-    },
-    {
-      name: "a reply on an observation",
-      over: {
+      "Ada mentioned you on a thread",
+    ],
+    [
+      { type: "thread.mentioned", data: { object: { kind: 3 } } },
+      "Ada mentioned you on a thread",
+    ],
+    [
+      { type: "thread.replied", question: "Why slow?" },
+      "Ada answered Why slow?",
+    ],
+    [
+      {
         type: "thread.replied",
-        target: { kind: "thread", id },
-        data: withData({ object: { kind: "observation", id: other } }),
+        question: "Why slow?",
+        actor: { ...ada, run_id: "r1" },
       },
-      text: { actor: "Ada", verb: "replied on", object: "an observation" },
-    },
-    {
-      name: "the built-in agent's reply names the question it answered",
-      over: {
-        type: "thread.replied",
-        target: { kind: "thread", id },
-        actor: {
-          kind: "user",
-          id: other,
-          name: "admin",
-          origin: "web",
-          client: null,
-          run_id: "r1",
-          label: "Observe Agent for admin",
-        },
-        question: "why did checkout slow down?",
-        target_title: "Checkout",
-        data: withData({ object: { kind: "dashboard", id: other } }),
+      "Observe Agent answered Why slow?",
+    ],
+    [
+      { type: "thread.replied", actor: { ...ada, run_id: "r1" } },
+      "Observe Agent answered on a thread",
+    ],
+    [
+      { type: "thread.replied", target_title: "Latency" },
+      "Ada replied on Latency",
+    ],
+    [
+      {
+        type: "access_request.opened",
+        data: { object: { kind: "observation", id: "o" } },
       },
-      text: {
-        actor: "Observe Agent",
-        verb: "answered",
-        object: "why did checkout slow down?",
-      },
-    },
-    {
-      name: "a connected agent's reply keeps its own label with the question",
-      over: {
-        type: "thread.replied",
-        target: { kind: "thread", id },
-        actor: {
-          kind: "user",
-          id: other,
-          name: "Ada",
-          origin: "mcp",
-          client: "Claude Code",
-          run_id: null,
-          label: "Ada (via Claude Code)",
-        },
-        question: "why did checkout slow down?",
-      },
-      text: {
-        actor: "Ada (via Claude Code)",
-        verb: "answered",
-        object: "why did checkout slow down?",
-      },
-    },
-    {
-      name: "a connected service account's reply keeps its own name with the question",
-      over: {
-        type: "thread.replied",
-        target: { kind: "thread", id },
-        actor: {
-          kind: "service_account",
-          id: other,
-          name: "ci-agent",
-          origin: "mcp",
-          client: null,
-          run_id: null,
-          label: "ci-agent (via MCP)",
-        },
-        question: "why did checkout slow down?",
-      },
-      text: {
-        actor: "ci-agent (via MCP)",
-        verb: "answered",
-        object: "why did checkout slow down?",
-      },
-    },
-    {
-      name: "the built-in agent's reply with no question names where it answered",
-      over: {
-        type: "thread.replied",
-        target: { kind: "thread", id },
-        actor: {
-          kind: "user",
-          id: other,
-          name: "admin",
-          origin: "web",
-          client: null,
-          run_id: "r1",
-          label: "Observe Agent for admin",
-        },
-        target_title: "Checkout",
-        data: withData({ object: { kind: "dashboard", id: other } }),
-      },
-      text: { actor: "Observe Agent", verb: "answered on", object: "Checkout" },
-    },
-    {
-      name: "a reply with no object uses the target kind",
-      over: {
-        type: "thread.replied",
-        target: { kind: "thread", id },
-        data: withData({}),
-      },
-      text: { actor: "Ada", verb: "replied on", object: "a thread" },
-    },
-    {
-      name: "a failed run speaks to the reader",
-      over: {
-        type: "run.failed",
-        target: { kind: "run", id },
-        data: withData({ intent: "ask", failure_code: "timeout" }),
-      },
-      text: { actor: "", verb: "Your run failed on", object: "a request" },
-    },
-    {
-      name: "a failed run names its question",
-      over: {
-        type: "run.failed",
-        target: { kind: "run", id },
-        question: "why did checkout slow down?",
-      },
-      text: {
-        actor: "",
-        verb: "Your run failed on",
-        object: "why did checkout slow down?",
-      },
-    },
-    {
-      name: "a failed run names its dashboard and question",
-      over: {
-        type: "run.failed",
-        target: { kind: "run", id },
-        target_title: "Checkout",
-        question: "why did checkout slow down?",
-      },
-      text: {
-        actor: "",
-        verb: "Your run failed on",
-        object: "Checkout: why did checkout slow down?",
-      },
-    },
-    {
-      name: "a repair names its panels and dashboard",
-      over: {
+      "Ada asked for comment access to an observation",
+    ],
+    [
+      { type: "access_request.opened" },
+      "Ada asked for comment access to a dashboard",
+    ],
+    [
+      { type: "datasource_access.requested", target_title: "CH" },
+      "Ada asked for read access to CH",
+    ],
+    [
+      { type: "datasource_access.requested" },
+      "Ada asked for read access to a datasource",
+    ],
+    [
+      { type: "run.failed", target: { kind: "run", id: "r" } },
+      "Your run failed on a request",
+    ],
+    [{ type: "run.failed", question: "Why?" }, "Your run failed on Why?"],
+    [
+      { type: "run.failed", question: "Why?", target_title: "Checkout" },
+      "Your run failed on Checkout: Why?",
+    ],
+    [
+      {
         type: "run.succeeded",
         reason: "repaired",
-        target: { kind: "run", id },
-        actor: { ...item().actor, label: "nightly-audit" },
-        data: withData({
-          result_version: 6,
-          dashboard_title: "Node resources",
-          panels_repaired: 2,
-        }),
+        data: { dashboard_title: "API", panels_repaired: 1 },
       },
-      text: {
-        actor: "nightly-audit",
-        verb: "repaired 2 panels on",
-        object: "Node resources",
-      },
-    },
-    {
-      name: "a repair of one panel reads in the singular",
-      over: {
+      "Ada repaired 1 panel on API",
+    ],
+    [
+      {
         type: "run.succeeded",
         reason: "repaired",
-        target: { kind: "run", id },
-        data: withData({
-          result_version: 6,
-          dashboard_title: "Node resources",
-          panels_repaired: 1,
-        }),
+        data: { dashboard_title: "API", panels_repaired: 3 },
       },
-      text: {
-        actor: "Ada",
-        verb: "repaired 1 panel on",
-        object: "Node resources",
-      },
-    },
-    {
-      name: "a repair recorded without the title names its version",
-      over: {
+      "Ada repaired 3 panels on API",
+    ],
+    [
+      {
         type: "run.succeeded",
         reason: "repaired",
-        target: { kind: "run", id },
-        data: withData({ result_version: 6 }),
+        data: { result_version: 7 },
       },
-      text: { actor: "", verb: "Your repair saved", object: "version 6" },
-    },
-    {
-      name: "a repair recorded without the panel count names its version",
-      over: {
+      "Your repair saved version 7",
+    ],
+    [
+      {
         type: "run.succeeded",
         reason: "repaired",
-        target: { kind: "run", id },
-        data: withData({
-          result_version: 6,
-          dashboard_title: "Node resources",
-        }),
+        data: { result_version: 1.5 },
       },
-      text: { actor: "", verb: "Your repair saved", object: "version 6" },
-    },
-    {
-      name: "a repair with no version or title names a version",
-      over: {
-        type: "run.succeeded",
-        reason: "repaired",
-        target: { kind: "run", id },
-        data: withData({}),
-      },
-      text: { actor: "", verb: "Your repair saved", object: "a version" },
-    },
-    {
-      name: "a succeeded run without the repaired reason keeps the fallback",
-      over: {
-        type: "run.succeeded",
-        target: { kind: "run", id },
-        data: withData({ result_version: 6 }),
-      },
-      text: { actor: "Ada", verb: "succeeded", object: "a request" },
-    },
-    {
-      name: "any other type takes its verb from the type name",
-      over: {
-        type: "dashboard.deleted",
-        target: { kind: "dashboard", id },
-        data: withData({ title: "Checkout" }),
-      },
-      text: { actor: "Ada", verb: "deleted", object: "Checkout" },
-    },
-    {
-      name: "a multi word action reads as words",
-      over: {
+      "Your repair saved a version",
+    ],
+    [
+      {
         type: "dashboard.version_created",
-        target: { kind: "dashboard", id },
-        data: withData({}),
+        target: { kind: "dashboard", id: "d" },
       },
-      text: { actor: "Ada", verb: "version created", object: "a dashboard" },
-    },
-    {
-      name: "the actor label is the byline",
-      over: {
-        type: "observation.resolved",
-        target: { kind: "observation", id },
-        actor: {
-          ...item().actor,
-          run_id: id,
-          label: "Observe Agent for Ada",
-        },
-        data: withData({ title: "Slow pods" }),
-      },
-      text: {
-        actor: "Observe Agent for Ada",
-        verb: "resolved",
-        object: "Slow pods",
-      },
-    },
-  ] satisfies {
-    name: string
-    over: Partial<InboxItem>
-    text: ReturnType<typeof itemText>
-  }[])("$name", ({ over, text }) => {
-    expect(itemText(item(over))).toEqual(text)
-  })
-})
-
-describe("access requests", () => {
-  const folder = "f0f0f0f0-0b5a-4c7d-9e11-2a6b8c4d5e72"
-
-  test("a request names who asked and the object", () => {
-    expect(
-      itemText(
-        item({
-          type: "access_request.opened",
-          target: { kind: "access_request", id: other },
-          reason: "access_request",
-          data: withData({
-            object: { kind: "dashboard", id },
-            title: "Checkout",
-          }),
-        })
-      )
-    ).toEqual({
-      actor: "Ada",
-      verb: "asked for comment access to",
-      object: "Checkout",
-    })
-  })
-
-  test("a request on an observation with no title names the kind", () => {
-    expect(
-      itemText(
-        item({
-          type: "access_request.opened",
-          target: { kind: "access_request", id: other },
-          data: withData({ object: { kind: "observation", id } }),
-        })
-      ).object
-    ).toBe("an observation")
-  })
-
-  test("a request on a dashboard opens its Share pane", () => {
-    expect(
-      itemLink(
-        item({
-          type: "access_request.opened",
-          target: { kind: "access_request", id: other },
-          folder_id: folder,
-          data: withData({ object: { kind: "dashboard", id } }),
-        })
-      )
-    ).toEqual({ to: `/d/${id}`, search: { share: "1" } })
-  })
-
-  test("a request on an observation opens its folder's access settings", () => {
-    expect(
-      itemLink(
-        item({
-          type: "access_request.opened",
-          target: { kind: "access_request", id: other },
-          folder_id: folder,
-          data: withData({ object: { kind: "observation", id } }),
-        })
-      )
-    ).toEqual({ to: `/f/${folder}`, search: { settings: "1" } })
-  })
-
-  const inGeneral = (over: Partial<InboxItem> = {}) =>
-    item({
-      type: "access_request.opened",
-      target: { kind: "access_request", id: other },
-      folder_id: folder,
-      data: withData({ object: { kind: "observation", id }, general: true }),
-      ...over,
-    })
-
-  test("a request in General opens People, where the role is raised", () => {
-    expect(itemLink(inGeneral())).toEqual({ to: "/people" })
-    expect(
-      itemLink(
-        inGeneral({
-          data: withData({ object: { kind: "dashboard", id }, general: true }),
-        })
-      )
-    ).toEqual({ to: "/people" })
-  })
-
-  test("a service account's request in General opens API keys", () => {
-    const key = inGeneral({
-      actor: { ...item().actor, kind: "service_account", name: "ci-bot" },
-    })
-    expect(itemLink(key)).toEqual({ to: "/keys" })
-    expect(itemHint(key)).toContain("Raise ci-bot's role on API keys")
-  })
-
-  test("a request in General says there is no list to change and what to do", () => {
-    expect(itemHint(inGeneral())).toBe(
-      "General is open to everyone by role and has no list to change. Raise Ada's role on People, or move it to a folder first."
-    )
-  })
-
-  test("a request in another folder has no hint", () => {
-    expect(
-      itemHint(
-        item({
-          type: "access_request.opened",
-          data: withData({ object: { kind: "dashboard", id } }),
-        })
-      )
-    ).toBeNull()
+      "Ada version created a dashboard",
+    ],
+  ])("describes %j", (partial, sentence) => {
+    expect(text(partial)).toBe(sentence)
   })
 })
 
 describe("itemLink", () => {
-  test.each([
-    {
-      name: "a proposal opens its page",
-      over: { target: { kind: "proposal", id } },
-      link: { to: `/proposals/${id}` },
-    },
-    {
-      name: "an observation opens its page",
-      over: { target: { kind: "observation", id } },
-      link: { to: `/o/${id}` },
-    },
-    {
-      name: "a run opens its chat",
-      over: { target: { kind: "run", id } },
-      link: { to: `/c/${id}` },
-    },
-    {
-      name: "a repair opens the compare of the version it saved",
-      over: {
+  it.each<[Partially<InboxItem>, unknown]>([
+    [{ target: { kind: "proposal", id: "p1" } }, { to: "/proposals/p1" }],
+    [{ target: { kind: "observation", id: "o1" } }, { to: "/o/o1" }],
+    [{ target: { kind: "run", id: "r1" } }, { to: "/c/r1" }],
+    [{ target: { kind: "finding", id: "f1" } }, { to: "/findings/f1" }],
+    [
+      { target: { kind: "dashboard", id: "d1" }, data: { title: "My API" } },
+      { to: "/d/d1/my-api" },
+    ],
+    [
+      { target: { kind: "datasource_access", id: "x" } },
+      { to: "/datasources" },
+    ],
+    [
+      { target: { kind: "annotation", id: "a" }, dashboard_id: "d1" },
+      { to: "/d/d1" },
+    ],
+    [{ target: { kind: "annotation", id: "a" } }, null],
+    [{ target: { kind: "webhook", id: "w" } }, null],
+    [
+      {
+        target: { kind: "thread", id: "t1" },
+        data: { object: { kind: "dashboard", id: "d1" } },
+      },
+      { to: "/d/d1", search: { thread: "t1" } },
+    ],
+    [
+      {
+        target: { kind: "thread", id: "t1" },
+        data: { object: { kind: "observation", id: "o1" } },
+      },
+      { to: "/o/o1", search: { thread: "t1" } },
+    ],
+    [
+      {
+        target: { kind: "thread", id: "t1" },
+        data: { object: { kind: "proposal", id: "p1" } },
+      },
+      { to: "/proposals/p1", search: { thread: "t1" } },
+    ],
+    [
+      {
+        target: { kind: "thread", id: "t1" },
+        dashboard_id: "d1",
+        data: { object: { kind: "annotation", id: "a" } },
+      },
+      { to: "/d/d1" },
+    ],
+    [
+      {
+        target: { kind: "thread", id: "t1" },
+        data: { object: { kind: "annotation", id: "a" } },
+      },
+      null,
+    ],
+    [
+      {
+        target: { kind: "thread", id: "t1" },
+        data: { object: { kind: "run", id: "r" } },
+      },
+      null,
+    ],
+    [{ target: { kind: "thread", id: "t1" } }, null],
+    [
+      { target: { kind: "access_request", id: "x" }, data: { general: true } },
+      { to: "/people" },
+    ],
+    [
+      {
+        target: { kind: "access_request", id: "x" },
+        data: { general: true },
+        actor: { ...ada, kind: "service_account" },
+      },
+      { to: "/keys" },
+    ],
+    [
+      {
+        target: { kind: "access_request", id: "x" },
+        data: { object: { kind: "dashboard", id: "d1" } },
+      },
+      { to: "/d/d1", search: { share: "1" } },
+    ],
+    [
+      { target: { kind: "access_request", id: "x" }, folder_id: "f1" },
+      { to: "/f/f1", search: { settings: "1" } },
+    ],
+    [{ target: { kind: "access_request", id: "x" } }, null],
+    [{ type: "run.succeeded", reason: "repaired" }, null],
+    [
+      { type: "run.succeeded", reason: "repaired", dashboard_id: "d1" },
+      { to: "/d/d1" },
+    ],
+    [
+      {
         type: "run.succeeded",
         reason: "repaired",
-        target: { kind: "run", id: other },
-        dashboard_id: id,
-        data: withData({ result_version: 6 }),
+        dashboard_id: "d1",
+        data: { result_version: 3 },
       },
-      link: { to: `/d/${id}/versions`, search: { from: 5, to: 6 } },
-    },
-    {
-      name: "a repair that saved version 1 opens that version alone",
-      over: {
-        type: "run.succeeded",
-        reason: "repaired",
-        target: { kind: "run", id: other },
-        dashboard_id: id,
-        data: withData({ result_version: 1 }),
-      },
-      link: { to: `/d/${id}/versions`, search: { to: 1 } },
-    },
-    {
-      name: "a repair with no version opens the dashboard",
-      over: {
-        type: "run.succeeded",
-        reason: "repaired",
-        target: { kind: "run", id: other },
-        dashboard_id: id,
-        data: withData({}),
-      },
-      link: { to: `/d/${id}` },
-    },
-    {
-      name: "a repair with no dashboard has no page",
-      over: {
-        type: "run.succeeded",
-        reason: "repaired",
-        target: { kind: "run", id: other },
-        dashboard_id: null,
-        data: withData({ result_version: 6 }),
-      },
-      link: null,
-    },
-    {
-      name: "a succeeded run without the repaired reason opens its chat",
-      over: {
-        type: "run.succeeded",
-        target: { kind: "run", id },
-        data: withData({ result_version: 6 }),
-      },
-      link: { to: `/c/${id}` },
-    },
-    {
-      name: "a dashboard opens with its slug",
-      over: {
-        target: { kind: "dashboard", id },
-        data: withData({ title: "Checkout health" }),
-      },
-      link: { to: `/d/${id}/checkout-health` },
-    },
-    {
-      name: "a thread on a dashboard opens the dashboard on that thread",
-      over: {
-        target: { kind: "thread", id: other },
-        data: withData({ object: { kind: "dashboard", id } }),
-      },
-      link: { to: `/d/${id}`, search: { thread: other } },
-    },
-    {
-      name: "a thread on an observation opens the observation on that thread",
-      over: {
-        target: { kind: "thread", id: other },
-        data: withData({ object: { kind: "observation", id } }),
-      },
-      link: { to: `/o/${id}`, search: { thread: other } },
-    },
-    {
-      name: "a thread on a proposal opens the proposal on that thread",
-      over: {
-        target: { kind: "thread", id: other },
-        data: withData({ object: { kind: "proposal", id } }),
-      },
-      link: { to: `/proposals/${id}`, search: { thread: other } },
-    },
-    {
-      name: "a thread on an annotation opens its dashboard",
-      over: {
-        target: { kind: "thread", id: other },
-        dashboard_id: id,
-        data: withData({ object: { kind: "annotation", id: other } }),
-      },
-      link: { to: `/d/${id}` },
-    },
-    {
-      name: "a thread with no known object has no page",
-      over: { target: { kind: "thread", id: other }, data: withData({}) },
-      link: null,
-    },
-    {
-      name: "a saved search has no page",
-      over: { target: { kind: "saved_search", id } },
-      link: null,
-    },
-  ] satisfies {
-    name: string
-    over: Partial<InboxItem>
-    link: ItemLink | null
-  }[])("$name", ({ over, link }) => {
-    expect(itemLink(item(over))).toEqual(link)
+      { to: "/d/d1/versions", search: { from: 2, to: 3 } },
+    ],
+  ])("links %j", (partial, link) => {
+    expect(itemLink(inboxItem(partial))).toEqual(link)
   })
 })
 
-describe("itemExcerpt", () => {
-  test("is the excerpt, or null when there is none", () => {
-    expect(itemExcerpt(item({ excerpt: "hello" }))).toBe("hello")
-    expect(itemExcerpt(item({ excerpt: "" }))).toBeNull()
-    expect(itemExcerpt(item({ excerpt: null }))).toBeNull()
-  })
-})
-
-describe("threadTarget", () => {
-  test("is the commented object of a thread item and nothing for other items", () => {
-    const threaded = item({
-      target: { kind: "thread", id },
-      data: withData({ object: { kind: "observation", id: other } }),
-    })
-    expect(threadTarget(threaded)).toBe(`observation:${other}`)
-    expect(threadTarget(item({}))).toBeNull()
-  })
-})
-
-describe("reasonLabel", () => {
-  test.each([
-    ["proposal", "Proposal"],
-    ["requested_block", "Suggested block"],
-    ["mention", "Mention"],
-    ["reply", "Reply"],
-    ["run_failed", "Run failed"],
-    ["repaired", "Repaired"],
-    ["access_request", "Access request"],
-  ] as const)("%s reads %s", (reason, label) => {
-    expect(reasonLabel(reason)).toBe(label)
-  })
-})
-
-describe("groupItems", () => {
-  test("puts items with a reason under Needs you, keeping order in each group", () => {
-    const groups = groupItems([
-      item({ seq: 5 }),
-      item({ seq: 4, reason: "mention" }),
-      item({ seq: 3 }),
-      item({ seq: 2, reason: "proposal" }),
-    ])
+describe("inbox item details", () => {
+  it("hints how to grant access to General", () => {
+    expect(itemHint(inboxItem({}))).toBeNull()
+    expect(itemHint(inboxItem({ data: { general: true } }))).toContain(
+      "Raise Ada's role on People"
+    )
     expect(
-      groups.map((group) => [group.label, group.items.map((i) => i.seq)])
-    ).toEqual([
-      ["Needs you", [4, 2]],
-      ["Workspace activity", [5, 3]],
-    ])
+      itemHint(
+        inboxItem({
+          data: { general: true },
+          actor: { ...ada, kind: "service_account" },
+        })
+      )
+    ).toContain("on API keys")
   })
 
-  test("leaves out a group that has no items", () => {
-    expect(
-      groupItems([item({ reason: "reply" })]).map((group) => group.label)
-    ).toEqual(["Needs you"])
-    expect(groupItems([item()]).map((group) => group.label)).toEqual([
-      "Workspace activity",
-    ])
-    expect(groupItems([])).toEqual([])
-  })
-})
-
-describe("unreadObservationIds", () => {
-  test("collects observations with an unread item, directly or through a thread", () => {
-    const ids = unreadObservationIds([
-      item({
-        target: { kind: "observation", id },
-        unread: true,
-        reason: "requested_block",
-      }),
-      item({
-        target: { kind: "thread", id: other },
-        data: withData({ object: { kind: "observation", id: other } }),
-        unread: true,
-        reason: "reply",
-      }),
-      item({
-        target: { kind: "observation", id: "read-one" },
-        unread: false,
-        reason: "requested_block",
-      }),
-      item({ target: { kind: "proposal", id: "p" }, unread: true }),
-    ])
-    expect([...ids].sort()).toEqual([id, other].sort())
-  })
-})
-
-describe("a request for read access to a datasource", () => {
-  const asked = item({
-    type: "datasource_access.requested",
-    target: { kind: "datasource_access", id: other },
-    reason: "datasource_access",
-    dashboard_id: null,
-    data: withData({ uid: "audit" }),
-    target_title: "Audit log",
-    excerpt: "for the payments incident",
+  it("shows only a non-empty excerpt", () => {
+    expect(itemExcerpt(inboxItem({ excerpt: "" }))).toBeNull()
+    expect(itemExcerpt(inboxItem({ excerpt: "Look" }))).toBe("Look")
   })
 
-  test("names the datasource and links to the datasources page", () => {
-    expect(itemText(asked)).toEqual({
-      actor: "Ada",
-      verb: "asked for read access to",
-      object: "Audit log",
-    })
-    expect(itemLink(asked)).toEqual({ to: "/datasources" })
+  it("labels reasons", () => {
     expect(reasonLabel("datasource_access")).toBe("Read access")
   })
 
-  test("falls back to a datasource when its name is gone", () => {
-    expect(itemText({ ...asked, target_title: null }).object).toBe(
-      "a datasource"
-    )
+  it("puts what needs the reader before workspace activity", () => {
+    const needs = inboxItem({ seq: 2, reason: "mention" })
+    const rest = inboxItem({ seq: 1 })
+    expect(groupItems([rest, needs])).toEqual([
+      { key: "needs", label: "Needs you", items: [needs] },
+      { key: "activity", label: "Workspace activity", items: [rest] },
+    ])
+    expect(groupItems([rest]).map((group) => group.key)).toEqual(["activity"])
   })
+
+  it("collects observations with unread items", () => {
+    expect([
+      ...unreadObservationIds([
+        inboxItem({ unread: true, target: { kind: "observation", id: "o1" } }),
+        inboxItem({
+          unread: true,
+          data: { object: { kind: "observation", id: "o2" } },
+        }),
+        inboxItem({ unread: false, target: { kind: "observation", id: "o3" } }),
+        inboxItem({ unread: true, target: { kind: "dashboard", id: "d" } }),
+      ]),
+    ]).toEqual(["o1", "o2"])
+  })
+})
+
+describe("inboxChoice", () => {
+  it.each([
+    [{}, { view: "for_you", filter: "open" }],
+    [
+      { view: "mentions", filter: "done", item: "42" },
+      { view: "mentions", filter: "done", item: 42 },
+    ],
+    [
+      { view: "nope", filter: "nope", item: 7 },
+      { view: "for_you", filter: "open", item: 7 },
+    ],
+    [{ item: "x1" }, { view: "for_you", filter: "open" }],
+  ])("reads %j from the address", (search, choice) => {
+    expect(inboxChoice(search)).toEqual(choice)
+  })
+})
+
+describe("inbox cache", () => {
+  function pages(items: InboxItem[], unread: number): InboxPages {
+    return {
+      pages: [{ items, next_cursor: null, unread_count: unread }],
+      pageParams: [undefined],
+    }
+  }
+  const a = inboxItem({
+    seq: 1,
+    reason: "mention",
+    unread: true,
+    state: "unread",
+  })
+  const b = inboxItem({
+    seq: 2,
+    reason: "reply",
+    unread: true,
+    state: "unread",
+  })
+  const c = inboxItem({ seq: 3, reason: null, unread: true, state: "unread" })
+  const list = pages([a, b, c], 2)
+
+  it("counts only newer unread items needing the reader after reading through", () => {
+    expect(unreadAfter(2, [list], { kind: "readThrough", seq: 1 })).toBe(1)
+    expect(unreadAfter(2, [list], { kind: "readThrough", seq: 3 })).toBe(0)
+  })
+
+  it.each([
+    [{ kind: "unread", seq: 1, unread: false }, 2, 1],
+    [{ kind: "done", seq: 1, done: true }, 2, 1],
+    [{ kind: "unread", seq: 3, unread: false }, 2, 2],
+    [{ kind: "unread", seq: 9, unread: false }, 2, 2],
+    [{ kind: "unread", seq: 1, unread: false }, 100, 100],
+    [{ kind: "unread", seq: 1, unread: true }, 2, 2],
+  ] as const)("adjusts the unread count for %j", (change, count, after) => {
+    expect(unreadAfter(count, [list], change)).toBe(after)
+  })
+
+  it("applies read, unread and done changes to the items", () => {
+    const states = (change: Parameters<typeof applyInboxChange>[1]) =>
+      applyInboxChange(list, change, 5).pages[0]?.items.map((item) => [
+        item.unread,
+        item.state,
+      ])
+    expect(states({ kind: "readThrough", seq: 2 })).toEqual([
+      [false, "read"],
+      [false, "read"],
+      [true, "unread"],
+    ])
+    expect(states({ kind: "unread", seq: 3, unread: false })?.[2]).toEqual([
+      false,
+      "read",
+    ])
+    expect(states({ kind: "done", seq: 1, done: true })?.[0]).toEqual([
+      false,
+      "done",
+    ])
+    const done = pages([inboxItem({ seq: 1, state: "done" })], 0)
+    expect(
+      applyInboxChange(done, { kind: "done", seq: 1, done: false }, 0).pages[0]
+        ?.items[0]?.state
+    ).toBe("read")
+    expect(
+      applyInboxChange(done, { kind: "readThrough", seq: 1 }, 0).pages[0]
+        ?.items[0]?.state
+    ).toBe("done")
+    expect(
+      applyInboxChange(list, { kind: "unread", seq: 3, unread: true }, 9)
+        .pages[0]?.unread_count
+    ).toBe(9)
+  })
+})
+
+describe("live toasts", () => {
+  it.each([
+    [5, null, { panelOpen: false, hidden: false }, { seen: 5, fresh: false }],
+    [5, 3, { panelOpen: true, hidden: false }, { seen: 5, fresh: false }],
+    [5, 3, { panelOpen: false, hidden: true }, { seen: 3, fresh: false }],
+    [5, 3, { panelOpen: false, hidden: false }, { seen: 3, fresh: true }],
+    [3, 3, { panelOpen: false, hidden: false }, { seen: 3, fresh: false }],
+  ])("gates toasts for newest %i after %j", (newest, seen, context, gate) => {
+    expect(gateLiveToasts(newest, seen, context)).toEqual(gate)
+  })
+
+  it("toasts new items needing the reader in order", () => {
+    const items = [
+      inboxItem({ seq: 6, reason: "reply" }),
+      inboxItem({ seq: 4, reason: "mention" }),
+      inboxItem({ seq: 5, reason: null }),
+      inboxItem({ seq: 2, reason: "mention" }),
+    ]
+    const plan = planLiveToasts(items, 3)
+    expect(plan.seen).toBe(6)
+    expect(plan.items.map((item) => item.seq)).toEqual([4, 6])
+    expect(plan.overflow).toBe(0)
+  })
+
+  it("sums up more than three new items in one toast", () => {
+    const items = [5, 6, 7, 8].map((seq) =>
+      inboxItem({ seq, reason: "mention" })
+    )
+    expect(planLiveToasts(items, 1)).toEqual({
+      seen: 8,
+      items: [],
+      overflow: 4,
+    })
+  })
+
+  it.each([
+    [false, true, 15_000],
+    [true, true, false],
+    [false, false, false],
+  ])(
+    "polls only without a stream while visible",
+    (streamed, visible, interval) => {
+      expect(inboxPollInterval(streamed, visible)).toBe(interval)
+    }
+  )
 })

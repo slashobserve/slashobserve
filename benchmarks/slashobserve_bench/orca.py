@@ -16,7 +16,6 @@ from pydantic import ConfigDict, Field, model_validator
 from slashobserve_bench.adapter import MCP_SOURCES_FILE, RunOptions, knock_on_of, mcp_source_settings, mcp_sources_yaml, read_causes
 from slashobserve_bench.server import LABEL
 
-DATASET = "orca-bench/orca-bench"
 REPORT_PATH = "/app/report.md"
 CODE_DIR = "/app/opentelemetry-demo"
 ENV_READY = "/tmp/env-ready"

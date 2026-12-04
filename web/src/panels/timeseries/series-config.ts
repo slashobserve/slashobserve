@@ -103,7 +103,7 @@ const swatchLine: Record<FieldConfig["lineStyle"], LineStyle> = {
 
 type PartColors = Pick<StyledSeries, "lineColor" | "fillColor" | "pointColor">
 
-export function partColors(
+function partColors(
   color: string,
   config: Pick<FieldConfig, "lineColor" | "fillColor" | "pointColor">
 ): PartColors {

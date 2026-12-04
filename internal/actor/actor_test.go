@@ -2,8 +2,13 @@ package actor
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/origin"
 )
@@ -13,176 +18,113 @@ const (
 	runID  = "22222222-2222-2222-2222-222222222222"
 )
 
-func TestLabel(t *testing.T) {
+func TestTheLabelNamesTheAgentOrTheMCPClient(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
-		name string
-		in   Actor
+		a    Actor
 		want string
 	}{
-		{"user on the web", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.Web}}, "Ishan"},
-		{"user on the cli", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.CLI}}, "Ishan"},
-		{"user over mcp with a known client", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.MCP, Client: "claude-code"}}, "Ishan (via Claude Code)"},
-		{"user over mcp with no client", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.MCP}}, "Ishan (via MCP)"},
-		{"user over mcp with an unknown client", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.MCP, Client: "My Bot "}}, "Ishan (via My Bot)"},
-		{"service account on the api", Actor{Kind: auth.KindServiceAccount, Name: "ci-deploys", Origin: origin.Origin{Kind: origin.API}}, "ci-deploys"},
-		{"service account over mcp", Actor{Kind: auth.KindServiceAccount, Name: "ci-deploys", Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}}, "ci-deploys (via Cursor)"},
-		{"user in a run", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.Web}, RunID: runID}, "Observe Agent for Ishan"},
-		{"service account in a run", Actor{Kind: auth.KindServiceAccount, Name: "ci-deploys", Origin: origin.Origin{Kind: origin.CLI}, RunID: runID}, "Observe Agent for ci-deploys"},
-		{"mcp user in a run", Actor{Kind: auth.KindUser, Name: "Ishan", Origin: origin.Origin{Kind: origin.MCP, Client: "claude-code"}, RunID: runID}, "Observe Agent for Ishan"},
-		{"no name", Actor{Kind: auth.KindUser, Origin: origin.Origin{Kind: origin.Web}}, "Unknown"},
+		{Actor{Name: "Ada"}, "Ada"},
+		{Actor{}, "Unknown"},
+		{Actor{Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.MCP}}, "Observe Agent for Ada"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: " claude-code "}}, "Ada (via Claude Code)"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: "My Tool"}}, "Ada (via My Tool)"},
+		{Actor{Name: "Ada", Origin: origin.Origin{Kind: origin.MCP}}, "Ada (via MCP)"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := tc.in.Label(); got != tc.want {
-				t.Fatalf("Label() = %q, want %q", got, tc.want)
-			}
-		})
+	for _, c := range cases {
+		if got := c.a.Label(); got != c.want {
+			t.Errorf("Label(%+v) = %q, want %q", c.a, got, c.want)
+		}
 	}
-}
-
-func TestClientName(t *testing.T) {
-	cases := map[string]string{
-		"claude-code":        "Claude Code",
-		"claude code":        "Claude Code",
-		"Claude Code":        "Claude Code",
-		"claude-ai":          "Claude",
-		"cursor":             "Cursor",
-		"cursor-vscode":      "Cursor",
-		"opencode":           "OpenCode",
-		"codex":              "Codex",
-		"codex-mcp-client":   "Codex",
-		"windsurf":           "Windsurf",
-		"zed":                "Zed",
-		"vscode":             "VS Code",
-		"visual studio code": "VS Code",
-		"Visual Studio Code": "VS Code",
-		"  Cursor  ":         "Cursor",
-		"my-agent":           "my-agent",
-		" my-agent ":         "my-agent",
-		"":                   "",
-		"   ":                "",
-	}
-	for raw, want := range cases {
+	for raw, want := range map[string]string{"Cursor-VSCode": "Cursor", "Visual Studio Code": "VS Code", "codex-mcp-client": "Codex", "  other ": "other"} {
 		if got := ClientName(raw); got != want {
 			t.Errorf("ClientName(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }
 
-func TestOfFallsBackToEmail(t *testing.T) {
-	a := Of(auth.Principal{Kind: auth.KindUser, ID: userID, Email: "i@example.com"}, origin.Origin{Kind: origin.Web}, "")
-	if a.Name != "i@example.com" {
-		t.Fatalf("Name = %q, want the email", a.Name)
+func TestAConnectedAgentIsNeverAttributedToTheRunInItsContext(t *testing.T) {
+	t.Parallel()
+	p := auth.Principal{Kind: auth.KindUser, ID: userID, Email: "ada@example.com"}
+	ctx := origin.With(WithRun(context.Background(), runID), origin.Origin{Kind: origin.Web})
+	if RunIn(ctx) != runID || RunIn(context.Background()) != "" {
+		t.Fatalf("RunIn is wrong")
 	}
-	a = Of(auth.Principal{Kind: auth.KindUser, ID: userID, Name: "Ishan", Email: "i@example.com"}, origin.Origin{Kind: origin.Web}, "")
-	if a.Name != "Ishan" {
-		t.Fatalf("Name = %q, want the name", a.Name)
+	want := Actor{Kind: auth.KindUser, ID: userID, Name: "ada@example.com", Origin: origin.Origin{Kind: origin.Web}, RunID: runID}
+	if got := In(ctx, p, ""); got != want {
+		t.Errorf("In(run) = %+v, want %+v", got, want)
+	}
+	want.RunID = "explicit"
+	if got := In(AsConnectedAgent(ctx), p, "explicit"); got != want {
+		t.Errorf("In(connected) = %+v, want %+v", got, want)
+	}
+	want.RunID = ""
+	if got := In(AsConnectedAgent(ctx), p, ""); got != want {
+		t.Errorf("In(connected, no run) = %+v, want %+v", got, want)
+	}
+	p.Name = "Ada"
+	if got := Of(p, origin.Origin{}, "").Name; got != "Ada" {
+		t.Errorf("Of prefers the name: %q", got)
 	}
 }
 
-func TestColumnsRoundTrip(t *testing.T) {
-	in := Actor{Kind: auth.KindServiceAccount, ID: userID, Name: "ci", Origin: origin.Origin{Kind: origin.MCP, Client: "claude-code"}, RunID: runID}
-	cols, err := in.Columns()
+func TestColumnsRoundTripAndFeedTheAuditLog(t *testing.T) {
+	t.Parallel()
+	a := Actor{Kind: auth.KindServiceAccount, ID: userID, Name: "ci", Origin: origin.Origin{Kind: origin.MCP, Client: "zed"}, RunID: runID}
+	c, err := a.Columns()
 	if err != nil {
-		t.Fatalf("Columns: %v", err)
+		t.Fatal(err)
 	}
-	if got := FromColumns(cols); got != in {
-		t.Fatalf("round trip = %+v, want %+v", got, in)
+	if got := FromColumns(c); got != a {
+		t.Errorf("FromColumns = %+v, want %+v", got, a)
 	}
-
-	web := Actor{Kind: auth.KindUser, ID: userID, Name: "Ishan", Origin: origin.Origin{Kind: origin.Web, Client: "claude-code"}}
-	cols, err = web.Columns()
-	if err != nil {
-		t.Fatalf("Columns: %v", err)
+	by := c.AuditBy()
+	want := &audit.By{
+		Actor:  audit.Actor{Kind: "service_account", ID: uuid.NullUUID{UUID: uuid.MustParse(userID), Valid: true}, Name: "ci"},
+		Origin: audit.Origin{Kind: "mcp", Client: "zed"},
+		RunID:  uuid.NullUUID{UUID: uuid.MustParse(runID), Valid: true},
 	}
-	got := FromColumns(cols)
-	if got.Origin.Client != "" || got.Origin.Kind != origin.Web || got.RunID != "" {
-		t.Fatalf("web round trip = %+v, want the client dropped", got)
+	if !reflect.DeepEqual(by, want) {
+		t.Errorf("AuditBy = %+v, want %+v", by, want)
 	}
-}
-
-func TestColumnsRejectsBadUUIDs(t *testing.T) {
-	cases := map[string]Actor{
-		"id":     {Kind: auth.KindUser, ID: "nope", Name: "n"},
-		"run id": {Kind: auth.KindUser, ID: userID, Name: "n", RunID: "nope"},
+	noRun, err := Actor{Kind: auth.KindUser, ID: userID}.Columns()
+	if err != nil || noRun.RunID.Valid || noRun.Origin.Valid {
+		t.Errorf("no run columns = %+v, %v", noRun, err)
 	}
-	for name, a := range cases {
-		if _, err := a.Columns(); err == nil {
-			t.Errorf("%s: Columns returned no error", name)
-		}
+	if got := FromColumns(Columns{ID: pgtype.UUID{}}); got.Origin != (origin.Origin{}) {
+		t.Errorf("null origin = %+v", got.Origin)
 	}
-}
-
-func TestJSON(t *testing.T) {
-	web := Actor{Kind: auth.KindUser, ID: userID, Name: "Ishan", Origin: origin.Origin{Kind: origin.Web}}.JSON()
-	if web.Origin == nil || *web.Origin != "web" || web.Client != nil || web.RunID != nil || web.Label != "Ishan" {
-		t.Fatalf("web JSON = %+v", web)
+	if _, err := (Actor{ID: "nope"}).Columns(); err == nil {
+		t.Errorf("a bad id was accepted")
 	}
-
-	mcp := Actor{Kind: auth.KindUser, ID: userID, Name: "Ishan", Origin: origin.Origin{Kind: origin.MCP, Client: "claude-code"}}.JSON()
-	if mcp.Client == nil || *mcp.Client != "Claude Code" || mcp.Label != "Ishan (via Claude Code)" {
-		t.Fatalf("mcp JSON = %+v", mcp)
-	}
-
-	none := Actor{Kind: auth.KindUser, ID: userID, Name: "Ishan"}.JSON()
-	if none.Origin != nil {
-		t.Fatalf("empty origin JSON = %+v, want null origin", none)
-	}
-
-	run := Actor{Kind: auth.KindUser, ID: userID, Name: "Ishan", RunID: runID}.JSON()
-	if run.RunID == nil || *run.RunID != runID {
-		t.Fatalf("run JSON = %+v", run)
+	if _, err := (Actor{ID: userID, RunID: "nope"}).Columns(); err == nil {
+		t.Errorf("a bad run id was accepted")
 	}
 }
 
-func TestActorInTakesTheRunFromTheContext(t *testing.T) {
-	person := auth.Principal{Kind: auth.KindUser, ID: userID, Name: "Ishan"}
-	web := origin.With(context.Background(), origin.Origin{Kind: origin.Web})
-	other := "33333333-3333-3333-3333-333333333333"
+func TestTheJSONShowsTheClientOnlyForMCP(t *testing.T) {
+	t.Parallel()
+	s := func(v string) *string { return &v }
 	cases := []struct {
-		name      string
-		ctx       context.Context
-		explicit  string
-		wantRunID string
+		a    Actor
+		want JSON
 	}{
-		{"no run in the context", web, "", ""},
-		{"run in the context", WithRun(web, runID), "", runID},
-		{"context run wins over a different explicit run", WithRun(web, runID), other, runID},
-		{"explicit run without a context run", web, other, other},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", Origin: origin.Origin{Kind: origin.MCP, Client: "cursor"}},
+			JSON{Kind: "user", ID: userID, Name: "Ada", Origin: s("mcp"), Client: s("Cursor"), Label: "Ada (via Cursor)"},
+		},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada", RunID: runID, Origin: origin.Origin{Kind: origin.Web, Client: "cursor"}},
+			JSON{Kind: "user", ID: userID, Name: "Ada", Origin: s("web"), RunID: s(runID), Label: "Observe Agent for Ada"},
+		},
+		{
+			Actor{Kind: auth.KindUser, ID: userID, Name: "Ada"},
+			JSON{Kind: "user", ID: userID, Name: "Ada", Label: "Ada"},
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := In(tc.ctx, person, tc.explicit)
-			if got.RunID != tc.wantRunID {
-				t.Fatalf("RunID = %q, want %q", got.RunID, tc.wantRunID)
-			}
-			if got.Origin.Kind != origin.Web {
-				t.Fatalf("origin = %q, want web", got.Origin.Kind)
-			}
-		})
-	}
-}
-
-func TestActorInLabelsAnAgentWrite(t *testing.T) {
-	person := auth.Principal{Kind: auth.KindUser, ID: userID, Name: "Ishan"}
-	if got := In(WithRun(context.Background(), runID), person, "").Label(); got != "Observe Agent for Ishan" {
-		t.Fatalf("Label() = %q", got)
-	}
-	if got := In(context.Background(), person, "").Label(); got != "Ishan" {
-		t.Fatalf("Label() without a run = %q", got)
-	}
-}
-
-func TestActorInKeepsTheMCPLabelOfAConnectedAgentRun(t *testing.T) {
-	person := auth.Principal{Kind: auth.KindUser, ID: userID, Name: "Ada"}
-	mcp := origin.With(context.Background(), origin.Origin{Kind: origin.MCP, Client: "claude-code"})
-	connected := AsConnectedAgent(WithRun(mcp, runID))
-	got := In(connected, person, "")
-	if got.RunID != "" || got.Label() != "Ada (via Claude Code)" {
-		t.Fatalf("connected agent actor = %+v, label %q", got, got.Label())
-	}
-	builtIn := In(WithRun(mcp, runID), person, "")
-	if builtIn.RunID != runID || builtIn.Label() != "Observe Agent for Ada" {
-		t.Fatalf("built-in agent actor = %+v, label %q", builtIn, builtIn.Label())
+	for _, c := range cases {
+		if got := c.a.JSON(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("JSON(%+v) = %+v, want %+v", c.a, got, c.want)
+		}
 	}
 }

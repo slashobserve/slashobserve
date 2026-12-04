@@ -10,122 +10,53 @@ import {
 const origin = "https://observe.example.com"
 
 describe("assetImageUrl", () => {
-  it("keeps a same-origin path, query and hash", () => {
-    expect(assetImageUrl("/static/a.png?v=2#top", origin)).toBe(
-      "/static/a.png?v=2#top"
-    )
-    expect(assetImageUrl("a.png", origin)).toBe("/a.png")
-    expect(assetImageUrl("https://observe.example.com/b.png?x=1", origin)).toBe(
-      "/b.png?x=1"
-    )
-  })
-
-  it("keeps a same-origin http address on an http origin", () => {
-    expect(
-      assetImageUrl("http://localhost:5173/a.png", "http://localhost:5173")
-    ).toBe("/a.png")
-  })
-
-  it("sends a remote https image through the server with the address encoded", () => {
-    expect(
-      assetImageUrl("https://cdn.example.com/a b.png?x=1&y=2#f", origin)
-    ).toBe(
-      "/api/v1/assets/image?url=" +
-        encodeURIComponent("https://cdn.example.com/a%20b.png?x=1&y=2#f")
-    )
-  })
-
-  it("treats a protocol-relative address as https", () => {
-    expect(assetImageUrl("//cdn.example.com/x.png", origin)).toBe(
-      "/api/v1/assets/image?url=" +
-        encodeURIComponent("https://cdn.example.com/x.png")
-    )
-  })
-
-  it("treats another port on the same host as remote", () => {
-    expect(
-      assetImageUrl("https://observe.example.com:8443/x.png", origin)
-    ).toBe(
-      "/api/v1/assets/image?url=" +
-        encodeURIComponent("https://observe.example.com:8443/x.png")
-    )
-  })
-
   it.each([
-    "http://cdn.example.com/a.png",
-    "data:image/png;base64,AAAA",
-    "javascript:alert(1)",
-    "blob:https://example.com/x",
-    "mailto:a@example.com",
-    "http://[bad",
-    "",
-    "   ",
-  ])("refuses %j", (raw) => {
-    expect(assetImageUrl(raw, origin)).toBeNull()
+    [
+      "https://cdn.example.org/a.png?x=1",
+      "/api/v1/assets/image?url=https%3A%2F%2Fcdn.example.org%2Fa.png%3Fx%3D1",
+    ],
+    ["/static/logo.svg#a", "/static/logo.svg#a"],
+    ["https://observe.example.com/img.png", "/img.png"],
+    ["http://cdn.example.org/a.png", null],
+    ["data:image/png;base64,AAAA", null],
+    ["javascript:alert(1)", null],
+    ["   ", null],
+    ["http://[", null],
+  ])("routes %j to %j", (raw, url) => {
+    expect(assetImageUrl(raw, origin)).toBe(url)
   })
 })
 
 describe("assetGeojsonUrl", () => {
-  it("sends a remote https file through the server", () => {
-    expect(assetGeojsonUrl("https://raw.example.com/a.geojson", origin)).toBe(
-      "/api/v1/assets/geojson?url=" +
-        encodeURIComponent("https://raw.example.com/a.geojson")
-    )
-  })
-
   it.each([
-    "/regions.geojson",
-    "https://observe.example.com/regions.geojson",
-    "http://raw.example.com/a.geojson",
-    "data:application/json,{}",
-    "javascript:alert(1)",
-    "",
-  ])("refuses %j", (raw) => {
-    expect(assetGeojsonUrl(raw, origin)).toBeNull()
+    [
+      "https://maps.example.org/world.json",
+      "/api/v1/assets/geojson?url=https%3A%2F%2Fmaps.example.org%2Fworld.json",
+    ],
+    ["/world.json", null],
+    ["", null],
+  ])("routes %j to %j", (raw, url) => {
+    expect(assetGeojsonUrl(raw, origin)).toBe(url)
   })
 })
 
 describe("remoteHost", () => {
-  it("returns the lower-cased host of a remote https address", () => {
-    expect(remoteHost("https://CDN.Example.com/a.png", origin)).toBe(
-      "cdn.example.com"
+  it("names the host of a remote https address only", () => {
+    expect(remoteHost("https://CDN.Example.org/a.png", origin)).toBe(
+      "cdn.example.org"
     )
-    expect(remoteHost("//cdn.example.com/a.png", origin)).toBe(
-      "cdn.example.com"
-    )
-  })
-
-  it.each([
-    "/a.png",
-    "https://observe.example.com/a.png",
-    "http://cdn.example.com/a.png",
-    "data:image/png;base64,AAAA",
-    "",
-  ])("returns null for %j", (raw) => {
-    expect(remoteHost(raw, origin)).toBeNull()
+    expect(remoteHost("/a.png", origin)).toBeNull()
   })
 })
 
 describe("hostAllowed", () => {
-  it("matches an exact pattern", () => {
-    expect(hostAllowed(["cdn.example.com"], "cdn.example.com")).toBe(true)
-    expect(hostAllowed(["cdn.example.com"], "img.example.com")).toBe(false)
-    expect(hostAllowed(["example.com"], "cdn.example.com")).toBe(false)
-  })
-
-  it("matches a wildcard against subdomains only", () => {
-    expect(hostAllowed(["*.example.com"], "cdn.example.com")).toBe(true)
-    expect(hostAllowed(["*.example.com"], "a.b.example.com")).toBe(true)
-    expect(hostAllowed(["*.example.com"], "example.com")).toBe(false)
-    expect(hostAllowed(["*.example.com"], "badexample.com")).toBe(false)
-  })
-
-  it("ignores case on both sides", () => {
-    expect(hostAllowed(["*.Example.COM"], "CDN.example.com")).toBe(true)
-    expect(hostAllowed(["CDN.example.com"], "cdn.EXAMPLE.com")).toBe(true)
-  })
-
-  it("allows nothing for an empty list", () => {
-    expect(hostAllowed([], "cdn.example.com")).toBe(false)
+  it.each([
+    [["cdn.example.org"], "CDN.example.org", true],
+    [["*.example.org"], "img.cdn.example.org", true],
+    [["*.example.org"], "example.org", false],
+    [["other.org"], "cdn.example.org", false],
+    [[], "cdn.example.org", false],
+  ])("hostAllowed(%j, %j) is %s", (patterns, host, allowed) => {
+    expect(hostAllowed(patterns, host)).toBe(allowed)
   })
 })

@@ -150,10 +150,6 @@ func cutRunes(s string, n int) string {
 	return strings.TrimRight(string([]rune(s)[:n]), " \t")
 }
 
-func EvidenceSpec(title string, from, to time.Time, panels []json.RawMessage) (*spec.Dashboard, error) {
-	return EvidenceSpecWith(title, from, to, panels, nil)
-}
-
 func EvidenceSpecWith(title string, from, to time.Time, panels []json.RawMessage, variables []spec.Variable) (*spec.Dashboard, error) {
 	placed := make([]map[string]json.RawMessage, len(panels))
 	for i, raw := range panels {

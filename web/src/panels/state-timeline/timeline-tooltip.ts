@@ -1,7 +1,7 @@
 import { tooltipRows, type TooltipSort } from "../timeseries/tooltip-rows"
 import { segmentAt, type Segment, type TimelineRow } from "./timeline-model"
 
-export const maxTooltipEntries = 10
+const maxTooltipEntries = 10
 
 export type TooltipEntry = { row: number; name: string; segment: Segment }
 

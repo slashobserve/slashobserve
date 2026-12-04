@@ -1,341 +1,234 @@
-import type { ReactNode } from "react"
-import { QueryClientProvider } from "@tanstack/react-query"
-import { act, renderHook, waitFor } from "@testing-library/react"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { act, screen } from "@testing-library/react"
+import { Toaster } from "sonner"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { dashboardKeys, threadKeys } from "@/api/keys"
-import { testQueryClient } from "@/test/render"
+import { dashboardKeys } from "@/api/keys"
+import { must } from "@/panels/must"
+import { FakeEventSource } from "@/test/fake-event-source"
+import {
+  envelopeFixture,
+  fakeServer,
+  problem,
+  session,
+} from "@/test/fake-server"
+import { renderWithProviders, testQueryClient } from "@/test/render"
 
+import { useDeletedDashboards } from "./deleted-store"
 import { useDashboardEvents } from "./use-dashboard-events"
 
-const router = vi.hoisted(() => ({
-  state: { matches: [] },
-  navigate: vi.fn(),
-  invalidate: vi.fn(),
-}))
+const spec = {
+  specVersion: "0" as const,
+  title: "Shop",
+  time: { from: "now-1h", to: "now" },
+  panels: [],
+}
 
-const session = vi.hoisted(() => ({ authenticated: true }))
+function Probe({ pinned }: { pinned?: number | undefined }) {
+  const { status } = useDashboardEvents("dash1", { pinnedVersion: pinned })
+  return (
+    <>
+      <p>status: {status}</p>
+      <Toaster />
+    </>
+  )
+}
 
-vi.mock("@/lib/auth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/auth")>()),
-  refreshSession: () => Promise.resolve({ session, changed: false }),
-}))
+const settle = () => act(() => vi.advanceTimersByTimeAsync(0))
 
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  useRouter: () => router,
-}))
+function stream() {
+  return must(FakeEventSource.open().at(-1))
+}
 
-type Listener = (event: Event) => void
+function emit(name: string, data?: unknown) {
+  act(() => stream().emit(name, data))
+}
 
-class FakeEventSource {
-  static instances: FakeEventSource[] = []
-  static readonly CONNECTING = 0
-  static readonly CLOSED = 2
-  closed = false
-  readyState = 1
-  onerror: (() => void) | null = null
-  readonly url: string
-  private listeners = new Map<string, Listener[]>()
-
-  constructor(url: string) {
-    this.url = url
-    FakeEventSource.instances.push(this)
-  }
-
-  addEventListener(name: string, listener: Listener) {
-    this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener])
-  }
-
-  close() {
-    this.closed = true
-    this.readyState = 2
-  }
-
-  send(name: string, data: unknown) {
-    for (const listener of this.listeners.get(name) ?? []) {
-      listener(new MessageEvent(name, { data: JSON.stringify(data) }))
+async function live(
+  routes: Parameters<typeof fakeServer>[0] = {},
+  pinned?: number
+) {
+  const server = fakeServer({
+    "GET /auth/session": session("editor"),
+    "GET /dashboards/{id}": envelopeFixture(spec),
+    ...routes,
+  })
+  const queryClient = testQueryClient()
+  queryClient.setQueryData(dashboardKeys.latest("dash1"), envelopeFixture(spec))
+  const invalidated: unknown[] = []
+  const invalidate = queryClient.invalidateQueries.bind(queryClient)
+  vi.spyOn(queryClient, "invalidateQueries").mockImplementation(
+    (filters, options) => {
+      invalidated.push(filters?.queryKey)
+      return invalidate(filters, options)
     }
-  }
+  )
+  const app = renderWithProviders(<Probe pinned={pinned} />, {
+    queryClient,
+    route: { path: "/d/$dashboardId/{-$slug}", url: "/d/dash1/shop?version=2" },
+  })
+  await settle()
+  emit("ready", { dashboard_id: "dash1", latest_version: 3 })
+  await settle()
+  invalidated.length = 0
+  return { ...app, server, queryClient, invalidated }
 }
-
-function pageTransition(type: "pagehide" | "pageshow", persisted: boolean) {
-  return Object.assign(new Event(type), { persisted })
-}
-
-function openSources() {
-  return FakeEventSource.instances.filter((source) => !source.closed)
-}
-
-function openSource() {
-  const [source] = openSources()
-  if (source === undefined) throw new Error("no open event source")
-  return source
-}
-
-function wrapperWith(client = testQueryClient()) {
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
-  }
-}
-
-const wrapper = wrapperWith()
 
 beforeEach(() => {
-  FakeEventSource.instances = []
-  vi.stubGlobal("EventSource", FakeEventSource)
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
+  FakeEventSource.instances.length = 0
 })
 
-afterEach(() => vi.unstubAllGlobals())
-
-it("closes the dashboard stream while the page sits in the back/forward cache and reopens it when the page returns", () => {
-  const { result } = renderHook(() => useDashboardEvents("d1", {}), {
-    wrapper,
-  })
-  act(() =>
-    openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
-  )
-  expect(result.current.status).toBe("live")
-
-  act(() => {
-    window.dispatchEvent(pageTransition("pagehide", true))
-  })
-  expect(openSources()).toHaveLength(0)
-
-  act(() => {
-    window.dispatchEvent(pageTransition("pageshow", true))
-  })
-  expect(openSources()).toHaveLength(1)
-  expect(openSources()[0]?.url).toBe("/api/v1/dashboards/d1/events")
+afterEach(() => {
+  vi.useRealTimers()
+  useDeletedDashboards.setState({ deletedBy: {}, heldDrafts: {} })
 })
 
-it("refetches the dashboard and the list when the dashboard moves to another folder", () => {
-  const client = testQueryClient()
-  const invalidate = vi.spyOn(client, "invalidateQueries")
-  renderHook(() => useDashboardEvents("d1", {}), {
-    wrapper: wrapperWith(client),
-  })
-  act(() =>
-    openSource().send("dashboard.moved", {
-      type: "dashboard.moved",
-      dashboard_id: "d1",
-    })
-  )
-  const refetched = invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-  expect(refetched).toEqual(
-    expect.arrayContaining([dashboardKeys.latest("d1"), dashboardKeys.list()])
-  )
-})
+const latest = ["dashboards", "dash1", "latest"]
+const history = ["dashboards", "dash1", "history"]
+const revisions = ["dashboards", "dash1", "revisions"]
+const list = ["dashboards", "list"]
 
-it("closes the stream 15 seconds after the tab is hidden and catches up when it is shown again", () => {
-  vi.useFakeTimers()
-  let hidden = false
-  const visibility = vi
-    .spyOn(document, "hidden", "get")
-    .mockImplementation(() => hidden)
-  try {
-    const client = testQueryClient()
-    const invalidate = vi.spyOn(client, "invalidateQueries")
-    renderHook(() => useDashboardEvents("d1", {}), {
-      wrapper: wrapperWith(client),
-    })
-    act(() =>
-      openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
+describe("the dashboard event stream", () => {
+  it("goes live on ready and refetches only when it is behind", async () => {
+    const { invalidated } = await live()
+    expect(screen.getByText("status: live")).toBeInTheDocument()
+    expect(stream().url).toBe("/api/v1/dashboards/dash1/events")
+    emit("ready", { dashboard_id: "dash1", latest_version: 5 })
+    expect(invalidated).toEqual(
+      expect.arrayContaining([latest, list, history, revisions])
     )
+  })
 
-    hidden = true
+  it.each([
+    ["resync", [latest, history, revisions, ["proposals"]]],
+    ["dashboard.moved", [latest, list]],
+    ["comment.created", [expect.arrayContaining(["dashboard:dash1"])]],
+    [
+      "revision.updated",
+      [revisions, expect.arrayContaining(["dashboard:dash1"])],
+    ],
+    ["proposal.updated", [["proposals"]]],
+  ])("invalidates what %s changed", async (name, keys) => {
+    const { invalidated } = await live()
+    emit(name, { dashboard_id: "dash1" })
+    expect(invalidated).toEqual(expect.arrayContaining(keys))
+  })
+
+  it("announces a newer version once and ignores an older one", async () => {
+    const { invalidated } = await live()
+    emit("version.created", {
+      dashboard_id: "dash1",
+      version: 3,
+      summary: "Old",
+      author: { name: "Ada" },
+    })
+    expect(invalidated).toEqual([])
+    emit("version.created", {
+      dashboard_id: "dash1",
+      version: 4,
+      summary: "Fix",
+      author: { name: "Bo" },
+    })
+    await settle()
+    expect(screen.getByText("Updated to version 4")).toBeInTheDocument()
+    expect(screen.getByText("Fix by Bo")).toBeInTheDocument()
+    expect(invalidated).toEqual(expect.arrayContaining([latest, history, list]))
+  })
+
+  it("offers the latest version to a viewer of an older one", async () => {
+    const { router } = await live({}, 2)
+    emit("version.created", {
+      dashboard_id: "dash1",
+      version: 4,
+      summary: "",
+      author: { name: "Bo" },
+    })
+    await settle()
+    expect(screen.getByText("Version 4 is available")).toBeInTheDocument()
+    expect(screen.getByText("By Bo")).toBeInTheDocument()
+    act(() => screen.getByRole("button", { name: "View latest" }).click())
+    await settle()
+    expect(router?.state.location.search).toEqual({})
+  })
+
+  it("marks the dashboard deleted when its deletion is announced and confirmed", async () => {
+    const { queryClient } = await live({
+      "GET /dashboards/{id}": problem(404, "not_found"),
+    })
+    emit("dashboard.deleted", { dashboard_id: "dash1", author: { name: "Bo" } })
+    await settle()
+    expect(screen.getByText("Bo deleted this dashboard")).toBeInTheDocument()
+    expect(useDeletedDashboards.getState().deletedBy).toEqual({ dash1: "Bo" })
+    expect(queryClient.getQueryData(latest)).toBeUndefined()
+  })
+
+  it("reopens at once when the server ends the stream's lifetime", async () => {
+    await live()
+    const first = stream()
+    emit("closed", { reason: "lifetime" })
+    expect(first.closed).toBe(true)
+    expect(stream()).not.toBe(first)
+  })
+
+  it("drops the dashboard when access is lost", async () => {
+    const { queryClient } = await live({
+      "GET /dashboards/{id}": problem(403, "forbidden"),
+    })
+    emit("closed", { reason: "access_lost" })
+    await settle()
+    expect(queryClient.getQueryData(latest)).toBeUndefined()
+    expect(FakeEventSource.open()).toEqual([])
+  })
+
+  it("keeps the dashboard and retries after a transient close", async () => {
+    await live()
+    emit("closed", { reason: "access_lost" })
+    await settle()
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(FakeEventSource.open()).toHaveLength(1)
+  })
+
+  it("reports reconnecting after a grace period and retries with backoff", async () => {
+    const { server } = await live()
+    const first = stream()
+    first.readyState = FakeEventSource.CONNECTING
+    act(() => first.onerror?.())
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    expect(screen.getByText("status: reconnecting")).toBeInTheDocument()
+    first.readyState = FakeEventSource.CLOSED
+    act(() => first.onerror?.())
+    await settle()
+    expect(server.calls("GET", "/auth/session").length).toBeGreaterThan(0)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(stream()).not.toBe(first)
+    emit("ready", { dashboard_id: "dash1", latest_version: 3 })
+    expect(screen.getByText("status: live")).toBeInTheDocument()
+  })
+
+  it("stops retrying when the session has ended", async () => {
+    await live({ "GET /auth/session": { authenticated: false } })
+    emit("closed", { reason: "other" })
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(FakeEventSource.open()).toEqual([])
+  })
+
+  it("closes while the tab stays hidden and reopens when shown", async () => {
+    await live()
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true)
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"))
-      vi.advanceTimersByTime(14_999)
     })
-    expect(openSources()).toHaveLength(1)
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
-    expect(openSources()).toHaveLength(0)
-
-    hidden = false
-    invalidate.mockClear()
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(FakeEventSource.open()).toEqual([])
+    expect(screen.getByText("status: connecting")).toBeInTheDocument()
+    hidden.mockReturnValue(false)
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    expect(openSources()).toHaveLength(1)
-    act(() =>
-      openSource().send("ready", { dashboard_id: "d1", latest_version: 1 })
-    )
-    const refetched = invalidate.mock.calls.map(
-      ([filters]) => filters?.queryKey
-    )
-    expect(refetched).toEqual(
-      expect.arrayContaining([
-        dashboardKeys.history("d1"),
-        threadKeys.list("dashboard:d1"),
-        dashboardKeys.revisions("d1"),
-      ])
-    )
-  } finally {
-    visibility.mockRestore()
-    vi.useRealTimers()
-  }
-})
-
-it("refetches the dashboard and the list on every reconnect, so a move made while the stream was closed is caught up", () => {
-  const client = testQueryClient()
-  client.setQueryData(dashboardKeys.latest("d1"), { version: { version: 3 } })
-  const invalidate = vi.spyOn(client, "invalidateQueries")
-  renderHook(() => useDashboardEvents("d1", {}), {
-    wrapper: wrapperWith(client),
-  })
-  const refetched = () =>
-    invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-
-  act(() =>
-    openSource().send("ready", { dashboard_id: "d1", latest_version: 3 })
-  )
-  expect(refetched()).not.toContainEqual(dashboardKeys.latest("d1"))
-
-  act(() => {
-    window.dispatchEvent(pageTransition("pagehide", true))
-  })
-  act(() => {
-    window.dispatchEvent(pageTransition("pageshow", true))
-  })
-  act(() =>
-    openSource().send("ready", { dashboard_id: "d1", latest_version: 3 })
-  )
-  expect(refetched()).toEqual(
-    expect.arrayContaining([dashboardKeys.latest("d1"), dashboardKeys.list()])
-  )
-})
-
-it.each(["comment.created", "comment.updated", "revision.updated"])(
-  "refetches the dashboard's threads on %s",
-  (event) => {
-    const client = testQueryClient()
-    const invalidate = vi.spyOn(client, "invalidateQueries")
-    renderHook(() => useDashboardEvents("d1", {}), {
-      wrapper: wrapperWith(client),
+    expect(FakeEventSource.open()).toHaveLength(1)
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"))
     })
-    act(() => openSource().send(event, { dashboard_id: "d1" }))
-    expect(
-      invalidate.mock.calls.map(([filters]) => filters?.queryKey)
-    ).toContainEqual(threadKeys.list("dashboard:d1"))
-  }
-)
-
-it("checks the dashboard as soon as its stream ends, so a dashboard the caller lost shows as gone without waiting for a reconnect", async () => {
-  const requested: string[] = []
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((request: Request) => {
-      requested.push(new URL(request.url).pathname)
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ error: "dashboard not found", code: "not_found" }),
-          { status: 404, headers: { "Content-Type": "application/json" } }
-        )
-      )
-    })
-  )
-  router.invalidate.mockClear()
-  renderHook(() => useDashboardEvents("d1", {}), {
-    wrapper: wrapperWith(testQueryClient()),
+    expect(FakeEventSource.open()).toEqual([])
   })
-  const source = openSource()
-  act(() => source.send("ready", { dashboard_id: "d1", latest_version: 1 }))
-
-  source.readyState = FakeEventSource.CONNECTING
-  act(() => source.onerror?.())
-  await waitFor(() => expect(router.invalidate).toHaveBeenCalledTimes(1))
-  expect(requested).toEqual(["/api/v1/dashboards/d1"])
-
-  act(() => source.onerror?.())
-  await Promise.resolve()
-  expect(requested).toEqual(["/api/v1/dashboards/d1"])
-})
-
-function answerDashboardReadsWith(status: number, code: string) {
-  const requested: string[] = []
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((request: Request) => {
-      requested.push(new URL(request.url).pathname)
-      return Promise.resolve(
-        new Response(JSON.stringify({ error: code, code }), {
-          status,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
-    })
-  )
-  return requested
-}
-
-function liveStream() {
-  const rendered = renderHook(() => useDashboardEvents("d1", {}), {
-    wrapper: wrapperWith(testQueryClient()),
-  })
-  const source = openSource()
-  act(() => source.send("ready", { dashboard_id: "d1", latest_version: 1 }))
-  return { source, ...rendered }
-}
-
-it("reopens the stream at once, without checking the dashboard, when the server says it closed it at its lifetime", () => {
-  const requested = answerDashboardReadsWith(404, "not_found")
-  const { source, result } = liveStream()
-
-  act(() => source.send("closed", { reason: "lifetime" }))
-
-  expect(source.closed).toBe(true)
-  expect(openSources()).toHaveLength(1)
-  expect(openSources()[0]).not.toBe(source)
-  expect(result.current.status).toBe("live")
-  expect(requested).toEqual([])
-})
-
-it("stops the stream and shows the dashboard as gone when the server says the caller lost access", async () => {
-  const requested = answerDashboardReadsWith(403, "forbidden_role")
-  router.invalidate.mockClear()
-  const { source } = liveStream()
-
-  act(() => source.send("closed", { reason: "access_lost" }))
-
-  await waitFor(() => expect(router.invalidate).toHaveBeenCalledTimes(1))
-  expect(requested).toEqual(["/api/v1/dashboards/d1"])
-  expect(source.closed).toBe(true)
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-  expect(FakeEventSource.instances).toHaveLength(1)
-})
-
-it("sends the caller to sign in when access was lost because the session ended", async () => {
-  answerDashboardReadsWith(401, "unauthenticated")
-  router.invalidate.mockClear()
-  session.authenticated = false
-  try {
-    const { source } = liveStream()
-
-    act(() => source.send("closed", { reason: "access_lost" }))
-
-    await waitFor(() => expect(router.invalidate).toHaveBeenCalledTimes(1))
-    expect(FakeEventSource.instances).toHaveLength(1)
-  } finally {
-    session.authenticated = true
-  }
-})
-
-it("reconnects after a delay when the server closed the stream for any other reason", async () => {
-  vi.useFakeTimers()
-  try {
-    const { source } = liveStream()
-
-    act(() => source.send("closed", { reason: "stopping" }))
-    expect(source.closed).toBe(true)
-    await act(() => vi.advanceTimersByTimeAsync(499))
-    expect(openSources()).toHaveLength(0)
-
-    await act(() => vi.advanceTimersByTimeAsync(501))
-    expect(openSources()).toHaveLength(1)
-  } finally {
-    vi.useRealTimers()
-  }
 })

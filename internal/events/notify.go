@@ -24,10 +24,7 @@ func Notify(ctx context.Context, q *dbsqlc.Queries, seq int64, live *Event) erro
 	if n.Seq == 0 && live == nil {
 		return errEmptyNotice
 	}
-	payload, err := json.Marshal(n)
-	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
-	}
+	payload, _ := json.Marshal(n)
 	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: Channel, Payload: string(payload)}); err != nil {
 		return fmt.Errorf("notify event: %w", err)
 	}

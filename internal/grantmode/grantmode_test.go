@@ -5,30 +5,24 @@ import (
 	"testing"
 )
 
-func TestFromDefaultsToDirectWithoutAMode(t *testing.T) {
-	if got := From(context.Background()); got != Direct {
-		t.Fatalf("From(empty context) = %q, want direct", got)
-	}
-}
-
-func TestFromReturnsTheModeCarriedByTheContext(t *testing.T) {
-	for _, m := range []Mode{Direct, Propose} {
-		if got := From(With(context.Background(), m)); got != m {
-			t.Errorf("From(With(%q)) = %q", m, got)
+func TestOnlyProposeParsesAsProposeAndEverythingElseIsDirect(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]Mode{"propose": Propose, "direct": Direct, "": Direct, "Propose": Direct, "other": Direct} {
+		if got := Parse(raw); got != want {
+			t.Errorf("Parse(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }
 
-func TestParseTakesExactlyProposeAsPropose(t *testing.T) {
-	for in, want := range map[string]Mode{
-		"propose": Propose,
-		"direct":  Direct,
-		"":        Direct,
-		"PROPOSE": Direct,
-		"other":   Direct,
-	} {
-		if got := Parse(in); got != want {
-			t.Errorf("Parse(%q) = %q, want %q", in, got, want)
+func TestAContextCarriesItsModeAndDefaultsToDirect(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		want Mode
+	}{"unset": {ctx, Direct}, "empty": {With(ctx, ""), Direct}, "propose": {With(ctx, Propose), Propose}, "direct": {With(ctx, Direct), Direct}} {
+		if got := From(c.ctx); got != c.want {
+			t.Errorf("%s: From = %q, want %q", name, got, c.want)
 		}
 	}
 }

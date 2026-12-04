@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import type { Folder } from "@/folders/queries"
-import { addPill, encodePills } from "@/logs/pills"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { encodePills, type Pill } from "@/logs/pills"
+import { fixture } from "@/test/api-fixtures"
 
 import {
   defaultTitle,
@@ -14,151 +15,235 @@ import {
   tracesDraft,
   type SearchDraft,
 } from "./draft"
-import { must } from "@/test/must"
+import { folderLabel } from "./folder-label"
+import { savedSearchLocation } from "./links"
 
-const range = { from: "now-6h", to: "now" }
+const range = { from: "now-1h", to: "now" }
 
-function folder(id: string, extra: Partial<Folder> = {}, create = true) {
-  return {
+function folder(
+  id: string,
+  options: { create?: boolean; personal?: boolean; general?: boolean } = {}
+) {
+  return fixture(componentSchemas.Folder, {
     id,
     title: id,
-    general: false,
-    personal: false,
-    permissions: { comment: true, edit: create, manage: create, create },
-    ...extra,
-  } as Folder
+    personal: options.personal ?? false,
+    general: options.general ?? false,
+    permissions: {
+      manage: false,
+      edit: false,
+      comment: false,
+      create: options.create ?? true,
+    },
+  })
 }
 
-const pills = must(
-  encodePills(
-    addPill([], {
-      kind: "is",
-      field: "service",
-      value: "checkout",
-      negate: false,
-      pinned: false,
-      paused: false,
-    })
-  )
-)
+const savedLogs = fixture(componentSchemas.SavedSearch, {
+  id: "s1",
+  kind: "logs",
+  datasource_uid: "loki",
+  query: '{app="cart"}',
+  filters: {},
+  from: "now-1h",
+  to: "now",
+})
 
 describe("defaultTitle", () => {
-  it("is the first 80 characters of the query on one line", () => {
-    const draft = {
+  it.each<[string, SearchDraft, string]>([
+    [
+      "the query",
+      { kind: "logs", datasource_uid: "l", query: "error", ...range },
+      "error",
+    ],
+    [
+      "the query with control characters and runs of spaces flattened",
+      {
+        kind: "logs",
+        datasource_uid: "l",
+        query: "  a\n\tb   c\u0007 ",
+        ...range,
+      },
+      "a b c",
+    ],
+    [
+      "the trace service and span when there is no query",
+      {
+        kind: "traces",
+        datasource_uid: "t",
+        filters: { service: "cart", span: "GET /checkout" },
+        ...range,
+      },
+      "cart GET /checkout",
+    ],
+    [
+      "nothing when a trace search has no filters",
+      { kind: "traces", datasource_uid: "t", ...range },
+      "",
+    ],
+  ])("titles a search by %s", (_, draft, title) => {
+    expect(defaultTitle(draft)).toBe(title)
+  })
+
+  it("cuts a long query to 80 characters without splitting one", () => {
+    const query = `${"😀".repeat(79)} ${"x".repeat(10)}`
+    const title = defaultTitle({
       kind: "logs",
-      datasource_uid: "es",
-      query: `${"a".repeat(100)}\nb`,
-    } as SearchDraft
-    expect(defaultTitle(draft)).toBe("a".repeat(80))
-    expect(defaultTitle({ ...draft, query: "level:error\n\tand  x" })).toBe(
-      "level:error and x"
-    )
+      datasource_uid: "l",
+      query,
+      ...range,
+    })
+    expect(Array.from(title)).toHaveLength(79)
+    expect(title).toBe("😀".repeat(79))
+  })
+})
+
+describe("matchesSaved", () => {
+  const draft: SearchDraft = {
+    kind: "logs",
+    datasource_uid: "loki",
+    query: '{app="cart"}',
+    ...range,
+  }
+
+  it("matches a draft with the saved query, range and filters", () => {
+    expect(matchesSaved(draft, savedLogs)).toBe(true)
+    expect(
+      matchesSaved({ ...draft, filters: { errors: false } }, savedLogs)
+    ).toBe(true)
   })
 
-  it("cuts by characters, not code units", () => {
-    const draft = {
-      kind: "logs",
-      datasource_uid: "es",
-      query: "\u{1F600}".repeat(90),
-    } as SearchDraft
-    expect(Array.from(defaultTitle(draft))).toHaveLength(80)
+  it.each<[string, Partial<SearchDraft>]>([
+    ["query", { query: "{}" }],
+    ["start", { from: "now-6h" }],
+    ["end", { to: "now-5m" }],
+    ["columns", { filters: { columns: ["level"] } }],
+    ["service", { filters: { service: "cart" } }],
+    ["span", { filters: { span: "GET" } }],
+    ["minimum", { filters: { min: "10ms" } }],
+    ["maximum", { filters: { max: "1s" } }],
+    ["errors only", { filters: { errors: true } }],
+    ["table mode", { filters: { mode: "table" } }],
+  ])("tells a changed %s apart", (_, change) => {
+    expect(matchesSaved({ ...draft, ...change }, savedLogs)).toBe(false)
   })
 
-  it("names a trace search without a query by its service and span", () => {
-    const draft = {
-      kind: "traces",
-      datasource_uid: "tempo",
-      filters: { service: "checkout", span: "POST /pay" },
-    } as SearchDraft
-    expect(defaultTitle(draft)).toBe("checkout POST /pay")
-  })
-
-  it("is empty when there is nothing to name it by", () => {
-    const draft = { kind: "traces", datasource_uid: "tempo" } as SearchDraft
-    expect(defaultTitle(draft)).toBe("")
+  it("treats a missing query as the saved null query", () => {
+    expect(
+      matchesSaved(
+        { kind: "traces", datasource_uid: "t", ...range },
+        { query: null, filters: {}, ...range }
+      )
+    ).toBe(true)
   })
 })
 
 describe("saveTargets", () => {
-  it("offers only folders where the caller can create", () => {
-    const targets = saveTargets([folder("a"), folder("b", {}, false)])
-    expect(targets.choices.map((choice) => choice.id)).toEqual(["a"])
+  it.each([
+    [
+      "the personal folder first",
+      [
+        folder("a"),
+        folder("g", { general: true }),
+        folder("p", { personal: true }),
+      ],
+      "p",
+    ],
+    [
+      "the General folder next",
+      [folder("a"), folder("g", { general: true })],
+      "g",
+    ],
+    ["the first folder otherwise", [folder("a"), folder("b")], "a"],
+    [
+      "nothing when no folder takes a new search",
+      [folder("p", { personal: true, create: false })],
+      null,
+    ],
+  ])("picks %s", (_, folders, initial) => {
+    expect(saveTargets(folders).initial).toBe(initial)
   })
 
-  it("starts on the personal folder, then General, then the first", () => {
-    const personal = folder("mine", { personal: true })
-    const general = folder("general", { general: true })
-    const other = folder("other")
-    expect(saveTargets([other, general, personal]).initial).toBe("mine")
-    expect(saveTargets([other, general]).initial).toBe("general")
-    expect(saveTargets([other]).initial).toBe("other")
-    expect(saveTargets([]).initial).toBeNull()
-  })
-})
-
-describe("saveBlockedText", () => {
-  it("says why when no folder takes a new search", () => {
-    expect(saveBlockedText([folder("a", {}, false)])).toBe(noSaveFolderText)
-    expect(saveBlockedText([])).toBe(noSaveFolderText)
+  it("offers only the folders the person can create in", () => {
+    const choices = saveTargets([
+      folder("a"),
+      folder("b", { create: false }),
+    ]).choices
+    expect(choices.map((choice) => choice.id)).toEqual(["a"])
   })
 
-  it("stays quiet while folders load and when one takes a search", () => {
+  it("says why saving is blocked only once folders load without a target", () => {
     expect(saveBlockedText(undefined)).toBeUndefined()
     expect(saveBlockedText([folder("a")])).toBeUndefined()
+    expect(saveBlockedText([folder("a", { create: false })])).toBe(
+      noSaveFolderText
+    )
   })
 })
 
 describe("logsDraft", () => {
-  it("has nothing to save before a query runs", () => {
+  it("needs a query", () => {
+    expect(logsDraft({ uid: "loki", type: "loki", search: {}, range })).toEqual(
+      { blocked: "no-query" }
+    )
+  })
+
+  it("saves the query, columns and range", () => {
     expect(
-      logsDraft({ uid: "es", type: "elasticsearch", search: {}, range })
-    ).toEqual({ blocked: "no-query" })
-  })
-
-  it("folds the filter pills into the query and keeps the columns", () => {
-    const result = logsDraft({
-      uid: "es",
-      type: "elasticsearch",
-      search: { q: "level:error", f: pills, cols: "host,message" },
-      range,
-    })
-    expect(result).toEqual({
-      draft: {
-        kind: "logs",
-        datasource_uid: "es",
-        query: 'level:error and service:"checkout"',
-        filters: { columns: ["host", "message"] },
-        from: "now-6h",
-        to: "now",
-      },
-    })
-  })
-
-  it("sends no filters when no column is chosen", () => {
-    const result = logsDraft({
-      uid: "loki",
-      type: "loki",
-      search: { q: '{app="shop"}' },
-      range,
-    })
-    expect(result).toEqual({
+      logsDraft({
+        uid: "loki",
+        type: "loki",
+        search: { q: '{app="cart"}', cols: "level,msg" },
+        range,
+      })
+    ).toEqual({
       draft: {
         kind: "logs",
         datasource_uid: "loki",
-        query: '{app="shop"}',
-        filters: undefined,
-        from: "now-6h",
-        to: "now",
+        query: '{app="cart"}',
+        filters: { columns: ["level", "msg"] },
+        ...range,
       },
     })
   })
 
-  it("is blocked when the pills cannot be applied to the query", () => {
+  it("folds active pills into the saved query", () => {
+    const pill: Pill = {
+      id: "p1",
+      kind: "is",
+      field: "level",
+      value: "error",
+      negate: false,
+      pinned: false,
+      paused: false,
+    }
+    const result = logsDraft({
+      uid: "es",
+      type: "elasticsearch",
+      search: { q: "status:500", f: encodePills([pill]) },
+      range,
+    })
+    expect(result).toMatchObject({ draft: { kind: "logs" } })
+    const query = "draft" in result ? result.draft.query : undefined
+    expect(query).toContain("status:500")
+    expect(query).toContain("level")
+    expect(query).not.toBe("status:500")
+  })
+
+  it("refuses pills the query language cannot carry", () => {
+    const pill: Pill = {
+      id: "p1",
+      kind: "is",
+      field: "level",
+      value: "error",
+      negate: false,
+      pinned: false,
+      paused: false,
+    }
     expect(
       logsDraft({
         uid: "es",
         type: "elasticsearch",
-        search: { q: "lucene: level:error", f: pills },
+        search: { q: '{"match_all":{}}', f: encodePills([pill]) },
         range,
       })
     ).toEqual({ blocked: "pills" })
@@ -166,128 +251,173 @@ describe("logsDraft", () => {
 })
 
 describe("tracesDraft", () => {
-  const search = {
-    service: "checkout",
-    span: "POST /pay",
-    min: "250ms",
-    max: "2s",
-    errors: "1" as const,
-    q: '{ resource.service.name = "checkout" }',
-  }
-
-  it("keeps the filters and the query", () => {
-    expect(tracesDraft({ uid: "tempo", search, range })).toEqual({
+  it("saves every trace filter that is set", () => {
+    expect(
+      tracesDraft({
+        uid: "tempo",
+        search: {
+          q: "{ .http.status = 500 }",
+          service: "cart",
+          span: "GET",
+          min: "10ms",
+          max: "2s",
+          errors: "1",
+        },
+        range,
+      })
+    ).toEqual({
       kind: "traces",
       datasource_uid: "tempo",
-      query: search.q,
+      query: "{ .http.status = 500 }",
       filters: {
-        service: "checkout",
-        span: "POST /pay",
-        min: "250ms",
+        service: "cart",
+        span: "GET",
+        min: "10ms",
         max: "2s",
         errors: true,
       },
-      from: "now-6h",
-      to: "now",
+      ...range,
     })
   })
 
-  it("keeps the SQL of the SQL view on ClickHouse", () => {
-    const sql = "SELECT TraceId FROM otel_traces WHERE $__timeFilter(Timestamp)"
-    const draft = tracesDraft({
-      uid: "ch",
-      search: { q: sql },
-      range,
-    })
-    expect(draft.query).toBe(sql)
-  })
-
-  it("leaves the query out of a ClickHouse search of fields", () => {
-    const draft = tracesDraft({
-      uid: "ch",
-      search: { service: "checkout" },
-      range,
-    })
-    expect(JSON.parse(JSON.stringify(draft))).not.toHaveProperty("query")
-  })
-
-  it("leaves out errors when it is not set", () => {
-    const draft = tracesDraft({
-      uid: "tempo",
-      search: { service: "checkout" },
-      range,
-    })
-    expect(
-      (JSON.parse(JSON.stringify(draft)) as { filters: unknown }).filters
-    ).toEqual({
-      service: "checkout",
+  it("leaves out filters that are not set", () => {
+    expect(tracesDraft({ uid: "tempo", search: {}, range })).toEqual({
+      kind: "traces",
+      datasource_uid: "tempo",
+      filters: {},
+      ...range,
     })
   })
 })
 
 describe("metricsDraft", () => {
-  it("saves the query that ran with its range", () => {
-    expect(metricsDraft({ uid: "prom", search: { q: "up" }, range })).toEqual({
-      draft: {
-        kind: "metrics",
-        datasource_uid: "prom",
-        query: "up",
-        filters: undefined,
-        from: "now-6h",
+  it.each([
+    [{}, { blocked: "no-query" }],
+    [
+      { q: "up" },
+      {
+        draft: {
+          kind: "metrics",
+          datasource_uid: "prom",
+          query: "up",
+          ...range,
+        },
+      },
+    ],
+    [
+      { q: "up", mode: "table" as const },
+      {
+        draft: {
+          kind: "metrics",
+          datasource_uid: "prom",
+          query: "up",
+          filters: { mode: "table" },
+          ...range,
+        },
+      },
+    ],
+  ])("drafts %j", (search, expected) => {
+    expect(metricsDraft({ uid: "prom", search, range })).toEqual(expected)
+  })
+})
+
+describe("savedSearchLocation", () => {
+  it("opens a logs search with its query, columns, range and id", () => {
+    expect(
+      savedSearchLocation({
+        ...savedLogs,
+        filters: { columns: ["level", "msg"] },
+      })
+    ).toEqual({
+      to: "/logs/$datasourceUid",
+      params: { datasourceUid: "loki" },
+      search: {
+        q: '{app="cart"}',
+        cols: "level,msg",
+        from: "now-1h",
         to: "now",
+        saved: "s1",
       },
     })
   })
 
-  it("keeps the table mode", () => {
-    const saved = metricsDraft({
-      uid: "prom",
-      search: { q: "up", mode: "table" },
-      range,
+  it("opens a logs search without a query or columns", () => {
+    expect(savedSearchLocation({ ...savedLogs, query: null }).search).toEqual({
+      from: "now-1h",
+      to: "now",
+      saved: "s1",
     })
-    expect("draft" in saved && saved.draft.filters).toEqual({ mode: "table" })
-  })
-
-  it("is blocked until a query has run", () => {
-    expect(metricsDraft({ uid: "prom", search: {}, range })).toEqual({
-      blocked: "no-query",
-    })
-  })
-})
-
-describe("matchesSaved", () => {
-  const saved = {
-    query: "level:error",
-    filters: { columns: ["host"] },
-    from: "now-6h",
-    to: "now",
-  }
-  const draft: SearchDraft = {
-    kind: "logs",
-    datasource_uid: "es",
-    query: "level:error",
-    filters: { columns: ["host"] },
-    from: "now-6h",
-    to: "now",
-  }
-
-  it("is true for the search as it was saved", () => {
-    expect(matchesSaved(draft, saved)).toBe(true)
-  })
-
-  it("treats no columns the same whether the filters are missing or empty", () => {
-    const bare = { ...draft }
-    delete bare.filters
-    expect(matchesSaved(bare, { ...saved, filters: {} })).toBe(true)
   })
 
   it.each([
-    ["query", { query: "level:warn" }],
-    ["range", { from: "now-1h" }],
-    ["columns", { filters: { columns: ["host", "message"] } }],
-    ["trace filters", { filters: { service: "checkout" } }],
-    ["metrics mode", { filters: { mode: "table" as const } }],
-  ])("is false when the %s changed", (_name, change) => {
-    expect(matchesSaved({ ...draft, ...change }, saved)).toBe(false)
+    [{}, undefined],
+    [{ mode: "table" as const }, "table"],
+  ])("opens a metrics search with filters %j", (filters, mode) => {
+    const location = savedSearchLocation({
+      ...savedLogs,
+      kind: "metrics",
+      datasource_uid: "prom",
+      query: "up",
+      filters,
+    })
+    expect(location.to).toBe("/explore/metrics/$datasourceUid")
+    expect(location.search).toEqual({
+      q: "up",
+      mode,
+      from: "now-1h",
+      to: "now",
+      saved: "s1",
+    })
+  })
+
+  it("opens a trace search with every filter", () => {
+    const location = savedSearchLocation({
+      ...savedLogs,
+      kind: "traces",
+      datasource_uid: "tempo",
+      query: "{}",
+      filters: {
+        service: "cart",
+        span: "GET",
+        min: "1ms",
+        max: "1s",
+        errors: true,
+      },
+    })
+    expect(location).toEqual({
+      to: "/traces/$datasourceUid",
+      params: { datasourceUid: "tempo" },
+      search: {
+        service: "cart",
+        span: "GET",
+        min: "1ms",
+        max: "1s",
+        errors: "1",
+        q: "{}",
+        from: "now-1h",
+        to: "now",
+        saved: "s1",
+      },
+    })
+  })
+
+  it("opens a trace search with no filters", () => {
+    expect(
+      savedSearchLocation({
+        ...savedLogs,
+        kind: "traces",
+        query: null,
+        filters: {},
+      }).search
+    ).toEqual({ from: "now-1h", to: "now", saved: "s1" })
+  })
+})
+
+describe("folderLabel", () => {
+  it.each([
+    [{ personal: true, title: "ada@example.com" }, "My Dashboards"],
+    [{ personal: false, title: "Payments" }, "Payments"],
+  ])("labels %j as %s", (folder, label) => {
+    expect(folderLabel(folder)).toBe(label)
   })
 })

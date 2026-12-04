@@ -1,183 +1,59 @@
 package harness
 
 import (
-	"context"
+	"bytes"
 	"log/slog"
-	"os"
 	"strings"
-	"sync"
 	"testing"
 )
 
-type record struct {
-	level slog.Level
-	msg   string
-	attrs map[string]any
-}
-
-type recorder struct {
-	mu      sync.Mutex
-	records []record
-	live    chan record
-	preset  []slog.Attr
-	shared  *recorder
-}
-
-func newRecorder() *recorder {
-	r := &recorder{live: make(chan record, 256)}
-	r.shared = r
-	return r
-}
-
-func (r *recorder) logger() *slog.Logger { return slog.New(r) }
-
-func (r *recorder) Enabled(context.Context, slog.Level) bool { return true }
-
-func (r *recorder) Handle(_ context.Context, rec slog.Record) error {
-	entry := record{level: rec.Level, msg: rec.Message, attrs: map[string]any{}}
-	for _, a := range r.preset {
-		entry.attrs[a.Key] = a.Value.Any()
-	}
-	rec.Attrs(func(a slog.Attr) bool {
-		entry.attrs[a.Key] = a.Value.Any()
-		return true
-	})
-	root := r.shared
-	root.mu.Lock()
-	root.records = append(root.records, entry)
-	root.mu.Unlock()
-	root.live <- entry
-	return nil
-}
-
-func (r *recorder) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return &recorder{shared: r.shared, preset: append(append([]slog.Attr{}, r.preset...), attrs...)}
-}
-
-func (r *recorder) WithGroup(string) slog.Handler { return r }
-
-func (r *recorder) all() []record {
-	r.shared.mu.Lock()
-	defer r.shared.mu.Unlock()
-	return append([]record{}, r.shared.records...)
-}
-
-func TestRelay(t *testing.T) {
-	longLine := strings.Repeat("x", 10*1024)
-	tests := []struct {
-		name  string
-		input string
-		want  []record
-	}{
-		{
-			name:  "a json line is logged at its level with its fields",
-			input: `{"level":"warn","msg":"claim failed","attempt":3,"ratio":0.5,"retry":true,"run":"r-1","nested":{"a":1},"list":[1]}` + "\n",
-			want: []record{{level: slog.LevelWarn, msg: "claim failed", attrs: map[string]any{
-				"attempt": int64(3), "ratio": 0.5, "retry": true, "run": "r-1", "component": "harness",
-			}}},
-		},
-		{
-			name:  "every known level is mapped and an unknown one is info",
-			input: `{"level":"debug","msg":"a"}` + "\n" + `{"level":"error","msg":"b"}` + "\n" + `{"level":"info","msg":"c"}` + "\n" + `{"level":"trace","msg":"d"}` + "\n",
-			want: []record{
-				{level: slog.LevelDebug, msg: "a", attrs: map[string]any{"component": "harness"}},
-				{level: slog.LevelError, msg: "b", attrs: map[string]any{"component": "harness"}},
-				{level: slog.LevelInfo, msg: "c", attrs: map[string]any{"component": "harness"}},
-				{level: slog.LevelInfo, msg: "d", attrs: map[string]any{"component": "harness"}},
-			},
-		},
-		{
-			name:  "a plain line is logged as output",
-			input: "listening on :9\n",
-			want: []record{{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{
-				"line": "listening on :9", "component": "harness",
-			}}},
-		},
-		{
-			name:  "a last line without a newline is still logged",
-			input: "bye",
-			want: []record{{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{
-				"line": "bye", "component": "harness",
-			}}},
-		},
-		{
-			name:  "invalid json is a plain line",
-			input: `{"level":"warn","msg":` + "\n",
-			want: []record{{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{
-				"line": `{"level":"warn","msg":`, "component": "harness",
-			}}},
-		},
-		{
-			name:  "json without a string level or msg is a plain line",
-			input: `{"level":3,"msg":"x"}` + "\n" + `{"msg":"x"}` + "\n",
-			want: []record{
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": `{"level":3,"msg":"x"}`, "component": "harness"}},
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": `{"msg":"x"}`, "component": "harness"}},
-			},
-		},
-		{
-			name:  "a child field named component cannot replace the real one",
-			input: `{"level":"info","msg":"m","component":"spoof","truncated":true}` + "\n",
-			want:  []record{{level: slog.LevelInfo, msg: "m", attrs: map[string]any{"component": "harness"}}},
-		},
-		{
-			name:  "windows line endings and blank lines",
-			input: "one\r\n\r\ntwo\r\n",
-			want: []record{
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": "one", "component": "harness"}},
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": "two", "component": "harness"}},
-			},
-		},
-		{
-			name:  "a line over 4 KiB is cut and marked, and the next line is intact",
-			input: longLine + "\nnext\n",
-			want: []record{
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": longLine[:4096], "component": "harness", "truncated": true}},
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": "next", "component": "harness"}},
-			},
-		},
-		{
-			name:  "a line of exactly 4 KiB is not cut",
-			input: longLine[:4096] + "\n",
-			want: []record{
-				{level: slog.LevelInfo, msg: "harness output", attrs: map[string]any{"line": longLine[:4096], "component": "harness"}},
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := newRecorder()
-			relay(strings.NewReader(tt.input), rec.logger())
-			got := rec.all()
-			if len(got) != len(tt.want) {
-				t.Fatalf("got %d records, want %d: %+v", len(got), len(tt.want), got)
+func TestRelayTurnsChildOutputIntoComponentLogLines(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("a", 5000)
+	near := strings.Repeat("b", maxLineBytes+1)
+	input := strings.Join([]string{
+		`{"level":"error","msg":"provider failed","status":502,"ratio":0.5,"big":1e400,"retry":true,"obj":{"x":1},"component":"spoof","truncated":false,"code":"x"}`,
+		`{"level":"debug","msg":"tick"}`,
+		`{"level":"trace","msg":"odd level"}`,
+		`{"msg":"no level"}`,
+		`{"level":"info","msg":"x"} trailing`,
+		"plain text\r",
+		"",
+		"bad \xff byte",
+		long,
+		near,
+		"last without newline",
+	}, "\n")
+	var out bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey {
+				return slog.Attr{}
 			}
-			for i := range tt.want {
-				assertRecord(t, got[i], tt.want[i])
-			}
-		})
+			return a
+		},
+	}))
+	relay(strings.NewReader(input), logger)
+	want := []string{
+		`level=ERROR msg="provider failed" big=1e400 code=x ratio=0.5 retry=true status=502 component=harness`,
+		`level=DEBUG msg=tick component=harness`,
+		`level=INFO msg="odd level" component=harness`,
+		`level=INFO msg="harness output" line="{\"msg\":\"no level\"}" component=harness`,
+		`level=INFO msg="harness output" line="{\"level\":\"info\",\"msg\":\"x\"} trailing" component=harness`,
+		`level=INFO msg="harness output" line="plain text" component=harness`,
+		"level=INFO msg=\"harness output\" line=\"bad \ufffd byte\" component=harness",
+		`level=INFO msg="harness output" line=` + strings.Repeat("a", maxLineBytes) + ` component=harness truncated=true`,
+		`level=INFO msg="harness output" line=` + strings.Repeat("b", maxLineBytes) + ` component=harness truncated=true`,
+		`level=INFO msg="harness output" line="last without newline" component=harness`,
 	}
-}
-
-func assertRecord(t *testing.T, got, want record) {
-	t.Helper()
-	if got.level != want.level || got.msg != want.msg {
-		t.Fatalf("record = %v %q, want %v %q", got.level, got.msg, want.level, want.msg)
+	got := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(got) != len(want) {
+		t.Fatalf("%d lines, want %d:\n%s", len(got), len(want), out.String())
 	}
-	if len(got.attrs) != len(want.attrs) {
-		t.Fatalf("attrs = %v, want %v", got.attrs, want.attrs)
-	}
-	for k, v := range want.attrs {
-		if got.attrs[k] != v {
-			t.Fatalf("attr %q = %v, want %v", k, got.attrs[k], v)
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("line %d:\n got %.200s\nwant %.200s", i, got[i], want[i])
 		}
-	}
-}
-
-func unsetForTest(t *testing.T, name string) {
-	t.Helper()
-	t.Setenv(name, "")
-	if err := os.Unsetenv(name); err != nil {
-		t.Fatal(err)
 	}
 }

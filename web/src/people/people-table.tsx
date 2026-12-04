@@ -21,7 +21,7 @@ function personId(user: User): string {
 
 const actionsWidth = 220
 
-export function peopleColumns(now: number): DataGridColumn<User>[] {
+function peopleColumns(now: number): DataGridColumn<User>[] {
   return [
     {
       id: "name",

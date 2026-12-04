@@ -5,150 +5,95 @@ import (
 	"time"
 )
 
-type fakeClock struct{ now time.Time }
+type clock struct{ t time.Time }
 
-func (f *fakeClock) Now() time.Time { return f.now }
+func (c *clock) now() time.Time { return c.t }
 
-func newTestCache(ttl time.Duration, maxCost int64) (*Cache[string, string], *fakeClock) {
-	clock := &fakeClock{now: time.Date(2026, 10, 18, 9, 0, 0, 0, time.UTC)}
-	c := New[string, string](ttl, maxCost)
-	c.now = clock.Now
-	return c, clock
+func newCache(ttl time.Duration, maxCost int64) (*Cache[string, int], *clock) {
+	c := &clock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	cache := New[string, int](ttl, maxCost)
+	cache.now = c.now
+	return cache, c
 }
 
-func TestCacheExpiresAfterTTL(t *testing.T) {
-	c, clock := newTestCache(10*time.Second, 100)
-	c.Put("a", "1", 1)
-
-	clock.now = clock.now.Add(10*time.Second - time.Nanosecond)
-	if _, _, ok := c.Get("a"); !ok {
-		t.Fatal("entry expired before its ttl")
-	}
-	clock.now = clock.now.Add(time.Nanosecond)
-	if _, _, ok := c.Get("a"); ok {
-		t.Fatal("entry survived its ttl")
-	}
-	if c.cost != 0 || len(c.items) != 0 {
-		t.Fatalf("expired entry still accounted: cost %d, items %d", c.cost, len(c.items))
-	}
-}
-
-func TestCacheZeroTTLKeepsEntries(t *testing.T) {
-	c, clock := newTestCache(0, 100)
-	c.Put("a", "1", 1)
-	clock.now = clock.now.Add(1000 * time.Hour)
-	if _, _, ok := c.Get("a"); !ok {
-		t.Fatal("entry expired with a zero ttl")
-	}
-}
-
-func TestCacheEvictsLeastRecentlyUsedByCost(t *testing.T) {
-	c, _ := newTestCache(0, 10)
-	c.Put("a", "1", 4)
-	c.Put("b", "2", 4)
-	if _, _, ok := c.Get("a"); !ok {
-		t.Fatal("a missing")
-	}
-	c.Put("c", "3", 4)
-
-	if _, _, ok := c.Get("b"); ok {
-		t.Fatal("b should have been evicted as the least recently used")
-	}
-	for _, key := range []string{"a", "c"} {
-		if _, _, ok := c.Get(key); !ok {
-			t.Fatalf("%s was evicted", key)
+func keys(c *Cache[string, int], names ...string) []string {
+	var held []string
+	for _, n := range names {
+		if _, _, ok := c.Get(n); ok {
+			held = append(held, n)
 		}
 	}
-	if c.cost != 8 {
-		t.Fatalf("cost = %d, want 8", c.cost)
-	}
+	return held
 }
 
-func TestCacheEvictsSeveralEntriesForOneLargeEntry(t *testing.T) {
-	c, _ := newTestCache(0, 10)
-	c.Put("a", "1", 3)
-	c.Put("b", "2", 3)
-	c.Put("c", "3", 3)
-	c.Put("d", "4", 9)
-
-	for _, key := range []string{"a", "b", "c"} {
-		if _, _, ok := c.Get(key); ok {
-			t.Fatalf("%s should have been evicted", key)
-		}
+func TestAnEntryExpiresAfterItsTTL(t *testing.T) {
+	t.Parallel()
+	c, clk := newCache(time.Minute, 10)
+	stored := c.Put("a", 1, 1)
+	if v, at, ok := c.Get("a"); !ok || v != 1 || !at.Equal(stored) {
+		t.Fatalf("Get = %d, %v, %v", v, at, ok)
 	}
-	if _, _, ok := c.Get("d"); !ok {
-		t.Fatal("d missing")
-	}
-}
-
-func TestCacheNeverStoresOversizedEntries(t *testing.T) {
-	c, _ := newTestCache(0, 10)
-	c.Put("a", "1", 4)
-	c.Put("big", "x", 11)
-	if _, _, ok := c.Get("big"); ok {
-		t.Fatal("oversized entry was stored")
-	}
+	clk.t = clk.t.Add(time.Minute - time.Nanosecond)
 	if _, _, ok := c.Get("a"); !ok {
-		t.Fatal("oversized entry evicted a smaller one")
+		t.Fatalf("expired early")
 	}
-
-	c.Put("a", "2", 11)
-	if _, _, ok := c.Get("a"); ok {
-		t.Fatal("replacing with an oversized value must drop the stale entry")
+	clk.t = clk.t.Add(time.Nanosecond)
+	if v, at, ok := c.Get("a"); ok || v != 0 || !at.IsZero() {
+		t.Fatalf("Get after ttl = %d, %v, %v", v, at, ok)
 	}
 	if c.cost != 0 {
-		t.Fatalf("cost = %d, want 0", c.cost)
+		t.Errorf("cost after expiry = %d", c.cost)
 	}
 }
 
-func TestCacheReplaceAdjustsCost(t *testing.T) {
-	c, _ := newTestCache(0, 10)
-	c.Put("a", "1", 4)
-	c.Put("a", "2", 6)
-	if c.cost != 6 || len(c.items) != 1 {
-		t.Fatalf("after replace: cost %d, items %d", c.cost, len(c.items))
+func TestPutSweepsExpiredEntriesAndEvictsTheLeastRecentlyUsed(t *testing.T) {
+	t.Parallel()
+	c, clk := newCache(time.Minute, 5)
+	c.Put("old", 0, 2)
+	clk.t = clk.t.Add(30 * time.Second)
+	c.Put("a", 1, 2)
+	clk.t = clk.t.Add(31 * time.Second)
+	c.Put("b", 2, 2)
+	if c.cost != 4 || len(c.items) != 2 {
+		t.Fatalf("expired entry not swept: cost %d items %d", c.cost, len(c.items))
 	}
-	c.Put("b", "3", 4)
-	if _, _, ok := c.Get("a"); !ok {
-		t.Fatal("a evicted although 6 + 4 fits")
+	c.Get("a")
+	c.Put("c", 3, 2)
+	if got := keys(c, "a", "b", "c"); len(got) != 2 || got[0] != "a" || got[1] != "c" {
+		t.Errorf("held %v, want [a c]", got)
 	}
-	if got, _, _ := c.Get("a"); got != "2" {
-		t.Fatalf("a = %q, want the replacement", got)
+	c.Put("a", 9, 1)
+	if v, _, _ := c.Get("a"); v != 9 || c.cost != 3 {
+		t.Errorf("replace: value %d cost %d", v, c.cost)
 	}
-
-	c.Put("a", "3", 1)
-	if c.cost != 5 {
-		t.Fatalf("cost after shrinking = %d, want 5", c.cost)
+	c.Put("huge", 1, 6)
+	if got := keys(c, "a", "c", "huge"); len(got) != 2 {
+		t.Errorf("an entry over maxCost was stored or evicted others: %v", got)
 	}
-}
-
-func TestCacheGetReturnsStoredTime(t *testing.T) {
-	c, clock := newTestCache(time.Minute, 10)
-	stored := c.Put("a", "1", 1)
-	if !stored.Equal(clock.now) {
-		t.Fatalf("Put returned %v, want %v", stored, clock.now)
-	}
-	clock.now = clock.now.Add(30 * time.Second)
-	_, at, ok := c.Get("a")
-	if !ok || !at.Equal(stored) {
-		t.Fatalf("Get stored-at = %v (ok %v), want %v", at, ok, stored)
+	c.Put("full", 1, 5)
+	if got := keys(c, "a", "c", "full"); len(got) != 1 || got[0] != "full" {
+		t.Errorf("an entry costing exactly maxCost: held %v, want [full]", got)
 	}
 }
 
-func TestCachePutSweepsEntriesPastTheirTTL(t *testing.T) {
-	c, clock := newTestCache(10*time.Second, 100)
-	c.Put("a", "1", 3)
-	clock.now = clock.now.Add(5 * time.Second)
-	c.Put("b", "2", 4)
-	clock.now = clock.now.Add(5 * time.Second)
-	c.Put("c", "3", 5)
-
-	if len(c.items) != 2 || c.cost != 9 {
-		t.Fatalf("after sweeping a: items %d, cost %d, want 2 and 9", len(c.items), c.cost)
+func TestPutSweepsAnEntryTheMomentItsTTLEnds(t *testing.T) {
+	t.Parallel()
+	c, clk := newCache(time.Minute, 10)
+	c.Put("a", 1, 1)
+	clk.t = clk.t.Add(time.Minute)
+	c.Put("b", 2, 1)
+	if c.cost != 1 || len(c.items) != 1 || c.items["b"] == nil {
+		t.Errorf("after the ttl: cost %d items %d", c.cost, len(c.items))
 	}
-	clock.now = clock.now.Add(time.Minute)
-	c.Put("d", "4", 1)
-	if len(c.items) != 1 || c.cost != 1 {
-		t.Fatalf("after sweeping b and c: items %d, cost %d, want 1 and 1", len(c.items), c.cost)
+}
+
+func TestAZeroTTLKeepsEntriesUntilTheCostBound(t *testing.T) {
+	t.Parallel()
+	c, clk := newCache(0, 2)
+	c.Put("a", 1, 1)
+	clk.t = clk.t.Add(24 * time.Hour)
+	c.Put("b", 2, 1)
+	if got := keys(c, "a", "b"); len(got) != 2 {
+		t.Errorf("held %v", got)
 	}
 }

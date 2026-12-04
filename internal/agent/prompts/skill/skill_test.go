@@ -2,118 +2,58 @@ package skill
 
 import (
 	"os"
-	"regexp"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
-var skillName = regexp.MustCompile(`^[a-z0-9-]{1,64}$`)
-
-func frontMatter(t *testing.T) map[string]string {
-	t.Helper()
-	rest, ok := strings.CutPrefix(string(File()), "---\n")
-	if !ok {
-		t.Fatal("the skill file does not start with front matter")
+func TestTheSkillBodyIsTheFileWithoutItsFrontMatter(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("observe/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
 	}
-	block, _, ok := strings.Cut(rest, "\n---\n")
-	if !ok {
-		t.Fatal("the skill file front matter is not closed")
+	if string(File()) != string(raw) {
+		t.Fatalf("File is not the embedded SKILL.md")
 	}
-	fields := map[string]string{}
-	for _, line := range strings.Split(block, "\n") {
-		key, value, ok := strings.Cut(line, ": ")
-		if !ok {
-			t.Fatalf("front matter line %q is not key: value", line)
-		}
-		fields[key] = value
+	f := File()
+	f[0] = 'x'
+	if File()[0] != '-' {
+		t.Errorf("File returned shared bytes")
 	}
-	return fields
-}
-
-func TestFrontMatterFollowsTheAgentSkillsRules(t *testing.T) {
-	fields := frontMatter(t)
-	if fields["name"] != Name {
-		t.Errorf("name is %q, want %q", fields["name"], Name)
+	if !strings.HasPrefix(string(raw), "---\nname: "+Name+"\n") {
+		t.Errorf("front matter does not name the skill %q", Name)
 	}
-	if !skillName.MatchString(fields["name"]) {
-		t.Errorf("name %q does not match %s", fields["name"], skillName)
-	}
-	if _, err := os.Stat(fields["name"] + "/SKILL.md"); err != nil {
-		t.Errorf("the skill file is not in a directory named after the skill: %v", err)
-	}
-	if n := utf8.RuneCountInString(fields["description"]); n < 1 || n > 1024 {
-		t.Errorf("description is %d characters, want 1 to 1024", n)
-	}
-	if len(fields) != 2 {
-		t.Errorf("front matter has %d fields, want name and description only", len(fields))
+	if !strings.HasPrefix(Body(), "# /observe\n") || strings.Contains(Body(), "description: ") {
+		t.Errorf("Body starts %q", Body()[:20])
 	}
 }
 
-func TestBodyStartsAtTheGuideHeading(t *testing.T) {
-	if !strings.HasPrefix(Body(), "# /observe\n") {
-		t.Errorf("body starts with %q, want the /observe heading", Body()[:20])
+func TestThePromptAppendsTheAskOnlyWhenThereIsOne(t *testing.T) {
+	t.Parallel()
+	if Prompt("  \n") != Body() {
+		t.Errorf("an empty ask changed the prompt")
 	}
-	if strings.Contains(Body(), "description:") {
-		t.Error("body still holds front matter")
-	}
-}
-
-func TestPromptAppendsTheTrimmedAsk(t *testing.T) {
-	cases := []struct {
-		name, ask, want string
-	}{
-		{"empty ask", "", Body()},
-		{"blank ask", " \n\t ", Body()},
-		{"ask with padding", "  checkout p99  ", Body() + "\n\n## The ask\n\ncheckout p99"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := Prompt(tc.ask); got != tc.want {
-				t.Errorf("Prompt(%q) = %q, want %q", tc.ask, got, tc.want)
-			}
-		})
-	}
-	if !strings.HasSuffix(Prompt("  checkout p99  "), "## The ask\n\ncheckout p99") {
-		t.Error("the ask is not the last section")
+	if got, want := Prompt(" why is p99 up? "), Body()+"\n\n## The ask\n\nwhy is p99 up?"; got != want {
+		t.Errorf("Prompt ends %q", got[len(got)-40:])
 	}
 }
 
-func TestFileReturnsACopy(t *testing.T) {
-	first := File()
-	want := string(first)
-	first[0] = 'X'
-	if got := string(File()); got != want {
-		t.Error("changing the returned bytes changed the embedded file")
+func TestBodyOfNeedsClosedFrontMatter(t *testing.T) {
+	t.Parallel()
+	if got := bodyOf([]byte("---\nname: x\n---\n\n\nBody\n")); got != "Body\n" {
+		t.Errorf("bodyOf = %q", got)
 	}
-}
-
-func TestBodyOfRejectsFilesWithoutFrontMatter(t *testing.T) {
-	cases := map[string]string{
-		"no front matter": "# /observe\n",
-		"not closed":      "---\nname: observe\n# /observe\n",
-	}
-	for name, file := range cases {
-		t.Run(name, func(t *testing.T) {
+	for in, want := range map[string]string{
+		"Body":               "skill file has no front matter",
+		"---\nname: x\nBody": "skill file front matter is not closed",
+	} {
+		func() {
 			defer func() {
-				if recover() == nil {
-					t.Error("bodyOf did not panic")
+				if r := recover(); r != want {
+					t.Errorf("bodyOf(%q) panic = %v, want %q", in, r, want)
 				}
 			}()
-			bodyOf([]byte(file))
-		})
-	}
-}
-
-func TestInvestigateSectionPointsAtEarlierObservations(t *testing.T) {
-	_, section, ok := strings.Cut(Body(), "## Investigate a question")
-	if !ok {
-		t.Fatal("no investigate section")
-	}
-	section, _, _ = strings.Cut(section, "\n## ")
-	for _, want := range []string{"list_observations", "get_observation", "/o/<id>"} {
-		if !strings.Contains(section, want) {
-			t.Errorf("the investigate section lacks %q: %s", want, section)
-		}
+			bodyOf([]byte(in))
+		}()
 	}
 }

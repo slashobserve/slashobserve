@@ -46,10 +46,6 @@ func Dashboard(base *url.URL, id, title string) string {
 	return join(base, "d", id)
 }
 
-func Folder(base *url.URL, id string) string {
-	return join(base, "f", id)
-}
-
 func Observation(base *url.URL, id string) string {
 	return join(base, "o", id)
 }
@@ -60,10 +56,6 @@ func Proposal(base *url.URL, id string) string {
 
 func Chat(base *url.URL, requestID string) string {
 	return join(base, "c", requestID)
-}
-
-func Build(base *url.URL, requestID string) string {
-	return join(base, "b", requestID)
 }
 
 func Logs(base *url.URL, datasourceUID string, query url.Values) string {

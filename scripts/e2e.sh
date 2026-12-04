@@ -51,8 +51,8 @@ Usage: scripts/e2e.sh [run|warm|up|browser|down|logs]
            without waiting for health, then return; 'run', 'up' and 'browser'
            adopt that stack within ${WARM_MAX_AGE}s instead of resetting it, so
            the shop's telemetry accumulates while the server image is built
-  run      reset the isolated ${PROJECT} compose stack, boot it, and run the
-           API smoke suite (default); the stack is left running
+  run      reset the isolated ${PROJECT} compose stack, boot it and run the API
+           checks against it (default); the stack is left running
   up       adopt a warm stack, or reuse the running, healthy ${PROJECT} stack, or reset and boot one,
            as soon as Prometheus holds the shop's span metrics and ClickHouse
            holds logs and traces; reuse does not rebuild, so rerun 'run' after
@@ -156,18 +156,9 @@ all_logs() {
   return "$rc"
 }
 
-logs_into() {
-  local var="$1" rc=0
-  shift
-  capture "$var" compose_logs "$@" || rc=$?
-  ((rc != TIMED_OUT)) || fail "docker compose logs timed out after ${LOGS_TIMEOUT}s"
-}
-
 PROM_URL="http://localhost:${SLASHOBSERVE_PROMETHEUS_HOST_PORT}"
 SHOP_URL="http://localhost:${ASTRONOMY_SHOP_HOST_PORT}"
 FAULT_FLAG=paymentFailure
-FRONTEND_JOB=opentelemetry-demo/frontend
-FAULT_SET=0
 
 prom_query() {
   foreground command curl -fsS --max-time 5 -o "$TMP/prom.body" "$PROM_URL/api/v1/query" --data-urlencode "query=$1"
@@ -200,24 +191,12 @@ capture() {
   return "$rc"
 }
 
-capture_merged() {
-  local var="$1" rc=0
-  shift
-  "$@" >"$OUT_FILE" 2>&1 || rc=$?
-  printf -v "$var" '%s' "$(<"$OUT_FILE")"
-  return "$rc"
-}
-
 above() { awk -v v="$1" -v t="$2" 'BEGIN { exit !(v + 0 > t + 0) }'; }
 at_least() { awk -v v="$1" -v t="$2" 'BEGIN { exit !(v + 0 >= t + 0) }'; }
-positive() { above "$1" 0; }
-prom_is() { capture LAST prom_scalar "$1" || true; [[ "$LAST" == "$2" ]]; }
 prom_positive() { prom_above "$1" 0; }
 prom_above() { capture LAST prom_scalar "$1" || true; above "$LAST" "$2"; }
 prom_at_least() { capture LAST prom_scalar "$1" || true; at_least "$LAST" "$2"; }
 ch_is() { capture LAST ch "$1" || true; [[ "$LAST" == "$2" ]]; }
-ch_positive() { capture LAST ch "$1" || true; positive "$LAST"; }
-
 poll_try() {
   local timeout="$1" interval="$2"
   shift 2
@@ -239,16 +218,11 @@ poll() {
   fail "$desc (not true after ${timeout}s, last observed: '${LAST}'${detail})"
 }
 
-is_number() { [[ "$1" =~ ^[0-9.eE+-]+$ ]]; }
-in_band() { awk -v v="$1" -v lo="$2" -v hi="$3" 'BEGIN { exit !(v ~ /^[0-9.eE+-]+$/ && v + 0 >= lo && v + 0 <= hi) }'; }
-
 logs_and_traces_present() {
   ch_is "SELECT (SELECT count() FROM otel.otel_logs) > 0 AND (SELECT count() FROM otel.otel_traces) > 0" 1
 }
 
 SHOP_SERVICES_MIN=10
-SPAN_HISTORY_MINUTES=4
-FAULT_WINDOW_MINUTES=2
 
 shop_post() {
   foreground command curl -s --max-time 30 -o /dev/null -w '%{http_code}' -X POST "$SHOP_URL$1" -H 'content-type: application/json' -d "$2"
@@ -258,11 +232,6 @@ place_order() {
   local user="e2e-$RANDOM$RANDOM" product=OLJCESPC7Z
   shop_post /api/cart "{\"item\":{\"productId\":\"$product\",\"quantity\":1},\"userId\":\"$user\"}" >/dev/null || true
   shop_post /api/checkout "{\"userId\":\"$user\",\"email\":\"e2e@example.com\",\"address\":{\"streetAddress\":\"1600 Amphitheatre Parkway\",\"zipCode\":\"94043\",\"city\":\"Mountain View\",\"state\":\"CA\",\"country\":\"United States\"},\"userCurrency\":\"USD\",\"creditCard\":{\"creditCardNumber\":\"4432-8015-6152-0454\",\"creditCardExpirationMonth\":1,\"creditCardExpirationYear\":2039,\"creditCardCvv\":672}}" || true
-}
-
-order_then() {
-  place_order >/dev/null
-  "$@"
 }
 
 checkout_metrics_present() {
@@ -281,15 +250,6 @@ shop_metrics_present() {
     && service_exported_thrice frontend \
     && service_exported_thrice checkout \
     && service_exported_thrice payment
-}
-
-span_history_held() {
-  prom_above "max(count_over_time(traces_span_metrics_calls_total{service_name=\"frontend\",span_kind=\"SPAN_KIND_SERVER\"}[${SPAN_HISTORY_MINUTES}m]))" $((SPAN_HISTORY_MINUTES - 1))
-}
-
-await_history() {
-  poll 300 "Prometheus holds ${SPAN_HISTORY_MINUTES} minutes of span metrics" span_history_held
-  pass "Prometheus holds ${SPAN_HISTORY_MINUTES} minutes of span metrics"
 }
 
 wait_for_data() {
@@ -389,15 +349,694 @@ boot() {
   fail "server ready ($BASE_URL/readyz did not return 200)"
 }
 
+FIXTURES="$ROOT/e2e/fixtures"
+DEX_URL="http://localhost:${DEX_PORT}"
+RUN_TIMEOUT=120
+STATUS=""
+AUTH=()
+ADMIN_JAR=""
+ADMIN_KEY=""
+EDITOR_KEY=""
+RUN_ID=""
+RUN=""
+E2E_DASHBOARD=""
+PROXY_DASHBOARD=""
+RED_DASHBOARD=""
+FAULT_SET=0
+
+request() {
+  local method="$1" path="$2" data="${3-}" args
+  shift $(($# < 3 ? $# : 3))
+  args=(-sS -o "$TMP/body" -D "$TMP/headers" -w '%{http_code}' -X "$method")
+  if [[ -n "$data" ]]; then args+=(-H 'content-type: application/json' --data-binary "$data"); fi
+  STATUS="$(curl "${args[@]}" ${AUTH[@]+"${AUTH[@]}"} "$@" "$BASE_URL$path" 2>"$TMP/curl.err")" || STATUS=000
+}
+
+as_key() { AUTH=(-H "Authorization: Bearer $1"); }
+as_session() { AUTH=(-b "$1" -H "Origin: $BASE_URL"); }
+as_nobody() { AUTH=(); }
+
+field() { jq -r "$1" "$TMP/body" 2>/dev/null || true; }
+header() { tr -d '\r' <"$TMP/headers" | sed -nE "s/^$1: (.*)$/\1/Ip" | tail -1; }
+body_head() { head -c 600 "$TMP/body" 2>/dev/null || true; }
+
+expect_status() {
+  [[ "$STATUS" == "$1" ]] || fail "$2: expected HTTP $1, got $STATUS: $(body_head)"
+}
+
+expect_error() {
+  expect_status "$1" "$3"
+  [[ "$(field .code)" == "$2" ]] || fail "$3: expected code $2: $(body_head)"
+}
+
+expect_json() {
+  jq -e "$1" "$TMP/body" >/dev/null 2>&1 || fail "$2: $(body_head)"
+}
+
+sign_in() {
+  local jar="$1" email="$2" location form
+  rm -f "$jar"
+  location="$(curl -sS -c "$jar" -b "$jar" -o /dev/null -w '%{redirect_url}' "$BASE_URL/api/v1/auth/login?return_to=/")" || return 1
+  [[ "$location" == "$DEX_URL/dex/auth?"* ]] || return 1
+  curl -sS -c "$jar" -b "$jar" -L -o "$TMP/dex.html" "$location" || return 1
+  form="$(sed -nE 's/.*<form method="post" action="([^"]+)".*/\1/p' "$TMP/dex.html" | sed 's/&amp;/\&/g')"
+  [[ -n "$form" ]] || return 1
+  curl -sS -c "$jar" -b "$jar" -L -o /dev/null -w '%{url_effective}' \
+    --data-urlencode "login=$email" --data-urlencode password=password "$DEX_URL$form"
+}
+
+new_key() {
+  local name="$1" role="$2" account
+  as_session "$ADMIN_JAR"
+  request POST /api/v1/service-accounts "{\"name\":\"$name\"}"
+  expect_status 201 "an Admin creates the service account $name"
+  account="$(field .id)"
+  if [[ "$role" != editor ]]; then
+    request PATCH "/api/v1/service-accounts/$account" "{\"role\":\"$role\"}"
+    expect_status 200 "an Admin makes $name an $role"
+  fi
+  request POST "/api/v1/service-accounts/$account/keys" '{"name":"e2e"}'
+  expect_status 201 "an Admin creates a key for $name"
+}
+
+check_sign_in() {
+  local final jar="$TMP/editor.jar" account key
+  as_nobody
+  request GET /api/v1/me
+  expect_status 401 "an anonymous /me"
+  [[ "$(header www-authenticate)" == Bearer* ]] || fail "a 401 carries a Bearer challenge"
+  pass "an anonymous request is refused with a Bearer challenge"
+
+  ADMIN_JAR="$TMP/admin.jar"
+  final="$(sign_in "$ADMIN_JAR" admin@example.com)" || fail "admin@example.com could not finish the Dex sign-in"
+  [[ "$final" == "$BASE_URL/" ]] || fail "admin@example.com signs in and returns to /, not $final"
+  as_session "$ADMIN_JAR"
+  request GET /api/v1/me
+  expect_status 200 "/me with the Admin's session"
+  expect_json '.kind == "user" and .email == "admin@example.com" and .role == "admin"' "the session is admin@example.com's, an Admin"
+  pass "admin@example.com signs in through Dex as an Admin"
+
+  final="$(sign_in "$TMP/outsider.jar" outsider@example.org)" || fail "outsider@example.org could not finish the Dex sign-in"
+  [[ "$final" == "$BASE_URL/login?error="* ]] || fail "outsider@example.org is sent to the login error page, not $final"
+  as_session "$TMP/outsider.jar"
+  request GET /api/v1/me
+  expect_status 401 "/me after a refused sign-in"
+  pass "a person outside the allowed email domains is refused"
+
+  AUTH=(-b "$ADMIN_JAR" -H 'Origin: http://evil.example')
+  request POST /api/v1/folders '{"title":"e2e cross-origin"}'
+  expect_error 403 csrf_rejected "a cookie mutation from another origin"
+  pass "a cookie-authenticated mutation from another origin is refused"
+
+  new_key "e2e-admin-$RUN_ID" admin
+  ADMIN_KEY="$(field .token)"
+  API_TOKEN="$ADMIN_KEY"
+  new_key "e2e-editor-$RUN_ID" editor
+  EDITOR_KEY="$(field .token)"
+  as_key "$ADMIN_KEY"
+  request GET /api/v1/me
+  expect_status 200 "/me with an Admin key"
+  expect_json '.kind == "service_account" and .role == "admin"' "the key acts as its service account"
+  pass "a service-account key authenticates as its account and role"
+
+  request POST /api/v1/service-accounts '{"name":"e2e-by-key"}'
+  expect_status 403 "a key creating a service account"
+  pass "a key cannot manage service accounts, whatever its role"
+
+  new_key "e2e-revoked-$RUN_ID" viewer
+  account="$(field .key.service_account_id)"
+  key="$(field .token)"
+  as_session "$ADMIN_JAR"
+  request DELETE "/api/v1/service-accounts/$account/keys/$(field .key.id)"
+  [[ "$STATUS" == 204 || "$STATUS" == 200 ]] || fail "an Admin revokes a key: got $STATUS: $(body_head)"
+  as_key "$key"
+  request GET /api/v1/me
+  expect_status 401 "/me with a revoked key"
+  pass "a revoked key is refused"
+
+  final="$(sign_in "$jar" editor@example.com)" || fail "editor@example.com could not finish the Dex sign-in"
+  [[ "$final" == "$BASE_URL/" ]] || fail "editor@example.com signs in and returns to /, not $final"
+  as_session "$jar"
+  request GET /api/v1/me
+  expect_json '.role == "editor"' "editor@example.com signs in as an Editor"
+  request POST /api/v1/auth/logout
+  expect_status 204 "sign-out"
+  request GET /api/v1/me
+  expect_status 401 "/me after sign-out"
+  pass "signing out ends the session"
+}
+
+STORES=(prom prom_tight ch ch_tight loki tempo)
+
+stores_healthy() {
+  local stores
+  stores="$(printf '"%s",' "${STORES[@]}")"
+  request GET /api/v1/datasources
+  LAST="$(field "[.datasources[] | select(.healthy | not) | .uid] | join(\",\")")"
+  [[ "$STATUS" == 200 ]] &&
+    jq -e "[.datasources[] | select(.uid | IN(${stores%,})) | select(.healthy)] | length == ${#STORES[@]}" "$TMP/body" >/dev/null
+}
+
+explore() {
+  request POST "/api/v1/datasources/$1/query" "$(jq -nc --arg q "$2" --arg kind "$3" --arg from "$4" '{query: $q, kind: $kind, from: $from, to: "now"}')"
+}
+
+explore_has() {
+  explore "$1" "$2" "$3" "$4"
+  LAST="$STATUS $(body_head | cut -c1-200)"
+  [[ "$STATUS" == 200 ]] && jq -e "$5" "$TMP/body" >/dev/null 2>&1
+}
+
+check_datasources() {
+  as_key "$ADMIN_KEY"
+  poll 60 "every datasource of the stack is healthy" stores_healthy
+  pass "every datasource of the stack is healthy (${STORES[*]})"
+
+  if grep -Eq 'prometheus:9090|clickhouse:9000|loki:3100|tempo:3200|slashobserve_ro|passwordEnv' "$TMP/body"; then
+    fail "the datasource list leaks a connection detail: $(body_head)"
+  fi
+  pass "the datasource list holds no connection detail"
+
+  poll 60 "Prometheus answers a range query of the shop's request rate" explore_has prom \
+    'sum(rate(traces_span_metrics_calls_total{service_name="frontend",span_kind="SPAN_KIND_SERVER"}[$__rate_interval]))' range now-15m \
+    '[.frames[0].fields[] | select(.name == "Value") | .values[] | select(. != null and . > 0)] | length > 0'
+  pass "Prometheus answers a range query of the shop's request rate through the server"
+  poll 60 "ClickHouse holds spans of the checkout and payment services" explore_has ch \
+    'SELECT ServiceName, count() AS n FROM otel_traces WHERE $__timeFilter(Timestamp) GROUP BY ServiceName' instant now-15m \
+    '[.frames[0].fields[] | select(.name == "ServiceName") | .values[]] | index("checkout") != null and index("payment") != null'
+  pass "ClickHouse answers a SQL query over the shop's spans through the server"
+  poll 120 "Loki holds the frontend's log lines" explore_has loki '{service_name="frontend"}' instant now-15m '.meta.rows > 0'
+  pass "Loki answers a LogQL query over the shop's logs through the server"
+  poll 120 "Tempo holds checkout traces" explore_has tempo '{resource.service.name="checkout"}' instant now-15m '.meta.rows > 0'
+  pass "Tempo answers a TraceQL search over the shop's traces through the server"
+}
+
+create_dashboard() {
+  request POST /api/v1/dashboards "@$1"
+  expect_status 201 "create a dashboard from $(basename "$1")"
+}
+
+with_parent() {
+  jq -c --argjson parent "$2" '. + {parent_version: $parent}' "$1"
+}
+
+check_dashboards() {
+  local id fixture code
+  as_key "$ADMIN_KEY"
+  create_dashboard "$FIXTURES/api/dashboard-valid.json"
+  id="$(field .dashboard.id)"
+  [[ "$(header location)" == "/api/v1/dashboards/$id" ]] || fail "a new dashboard's Location names it"
+  expect_json '.version.version == 1 and .dashboard.folder.general and (.version.unverified.panels | length == 0)' "a new dashboard is version 1 in General, verified"
+  pass "a key creates a verified dashboard in General"
+  E2E_DASHBOARD="$id"
+
+  request POST "/api/v1/dashboards/$id/versions" "$(with_parent "$FIXTURES/api/dashboard-v2.json" 1)"
+  expect_status 201 "save version 2"
+  expect_json '.version.version == 2' "the save is version 2"
+  request POST "/api/v1/dashboards/$id/versions" "$(with_parent "$FIXTURES/api/dashboard-v2.json" 1)"
+  expect_status 200 "repeat the save of version 2"
+  [[ "$(header idempotent-replay)" == true ]] || fail "a repeated save answers Idempotent-Replay: true"
+  pass "a save makes version 2 and its exact repeat replays it"
+
+  request POST "/api/v1/dashboards/$id/versions" "$(with_parent "$FIXTURES/api/dashboard-valid.json" 1)"
+  expect_error 409 version_conflict "a save on a stale parent"
+  expect_json '.latest_version == 2' "the conflict names the latest version"
+  pass "a save on a stale parent is a version conflict naming the latest version"
+
+  request POST "/api/v1/dashboards/$id/versions/1/restore" '{"parent_version":2}'
+  expect_status 201 "restore version 1"
+  request GET "/api/v1/dashboards/$id"
+  expect_json '.dashboard.latest_version == 3 and .dashboard.title == "E2E dashboard"' "the restore is version 3 with version 1's title"
+  request GET "/api/v1/dashboards/$id/versions"
+  expect_json '[.versions[].version] | sort == [1, 2, 3]' "the dashboard lists its three versions"
+  pass "restoring version 1 saves it again as version 3"
+
+  for fixture in invalid-schema:schema failing-query:query_invalid unknown-ds:unknown_datasource \
+    ch-insert:query_forbidden ch-multi:query_forbidden empty-query:query_empty nul:schema legacy:schema \
+    broken-variables:variable_failed; do
+    code="${fixture#*:}"
+    fixture="${fixture%%:*}"
+    request POST /api/v1/dashboards "@$FIXTURES/api/dashboard-$fixture.json"
+    expect_error 422 invalid_spec "creating dashboard-$fixture.json"
+    expect_json "[.issues[].code] | index(\"$code\") != null" "dashboard-$fixture.json is refused for $code"
+  done
+  pass "a Spec that breaks the schema, fails a query or writes through ClickHouse is refused with its issue"
+
+  for fixture in evolved blank-summary all-variables; do
+    create_dashboard "$FIXTURES/api/dashboard-$fixture.json"
+  done
+  pass "the evolved Spec shape, a blank summary and every variable type save"
+}
+
+numbers() {
+  jq "[.frames[]?.fields[]? | select(.type == \"number\") | .values[] | select(. != null)]" "$TMP/body"
+}
+
+check_panel_data() {
+  local proxy base
+  as_key "$ADMIN_KEY"
+  base="/api/v1/dashboards/$E2E_DASHBOARD/versions/1/panels"
+  request GET "$base/rps/data"
+  expect_status 200 "panel data of rps"
+  [[ "$(numbers | jq 'map(select(. > 0)) | length')" -gt 0 ]] || fail "rps returns positive request rates: $(body_head)"
+  pass "panel data runs a saved Prometheus query over the shop's span metrics"
+
+  request GET "$base/log_services/data"
+  expect_status 200 "panel data of log_services"
+  expect_json '[.frames[0].fields[] | select(.name == "service") | .values[]] | index("frontend") != null' "log_services lists the frontend's log rows"
+  pass "panel data runs a saved ClickHouse query over the shop's logs"
+
+  request GET "$base/rps/data?query=up"
+  expect_error 403 query_not_in_spec "panel data with query text"
+  pass "panel data refuses query text that is not in the Spec"
+
+  create_dashboard "$FIXTURES/api/proxy-dashboard.json"
+  PROXY_DASHBOARD="$(field .dashboard.id)"
+  proxy="/api/v1/dashboards/$PROXY_DASHBOARD/versions/1"
+  request GET "$proxy/variables/job/values"
+  expect_status 200 "values of the job variable"
+  expect_json '.values | index("opentelemetry-demo/checkout") != null' "the job variable lists the shop's jobs"
+  request GET "$proxy/panels/p_adhoc/data?var-pf=job%7C%3D%7Cfrontend-web"
+  expect_status 200 "an adhoc filter on Prometheus"
+  expect_json '[.frames[].labels.job] | unique == ["frontend-web"]' "the adhoc filter keeps one job"
+  pass "variable values and adhoc filters run against Prometheus"
+
+  request GET "$proxy/panels/p_series/data?var-n=50"
+  expect_error 422 limit_exceeded "a panel over the series limit"
+  request GET "$proxy/panels/p_points/data"
+  expect_error 422 limit_exceeded "a panel over the point limit"
+  request GET "$proxy/panels/p_sleep/data?var-delay=2" "" --max-time 30
+  expect_error 504 query_timeout "a panel over the query timeout"
+  pass "a datasource's series, point and timeout limits refuse a panel"
+
+  request GET "$proxy/panels/p_up/data?var-nope=1"
+  expect_error 400 invalid_request "a selection of an undeclared variable"
+  pass "panel data refuses an undeclared variable"
+}
+
+mcp() {
+  local auth=() method="$2" params="$3"
+  if [[ -n "$1" ]]; then auth=(-H "Authorization: Bearer $1"); fi
+  shift 3
+  request POST /mcp "$(jq -nc --arg m "$method" --argjson p "$params" '{jsonrpc: "2.0", id: 1, method: $m, params: $p}')" \
+    -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-11-25' ${auth[@]+"${auth[@]}"} "$@"
+}
+
+mcp_tool() {
+  mcp "$1" tools/call "$(jq -nc --arg n "$2" --argjson a "$3" '{name: $n, arguments: $a}')"
+  expect_status 200 "MCP $2"
+  expect_json '.result.isError != true' "MCP $2 succeeds"
+}
+
+check_public_links() {
+  local id link token first personal
+  as_key "$ADMIN_KEY"
+  id="$E2E_DASHBOARD"
+  request POST "/api/v1/dashboards/$id/public-links" '{"variables":"frozen","label":"e2e"}'
+  expect_status 201 "create a public link"
+  token="$(field .token)"
+  first="$token"
+  link="$(field .link.id)"
+  [[ "$token" == pub_* && "$(field .url)" == "$BASE_URL/p/$token" ]] || fail "a public link has a pub_ token and its /p/ address"
+  pass "a key with Manage creates a public link and gets its address once"
+
+  as_nobody
+  request GET "/api/v1/public/$token"
+  expect_status 200 "the public dashboard, signed out"
+  [[ "$(header cache-control)" == no-store ]] || fail "a public read answers Cache-Control: no-store"
+  expect_json '.dashboard_id == "'"$id"'" and ([.spec.panels[].queries[]? | has("query")] | any | not) and (.spec | has("tags") | not)' "a public dashboard holds no query text and no tags"
+  request GET "/api/v1/public/$token/panels/rps/data"
+  expect_status 200 "public panel data, signed out"
+  [[ "$(numbers | jq length)" -gt 0 ]] || fail "public panel data returns the shop's request rate: $(body_head)"
+  request GET "/api/v1/public/$token/panels/rps/data?query=up"
+  expect_error 403 query_not_in_spec "public panel data with query text"
+  pass "a public link shows the dashboard and its panel data signed out, without query text"
+
+  mcp "$ADMIN_KEY" tools/call "$(jq -nc --arg d "$id" '{name: "create_public_link", arguments: {dashboard_id: $d, label: "mcp"}}')"
+  expect_status 200 "MCP create_public_link"
+  token="$(field '.result.structuredContent.url')"
+  token="${token##*/p/}"
+  [[ "$token" == pub_* ]] || fail "create_public_link returns the link's address: $(body_head)"
+  mcp_tool "$ADMIN_KEY" list_public_links "$(jq -nc --arg d "$id" '{dashboard_id: $d}')"
+  expect_json '[.result.structuredContent.public_links[].label] | sort == ["e2e", "mcp"]' "list_public_links lists both links"
+  as_nobody
+  request GET "/api/v1/public/$token"
+  expect_status 200 "the link made over MCP, signed out"
+  pass "the MCP tools create_public_link and list_public_links make and list working links"
+
+  as_key "$ADMIN_KEY"
+  request DELETE "/api/v1/dashboards/$id/public-links/$link"
+  expect_status 204 "revoke a public link"
+  as_nobody
+  request GET "/api/v1/public/$first"
+  expect_error 404 not_found "a revoked public link"
+  request GET "/api/v1/public/$first/panels/rps/data"
+  expect_error 404 not_found "panel data of a revoked public link"
+  request GET "/api/v1/public/$token"
+  expect_status 200 "the other link after the revoke"
+  pass "revoking a public link leaves the others working"
+
+  as_session "$ADMIN_JAR"
+  request POST /api/v1/dashboards "@$FIXTURES/api/dashboard-valid.json"
+  expect_status 201 "a person creates a dashboard in My Dashboards"
+  personal="$(field .dashboard.id)"
+  expect_json '.dashboard.folder.personal' "a person's default folder is My Dashboards"
+  request POST "/api/v1/dashboards/$personal/public-links" '{"variables":"frozen"}'
+  expect_error 409 personal_folder "a public link on My Dashboards"
+  pass "a dashboard in My Dashboards cannot have a public link"
+}
+
+check_mcp() {
+  as_nobody
+  mcp "$ADMIN_KEY" initialize '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"e2e","version":"1"}}'
+  expect_status 200 "MCP initialize with a key"
+  expect_json '.result.serverInfo.name == "slashobserve"' "MCP initialize names the server"
+  mcp "$ADMIN_KEY" tools/list '{}'
+  expect_status 200 "MCP tools/list"
+  expect_json '[.result.tools[].name] as $t | ["create_dashboard", "update_panels", "start_run", "get_run", "create_public_link", "list_public_links"] | all(. as $n | $t | index($n) != null)' "tools/list offers the dashboard, run and public link tools"
+  expect_json '[.result.tools[].name | select(startswith("delete_"))] | length == 0' "no MCP tool deletes anything"
+  expect_json '.result.tools | map(select(.name == "list_public_links" or .name == "create_public_link") | {(.name): .annotations.readOnlyHint}) | add == {list_public_links: true, create_public_link: false}' "tools/list marks which tools only read"
+  pass "/mcp lists the tools for a key, marks the read-only ones and offers none that deletes"
+
+  mcp_tool "$ADMIN_KEY" get_dashboard "$(jq -nc --arg d "$E2E_DASHBOARD" '{dashboard_id: $d}')"
+  expect_json '.result.content[0].text | contains("E2E dashboard")' "get_dashboard returns the dashboard"
+  pass "an MCP tool call reads a dashboard with a key"
+
+  mcp "$ADMIN_KEY" tools/list '{}' -H 'Origin: http://evil.example'
+  expect_error 403 forbidden_origin "/mcp from another origin"
+  mcp "" tools/list '{}' -b "$ADMIN_JAR"
+  expect_status 401 "/mcp with only a session cookie"
+  [[ "$(header www-authenticate)" == *resource_metadata=* ]] || fail "/mcp's 401 points at the protected resource metadata"
+  pass "/mcp refuses another origin and a session cookie, and points clients at OAuth"
+}
+
+run_done() {
+  request GET "/api/v1/observe/$1"
+  LAST="$(field .request.state)"
+  [[ "$LAST" == succeeded || "$LAST" == failed || "$LAST" == canceled ]]
+}
+
+wait_run() {
+  poll "$RUN_TIMEOUT" "run $1 finishes" run_done "$1"
+}
+
+start_run() {
+  request POST /api/v1/observe "$1"
+  expect_status 202 "start a run with $1"
+  RUN="$(field .request.id)"
+}
+
+expect_run() {
+  wait_run "$RUN"
+  expect_json ".request.state == \"$1\"" "$2 ends $1"
+}
+
+proposal_merges() {
+  local proposal="$1" what="$2"
+  request GET "/api/v1/proposals/$proposal"
+  expect_status 200 "read the proposal of $what"
+  request POST "/api/v1/proposals/$proposal/merge" "{\"revision\":$(field .revision)}"
+  expect_status 200 "merge the proposal of $what"
+  expect_json '.state == "merged"' "the proposal of $what is merged"
+}
+
+check_build_runs() {
+  local dashboard finding proposal
+  as_key "$ADMIN_KEY"
+  start_run "$(jq -nc --arg p "$(jq -r .prompt "$FIXTURES/llm/observe-red-metrics.json")" '{prompt: $p}')"
+  expect_run succeeded "the RED metrics build"
+  expect_json '.request.result_kind == "version" and .request.result_version == 1' "the build saves version 1"
+  expect_json '[.request.steps[] | select(.tool == "create_dashboard") | .status] == ["error", "ok"]' "the build's rejected save is a step before the one that passed"
+  dashboard="$(field .request.dashboard_id)"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '[.version.spec.panels[].id] == ["req_rate", "req_status", "p99_latency"] and (.version.unverified.panels | length == 0)' "the build saved three verified panels"
+  request GET "/api/v1/dashboards/$dashboard/versions/1/panels/req_rate/data"
+  expect_status 200 "panel data of the built dashboard"
+  [[ "$(numbers | jq length)" -gt 0 ]] || fail "the built dashboard's request rate has data: $(body_head)"
+  pass "/observe builds a verified dashboard on the replay model, retrying a rejected save"
+
+  start_run "$(jq -nc --arg p "$(jq -r .prompt "$FIXTURES/llm/observe-red-metrics-ask.json")" --arg d "$dashboard" '{prompt: $p, dashboard_id: $d}')"
+  expect_run succeeded "the question about the RED dashboard"
+  expect_json '.request.result_kind == "answer" and .request.finding.suggested_change == "add a requests by service panel" and .request.finding.observation_id == null' "the question ends in a finding that suggests a change"
+  finding="$(field .request.finding.id)"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 1' "a question changes no dashboard"
+  pass "a question about a dashboard ends in a private finding and changes nothing"
+
+  start_run "$(jq -nc --arg f "$finding" --arg d "$dashboard" '{kind: "revise", applies_finding_id: $f, dashboard_id: $d}')"
+  expect_run succeeded "the revision applying the finding"
+  expect_json '.request.result_kind == "proposal" and .request.result_version == null' "a revision ends in a proposal"
+  proposal="$(field .request.proposal_id)"
+  request POST /api/v1/observe "$(jq -nc --arg f "$finding" --arg d "$dashboard" '{kind: "revise", applies_finding_id: $f, dashboard_id: $d}')"
+  expect_status 200 "apply the same finding again"
+  expect_json ".request.id == \"$RUN\"" "applying a finding twice answers the first request"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 1' "a proposal saves no version"
+  proposal_merges "$proposal" "the revision"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 2 and ([.version.spec.panels[].id] | index("req_service") != null)' "the merge saves version 2 with the requests by service panel"
+  pass "a finding's suggested change becomes a proposal, and merging it saves the next version"
+  RED_DASHBOARD="$dashboard"
+
+  start_run "$(jq -nc --arg p "$(jq -r .prompt "$FIXTURES/llm/observe-log-volume.json")" '{prompt: $p}')"
+  expect_run succeeded "the log volume build"
+  request GET "/api/v1/dashboards/$(field .request.dashboard_id)"
+  expect_json '[.version.spec.panels[] | .id + ":" + .datasource] == ["log_volume:ch", "log_services:ch"]' "the log volume build saved two ClickHouse panels"
+  pass "/observe builds a ClickHouse logs dashboard panel by panel"
+
+  start_run "$(jq -nc --arg p "$(jq -r .prompt "$FIXTURES/llm/observe-slow-never-saves.json")" '{prompt: $p}')"
+  expect_run failed "the build that never saves"
+  expect_json '.request.failure_code == "no_tool_call" and .request.dashboard_id == null and (.request.allowed_actions | index("retry") != null)' "a build that never saves fails with no dashboard and offers a retry"
+  pass "a build whose model never saves fails without a dashboard"
+}
+
+check_investigation() {
+  local dashboard finding observation proposal prompt
+  as_key "$ADMIN_KEY"
+  create_dashboard "$FIXTURES/api/dashboard-valid.json"
+  dashboard="$(field .dashboard.id)"
+  prompt="$(jq -r .prompt "$FIXTURES/llm/ask-p99.json")"
+
+  start_run "$(jq -nc --arg p "$prompt" --arg d "$dashboard" '{kind: "investigate", prompt: $p, dashboard_id: $d}')"
+  request POST "/api/v1/observe/$RUN/cancel"
+  [[ "$STATUS" == 200 || "$STATUS" == 202 ]] || fail "cancel a running investigation: got $STATUS: $(body_head)"
+  wait_run "$RUN"
+  expect_json '.request.state == "canceled" and .request.finding == null' "a canceled investigation saves no finding"
+  pass "an investigation can be canceled before it answers"
+
+  start_run "$(jq -nc --arg p "$prompt" --arg d "$dashboard" '{kind: "investigate", prompt: $p, dashboard_id: $d}')"
+  expect_run succeeded "the investigation"
+  expect_json '.request.kind == "investigate" and .request.investigation and .request.observation_id == null and .request.finding.title == "No p99 latency panel yet"' "a private investigation ends in its finding"
+  finding="$(field .request.finding.id)"
+  request POST "/api/v1/observe/$RUN/observation"
+  expect_status 201 "save the investigation's answer"
+  observation="$(field .observation_id)"
+  request POST "/api/v1/observe/$RUN/observation"
+  expect_status 200 "save the answer again"
+  expect_json ".replayed and .observation_id == \"$observation\"" "saving an answer twice keeps one observation"
+  request GET "/api/v1/observations/$observation"
+  expect_status 200 "read the saved observation"
+  pass "a private investigation's finding is saved once as an observation"
+
+  start_run "$(jq -nc --arg f "$finding" --arg d "$dashboard" '{kind: "revise", applies_finding_id: $f, dashboard_id: $d}')"
+  expect_run succeeded "the p99 panel revision"
+  proposal="$(field .request.proposal_id)"
+  request GET "/api/v1/proposals/$proposal"
+  expect_json '.changes == [{"kind": "panel", "id": "p99_latency", "change": "added"}]' "the proposal adds the p99 panel"
+  request POST "/api/v1/proposals/$proposal/discard" '{"reason":"e2e"}'
+  expect_status 200 "discard the proposal"
+  expect_json '.state == "discarded"' "the proposal is discarded"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 1' "a discarded proposal leaves the dashboard as it was"
+  pass "an investigation's suggested change becomes a proposal that can be discarded"
+}
+
+check_comment_runs() {
+  local dashboard thread finding proposal
+  as_key "$ADMIN_KEY"
+  create_dashboard "$FIXTURES/api/dashboard-valid.json"
+  dashboard="$(field .dashboard.id)"
+  request POST /api/v1/threads "$(jq -nc --arg d "dashboard:$dashboard" --arg b "@observe $(jq -r .prompt "$FIXTURES/llm/ask-per-route.json")" '{target: $d, version: 1, panel_id: "rps", body: $b}')"
+  expect_status 201 "open a thread that asks @observe"
+  thread="$(field .thread.id)"
+  RUN="$(field .message.run.id)"
+  [[ "$RUN" =~ ^[0-9a-f-]{36}$ ]] || fail "a message that asks @observe starts a run: $(body_head)"
+  expect_run succeeded "the question in the thread"
+  expect_json '.request.finding.suggested_change == "Show this per route"' "the answer in the thread suggests a change"
+  finding="$(field .request.finding.id)"
+  request POST "/api/v1/threads/$thread/apply" "{\"finding_id\":\"$finding\"}"
+  [[ "$STATUS" == 200 || "$STATUS" == 201 || "$STATUS" == 202 ]] || fail "apply the answer in the thread: got $STATUS: $(body_head)"
+  RUN="$(field .thread.revision.id)"
+  expect_run succeeded "the revision from the thread"
+  proposal="$(field .request.proposal_id)"
+  proposal_merges "$proposal" "the thread's revision"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 2 and (.version.spec.panels[] | select(.id == "rps") | .title) == "Requests per second by route"' "the merge saves the panel per route"
+  pass "a question in a comment thread is answered there, and its suggested change merges as a version"
+}
+
+check_import_repair() {
+  local dashboard finding proposal
+  as_key "$ADMIN_KEY"
+  request POST /api/v1/imports "$(jq -nc --rawfile j "$FIXTURES/api/grafana-unverified.json" '{json: $j}')"
+  expect_status 201 "import a Grafana dashboard with a failing panel"
+  expect_json '[.version.unverified.panels[].panel_id] == ["p2"]' "the import keeps the failing panel as unverified"
+  dashboard="$(field .dashboard.id)"
+  pass "an import saves a failing panel as unverified"
+
+  start_run "$(jq -nc --arg p "$(jq -r .prompt "$FIXTURES/llm/repair-after-import.json")" --arg d "$dashboard" '{prompt: $p, dashboard_id: $d}')"
+  expect_run succeeded "the question about the unverified panel"
+  finding="$(field .request.finding.id)"
+  start_run "$(jq -nc --arg f "$finding" --arg d "$dashboard" '{kind: "revise", applies_finding_id: $f, dashboard_id: $d}')"
+  expect_run succeeded "the repair of the unverified panel"
+  proposal="$(field .request.proposal_id)"
+  proposal_merges "$proposal" "the repair"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 2 and (.version.unverified.panels | length == 0) and (.version.spec.panels[1].queries[0].query == "sum(traces_span_metrics_calls_total)")' "the repair verifies every panel"
+  pass "the agent repairs an imported panel that failed, through a merged proposal"
+}
+
+suggestion_done() {
+  request GET "/api/v1/dashboards/$1/suggestions/$2"
+  LAST="$(field .suggestion.state)"
+  [[ "$LAST" == succeeded || "$LAST" == failed ]]
+}
+
+suggest() {
+  local dashboard="$1" fixture="$2" suggestion
+  request POST "/api/v1/dashboards/$dashboard/suggestions" "$(jq -nc --arg p "$(jq -r .prompt "$FIXTURES/llm/$fixture.json")" '{version: 1, panel_id: "rps", prompt: $p}')"
+  expect_status 202 "ask for a suggestion with $fixture"
+  suggestion="$(field .suggestion.id)"
+  poll "$RUN_TIMEOUT" "suggestion $fixture finishes" suggestion_done "$dashboard" "$suggestion"
+  expect_json '.suggestion.state == "succeeded"' "suggestion $fixture succeeds"
+}
+
+check_suggestions() {
+  local dashboard
+  as_key "$ADMIN_KEY"
+  create_dashboard "$FIXTURES/api/dashboard-valid.json"
+  dashboard="$(field .dashboard.id)"
+  suggest "$dashboard" suggest-p95
+  expect_json '[.suggestion.panel.queries[].legend] == [null, "p95"]' "the suggestion adds a p95 query to the panel"
+  suggest "$dashboard" suggest-repair
+  expect_json '.suggestion.usage.repair_rounds == 1 and (.suggestion.panel.queries[0].query | endswith("[5m]))"))' "the suggestion repairs its broken query before it succeeds"
+  request GET "/api/v1/dashboards/$dashboard"
+  expect_json '.dashboard.latest_version == 1' "a suggestion saves nothing"
+  pass "a panel suggestion proposes one validated panel, repairs a broken query and saves nothing"
+}
+
+check_activity() {
+  as_key "$ADMIN_KEY"
+  request GET "/api/v1/activity?dashboard_id=$RED_DASHBOARD&limit=100"
+  expect_status 200 "the RED dashboard's activity"
+  expect_json '[.activity[].type] as $t | ["dashboard.created", "run.succeeded", "proposal.opened", "proposal.merged", "dashboard.version_created"] | all(. as $n | $t | index($n) != null)' "the activity log has the build, the proposal and the merge"
+  pass "the activity log records the build, its proposal and the merge"
+}
+
+check_webhooks() {
+  local webhook domain="hooks-$RUN_ID.invalid" create
+  create="{\"name\":\"e2e\",\"url\":\"https://$domain/e2e\",\"event_types\":[\"dashboard.created\"]}"
+  as_key "$EDITOR_KEY"
+  request GET /api/v1/webhooks
+  expect_error 403 forbidden_role "an Editor key reading webhooks"
+  as_key "$ADMIN_KEY"
+  request POST /api/v1/webhooks "$create"
+  expect_error 403 outbound_domain_not_allowed "a webhook to a domain off the allowlist"
+  pass "only an Admin manages webhooks, and only to an allowed domain"
+
+  as_session "$ADMIN_JAR"
+  request POST /api/v1/outbound-domains "{\"domain\":\"$domain\"}"
+  expect_status 201 "an Admin allows $domain"
+  as_key "$ADMIN_KEY"
+  request POST /api/v1/webhooks "$create"
+  expect_status 201 "an Admin key adds a webhook"
+  webhook="$(field .webhook.id)"
+  [[ "$webhook" =~ ^[0-9a-f-]{36}$ ]] || fail "a new webhook has an id: $(body_head)"
+  request POST "/api/v1/webhooks/$webhook/test" "" --max-time 30
+  expect_status 200 "send a test event"
+  expect_json '.delivery.outcome == "failed" and .delivery.error_code == "unreachable"' "a test to an unreachable receiver records a failed attempt"
+  request GET "/api/v1/webhooks/$webhook/deliveries"
+  expect_status 200 "the webhook's deliveries"
+  expect_json '[.deliveries[].event_type] == ["webhook.test"]' "the failed test is in the delivery history"
+  request DELETE "/api/v1/webhooks/$webhook"
+  expect_status 204 "delete the webhook"
+  as_session "$ADMIN_JAR"
+  request DELETE "/api/v1/outbound-domains/$domain"
+  expect_status 204 "stop allowing $domain"
+  pass "a webhook's test to an unreachable receiver is recorded as a failed delivery"
+}
+
+payment_errors_seen() {
+  place_order >/dev/null
+  prom_positive 'sum(increase(traces_span_metrics_calls_total{service_name="payment",status_code="STATUS_CODE_ERROR"}[2m]))' || return 1
+  explore_has ch "SELECT count() AS n FROM otel_traces WHERE ServiceName = 'payment' AND StatusCode = 'Error' AND \$__timeFilter(Timestamp)" instant now-2m \
+    '.frames[0].fields[0].values[0] > 0'
+}
+
+charge_succeeded_since() {
+  place_order >/dev/null
+  explore_has ch "SELECT count() AS n FROM otel_traces WHERE ServiceName = 'payment' AND SpanName = 'oteldemo.PaymentService/Charge' AND StatusCode != 'Error' AND \$__timeFilter(Timestamp)" instant "$1" \
+    '.frames[0].fields[0].values[0] > 0'
+}
+
+reset_fault() {
+  if ((FAULT_SET == 1)); then
+    "$ASTRONOMY" flag "$FAULT_FLAG" off >/dev/null 2>&1 || true
+    FAULT_SET=0
+  fi
+}
+
+check_fault() {
+  local reset_at
+  as_key "$ADMIN_KEY"
+  FAULT_SET=1
+  "$ASTRONOMY" flag "$FAULT_FLAG" 100% >/dev/null || fail "set $FAULT_FLAG"
+  poll 300 "failed charges reach Prometheus and ClickHouse" payment_errors_seen
+  pass "$FAULT_FLAG makes charges fail, seen in Prometheus and in ClickHouse through the server"
+  reset_fault
+  reset_at="$(($(date +%s) * 1000))"
+  poll 180 "a charge succeeds after the reset" charge_succeeded_since "$reset_at"
+  pass "resetting $FAULT_FLAG lets charges succeed again"
+}
+
+four_minutes_of_history() {
+  prom_at_least 'min(count_over_time(traces_span_metrics_calls_total{service_name="frontend",span_kind="SPAN_KIND_SERVER"}[5m]))' 5
+}
+
+check_history() {
+  as_key "$ADMIN_KEY"
+  poll 300 "Prometheus holds four minutes of the frontend's span metrics" four_minutes_of_history
+  request GET "/api/v1/dashboards/$PROXY_DASHBOARD/versions/1/panels/p_up/data?from=now-4m&to=now"
+  expect_status 200 "four minutes of panel data"
+  [[ "$(numbers | jq 'map(select(. > 0)) | length')" -ge 4 ]] || fail "four minutes of p_up hold a value at every step: $(body_head)"
+  pass "a panel over four minutes of history has a value at every step"
+}
+
+api_checks() {
+  RUN_ID="$(date +%s)"
+  check_sign_in
+  check_datasources
+  check_dashboards
+  check_panel_data
+  check_public_links
+  check_mcp
+  check_build_runs
+  check_investigation
+  check_comment_runs
+  check_import_repair
+  check_suggestions
+  check_activity
+  check_webhooks
+  check_fault
+  check_history
+}
+
 TMP=""
 LOCK_FILE="/tmp/${PROJECT}-run.lock"
 WARM_MARKER="/tmp/${PROJECT}-warm"
 WARM_MAX_AGE=1800
 WARM_WAIT=600
 ORPHANED_LOCK_WAIT=60
-SSE_PID=""
-CLAIM_LOCK_APP="slashobserve-e2e-claim-lock"
-CLAIM_LOCK_PID=""
 
 lock_owner() {
   local owner="" tries=10
@@ -460,2479 +1099,17 @@ acquire_lock() {
 
 cleanup() {
   trap '' INT TERM HUP
-  sse_close
+  reset_fault
   if [[ -n "$CHILD_PID" ]]; then
     kill "$CHILD_PID" 2>/dev/null || true
     wait "$CHILD_PID" 2>/dev/null || true
   fi
-  release_claim_lock
-  if [[ "$FAULT_SET" == 1 ]]; then "$ASTRONOMY" flag "$FAULT_FLAG" off >/dev/null 2>&1 || true; fi
   if [[ -n "$TMP" ]]; then rm -rf "$TMP"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
-
-psql_app() {
-  compose_exec postgres psql -U slashobserve -d slashobserve -qAt -c "$1"
-}
-
-hold_claim_lock() {
-  "${COMPOSE_CMD[@]}" exec -T -e PGAPPNAME="$CLAIM_LOCK_APP" postgres psql -U slashobserve -d slashobserve -qAt \
-    -c "SELECT pg_advisory_lock(hashtextextended('agent_requests:claim', 0)), pg_sleep(600)" \
-    </dev/null >"$TMP/claim-lock.log" 2>&1 9>&- &
-  CLAIM_LOCK_PID=$!
-}
-
-claim_lock_log() {
-  [[ -f "$TMP/claim-lock.log" ]] || return 0
-  redact <"$TMP/claim-lock.log" | tr '\n' ' '
-}
-
-claim_lock_held() {
-  local count
-  capture count psql_app "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE l.locktype = 'advisory' AND l.granted AND a.application_name = '$CLAIM_LOCK_APP'" || true
-  LAST="$count (lock session output: $(claim_lock_log))"
-  [[ "$count" == 1 ]]
-}
-
-release_claim_lock() {
-  [[ -n "$CLAIM_LOCK_PID" ]] || return 0
-  psql_app "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = '$CLAIM_LOCK_APP'" >/dev/null 2>&1 || true
-  kill "$CLAIM_LOCK_PID" 2>/dev/null || true
-  wait "$CLAIM_LOCK_PID" 2>/dev/null || true
-  CLAIM_LOCK_PID=""
-}
-
-dex_login() {
-  local jar="$1" return_to="$2" expected="$3" user="${4:-admin@example.com}" authorize form_url final
-  authorize="$(curl -sS -c "$jar" -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}' \
-    --get --data-urlencode "return_to=$return_to" "$BASE_URL/api/v1/auth/login")"
-  [[ "$authorize" == "302 http://localhost:${DEX_PORT}/dex/auth?"* ]] || fail "login redirects to Dex ($authorize)"
-  form_url="$(curl -sS -L -c "$jar" -b "$jar" -o "$TMP/dex-form.html" -w '%{url_effective}' "${authorize#* }")"
-  grep -q 'name="login"' "$TMP/dex-form.html" || fail "Dex login form not reached ($form_url)"
-  final="$(curl -sS -L -c "$jar" -b "$jar" -o /dev/null -w '%{url_effective}' \
-    --data-urlencode "login=$user" --data-urlencode password=password "$form_url")"
-  [[ "$final" == "$expected" ]] || fail "code flow lands on $expected ($final)"
-}
-
-suite() {
-  local out asset llm_line logs field
-
-  out="$(curl -sS -o "$TMP/healthz" -w '%{http_code}' "$BASE_URL/healthz")"
-  if [[ "$out" != 200 ]] || ! grep -q '"status":"ok"' "$TMP/healthz"; then
-    fail "/healthz ($out: $(cat "$TMP/healthz"))"
-  fi
-  pass "/healthz returns ok"
-
-  out="$(curl -sS -o "$TMP/readyz" -w '%{http_code}' "$BASE_URL/readyz")"
-  if [[ "$out" != 200 ]] || ! grep -q '"database":"ok"' "$TMP/readyz" || ! grep -q '"migrations":"ok"' "$TMP/readyz"; then
-    fail "/readyz ($out: $(cat "$TMP/readyz"))"
-  fi
-  pass "/readyz reports database and migrations ok"
-
-  logs_into logs server
-  llm_line="$(grep -F '"msg":"llm provider configured"' <<<"$logs" || true)"
-  if [[ "$llm_line" != *'"provider":"replay"'* ]]; then
-    logs_into logs --tail 50 server
-    fail "server did not boot with the replay LLM provider ($logs)"
-  fi
-  pass "server boots with the replay LLM provider"
-
-  out="$(curl -sS -o "$TMP/index.html" -w '%{http_code} %{content_type}' "$BASE_URL/")"
-  [[ "$out" == "200 text/html; charset=utf-8" ]] || fail "web app index ($out)"
-  grep -q '<div id="root">' "$TMP/index.html" || fail "web app index has no #root element"
-  pass "web app index served at /"
-
-  asset="$(grep -o '/assets/[^"]*\.js' "$TMP/index.html" | head -1 || true)"
-  [[ -n "$asset" ]] || fail "web app index references no /assets/*.js bundle"
-  out="$(curl -sS -o /dev/null -D "$TMP/asset.headers" -w '%{http_code}' "$BASE_URL$asset")"
-  [[ "$out" == 200 ]] || fail "asset $asset ($out)"
-  grep -qi '^cache-control: public, max-age=31536000, immutable' "$TMP/asset.headers" \
-    || fail "asset $asset is not cached as immutable"
-  pass "hashed assets served with immutable caching"
-
-  out="$(curl -sS -o "$TMP/deep.html" -w '%{http_code} %{content_type}' "$BASE_URL/dashboards/does-not-exist")"
-  if [[ "$out" != "200 text/html; charset=utf-8" ]] || ! grep -q '<div id="root">' "$TMP/deep.html"; then
-    fail "SPA fallback for deep links ($out)"
-  fi
-  pass "deep links fall back to the web app"
-
-  out="$(curl -sS -o "$TMP/api404" -w '%{http_code} %{content_type}' "$BASE_URL/api/v1/does-not-exist")"
-  [[ "$out" == "404 application/json; charset=utf-8" ]] || fail "unknown API path ($out)"
-  pass "unknown /api paths return JSON 404"
-
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/assets/does-not-exist.js")"
-  [[ "$out" == 404 ]] || fail "missing asset ($out)"
-  pass "missing assets return 404"
-
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/robots.txt")"
-  [[ "$out" == 404 ]] || fail "missing top-level file ($out)"
-  pass "missing top-level files return 404"
-
-  out="$(curl -sS -o "$TMP/dotted.html" -w '%{http_code} %{content_type}' "$BASE_URL/dashboards/v1.2")"
-  if [[ "$out" != "200 text/html; charset=utf-8" ]] || ! grep -q '<div id="root">' "$TMP/dotted.html"; then
-    fail "SPA fallback for nested paths with dots ($out)"
-  fi
-  pass "nested paths with dots fall back to the web app"
-
-  curl -sS -o /dev/null -D "$TMP/index.headers" "$BASE_URL/"
-  grep -qi '^x-frame-options: DENY' "$TMP/index.headers" || fail "X-Frame-Options header missing"
-  grep -qi "^content-security-policy: .*frame-ancestors 'none'" "$TMP/index.headers" || fail "frame-ancestors CSP missing"
-  pass "responses forbid framing"
-
-  out="$(curl -sS -o "$TMP/me-anon" -D "$TMP/me-anon.headers" -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  if [[ "$out" != 401 ]] || ! grep -q '"code":"unauthenticated"' "$TMP/me-anon" \
-    || ! grep -qi '^www-authenticate: Bearer' "$TMP/me-anon.headers"; then
-    fail "unauthenticated /api/v1/me ($out: $(cat "$TMP/me-anon"))"
-  fi
-  pass "request without auth gets 401"
-
-  out="$(curl -sS -o "$TMP/session-anon" -w '%{http_code}' "$BASE_URL/api/v1/auth/session")"
-  if [[ "$out" != 200 ]] || ! grep -q '"authenticated":false' "$TMP/session-anon"; then
-    fail "anonymous session ($out: $(cat "$TMP/session-anon"))"
-  fi
-  pass "anonymous session reports signed out"
-
-  dex_login "$TMP/jar" /after-login "$BASE_URL/after-login"
-  grep -qE '^#HttpOnly_localhost[[:space:]].*[[:space:]]so_session[[:space:]]' "$TMP/jar" \
-    || fail "session cookie is not HttpOnly or missing ($(cat "$TMP/jar"))"
-  pass "OIDC code flow through Dex sets an HttpOnly session cookie"
-
-  out="$(curl -sS -b "$TMP/jar" -o "$TMP/me" -D "$TMP/me.headers" -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  if [[ "$out" != 200 ]] || ! grep -q '"kind":"user"' "$TMP/me" || ! grep -q '"email":"admin@example.com"' "$TMP/me" \
-    || ! grep -qi '^cache-control: no-store' "$TMP/me.headers"; then
-    fail "/api/v1/me with a session cookie ($out: $(cat "$TMP/me"))"
-  fi
-  pass "session cookie authenticates /api/v1/me"
-
-  out="$(curl -sS -b "$TMP/jar" -o "$TMP/instance" -D "$TMP/instance.headers" -w '%{http_code}' "$BASE_URL/api/v1/instance")"
-  if [[ "$out" != 200 ]] || ! grep -q "\"public_url\":\"$BASE_URL\"" "$TMP/instance" || ! grep -q "\"mcp_url\":\"$BASE_URL/mcp\"" "$TMP/instance" \
-    || ! grep -qi '^cache-control: no-store' "$TMP/instance.headers"; then
-    fail "/api/v1/instance with a session cookie ($out: $(cat "$TMP/instance"))"
-  fi
-  for field in "\"oidc_issuer_url\":\"http://localhost:$DEX_PORT/dex\"" '"oidc_provider_name":"Dex"' '"allowed_email_domains":["example.com"]' \
-    '"any_email_domain":false' '"session_ttl_seconds":604800'; do
-    grep -qF -- "$field" "$TMP/instance" || fail "/api/v1/instance lacks $field ($(cat "$TMP/instance"))"
-  done
-  if grep -qiE 'client_secret|internal|password' "$TMP/instance"; then
-    fail "/api/v1/instance exposes a secret-looking key ($(cat "$TMP/instance"))"
-  fi
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/instance")"
-  [[ "$out" == 401 ]] || fail "/api/v1/instance without credentials ($out)"
-  pass "instance URLs and sign-in settings are served to signed-in clients, with no secrets"
-
-  out="$(curl -sS -b "$TMP/jar" -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE_URL/api/v1/auth/callback?code=x&state=bogus")"
-  [[ "$out" == "302 "*"/login?error=state_mismatch" ]] || fail "forged callback state ($out)"
-  pass "callback with a forged state is rejected"
-
-  dex_login "$TMP/jar2" //evil.example "$BASE_URL/"
-  dex_login "$TMP/jar3" $'/\t/evil.example' "$BASE_URL/"
-  pass "login redirects only to local paths"
-
-  out="$(curl -sS -b "$TMP/jar" -o "$TMP/csrf-origin" -w '%{http_code}' -X POST -H 'Origin: http://evil.example' "$BASE_URL/api/v1/auth/logout")"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"csrf_rejected"' "$TMP/csrf-origin"; then
-    fail "cross-origin logout by Origin ($out: $(cat "$TMP/csrf-origin"))"
-  fi
-  out="$(curl -sS -b "$TMP/jar" -o /dev/null -w '%{http_code}' -X POST -H 'Sec-Fetch-Site: cross-site' "$BASE_URL/api/v1/auth/logout")"
-  [[ "$out" == 403 ]] || fail "cross-site logout by Sec-Fetch-Site ($out)"
-  pass "cookie-authenticated cross-origin mutations are rejected"
-
-  out="$(curl -sS -b "$TMP/jar" -o /dev/null -w '%{http_code}' -X POST -H "Origin: $BASE_URL" "$BASE_URL/api/v1/auth/logout")"
-  [[ "$out" == 204 ]] || fail "logout ($out)"
-  out="$(curl -sS -b "$TMP/jar" -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "/api/v1/me after logout ($out)"
-  pass "logout ends the session"
-
-  dex_login "$TMP/jar-outsider" / "$BASE_URL/login?error=email_not_allowed" outsider@example.org
-  [[ "$(grep -c so_session "$TMP/jar-outsider" || true)" == 0 ]] || fail "refused account received a session cookie"
-  out="$(curl -sS -b "$TMP/jar-outsider" -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "refused account /api/v1/me ($out)"
-  curl -sS -o "$TMP/refused.html" "$BASE_URL/login?error=email_not_allowed"
-  [[ "$(grep -c 'example.com' "$TMP/refused.html" || true)" == 0 ]] || fail "refusal page leaks the allowed domains"
-  pass "accounts outside the allowed email domains are refused"
-
-  local sa_id token key_id json_headers=(-H "Origin: $BASE_URL" -H 'Content-Type: application/json')
-  dex_login "$TMP/sa-jar" / "$BASE_URL/"
-
-  out="$(curl -sS -b "$TMP/sa-jar" -o "$TMP/sa.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"e2e-bot"}' "$BASE_URL/api/v1/service-accounts")"
-  if [[ "$out" != 201 ]] || ! grep -q '"name":"e2e-bot"' "$TMP/sa.json"; then
-    fail "create service account ($out: $(cat "$TMP/sa.json"))"
-  fi
-  sa_id="$(grep -o '"id":"[^"]*"' "$TMP/sa.json" | head -1 | cut -d'"' -f4)"
-  [[ -n "$sa_id" ]] || fail "service account response has no id ($(cat "$TMP/sa.json"))"
-  out="$(curl -sS -b "$TMP/sa-jar" -o "$TMP/sa-dup.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"e2e-bot"}' "$BASE_URL/api/v1/service-accounts")"
-  if [[ "$out" != 409 ]] || ! grep -q '"code":"conflict"' "$TMP/sa-dup.json"; then
-    fail "duplicate service account name ($out: $(cat "$TMP/sa-dup.json"))"
-  fi
-  pass "service accounts are created with unique names"
-
-  out="$(curl -sS -b "$TMP/sa-jar" -o "$TMP/key.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"ci"}' "$BASE_URL/api/v1/service-accounts/$sa_id/keys")"
-  [[ "$out" == 201 ]] || fail "create key ($out: $(cat "$TMP/key.json"))"
-  token="$(grep -o '"token":"sok_[^"]*"' "$TMP/key.json" | cut -d'"' -f4)"
-  key_id="$(grep -o '"id":"[^"]*"' "$TMP/key.json" | head -1 | cut -d'"' -f4)"
-  if [[ "${#token}" != 47 || "$token" != sok_* || -z "$key_id" ]]; then
-    fail "issued key has the wrong shape (token length ${#token}, key id '$key_id')"
-  fi
-  pass "service-account keys are issued once"
-
-  out="$(curl -sS -o "$TMP/me-bearer" -w '%{http_code}' -H "Authorization: Bearer $token" "$BASE_URL/api/v1/me")"
-  if [[ "$out" != 200 ]] || ! grep -q '"kind":"service_account"' "$TMP/me-bearer" || ! grep -q '"name":"e2e-bot"' "$TMP/me-bearer"; then
-    fail "/api/v1/me with a bearer key ($out: $(cat "$TMP/me-bearer"))"
-  fi
-  pass "a service-account key works as a bearer token"
-
-  out="$(curl -sS -b "$TMP/sa-jar" -o "$TMP/keys.json" -w '%{http_code}' "$BASE_URL/api/v1/service-accounts/$sa_id/keys")"
-  if [[ "$out" != 200 ]] || ! grep -q "\"display_prefix\":\"${token:0:12}\"" "$TMP/keys.json"; then
-    fail "key listing ($out: $(cat "$TMP/keys.json"))"
-  fi
-  grep -q '"last_used_at":"' "$TMP/keys.json" || fail "key listing has no last_used_at after a bearer call ($(cat "$TMP/keys.json"))"
-  [[ "$(grep -c "$token" "$TMP/keys.json" || true)" == 0 ]] || fail "key listing contains the full token"
-  [[ "$(grep -c '"token' "$TMP/keys.json" || true)" == 0 ]] || fail "key listing contains a token field"
-  pass "key listings never expose secrets"
-
-  out="$(curl -sS -o "$TMP/escalate.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"name":"escalate"}' "$BASE_URL/api/v1/service-accounts")"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"forbidden_role"' "$TMP/escalate.json"; then
-    fail "service account creating a service account ($out: $(cat "$TMP/escalate.json"))"
-  fi
-  pass "service accounts cannot mint keys"
-
-  out="$(curl -sS -b "$TMP/sa-jar" -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer sok_invalid' "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "invalid bearer with a valid session ($out)"
-  out="$(curl -sS -b "$TMP/sa-jar" -o /dev/null -w '%{http_code}' -H "Authorization: Bearer sok_$(printf 'A%.0s' {1..43})" "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "well-shaped unknown bearer key ($out)"
-  pass "an invalid bearer key is rejected even with a session"
-
-  out="$(curl -sS -b "$TMP/sa-jar" -o "$TMP/ctl-key.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"ci\u0001"}' "$BASE_URL/api/v1/service-accounts/$sa_id/keys")"
-  if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/ctl-key.json"; then
-    fail "key name with a control character ($out: $(cat "$TMP/ctl-key.json"))"
-  fi
-  out="$(curl -sS -b "$TMP/sa-jar" -o "$TMP/ctl-sa.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"ctl-bot","description":"a\u0000b"}' "$BASE_URL/api/v1/service-accounts")"
-  if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/ctl-sa.json"; then
-    fail "description with a control character ($out: $(cat "$TMP/ctl-sa.json"))"
-  fi
-  pass "control characters in names and descriptions are rejected"
-
-  for _ in 1 2; do
-    out="$(curl -sS -b "$TMP/sa-jar" -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: $BASE_URL" "$BASE_URL/api/v1/service-accounts/$sa_id/keys/$key_id")"
-    [[ "$out" == 204 ]] || fail "revoke key ($out)"
-  done
-  out="$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "revoked key /api/v1/me ($out)"
-  pass "revoked keys stop working"
-
-  out="$(curl -sS -b "$TMP/sa-jar" -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: $BASE_URL" "$BASE_URL/api/v1/service-accounts/$sa_id/keys/$LOOKALIKE_UUID")"
-  [[ "$out" == 400 ]] || fail "revoke a key with misplaced dashes in its id ($out)"
-  pass "ids with misplaced dashes are not read as UUIDs"
-
-  check_datasources "$TMP/sa-jar"
-  dashboards_suite
-  events_suite
-  revisions_suite
-  suggestions_suite
-  observe_suite
-  mcp_suite
-  proxy_suite
-  cli_suite
-  dashboard_list_suite
-  people_suite
-}
-
-check_api_contract() {
-  local logs violations
-  logs_into logs server
-  grep -q 'api contract check enabled' <<<"$logs" || fail "server did not enable the API contract check"
-  pass "server runs with the API contract check enabled"
-  violations="$(grep 'api contract violation' <<<"$logs" || true)"
-  [[ -z "$violations" ]] || fail "API calls broke the OpenAPI contract:"$'\n'"$violations"
-  pass "every API call matched the OpenAPI contract"
-}
-
-check_no_keys_in_server_log() {
-  local logs
-  logs_into logs server
-  if grep -qE 'sok_[A-Za-z0-9_-]{43}' <<<"$logs"; then
-    fail "the server log contains a service-account key"
-  fi
-  pass "the server log contains no service-account keys"
-}
-
-all_datasources_listed() {
-  local uid
-  for uid in prom ch prom_tight ch_tight loki tempo; do
-    grep -q "\"uid\":\"$uid\"" <<<"$1" || return 1
-  done
-}
-
-datasources_ready() {
-  capture LAST foreground command curl -sS --max-time 10 -b "$1" "$BASE_URL/api/v1/datasources" || true
-  [[ "$(grep -o '"healthy":true' <<<"$LAST" | wc -l | tr -d ' ')" == 7 ]] && all_datasources_listed "$LAST"
-}
-
-check_datasources() {
-  local jar="$1" out body leak entry keys entries=0
-
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/datasources")"
-  [[ "$out" == 401 ]] || fail "unauthenticated datasource list ($out)"
-  pass "datasource list requires authentication"
-
-  poll_try 60 1 datasources_ready "$jar" || fail "datasources did not report healthy within 60s ($LAST)"
-  body="$LAST"
-  leak="$(grep -oE 'prometheus:9090|clickhouse:9000|slashobserve_ro|password' <<<"$body" || true)"
-  [[ -z "$leak" ]] || fail "datasource list exposes connection details ($leak)"
-  pass "datasources report healthy without exposing connection details"
-
-  while IFS= read -r entry; do
-    keys="$(grep -oE '"[A-Za-z0-9_]+":' <<<"$entry" | tr -d '":' | grep -vxE "audience|index|time_field|trace_search|health_state|failure_kind" | sort | paste -sd, -)"
-    case "$keys" in
-      checked_at,dashboard_count,healthy,name,source,type,uid | checked_at,dashboard_count,healthy,message,name,source,type,uid | checked_at,dashboard_count,detail,healthy,name,source,type,uid | checked_at,dashboard_count,detail,healthy,message,name,source,type,uid) entries=$((entries + 1)) ;;
-      *) fail "datasource entry has unexpected keys ($keys)" ;;
-    esac
-  done < <(sed -E 's/:"([^"\\]|\\.)*"/:/g' <<<"$body" | grep -oE '\{[^{}]*\}')
-  [[ "$entries" == 7 ]] || fail "expected 7 datasource entries, found $entries"
-  pass "datasource entries carry exactly uid, type, name, source, healthy, checked_at, dashboard_count and an optional message and detail"
-}
-
-API_TOKEN=""
-FIXTURES="$ROOT/e2e/fixtures/api"
-LOOKALIKE_UUID=0000000000000x0000x0000x000000000000
-
-api_token() {
-  [[ -z "$API_TOKEN" ]] || return 0
-  local jar="$TMP/api-jar" out sa_id json_headers=(-H "Origin: $BASE_URL" -H 'Content-Type: application/json')
-  dex_login "$jar" / "$BASE_URL/"
-  out="$(curl -sS -b "$jar" -o "$TMP/api-sa.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"e2e-api"}' "$BASE_URL/api/v1/service-accounts")"
-  [[ "$out" == 201 ]] || fail "create the e2e-api service account ($out: $(cat "$TMP/api-sa.json"))"
-  sa_id="$(grep -o '"id":"[^"]*"' "$TMP/api-sa.json" | head -1 | cut -d'"' -f4)"
-  out="$(curl -sS -b "$jar" -o "$TMP/api-key.json" -w '%{http_code}' -X POST "${json_headers[@]}" -d '{"name":"suite"}' "$BASE_URL/api/v1/service-accounts/$sa_id/keys")"
-  [[ "$out" == 201 ]] || fail "create the e2e-api key ($out: $(cat "$TMP/api-key.json"))"
-  API_TOKEN="$(grep -o '"token":"sok_[^"]*"' "$TMP/api-key.json" | cut -d'"' -f4)"
-  [[ "$API_TOKEN" == sok_* ]] || fail "the e2e-api key response has no token"
-}
-
-mcp_dashboard_args() {
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["spec"]["title"]=sys.argv[2]; print(json.dumps(d))' "$FIXTURES/dashboard-valid.json" "$1"
-}
-
-shared_dashboard_body() {
-  local out
-  out="$(api GET /folders)"
-  [[ "$out" == 200 ]] || fail "list folders for the shared dashboard body ($out: $(cat "$TMP/api.body"))"
-  python3 -c 'import json,sys; body=json.load(open(sys.argv[1])); body["folder_id"]=next(f["id"] for f in json.load(open(sys.argv[2]))["folders"] if f["general"]); json.dump(body, open(sys.argv[3], "w"))' \
-    "$FIXTURES/dashboard-valid.json" "$TMP/api.body" "$TMP/shared-dashboard.json" || fail "the folder list has no General folder ($(head -c 500 "$TMP/api.body"))"
-  echo "$TMP/shared-dashboard.json"
-}
-
-api() {
-  local method="$1" path="$2"
-  shift 2
-  command curl -sS --max-time 90 -o "$TMP/api.body" -D "$TMP/api.headers" -w '%{http_code}' -X "$method" \
-    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' "$@" "$BASE_URL/api/v1$path"
-}
-
-version_body() {
-  printf '{"parent_version":%s,%s' "$2" "$(tail -c +2 "$FIXTURES/$1")" >"$TMP/version-body.json"
-}
-
-expect_rejected() {
-  local fixture="$1" code="$2" path="${3:-}" out
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/$fixture")"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"invalid_spec"' "$TMP/api.body" || ! grep -q "\"code\":\"$code\"" "$TMP/api.body"; then
-    fail "$fixture should be rejected with $code ($out: $(cat "$TMP/api.body"))"
-  fi
-  if [[ -n "$path" ]] && ! grep -q "\"path\":\"$path\"" "$TMP/api.body"; then
-    fail "$fixture rejection should point at $path ($(cat "$TMP/api.body"))"
-  fi
-}
-
-dashboards_suite() {
-  api_token
-  local out id evolved_id nil_id=00000000-0000-0000-0000-000000000000 leak ids cursor first_id found panel_id path origin_id
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  if [[ "$out" != 201 ]] || ! grep -q '"version":1' "$TMP/api.body" || ! grep -q '"parent_version":null' "$TMP/api.body"; then
-    fail "create a valid dashboard ($out: $(cat "$TMP/api.body"))"
-  fi
-  id="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-  [[ -n "$id" ]] || fail "created dashboard has no id ($(cat "$TMP/api.body"))"
-  grep -qi "^location: /api/v1/dashboards/$id" "$TMP/api.headers" || fail "create response has no Location header ($(cat "$TMP/api.headers"))"
-  leak="$(grep -oE 'prometheus:9090|clickhouse:9000|slashobserve_ro' "$TMP/api.body" || true)"
-  [[ -z "$leak" ]] || fail "create response exposes connection details ($leak)"
-  pass "a valid dashboard is saved as version 1 without exposing connection details"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-evolved.json")"
-  if [[ "$out" != 201 ]]; then
-    fail "create the evolved shape dashboard ($out: $(cat "$TMP/api.body"))"
-  fi
-  evolved_id="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-  [[ -n "$evolved_id" ]] || fail "evolved dashboard has no id ($(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$evolved_id/versions/1/panels/p_up/data")"
-  if [[ "$out" != 200 ]] || ! grep -q '"frames":\[{' "$TMP/api.body"; then
-    fail "a row child returns frames ($out: $(cat "$TMP/api.body"))"
-  fi
-  for panel_id in p_note r_prom; do
-    out="$(api GET "/dashboards/$evolved_id/versions/1/panels/$panel_id/data")"
-    if [[ "$out" != 404 ]] || ! grep -q '"code":"panel_not_found"' "$TMP/api.body"; then
-      fail "panel $panel_id should have no data ($out: $(cat "$TMP/api.body"))"
-    fi
-  done
-  pass "an evolved Spec with a row, a text panel and a placeholder saves, and only data panels return data"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-blank-summary.json")"
-  if [[ "$out" != 201 ]] || ! grep -q '"summary":"Create dashboard"' "$TMP/api.body"; then
-    fail "create with a blank summary ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "a blank summary falls back to the default"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-nul.json")"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"invalid_spec"' "$TMP/api.body"; then
-    fail "a NUL character should be rejected as an invalid Spec ($out: $(cat "$TMP/api.body"))"
-  fi
-  for path in /summary /title /panels/0/title; do
-    grep -Eq "\"path\":\"$path\",\"code\":\"(schema|text_control_characters)\"" "$TMP/api.body" || fail "NUL rejection should point at $path in one response ($(cat "$TMP/api.body"))"
-  done
-  pass "NUL characters in the summary and the Spec are rejected together with their paths"
-
-  expect_rejected dashboard-invalid-schema.json schema
-  pass "a Spec that breaks the schema is rejected with its issues"
-
-  expect_rejected dashboard-failing-query.json query_invalid /panels/0/queries/0/query
-  pass "a panel whose query fails is rejected with the reason"
-
-  expect_rejected dashboard-empty-query.json query_empty
-  pass "a panel whose query returns no data is rejected"
-
-  expect_rejected dashboard-ch-insert.json query_forbidden
-  expect_rejected dashboard-ch-multi.json query_forbidden
-  pass "ClickHouse writes and multi-statement queries are rejected"
-
-  expect_rejected dashboard-unknown-ds.json unknown_datasource
-  pass "a panel on an unknown datasource is rejected"
-
-  expect_rejected dashboard-legacy.json schema
-  pass "a Spec in the legacy v0 shape is rejected"
-
-  version_body dashboard-v2.json 1
-  out="$(api POST "/dashboards/$id/versions" --data-binary "@$TMP/version-body.json")"
-  if [[ "$out" != 201 ]] || ! grep -q '"version":2' "$TMP/api.body" || ! grep -q '"parent_version":1' "$TMP/api.body"; then
-    fail "save version 2 ($out: $(cat "$TMP/api.body"))"
-  fi
-  grep -qi "^location: /api/v1/dashboards/$id/versions/2" "$TMP/api.headers" || fail "new version has no Location header ($(cat "$TMP/api.headers"))"
-  out="$(api POST "/dashboards/$id/versions" --data-binary "@$TMP/version-body.json")"
-  if [[ "$out" != 200 ]] || ! grep -qi '^idempotent-replay: true' "$TMP/api.headers" || ! grep -q '"version":2' "$TMP/api.body"; then
-    fail "replay of version 2 ($out: $(cat "$TMP/api.headers") $(cat "$TMP/api.body"))"
-  fi
-  version_body dashboard-valid.json 1
-  out="$(api POST "/dashboards/$id/versions" --data-binary "@$TMP/version-body.json")"
-  if [[ "$out" != 409 ]] || ! grep -q '"code":"version_conflict"' "$TMP/api.body" || ! grep -q '"latest_version":2' "$TMP/api.body"; then
-    fail "stale parent version ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "versions stack on their parent, a repeated save replays, and a stale parent gets 409"
-
-  out="$(api GET /dashboards)"
-  if [[ "$out" != 200 ]] || ! grep -q "\"id\":\"$id\"" "$TMP/api.body"; then
-    fail "list dashboards ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards?cursor=not-a-cursor")"
-  [[ "$out" == 400 ]] || fail "list dashboards with a malformed cursor ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$id")"
-  if [[ "$out" != 200 ]] || ! grep -q '"latest_version":2' "$TMP/api.body"; then
-    fail "get dashboard ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$id/versions")"
-  ids="$(grep -o '"version":[0-9]*' "$TMP/api.body" | paste -sd, -)"
-  if [[ "$out" != 200 || "$ids" != '"version":2,"version":1' ]] || grep -q '"spec"' "$TMP/api.body"; then
-    fail "list versions newest first without Specs ($out: $ids)"
-  fi
-  out="$(api GET "/dashboards/$id/versions/1")"
-  if [[ "$out" != 200 ]] || ! grep -q '"spec":{"specVersion":"0","title":"E2E dashboard",' "$TMP/api.body"; then
-    fail "get version 1 ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "dashboards and their versions can be listed and read"
-
-  out="$(api GET "/dashboards/$id/diff?from=1&to=2")"
-  if [[ "$out" != 200 ]] || ! grep -q '"path":"/title"' "$TMP/api.body"; then
-    fail "diff versions 1 and 2 ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$id/diff?from=0&to=1")"
-  if [[ "$out" != 200 ]] || ! grep -q '"from":0,"to":1,"changes":\[{"op":"add","path":"","to":{"' "$TMP/api.body" || grep -q '"from":null' "$TMP/api.body"; then
-    fail "diff version 1 against an empty document ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$id/diff?from=2&to=1")"
-  [[ "$out" == 400 ]] || fail "diff with from after to ($out: $(cat "$TMP/api.body"))"
-  pass "versions can be diffed"
-
-  out="$(api POST "/dashboards/$id/versions/1/restore" -d '{"parent_version":2}')"
-  if [[ "$out" != 201 ]] || ! grep -q '"version":3' "$TMP/api.body" || ! grep -q '"restored_from":1' "$TMP/api.body"; then
-    fail "restore version 1 ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api POST "/dashboards/$id/versions/1/restore" -d '{"parent_version":2}')"
-  [[ "$out" == 409 ]] || fail "restore on a stale parent ($out: $(cat "$TMP/api.body"))"
-  out="$(api POST "/dashboards/$id/versions/1/restore" -d '{"parent_version":3,"summary":""}')"
-  if [[ "$out" != 201 ]] || ! grep -q '"version":4' "$TMP/api.body" || ! grep -q '"summary":"Restore version 1"' "$TMP/api.body"; then
-    fail "restore with a blank summary ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "an earlier version is restored as a new version"
-
-  out="$(api GET "/dashboards/$nil_id")"
-  [[ "$out" == 404 ]] || fail "unknown dashboard ($out)"
-  out="$(api GET /dashboards/x)"
-  [[ "$out" == 400 ]] || fail "dashboard id that is not a UUID ($out)"
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/dashboards")"
-  [[ "$out" == 401 ]] || fail "dashboard list without credentials ($out)"
-  out="$(api GET "/dashboards/$LOOKALIKE_UUID")"
-  [[ "$out" == 400 ]] || fail "dashboard id with misplaced dashes ($out: $(cat "$TMP/api.body"))"
-  cursor="$(printf '0:%s' "$LOOKALIKE_UUID" | base64 | tr '+/' '-_' | tr -d '=\n')"
-  out="$(api GET "/dashboards?cursor=$cursor")"
-  [[ "$out" == 400 ]] || fail "list cursor with misplaced dashes in its id ($out: $(cat "$TMP/api.body"))"
-  pass "unknown, malformed and unauthenticated dashboard requests are refused"
-
-  head -c "$((3 * 512 * 1024))" /dev/zero | tr '\0' a | { printf '{"summary":"big","spec":{"pad":"'; cat; printf '"}}'; } >"$TMP/oversized.json"
-  out="$(api POST /dashboards --data-binary "@$TMP/oversized.json")"
-  if [[ "$out" != 413 ]] || ! grep -q '"code":"too_large"' "$TMP/api.body"; then
-    fail "oversized dashboard body ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "an oversized dashboard body is refused with 413"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-all-variables.json")"
-  [[ "$out" == 201 ]] || fail "dashboard with includeAll variables ($out: $(cat "$TMP/api.body"))"
-  pass "variables that include all values are saved"
-
-  out="$(api GET "/dashboards?limit=1")"
-  cursor="$(grep -o '"next_cursor":"[^"]*"' "$TMP/api.body" | cut -d'"' -f4 || true)"
-  first_id="$(grep -o '"dashboards":\[{"id":"[^"]*"' "$TMP/api.body" | cut -d'"' -f6 || true)"
-  if [[ "$out" != 200 || -z "$cursor" || -z "$first_id" ]] || ! grep -q '"title":"All variables"' "$TMP/api.body"; then
-    fail "the first page lists the most recently updated dashboard and a cursor ($out: $(cat "$TMP/api.body"))"
-  fi
-  found=0
-  for _ in $(seq 1 50); do
-    out="$(api GET "/dashboards?limit=1&cursor=$cursor")"
-    [[ "$out" == 200 ]] || fail "following the page cursor ($out: $(cat "$TMP/api.body"))"
-    ! grep -q "\"id\":\"$first_id\"" "$TMP/api.body" || fail "a later page repeats the first page's dashboard"
-    if grep -q "\"dashboards\":\[{\"id\":\"$id\"" "$TMP/api.body"; then
-      found=1
-      break
-    fi
-    cursor="$(grep -o '"next_cursor":"[^"]*"' "$TMP/api.body" | cut -d'"' -f4 || true)"
-    [[ -n "$cursor" ]] || break
-  done
-  [[ "$found" == 1 ]] || fail "paging with the cursor never reached the older dashboard $id"
-  pass "dashboards are paged newest first with an opaque cursor"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-broken-variables.json")"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"invalid_spec"' "$TMP/api.body" \
-    || ! grep -q '"path":"/variables/0","code":"variable_empty"' "$TMP/api.body" \
-    || ! grep -q '"path":"/variables/1","code":"variable_failed"' "$TMP/api.body" \
-    || ! grep -q '"path":"/panels/0/queries/0/query","code":"variable_unresolved"' "$TMP/api.body" \
-    || grep -q '"path":"/panels/1' "$TMP/api.body"; then
-    fail "broken variables ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "broken variables are reported with the panels that depend on them"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  [[ "$out" == 201 ]] || fail "create a dashboard for the api origin ($out: $(cat "$TMP/api.body"))"
-  origin_id="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-  out="$(api GET "/dashboards/$origin_id/versions/1")"
-  if [[ "$out" != 200 ]] || ! grep -q '"origin":"api"' "$TMP/api.body" || ! grep -q '"origin_client":null' "$TMP/api.body" \
-    || ! grep -q '"agent_request_id":null' "$TMP/api.body"; then
-    fail "a version saved with a bearer key should record the api origin ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(command curl -sS -o "$TMP/web-create.json" -w '%{http_code}' -b "$TMP/api-jar" -H "Origin: $BASE_URL" -H 'Content-Type: application/json' -X POST --data-binary "@$(shared_dashboard_body)" "$BASE_URL/api/v1/dashboards")"
-  [[ "$out" == 201 ]] || fail "create a dashboard through the browser session ($out: $(cat "$TMP/web-create.json"))"
-  origin_id="$(grep -o '"id":"[^"]*"' "$TMP/web-create.json" | head -1 | cut -d'"' -f4)"
-  out="$(api GET "/dashboards/$origin_id/versions/1")"
-  if [[ "$out" != 200 ]] || ! grep -q '"origin":"web"' "$TMP/api.body"; then
-    fail "a version saved through the browser session should record the web origin ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "versions record the web and api origins"
-}
-
-sse_open() {
-  local id="$1" file="$2" tries=50
-  sse_close
-  : >"$file"
-  command curl -sS -N --max-time 60 -H "Authorization: Bearer $API_TOKEN" "$BASE_URL/api/v1/dashboards/$id/events" >"$file" 9>&- &
-  SSE_PID=$!
-  disown "$SSE_PID"
-  until grep -q '^event: ready$' "$file"; do
-    ((--tries > 0)) || fail "SSE stream for $id sent no ready event ($(cat "$file"))"
-    sleep 0.2
-  done
-}
-
-sse_wait() {
-  local file="$1" pattern="$2" tries=$(($3 * 5))
-  until grep -q -- "$pattern" "$file"; do
-    ((--tries > 0)) || fail "SSE stream never matched '$pattern' ($(cat "$file"))"
-    sleep 0.2
-  done
-}
-
-sse_close() {
-  if [[ -n "$SSE_PID" ]]; then kill "$SSE_PID" 2>/dev/null || true; fi
-  SSE_PID=""
-}
-
-import_body() {
-  local mapping="${2:-}"
-  [[ -n "$mapping" ]] || mapping='{}'
-  python3 -c 'import json,sys; print(json.dumps({"json": open(sys.argv[1]).read(), "mapping": json.loads(sys.argv[2])}))' "$1" "$mapping" >"$TMP/import-body.json"
-}
-
-import_check() {
-  local expr="$1" file="${2:-$TMP/api.body}"
-  shift "$(($# < 2 ? $# : 2))"
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); a=sys.argv[3:]; sys.exit(0 if eval(sys.argv[2]) else 1)' "$file" "$expr" "$@"
-}
-
-expect_import_error() {
-  local path="$1" body="$2" status="$3" code="$4" out
-  out="$(api POST "$path" --data "$body")"
-  if [[ "$out" != "$status" ]] || ! import_check "d['code'] == a[0]" "$TMP/api.body" "$code"; then
-    fail "POST $path with $body should answer $status $code ($out: $(head -c 300 "$TMP/api.body"))"
-  fi
-}
-
-node_exporter_full_import() {
-  local out node="$ROOT/pkg/grafana/testdata/corpus/rfmoz/node-exporter-full.json" mapping='{"${ds_prometheus}": "prom"}' counts node_id
-
-  counts="$(python3 -c 'import json,sys; w=lambda ps: [q for p in ps for q in [p] + w(p.get("panels", []))]; a=w(json.load(open(sys.argv[1]))["panels"]); print(sum(p["type"] != "row" for p in a), sum(p["type"] == "row" for p in a))' "$node")"
-  import_body "$node" "$mapping"
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 200 ]] || fail "preview Node Exporter Full ($out: $(head -c 300 "$TMP/api.body"))"
-  import_check "d['ready'] is True and [d['summary']['panels'], d['summary']['rows']] == [int(n) for n in a[0].split()]" "$TMP/api.body" "$counts" \
-    || fail "the Node Exporter Full preview should be ready with every panel and row of the dashboard ($counts: $(head -c 600 "$TMP/api.body"))"
-
-  out="$(api POST /imports --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 201 ]] || fail "import Node Exporter Full ($out: $(head -c 600 "$TMP/api.body"))"
-  node_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dashboard"]["id"])' "$TMP/api.body")"
-  python3 -I - "$node" "$TMP/api.body" "$PROM_URL" >"$TMP/node-import.check" 2>&1 <<'PY' || fail "Node Exporter Full should keep every panel, and a panel may be unverified only because a series it selects is absent from Prometheus or its expression has no finite sample ($(head -c 2000 "$TMP/node-import.check"))"
-import json, re, sys, time, urllib.parse, urllib.request
-
-KEPT = {"imported", "partial", "placeholder", "unverified"}
-NO_DATA = "The queries returned no data for the dashboard's default time range."
-UNRESOLVED = "could not be resolved"
-STRING = r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`[^`]*`'
-SELECTOR = re.compile(rf"(?:{STRING})|(?<![\w:.$])([a-zA-Z_:][\w:]*)(?:\s*\{{((?:[^}}\"'`]|{STRING})*)\}})?(?![\w:]*\s*\()")
-MATCHER = re.compile(rf"[a-zA-Z_]\w*\s*(?:=~|!~|!=|=)\s*(?:{STRING})")
-VARIABLE_MATCHER = re.compile(r'=~?\s*"\$\{?\w+\}?"')
-KEYWORDS = {"and", "or", "unless", "bool", "offset", "inf", "nan", "by", "without", "on", "ignoring", "group_left", "group_right"}
-
-def walk(panels):
-    for p in panels:
-        yield p
-        yield from walk(p.get("panels", []))
-
-def selectors(expr):
-    expr = re.sub(rf"({STRING})|\[[^\]]*\]", lambda m: m.group(1) or "", expr)
-    expr = re.sub(r"\b(?:by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)", "", expr)
-    found = []
-    for m in SELECTOR.finditer(expr):
-        name, matchers = m.group(1), m.group(2) or ""
-        if name is None or name in KEYWORDS:
-            continue
-        fixed = [x for x in MATCHER.findall(matchers) if "$" not in x]
-        found.append(f"{name}{{{','.join(fixed)}}}" if fixed else name)
-    return found
-
-series_cache = {}
-
-def has_series(selector):
-    if selector not in series_cache:
-        url = sys.argv[3] + "/api/v1/query?" + urllib.parse.urlencode({"query": f"count({selector})"})
-        with urllib.request.urlopen(url, timeout=10) as resp:
-            series_cache[selector] = bool(json.load(resp)["data"]["result"])
-    return series_cache[selector]
-
-def has_finite_sample(expr, span):
-    expr = VARIABLE_MATCHER.sub('=~".+"', expr.replace("$__rate_interval", "1m"))
-    end = int(time.time())
-    query = urllib.parse.urlencode({"query": f"abs({expr}) < Inf", "start": end - span, "end": end, "step": max(15, span // 300)})
-    with urllib.request.urlopen(f"{sys.argv[3]}/api/v1/query_range?{query}", timeout=30) as resp:
-        return bool(json.load(resp)["data"]["result"])
-
-corpus = [p for p in walk(json.load(open(sys.argv[1]))["panels"]) if p["type"] != "row"]
-imported = json.load(open(sys.argv[2]))
-lines = imported["import"]["report"]["panels"]
-spec_panels = {p["id"]: p for p in walk(imported["version"]["spec"]["panels"])}
-amount, unit = re.fullmatch(r"now-(\d+)([smhd])", imported["version"]["spec"]["time"]["from"]).groups()
-span = int(amount) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
-problems = []
-
-if sorted(l["grafana_id"] for l in lines) != sorted(p["id"] for p in corpus):
-    problems.append("the report does not hold exactly one line per Grafana panel")
-counts = imported["import"]["report"]["counts"]
-if counts["total"] != len(corpus) or sum(counts[k] for k in KEPT) != len(corpus):
-    problems.append(f"counts do not add up to {len(corpus)}: {counts}")
-rows = [p for p in imported["version"]["spec"]["panels"] if p["type"] == "row"]
-if len(rows) != 16:
-    problems.append(f"the Spec holds {len(rows)} rows, not 16")
-
-for line in lines:
-    if line["status"] not in KEPT:
-        problems.append(f"{line['title']}: status {line['status']}")
-    if line["status"] != "unverified":
-        continue
-    failed = [r for r in line["reasons"] if r.startswith("Query ") and " failed on " in r and UNRESOLVED not in r]
-    if failed or not any(r == NO_DATA or UNRESOLVED in r for r in line["reasons"]):
-        problems.append(f"{line['title']}: unverified by a query error: {line['reasons']}")
-        continue
-    for query in spec_panels[line["panel_id"]]["queries"]:
-        if all(has_series(s) for s in selectors(query["query"])) and has_finite_sample(query["query"], span):
-            problems.append(f"{line['title']}: unverified although every series it selects exists and it has finite samples: {query['query']}")
-
-if problems:
-    print("\n".join(problems))
-    sys.exit(1)
-PY
-  out="$(api GET "/dashboards/$node_id")"
-  [[ "$out" == 200 ]] || fail "the imported Node Exporter Full should be readable ($out)"
-  pass "importing Node Exporter Full keeps every panel, and a panel is unverified only when a series it selects is absent from Prometheus or its expression has no finite sample"
-}
-
-imports_suite() {
-  api_token
-  await_history
-  local out demo="$ROOT/pkg/grafana/testdata/corpus/slashobserve/demo-shop.json" unverified="$FIXTURES/grafana-unverified.json"
-  local demo_id unverified_id plain_id cursor leak
-  local nil_id=00000000-0000-0000-0000-000000000000 limit=$((8 * 1024 * 1024))
-
-  import_body "$demo"
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 200 ]] || fail "preview demo-shop ($out: $(head -c 300 "$TMP/api.body"))"
-  import_check "d['ready'] is True and d['report']['verified'] is False and d['report']['counts']['total'] == 27 and d['report']['counts']['placeholder'] == 2" \
-    || fail "demo-shop preview should be ready with 27 panels and 2 placeholders ($(head -c 600 "$TMP/api.body"))"
-  import_check "{x['key']: (x['match'], x['matched_by']) for x in d['datasources']} == {'prometheus': ('prom', 'alias'), 'clickhouse': ('ch', 'alias')}" \
-    || fail "demo-shop datasources should match prom and ch by alias ($(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["datasources"]))' "$TMP/api.body"))"
-  import_check "[(p['source_type'], p['type']) for p in d['report']['panels'] if p['source_type'] == 'barchart'] == [('barchart', 'barchart')]" \
-    || fail "the barchart panel should import as a barchart panel"
-  import_check "len([p for p in d['spec']['panels'] if p['type'] == 'row']) == 6" || fail "demo-shop preview Spec should hold 6 rows"
-  leak="$(grep -oE 'prometheus:9090|clickhouse:9000|slashobserve_ro' "$TMP/api.body" || true)"
-  [[ -z "$leak" ]] || fail "preview exposes connection details ($leak)"
-  pass "previewing the demo shop dashboard matches its datasources by alias and counts its panels without running queries"
-
-  import_body "$demo" '{"prometheus": "prom_tight"}'
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 200 ]] || fail "preview with a mapping ($out: $(head -c 300 "$TMP/api.body"))"
-  import_check "[(x['match'], x['matched_by']) for x in d['datasources'] if x['key'] == 'prometheus'] == [('prom_tight', 'mapping')]" \
-    || fail "the mapping should win over the alias ($(head -c 600 "$TMP/api.body"))"
-  pass "a mapping beats the alias"
-
-  import_body "$demo" '{"prometheus": "ch"}'
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 422 ]] && import_check "d['code'] == 'invalid_mapping'" || fail "a mapping to a datasource of another kind should be refused ($out: $(head -c 300 "$TMP/api.body"))"
-  import_body "$demo" '{"nope": "prom"}'
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 422 ]] && import_check "d['code'] == 'invalid_mapping'" || fail "a mapping for an unknown source datasource should be refused ($out: $(head -c 300 "$TMP/api.body"))"
-  pass "mappings to the wrong kind or for an unknown source are refused"
-
-  expect_import_error /imports/preview '{"json": "{not json"}' 422 invalid_json
-  expect_import_error /imports/preview '{"json": "[1,2]"}' 422 invalid_json
-  expect_import_error /imports/preview '{"json": "{}"}' 422 not_a_dashboard
-  expect_import_error /imports/preview '{}' 400 invalid_request
-  expect_import_error /imports/preview '{"json": ""}' 400 invalid_request
-  expect_import_error /imports/preview '{"json": "{}", "extra": 1}' 400 invalid_request
-  expect_import_error /imports/preview '{"json": "{}", "mapping": {"a": 1}}' 400 invalid_request
-  expect_import_error /imports/preview '{"json": "{}", "mapping": {"": "prom"}}' 400 invalid_request
-  expect_import_error /imports '{"json": "{not json"}' 422 invalid_json
-  expect_import_error /imports '{"json": "{}", "extra": 1}' 400 invalid_request
-  pass "bad bodies are refused with their codes"
-
-  python3 -c 'import sys; n=int(sys.argv[1]); open(sys.argv[2], "w").write("{\"json\": \"" + "x" * n + "\"}")' "$limit" "$TMP/import-large.json"
-  for path in /imports/preview /imports; do
-    out="$(api POST "$path" --data-binary "@$TMP/import-large.json")"
-    [[ "$out" == 413 ]] && import_check "d['code'] == 'too_large'" || fail "an 8 MiB body to $path should be refused ($out: $(head -c 300 "$TMP/api.body"))"
-  done
-  pass "a body above 8 MiB is refused with 413"
-
-  python3 - "$demo" "$TMP/import-padded.json" <<'PY'
-import json, sys
-dashboard = open(sys.argv[1]).read().rstrip()
-json.dump({"json": dashboard + " " * (6_500_000 - len(dashboard))}, open(sys.argv[2], "w"))
-PY
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-padded.json")"
-  [[ "$out" == 200 ]] && import_check "d['ready'] is True" || fail "a valid dashboard padded to 6.5 MB should preview ($out: $(head -c 300 "$TMP/api.body"))"
-  pass "a valid dashboard of about 6.5 MB previews, so the body bound sits above the import limit"
-
-  python3 - "$demo" "$TMP/import-nul-uid.json" <<'PY'
-import json, sys
-dashboard = json.load(open(sys.argv[1]))
-dashboard["uid"] = "a\x00b"
-json.dump({"json": json.dumps(dashboard)}, open(sys.argv[2], "w"))
-PY
-  out="$(api POST /imports --data-binary "@$TMP/import-nul-uid.json")"
-  [[ "$out" == 422 ]] && import_check "d['code'] == 'invalid_spec' and [i['path'] for i in d['issues']] == ['/summary/uid']" \
-    || fail "a Grafana uid with a NUL character should be refused as an invalid spec ($out: $(head -c 400 "$TMP/api.body"))"
-  pass "an import whose Grafana uid holds a NUL character is refused with invalid_spec at /summary/uid"
-
-  out="$(command curl -sS --max-time 10 -o "$TMP/api.body" -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{"json": "{}"}' "$BASE_URL/api/v1/imports/preview")"
-  [[ "$out" == 401 ]] || fail "an unauthenticated preview should be refused ($out)"
-  pass "previewing without signing in is refused"
-
-  python3 - "$unverified" "$TMP/import-unresolved.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-for p in d["panels"]:
-    p["datasource"]["uid"] = "zzz"
-    for t in p["targets"]:
-        t["datasource"]["uid"] = "zzz"
-json.dump({"json": json.dumps(d)}, open(sys.argv[2], "w"))
-PY
-  out="$(api POST /imports --data-binary "@$TMP/import-unresolved.json")"
-  [[ "$out" == 422 ]] || fail "importing an unmatched datasource should be refused ($out: $(head -c 300 "$TMP/api.body"))"
-  import_check "d['code'] == 'datasources_unresolved' and d['datasources'][0]['candidates'] == ['prom', 'prom_tight'] and d['datasources'][0]['match'] is None" \
-    || fail "an ambiguous datasource should list its candidates and never be guessed ($(head -c 600 "$TMP/api.body"))"
-  pass "a datasource with two candidates is never guessed"
-
-  import_body "$demo"
-  out="$(api POST /imports --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 201 ]] || fail "import demo-shop ($out: $(head -c 600 "$TMP/api.body"))"
-  demo_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dashboard"]["id"])' "$TMP/api.body")"
-  grep -qi "^location: /api/v1/dashboards/$demo_id" "$TMP/api.headers" || fail "import response has no Location header ($(cat "$TMP/api.headers"))"
-  import_check "d['version']['version'] == 1 and d['import']['report']['verified'] is True and d['import']['version'] == 1 and d['import']['dashboard_id'] == d['dashboard']['id']" \
-    || fail "the import should save version 1 with a verified report"
-  import_check "all(p['status'] in ('imported', 'partial', 'unverified') and not any(' failed on ' in r and 'could not be resolved' not in r for r in p['reasons']) for p in d['import']['report']['panels'] if p['queries'] and all(q['datasource'] == 'prom' for q in p['queries']))" \
-    || fail "every demo-shop Prometheus panel should be kept, and may be unverified only for want of data ($(python3 -c 'import json,sys; print(json.dumps([(p["title"], p["status"], p["reasons"]) for p in json.load(open(sys.argv[1]))["import"]["report"]["panels"]]))' "$TMP/api.body"))"
-  leak="$(grep -oE 'prometheus:9090|clickhouse:9000|slashobserve_ro' "$TMP/api.body" || true)"
-  [[ -z "$leak" ]] || fail "import response exposes connection details ($leak)"
-  out="$(api GET "/dashboards/$demo_id")"
-  [[ "$out" == 200 ]] || fail "the imported dashboard should be readable ($out)"
-  pass "importing the demo shop dashboard saves version 1 with a verified report"
-
-  import_body "$unverified"
-  out="$(api POST /imports --data-binary "@$TMP/import-body.json")"
-  [[ "$out" == 201 ]] || fail "import the unverified fixture ($out: $(head -c 600 "$TMP/api.body"))"
-  cp "$TMP/api.body" "$TMP/import-created.json"
-  unverified_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dashboard"]["id"])' "$TMP/api.body")"
-  import_check "{p['title']: p['status'] for p in d['import']['report']['panels']}.get('Missing') == 'unverified' and {p['title']: p['status'] for p in d['import']['report']['panels']}.get('Calls') == 'imported'" \
-    || fail "only the Missing panel should be unverified ($(head -c 800 "$TMP/api.body"))"
-  import_check "any('no data' in r for p in d['import']['report']['panels'] if p['title'] == 'Missing' for r in p['reasons']) and d['import']['report']['counts']['unverified'] == 1" \
-    || fail "the Missing panel should say it returned no data and the counts should show 1 unverified"
-  pass "a panel whose query returns no data is saved as unverified with its reason"
-
-  python3 - "$TMP/import-created.json" "$TMP/import-resave.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-json.dump({"parent_version": 1, "summary": "Save the imported Spec again", "spec": d["version"]["spec"]}, open(sys.argv[2], "w"))
-PY
-  out="$(api POST "/dashboards/$unverified_id/versions" --data-binary "@$TMP/import-resave.json")"
-  [[ "$out" == 201 ]] && import_check "d['version']['version'] == 2 and [p['issues'][0]['code'] for p in d['version']['unverified']['panels']] == ['query_empty']" \
-    || fail "saving the imported Spec again should keep the Missing panel unverified ($out: $(head -c 600 "$TMP/api.body"))"
-  pass "a later save of an imported dashboard keeps its unchanged failing panel unverified"
-
-  out="$(api GET "/dashboards/$unverified_id/import")"
-  [[ "$out" == 200 ]] || fail "get the import of a dashboard ($out: $(head -c 300 "$TMP/api.body"))"
-  python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["import"] == json.load(open(sys.argv[2])) else 1)' "$TMP/import-created.json" "$TMP/api.body" \
-    || fail "the stored import should equal the one the import returned ($(head -c 600 "$TMP/api.body"))"
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  [[ "$out" == 201 ]] || fail "create a dashboard that is not imported ($out)"
-  plain_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["dashboard"]["id"])' "$TMP/api.body")"
-  out="$(api GET "/dashboards/$plain_id/import")"
-  [[ "$out" == 404 ]] && import_check "d['code'] == 'not_imported'" || fail "a dashboard that was not imported should answer not_imported ($out: $(head -c 300 "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$nil_id/import")"
-  [[ "$out" == 404 ]] && import_check "d['code'] == 'not_found'" || fail "a missing dashboard should answer not_found ($out: $(head -c 300 "$TMP/api.body"))"
-  out="$(api GET /dashboards/nope/import)"
-  [[ "$out" == 400 ]] || fail "a dashboard id that is not a UUID should be refused ($out)"
-  pass "the import of a dashboard is returned as stored, and a dashboard that was not imported is told apart from a missing one"
-
-  out="$(api GET "/imports?limit=1")"
-  [[ "$out" == 200 ]] || fail "list imports ($out: $(head -c 300 "$TMP/api.body"))"
-  import_check "len(d['imports']) == 1 and d['imports'][0]['dashboard_id'] == a[0] and d['imports'][0]['counts']['unverified'] == 1 and isinstance(d['next_cursor'], str)" "$TMP/api.body" "$unverified_id" \
-    || fail "the first page should hold the newest import and a cursor ($(head -c 600 "$TMP/api.body"))"
-  cursor="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["next_cursor"])' "$TMP/api.body")"
-  out="$(api GET "/imports?limit=1&cursor=$cursor")"
-  [[ "$out" == 200 ]] && import_check "len(d['imports']) == 1 and d['imports'][0]['dashboard_id'] == a[0]" "$TMP/api.body" "$demo_id" \
-    || fail "the next page should hold the previous import ($out: $(head -c 600 "$TMP/api.body"))"
-  for query in "limit=0" "cursor=%21%21%21"; do
-    out="$(api GET "/imports?$query")"
-    [[ "$out" == 400 ]] || fail "GET /imports?$query should be refused ($out: $(head -c 300 "$TMP/api.body"))"
-  done
-  pass "imports are listed newest first in pages, and a bad limit or cursor is refused"
-
-  python3 -c 'import json; print(json.dumps({"json": json.dumps({"title": "Too many", "schemaVersion": 39, "panels": [{"id": i + 1, "type": "text", "title": "t", "gridPos": {"x": 0, "y": i, "w": 24, "h": 1}, "options": {"content": "x"}} for i in range(201)]})}))' >"$TMP/import-many.json"
-  out="$(api POST /imports/preview --data-binary "@$TMP/import-many.json")"
-  [[ "$out" == 422 ]] && import_check "d['code'] == 'too_many_panels'" || fail "a dashboard of 201 panels should be refused ($out: $(head -c 300 "$TMP/api.body"))"
-  pass "a dashboard above the 200 panel limit is refused with too_many_panels"
-
-  node_exporter_full_import
-}
-
-events_suite() {
-  api_token
-  local out id nil_id=00000000-0000-0000-0000-000000000000 stream="$TMP/sse-events.txt"
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  [[ "$out" == 201 ]] || fail "create the SSE dashboard ($out: $(cat "$TMP/api.body"))"
-  id="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-
-  sse_open "$id" "$stream"
-  sse_wait "$stream" "^data: {\"dashboard_id\":\"$id\",\"latest_version\":1}$" 5
-  pass "SSE stream starts with a ready snapshot"
-
-  version_body dashboard-v2.json 1
-  out="$(api POST "/dashboards/$id/versions" --data-binary "@$TMP/version-body.json")"
-  [[ "$out" == 201 ]] || fail "add a version to the SSE dashboard ($out: $(cat "$TMP/api.body"))"
-  sse_wait "$stream" '^event: version.created$' 10
-  sse_wait "$stream" "^data: {\"type\":\"version.created\",\"dashboard_id\":\"$id\",\"version\":2,\"parent_version\":1," 10
-  pass "SSE emits version.created for a new version"
-  sse_close
-
-  command curl -sS -o /dev/null -D "$TMP/sse.headers" --max-time 2 -H "Authorization: Bearer $API_TOKEN" "$BASE_URL/api/v1/dashboards/$id/events" 2>/dev/null || true
-  grep -qi '^content-type: text/event-stream' "$TMP/sse.headers" || fail "SSE response is not text/event-stream ($(cat "$TMP/sse.headers"))"
-  grep -qi '^cache-control: no-store' "$TMP/sse.headers" || fail "SSE response is cacheable ($(cat "$TMP/sse.headers"))"
-  grep -qi '^x-accel-buffering: no' "$TMP/sse.headers" || fail "SSE response may be buffered by a proxy ($(cat "$TMP/sse.headers"))"
-  pass "SSE responses are uncacheable, unbuffered text/event-stream"
-
-  out="$(api GET "/dashboards/$nil_id/events")"
-  if [[ "$out" != 404 ]] || ! grep -q '"code":"not_found"' "$TMP/api.body"; then
-    fail "SSE for an unknown dashboard ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/not-a-uuid/events")"
-  [[ "$out" == 400 ]] || fail "SSE for a malformed dashboard id ($out: $(cat "$TMP/api.body"))"
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/dashboards/$id/events")"
-  [[ "$out" == 401 ]] || fail "SSE without a token ($out)"
-  pass "SSE refuses unknown dashboards, malformed ids and unauthenticated callers"
-}
-
-thread_body() {
-  printf '{"target":"dashboard:%s","version":%s,"panel_id":"%s","body":"%s"}' "$1" "$2" "$3" "$4"
-}
-
-thread_id_of() {
-  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["thread"]["id"])' "$1" 2>/dev/null || true
-}
-
-expect_version_data() {
-  local dashboard="$1" version="$2" base out panels variables panel name value selections="" window now_ms tries
-  base="/dashboards/$dashboard/versions/$version"
-  out="$(api GET "$base")"
-  [[ "$out" == 200 ]] || fail "read $base ($out: $(cat "$TMP/api.body"))"
-  panels="$(grep -o '{"id":"[^"]*","type":"[a-z_]*","title"' "$TMP/api.body" | cut -d'"' -f4)"
-  variables="$(grep -o '{"name":"[^"]*"' "$TMP/api.body" | cut -d'"' -f4 || true)"
-  [[ -n "$panels" ]] || fail "$base lists no panels ($(cat "$TMP/api.body"))"
-  now_ms=$(($(date +%s) * 1000))
-  window="from=$((now_ms - 930000))&to=$((now_ms - 30000))"
-  for name in $variables; do
-    out="$(api GET "$base/variables/$name/values?$window$selections")"
-    value="$(first_value)"
-    [[ "$out" == 200 && -n "$value" ]] || fail "values of variable $name in $base ($out: $(cat "$TMP/api.body"))"
-    selections+="&var-$name=$(urlencode "$value")"
-  done
-  for panel in $panels; do
-    tries=30
-    while :; do
-      now_ms=$(($(date +%s) * 1000))
-      window="from=$((now_ms - 900000))&to=$now_ms"
-      if [[ "$(api GET "$base/panels/$panel/data?$window$selections")" == 200 ]] && grep -q '"frames":\[{' "$TMP/api.body"; then break; fi
-      ((--tries > 0)) || fail "panel $panel of $base returned no data ($(cat "$TMP/api.body"))"
-      sleep 2
-    done
-  done
-}
-
-revisions_suite() {
-  api_token
-  local out id bad nil_id=00000000-0000-0000-0000-000000000000
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  [[ "$out" == 201 ]] || fail "create the revisions dashboard ($out: $(cat "$TMP/api.body"))"
-  id="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-
-  out="$(api GET "/dashboards/$nil_id/revisions")"
-  [[ "$out" == 404 ]] || fail "list revisions of an unknown dashboard ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$id/revisions/$nil_id")"
-  [[ "$out" == 404 ]] || fail "read an unknown revision ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$id/revisions/not-a-uuid")"
-  [[ "$out" == 400 ]] || fail "read a malformed revision id ($out: $(cat "$TMP/api.body"))"
-  for bad in limit=0 limit=201 limit=x 'cursor=!!!'; do
-    out="$(api GET "/dashboards/$id/revisions?$bad")"
-    [[ "$out" == 400 ]] || fail "list revisions with $bad should answer 400 ($out: $(cat "$TMP/api.body"))"
-  done
-  pass "revision reads refuse unknown dashboards and revisions and bad paging"
-}
-
-suggestion_id_of() {
-  grep -o '"suggestion":{"id":"[^"]*"' "$1" | head -1 | cut -d'"' -f6
-}
-
-suggestion_wait() {
-  local dashboard="$1" suggestion="$2" tries="$3"
-  until [[ "$(api GET "/dashboards/$dashboard/suggestions/$suggestion")" == 200 ]] && grep -Eq '"status":"(succeeded|failed)"' "$TMP/api.body"; do
-    ((--tries > 0)) || fail "suggestion $suggestion never finished ($(cat "$TMP/api.body"))"
-    sleep 1
-  done
-}
-
-suggestion_draft_body() {
-  python3 -c 'import json,sys
-spec = json.load(open(sys.argv[1]))["spec"]
-panel = next(p for p in spec["panels"] if p["id"] == sys.argv[2])
-panel.update(json.loads(sys.argv[4]))
-print(json.dumps({"version": 1, "panel_id": sys.argv[2], "prompt": sys.argv[3], "panel": panel}))' \
-    "$FIXTURES/dashboard-valid.json" "$1" "$2" "$3" >"$TMP/suggestion-body.json"
-}
-
-suggestions_suite() {
-  api_token
-  local out did panel sid sid2 bad nil_id=00000000-0000-0000-0000-000000000000
-
-  panel="$(sed -n 's/^ *"id": *"\([^"]*\)".*/\1/p' "$FIXTURES/dashboard-valid.json" | sed -n 1p)"
-  [[ -n "$panel" ]] || fail "dashboard-valid.json has no panel id"
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  [[ "$out" == 201 ]] || fail "create the suggestions dashboard ($out: $(cat "$TMP/api.body"))"
-  did="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-
-  out="$(api POST "/dashboards/$did/suggestions" -d '{"version":1,"panel_id":"'"$panel"'","prompt":"Suggest a p95 line next to the existing series"}')"
-  if [[ "$out" != 202 ]] || ! grep -q '"status":"queued"' "$TMP/api.body" || ! grep -q '"panel":null' "$TMP/api.body" \
-    || ! grep -q '"error":null' "$TMP/api.body" || ! grep -q "\"panel_id\":\"$panel\"" "$TMP/api.body" || ! grep -q '"base_version":1' "$TMP/api.body" \
-    || ! grep -q '"requested_by":{"kind":"service_account"' "$TMP/api.body"; then
-    fail "a suggestion is queued ($out: $(cat "$TMP/api.body"))"
-  fi
-  sid="$(suggestion_id_of "$TMP/api.body")"
-  [[ -n "$sid" ]] || fail "the queued suggestion has no id ($(cat "$TMP/api.body"))"
-  grep -qi "^location: /api/v1/dashboards/$did/suggestions/$sid" "$TMP/api.headers" || fail "the suggestion response has no Location header ($(cat "$TMP/api.headers"))"
-  suggestion_wait "$did" "$sid" 90
-  if ! grep -q '"status":"succeeded"' "$TMP/api.body" || ! grep -q '"panel":{' "$TMP/api.body" || ! grep -q '"ref":"B"' "$TMP/api.body" \
-    || ! grep -q 'p95' "$TMP/api.body" || ! grep -q '"error":null' "$TMP/api.body" || ! grep -q 'Proposed a change to panel' "$TMP/api.body"; then
-    fail "the suggestion proposes a panel with a p95 query ($(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$did")"
-  if [[ "$out" != 200 ]] || ! grep -q '"latest_version":1' "$TMP/api.body"; then
-    fail "a suggestion must not save a version ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$did/revisions")"
-  if [[ "$out" != 200 ]] || grep -q "$sid" "$TMP/api.body" || grep -q '"intent":"suggest"' "$TMP/api.body"; then
-    fail "a suggestion must not appear in the dashboard's revisions ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$did/revisions/$sid")"
-  [[ "$out" == 404 ]] || fail "a suggestion is not a revision ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/observe/$sid")"
-  [[ "$out" == 404 ]] || fail "a suggestion is not an observe request ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/observe?limit=100")"
-  if [[ "$out" != 200 ]] || grep -q "$sid" "$TMP/api.body"; then
-    fail "a suggestion must not appear in the observe list ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "a suggestion proposes a panel, saves no version and stays out of revisions and the observe list"
-
-  out="$(api POST "/dashboards/$did/suggestions" -d '{"version":1,"panel_id":"'"$panel"'","prompt":"Suggest a broken query first"}')"
-  [[ "$out" == 202 ]] || fail "queue the repairing suggestion ($out: $(cat "$TMP/api.body"))"
-  sid2="$(suggestion_id_of "$TMP/api.body")"
-  suggestion_wait "$did" "$sid2" 90
-  if ! python3 -c 'import json,sys
-s = json.load(open(sys.argv[1]))["suggestion"]
-errors = [i for i, x in enumerate(s["steps"]) if x["status"] == "error"]
-proposed = [i for i, x in enumerate(s["steps"]) if x["message"].startswith("Proposed a change to panel")]
-sys.exit(0 if s["status"] == "succeeded" and errors and proposed and errors[0] < proposed[-1] else 1)' "$TMP/api.body" \
-    || ! grep -qF 'sum(rate(traces_span_metrics_calls_total{service_name=\"frontend\",span_kind=\"SPAN_KIND_SERVER\"}[5m]))' "$TMP/api.body"; then
-    fail "the suggestion repairs a rejected query before proposing ($(cat "$TMP/api.body"))"
-  fi
-  pass "a suggestion whose first query is rejected is repaired before the panel is proposed"
-
-  suggestion_draft_body "$panel" "Suggest a p95 line next to the existing series" '{"title":"Requests per second (draft)"}'
-  out="$(api POST "/dashboards/$did/suggestions" --data-binary "@$TMP/suggestion-body.json")"
-  [[ "$out" == 202 ]] || fail "queue a suggestion with a valid draft ($out: $(cat "$TMP/api.body"))"
-  sid2="$(suggestion_id_of "$TMP/api.body")"
-  suggestion_wait "$did" "$sid2" 90
-  if ! grep -q '"status":"succeeded"' "$TMP/api.body" || ! grep -q '"ref":"B"' "$TMP/api.body"; then
-    fail "a suggestion started from a valid draft succeeds ($(cat "$TMP/api.body"))"
-  fi
-  pass "a suggestion can start from the editor's draft panel"
-
-  for bad in '{"unit":"bogus"}' '{"id":"renamed_panel"}' '{"type":"row","panels":[]}' '{"title":"a\u0000b"}'; do
-    suggestion_draft_body "$panel" "Suggest a p95 line next to the existing series" "$bad"
-    out="$(api POST "/dashboards/$did/suggestions" --data-binary "@$TMP/suggestion-body.json")"
-    if [[ "$out" != 422 ]] || ! grep -q '"code":"invalid_spec"' "$TMP/api.body" || ! grep -q '"issues":\[{' "$TMP/api.body"; then
-      fail "the draft patched with $bad should be rejected with invalid_spec ($out: $(cat "$TMP/api.body"))"
-    fi
-  done
-  out="$(api POST "/dashboards/$did/suggestions" -d '{"version":1,"panel_id":"no_such_panel","prompt":"Suggest a p95 line next to the existing series"}')"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"unknown_panel"' "$TMP/api.body"; then
-    fail "a suggestion for an unknown panel is refused ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api POST "/dashboards/$did/suggestions" -d '{"version":99,"panel_id":"'"$panel"'","prompt":"x"}')"
-  [[ "$out" == 404 ]] || fail "a suggestion against an unknown version ($out: $(cat "$TMP/api.body"))"
-  out="$(api POST "/dashboards/$nil_id/suggestions" -d '{"version":1,"panel_id":"'"$panel"'","prompt":"x"}')"
-  [[ "$out" == 404 ]] || fail "a suggestion for an unknown dashboard ($out: $(cat "$TMP/api.body"))"
-  for bad in '{"version":1,"panel_id":"'"$panel"'"}' '{"panel_id":"'"$panel"'","prompt":"x"}' '{"version":1,"prompt":"x"}' \
-    '{"version":1,"panel_id":"'"$panel"'","prompt":"   "}' '{"version":1,"panel_id":"'"$panel"'","prompt":"a\u0000b"}' \
-    '{"version":0,"panel_id":"'"$panel"'","prompt":"x"}' '{"version":1,"panel_id":"","prompt":"x"}' \
-    '{"version":1,"panel_id":"'"$panel"'","prompt":"x","panel":"text"}' '{"version":1,"panel_id":"'"$panel"'","prompt":"x","panel":[]}' \
-    '{"version":1,"panel_id":"'"$panel"'","prompt":"x","extra":1}'; do
-    out="$(api POST "/dashboards/$did/suggestions" -d "$bad")"
-    if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/api.body"; then
-      fail "invalid suggestion ${bad:0:70} should be rejected with 400 ($out: $(cat "$TMP/api.body"))"
-    fi
-  done
-  out="$(api POST /dashboards/not-a-uuid/suggestions -d '{"version":1,"panel_id":"'"$panel"'","prompt":"x"}')"
-  [[ "$out" == 400 ]] || fail "a suggestion for a malformed dashboard id ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did/suggestions/$nil_id")"
-  [[ "$out" == 404 ]] || fail "read an unknown suggestion ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did/suggestions/not-a-uuid")"
-  [[ "$out" == 400 ]] || fail "read a malformed suggestion id ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$nil_id/suggestions/$sid")"
-  [[ "$out" == 404 ]] || fail "read a suggestion through another dashboard ($out: $(cat "$TMP/api.body"))"
-  out="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"version":1,"panel_id":"'"$panel"'","prompt":"x"}' "$BASE_URL/api/v1/dashboards/$did/suggestions")"
-  [[ "$out" == 401 ]] || fail "a suggestion without a token ($out)"
-  pass "suggestion requests refuse invalid drafts, panels, versions, bodies and anonymous callers"
-
-  out="$(api POST "/dashboards/$did/suggestions" -d '{"version":1,"panel_id":"'"$panel"'","prompt":"No fixture covers this suggestion"}')"
-  [[ "$out" == 202 ]] || fail "a suggestion no fixture covers should be accepted ($out: $(cat "$TMP/api.body"))"
-  bad="$(suggestion_id_of "$TMP/api.body")"
-  suggestion_wait "$did" "$bad" 90
-  if ! grep -q '"status":"failed"' "$TMP/api.body" || ! grep -q '"panel":null' "$TMP/api.body" || grep -q '"error":null' "$TMP/api.body"; then
-    fail "a suggestion the agent cannot answer fails with a safe error ($(cat "$TMP/api.body"))"
-  fi
-  pass "a suggestion the agent cannot answer fails and proposes nothing"
-
-  out="$(command curl -sS -o "$TMP/api.body" -w '%{http_code}' -b "$TMP/api-jar" "$BASE_URL/api/v1/dashboards/$did/suggestions/$sid")"
-  [[ "$out" == 404 ]] || fail "another principal must not read the suggestion ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did/suggestions/$sid")"
-  [[ "$out" == 200 ]] || fail "the requester reads the suggestion ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did")"
-  if [[ "$out" != 200 ]] || ! grep -q '"latest_version":1' "$TMP/api.body"; then
-    fail "no suggestion may save a version ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "the agent proposes a panel without saving, and only the requester sees it"
-}
-
-observe_id_of() {
-  grep -o '"request":{"id":"[^"]*"' "$1" | head -1 | cut -d'"' -f6
-}
-
-observe_listed_ids() {
-  python3 -c 'import json,sys; print(*[r["id"] for r in json.load(open(sys.argv[1]))["requests"]], sep="\n")' "$1"
-}
-
-observe_wait() {
-  local id="$1" tries="$2"
-  until [[ "$(api GET "/observe/$id")" == 200 ]] && grep -Eq '"status":"(succeeded|failed)"' "$TMP/api.body"; do
-    ((--tries > 0)) || fail "agent request $id never finished ($(cat "$TMP/api.body"))"
-    sleep 1
-  done
-  cat "$TMP/api.body" >>"$TMP/observe-bodies.txt"
-}
-
-observe_expect() {
-  local what="$1" pattern
-  shift
-  for pattern in "$@"; do
-    grep -qF -- "$pattern" "$TMP/api.body" || fail "$what lacks $pattern ($(cat "$TMP/api.body"))"
-  done
-}
-
-observe_suite() {
-  api_token
-  local out id did fid id2 did2 nil_id=00000000-0000-0000-0000-000000000000 bad attempt accepted_ids=() long_prompt
-  local fpos ipos cursor listed_first listed_second page_id
-  : >"$TMP/observe-bodies.txt"
-
-  out="$(api GET /agent)"
-  [[ "$out" == 200 ]] || fail "read the agent configuration ($out: $(cat "$TMP/api.body"))"
-  observe_expect "the agent configuration" '"available":true,"provider":"replay","model":"replay","effort":null'
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/agent")"
-  [[ "$out" == 401 ]] || fail "read the agent configuration without a token ($out)"
-  pass "the agent configuration names the replay provider with no effort and needs a token"
-
-  out="$(api POST /observe -d '{"prompt":"astronomy shop RED metrics by endpoint"}')"
-  [[ "$out" == 202 ]] || fail "queue a new dashboard request ($out: $(cat "$TMP/api.body"))"
-  observe_expect "the queued observe request" '"kind":"build"' '"intent":"ask"' '"status":"queued"' '"dashboard_id":null' '"base_version":null' '"steps":[]' '"usage":null' '"url":null' '"origin":"api"'
-  id="$(observe_id_of "$TMP/api.body")"
-  [[ -n "$id" ]] || fail "the queued observe request has no id ($(cat "$TMP/api.body"))"
-  grep -qi "^location: /api/v1/observe/$id" "$TMP/api.headers" || fail "the observe response has no Location header ($(cat "$TMP/api.headers"))"
-  observe_wait "$id" 90
-  did="$(grep -o '"dashboard_id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-  [[ -n "$did" ]] || fail "the finished observe request has no dashboard ($(cat "$TMP/api.body"))"
-  observe_expect "the finished observe request" '"status":"succeeded"' '"result_version":1' '"attempts":1' '"error":null' "\"url\":\"$BASE_URL/d/$did" \
-    '"phase":"save","tool":"create_dashboard","status":"error"' '"phase":"repair","tool":"create_dashboard","status":"ok"' \
-    '"provider":"replay"' '"model_calls":7' '"repair_rounds":1'
-  pass "a new dashboard request repairs its broken query and finishes with steps, usage and the dashboard address"
-
-  out="$(api GET "/dashboards/$did")"
-  if [[ "$out" != 200 ]] || ! grep -q '"latest_version":1' "$TMP/api.body"; then
-    fail "the observed dashboard ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards?limit=50")"
-  [[ "$out" == 200 && "$(grep -o '"title":"Astronomy shop RED metrics"' "$TMP/api.body" | wc -l | tr -d ' ')" == 1 ]] \
-    || fail "exactly one dashboard per observe request ($out: $(cat "$TMP/api.body"))"
-  expect_version_data "$did" 1
-  pass "the observed dashboard has version 1, exists once, and every panel returns data"
-
-  out="$(api POST /observe -d '{"prompt":"add a requests by service panel","kind":"revise","dashboard_id":"'"$did"'"}')"
-  [[ "$out" == 202 ]] || fail "queue a follow-up prompt ($out: $(cat "$TMP/api.body"))"
-  observe_expect "the queued follow-up" '"intent":"apply"' '"base_version":1' "\"dashboard_id\":\"$did\""
-  fid="$(observe_id_of "$TMP/api.body")"
-  observe_wait "$fid" 90
-  observe_expect "the finished follow-up" '"status":"succeeded"' '"result_kind":"proposal"' '"result_version":null'
-  pid="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["request"]["proposal_id"] or "")' "$TMP/api.body")"
-  [[ -n "$pid" ]] || fail "the finished follow-up names its proposal ($(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did/versions/2")"
-  [[ "$out" == 404 ]] || fail "a revise saves no version before its proposal is applied ($out: $(cat "$TMP/api.body"))"
-  out="$(api POST "/proposals/$pid/merge" -d '{"revision":1}')"
-  [[ "$out" == 200 ]] && grep -qF '"merged_version":2' "$TMP/api.body" \
-    || fail "applying the follow-up's proposal saves version 2 ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did/revisions/$fid")"
-  [[ "$out" == 200 ]] || fail "the follow-up is a revision of the dashboard ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/dashboards/$did/revisions")"
-  if [[ "$out" != 200 ]] || ! grep -q "$id" "$TMP/api.body" || ! grep -q "$fid" "$TMP/api.body"; then
-    fail "the revisions of the dashboard hold the follow-up and the observe request ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/dashboards/$did/revisions/$id")"
-  if [[ "$out" != 200 ]] || ! grep -q '"intent":"apply"' "$TMP/api.body" || ! grep -q '"base_version":null' "$TMP/api.body"; then
-    fail "the observe request is a revision of its dashboard with no base version ($out: $(cat "$TMP/api.body"))"
-  fi
-  expect_version_data "$did" 2
-  pass "a follow-up prompt ends in a proposal that saves version 2 when applied, and the dashboard's revisions start with the chat request that created it"
-
-  out="$(api GET "/observe?limit=100")"
-  if [[ "$out" != 200 ]] || ! grep -qF "\"id\":\"$fid\"" "$TMP/api.body" || ! grep -qF "\"id\":\"$id\"" "$TMP/api.body" \
-    || ! grep -qF '"dashboard_title":"Astronomy shop RED metrics"' "$TMP/api.body"; then
-    fail "the observe list holds the follow-up and the chat request with the dashboard title ($out: $(cat "$TMP/api.body"))"
-  fi
-  fpos="$(tr ',' '\n' <"$TMP/api.body" | grep -nF "\"id\":\"$fid\"" | head -1 | cut -d: -f1)"
-  ipos="$(tr ',' '\n' <"$TMP/api.body" | grep -nF "\"id\":\"$id\"" | head -1 | cut -d: -f1)"
-  ((fpos > 0 && fpos < ipos)) || fail "the observe list should show the follow-up before the chat request (positions '$fpos' and '$ipos')"
-  listed_first="$(observe_listed_ids "$TMP/api.body" | sed -n 1p)"
-  listed_second="$(observe_listed_ids "$TMP/api.body" | sed -n 2p)"
-  [[ -n "$listed_first" && -n "$listed_second" ]] || fail "the observe list should hold at least two requests ($(cat "$TMP/api.body"))"
-  out="$(api GET "/observe?limit=1")"
-  page_id="$(observe_listed_ids "$TMP/api.body" | sed -n 1p)"
-  [[ "$page_id" == "$listed_first" ]] || fail "the first observe page should hold the newest request ('$page_id' instead of '$listed_first')"
-  cursor="$(sed -n 's/.*"next_cursor":"\([^"]*\)".*/\1/p' "$TMP/api.body")"
-  if [[ "$out" != 200 || -z "$cursor" ]]; then
-    fail "the first page of the observe list has a next_cursor ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(api GET "/observe?limit=1&cursor=$(urlencode "$cursor")")"
-  [[ "$out" == 200 ]] || fail "follow the observe list cursor ($out: $(cat "$TMP/api.body"))"
-  page_id="$(observe_listed_ids "$TMP/api.body" | sed -n 1p)"
-  if [[ "$page_id" == "$listed_first" || "$page_id" != "$listed_second" ]]; then
-    fail "the second observe page should hold the second request ('$page_id', expected '$listed_second' and not '$listed_first')"
-  fi
-  for bad in limit=0 limit=101 cursor=%40%40; do
-    out="$(api GET "/observe?$bad")"
-    [[ "$out" == 400 ]] || fail "the observe list with $bad should answer 400 ($out: $(cat "$TMP/api.body"))"
-  done
-  out="$(command curl -sS -o "$TMP/api.body" -w '%{http_code}' -b "$TMP/api-jar" "$BASE_URL/api/v1/observe?limit=100")"
-  if [[ "$out" != 200 ]] || grep -qF "$id" "$TMP/api.body"; then
-    fail "the browser session must not see another principal's requests ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(command curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/observe")"
-  [[ "$out" == 401 ]] || fail "the observe list without credentials ($out)"
-  pass "the observe list shows only the caller's requests, newest first, with filters and cursors"
-
-  out="$(api POST /observe -d '{"prompt":"log volume by service"}')"
-  [[ "$out" == 202 ]] || fail "queue the log volume request ($out: $(cat "$TMP/api.body"))"
-  id2="$(observe_id_of "$TMP/api.body")"
-  observe_wait "$id2" 90
-  observe_expect "the finished log volume request" '"status":"succeeded"' '"result_version":1'
-  did2="$(grep -o '"dashboard_id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-  [[ -n "$did2" && "$did2" != "$did" ]] || fail "the log volume request needs its own dashboard ($(cat "$TMP/api.body"))"
-  expect_version_data "$did2" 1
-  pass "a ClickHouse dashboard request saves version 1 with data in every panel"
-
-  out="$(api POST /observe -d '{"prompt":"e2e: a slow run that never saves"}')"
-  [[ "$out" == 202 ]] || fail "queue the run that never saves ($out: $(cat "$TMP/api.body"))"
-  id2="$(observe_id_of "$TMP/api.body")"
-  observe_wait "$id2" 90
-  observe_expect "the failed request" '"status":"failed"' '"error":"the model finished without saving a dashboard"' '"dashboard_id":null' '"url":null' \
-    '"result_version":null' '"phase":"query"' '"model_calls":7'
-  pass "a run that never saves fails with a fixed error, no dashboard and its usage"
-
-  out="$(api POST /observe -d '{"prompt":"No fixture covers this observe prompt"}')"
-  [[ "$out" == 202 ]] || fail "queue a prompt the replay provider cannot answer ($out: $(cat "$TMP/api.body"))"
-  id2="$(observe_id_of "$TMP/api.body")"
-  observe_wait "$id2" 90
-  observe_expect "the unanswerable request" '"status":"failed"' '"error":"model call failed: no replay fixture"' '"usage":null'
-  pass "a prompt with no fixture fails with a safe error"
-
-  long_prompt="$(printf 'a%.0s' $(seq 1 4001))"
-  for bad in '{}' '{"prompt":"   "}' '{"prompt":"a\u0000b"}' '{"prompt":"a\u202eb"}' '{"prompt":"x","base_version":1}' \
-    '{"prompt":"x","dashboard_id":"not-a-uuid"}' "{\"prompt\":\"x\",\"dashboard_id\":\"$LOOKALIKE_UUID\"}" \
-    "{\"prompt\":\"x\",\"dashboard_id\":\"$did\",\"kind\":\"revise\",\"base_version\":0}" '{"prompt":"x","extra":1}' "{\"prompt\":\"$long_prompt\"}"; do
-    out="$(api POST /observe -d "$bad")"
-    if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/api.body"; then
-      fail "invalid observe request ${bad:0:60} should be rejected with 400 ($out: $(cat "$TMP/api.body"))"
-    fi
-  done
-  out="$(api POST /observe -d '{"prompt":"x","kind":"revise","dashboard_id":"'"$nil_id"'"}')"
-  [[ "$out" == 404 ]] || fail "observe request for an unknown dashboard ($out: $(cat "$TMP/api.body"))"
-  out="$(api POST /observe -d '{"prompt":"x","kind":"revise","dashboard_id":"'"$did"'","base_version":99}')"
-  [[ "$out" == 404 ]] || fail "observe request against an unknown version ($out: $(cat "$TMP/api.body"))"
-  out="$(api GET "/observe/$nil_id")"
-  [[ "$out" == 404 ]] || fail "read an unknown agent request ($out: $(cat "$TMP/api.body"))"
-  for bad in not-a-uuid "$LOOKALIKE_UUID"; do
-    out="$(api GET "/observe/$bad")"
-    [[ "$out" == 400 ]] || fail "read agent request $bad should answer 400 ($out: $(cat "$TMP/api.body"))"
-  done
-  out="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"prompt":"x"}' "$BASE_URL/api/v1/observe")"
-  [[ "$out" == 401 ]] || fail "observe request without a token ($out)"
-  pass "observe requests refuse invalid bodies, unknown dashboards, versions and ids, and anonymous callers"
-
-  hold_claim_lock
-  poll 30 "the test holds the agent request claim lock" claim_lock_held
-  for attempt in 1 2 3; do
-    out="$(api POST /observe -d '{"prompt":"e2e: a slow run that never saves"}')"
-    [[ "$out" == 202 ]] || fail "observe request $attempt of 3 should be accepted ($out: $(cat "$TMP/api.body"))"
-    accepted_ids+=("$(observe_id_of "$TMP/api.body")")
-  done
-  out="$(api POST /observe -d '{"prompt":"e2e: a slow run that never saves"}')"
-  if [[ "$out" != 429 ]] || ! grep -q '"code":"too_many_requests"' "$TMP/api.body"; then
-    fail "the fourth queued observe request should be refused with too_many_requests ($out: $(cat "$TMP/api.body"))"
-  fi
-  release_claim_lock
-  for id2 in "${accepted_ids[@]}"; do
-    observe_wait "$id2" 90
-  done
-  pass "at most three new dashboard requests are queued or running per caller"
-
-  if grep -Eq 'prometheus:9090|clickhouse:9000|slashobserve_ro|password' "$TMP/observe-bodies.txt"; then
-    fail "an agent request leaks datasource addresses or credentials ($(grep -E 'prometheus:9090|clickhouse:9000|slashobserve_ro|password' "$TMP/observe-bodies.txt" | head -1))"
-  fi
-  pass "agent requests expose no datasource address or credential"
-}
-
-mcp_call() {
-  local id="$1" method="$2" params="$3" out_file="$4"
-  shift 4
-  printf '{"jsonrpc":"2.0","id":%s,"method":"%s","params":%s}' "$id" "$method" "$params" >"$TMP/mcp-request.json"
-  command curl -sS --max-time 60 -o "$out_file" -D "$TMP/mcp.headers" -w '%{http_code}' -X POST \
-    -H "Authorization: Bearer $API_TOKEN" -H 'Content-Type: application/json' \
-    -H 'Accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2025-11-25' \
-    "$@" --data-binary "@$TMP/mcp-request.json" "$BASE_URL/mcp"
-}
-
-mcp_tool() {
-  local name="$1" args="$2"
-  MCP_STATUS="$(mcp_call 1 tools/call "{\"name\":\"$name\",\"arguments\":$args}" "$TMP/mcp.body")"
-  [[ "$MCP_STATUS" == 200 ]] || fail "MCP tools/call $name ($MCP_STATUS: $(cat "$TMP/mcp.body"))"
-  cat "$TMP/mcp.body" >>"$TMP/mcp-all.body"
-  if grep -q '"isError":true' "$TMP/mcp.body"; then MCP_ERROR=true; else MCP_ERROR=false; fi
-}
-
-mcp_expect() {
-  local desc="$1" pattern="$2"
-  grep -q -- "$pattern" "$TMP/mcp.body" || fail "$desc: expected $pattern ($(head -c 1500 "$TMP/mcp.body"))"
-  [[ "$MCP_ERROR" == false ]] || fail "$desc returned a tool error ($(head -c 1500 "$TMP/mcp.body"))"
-}
-
-mcp_suite() {
-  api_token
-  local out id name leak label args panel cid wid vid
-  local tool_names=(create_dashboard get_dashboard get_schema get_spec_guide import_grafana_dashboard lint_query list_comments list_dashboards list_datasources
-    list_label_values list_labels list_metrics query_instant query_range reply_to_comment resolve_comment sample_rows update_dashboard)
-  : >"$TMP/mcp-all.body"
-
-  out="$(mcp_call 1 initialize '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"e2e","version":"0"}}' "$TMP/mcp.body")"
-  if [[ "$out" != 200 ]] || ! grep -q '"name":"slashobserve"' "$TMP/mcp.body"; then
-    fail "MCP initialize ($out: $(cat "$TMP/mcp.body"))"
-  fi
-  grep -Ei '^mcp-session-id: so1\.[0-9a-f]{32}\.ZTJl' "$TMP/mcp.headers" >/dev/null || fail "MCP initialize did not label the client name ($(cat "$TMP/mcp.headers"))"
-  label="$(grep -i '^mcp-session-id:' "$TMP/mcp.headers" | head -1 | cut -d' ' -f2 | tr -d '\r')"
-  pass "MCP initialize labels the client name in the session id"
-
-  out="$(mcp_call 2 tools/list '{}' "$TMP/mcp.body")"
-  [[ "$out" == 200 ]] || fail "MCP tools/list ($out: $(cat "$TMP/mcp.body"))"
-  for name in "${tool_names[@]}"; do
-    grep -q "\"name\":\"$name\"" "$TMP/mcp.body" || fail "MCP tools/list lacks $name ($(cat "$TMP/mcp.body"))"
-  done
-  cat "$TMP/mcp.body" >>"$TMP/mcp-all.body"
-  pass "MCP tools/list returns all ${#tool_names[@]} tools"
-
-  mcp_tool get_spec_guide '{}'
-  mcp_expect "get_spec_guide" '"guide"'
-  pass "MCP get_spec_guide returns the authoring guide"
-  mcp_expect "get_spec_guide" '## Queries'
-  pass "MCP get_spec_guide teaches evolved ObserveSpec v0"
-
-  mcp_tool create_dashboard '{"summary":"Placeholder","spec":{"specVersion":"0","title":"Placeholder check","time":{"from":"now-15m","to":"now"},"panels":[{"id":"p_up","type":"stat","title":"Calls","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":"prom","queries":[{"query":"count(traces_span_metrics_calls_total)"}]},{"id":"p_x","type":"placeholder","gridPos":{"x":6,"y":0,"w":6,"h":4},"reason":"not supported"}]}}'
-  [[ "$MCP_ERROR" == true ]] || fail "MCP create_dashboard accepted a placeholder panel ($(head -c 1500 "$TMP/mcp.body"))"
-  grep -q 'placeholder_not_allowed' "$TMP/mcp.body" || fail "MCP create_dashboard placeholder rejection lacks placeholder_not_allowed ($(head -c 1500 "$TMP/mcp.body"))"
-  pass "MCP clients cannot create placeholder panels"
-
-  mcp_tool list_datasources '{}'
-  mcp_expect "list_datasources" '"uid":"prom"'
-  mcp_expect "list_datasources" '"uid":"ch"'
-  pass "MCP list_datasources returns both datasources"
-
-  mcp_tool list_metrics '{"datasource":"prom","search":"traces_span_metrics"}'
-  mcp_expect "list_metrics" 'traces_span_metrics_calls_total'
-  mcp_tool list_labels '{"datasource":"prom","metric":"traces_span_metrics_calls_total"}'
-  mcp_expect "list_labels" '"span_name"'
-  mcp_tool list_label_values '{"datasource":"prom","label":"service_name","metric":"traces_span_metrics_calls_total"}'
-  mcp_expect "list_label_values" '"checkout"'
-  pass "MCP discovers Prometheus metrics, labels and label values"
-
-  mcp_tool list_labels '{"datasource":"ch","table":"otel_logs"}'
-  mcp_expect "list_labels on ClickHouse" '"ServiceName"'
-  pass "MCP list_labels reads ClickHouse attribute keys from a table"
-
-  mcp_tool get_schema '{"datasource":"ch","table":"otel_logs"}'
-  mcp_expect "get_schema" 'ServiceName'
-  mcp_tool sample_rows '{"datasource":"ch","table":"otel_logs","limit":2}'
-  mcp_expect "sample_rows" '"rows"'
-  pass "MCP discovers ClickHouse schemas and samples rows"
-
-  mcp_tool lint_query '{"datasource":"prom","query":"sum(rate("}'
-  mcp_expect "lint_query" '"ok":false'
-  pass "MCP lint_query reports an unparseable query"
-
-  mcp_tool query_range '{"datasource":"prom","query":"sum(rate(traces_span_metrics_calls_total[$__rate_interval]))","from":"now-15m"}'
-  mcp_expect "query_range" '"empty":false'
-  mcp_expect "query_range" '"series"'
-  mcp_tool query_instant '{"datasource":"prom","query":"sum(traces_span_metrics_calls_total)"}'
-  mcp_expect "query_instant" '"empty":false'
-  pass "MCP runs range and instant queries and returns a summary"
-
-  for _ in $(seq 1 45); do
-    mcp_tool query_range '{"datasource":"ch","query":"SELECT toStartOfMinute(Timestamp) AS minute, ServiceName AS service, count() AS c FROM otel_logs WHERE $__timeFilter(Timestamp) GROUP BY minute, service ORDER BY minute, service","format":"table","from":"now-15m"}'
-    if [[ "$MCP_ERROR" == false ]] && grep -q '"table"' "$TMP/mcp.body" && grep -q '"name":"minute"' "$TMP/mcp.body"; then break; fi
-    sleep 2
-  done
-  mcp_expect "query_range with format table on ClickHouse" '"table"'
-  mcp_expect "query_range with format table on ClickHouse" '"columns"'
-  mcp_expect "query_range with format table on ClickHouse" '"name":"minute"'
-  pass "MCP query_range with format table keeps ClickHouse rows as a table"
-
-  mcp_tool create_dashboard "$(mcp_dashboard_args "E2E dashboard over MCP")"
-  mcp_expect "create_dashboard" '"dashboard_id":"[0-9a-f-]\{36\}"'
-  id="$(grep -o '"dashboard_id":"[^"]*"' "$TMP/mcp.body" | head -1 | cut -d'"' -f4)"
-  out="$(api GET "/dashboards/$id")"
-  if [[ "$out" != 200 ]] || ! grep -q '"updated_by":{[^}]*"kind":"service_account"' "$TMP/api.body"; then
-    fail "dashboard created over MCP ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "MCP create_dashboard saves a dashboard attributed to the service account"
-
-  out="$(api GET "/dashboards/$id/versions/1")"
-  if [[ "$out" != 200 ]] || ! grep -q '"origin":"mcp"' "$TMP/api.body" || ! grep -q '"origin_client":null' "$TMP/api.body"; then
-    fail "a version saved over MCP should record the mcp origin ($out: $(cat "$TMP/api.body"))"
-  fi
-
-  mcp_tool get_dashboard "{\"dashboard_id\":\"$id\"}"
-  mcp_expect "get_dashboard" '"version":1'
-  mcp_tool list_dashboards '{}'
-  mcp_expect "list_dashboards" "\"id\":\"$id\""
-  pass "MCP reads back the dashboard it created"
-
-  args="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["dashboard_id"]=sys.argv[2]; d["parent_version"]=int(sys.argv[3]); print(json.dumps(d))' "$FIXTURES/dashboard-valid.json" "$id" 1)"
-  out="$(mcp_call 5 tools/call "{\"name\":\"update_dashboard\",\"arguments\":$args,\"_meta\":{\"io.modelcontextprotocol/clientInfo\":{\"name\":\"claude-code\",\"version\":\"9\"}}}" "$TMP/mcp.body")"
-  if [[ "$out" != 200 ]] || grep -q '"isError":true' "$TMP/mcp.body"; then
-    fail "MCP update_dashboard with clientInfo in _meta ($out: $(head -c 1500 "$TMP/mcp.body"))"
-  fi
-  out="$(api GET "/dashboards/$id/versions/2")"
-  if [[ "$out" != 200 ]] || ! grep -q '"origin":"mcp"' "$TMP/api.body" || ! grep -q '"origin_client":"claude-code"' "$TMP/api.body"; then
-    fail "version 2 should record the client name from _meta ($out: $(cat "$TMP/api.body"))"
-  fi
-  args="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["dashboard_id"]=sys.argv[2]; d["parent_version"]=int(sys.argv[3]); print(json.dumps(d))' "$FIXTURES/dashboard-valid.json" "$id" 2)"
-  out="$(mcp_call 6 tools/call "{\"name\":\"update_dashboard\",\"arguments\":$args}" "$TMP/mcp.body" -H "Mcp-Session-Id: $label")"
-  if [[ "$out" != 200 ]] || grep -q '"isError":true' "$TMP/mcp.body"; then
-    fail "MCP update_dashboard with a session label ($out: $(head -c 1500 "$TMP/mcp.body"))"
-  fi
-  out="$(api GET "/dashboards/$id/versions/3")"
-  if [[ "$out" != 200 ]] || ! grep -q '"origin_client":"e2e"' "$TMP/api.body"; then
-    fail "version 3 should record the client name from the session label ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "MCP saves record the client name from _meta or from the session label"
-
-  mcp_tool create_dashboard "$(cat "$FIXTURES/dashboard-failing-query.json")"
-  if [[ "$MCP_ERROR" != true ]] || ! grep -q 'query_invalid' "$TMP/mcp.body"; then
-    fail "create_dashboard with a failing query ($(cat "$TMP/mcp.body"))"
-  fi
-  pass "MCP create_dashboard returns a tool error for a panel that fails"
-
-  mcp_tool update_dashboard '{"spec":{"specVersion":"0","title":"x","panels":[]}}'
-  if [[ "$MCP_ERROR" != true ]] || ! grep -q 'dashboard_id' "$TMP/mcp.body"; then
-    fail "update_dashboard without a dashboard_id ($(cat "$TMP/mcp.body"))"
-  fi
-  mcp_tool update_dashboard "{\"dashboard_id\":\"$id\",\"spec\":{\"specVersion\":\"0\",\"title\":\"x\",\"panels\":[]}}"
-  if [[ "$MCP_ERROR" != true ]] || ! grep -q 'parent_version' "$TMP/mcp.body"; then
-    fail "update_dashboard without a parent_version ($(cat "$TMP/mcp.body"))"
-  fi
-  pass "MCP update_dashboard demands dashboard_id and parent_version"
-
-  panel="$(sed -n 's/^ *"id": *"\([^"]*\)".*/\1/p' "$FIXTURES/dashboard-valid.json" | sed -n 1p)"
-  [[ -n "$panel" ]] || fail "dashboard-valid.json has no panel id"
-  out="$(api POST /threads -d "$(thread_body "$id" 1 "$panel" 'Please add p99')")"
-  [[ "$out" == 201 ]] || fail "create a panel comment for MCP ($out: $(cat "$TMP/api.body"))"
-  cid="$(thread_id_of "$TMP/api.body")"
-  [[ -n "$cid" ]] || fail "no comment id in the panel comment response ($(cat "$TMP/api.body"))"
-  out="$(api POST /threads -d '{"target":"dashboard:'"$id"'","version":1,"body":"Overall layout feedback"}')"
-  [[ "$out" == 201 ]] || fail "create a whole-dashboard comment for MCP ($out: $(cat "$TMP/api.body"))"
-  wid="$(thread_id_of "$TMP/api.body")"
-  [[ -n "$wid" ]] || fail "no comment id in the whole-dashboard comment response ($(cat "$TMP/api.body"))"
-  mcp_tool list_comments "{\"dashboard_id\":\"$id\"}"
-  mcp_expect "list_comments" "\"id\":\"$cid\""
-  mcp_expect "list_comments" "\"id\":\"$wid\""
-  mcp_expect "list_comments" '"panel_id":null'
-  mcp_tool reply_to_comment "{\"comment_id\":\"$cid\",\"body\":\"Added p99 in the next version\"}"
-  mcp_expect "reply_to_comment" "\"parent_id\":\"$cid\""
-  out="$(api GET "/threads?target=dashboard:$id&status=all")"
-  [[ "$out" == 200 ]] || fail "list comments after an MCP reply ($out: $(cat "$TMP/api.body"))"
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); r=[m for m in d["messages"] if m["thread_id"]==sys.argv[2] and m["id"]!=sys.argv[2]]; sys.exit(0 if len(r)==1 and r[0]["actor"]["kind"]=="service_account" else 1)' "$TMP/api.body" "$cid" \
-    || fail "the MCP reply should be a service-account reply to $cid ($(cat "$TMP/api.body"))"
-  mcp_tool resolve_comment "{\"comment_id\":\"$cid\",\"version\":1}"
-  mcp_expect "resolve_comment" '"changed":true'
-  mcp_expect "resolve_comment" '"resolved_by_version":1'
-  mcp_tool resolve_comment "{\"comment_id\":\"$cid\",\"version\":1}"
-  mcp_expect "resolve_comment again" '"changed":false'
-  mcp_tool resolve_comment "{\"comment_id\":\"$wid\",\"version\":99}"
-  if [[ "$MCP_ERROR" != true ]] || ! grep -q 'unknown_version' "$TMP/mcp.body"; then
-    fail "resolve_comment with an unknown version ($(cat "$TMP/mcp.body"))"
-  fi
-  out="$(api POST /threads -d "$(thread_body "$id" 2 "$panel" 'Please check p99 on version 2')")"
-  [[ "$out" == 201 ]] || fail "create a comment on version 2 for MCP ($out: $(cat "$TMP/api.body"))"
-  vid="$(thread_id_of "$TMP/api.body")"
-  [[ -n "$vid" ]] || fail "no comment id in the version 2 comment response ($(cat "$TMP/api.body"))"
-  mcp_tool resolve_comment "{\"comment_id\":\"$vid\",\"version\":1}"
-  if [[ "$MCP_ERROR" != true ]] || ! grep -q 'invalid_request' "$TMP/mcp.body" || ! grep -q 'version must be at least the version the thread is on (2)' "$TMP/mcp.body"; then
-    fail "resolve_comment with a version before the thread's ($(cat "$TMP/mcp.body"))"
-  fi
-  mcp_tool reply_to_comment '{"comment_id":"x","body":"hello"}'
-  if [[ "$MCP_ERROR" != true ]] || ! grep -q 'invalid_request' "$TMP/mcp.body"; then
-    fail "reply_to_comment with a bad comment_id ($(cat "$TMP/mcp.body"))"
-  fi
-  mcp_tool list_comments "{\"dashboard_id\":\"$id\"}"
-  mcp_expect "list_comments after resolving" "\"id\":\"$wid\""
-  if grep -q "\"id\":\"$cid\"" "$TMP/mcp.body"; then
-    fail "a resolved thread should not be listed by default ($(cat "$TMP/mcp.body"))"
-  fi
-  pass "MCP clients list, answer and resolve comments with the version that fixed them"
-
-  leak="$(grep -oE 'prometheus:9090|clickhouse:9000|slashobserve_ro|password' "$TMP/mcp-all.body" || true)"
-  [[ -z "$leak" ]] || fail "MCP responses expose connection details ($leak)"
-  pass "MCP responses expose no connection details"
-}
-
-proxy_call() {
-  local out
-  out="$(api "$@")"
-  cat "$TMP/api.body" >>"$TMP/proxy-bodies.txt"
-  printf '%s' "$out"
-}
-
-expect_proxy_error() {
-  local path="$1" status="$2" code="$3" label="$4" out
-  out="$(proxy_call GET "$path")"
-  if [[ "$out" != "$status" ]] || ! grep -q "\"code\":\"$code\"" "$TMP/api.body"; then
-    fail "$label ($out: $(cat "$TMP/api.body"))"
-  fi
-}
-
-preview_body() {
-  local dashboard_id="$1" patch="$2" panel_id="${3:-p_up}"
-  python3 - "$FIXTURES/proxy-dashboard.json" "$FIXTURES/$patch" "$dashboard_id" "$panel_id" "$TMP/preview.request" <<'PY'
-import json
-import sys
-
-dashboard, patch, dashboard_id, panel_id, out = sys.argv[1:]
-panel = next(p for p in json.load(open(dashboard))["spec"]["panels"] if p["id"] == "p_up")
-panel.update(json.load(open(patch)))
-body = {
-    "dashboard_id": dashboard_id,
-    "version": 1,
-    "panel_id": panel_id,
-    "panel": panel,
-    "from": "now-15m",
-    "to": "now",
-    "max_data_points": 60,
-    "variables": {"n": ["1"]},
-}
-json.dump(body, open(out, "w"))
-PY
-}
-
-preview_call() {
-  local uid="$1"
-  shift
-  local out
-  out="$(command curl -sS --max-time 90 -o "$TMP/preview.body" -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$@" --data-binary "@$TMP/preview.request" "$BASE_URL/api/v1/datasources/$uid/preview")"
-  cat "$TMP/preview.body" >>"$TMP/proxy-bodies.txt"
-  printf '%s' "$out"
-}
-
-preview_as_user() {
-  preview_call "$@" -b "$TMP/api-jar" -H "Origin: $BASE_URL"
-}
-
-urlencode() {
-  local text="$1" i char out=""
-  local LC_ALL=C
-  for ((i = 0; i < ${#text}; i++)); do
-    char="${text:i:1}"
-    case "$char" in
-      [a-zA-Z0-9.~_-]) out+="$char" ;;
-      *) out+="$(printf '%%%02X' $(($(printf '%d' "'$char") & 255)))" ;;
-    esac
-  done
-  printf '%s' "$out"
-}
-
-has_job() {
-  grep -qF "\"job\":\"$1\"" "$TMP/api.body"
-}
-
-first_value() {
-  grep -o '"values":\["[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4 || true
-}
-
-proxy_suite() {
-  api_token
-  local out id base window ch_window stable values_window first_executed service job job_count others leak rows_one rows_all logs_one logs_all now_ms to_ms adhoc
-  : >"$TMP/proxy-bodies.txt"
-
-  out="$(proxy_call POST /dashboards --data-binary "@$FIXTURES/proxy-dashboard.json")"
-  [[ "$out" == 201 ]] || fail "create the query proxy dashboard ($out: $(cat "$TMP/api.body"))"
-  id="$(grep -o '"id":"[^"]*"' "$TMP/api.body" | head -1 | cut -d'"' -f4)"
-  base="/dashboards/$id/versions/1"
-
-  for _ in $(seq 1 45); do
-    now_ms=$(($(date +%s) * 1000))
-    window="from=$((now_ms - 900000))&to=$now_ms&max_data_points=60"
-    out="$(proxy_call GET "$base/panels/p_up/data?$window")"
-    if [[ "$out" == 200 ]] && grep -Eq '"type":"time","values":\[[0-9]{13}' "$TMP/api.body"; then break; fi
-    sleep 2
-  done
-  if [[ "$out" != 200 ]] || ! grep -q '"kind":"range"' "$TMP/api.body" || ! grep -q '"step_ms":15000' "$TMP/api.body" \
-    || ! grep -q '"cached":false' "$TMP/api.body" || ! grep -Eq '"type":"time","values":\[[0-9]{13}' "$TMP/api.body" \
-    || ! grep -q '"ref":"A"' "$TMP/api.body"; then
-    fail "panel data for a range panel ($out: $(cat "$TMP/api.body"))"
-  fi
-  first_executed="$(grep -o '"executed_at":"[^"]*"' "$TMP/api.body")"
-  pass "a saved range panel returns frames with epoch millisecond times and an aligned step"
-
-  out="$(proxy_call GET "$base/panels/p_up/data?$window")"
-  if [[ "$out" != 200 ]] || ! grep -q '"cached":true' "$TMP/api.body" || ! grep -q "$first_executed" "$TMP/api.body"; then
-    fail "the repeated panel data request is served from the cache ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "a repeated panel data request is cached and keeps its original execution time"
-
-  out="$(proxy_call GET "$base/panels/p_multi/data?$window")"
-  if [[ "$out" != 200 ]] || ! grep -q '"ref":"A"' "$TMP/api.body" || ! grep -q '"ref":"B"' "$TMP/api.body" \
-    || grep -q '"ref":"C"' "$TMP/api.body" || ! grep -q '"queries":\[{"ref":"A","kind":"range"' "$TMP/api.body"; then
-    fail "a multi-query panel returns frames tagged by query ref ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "a multi-query panel returns frames tagged by query ref and skips its hidden query"
-
-  ch_table_ok() {
-    python3 -c 'import json,sys
-b=json.load(open(sys.argv[1]))
-frames=b["frames"]
-a=[f for f in frames if f["ref"]=="A"]
-bs=[f for f in frames if f["ref"]=="B"]
-ok=b["meta"]["kind"]=="range" and len(a)==1 and not a[0].get("labels")
-ok=ok and [x["name"] for x in a[0]["fields"]]==["minute","service","c"]
-ok=ok and [x["type"] for x in a[0]["fields"]]==["time","string","number"]
-ok=ok and len(a[0]["fields"][0]["values"])>=2
-pairs=list(zip(a[0]["fields"][0]["values"],a[0]["fields"][1]["values"])) if ok else []
-ok=ok and pairs==sorted(pairs)
-ok=ok and len(bs)>=1 and all("service" in (f.get("labels") or {}) and [x["name"] for x in f["fields"]]==["Time","c"] for f in bs)
-sys.exit(0 if ok else 1)' "$TMP/api.body"
-  }
-  for _ in $(seq 1 45); do
-    now_ms=$(($(date +%s) * 1000))
-    ch_window="from=$((now_ms - 900000))&to=$now_ms&max_data_points=60"
-    out="$(proxy_call GET "$base/panels/p_ch_table/data?$ch_window")"
-    if [[ "$out" == 200 ]] && ch_table_ok; then break; fi
-    sleep 2
-  done
-  if [[ "$out" != 200 ]] || ! ch_table_ok; then
-    fail "a ClickHouse table-format range query returns its rows as selected ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "a ClickHouse table-format range query returns its rows as selected, and the time-series format still splits by service"
-
-  # Instant panels floor their range to 5 s, so an end off that grid lets the variable list a service whose only rows lie past the panel's end.
-  for _ in $(seq 1 45); do
-    to_ms=$((($(date +%s) * 1000 - 30000) / 5000 * 5000))
-    stable="from=$((to_ms - 900000))&to=$to_ms"
-    out="$(proxy_call GET "$base/variables/service/values?$stable")"
-    service="$(first_value)"
-    if [[ "$out" == 200 && -n "$service" ]]; then break; fi
-    sleep 2
-  done
-  if [[ "$out" != 200 || -z "$service" ]] || ! grep -q '"truncated":false' "$TMP/api.body"; then
-    fail "values of the service variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/panels/p_logs/data?$stable&var-service=$(urlencode "$service")")"
-  if [[ "$out" != 200 ]] || ! grep -Eq '"name":"n","type":"number","values":\[[1-9][0-9]*' "$TMP/api.body"; then
-    fail "panel data for an explicit service ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "a ClickHouse panel runs with an explicitly selected variable"
-
-  out="$(proxy_call GET "$base/panels/p_globals/data?$stable")"
-  if [[ "$out" != 200 ]] || ! grep -q 'Query proxy dashboard' "$TMP/api.body" || ! grep -q 'e2e-api' "$TMP/api.body"; then
-    fail "global macros expand on the server ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "global macros expand on the server, including the dashboard title and the caller"
-
-  out="$(proxy_call GET "$base/panels/p_chmacros/data?$stable")"
-  if [[ "$out" != 200 ]] || ! grep -q '"frames":\[{' "$TMP/api.body"; then
-    fail "ClickHouse plugin macros with All selected ($out: $(cat "$TMP/api.body"))"
-  fi
-  logs_all="$({ grep -o '"name":"n","type":"number","values":\[[^]]*\]' "$TMP/api.body" || true; } | sed 's/.*\[//; s/\]//' | tr ',' '\n' | awk '{ sum += $1 } END { print sum + 0 }')"
-  [[ -n "$logs_all" && "$logs_all" -gt 0 ]] || fail "ClickHouse plugin macros with All selected count no logs ($logs_all: $(cat "$TMP/api.body"))"
-  out="$(proxy_call GET "$base/panels/p_chmacros/data?$stable&var-services=$(urlencode "$service")")"
-  if [[ "$out" != 200 ]] || ! grep -q '"frames":\[{' "$TMP/api.body"; then
-    fail "ClickHouse plugin macros with one service selected ($out: $(cat "$TMP/api.body"))"
-  fi
-  logs_one="$({ grep -o '"name":"n","type":"number","values":\[[^]]*\]' "$TMP/api.body" || true; } | sed 's/.*\[//; s/\]//' | tr ',' '\n' | awk '{ sum += $1 } END { print sum + 0 }')"
-  [[ -n "$logs_one" && "$logs_one" -gt 0 ]] || fail "ClickHouse plugin macros with one service selected count no logs ($logs_one: $(cat "$TMP/api.body"))"
-  [[ "$logs_one" -lt "$logs_all" ]] || fail "conditionalAll filtered nothing for one service ($logs_one logs against $logs_all with All)"
-  pass "ClickHouse plugin macros, conditionalAll included, run on the server"
-
-  out="$(proxy_call GET "$base/panels/p_up/data?query=up")"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"query_not_in_spec"' "$TMP/api.body"; then
-    fail "query text on the data endpoint ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/panels/p_up/data?expr=up&sql=select&q=up")"
-  [[ "$out" == 403 ]] || fail "other query text parameters on the data endpoint ($out)"
-  expect_proxy_error "$base/panels/nope/data" 404 panel_not_found "unknown panel"
-  expect_proxy_error "/dashboards/$id/versions/99/panels/p_up/data" 404 not_found "unknown version"
-  expect_proxy_error "$base/panels/p_up/data?var-nope=1" 400 invalid_request "undeclared variable"
-  expect_proxy_error "$base/panels/p_up/data?max_data_points=5" 400 invalid_request "max_data_points below the minimum"
-  expect_proxy_error "$base/panels/p_up/data?from=yesterday" 400 invalid_request "unparseable from"
-  expect_proxy_error "$base/panels/p_up/data?from=now-401d" 400 invalid_request "range over 400 days"
-  expect_proxy_error "$base/panels/p_up/data?whatever=1" 400 invalid_request "unknown parameter"
-  pass "query text is refused and unknown panels, versions, variables and parameters are rejected"
-
-  expect_proxy_error "$base/panels/p_series/data?var-n=50" 422 limit_exceeded "series limit"
-  pass "a query over the series limit is refused"
-
-  expect_proxy_error "$base/panels/p_multi_tight/data?var-n=50" 422 limit_exceeded "series limit"
-  grep -q '"ref":"B"' "$TMP/api.body" || fail "the failing query is named in the error ($(cat "$TMP/api.body"))"
-  pass "a failing query fails its panel request and names its ref"
-
-  expect_proxy_error "$base/panels/p_points/data?from=now-1h&max_data_points=2000" 422 limit_exceeded "points limit"
-  pass "a query over the point limit is refused"
-
-  expect_proxy_error "$base/panels/p_sleep/data?var-delay=2" 504 query_timeout "query timeout"
-  pass "a query over the timeout is cut off with 504"
-
-  now_ms=$(($(date +%s) * 1000))
-  values_window="from=$((now_ms - 900000))&to=$now_ms"
-  out="$(proxy_call GET "$base/variables/job/values?$values_window")"
-  job="$(first_value)"
-  if [[ "$out" != 200 || -z "$job" ]]; then
-    fail "values of the job variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/variables/job/values?$values_window")"
-  if [[ "$out" != 200 ]] || ! grep -q "\"$job\"" "$TMP/api.body" || ! grep -q '"cached":true' "$TMP/api.body"; then
-    fail "the job variable values are listed and cached ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/panels/p_up/data?$window&var-job=$(urlencode ".*")")"
-  if [[ "$out" != 200 ]] || ! grep -q '"frames":\[\]' "$TMP/api.body"; then
-    fail "a regex value in a Prometheus variable matches nothing ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/panels/p_up/data?$window&var-job=$(urlencode "$job")")"
-  if [[ "$out" != 200 ]] || ! grep -q '"frames":\[{' "$TMP/api.body"; then
-    fail "a real job returns frames ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "Prometheus variable values are escaped, so a regex value matches nothing"
-
-  out="$(proxy_call GET "$base/panels/p_logs/data?$stable&var-service=x%27%20OR%201%3D1%20--")"
-  if [[ "$out" != 200 ]] || ! grep -Eq '"name":"n","type":"number","values":\[0\]' "$TMP/api.body"; then
-    fail "an injection attempt in a ClickHouse variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "ClickHouse variable values are escaped, so an injection attempt matches nothing"
-
-  out="$(proxy_call GET "$base/variables/n/values")"
-  if [[ "$out" != 200 ]] || ! grep -q '"values":\["1","50"\]' "$TMP/api.body" || ! grep -q '"cached":false' "$TMP/api.body"; then
-    fail "the custom variable lists its options ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "variable values come from the datasource (cached) or from a custom variable's options"
-
-  out="$(proxy_call POST /datasources/prom/lint -d '{"query":"sum(rate("}')"
-  if [[ "$out" != 200 ]] || ! grep -q '"severity":"error"' "$TMP/api.body"; then
-    fail "lint a broken PromQL query ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call POST /datasources/prom/lint -d '{"query":"up"}')"
-  if [[ "$out" != 200 ]] || ! grep -q '"diagnostics":\[\]' "$TMP/api.body"; then
-    fail "lint a valid PromQL query ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call POST /datasources/nope/lint -d '{"query":"up"}')"
-  [[ "$out" == 404 ]] || fail "lint on an unknown datasource ($out)"
-  out="$(proxy_call POST /datasources/prom/lint -d '{"query":""}')"
-  [[ "$out" == 400 ]] || fail "lint with an empty query ($out)"
-  pass "lint returns diagnostics without data and rejects unknown datasources and empty queries"
-
-  out="$(proxy_call GET "/datasources/prom/metrics?search=traces_span_metrics&limit=5")"
-  if [[ "$out" != 200 ]] || ! grep -q '"name":"traces_span_metrics_calls_total"' "$TMP/api.body" || ! grep -q '"truncated":' "$TMP/api.body"; then
-    fail "list Prometheus metric names ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "/datasources/prom/labels?metric=traces_span_metrics_calls_total")"
-  if [[ "$out" != 200 ]] || ! grep -q '"span_name"' "$TMP/api.body"; then
-    fail "list Prometheus label names for a metric ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "/datasources/prom/labels/service_name/values?metric=traces_span_metrics_calls_total")"
-  if [[ "$out" != 200 ]] || ! grep -q '"checkout"' "$TMP/api.body" || ! grep -q '"label":"service_name"' "$TMP/api.body"; then
-    fail "list Prometheus label values for a metric ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "/datasources/ch/labels?table=otel_logs")"
-  if [[ "$out" != 200 ]] || ! grep -q '"ServiceName"' "$TMP/api.body"; then
-    fail "list ClickHouse attribute keys for a table ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "/datasources/ch/labels/ServiceName/values?table=otel_logs")"
-  if [[ "$out" != 200 ]] || ! grep -q '"values":\["' "$TMP/api.body"; then
-    fail "list ClickHouse label values for a table ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "/datasources/ch/metrics")"
-  if [[ "$out" != 200 ]] || ! grep -q '"metrics":\[' "$TMP/api.body"; then
-    fail "list ClickHouse metric names ($out: $(cat "$TMP/api.body"))"
-  fi
-  expect_proxy_error "/datasources/nope/metrics" 404 not_found "metric names on an unknown datasource"
-  expect_proxy_error "/datasources/prom/metrics?limit=0" 400 invalid_request "metric names with a zero limit"
-  expect_proxy_error "/datasources/prom/metrics?bogus=1" 400 invalid_request "metric names with an unknown parameter"
-  expect_proxy_error "/datasources/prom/metrics?search=a&search=b" 400 invalid_request "metric names with a repeated parameter"
-  expect_proxy_error "/datasources/ch/labels" 400 invalid_request "ClickHouse labels without a table or metric"
-  grep -q 'table or metric' "$TMP/api.body" || fail "ClickHouse labels without a table or metric name the missing parameters ($(cat "$TMP/api.body"))"
-  out="$(command curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/datasources/prom/metrics")"
-  [[ "$out" == 401 ]] || fail "metric names without credentials ($out)"
-  pass "the browser lists metric, label and label value names through the server"
-
-  out="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1$base/panels/p_up/data")"
-  [[ "$out" == 401 ]] || fail "panel data without credentials ($out)"
-  pass "panel data requires authentication"
-
-  out="$(proxy_call GET "$base/panels/p_all/data?$stable")"
-  if [[ "$out" != 200 ]] || ! grep -Eq '"name":"n","type":"number","values":\[[1-9][0-9]*' "$TMP/api.body"; then
-    fail "an All variable defaults to every value ($out: $(cat "$TMP/api.body"))"
-  fi
-  rows_all="$(grep -Eo '"name":"n","type":"number","values":\[[0-9]+' "$TMP/api.body")"
-  out="$(proxy_call GET "$base/panels/p_all/data?$stable&var-services=%24__all")"
-  rows_one="$(grep -Eo '"name":"n","type":"number","values":\[[0-9]+' "$TMP/api.body")"
-  if [[ "$out" != 200 || "$rows_one" != "$rows_all" ]]; then
-    fail "an explicit All selection matches the default ($out: $rows_one vs $rows_all)"
-  fi
-  pass "All expands to every value, by default and when selected explicitly"
-
-  expect_proxy_error "$base/panels/p_series/data?var-n=7" 400 invalid_request "custom value outside its options"
-  expect_proxy_error "$base/panels/p_series/data?var-n=1&var-n=50" 400 invalid_request "several values for a single-value variable"
-  expect_proxy_error "$base/panels/p_all/data?var-services=%24__all&var-services=x" 400 invalid_request "All combined with a value"
-  pass "variable selections that break the variable's rules are rejected"
-
-  expect_proxy_error "$base/variables/job/values?var-n=1" 400 invalid_request "selection for a later variable"
-  pass "a selection for a variable declared after the listed one is rejected"
-
-  out="$(proxy_call GET "$base/variables/const/values")"
-  if [[ "$out" != 200 ]] || ! grep -qF '"values":["shop"]' "$TMP/api.body"; then
-    fail "values of the constant variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/variables/iv/values")"
-  if [[ "$out" != 200 ]] || ! grep -qF '"values":["$__auto","1m","5m"]' "$TMP/api.body"; then
-    fail "values of the interval variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/variables/dsv/values")"
-  if [[ "$out" != 200 ]] || ! grep -qF '"values":["ch","ch_tight"]' "$TMP/api.body"; then
-    fail "values of the datasource variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  out="$(proxy_call GET "$base/variables/tb/values")"
-  if [[ "$out" != 200 ]] || ! grep -qF '"values":[]' "$TMP/api.body"; then
-    fail "values of the textbox variable ($out: $(cat "$TMP/api.body"))"
-  fi
-  expect_proxy_error "$base/variables/chf/values" 400 invalid_request "values of the adhoc variable"
-  pass "values for constant, interval, datasource, textbox and adhoc variables"
-
-  out="$(proxy_call GET "$base/panels/p_vars/data?$stable")"
-  [[ "$out" == 200 ]] || fail "the new variable types take their defaults ($out: $(cat "$TMP/api.body"))"
-  local column
-  for column in c:shop tb:hello iv:30s ds:ch; do
-    grep -Eq "\"name\":\"${column%%:*}\",\"type\":\"[a-z]+\",\"values\":\[\"${column#*:}\"\]" "$TMP/api.body" \
-      || fail "the new variable types take their defaults: column ${column%%:*} is not [\"${column#*:}\"] ($(cat "$TMP/api.body"))"
-  done
-  out="$(proxy_call GET "$base/panels/p_vars/data?$stable&var-iv=%24__auto")"
-  [[ "$out" == 200 ]] || fail "the interval variable accepts auto ($out: $(cat "$TMP/api.body"))"
-  out="$(proxy_call GET "$base/panels/p_vars/data?$stable&var-chf=ServiceName%7C%3D%7C$(urlencode "$service")")"
-  if [[ "$out" != 200 ]] || ! grep -Eq '"name":"n","type":"number","values":\[[1-9][0-9]*' "$TMP/api.body"; then
-    fail "an adhoc filter on a ClickHouse query ($out: $(cat "$TMP/api.body"))"
-  fi
-  expect_proxy_error "$base/panels/p_vars/data?$stable&var-chf=Bad%20Key%7C%3D%7Cx" 400 invalid_request "an adhoc filter with an invalid key"
-  expect_proxy_error "$base/panels/p_vars/data?$stable&var-const=other" 400 invalid_request "a constant with another value"
-  pass "new variable types resolve on the server"
-
-  for _ in $(seq 1 45); do
-    to_ms=$((($(date +%s) * 1000 - 30000) / 5000 * 5000))
-    adhoc="from=$((to_ms - 900000))&to=$to_ms"
-    out="$(proxy_call GET "$base/panels/p_adhoc/data?$adhoc")"
-    job_count="$({ grep -o '"job":"[^"]*"' "$TMP/api.body" || true; } | sort -u | wc -l | tr -d ' ')"
-    if [[ "$out" == 200 && "$job_count" -gt 1 ]] && has_job "$FRONTEND_JOB"; then break; fi
-    sleep 2
-  done
-  [[ "$out" == 200 ]] || fail "the unfiltered adhoc panel ($out: $(cat "$TMP/api.body"))"
-  [[ "$job_count" -gt 1 ]] || fail "the unfiltered adhoc panel returns more than one job ($job_count: $(cat "$TMP/api.body"))"
-  has_job "$FRONTEND_JOB" || fail "the unfiltered adhoc panel returns the frontend job ($(cat "$TMP/api.body"))"
-  out="$(proxy_call GET "$base/panels/p_adhoc/data?$adhoc&var-pf=job%7C%3D%7C$(urlencode "$FRONTEND_JOB")")"
-  others="$({ grep -o '"job":"[^"]*"' "$TMP/api.body" || true; } | sort -u | { grep -vxF "\"job\":\"$FRONTEND_JOB\"" || true; })"
-  if [[ "$out" != 200 ]] || ! has_job "$FRONTEND_JOB" || [[ -n "$others" ]]; then
-    fail "an adhoc filter narrows a Prometheus query ($out: $others: $(cat "$TMP/api.body"))"
-  fi
-  pass "an adhoc filter narrows every Prometheus query on its datasource"
-
-  preview_body "$id" preview-edited.json
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 200 ]] || ! grep -q '"frames":\[{' "$TMP/preview.body"; then
-    fail "the draft preview runs an edited panel ($out: $(cat "$TMP/preview.body"))"
-  fi
-  executed_at="$(grep -o '"executed_at":"[^"]*"' "$TMP/preview.body" || true)"
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 200 ]] || [[ -z "$executed_at" ]] || grep -qF "$executed_at" "$TMP/preview.body"; then
-    fail "the repeated draft preview ran again ($out: $executed_at: $(cat "$TMP/preview.body"))"
-  fi
-
-  preview_body "$id" preview-two-queries.json
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 200 ]] || ! grep -q '"ref":"A"' "$TMP/preview.body" || ! grep -q '"ref":"B"' "$TMP/preview.body"; then
-    fail "a two-query draft returns frames tagged by ref ($out: $(cat "$TMP/preview.body"))"
-  fi
-
-  preview_body "$id" preview-bad-unit.json
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"invalid_spec"' "$TMP/preview.body" || ! grep -q '"path":"/panels/' "$TMP/preview.body"; then
-    fail "an invalid draft is refused with Spec issues ($out: $(cat "$TMP/preview.body"))"
-  fi
-
-  preview_body "$id" preview-unbalanced.json
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"query_invalid"' "$TMP/preview.body" || ! grep -q '"ref":"A"' "$TMP/preview.body"; then
-    fail "a draft with an unbalanced query names the failing ref ($out: $(cat "$TMP/preview.body"))"
-  fi
-
-  preview_body "$id" preview-edited.json no_such_panel
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/preview.body" || ! grep -q "the panel's id must be no_such_panel" "$TMP/preview.body"; then
-    fail "a draft whose panel id differs from the requested one ($out: $(cat "$TMP/preview.body"))"
-  fi
-  preview_body "$id" preview-edited.json
-  out="$(preview_as_user ch)"
-  if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/preview.body" || ! grep -q "the panel's datasource must be ch" "$TMP/preview.body"; then
-    fail "a Prometheus draft previewed on another datasource ($out: $(cat "$TMP/preview.body"))"
-  fi
-  preview_body "$id" preview-query-override.json
-  out="$(preview_as_user prom)"
-  if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/preview.body" || ! grep -q 'every query of the panel must use datasource prom' "$TMP/preview.body"; then
-    fail "a draft with a query on another datasource ($out: $(cat "$TMP/preview.body"))"
-  fi
-  preview_body "$id" preview-edited.json
-  out="$(preview_as_user nope)"
-  [[ "$out" == 404 ]] || fail "a draft previewed on an unknown datasource ($out: $(cat "$TMP/preview.body"))"
-
-  preview_body "$id" preview-tight.json
-  out="$(preview_as_user prom_tight)"
-  if [[ "$out" != 422 ]] || ! grep -q '"code":"limit_exceeded"' "$TMP/preview.body"; then
-    fail "a draft over the series limit ($out: $(cat "$TMP/preview.body"))"
-  fi
-
-  preview_body "$id" preview-edited.json
-  out="$(preview_call prom -H "Authorization: Bearer $API_TOKEN")"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"user_session_required"' "$TMP/preview.body"; then
-    fail "a service-account key cannot preview a draft ($out: $(cat "$TMP/preview.body"))"
-  fi
-  out="$(preview_call prom)"
-  [[ "$out" == 401 ]] || fail "a draft preview without credentials ($out: $(cat "$TMP/preview.body"))"
-  pass "the draft preview runs an unsaved panel for a signed-in user, uncached and limited"
-
-  leak="$(grep -oE 'prometheus:9090|clickhouse:9000|slashobserve_ro|password' "$TMP/proxy-bodies.txt" || true)"
-  [[ -z "$leak" ]] || fail "query proxy responses expose connection details ($leak)"
-  pass "query proxy responses expose no connection details"
-}
-
-cli_run() {
-  CLI_CODE=0
-  env -u OBSERVE_SERVER -u OBSERVE_TOKEN XDG_CONFIG_HOME="$TMP/xdg" "$TMP/observe" "$@" <"${CLI_STDIN:-/dev/null}" >"$TMP/cli.out" 2>"$TMP/cli.err" || CLI_CODE=$?
-}
-
-cli_expect() {
-  local what="$1" code="$2" pattern="$3" stream="${4:-err}"
-  [[ "$CLI_CODE" == "$code" ]] || fail "$what should exit $code, got $CLI_CODE (stdout: $(cat "$TMP/cli.out"); stderr: $(cat "$TMP/cli.err"))"
-  grep -qF -- "$pattern" "$TMP/cli.$stream" || fail "$what lacks $pattern on std$stream (stdout: $(cat "$TMP/cli.out"); stderr: $(cat "$TMP/cli.err"))"
-}
-
-strip_final_newline() {
-  perl -0pe 's/\n\z//' "$1"
-}
-
-cli_comments_checks() {
-  local did="$1" out cid nil_id=00000000-0000-0000-0000-000000000000
-
-  out="$(api POST /threads -d '{"target":"dashboard:'"$did"'","version":1,"body":"CLI thread"}')"
-  [[ "$out" == 201 ]] || fail "create a comment for the CLI ($out: $(cat "$TMP/api.body"))"
-  cid="$(thread_id_of "$TMP/api.body")"
-  [[ -n "$cid" ]] || fail "the new comment has no id ($(cat "$TMP/api.body"))"
-
-  cli_run comments list "$did" --json
-  [[ "$CLI_CODE" == 0 ]] || fail "observe comments list --json exits $CLI_CODE ($(cat "$TMP/cli.err"))"
-  python3 -m json.tool <"$TMP/cli.out" >/dev/null || fail "observe comments list --json is not JSON"
-  grep -qF "$cid" "$TMP/cli.out" || fail "observe comments list --json lacks the comment $cid"
-
-  cli_run comments list "$did"
-  cli_expect "observe comments list" 0 "$cid" out
-  grep -F "$cid" "$TMP/cli.out" | grep -qw dashboard || fail "observe comments list should show a whole-dashboard comment as dashboard ($(cat "$TMP/cli.out"))"
-
-  cli_run comments reply "$cid" Looks good now
-  cli_expect "observe comments reply" 0 "Replied to thread $cid" out
-  out="$(api GET "/threads?target=dashboard:$did&status=all")"
-  if [[ "$out" != 200 ]] || ! grep -q "\"thread_id\":\"$cid\"" "$TMP/api.body" || ! grep -q '"body":"Looks good now"' "$TMP/api.body"; then
-    fail "the reply from observe comments reply is missing ($out: $(cat "$TMP/api.body"))"
-  fi
-
-  cli_run comments resolve "$cid" --version 1
-  cli_expect "observe comments resolve" 0 "Resolved thread $cid by version 1" out
-  out="$(api GET "/threads?target=dashboard:$did&status=all")"
-  if [[ "$out" != 200 ]] || ! grep -q '"resolved_by_version":1' "$TMP/api.body"; then
-    fail "the comment resolved by the CLI lacks resolved_by_version 1 ($out: $(cat "$TMP/api.body"))"
-  fi
-
-  cli_run comments list "$did"
-  [[ "$CLI_CODE" == 0 ]] || fail "observe comments list after resolve exits $CLI_CODE ($(cat "$TMP/cli.err"))"
-  if grep -qF "$cid" "$TMP/cli.out"; then
-    fail "observe comments list should hide a resolved thread by default ($(cat "$TMP/cli.out"))"
-  fi
-
-  cli_run comments resolve not-an-id
-  [[ "$CLI_CODE" == 2 ]] || fail "observe comments resolve with a bad id should exit 2, got $CLI_CODE"
-  cli_run comments resolve "$cid" --version 0
-  [[ "$CLI_CODE" == 2 ]] || fail "observe comments resolve --version 0 should exit 2, got $CLI_CODE"
-  cli_run comments resolve "$nil_id"
-  cli_expect "observe comments resolve for an unknown comment" 1 "not_found"
-  pass "observe comments lists, answers and resolves comments, with --json"
-}
-
-cli_saved_key_stays_home() {
-  local sink_pid sink_port="" tries
-  : >"$TMP/sink.log"
-  python3 - "$TMP/sink.port" "$TMP/sink.log" <<'PY' &
-import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-
-port_file, log_file = sys.argv[1], sys.argv[2]
-
-
-class Sink(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-
-    def do_GET(self):
-        with open(log_file, "a") as log:
-            log.write("%s %s\n" % (self.path, self.headers.get("Authorization", "")))
-        body = b'{"error":"unauthorized","code":"unauthorized"}'
-        self.send_response(401)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-
-server = HTTPServer(("127.0.0.1", 0), Sink)
-with open(port_file, "w") as handle:
-    handle.write(str(server.server_address[1]))
-server.serve_forever()
-PY
-  sink_pid=$!
-  for tries in $(seq 1 50); do
-    sink_port="$(cat "$TMP/sink.port" 2>/dev/null || true)"
-    [[ -n "$sink_port" ]] && break
-    sleep 0.1
-  done
-  if [[ -z "$sink_port" ]]; then
-    kill "$sink_pid" 2>/dev/null || true
-    fail "the key sink did not start"
-  fi
-
-  cli_run --server "http://127.0.0.1:$sink_port" dashboards list
-  cli_expect "observe with the saved key and another server" 1 "the saved key belongs to"
-  if [[ -s "$TMP/sink.log" ]]; then
-    kill "$sink_pid" 2>/dev/null || true
-    fail "observe contacted another server with the saved key ($(cat "$TMP/sink.log"))"
-  fi
-
-  cli_run --server "http://127.0.0.1:$sink_port" --token sok_probe dashboards list
-  kill "$sink_pid" 2>/dev/null || true
-  wait "$sink_pid" 2>/dev/null || true
-  grep -qF "Bearer sok_probe" "$TMP/sink.log" || fail "an explicit --token should reach the other server (sink saw: $(cat "$TMP/sink.log"))"
-  if grep -qF "$API_TOKEN" "$TMP/sink.log"; then
-    fail "the saved key reached another server"
-  fi
-}
-
-built_cli_is_current() {
-  local newer
-  [[ -x "$ROOT/bin/observe" ]] || return 1
-  newer="$(find "$ROOT/cmd" "$ROOT/internal" "$ROOT/pkg" "$ROOT/go.mod" "$ROOT/go.sum" -newer "$ROOT/bin/observe" -print -quit)"
-  [[ -z "$newer" ]]
-}
-
-cli_suite() {
-  api_token
-  local config="$TMP/xdg/slashobserve/cli.json" url did title perms request_id
-
-  if built_cli_is_current; then
-    cp "$ROOT/bin/observe" "$TMP/observe"
-  else
-    (cd "$ROOT" && go build -o "$TMP/observe" ./cmd/observe) || fail "build the observe CLI"
-  fi
-
-  printf '%s\n' "$API_TOKEN" >"$TMP/cli.key"
-  CLI_STDIN="$TMP/cli.key" cli_run login --server "$BASE_URL" --with-token
-  cli_expect "observe login" 0 "Signed in" out
-  perms="$(stat -c %a "$config" 2>/dev/null || stat -f %Lp "$config")"
-  [[ "$perms" == 600 ]] || fail "the CLI config file mode is $perms, expected 600"
-  perms="$(stat -c %a "$(dirname "$config")" 2>/dev/null || stat -f %Lp "$(dirname "$config")")"
-  [[ "$perms" == 700 ]] || fail "the CLI config directory mode is $perms, expected 700"
-  if grep -qF "$API_TOKEN" "$TMP/cli.out" "$TMP/cli.err"; then
-    fail "observe login printed the key"
-  fi
-  pass "observe login validates the key, saves it with mode 600 and does not print it"
-
-  cli_run --timeout 120s "log volume by service"
-  url="$(cat "$TMP/cli.out")"
-  if [[ "$CLI_CODE" != 0 || "$(wc -l <"$TMP/cli.out" | tr -d ' ')" != 1 || ! "$url" =~ ^http://localhost:${PORT}/d/([0-9a-f-]{36})(/[a-z0-9-]+)?$ ]]; then
-    fail "observe with a prompt should print one dashboard address ($CLI_CODE; stdout: $url; stderr: $(cat "$TMP/cli.err"))"
-  fi
-  grep -qF "save" "$TMP/cli.err" || fail "observe with a prompt printed no progress steps (stderr: $(cat "$TMP/cli.err"))"
-  did="${BASH_REMATCH[1]}"
-  pass "observe with a prompt prints only the dashboard address and reports progress on stderr"
-
-  cli_comments_checks "$did"
-
-  command curl -sS --max-time 10 -H "Authorization: Bearer $API_TOKEN" "$BASE_URL/api/v1/dashboards/$did/versions/1" >"$TMP/cli.api"
-  grep -q '"origin":"cli"' "$TMP/cli.api" || fail "the version the agent saved for a CLI prompt should record the cli origin ($(cat "$TMP/cli.api"))"
-  request_id="$(grep -o '"agent_request_id":"[^"]*"' "$TMP/cli.api" | head -1 | cut -d'"' -f4)"
-  [[ -n "$request_id" ]] || fail "the version the agent saved has no agent_request_id ($(cat "$TMP/cli.api"))"
-  command curl -sS --max-time 10 -H "Authorization: Bearer $API_TOKEN" "$BASE_URL/api/v1/observe/$request_id" >"$TMP/cli.api"
-  grep -q '"origin":"cli"' "$TMP/cli.api" || fail "a CLI prompt should record the cli origin on its request ($(cat "$TMP/cli.api"))"
-  pass "a CLI prompt records the cli origin on the request and on the version the agent saved"
-
-  cli_run dashboards list --json
-  [[ "$CLI_CODE" == 0 ]] || fail "observe dashboards list --json exits $CLI_CODE ($(cat "$TMP/cli.err"))"
-  python3 -m json.tool <"$TMP/cli.out" >/dev/null || fail "observe dashboards list --json is not JSON"
-  grep -qF "$did" "$TMP/cli.out" || fail "observe dashboards list --json lacks the new dashboard $did"
-  pass "observe dashboards list --json parses and lists the new dashboard"
-
-  cli_run dashboards show "$did" --json
-  [[ "$CLI_CODE" == 0 ]] || fail "observe dashboards show --json exits $CLI_CODE ($(cat "$TMP/cli.err"))"
-  command curl -sS --max-time 10 -H "Authorization: Bearer $API_TOKEN" "$BASE_URL/api/v1/dashboards/$did" >"$TMP/cli.api"
-  command curl -sS --max-time 10 -H "Authorization: Bearer $API_TOKEN" "$BASE_URL/api/v1/dashboards/$did/views" >"$TMP/cli.views"
-  python3 - "$TMP/cli.out" "$TMP/cli.api" "$TMP/cli.views" <<'PY' || fail "observe dashboards show --json differs from the API response plus the view count"
-import json, sys
-shown, api, views = (json.load(open(p)) for p in sys.argv[1:4])
-sys.exit(0 if shown == {**api, "view_count": views["view_count"], "window_days": views["window_days"]} else 1)
-PY
-  pass "observe dashboards show --json is the API response plus the view count and its window"
-
-  title="$(grep -o '"title":"[^"]*"' "$TMP/cli.api" | head -1 | cut -d'"' -f4)"
-  [[ -n "$title" ]] || fail "the dashboard has no title"
-  cli_run dashboards show "$did"
-  cli_expect "observe dashboards show" 0 "$title" out
-  cli_run dashboards versions "$did"
-  if [[ "$CLI_CODE" != 0 ]] || ! grep -Eq '^1[[:space:]]' "$TMP/cli.out"; then
-    fail "observe dashboards versions should list version 1 ($CLI_CODE: $(cat "$TMP/cli.out"))"
-  fi
-  pass "observe dashboards show prints the title and versions lists version 1"
-
-  cli_run --no-wait "log volume by service"
-  request_id="$(cat "$TMP/cli.out")"
-  if [[ "$CLI_CODE" != 0 || ! "$request_id" =~ ^[0-9a-f-]{36}$ ]]; then
-    fail "observe --no-wait should print the request id ($CLI_CODE: $request_id; $(cat "$TMP/cli.err"))"
-  fi
-  cli_run status "$request_id" --wait --timeout 120s
-  url="$(cat "$TMP/cli.out")"
-  if [[ "$CLI_CODE" != 0 || ! "$url" =~ ^http://localhost:${PORT}/d/([0-9a-f-]{36})(/[a-z0-9-]+)?$ ]]; then
-    fail "observe status --wait should print the dashboard address ($CLI_CODE: $url; $(cat "$TMP/cli.err"))"
-  fi
-  cli_run status "$request_id"
-  cli_expect "observe status" 0 "succeeded" out
-  pass "observe --no-wait prints a request id that status --wait and status resolve"
-
-  cli_run --timeout 120s "e2e: a slow run that never saves"
-  cli_expect "a run that never saves" 1 "without saving"
-  pass "observe reports a failed agent request and exits 1"
-
-  cli_run
-  [[ "$CLI_CODE" == 2 ]] || fail "observe with no arguments should exit 2, got $CLI_CODE"
-  cli_run --bogus
-  [[ "$CLI_CODE" == 2 ]] || fail "observe with an unknown flag should exit 2, got $CLI_CODE"
-  cli_run login --token sok_ignored
-  cli_expect "observe login --token" 2 "--with-token"
-  pass "observe usage errors exit 2"
-
-  cli_run --server http://example.com dashboards list
-  cli_expect "observe over plain http to another host" 1 "https"
-  pass "observe refuses plain http except to loopback addresses"
-
-  cli_saved_key_stays_home
-  pass "observe sends the saved key only to the server it was saved for"
-
-  cli_run logout
-  cli_expect "observe logout" 0 "Signed out" out
-  if ! grep -q '"server"' "$config" || grep -q '"token"' "$config"; then
-    fail "observe logout should keep the server and remove the key ($(cat "$config"))"
-  fi
-  cli_run dashboards list
-  cli_expect "observe after logout" 1 "observe login"
-  pass "observe logout removes the key and later commands ask to sign in"
-
-  CLI_CODE=0
-  env -u OBSERVE_SERVER XDG_CONFIG_HOME="$TMP/xdg" OBSERVE_TOKEN=sok_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-    "$TMP/observe" --server "$BASE_URL" dashboards list </dev/null >"$TMP/cli.out" 2>"$TMP/cli.err" || CLI_CODE=$?
-  cli_expect "observe with an invalid key" 1 "not signed in, or the key is invalid; run observe login"
-  pass "observe reports an invalid key from the environment"
-}
-
-people_admin_field() {
-  python3 -c '
-import json, sys
-people = json.load(open(sys.argv[1]))["users"]
-admin = [p for p in people if p["email"] == "admin@example.com"]
-if len(admin) != 1:
-    sys.exit("expected one admin entry, found %d" % len(admin))
-print(admin[0][sys.argv[2]])
-' "$1" "$2"
-}
-
-dashboard_item_of() {
-  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(next(x for x in d["dashboards"] if x["id"]==sys.argv[2])))' "$1" "$2"
-}
-
-first_json_string() {
-  { grep -o "\"$2\":\"[^\"]*\"" "$1" || true; } | head -1 | cut -d'"' -f4
-}
-
-dashboard_list_suite() {
-  api_token
-  local out d_api d_web d_mcp root resolved_root admin_id item cursor bad want long_q
-
-  out="$(api POST /dashboards --data-binary "@$FIXTURES/dashboard-valid.json")"
-  [[ "$out" == 201 ]] || fail "create the api dashboard for the list ($out: $(cat "$TMP/api.body"))"
-  d_api="$(first_json_string "$TMP/api.body" id)"
-  out="$(command curl -sS -o "$TMP/list-web.json" -w '%{http_code}' -b "$TMP/api-jar" -H "Origin: $BASE_URL" -H 'Content-Type: application/json' -X POST --data-binary "@$(shared_dashboard_body)" "$BASE_URL/api/v1/dashboards")"
-  [[ "$out" == 201 ]] || fail "create the web dashboard for the list ($out: $(cat "$TMP/list-web.json"))"
-  d_web="$(first_json_string "$TMP/list-web.json" id)"
-  out="$(mcp_call 21 tools/call "{\"name\":\"create_dashboard\",\"arguments\":$(mcp_dashboard_args "E2E dashboard for the list over MCP"),\"_meta\":{\"io.modelcontextprotocol/clientInfo\":{\"name\":\"claude-code\",\"version\":\"9\"}}}" "$TMP/mcp.body")"
-  if [[ "$out" != 200 ]] || grep -q '"isError":true' "$TMP/mcp.body"; then
-    fail "create the MCP dashboard for the list ($out: $(head -c 1500 "$TMP/mcp.body"))"
-  fi
-  d_mcp="$(first_json_string "$TMP/mcp.body" dashboard_id)"
-  [[ -n "$d_api" && -n "$d_web" && -n "$d_mcp" ]] || fail "the list dashboards have no ids (api '$d_api', web '$d_web', mcp '$d_mcp')"
-
-  out="$(api POST /threads -d '{"target":"dashboard:'"$d_api"'","version":1,"body":"root"}')"
-  [[ "$out" == 201 ]] || fail "open a thread on the api dashboard ($out: $(cat "$TMP/api.body"))"
-  root="$(first_json_string "$TMP/api.body" id)"
-  [[ -n "$root" ]] || fail "the opened thread has no id ($(head -c 500 "$TMP/api.body"))"
-  out="$(api POST "/threads/$root/messages" -d '{"body":"reply"}')"
-  [[ "$out" == 201 ]] || fail "reply in the thread ($out: $(cat "$TMP/api.body"))"
-  out="$(api POST /threads -d '{"target":"dashboard:'"$d_api"'","version":1,"body":"resolved root"}')"
-  [[ "$out" == 201 ]] || fail "open a second thread on the api dashboard ($out: $(cat "$TMP/api.body"))"
-  resolved_root="$(first_json_string "$TMP/api.body" id)"
-  [[ -n "$resolved_root" ]] || fail "the second thread has no id ($(head -c 500 "$TMP/api.body"))"
-  out="$(api POST "/threads/$resolved_root/resolve" -d '{}')"
-  [[ "$out" == 200 ]] || fail "resolve the second thread ($out: $(cat "$TMP/api.body"))"
-
-  out="$(api GET "/dashboards?made_by=me&limit=200")"
-  [[ "$out" == 200 ]] || fail "list dashboards made by me ($out: $(cat "$TMP/api.body"))"
-  grep -q "\"id\":\"$d_api\"" "$TMP/api.body" || fail "made_by=me should list the api dashboard ($(head -c 1500 "$TMP/api.body"))"
-  ! grep -q "\"id\":\"$d_web\"" "$TMP/api.body" || fail "made_by=me should not list a dashboard a person made"
-  item="$(dashboard_item_of "$TMP/api.body" "$d_api")"
-  for want in '"datasource_uids": ["ch", "prom"]' '"open_comment_count": 1' '"via": "direct"' '"origin": "api"'; do
-    grep -qF -- "$want" <<<"$item" || fail "the api dashboard's list item should contain $want ($item)"
-  done
-  python3 -c 'import json,sys; n=json.load(open(sys.argv[1]))["total_count"]; sys.exit(0 if isinstance(n, int) and n >= 2 else 1)' "$TMP/api.body" \
-    || fail "total_count should be a number of at least 2 ($(head -c 300 "$TMP/api.body"))"
-
-  out="$(command curl -sS -o "$TMP/list-me.json" -w '%{http_code}' -b "$TMP/api-jar" "$BASE_URL/api/v1/me")"
-  [[ "$out" == 200 ]] || fail "/api/v1/me for the list ($out: $(cat "$TMP/list-me.json"))"
-  admin_id="$(first_json_string "$TMP/list-me.json" id)"
-  [[ -n "$admin_id" ]] || fail "/api/v1/me has no id ($(head -c 500 "$TMP/list-me.json"))"
-  out="$(api GET "/dashboards?made_by=user:$admin_id&limit=200")"
-  [[ "$out" == 200 ]] || fail "list dashboards made by the admin user ($out: $(cat "$TMP/api.body"))"
-  grep -q "\"id\":\"$d_web\"" "$TMP/api.body" || fail "made_by=user:<id> should list the web dashboard"
-  ! grep -q "\"id\":\"$d_api\"" "$TMP/api.body" || fail "made_by=user:<id> should not list the api dashboard"
-
-  out="$(api GET "/dashboards?made_by=mcp:claude-code&limit=200")"
-  [[ "$out" == 200 ]] || fail "list dashboards made by claude-code ($out: $(cat "$TMP/api.body"))"
-  grep -q "\"id\":\"$d_mcp\"" "$TMP/api.body" || fail "made_by=mcp:claude-code should list the MCP dashboard"
-  ! grep -q "\"id\":\"$d_api\"" "$TMP/api.body" || fail "made_by=mcp:claude-code should not list the api dashboard"
-  out="$(api GET "/dashboards?made_by=mcp&limit=200")"
-  [[ "$out" == 200 ]] && grep -q "\"id\":\"$d_mcp\"" "$TMP/api.body" || fail "made_by=mcp should list the MCP dashboard ($out)"
-  out="$(api GET "/dashboards/$d_mcp")"
-  python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["dashboard"]["creator"]; sys.exit(0 if (c["origin"], c["origin_client"], c["via"]) == ("mcp", "claude-code", "direct") else 1)' "$TMP/api.body" \
-    || fail "the MCP dashboard's creator should carry the origin and client ($out: $(head -c 1500 "$TMP/api.body"))"
-
-  out="$(api GET "/dashboards?made_by=agent&limit=200")"
-  [[ "$out" == 200 ]] || fail "list dashboards made by the agent ($out: $(cat "$TMP/api.body"))"
-  grep -qF '"title":"Astronomy shop RED metrics"' "$TMP/api.body" || fail "made_by=agent should list the observe dashboard ($(head -c 1500 "$TMP/api.body"))"
-  ! grep -qF '"via":"direct"' "$TMP/api.body" || fail "made_by=agent should list no direct dashboard"
-
-  out="$(api GET "/dashboards?datasource=ch&limit=200")"
-  [[ "$out" == 200 ]] && grep -q "\"id\":\"$d_api\"" "$TMP/api.body" || fail "datasource=ch should list the api dashboard ($out: $(head -c 1500 "$TMP/api.body"))"
-  out="$(api GET "/dashboards?datasource=nope-uid")"
-  if [[ "$out" != 200 ]] || ! grep -qF '"dashboards":[]' "$TMP/api.body" || ! grep -qF '"total_count":0' "$TMP/api.body"; then
-    fail "an unused datasource should match nothing ($out: $(cat "$TMP/api.body"))"
-  fi
-
-  out="$(api GET "/dashboards?q=astronomy%20SHOP%20red&limit=200")"
-  [[ "$out" == 200 ]] && grep -qF '"title":"Astronomy shop RED metrics"' "$TMP/api.body" || fail "q should match a title case-insensitively ($out: $(head -c 1500 "$TMP/api.body"))"
-  out="$(api GET "/dashboards?q=zzzz-no-match")"
-  if [[ "$out" != 200 ]] || ! grep -qF '"total_count":0' "$TMP/api.body"; then
-    fail "q should match nothing ($out: $(cat "$TMP/api.body"))"
-  fi
-
-  out="$(api GET "/dashboards?made_by=me&limit=1")"
-  python3 -c 'import json,sys; sys.exit(0 if isinstance(json.load(open(sys.argv[1]))["next_cursor"], str) else 1)' "$TMP/api.body" \
-    || fail "a page of one should have a next_cursor ($out: $(cat "$TMP/api.body"))"
-  cursor="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["next_cursor"])' "$TMP/api.body")"
-  out="$(api GET "/dashboards?made_by=me&limit=1&cursor=$cursor")"
-  [[ "$out" == 200 ]] || fail "the second page of the list ($out: $(cat "$TMP/api.body"))"
-
-  long_q="%20$(printf 'a%.0s' {1..200})"
-  for bad in 'made_by=bogus' 'made_by=user:x' 'made_by=mcp:' 'made_by=' 'datasource=' 'q=' 'q=%20' 'q=%FF' 'datasource=%00' "q=$long_q"; do
-    out="$(api GET "/dashboards?$bad")"
-    if [[ "$out" != 400 ]] || ! grep -q '"code":"invalid_request"' "$TMP/api.body"; then
-      fail "list dashboards with $bad should be a 400 ($out: $(cat "$TMP/api.body"))"
-    fi
-  done
-  pass "the dashboard list reports creator, datasources and open threads, and filters by maker, datasource and text"
-
-  out="$(api GET "/dashboards?datasource=prom&limit=1")"
-  [[ "$out" == 200 ]] || fail "list the dashboards that use prom ($out: $(cat "$TMP/api.body"))"
-  want="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("total_count", ""))' "$TMP/api.body")"
-  [[ -n "$want" ]] || fail "the prom dashboard list has no total_count ($(head -c 300 "$TMP/api.body"))"
-  out="$(api GET /datasources)"
-  [[ "$out" == 200 ]] || fail "list datasources for their usage ($out: $(cat "$TMP/api.body"))"
-  python3 -c 'import json,sys; e={d["uid"]: d["dashboard_count"] for d in json.load(open(sys.argv[1]))["datasources"]}; n=int(sys.argv[2]); sys.exit(0 if n >= 1 and e.get("prom") == n else 1)' "$TMP/api.body" "$want" \
-    || fail "the dashboard_count of prom should equal the prom list's total_count $want and be at least 1 ($(head -c 1500 "$TMP/api.body"))"
-  pass "datasources report how many dashboards use them, matching the dashboard list filter"
-}
-
-people_suite() {
-  api_token
-  local out admin_id sessions keys
-
-  out="$(curl -sS -o "$TMP/people.body" -w '%{http_code}' "$BASE_URL/api/v1/users")"
-  [[ "$out" == 401 ]] || fail "list people without credentials ($out: $(cat "$TMP/people.body"))"
-  out="$(api GET /users)"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"forbidden_role"' "$TMP/api.body"; then
-    fail "a service account lists people ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "listing people needs a signed-in user, not a key"
-
-  out="$(curl -sS -b "$TMP/api-jar" -o "$TMP/people.body" -w '%{http_code}' "$BASE_URL/api/v1/users")"
-  if [[ "$out" != 200 ]] || ! grep -q '"email":"admin@example.com"' "$TMP/people.body" || ! grep -q '"last_seen_at":"' "$TMP/people.body"; then
-    fail "list people ($out: $(cat "$TMP/people.body"))"
-  fi
-  sessions="$(people_admin_field "$TMP/people.body" session_count)"
-  keys="$(people_admin_field "$TMP/people.body" key_count)"
-  [[ "$sessions" -ge 1 && "$keys" -ge 1 ]] || fail "the admin entry should count its sessions and keys (sessions $sessions, keys $keys)"
-  pass "people are listed with activity, sessions and keys"
-
-  dex_login "$TMP/people-jar" / "$BASE_URL/"
-  out="$(curl -sS -b "$TMP/people-jar" -o "$TMP/people.me" -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  [[ "$out" == 200 ]] || fail "/api/v1/me for the second admin session ($out: $(cat "$TMP/people.me"))"
-  admin_id="$(grep -o '"id":"[^"]*"' "$TMP/people.me" | head -1 | cut -d'"' -f4)"
-  [[ -n "$admin_id" ]] || fail "/api/v1/me has no id ($(cat "$TMP/people.me"))"
-
-  out="$(curl -sS -b "$TMP/people-jar" -o "$TMP/people.body" -w '%{http_code}' -X DELETE -H 'Origin: http://evil.example' "$BASE_URL/api/v1/users/$admin_id/sessions")"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"csrf_rejected"' "$TMP/people.body"; then
-    fail "a cross-origin sign out ($out: $(cat "$TMP/people.body"))"
-  fi
-  out="$(api DELETE "/users/$admin_id/sessions")"
-  if [[ "$out" != 403 ]] || ! grep -q '"code":"forbidden_role"' "$TMP/api.body"; then
-    fail "a service account signs a person out ($out: $(cat "$TMP/api.body"))"
-  fi
-  pass "signing out is refused cross-origin and for keys"
-
-  out="$(curl -sS -b "$TMP/people-jar" -o "$TMP/people.body" -D "$TMP/people.headers" -w '%{http_code}' -X DELETE -H "Origin: $BASE_URL" "$BASE_URL/api/v1/users/$admin_id/sessions")"
-  [[ "$out" == 204 ]] || fail "sign a person out everywhere ($out: $(cat "$TMP/people.body"))"
-  if ! grep -i '^set-cookie: so_session=;' "$TMP/people.headers" | grep -qi 'max-age=0'; then
-    fail "signing yourself out everywhere did not expire the session cookie ($(cat "$TMP/people.headers"))"
-  fi
-  out="$(curl -sS -b "$TMP/people-jar" -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "the calling session survived its own sign out ($out)"
-  out="$(curl -sS -b "$TMP/api-jar" -o /dev/null -w '%{http_code}' "$BASE_URL/api/v1/me")"
-  [[ "$out" == 401 ]] || fail "another session of the same person survived the sign out ($out)"
-
-  dex_login "$TMP/people-jar2" / "$BASE_URL/"
-  out="$(curl -sS -b "$TMP/people-jar2" -o "$TMP/people.body" -w '%{http_code}' "$BASE_URL/api/v1/users")"
-  [[ "$out" == 200 ]] || fail "list people after signing in again ($out: $(cat "$TMP/people.body"))"
-  sessions="$(people_admin_field "$TMP/people.body" session_count)"
-  [[ "$sessions" == 1 ]] || fail "the admin should have one session after signing in again (found $sessions)"
-  pass "people are listed with activity, and anyone can sign a person out everywhere"
-}
-
-container_series() { printf 'count(count by (container_name) (%s{container_name=~"%s-.+-1"}))' "$1" "$PROJECT"; }
-
-payment_errors_in_metrics() {
-  place_order >/dev/null
-  prom_positive "sum(increase(traces_span_metrics_calls_total{service_name=\"payment\",span_kind=\"SPAN_KIND_SERVER\",status_code=\"STATUS_CODE_ERROR\"}[${FAULT_WINDOW_MINUTES}m]))"
-}
-
-stack_suite() {
-  local out ro_out
-
-  prom_at_least 'count(count by (service_name) (traces_span_metrics_calls_total))' "$SHOP_SERVICES_MIN" || fail "span metrics should carry at least $SHOP_SERVICES_MIN services (got: $LAST)"
-  pass "span metrics vary by service"
-  prom_above 'count(count by (span_name) (traces_span_metrics_calls_total{service_name="checkout"}))' 2 || fail "checkout span metrics should carry several span names (got: $LAST)"
-  pass "span metrics vary by span name"
-  prom_positive 'count(traces_span_metrics_duration_milliseconds_bucket{service_name="checkout"})' || fail "checkout span duration histogram missing (got: $LAST)"
-  pass "span duration histogram exported"
-  prom_positive 'count(http_server_request_duration_seconds_bucket{service_name="frontend"})' || fail "frontend HTTP latency histogram missing (got: $LAST)"
-  pass "service HTTP latency histogram exported"
-  prom_above "$(container_series container_memory_usage_total_bytes)" 3 \
-    || fail "container metrics should label at least 4 stack containers by name (got: $LAST)"
-  pass "container metrics label containers by name"
-  prom_above "$(container_series container_cpu_utilization_ratio)" 3 || fail "container CPU metrics should label at least 4 stack containers by name (got: $LAST)"
-  pass "container CPU metrics label containers by name"
-  prom_positive 'count(system_cpu_logical_count) and count(system_memory_limit_bytes)' || fail "host metrics missing (got: $LAST)"
-  pass "host metrics ingested"
-  { prom_positive 'count(system_filesystem_usage_bytes)' \
-    && prom_positive 'count(system_filesystem_inodes_usage)'; } \
-    || fail "host disk and inode metrics missing (last: $LAST)"
-  pass "host disk and inode metrics present"
-
-  ch_is "SELECT getSetting('readonly')" 2 \
-    || fail "ClickHouse readonly setting is not 2 (got: '$LAST', client: $LAST_ERR)"
-  if capture_merged ro_out ch "SELECT 1 SETTINGS max_result_rows = 0"; then
-    fail "ClickHouse user lifted max_result_rows"
-  fi
-  [[ "$ro_out" == *SETTING_CONSTRAINT_VIOLATION* || "$ro_out" == *"Code: 452"* ]] \
-    || fail "ClickHouse max_result_rows refusal is not a constraint violation ($ro_out)"
-  if capture_merged ro_out ch "INSERT INTO otel.otel_logs (Body) VALUES ('x')"; then
-    fail "ClickHouse user inserted a row"
-  fi
-  [[ "$ro_out" == *READONLY* || "$ro_out" == *"Code: 164"* || "$ro_out" == *ACCESS_DENIED* || "$ro_out" == *"Code: 497"* ]] || fail "ClickHouse insert refusal is not READONLY ($ro_out)"
-  pass "ClickHouse user is read-only"
-  poll 120 "traces span frontend, checkout and payment" order_then ch_positive \
-    "SELECT count() FROM (SELECT TraceId FROM otel.otel_traces GROUP BY TraceId HAVING hasAll(groupUniqArray(ServiceName), ['frontend', 'checkout', 'payment']))"
-  pass "traces span frontend, checkout and payment"
-  poll 60 "logs vary by service" ch_is "SELECT uniqExact(ServiceName) >= 5 FROM otel.otel_logs" 1
-  pass "logs vary by service"
-  poll 60 "checkout logs are present" ch_positive "SELECT count() FROM otel.otel_logs WHERE ServiceName = 'checkout'"
-  pass "checkout logs are present"
-  poll 60 "logs carry trace ids" ch_is "SELECT countIf(TraceId != '') > 0 FROM otel.otel_logs" 1
-  pass "logs carry trace ids"
-
-  FAULT_SET=1
-  if ! "$ASTRONOMY" flag "$FAULT_FLAG" 100% >"$TMP/flag.out" 2>&1; then
-    fail "set the $FAULT_FLAG flag ($(cat "$TMP/flag.out"))"
-  fi
-  pass "payment fault accepted"
-  poll 300 "failed charges show in the payment span metrics" payment_errors_in_metrics
-  pass "payment fault shows in metrics"
-  poll 120 "failed charges show in traces" order_then ch_positive \
-    "SELECT count() FROM otel.otel_traces WHERE ServiceName = 'payment' AND SpanName = 'charge' AND StatusCode = 'Error' AND Timestamp > now() - INTERVAL ${FAULT_WINDOW_MINUTES} MINUTE"
-  pass "payment fault shows in traces"
-  poll 120 "payment fault shows in logs" order_then ch_positive \
-    "SELECT count() FROM otel.otel_logs WHERE ServiceName = 'payment' AND Body LIKE 'Payment request failed%' AND Timestamp > now() - INTERVAL ${FAULT_WINDOW_MINUTES} MINUTE"
-  pass "payment fault shows in logs"
-  if ! "$ASTRONOMY" flag "$FAULT_FLAG" off >"$TMP/flag.out" 2>&1; then
-    fail "reset the $FAULT_FLAG flag ($(cat "$TMP/flag.out"))"
-  fi
-  [[ "$("$ASTRONOMY" flag | awk -v f="$FAULT_FLAG" '$1 == f { print $2 }')" == off ]] || fail "$FAULT_FLAG should be off after the reset"
-  FAULT_SET=0
-  pass "fault resets"
-  if "$ASTRONOMY" flag "$FAULT_FLAG" bogus >"$TMP/flag.out" 2>&1; then
-    fail "an unknown flag variant was accepted ($(cat "$TMP/flag.out"))"
-  fi
-  if "$ASTRONOMY" flag noSuchFlag on >"$TMP/flag.out" 2>&1; then
-    fail "an unknown flag was accepted ($(cat "$TMP/flag.out"))"
-  fi
-  pass "invalid flag rejected"
-}
 
 data_ready() { shop_metrics_present && logs_and_traces_present; }
 
@@ -2952,8 +1129,6 @@ browser() {
   cd "$ROOT/web"
   grouped bun run e2e:install
   grouped env SLASHOBSERVE_E2E_BASE_URL="$BASE_URL" bun run e2e
-  check_api_contract
-  check_no_keys_in_server_log
 }
 
 case "${1:-run}" in
@@ -2972,11 +1147,7 @@ esac
 case "${1:-run}" in
   run)
     boot
-    suite
-    stack_suite
-    imports_suite
-    check_api_contract
-    check_no_keys_in_server_log
+    api_checks
     ;;
   warm) warm ;;
   up) ensure_stack ;;

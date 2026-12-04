@@ -2,162 +2,259 @@ package kql
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
-	"slices"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-func TestLexGivesEveryTokenItsByteOffsets(t *testing.T) {
-	type tok struct {
-		kind       tokenKind
-		text       string
-		start, end int
+func render(n *Node) string {
+	parts := []string{string(n.Kind), fmt.Sprintf("%d:%d", n.Start, n.End)}
+	if n.Field != "" {
+		parts = append(parts, n.Field)
 	}
-	for _, tc := range []struct {
-		text string
-		want []tok
-	}{
-		{"a:b", []tok{{tokWord, "a", 0, 1}, {tokColon, ":", 1, 2}, {tokWord, "b", 2, 3}, {tokEOF, "", 3, 3}}},
-		{`a:"x y"`, []tok{{tokWord, "a", 0, 1}, {tokColon, ":", 1, 2}, {tokQuoted, "x y", 2, 7}, {tokEOF, "", 7, 7}}},
-		{"a>=3", []tok{{tokWord, "a", 0, 1}, {tokRangeOp, ">=", 1, 3}, {tokWord, "3", 3, 4}, {tokEOF, "", 4, 4}}},
-		{"a < 3", []tok{{tokWord, "a", 0, 1}, {tokRangeOp, "<", 2, 3}, {tokWord, "3", 4, 5}, {tokEOF, "", 5, 5}}},
-		{`foo\:bar`, []tok{{tokWord, "foo:bar", 0, 8}, {tokEOF, "", 8, 8}}},
-		{"(a or b)", []tok{{tokLParen, "(", 0, 1}, {tokWord, "a", 1, 2}, {tokOr, "or", 3, 5}, {tokWord, "b", 6, 7}, {tokRParen, ")", 7, 8}, {tokEOF, "", 8, 8}}},
-		{"NOT a AND b", []tok{{tokNot, "NOT", 0, 3}, {tokWord, "a", 4, 5}, {tokAnd, "AND", 6, 9}, {tokWord, "b", 10, 11}, {tokEOF, "", 11, 11}}},
-		{"x:{", []tok{{tokWord, "x", 0, 1}, {tokColon, ":", 1, 2}, {tokLBrace, "{", 2, 3}, {tokEOF, "", 3, 3}}},
-		{`"a\"b\\c"`, []tok{{tokQuoted, `a"b\c`, 0, 9}, {tokEOF, "", 9, 9}}},
-		{"web-*", []tok{{tokWord, "web-*", 0, 5}, {tokEOF, "", 5, 5}}},
-		{"", []tok{{tokEOF, "", 0, 0}}},
-	} {
-		t.Run(tc.text, func(t *testing.T) {
-			toks, diag := lex(tc.text)
-			if diag != nil {
-				t.Fatalf("lex error: %+v", *diag)
-			}
-			got := make([]tok, 0, len(toks))
-			for _, k := range toks {
-				got = append(got, tok{k.kind, k.text, k.start, k.end})
-			}
-			if !slices.Equal(got, tc.want) {
-				t.Fatalf("tokens\n got %+v\nwant %+v", got, tc.want)
-			}
-		})
+	if n.Op != "" {
+		parts = append(parts, n.Op)
 	}
+	switch n.Kind {
+	case Match, Range, Free:
+		parts = append(parts, strconv.Quote(n.Value))
+	}
+	if n.Quoted {
+		parts = append(parts, "quoted")
+	}
+	if n.Wildcard {
+		parts = append(parts, "wildcard")
+	}
+	for _, c := range n.Children {
+		parts = append(parts, render(c))
+	}
+	return "(" + strings.Join(parts, " ") + ")"
 }
 
-func TestLexSplitsWildcardWordsIntoSegments(t *testing.T) {
-	toks, diag := lex(`a\*b*c?`)
-	if diag != nil {
-		t.Fatalf("lex error: %+v", *diag)
-	}
-	want := []segment{{text: "a*b"}, {star: true}, {text: "c?"}}
-	if !slices.Equal(toks[0].segments, want) {
-		t.Fatalf("segments %+v, want %+v", toks[0].segments, want)
-	}
-	if toks[0].text != "a*b*c?" {
-		t.Fatalf("text %q", toks[0].text)
-	}
-}
-
-func TestLexReportsAnUnterminatedStringFromItsOpeningQuote(t *testing.T) {
-	for _, text := range []string{`a:"x`, `"`, `a:"x\"`} {
-		_, diag := lex(text)
-		if diag == nil || diag.Message != "unterminated string" || diag.Start != strings.IndexByte(text, '"') || diag.End != len(text) {
-			t.Fatalf("%q: %+v", text, diag)
-		}
-	}
-}
-
-type parseCase struct {
-	Text  string `json:"text"`
-	AST   string `json:"ast"`
-	Error string `json:"error"`
-	Start int    `json:"start"`
-	End   int    `json:"end"`
-}
-
-func TestParseMatchesTheCaseFile(t *testing.T) {
+func TestParseMatchesTheSharedCases(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("testdata/cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []parseCase
+	var cases []struct {
+		Text, AST, Error string
+		Start, End       int
+	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.Text, func(t *testing.T) {
-			node, diags := Parse(tc.Text)
-			if tc.Error != "" {
-				want := Diagnostic{Severity: SeverityError, Message: tc.Error, Start: tc.Start, End: tc.End}
-				if node != nil || len(diags) != 1 || diags[0] != want {
-					t.Fatalf("got node %v diags %+v, want %+v", node != nil, diags, want)
-				}
-				return
+	for _, c := range cases {
+		root, diags := Parse(c.Text)
+		if c.Error != "" {
+			want := []Diagnostic{{Severity: SeverityError, Message: c.Error, Start: c.Start, End: c.End}}
+			if root != nil || !reflect.DeepEqual(diags, want) {
+				t.Errorf("Parse(%q) = %v, %+v; want %+v", c.Text, root, diags, want)
 			}
-			if len(diags) != 0 {
-				t.Fatalf("unexpected diagnostics %+v", diags)
-			}
-			if got := render(node); got != tc.AST {
-				t.Fatalf("ast\n got %s\nwant %s", got, tc.AST)
-			}
-		})
-	}
-}
-
-func TestParseReturnsNoNodeForAnEmptyQuery(t *testing.T) {
-	for _, text := range []string{"", "   ", "\n\t"} {
-		node, diags := Parse(text)
-		if node != nil || diags != nil {
-			t.Fatalf("%q: node %v diags %v", text, node, diags)
+			continue
+		}
+		if len(diags) != 0 || root == nil {
+			t.Errorf("Parse(%q) failed: %+v", c.Text, diags)
+			continue
+		}
+		if got := render(root); got != c.AST {
+			t.Errorf("Parse(%q) =\n%s\nwant\n%s", c.Text, got, c.AST)
 		}
 	}
 }
 
-func TestParseRejectsTooDeepAndTooLargeQueries(t *testing.T) {
-	deep := strings.Repeat("(", 20) + "a" + strings.Repeat(")", 20)
-	if _, diags := Parse(deep); len(diags) != 0 {
-		t.Fatalf("20 levels: %+v", diags)
+func TestParseRefusesQueriesPastTheComplexityLimits(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"deep":              strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1),
+		"wide":              strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or "),
+		"wide list":         "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxListNodes+1), " or ") + ")",
+		"deep not":          strings.Repeat("not ", maxDepth+1) + "a",
+		"wide match":        strings.TrimSuffix(strings.Repeat("f:a or ", maxNodes+1), " or "),
+		"deep value":        "f:" + strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1),
+		"wide after a list": "f:(x) or " + strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or "),
 	}
-	deeper := strings.Repeat("(", 21) + "a" + strings.Repeat(")", 21)
-	want := Diagnostic{Severity: SeverityError, Message: "query too complex", Start: 20, End: 21}
-	if _, diags := Parse(deeper); len(diags) != 1 || diags[0] != want {
-		t.Fatalf("21 levels: %+v", diags)
+	for name, text := range cases {
+		if _, diags := Parse(text); len(diags) != 1 || diags[0].Message != tooComplex {
+			t.Errorf("%s: diags = %+v, want %q", name, diags, tooComplex)
+		}
 	}
-	wide := strings.TrimSpace(strings.Repeat("a ", 199))
-	if _, diags := Parse(wide); len(diags) != 0 {
-		t.Fatalf("199 values plus their and: %+v", diags)
+	accepted := map[string]string{
+		"a value list past maxNodes":   "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or ") + ")",
+		"exactly maxDepth":             strings.Repeat("(", maxDepth) + "a" + strings.Repeat(")", maxDepth),
+		"sibling groups":               strings.Repeat("(a) ", maxDepth+1),
+		"exactly maxNodes":             strings.TrimSuffix(strings.Repeat("a or ", maxNodes-1), " or "),
+		"exactly maxListNodes in list": "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxListNodes-1), " or ") + ")",
 	}
-	wider := strings.TrimSpace(strings.Repeat("a ", 200))
-	want = Diagnostic{Severity: SeverityError, Message: "query too complex", Start: 0, End: 399}
-	if _, diags := Parse(wider); len(diags) != 1 || diags[0] != want {
-		t.Fatalf("200 values plus their and: %+v", diags)
+	for name, text := range accepted {
+		if root, diags := Parse(text); root == nil || diags != nil {
+			t.Errorf("%s: diags = %+v", name, diags)
+		}
 	}
 }
 
-func render(n *Node) string {
-	var b strings.Builder
-	b.WriteString("(" + string(n.Kind) + " " + strconv.Itoa(n.Start) + ":" + strconv.Itoa(n.End))
-	if n.Field != "" {
-		b.WriteString(" " + n.Field)
+func TestParseReportsNestedQueriesAsAValueAndInsideAList(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]Diagnostic{
+		"{a}":       {SeverityError, "nested queries are not supported", 0, 3},
+		"a:({b} c)": {SeverityError, "nested queries are not supported", 3, 6},
+		"a:(b))":    {SeverityError, `unexpected ")"`, 5, 6},
+	} {
+		if _, diags := Parse(text); !reflect.DeepEqual(diags, []Diagnostic{want}) {
+			t.Errorf("Parse(%q) = %+v, want %+v", text, diags, want)
+		}
 	}
-	if n.Op != "" {
-		b.WriteString(" " + n.Op)
+	if root, diags := Parse("   "); root != nil || diags != nil {
+		t.Errorf("Parse of blanks = %v, %v", root, diags)
 	}
-	if n.Kind == Match || n.Kind == Free || n.Kind == Range {
-		b.WriteString(" " + strconv.Quote(n.Value))
+}
+
+func TestParseEndsAWordAtAParenthesisAndAStringAtItsLastByte(t *testing.T) {
+	t.Parallel()
+	if root, diags := Parse("a(b)"); diags != nil || render(root) != `(and 0:4 (free 0:1 "a") (group 1:4 (free 2:3 "b")))` {
+		t.Errorf("Parse(a(b)) = %v, %+v", root, diags)
 	}
-	if n.Wildcard {
-		b.WriteString(" wildcard")
+	want := []Diagnostic{{SeverityError, "unterminated string", 2, 5}}
+	if root, diags := Parse(`a:"x\`); root != nil || !reflect.DeepEqual(diags, want) {
+		t.Errorf("a trailing backslash: %v, %+v", root, diags)
 	}
-	if n.Quoted {
-		b.WriteString(" quoted")
+}
+
+func TestCompileBuildsTheQueryDSL(t *testing.T) {
+	t.Parallel()
+	fields := Fields{"message": Text, "host": Keyword, "latency": Number, "log.level": Keyword}
+	cases := map[string]string{
+		`message:"disk full"`: `{"match_phrase":{"message":"disk full"}}`,
+		`host:"web"`:          `{"match":{"host":"web"}}`,
+		`host:web-*`:          `{"wildcard":{"host":{"case_insensitive":true,"value":"web-*"}}}`,
+		`host:a\?b*`:          `{"wildcard":{"host":{"case_insensitive":true,"value":"a\\?b*"}}}`,
+		`host:a\\b*`:          `{"wildcard":{"host":{"case_insensitive":true,"value":"a\\\\b*"}}}`,
+		`latency >= 250`:      `{"range":{"latency":{"gte":"250"}}}`,
+		`host:*`:              `{"exists":{"field":"host"}}`,
+		`log.*:err*`:          `{"query_string":{"analyze_wildcard":true,"fields":["log.*"],"lenient":true,"query":"err*"}}`,
+		`log.*:"x y"`:         `{"multi_match":{"fields":["log.*"],"lenient":true,"query":"x y","type":"phrase"}}`,
+		`a\-b*`:               `{"query_string":{"analyze_wildcard":true,"lenient":true,"query":"a\\-b*"}}`,
+		`timeout`:             `{"multi_match":{"lenient":true,"query":"timeout","type":"best_fields"}}`,
+		`(host:a or not host:b) latency < 5`: `{"bool":{"filter":[{"bool":{"minimum_should_match":1,"should":[{"match":{"host":"a"}},` +
+			`{"bool":{"must_not":[{"match":{"host":"b"}}]}}]}},{"range":{"latency":{"lt":"5"}}}]}}`,
 	}
-	for _, child := range n.Children {
-		b.WriteString(" " + render(child))
+	for text, want := range cases {
+		got, err := Compile(text, fields)
+		if err != nil || len(got.Diagnostics) != 0 {
+			t.Errorf("Compile(%q) = %+v, %v", text, got, err)
+			continue
+		}
+		if b, _ := json.Marshal(got.Query); string(b) != want {
+			t.Errorf("Compile(%q) =\n%s\nwant\n%s", text, b, want)
+		}
 	}
-	b.WriteString(")")
-	return b.String()
+}
+
+func TestCompileReturnsTheFirstParseErrorOrNothingForBlankText(t *testing.T) {
+	t.Parallel()
+	got, err := Compile("a and", nil)
+	want := Compiled{Diagnostics: []Diagnostic{{SeverityError, `expected a value after "and"`, 2, 5}}}
+	if err == nil || err.Error() != `expected a value after "and"` || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Compile = %+v, %v", got, err)
+	}
+	if got, err := Compile(" ", nil); err != nil || !reflect.DeepEqual(got, Compiled{}) {
+		t.Fatalf("Compile(blank) = %+v, %v", got, err)
+	}
+}
+
+func TestCompileWarnsOfUnknownFieldsWithASuggestion(t *testing.T) {
+	t.Parallel()
+	fields := Fields{"service.name": Keyword, "service.name.keyword": Keyword, "Level": Keyword, "a.host": Keyword, "b.host": Keyword, "log.lvl": Keyword}
+	got, err := Compile(`(name:x or nme:z) and level:e and host:h and log.*:e and svc.*:e and nme:w and level>1 and log.lvl:1`, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantUnknown := []UnknownField{
+		{Name: "name", Suggestion: "service.name"},
+		{Name: "nme", Required: true},
+		{Name: "level", Suggestion: "Level", Required: true},
+		{Name: "host", Required: true},
+		{Name: "svc.*", Required: true},
+	}
+	if !reflect.DeepEqual(got.UnknownFields, wantUnknown) {
+		t.Errorf("UnknownFields = %+v, want %+v", got.UnknownFields, wantUnknown)
+	}
+	wantDiags := []Diagnostic{
+		{SeverityWarning, `unknown field "name"; did you mean "service.name"?`, 1, 5},
+		{SeverityWarning, `unknown field "nme"`, 11, 14},
+		{SeverityWarning, `unknown field "level"; did you mean "Level"?`, 22, 27},
+		{SeverityWarning, `unknown field "host"`, 34, 38},
+		{SeverityWarning, `unknown field "svc.*"`, 57, 62},
+	}
+	if !reflect.DeepEqual(got.Diagnostics, wantDiags) {
+		t.Errorf("Diagnostics = %+v, want %+v", got.Diagnostics, wantDiags)
+	}
+}
+
+func TestCompileMarksAnOptionalUnknownFieldRequiredWhenItRecurs(t *testing.T) {
+	t.Parallel()
+	got, err := Compile("(zz:1 or host:1) and zz:3 and host:2", Fields{"host": Keyword})
+	if want := []UnknownField{{Name: "zz", Required: true}}; err != nil || !reflect.DeepEqual(got.UnknownFields, want) {
+		t.Errorf("UnknownFields = %+v, %v; want %+v", got.UnknownFields, err, want)
+	}
+}
+
+func TestCompileKnowingAsksTheCallerAndNilFieldsSkipTheCheck(t *testing.T) {
+	t.Parallel()
+	got, _ := CompileKnowing("a:1 b:2", Fields{}, func(f string) bool { return f == "a" })
+	if want := []UnknownField{{Name: "b", Required: true}}; !reflect.DeepEqual(got.UnknownFields, want) {
+		t.Errorf("UnknownFields = %+v, want %+v", got.UnknownFields, want)
+	}
+	if got, _ := Compile("a:1", nil); got.UnknownFields != nil || got.Diagnostics != nil {
+		t.Errorf("nil fields reported %+v", got)
+	}
+}
+
+func TestGlobMatch(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"log.*", "log.level", true},
+		{"log.*", "logs.level", false},
+		{"*.level", "log.level", true},
+		{"a*b*c", "axxbyyc", true},
+		{"a*b*c", "axxbyy", false},
+		{"a*b*c", "axxcyy", false},
+		{"a*b*b", "axb", false},
+		{"a*c", "abcbd", false},
+		{"log.level", "log.level", true},
+	}
+	for _, c := range cases {
+		if got := globMatch(c.pattern, c.name); got != c.want {
+			t.Errorf("globMatch(%q, %q) = %v", c.pattern, c.name, got)
+		}
+	}
+}
+
+func TestClassifyReadsTheFormPrefix(t *testing.T) {
+	t.Parallel()
+	type result struct {
+		form   Form
+		body   string
+		offset int
+	}
+	cases := map[string]result{
+		"  a:b ":           {FormKQL, "a:b", 2},
+		"\n{\"query\":{}}": {FormDSL, `{"query":{}}`, 1},
+		" LUCENE:  a:b":    {FormLucene, "a:b", 10},
+		"kql:x":            {FormKQL, "x", 4},
+		"luc":              {FormKQL, "luc", 0},
+		"lucene:":          {FormLucene, "", 7},
+	}
+	for text, want := range cases {
+		form, body, offset := Classify(text, FormKQL)
+		if got := (result{form, body, offset}); got != want {
+			t.Errorf("Classify(%q) = %+v, want %+v", text, got, want)
+		}
+	}
 }

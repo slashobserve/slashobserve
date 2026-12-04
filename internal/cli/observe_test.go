@@ -1,592 +1,321 @@
 package cli
 
 import (
-	"bytes"
-	"context"
-	"errors"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
+
+	"github.com/slashobserve/slashobserve/internal/anchor"
 )
 
-func step(attempt int, at, message string) agentStep {
-	return agentStep{Attempt: attempt, At: at, Phase: "query", Message: message}
+func anchorError(at string) string {
+	_, err := anchor.Parse(at)
+	return err.Error()
 }
 
-func printedMessages(t *testing.T, batches ...[]agentStep) []string {
-	t.Helper()
-	var stderr bytes.Buffer
-	out := &output{out: &bytes.Buffer{}, err: &stderr}
-	var progress stepProgress
-	var lines []string
-	for _, batch := range batches {
-		stderr.Reset()
-		progress.print(out, batch)
-		for _, line := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
-			if line != "" {
-				lines = append(lines, strings.Fields(line)[1])
-			}
-		}
-	}
-	return lines
+func request(fields string) string {
+	return `{"request":{"id":"` + id1 + `"` + fields + `}}`
 }
 
-func TestStepProgress(t *testing.T) {
-	cases := []struct {
-		name    string
-		batches [][]agentStep
-		want    string
-	}{
-		{"append", [][]agentStep{
-			{step(0, "t1", "a1")},
-			{step(0, "t1", "a1"), step(0, "t2", "a2")},
-			{step(0, "t1", "a1"), step(0, "t2", "a2")},
-		}, "a1 a2"},
-		{"attempt change after appended steps", [][]agentStep{
-			{step(0, "t1", "a1"), step(0, "t2", "a2")},
-			{step(0, "t1", "a1"), step(0, "t2", "a2"), step(1, "t3", "b1")},
-			{step(0, "t1", "a1"), step(0, "t2", "a2"), step(1, "t3", "b1"), step(1, "t4", "b2")},
-		}, "a1 a2 b1 b2"},
-		{"attempt change replacing the list", [][]agentStep{
-			{step(0, "t1", "a1"), step(0, "t2", "a2"), step(0, "t3", "a3")},
-			{step(1, "t4", "b1"), step(1, "t5", "b2"), step(1, "t6", "b3"), step(1, "t7", "b4")},
-		}, "a1 a2 a3 b1 b2 b3 b4"},
-		{"shrink", [][]agentStep{
-			{step(0, "t1", "a1"), step(0, "t2", "a2"), step(0, "t3", "a3")},
-			{step(0, "t1", "a1")},
-		}, "a1 a2 a3 a1"},
-		{"release then reclaim with the same attempt", [][]agentStep{
-			{step(1, "t1", "a1"), step(1, "t2", "a2"), step(1, "t3", "a3")},
-			{},
-			{step(1, "u1", "b1"), step(1, "u2", "b2"), step(1, "u3", "b3"), step(1, "u4", "b4")},
-		}, "a1 a2 a3 b1 b2 b3 b4"},
-		{"reclaim then append", [][]agentStep{
-			{step(1, "t1", "a1"), step(1, "t2", "a2")},
-			{step(1, "u1", "b1"), step(1, "u2", "b2"), step(1, "u3", "b3")},
-			{step(1, "u1", "b1"), step(1, "u2", "b2"), step(1, "u3", "b3"), step(1, "u4", "b4")},
-		}, "a1 a2 b1 b2 b3 b4"},
-		{"first poll after earlier attempts", [][]agentStep{
-			{step(0, "t1", "a1"), step(1, "t2", "b1")},
-		}, "a1 b1"},
+const (
+	notJSONError   = "the address answered with something that is not JSON, so it is probably not a SlashObserve server: check --server or OBSERVE_SERVER, which is the address you open in the browser, with no extra path\n"
+	unreadableJSON = "the server sent a response the CLI cannot read; check that the CLI and the server versions match\n"
+)
+
+func TestPrompt(t *testing.T) {
+	t.Parallel()
+	queued := request(`,"state":"queued"`)
+	getRun := "GET observe/" + id1
+	steps := `"steps":[{"at":"` + at1 + `","attempt":1,"phase":"query","message":"reading"}]`
+	panels := `{"panels":[{"id":"r","type":"row","panels":[{"id":"p1","type":"stat","title":"Errors"}]},{"id":"p2","type":"timeseries"}]}`
+	savedDash := `{"dashboard":{"id":"` + id2 + `","title":"Checkout"},"version":{"version":1,"spec":` + panels + `}}`
+	scopeFlags := []string{"--datasource", "prom", "--service", " checkout "}
+	tooMany := []string{}
+	for range 21 {
+		tooMany = append(tooMany, "--datasource", "d")
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := strings.Join(printedMessages(t, tc.batches...), " ")
-			if got != tc.want {
-				t.Fatalf("printed %q, want %q", got, tc.want)
-			}
-		})
-	}
+	runCases(t, []cliCase{
+		{name: "a prompt with --no-wait prints the request id", args: []string{"checkout", "p99", "--no-wait"}, calls: []call{{req: "POST observe", body: `{"prompt":"checkout p99"}`, status: 202, reply: queued}}, out: id1 + "\n"},
+		{name: "a prompt with --no-wait --json prints the body", args: []string{"checkout p99", "--no-wait", "--json"}, calls: []call{{req: "POST observe", body: `{"prompt":"checkout p99"}`, status: 202, reply: queued}}, out: "{reply:0}\n"},
+		{
+			name:  "a revise sends the dashboard, anchor, scope and model",
+			args:  append([]string{"x", "--revise", "--dashboard", id2, "--new-chat", "--at", "pos:0.4,0.3", "--model", " m1 ", "--no-wait"}, scopeFlags...),
+			calls: []call{{req: "POST observe", body: `{"prompt":"x","kind":"revise","new_chat":true,"dashboard_id":"` + id2 + `","anchor":{"kind":"position","pos":{"x":0.4,"y":0.3}},"datasource_uids":["prom"],"services":["checkout"],"model":"m1"}`, status: 202, reply: queued}},
+			out:   id1 + "\n",
+		},
+		{
+			name:  "a question about no dashboard sends its window and chat",
+			args:  []string{"why slow", "--from", "now-6h", "--to", "now", "--chat", id3, "--no-wait"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"why slow","chat_id":"` + id3 + `","from":"now-6h","to":"now"}`, status: 202, reply: queued}},
+			out:   id1 + "\n",
+		},
+		{name: "a single word with --dashboard is a prompt", args: []string{"errors", "--dashboard", id2, "--no-wait", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"errors","dashboard_id":"` + id2 + `"}`, status: 202, reply: queued}}, out: id1 + "\n"},
+		{name: "--revise needs --dashboard", args: []string{"a b", "--revise"}, code: 2, err: "--revise needs --dashboard\n"},
+		{name: "--new-chat excludes --chat", args: []string{"a b", "--new-chat", "--chat", id1}, code: 2, err: "--new-chat excludes --chat\n"},
+		{name: "--from excludes --dashboard", args: []string{"a b", "--from", "now-1h", "--to", "now", "--dashboard", id1}, code: 2, err: "--from and --to are for a question about no dashboard; leave out --dashboard\n"},
+		{name: "--from needs --to", args: []string{"a b", "--from", "now-1h"}, code: 2, err: "--from and --to go together\n"},
+		{name: "--timeout must be positive", args: []string{"a b", "--timeout", "0s"}, code: 2, err: "--timeout must be positive\n"},
+		{name: "--model must not be empty", args: []string{"a b", "--model", " "}, code: 2, err: "--model must not be empty\n"},
+		{name: "--datasource must not be empty", args: []string{"a b", "--datasource", " "}, code: 2, err: "--datasource must not be empty\n"},
+		{name: "--service takes at most 20", args: append([]string{"a b"}, strings.Split(strings.Repeat("--service s ", 21), " ")[:42]...), code: 2, err: "--service takes at most 20 values\n"},
+		{name: "--datasource takes at most 20", args: append([]string{"a b"}, tooMany...), code: 2, err: "--datasource takes at most 20 values\n"},
+		{name: "--at must parse", args: []string{"a b", "--dashboard", id1, "--at", "nope"}, code: 2, err: "--at: " + anchorError("nope") + "\n"},
+		{name: "--dashboard must be an id", args: []string{"a b", "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},
+		{name: "a prompt needs a key", bare: true, args: []string{"--server", "{server}", "a b"}, code: 1, err: msgSignIn + "\n"},
+		{name: "a refused prompt prints the error", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 503, reply: `{"error":"no agent","code":"agent_unavailable"}`}}, code: 1, err: "no agent (agent_unavailable)\n"},
+		{name: "an unreadable queued reply fails", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: `<`, loose: true}}, code: 1, err: notJSONError},
+		{
+			name: "a new dashboard prints its steps, panels and titled address",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `","result_version":1,` + steps)},
+				{req: "GET dashboards/" + id2, reply: savedDash},
+			},
+			out: "{server}/d/" + id2 + "/checkout\n",
+			err: "  query  reading\nPanel 1: Errors (stat)\nPanel 2: p2 (timeseries)\nSaved version 1\n",
+		},
+		{
+			name: "a finished revise catches up from its base version",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `","result_version":4,"url":"{server}/d/` + id2 + `"`)},
+				{req: "GET dashboards/" + id2, reply: savedDash},
+				{req: "GET observe/" + id1 + "/build", reply: `{"build":{"dashboard_id":"` + id2 + `","base_version":3,"planned_panels":2,"spec":{}}}`},
+				{req: "GET dashboards/" + id2 + "/versions/3", reply: `{"dashboard":{"id":"` + id2 + `"},"version":{"version":3,"spec":{"panels":[{"id":"p1","type":"stat"}]}}}`},
+			},
+			out: "{server}/d/" + id2 + "/checkout\n",
+			err: "Panel 2 of 2: p2 (timeseries)\nSaved version 4\n",
+		},
+		{
+			name: "a finished revise without a build prints no panels",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `","result_version":4`)},
+				{req: "GET dashboards/" + id2, reply: savedDash},
+				{req: "GET observe/" + id1 + "/build", status: 404, reply: notFound},
+			},
+			out: "{server}/d/" + id2 + "/checkout\n",
+			err: "Saved version 4\n",
+		},
+		{
+			name: "a revise that ends in a proposal says how to merge it",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","kind":"build","dashboard_id":"` + id2 + `","proposal_id":"` + id3 + `"`)},
+				{req: "GET proposals/" + id3, reply: `{"id":"` + id3 + `","dashboard_id":"` + id2 + `","title":"Faster","state":"open","revision":2,"target_version":6,"panel_counts":{"added":1,"changed":1,"removed":0,"moved":2},"waiting_for":{"kind":"requester","person":{"name":"Bo"}}}`},
+			},
+			out: "{server}/proposals/" + id3 + "\n",
+			err: "Proposal ready; nothing changes until it is merged as version 6\nPanels: 1 added, 1 changed, 0 removed, 2 moved\nMerge it with: observe proposals merge " + id3 + " --revision 2\nOr discard it with: observe proposals discard " + id3 + "\n",
+		},
+		{
+			name: "a proposal waiting for an editor names who",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","kind":"build","dashboard_id":"` + id2 + `","proposal_id":"` + id3 + `"`)},
+				{req: "GET proposals/" + id3, reply: `{"id":"` + id3 + `","dashboard_id":"` + id2 + `","title":"Faster","state":"open","revision":1,"waiting_for":{"kind":"editors","person":{"name":"Cy"}}}`},
+			},
+			out: "{server}/proposals/" + id3 + "\n",
+			err: "Proposal ready; nothing changes until it is merged\nPanels: 0 added, 0 changed, 0 removed, 0 moved\nWaiting for Cy, who can edit the dashboard\n",
+		},
+		{
+			name: "a proposal that cannot be read still prints its address",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","kind":"build","dashboard_id":"` + id2 + `","proposal_id":"` + id3 + `"`)},
+				{req: "GET proposals/" + id3, status: 404, reply: notFound},
+			},
+			out: "{server}/proposals/" + id3 + "\n",
+			err: "could not read the proposal: not found (not_found)\nProposal ready; nothing changes until it is merged\n",
+		},
+		{
+			name: "a proposal in JSON prints the run",
+			args: []string{"--json", "a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","kind":"build","dashboard_id":"` + id2 + `","proposal_id":"` + id3 + `"`)},
+			},
+			out: "{reply:1}\n",
+		},
+		{
+			name: "a run without a version prints the plain address",
+			args: []string{"a b", "-q"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `"`)},
+				{req: "GET dashboards/" + id2, status: 404, reply: notFound},
+			},
+			out: "{server}/d/" + id2 + "\n",
+		},
+		{
+			name:  "a run with no address fails",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"state":"succeeded"`)}},
+			code:  1,
+			err:   "the agent finished without a dashboard address\n",
+		},
+		{
+			name:  "--json prints the finished request",
+			args:  []string{"a b", "--json"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"state":"succeeded"`)}},
+			out:   "{reply:1}\n",
+		},
+		{
+			name:  "a failed run names the next step and exits 1",
+			args:  []string{"a b", "--json"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"state":"failed","error":"model down","allowed_actions":["retry"]`)}},
+			out:   "{reply:1}\n",
+			code:  1,
+			err:   `{"error":"observe failed: model down\nRun it again: observe retry ` + id1 + `","code":"failed","run_id":"` + id1 + `","run_state":"failed"}` + "\n",
+		},
+		{
+			name:  "a canceled run says so",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"state":"canceled","allowed_actions":["continue","keep_build"]`)}},
+			code:  1,
+			err:   "observe canceled: the agent gave no reason\nSave it in the browser, or continue it: observe continue " + id1 + "\n",
+		},
+		{
+			name:  "a legacy status is read when the state is unknown",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: `{"request":{"id":"` + id1 + `","state":"later","status":"failed","allowed_actions":["continue"]}}`, loose: true}},
+			code:  1,
+			err:   "observe failed: the agent gave no reason\nContinue it: observe continue " + id1 + "\n",
+		},
+		{
+			name:  "a poll that is refused stops the wait",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, status: 404, reply: notFound}},
+			code:  1,
+			err:   "not found (not_found)\nthe request may still be running: observe status " + id1 + "\n",
+		},
+		{
+			name:  "an unreadable poll stops the wait",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: `<`, loose: true}},
+			code:  1,
+			err:   notJSONError,
+		},
+		{
+			name: "a build in progress prints its panels as they are saved",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"running","build":{"saves":1,"panels":1,"planned_panels":3},` + steps)},
+				{req: "GET observe/" + id1 + "/build", reply: `{"build":{"dashboard_id":null,"base_version":null,"planned_panels":3,"spec":{"panels":[{"id":"p1","type":"stat","title":"Errors"}]}}}`},
+				{req: getRun, status: 500, reply: `{"error":"blip","code":"internal"}`},
+				{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `","result_version":1,"build":{"saves":1},"steps":[{"at":"` + at1 + `","attempt":1,"phase":"query","message":"reading"},{"at":"` + at1 + `","attempt":1,"phase":"save","message":"saved"}]`)},
+				{req: "GET dashboards/" + id2, reply: savedDash},
+			},
+			out: "{server}/d/" + id2 + "/checkout\n",
+			err: "  query  reading\nPanel 1 of 3: Errors (stat)\n  save  saved\nPanel 2 of 3: p2 (timeseries)\nSaved version 1\n",
+		},
+		{
+			name: "a revise build in progress skips the panels of its base",
+			args: []string{"a b", "--revise", "--dashboard", id2},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b","kind":"revise","dashboard_id":"` + id2 + `"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"running","build":{"saves":2,"planned_panels":0},"steps":[{"at":"2026-01-02T03:04:06Z","attempt":1,"phase":"lint","message":"one"}]`)},
+				{req: "GET observe/" + id1 + "/build", reply: `{"build":{"dashboard_id":"` + id2 + `","base_version":3,"planned_panels":0,"spec":{"panels":[{"id":"p1","type":"stat"},{"id":"p9","type":"logs","title":"New"}]}}}`},
+				{req: "GET dashboards/" + id2 + "/versions/3", reply: `{"dashboard":{"id":"` + id2 + `"},"version":{"version":3,"spec":{"panels":[{"id":"p1","type":"stat"}]}}}`},
+				{req: getRun, reply: request(`,"state":"failed","error":"x","build":{"saves":3},"steps":[{"at":"2026-01-02T03:04:07Z","attempt":2,"phase":"write","message":"two"}]`)},
+				{req: "GET observe/" + id1 + "/build", reply: `{"build":{"dashboard_id":"` + id2 + `","base_version":3,"planned_panels":0,"spec":{"panels":[{"id":"p9","type":"logs","title":"New"},{"id":"p10","type":"text"}]}}}`},
+			},
+			code: 1,
+			err:  "  lint  one\nPanel 2: New (logs)\n  write  two\nPanel 3: p10 (text)\nobserve failed: x\n",
+		},
+		{
+			name: "a revise build whose base does not load marks the build as seen",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"running","build":{"saves":1}`)},
+				{req: "GET observe/" + id1 + "/build", reply: `{"build":{"dashboard_id":"` + id2 + `","base_version":3,"spec":{"panels":[{"id":"p1","type":"stat"}]}}}`},
+				{req: "GET dashboards/" + id2 + "/versions/3", status: 404, reply: notFound},
+				{req: getRun, reply: request(`,"state":"canceled","build":{"saves":1}`)},
+			},
+			code: 1,
+			err:  "observe canceled: the agent gave no reason\n",
+		},
+		{
+			name: "a build that does not load is skipped",
+			args: []string{"a b"},
+			calls: []call{
+				{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued},
+				{req: getRun, reply: request(`,"state":"running","build":{"saves":1}`)},
+				{req: "GET observe/" + id1 + "/build", reply: `[`, loose: true},
+				{req: getRun, reply: request(`,"state":"running","build":{"saves":2}`)},
+				{req: "GET observe/" + id1 + "/build", status: 404, reply: notFound},
+				{req: getRun, reply: request(`,"state":"failed"`)},
+			},
+			code: 1,
+			err:  "observe failed: the agent gave no reason\n",
+		},
+		{
+			name:  "--timeout gives up and names the request",
+			args:  []string{"a b", "--timeout", "1ns"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"state":"running"`), maybe: true}},
+			code:  1,
+			err:   "gave up after 1ns; the request is still running on the server: observe status " + id1 + "\n",
+		},
+		{
+			name:  "an investigation prints its finding",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"kind":"investigate","state":"succeeded","finding":{"title":"Disk full","markdown":"The disk\nfilled.","url":"{server}/o/` + id3 + `"}`)}},
+			out:   "Disk full\n\nThe disk\nfilled.\n\n{server}/o/" + id3 + "\n",
+		},
+		{
+			name:  "an investigation without a finding fails",
+			args:  []string{"a b"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"kind":"investigate","state":"succeeded"`)}},
+			code:  1,
+			err:   "the investigation finished without a finding: observe status " + id1 + "\n",
+		},
+		{
+			name: "a chat answer names where to ask for the change",
+			args: []string{"make it red"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"make it red"}`, status: 202, reply: queued}, {req: getRun, reply: request(`,"state":"succeeded","prompt":"make it red","finding":{"title":"Answer","markdown":"ok","url":"",` +
+				`"ask_on":{"dashboard_id":"` + id2 + `","title":"Checkout"},"suggested_change":"color 'red'","dashboard_id":"` + id2 + `",` +
+				`"root_cause":{"component":"db","kind":"resource","summary":"pool"},"causes":[{"component":{"name":"db","namespace":"prod"},"mechanism":"pool","stated":true},{"component":{"name":"api"},"mechanism":"retries","stated":true,"knock_on_of":0,"band":"medium"},{"component":{"name":"cache"},"mechanism":"evictions","stated":false}],` +
+				`"no_incident":true,"onset":"2026-01-02T03:04:05Z","impact":"5xx","confidence":"high","ruled_out":["dns"],"next_steps":["scale","alert"],"unverified":[{"kind":"candidate","text":"gc"},{"kind":"fact","text":"logs"}]}`)}},
+			out: "Answer\n\nRoot cause: db (resource) - pool\nAlso caused by: api (knock-on, medium) - retries\nUnconfirmed cause: cache - evictions\nNo incident found.\nOnset: 2026-01-02T03:04:05Z\nImpact: 5xx\nConfidence: high\nRuled out: dns\nNext steps: scale; alert\nNot found in what the agent read: logs\nTriage candidates left open: gc\n\nok\n\n" +
+				"Suggested change: color 'red'\n  observe --revise --dashboard " + id2 + " 'color '\\''red'\\'''\n\n" +
+				"This answer is kept in the chat only. Save it as an observation: observe save-answer " + id1 + "\n\nThis change is made on the dashboard Checkout. Ask there:\n  observe --revise --dashboard " + id2 + " 'make it red'\n",
+		},
+		{
+			name:  "--apply sends the finding to apply",
+			args:  []string{"--revise", "--dashboard", id2, "--apply", id3, "--no-wait", "--model", "m"},
+			calls: []call{{req: "POST observe", body: `{"kind":"revise","dashboard_id":"` + id2 + `","applies_finding_id":"` + id3 + `","model":"m"}`, status: 202, reply: queued}},
+			out:   id1 + "\n",
+		},
+		{name: "--apply takes no prompt", args: []string{"x y", "--apply", id3}, code: 2, err: "--apply takes no prompt: the answer's suggested change is the prompt\n"},
+		{name: "--apply needs --revise", args: []string{"--apply", id3}, code: 2, err: "--apply needs --revise\n"},
+		{name: "--apply needs a positive timeout", args: []string{"--apply", id3, "--revise", "--timeout", "-1s"}, code: 2, err: "--timeout must be positive\n"},
+		{name: "--apply needs an id", args: []string{"--apply", "f", "--revise"}, code: 2, err: "\"f\" is not a valid id\n"},
+		{name: "--apply checks the other flags", args: []string{"--apply", id3, "--revise"}, code: 2, err: "--revise needs --dashboard\n"},
+		{name: "--apply checks the model", args: []string{"--apply", id3, "--revise", "--dashboard", id2, "--model", ""}, code: 2, err: "--model must not be empty\n"},
+		{name: "--apply needs a key", bare: true, args: []string{"--server", "{server}", "--apply", id3, "--revise", "--dashboard", id2}, code: 1, err: msgSignIn + "\n"},
+	})
 }
 
-type pollStub struct {
-	statuses []int
-	calls    atomic.Int32
-}
-
-func (s *pollStub) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
-	index := int(s.calls.Add(1)) - 1
-	status := s.statuses[min(index, len(s.statuses)-1)]
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	switch status {
-	case http.StatusOK:
-		_, _ = fmt.Fprint(w, `{"request":{"id":"r","status":"succeeded","url":"http://x/d","steps":[]}}`)
-	case http.StatusAccepted:
-		_, _ = fmt.Fprint(w, `{"request":{"id":"r","status":"running","steps":[]}}`)
-	default:
-		_, _ = fmt.Fprint(w, `{"error":"boom","code":"x"}`)
+func TestAFinishedRunPrintsItsAddressWhenItsPanelsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	queued := request(`,"state":"queued"`)
+	getRun := "GET observe/" + id1
+	build := "GET observe/" + id1 + "/build"
+	savedDash := `{"dashboard":{"id":"` + id2 + `","title":"Checkout"},"version":{"version":4,"spec":{"panels":[{"id":"p1","type":"stat"}]}}}`
+	finished := func(fields string) call {
+		return call{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `","result_version":4` + fields)}
 	}
-}
-
-func pollAgainst(ctx context.Context, t *testing.T, statuses []int, timeout time.Duration) (*pollStub, agentRequest, error) {
-	t.Helper()
-	stub := &pollStub{statuses: statuses}
-	server := httptest.NewServer(stub)
-	t.Cleanup(server.Close)
-	base, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := &client{base: base, token: "k", userAgent: "test", http: server.Client()}
-	out := &output{out: &bytes.Buffer{}, err: &bytes.Buffer{}}
-	_, req, err := poll(ctx, c, newRequestProgress(c, out, "r"), "r", timeout, 5*time.Millisecond)
-	return stub, req, err
-}
-
-func TestPollResetsTheFailureCountOnSuccess(t *testing.T) {
-	stub, req, err := pollAgainst(context.Background(), t, []int{503, 503, 202, 503, 503, 200}, 5*time.Second)
-	if err != nil || req.Status != "succeeded" || stub.calls.Load() != 6 {
-		t.Fatalf("got %v, %q after %d calls", err, req.Status, stub.calls.Load())
-	}
-}
-
-func TestPollGivesUpAfterThreeServerErrors(t *testing.T) {
-	stub, _, err := pollAgainst(context.Background(), t, []int{503}, 5*time.Second)
-	if err == nil || !strings.Contains(err.Error(), "observe status r") || stub.calls.Load() != 3 {
-		t.Fatalf("got %v after %d calls", err, stub.calls.Load())
-	}
-}
-
-func TestPollStopsAtOnceOnUnauthorized(t *testing.T) {
-	stub, _, err := pollAgainst(context.Background(), t, []int{401}, 5*time.Second)
-	if !errors.Is(err, errUnauthorized) || stub.calls.Load() != 1 {
-		t.Fatalf("got %v after %d calls", err, stub.calls.Load())
-	}
-}
-
-func TestPollStopsAtOnceOnClientErrors(t *testing.T) {
-	stub, _, err := pollAgainst(context.Background(), t, []int{404}, 5*time.Second)
-	if err == nil || stub.calls.Load() != 1 {
-		t.Fatalf("got %v after %d calls", err, stub.calls.Load())
-	}
-}
-
-func TestPollReportsTheDeadline(t *testing.T) {
-	_, _, err := pollAgainst(context.Background(), t, []int{202}, 60*time.Millisecond)
-	if err == nil || !strings.Contains(err.Error(), "gave up after") || !strings.Contains(err.Error(), "observe status r") {
-		t.Fatalf("got %v", err)
-	}
-}
-
-func TestPollReportsAnInterrupt(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	time.AfterFunc(60*time.Millisecond, cancel)
-	_, _, err := pollAgainst(ctx, t, []int{202}, 5*time.Second)
-	if err == nil || !strings.Contains(err.Error(), "still running on the server: observe status r") || strings.Contains(err.Error(), "gave up") {
-		t.Fatalf("got %v", err)
-	}
-}
-
-func TestShowPrintsEveryPanelShape(t *testing.T) {
-	const id = "11111111-2222-3333-4444-555555555555"
-	body := `{"dashboard":{"id":"` + id + `","title":"Shop","latest_version":1,"updated_at":"2026-01-01T00:00:00Z","updated_by":{"name":"Ada"}},
-"version":{"version":1,"summary":"s","author":{"name":"Ada"},"created_at":"2026-01-01T00:00:00Z","spec":{"specVersion":"0","title":"Shop","timeRange":{"from":"now-1h","to":"now"},"futureField":{"a":1},"panels":[
-{"id":"old","type":"timeseries","title":"Legacy","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"prom"},"query":"up"},
-{"id":"row","type":"row","title":"Row","gridPos":{"x":0,"y":4,"w":24,"h":1},"collapsed":true,"panels":[
-{"id":"child","type":"stat","title":"Child","gridPos":{"x":0,"y":5,"w":6,"h":4},"datasource":"prom","queries":[{"query":"up","datasource":"ch"},{"query":"up"}]}]},
-{"id":"note","type":"text","gridPos":{"x":0,"y":9,"w":6,"h":4},"content":"hi","newThing":[1,2]}]}}}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprint(w, body)
-	}))
-	t.Cleanup(server.Close)
-	var stdout, stderr bytes.Buffer
-	code := Main([]string{"--server", server.URL, "--token", "k", "dashboards", "show", id}, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr.String())
-	}
-	for _, want := range []string{"old", "prom", "row", "child", "ch", "note"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("output lacks %q:\n%s", want, stdout.String())
-		}
-	}
-}
-
-const stoppedID = "11111111-2222-3333-4444-555555555555"
-
-type controlCall struct {
-	method string
-	path   string
-	body   string
-}
-
-func runAgainst(t *testing.T, status int, reply string, args ...string) (controlCall, string, string, int) {
-	t.Helper()
-	var call controlCall
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body := new(bytes.Buffer)
-		_, _ = body.ReadFrom(r.Body)
-		call = controlCall{method: r.Method, path: r.URL.Path, body: body.String()}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(status)
-		_, _ = fmt.Fprint(w, reply)
-	}))
-	t.Cleanup(server.Close)
-	var stdout, stderr bytes.Buffer
-	full := append([]string{"--server", server.URL, "--token", "k"}, args...)
-	code := Main(full, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-	return call, stdout.String(), stderr.String(), code
-}
-
-func TestCancelPostsAndPrintsTheRequest(t *testing.T) {
-	reply := `{"request":{"id":"` + stoppedID + `","status":"failed","intent":"ask","failure_code":"canceled","steps":[]}}`
-	call, stdout, stderr, code := runAgainst(t, http.StatusOK, reply, "cancel", stoppedID)
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if call.method != http.MethodPost || call.path != "/api/v1/observe/"+stoppedID+"/cancel" || call.body != "" {
-		t.Fatalf("got %+v", call)
-	}
-	if !strings.Contains(stdout, stoppedID) || !strings.Contains(stdout, "failed") {
-		t.Fatalf("output lacks the request:\n%s", stdout)
-	}
-}
-
-func TestCancelAndContinueErrorLines(t *testing.T) {
-	cases := []struct {
-		name   string
-		args   []string
-		status int
-		reply  string
-		want   string
-	}{
-		{"cancel forbidden", []string{"cancel", stoppedID}, 403, `{"error":"your role does not allow this","code":"forbidden_role"}`, "only the requester can cancel or continue " + stoppedID + " (forbidden_role)"},
-		{"continue forbidden", []string{"continue", stoppedID}, 403, `{"error":"x","code":"forbidden_role"}`, "only the requester can cancel or continue " + stoppedID + " (forbidden_role)"},
-		{"forbidden without a code", []string{"cancel", stoppedID}, 403, `{"error":"x"}`, "only the requester can cancel or continue " + stoppedID},
-		{"cancel finished", []string{"cancel", stoppedID}, 409, `{"error":"the request already finished","code":"request_finished"}`, "request " + stoppedID + " already finished"},
-		{"not continuable", []string{"continue", stoppedID}, 409, `{"error":"x","code":"not_continuable"}`, "request " + stoppedID + " has no stopped build to continue"},
-		{"invalid note", []string{"continue", stoppedID, "--note", " "}, 400, `{"error":"note must be 1 to 4000 characters","code":"invalid_request"}`, "note must be 1 to 4000 characters"},
-		{"missing", []string{"cancel", stoppedID}, 404, `{"error":"request not found","code":"not_found"}`, "request not found"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, _, stderr, code := runAgainst(t, tc.status, tc.reply, tc.args...)
-			if code != 1 || !strings.Contains(stderr, tc.want) {
-				t.Fatalf("exit %d, stderr %q, want %q", code, stderr, tc.want)
-			}
-		})
-	}
-}
-
-func TestContinueSendsTheNoteOnlyWhenGiven(t *testing.T) {
-	const newID = "99999999-2222-3333-4444-555555555555"
-	const created = `{"request":{"id":"` + newID + `","status":"queued","steps":[]}}`
-	cases := []struct {
-		name string
-		args []string
-		body string
-	}{
-		{"no note", []string{"continue", stoppedID, "--no-wait"}, ""},
-		{"note", []string{"continue", stoppedID, "--no-wait", "--note", "keep the latency row"}, `{"note":"keep the latency row"}`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			call, stdout, stderr, code := runAgainst(t, http.StatusCreated, created, tc.args...)
-			if code != 0 {
-				t.Fatalf("exit %d: %s", code, stderr)
-			}
-			if call.method != http.MethodPost || call.path != "/api/v1/observe/"+stoppedID+"/continue" || call.body != tc.body {
-				t.Fatalf("got %+v", call)
-			}
-			if strings.TrimSpace(stdout) != newID {
-				t.Fatalf("stdout %q", stdout)
-			}
-		})
-	}
-}
-
-func TestRetryPostsAndPrintsTheNewRequest(t *testing.T) {
-	const newID = "99999999-2222-3333-4444-555555555555"
-	const created = `{"request":{"id":"` + newID + `","status":"queued","state":"queued","steps":[]}}`
-	call, stdout, stderr, code := runAgainst(t, http.StatusAccepted, created, "retry", stoppedID, "--no-wait")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if call.method != http.MethodPost || call.path != "/api/v1/observe/"+stoppedID+"/retry" || call.body != "" {
-		t.Fatalf("got %+v", call)
-	}
-	if strings.TrimSpace(stdout) != newID {
-		t.Fatalf("stdout %q", stdout)
-	}
-}
-
-func TestRetryErrorLines(t *testing.T) {
-	cases := []struct {
-		name   string
-		status int
-		reply  string
-		want   string
-	}{
-		{"forbidden", 403, `{"error":"your role does not allow this","code":"forbidden_role"}`, "you may not start this kind of request on the dashboard of " + stoppedID},
-		{"not finished", 409, `{"error":"retry is not allowed while the run is running","code":"invalid_transition","state":"running","allowed_actions":["cancel","pin","archive"]}`, "request " + stoppedID + " is running and cannot be retried"},
-		{"conflict without a state", 409, `{"error":"x","code":"invalid_transition"}`, "x"},
-		{"hidden", 404, `{"error":"agent request not found","code":"not_found"}`, "agent request not found"},
-		{"agent unavailable", 503, `{"error":"no agent is configured","code":"agent_unavailable"}`, "no agent is configured"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, _, stderr, code := runAgainst(t, tc.status, tc.reply, "retry", stoppedID)
-			if code != 1 || !strings.Contains(stderr, tc.want) {
-				t.Fatalf("exit %d, stderr %q, want %q", code, stderr, tc.want)
-			}
-		})
-	}
-}
-
-func TestSaveAnswerPostsAndPrintsTheObservationAddress(t *testing.T) {
-	const saved = `{"observation_id":"` + observationID + `","url":"https://observe.example.com/o/x","replayed":false}`
-	call, stdout, stderr, code := runAgainst(t, http.StatusCreated, saved, "save-answer", stoppedID)
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if call.method != http.MethodPost || call.path != "/api/v1/observe/"+stoppedID+"/observation" || call.body != "" {
-		t.Fatalf("got %+v", call)
-	}
-	if strings.TrimSpace(stdout) != "Saved as an observation: https://observe.example.com/o/x" {
-		t.Fatalf("stdout %q", stdout)
-	}
-	_, stdout, _, _ = runAgainst(t, http.StatusOK, strings.Replace(saved, "false", "true", 1), "save-answer", stoppedID)
-	if strings.TrimSpace(stdout) != "Already an observation: https://observe.example.com/o/x" {
-		t.Fatalf("repeat stdout %q", stdout)
-	}
-}
-
-func TestSaveAnswerErrorLines(t *testing.T) {
-	cases := []struct {
-		name   string
-		status int
-		reply  string
-		want   string
-	}{
-		{"no answer", 409, `{"error":"x","code":"no_answer"}`, "request " + stoppedID + " has no answer to save"},
-		{"not yours", 404, `{"error":"agent request not found","code":"not_found"}`, "only the person who made it can save its answer"},
-		{"no folder", 403, `{"error":"x","code":"forbidden_role"}`, "your role or your folders do not allow it"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, _, stderr, code := runAgainst(t, tc.status, tc.reply, "save-answer", stoppedID)
-			if code != 1 || !strings.Contains(stderr, tc.want) {
-				t.Fatalf("exit %d, stderr %q, want %q", code, stderr, tc.want)
-			}
-		})
-	}
-}
-
-func TestControlCommandsRejectABadID(t *testing.T) {
-	for _, name := range []string{"cancel", "continue", "retry", "save-answer"} {
-		_, _, stderr, code := runAgainst(t, http.StatusOK, `{}`, name, "nope")
-		if code != 2 || !strings.Contains(stderr, "not a valid id") {
-			t.Fatalf("%s: exit %d, stderr %q", name, code, stderr)
-		}
-	}
-}
-
-func TestPrintRequestExplainsQueueAndStoppedBuilds(t *testing.T) {
-	position, saved, continuedBy := 3, "2026-11-03T00:00:00Z", "99999999-2222-3333-4444-555555555555"
-	build := &buildSummary{Panels: 2}
-	cases := []struct {
-		name string
-		req  agentRequest
-		want string
-		none string
-	}{
-		{"queued with a position", agentRequest{ID: stoppedID, Status: "queued", QueuePosition: &position}, "Queued, position 3", ""},
-		{"queued without a position", agentRequest{ID: stoppedID, Status: "queued"}, "", "Queued, position"},
-		{"failed with a build", agentRequest{ID: stoppedID, Status: "failed", State: "failed", Build: build, AllowedActions: []string{"keep_build", "continue", "retry", "pin", "archive"}}, "Save it in the browser, or continue it: observe continue " + stoppedID, "observe retry"},
-		{"failed with an empty build", agentRequest{ID: stoppedID, Status: "failed", State: "failed", Build: &buildSummary{}, AllowedActions: []string{"retry", "pin", "archive"}}, "Run it again: observe retry " + stoppedID, "continue"},
-		{"failed with a saved build", agentRequest{ID: stoppedID, Status: "failed", State: "failed", Build: build, BuildSavedAt: &saved, AllowedActions: []string{"retry", "pin", "archive"}}, "Run it again: observe retry " + stoppedID, "continue"},
-		{"failed and continued", agentRequest{ID: stoppedID, Status: "failed", State: "failed", Build: build, ContinuedBy: &continuedBy, AllowedActions: []string{"pin", "archive"}}, "Continued by " + continuedBy, "Save it in the browser"},
-		{"running with a build", agentRequest{ID: stoppedID, Status: "running", State: "running", Build: build, AllowedActions: []string{"cancel", "pin", "archive"}}, "State", "Save it in the browser"},
-		{"canceled with a build", agentRequest{ID: stoppedID, Status: "failed", State: "canceled", Build: build, AllowedActions: []string{"keep_build", "continue", "retry", "pin", "archive"}}, "State          Canceled", "observe retry"},
-		{"succeeded and retryable", agentRequest{ID: stoppedID, Status: "succeeded", State: "succeeded", AllowedActions: []string{"retry", "pin", "archive"}}, "", "Run it again"},
-		{"an older server sends no actions", agentRequest{ID: stoppedID, Status: "failed", Build: build}, "", "Save it in the browser"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var stdout bytes.Buffer
-			printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, tc.req)
-			got := stdout.String()
-			if tc.want != "" && !strings.Contains(got, tc.want) {
-				t.Fatalf("output lacks %q:\n%s", tc.want, got)
-			}
-			if tc.none != "" && strings.Contains(got, tc.none) {
-				t.Fatalf("output has %q:\n%s", tc.none, got)
-			}
-		})
-	}
-}
-
-func TestPrintRequestShowsWhatStartedTheRun(t *testing.T) {
-	var stdout bytes.Buffer
-	printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "running", Intent: "apply", Trigger: "person"})
-	lines := strings.Split(stdout.String(), "\n")
-	if len(lines) < 6 || strings.Fields(lines[3])[0] != "Intent" || strings.Fields(lines[3])[1] != "apply" || strings.Fields(lines[5])[0] != "Trigger" || strings.Fields(lines[5])[1] != "person" {
-		t.Fatalf("output lacks the trigger after the intent:\n%s", stdout.String())
-	}
-}
-
-func TestPrintRequestSaysWhetherTheRunIsAnInvestigation(t *testing.T) {
-	for _, tc := range []struct {
-		investigation bool
-		want          string
-	}{{false, "no"}, {true, "yes"}} {
-		var stdout bytes.Buffer
-		printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "succeeded", Intent: "ask", Investigation: tc.investigation})
-		fields := strings.Fields(strings.Split(stdout.String(), "\n")[4])
-		if len(fields) != 2 || fields[0] != "Investigation" || fields[1] != tc.want {
-			t.Fatalf("investigation %v: line = %q, want Investigation %s:\n%s", tc.investigation, fields, tc.want, stdout.String())
-		}
-	}
-}
-
-func TestPrintRequestSaysTheWordsOfARedactedRunAreHidden(t *testing.T) {
-	var stdout bytes.Buffer
-	printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "succeeded", Intent: "apply", Redacted: true})
-	hidden := map[string]bool{}
-	for _, line := range strings.Split(stdout.String(), "\n") {
-		if label, rest, ok := strings.Cut(line, " "); ok && strings.TrimSpace(rest) == privateChatWords {
-			hidden[label] = true
-		}
-	}
-	if !hidden["Title"] || !hidden["Prompt"] || len(hidden) != 2 {
-		t.Fatalf("hidden lines = %v, want Title and Prompt:\n%s", hidden, stdout.String())
-	}
-}
-
-func TestPrintRequestNamesTheObservationAnAskIsAbout(t *testing.T) {
-	about := "0b1d2c3e-4f50-4617-8899-aabbccddeeff"
-	for _, tc := range []struct {
-		subject *string
-		want    bool
-	}{{&about, true}, {nil, false}} {
-		var stdout bytes.Buffer
-		printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "succeeded", Intent: "ask", SubjectID: tc.subject})
-		shown := false
-		for _, line := range strings.Split(stdout.String(), "\n") {
-			if fields := strings.Fields(line); len(fields) == 3 && fields[0] == "About" && fields[1] == "observation" && fields[2] == about {
-				shown = true
-			}
-		}
-		if shown != tc.want {
-			t.Fatalf("subject %v: About observation shown %v, want %v:\n%s", tc.subject, shown, tc.want, stdout.String())
-		}
-	}
-}
-
-func TestPrintRequestShowsTheLiveTextOfARunningRun(t *testing.T) {
-	live := "Checking the p99 of checkout.\n\nNow reading the error rate.\x1b[31m"
-	var stdout bytes.Buffer
-	printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "running", LiveText: &live})
-	want := "\nLive text\n  Checking the p99 of checkout.\n  \n  Now reading the error rate. [31m\n"
-	if !strings.HasSuffix(stdout.String(), want) {
-		t.Fatalf("output does not end with the live text:\n%q", stdout.String())
-	}
-	var without bytes.Buffer
-	printRequest(&output{out: &without, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "running"})
-	if strings.Contains(without.String(), "Live text") {
-		t.Fatalf("a run with no live text prints a Live text section:\n%s", without.String())
-	}
-}
-
-func TestPrintRequestShowsTheRunCost(t *testing.T) {
-	cost := func(v float64) *requestUsage { return &requestUsage{CostUSD: &v} }
-	cases := []struct {
-		name  string
-		usage *requestUsage
-		want  string
-	}{
-		{"no usage", nil, "-"},
-		{"an unpriced model", &requestUsage{}, "-"},
-		{"free", cost(0), "$0.00"},
-		{"a fraction of a cent", cost(0.0042), "under $0.01"},
-		{"one cent", cost(0.01), "about $0.01"},
-		{"normal", cost(0.1234), "about $0.12"},
-		{"large", cost(12.5), "about $12.50"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var stdout bytes.Buffer
-			printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "succeeded", Trigger: "person", Usage: tc.usage})
-			lines := strings.Split(stdout.String(), "\n")
-			fields := strings.Fields(lines[6])
-			if len(fields) < 2 || fields[0] != "Cost" || strings.Join(fields[1:], " ") != tc.want {
-				t.Fatalf("Cost line = %q, want %q after the trigger:\n%s", lines[6], tc.want, stdout.String())
-			}
-		})
-	}
-}
-
-func TestAPromptThatOnlyAsksAQuestionPrintsTheFinding(t *testing.T) {
-	var posted string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPost {
-			data, _ := io.ReadAll(r.Body)
-			posted = string(data)
-			w.WriteHeader(http.StatusAccepted)
-			_, _ = io.WriteString(w, `{"request":{"id":"`+investigationID+`","kind":"build","intent":"ask","status":"queued","steps":[]}}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"request":{"id":"`+investigationID+`","kind":"build","intent":"ask","status":"succeeded","dashboard_id":null,"result_version":null,"url":"https://observe.example.com/findings/f1","steps":[],"finding":`+findingJSON+`}}`)
-	}))
-	t.Cleanup(server.Close)
-
-	stdout, stderr, code := runCLI("--server", server.URL, "--token", "k", "-q", "what", "logs", "are", "available?")
-	if code != 0 {
-		t.Fatalf("code %d stderr %q", code, stderr)
-	}
-	want := "Checkout errors rose after the deploy\n\nErrors rose at 10:02.\nThe deploy at 10:00 added a retry.\n\nhttps://observe.example.com/findings/f1\n"
-	if stdout != want || posted != `{"prompt":"what logs are available?"}` {
-		t.Errorf("stdout %q posted %q", stdout, posted)
-	}
-}
-
-const askOnDashboardID = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
-
-func TestAFindingFromHomeSaysWhichDashboardToAskOn(t *testing.T) {
-	finding := `{"id":"f1","title":"Add a stat panel","markdown":"The change goes on Checkout.","url":"https://observe.example.com/o/f1","ask_on":{"dashboard_id":"` + askOnDashboardID + `","title":"Checkout"}}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodPost {
-			w.WriteHeader(http.StatusAccepted)
-			_, _ = io.WriteString(w, `{"request":{"id":"`+investigationID+`","kind":"build","intent":"ask","status":"queued","steps":[]}}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"request":{"id":"`+investigationID+`","kind":"build","intent":"ask","status":"succeeded","prompt":"on Checkout add Ada's stat panel","dashboard_id":null,"result_version":null,"steps":[],"finding":`+finding+`}}`)
-	}))
-	t.Cleanup(server.Close)
-
-	stdout, stderr, code := runCLI("--server", server.URL, "--token", "k", "-q", "on", "Checkout", "add", "Ada's", "stat", "panel")
-	if code != 0 {
-		t.Fatalf("code %d stderr %q", code, stderr)
-	}
-	want := "Add a stat panel\n\nThe change goes on Checkout.\n\nhttps://observe.example.com/o/f1\n\nThis change is made on the dashboard Checkout. Ask there:\n  observe --revise --dashboard " + askOnDashboardID + ` 'on Checkout add Ada'\''s stat panel'` + "\n"
-	if stdout != want {
-		t.Errorf("stdout %q\nwant %q", stdout, want)
-	}
-}
-
-func TestPrintRequestShowsTheTitleAndPrompt(t *testing.T) {
-	var stdout bytes.Buffer
-	printRequest(&output{out: &stdout, err: &bytes.Buffer{}}, agentRequest{ID: stoppedID, Status: "failed", Title: "Checkout latency", Prompt: "checkout p99\nlast 6h"})
-	for _, want := range []string{"Title", "Checkout latency", "Prompt", "checkout p99 last 6h"} {
-		if !strings.Contains(stdout.String(), want) {
-			t.Fatalf("output lacks %q:\n%s", want, stdout.String())
-		}
-	}
-}
-
-func TestApplyPostsTheAnswerInPlaceOfAPrompt(t *testing.T) {
-	var posted string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		posted = string(data)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = io.WriteString(w, `{"request":{"id":"`+investigationID+`","kind":"build","intent":"apply","status":"queued","steps":[]}}`)
-	}))
-	t.Cleanup(server.Close)
-
-	_, stderr, code := runCLI("--server", server.URL, "--token", "k", "--no-wait", "--revise", "--dashboard", askOnDashboardID, "--apply", investigationID)
-	if code != 0 {
-		t.Fatalf("code %d stderr %q", code, stderr)
-	}
-	if want := `{"applies_finding_id":"` + investigationID + `","dashboard_id":"` + askOnDashboardID + `","kind":"revise"}`; posted != want {
-		t.Errorf("posted %s, want %s", posted, want)
-	}
-	for _, args := range [][]string{
-		{"--revise", "--dashboard", askOnDashboardID, "--apply", investigationID, "add", "a", "panel"},
-		{"--dashboard", askOnDashboardID, "--apply", investigationID},
-		{"--revise", "--apply", investigationID},
-	} {
-		if _, _, code := runCLI(append([]string{"--server", server.URL, "--token", "k", "--no-wait"}, args...)...); code == 0 {
-			t.Errorf("observe %v succeeded", args)
-		}
-	}
+	runCases(t, []cliCase{
+		{name: "an unreadable dashboard", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(""), {req: "GET dashboards/" + id2, reply: `[]`, loose: true}}, out: "{server}/d/" + id2 + "\n", err: "Saved version 4\n"},
+		{name: "a build without a base", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(""), {req: "GET dashboards/" + id2, reply: savedDash}, {req: build, reply: `{"build":{"dashboard_id":null,"base_version":null,"planned_panels":1,"spec":{}}}`}}, out: "{server}/d/" + id2 + "/checkout\n", err: "Saved version 4\n"},
+		{name: "an unreadable base version", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(""), {req: "GET dashboards/" + id2, reply: savedDash}, {req: build, reply: `{"build":{"dashboard_id":"` + id2 + `","base_version":3,"planned_panels":1,"spec":{}}}`}, {req: "GET dashboards/" + id2 + "/versions/3", reply: `[]`, loose: true}}, out: "{server}/d/" + id2 + "/checkout\n", err: "Saved version 4\n"},
+		{name: "an address elsewhere", args: []string{"a b", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(`,"url":"{server}/elsewhere"`), {req: "GET dashboards/" + id2, reply: savedDash}}, out: "{server}/elsewhere\n"},
+		{name: "an address without a host", args: []string{"a b", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(`,"url":"/d/` + id2 + `"`), {req: "GET dashboards/" + id2, reply: savedDash}}, out: "/d/" + id2 + "\n"},
+	})
 }

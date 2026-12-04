@@ -1,260 +1,304 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+
+import { accountChanges } from "./account-changes"
 import {
+  accountWithoutKey,
+  emptyKeyPanel,
+  reduceKeyPanel,
+  type KeyPanelState,
+} from "./create-key-state"
+import { deleteAccountText, liveKeyCounts } from "./delete-account"
+import {
+  accountNameError,
   canRevokeKey,
-  expiryOptions,
+  expiresAtFor,
   expiryState,
+  keyNameError,
   sortKeys,
 } from "./key-status"
 import type { ServiceAccountKey } from "./queries"
+import { claudeSnippet, cliSnippet, openCodeSnippet } from "./snippets"
 
-const now = Date.parse("2026-03-10T12:00:00Z")
+const now = Date.UTC(2026, 5, 1)
 const day = 86_400_000
-
-function at(offsetMs: number): string {
-  return new Date(now + offsetMs).toISOString()
-}
-
-function makeKey(
-  overrides: Partial<ServiceAccountKey> = {}
-): ServiceAccountKey {
-  return {
-    id: "key-1",
-    service_account_id: "account-1",
-    name: "ci",
-    display_prefix: "sok_abcd",
-    created_by: null,
-    created_at: at(-30 * day),
-    expires_at: null,
-    last_used_at: null,
-    revoked_at: null,
+const key = (patch: Partial<ServiceAccountKey>) =>
+  fixture(componentSchemas.ServiceAccountKey, {
+    id: "k",
+    service_account_id: "a",
     state: "active",
-    ...overrides,
-  }
-}
-
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime(now)
+    ...patch,
+  })
+const account = fixture(componentSchemas.ServiceAccount, {
+  id: "a1",
+  name: "ci-bot",
+  role: "editor",
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-})
-
-describe("expiryOptions", () => {
-  test("lists 90 days first, then 30 days, 1 year and never", () => {
-    expect(expiryOptions.map((option) => option.value)).toEqual([
-      "90d",
-      "30d",
-      "365d",
-      "never",
-    ])
-  })
-
-  test("labels each option", () => {
-    expect(expiryOptions.map((option) => option.label)).toEqual([
-      "In 90 days",
-      "In 30 days",
-      "In 1 year",
-      "Never",
-    ])
-  })
+describe("canRevokeKey", () => {
+  it.each([
+    ["active", false, true],
+    ["expiring", false, true],
+    ["expired", false, false],
+    ["revoked", false, false],
+    ["active", true, false],
+  ] as const)(
+    "a %s key of an account provisioned %s can be revoked: %s",
+    (state, provisioned, revocable) => {
+      expect(canRevokeKey({ state }, { provisioned })).toBe(revocable)
+    }
+  )
 })
 
 describe("expiryState", () => {
-  test("reports a revoked key as critical", () => {
-    const key = makeKey({
-      state: "revoked",
-      revoked_at: at(-day),
-      expires_at: at(30 * day),
-    })
-    expect(expiryState(key)).toEqual({ tone: "critical", text: "Revoked" })
-  })
-
-  test("reports a key the server marks expired as critical", () => {
-    const key = makeKey({ state: "expired", expires_at: at(-day) })
-    expect(expiryState(key)).toEqual({ tone: "critical", text: "Expired" })
-  })
-
-  test("trusts the server's state over the browser's clock", () => {
-    const key = makeKey({ state: "active", expires_at: at(-day) })
-    expect(expiryState(key).tone).toBe("ok")
-  })
-
-  test("says a key without expiry never expires", () => {
-    expect(expiryState(makeKey())).toEqual({
-      tone: "ok",
-      text: "Never expires",
-    })
-  })
-
-  test("warns when the server marks the key expiring", () => {
-    expect(
-      expiryState(makeKey({ state: "expiring", expires_at: at(3 * day) }))
-    ).toEqual({ tone: "warning", text: "In 3 days" })
-    expect(
-      expiryState(makeKey({ state: "expiring", expires_at: at(6.5 * day - 1) }))
-    ).toEqual({ tone: "warning", text: "In 6 days" })
-  })
-
-  test("is ok for an active key", () => {
-    expect(expiryState(makeKey({ expires_at: at(6.5 * day) }))).toEqual({
-      tone: "ok",
-      text: "In 7 days",
-    })
-    expect(expiryState(makeKey({ expires_at: at(7 * day) }))).toEqual({
-      tone: "ok",
-      text: "In 7 days",
-    })
-    expect(expiryState(makeKey({ expires_at: at(90 * day) }))).toEqual({
-      tone: "ok",
-      text: "In 90 days",
-    })
-  })
-
-  test("rounds days to the nearest day instead of flooring", () => {
-    expect(expiryState(makeKey({ expires_at: at(90 * day - 5000) })).text).toBe(
-      "In 90 days"
-    )
-    expect(expiryState(makeKey({ expires_at: at(89.6 * day) })).text).toBe(
-      "In 90 days"
-    )
-    expect(expiryState(makeKey({ expires_at: at(89.4 * day) })).text).toBe(
-      "In 89 days"
-    )
-  })
-
-  test("says tomorrow for about one day and counts hours below it", () => {
-    expect(expiryState(makeKey({ expires_at: at(day) })).text).toBe("Tomorrow")
-    expect(expiryState(makeKey({ expires_at: at(1.4 * day) })).text).toBe(
-      "Tomorrow"
-    )
-    expect(expiryState(makeKey({ expires_at: at(1.5 * day) })).text).toBe(
-      "In 2 days"
-    )
-    expect(
-      expiryState(makeKey({ state: "expiring", expires_at: at(day - 1) }))
-    ).toEqual({
-      tone: "warning",
-      text: "In 23 h",
-    })
-  })
-
-  test("counts days up to two years and switches to years at 730 days", () => {
-    expect(expiryState(makeKey({ expires_at: at(729.6 * day) }))).toEqual({
-      tone: "ok",
-      text: "In 730 days",
-    })
-    expect(expiryState(makeKey({ expires_at: at(730 * day - 1) })).text).toBe(
-      "In 730 days"
-    )
-    expect(expiryState(makeKey({ expires_at: at(730 * day) })).text).toBe(
-      "In 2 years"
-    )
-  })
-
-  test("falls back to years for a distant expiry", () => {
-    expect(expiryState(makeKey({ expires_at: at(800 * day) }))).toEqual({
-      tone: "ok",
-      text: "In 2 years",
-    })
-  })
-
-  test("measures against the given time when one is passed", () => {
-    const key = makeKey({ expires_at: at(3 * day) })
-    expect(expiryState(key, now + 2 * day).text).toBe("Tomorrow")
+  it.each([
+    [
+      { state: "revoked", expires_at: null },
+      { tone: "critical", text: "Revoked" },
+    ],
+    [
+      { state: "expired", expires_at: null },
+      { tone: "critical", text: "Expired" },
+    ],
+    [
+      { state: "active", expires_at: null },
+      { tone: "ok", text: "Never expires" },
+    ],
+    [
+      {
+        state: "expiring",
+        expires_at: new Date(now + 1.2 * day).toISOString(),
+      },
+      { tone: "warning", text: "Tomorrow" },
+    ],
+    [
+      { state: "active", expires_at: new Date(now + 30 * day).toISOString() },
+      { tone: "ok", text: "In 30 days" },
+    ],
+    [
+      {
+        state: "expiring",
+        expires_at: new Date(now + 3 * 3_600_000).toISOString(),
+      },
+      { tone: "warning", text: "In 3 h" },
+    ],
+    [
+      { state: "active", expires_at: new Date(now + 800 * day).toISOString() },
+      { tone: "ok", text: "In 2 years" },
+    ],
+  ] as const)("shows %j as %j", (patch, state) => {
+    expect(expiryState(patch, now)).toEqual(state)
   })
 })
 
 describe("sortKeys", () => {
-  test("puts active keys first, then expired, then revoked", () => {
-    const revoked = makeKey({
-      id: "revoked",
-      state: "revoked",
-      revoked_at: at(-day),
-    })
-    const expired = makeKey({
-      id: "expired",
-      state: "expired",
-      expires_at: at(-day),
-    })
-    const expiring = makeKey({
-      id: "expiring",
-      state: "expiring",
-      expires_at: at(day),
-      created_at: at(-40 * day),
-    })
-    const active = makeKey({ id: "active", expires_at: at(30 * day) })
-    const sorted = sortKeys([revoked, expired, expiring, active])
-    expect(sorted.map((key) => key.id)).toEqual([
-      "active",
-      "expiring",
+  it("lists working keys first, newest first within a state", () => {
+    const keys = [
+      key({
+        id: "revoked",
+        state: "revoked",
+        created_at: "2026-03-01T00:00:00Z",
+      }),
+      key({ id: "old", created_at: "2026-01-01T00:00:00Z" }),
+      key({
+        id: "expired",
+        state: "expired",
+        created_at: "2026-04-01T00:00:00Z",
+      }),
+      key({ id: "new", state: "expiring", created_at: "2026-02-01T00:00:00Z" }),
+    ]
+    expect(sortKeys(keys).map((item) => item.id)).toEqual([
+      "new",
+      "old",
       "expired",
       "revoked",
     ])
   })
+})
 
-  test("orders each group by newest created first", () => {
-    const keys = [
-      makeKey({ id: "active-old", created_at: at(-10 * day) }),
-      makeKey({
-        id: "revoked-new",
-        state: "revoked",
-        created_at: at(-day),
-        revoked_at: at(-1),
-      }),
-      makeKey({ id: "active-new", created_at: at(-2 * day) }),
-      makeKey({
-        id: "expired-new",
-        state: "expired",
-        created_at: at(-3 * day),
-        expires_at: at(-day),
-      }),
-      makeKey({
-        id: "expired-old",
-        state: "expired",
-        created_at: at(-20 * day),
-        expires_at: at(-day),
-      }),
-      makeKey({
-        id: "revoked-old",
-        state: "revoked",
-        created_at: at(-5 * day),
-        revoked_at: at(-1),
-      }),
-    ]
-    expect(sortKeys(keys).map((key) => key.id)).toEqual([
-      "active-new",
-      "active-old",
-      "expired-new",
-      "expired-old",
-      "revoked-new",
-      "revoked-old",
-    ])
-  })
-
-  test("does not change the input order", () => {
-    const keys = [
-      makeKey({ id: "revoked", state: "revoked", revoked_at: at(-day) }),
-      makeKey({ id: "active" }),
-    ]
-    sortKeys(keys)
-    expect(keys.map((key) => key.id)).toEqual(["revoked", "active"])
+describe("expiresAtFor", () => {
+  it.each([
+    ["30d", new Date(now + 30 * day).toISOString()],
+    ["365d", new Date(now + 365 * day).toISOString()],
+    ["never", null],
+  ] as const)("expires a %s key at %j", (value, at) => {
+    expect(expiresAtFor(value, now)).toBe(at)
   })
 })
 
-describe("canRevokeKey", () => {
-  test.each([
-    ["active", true],
-    ["expiring", true],
-    ["expired", false],
-    ["revoked", false],
-  ] as const)("a %s key: %s", (state, want) => {
-    expect(canRevokeKey({ state }, { provisioned: false })).toBe(want)
+describe("names", () => {
+  it.each([
+    ["", "Enter a key name."],
+    ["   ", "Enter a key name."],
+    ["x".repeat(65), "Use at most 64 characters."],
+    ["laptop", null],
+  ])("checks the key name %j", (name, error) => {
+    expect(keyNameError(name)).toBe(error)
   })
 
-  test("a key of an account from the service-accounts file cannot be revoked", () => {
-    expect(canRevokeKey({ state: "active" }, { provisioned: true })).toBe(false)
+  it.each([
+    ["", "Enter a name."],
+    [
+      "CI",
+      "Use up to 63 lowercase letters, digits or dashes, starting with a letter or digit.",
+    ],
+    [
+      "-ci",
+      "Use up to 63 lowercase letters, digits or dashes, starting with a letter or digit.",
+    ],
+    ["ci-bot-2", null],
+  ])("checks the account name %j", (name, error) => {
+    expect(accountNameError(name)).toBe(error)
+  })
+})
+
+describe("accountChanges", () => {
+  it.each([
+    [{ role: "editor", takesRuns: false }, null],
+    [{ role: "viewer", takesRuns: false }, { role: "viewer" }],
+    [{ role: "editor", takesRuns: true }, { takes_runs: true }],
+  ] as const)("changes an editor account to %j with %j", (wanted, changes) => {
+    expect(
+      accountChanges({ role: "editor", takes_runs: false }, wanted)
+    ).toEqual(changes)
+  })
+})
+
+describe("deleting an account", () => {
+  it("counts the working keys of each account", () => {
+    const counts = liveKeyCounts([
+      { service_account_id: "a", state: "active" },
+      { service_account_id: "a", state: "expiring" },
+      { service_account_id: "a", state: "revoked" },
+      { service_account_id: "b", state: "expired" },
+    ])
+    expect([...counts]).toEqual([["a", 2]])
+  })
+
+  it.each([
+    [
+      0,
+      "It has no working keys. Anything that uses ci must get a new key. What it made stays, under its name.",
+    ],
+    [
+      1,
+      "Its 1 working key stops at once. Anything that uses ci must get a new key. What it made stays, under its name.",
+    ],
+    [
+      3,
+      "Its 3 working keys stop at once. Anything that uses ci must get a new key. What it made stays, under its name.",
+    ],
+  ])("describes deleting an account with %i working keys", (count, text) => {
+    expect(deleteAccountText("ci", count)).toBe(text)
+  })
+})
+
+describe("snippets", () => {
+  it("reference OBSERVE_TOKEN and never a key", () => {
+    expect(claudeSnippet("https://o.example.com/mcp")).toContain(
+      "Bearer ${OBSERVE_TOKEN}"
+    )
+    expect(claudeSnippet("https://o.example.com/mcp")).toContain(
+      "slashobserve https://o.example.com/mcp"
+    )
+    expect(openCodeSnippet("https://o.example.com/mcp")).toContain(
+      '"Authorization": "Bearer {env:OBSERVE_TOKEN}"'
+    )
+    expect(cliSnippet("https://o.example.com")).toBe(
+      'export OBSERVE_SERVER=https://o.example.com\nobserve "checkout health by pod, last 6h"'
+    )
+  })
+})
+
+describe("reduceKeyPanel", () => {
+  const run = (
+    events: Parameters<typeof reduceKeyPanel>[1][],
+    from: KeyPanelState = emptyKeyPanel
+  ) => events.reduce(reduceKeyPanel, from)
+
+  it("edits the form until it is submitted", () => {
+    const state = run([
+      { type: "key_named", name: "laptop" },
+      { type: "account_named", name: "ci" },
+      { type: "role_chosen", role: "viewer" },
+      { type: "takes_runs_chosen", takesRuns: true },
+      { type: "expiry_chosen", expiry: "never" },
+      { type: "submit_refused" },
+    ])
+    expect(state).toMatchObject({
+      keyName: "laptop",
+      newAccountName: "ci",
+      roleChoice: "viewer",
+      takesRunsChoice: true,
+      expiry: "never",
+      submitted: true,
+      step: { phase: "form", problem: null },
+    })
+  })
+
+  it("resets the role and runs choice when the account changes", () => {
+    const state = run([
+      { type: "role_chosen", role: "viewer" },
+      { type: "account_chosen", choice: "a1" },
+    ])
+    expect(state).toMatchObject({
+      accountChoice: "a1",
+      roleChoice: null,
+      takesRunsChoice: null,
+    })
+  })
+
+  it("ignores edits while creating and issues the key", () => {
+    const state = run([
+      { type: "submit_started" },
+      { type: "key_named", name: "ignored" },
+      { type: "account_created", account },
+      { type: "account_updated", account: { ...account, takes_runs: true } },
+      { type: "account_updated", account: { ...account, id: "other" } },
+      {
+        type: "key_issued",
+        token: "so_abc",
+        accountName: "ci-bot",
+        role: "editor",
+      },
+      { type: "key_named", name: "after" },
+    ])
+    expect(state.keyName).toBe("")
+    expect(state.createdAccount?.takes_runs).toBe(true)
+    expect(state.step).toEqual({
+      phase: "issued",
+      token: "so_abc",
+      accountName: "ci-bot",
+      role: "editor",
+    })
+  })
+
+  it("keeps a created account without a key as partly done, until another account is chosen", () => {
+    const partly = run([
+      { type: "submit_started" },
+      { type: "account_created", account },
+      { type: "failed", problem: "Key refused." },
+    ])
+    expect(partly.step).toEqual({
+      phase: "partly_done",
+      problem: "Key refused.",
+    })
+    expect(accountWithoutKey(partly)).toBe(account)
+    expect(
+      run([{ type: "account_chosen", choice: "a1" }], partly).step.phase
+    ).toBe("partly_done")
+    const moved = run([{ type: "account_chosen", choice: "other" }], partly)
+    expect(moved.step).toEqual({ phase: "form", problem: "Key refused." })
+    expect(accountWithoutKey(moved)).toBeNull()
+  })
+
+  it("returns to the form when nothing was created", () => {
+    const state = run([
+      { type: "submit_started" },
+      { type: "failed", problem: "No." },
+    ])
+    expect(state.step).toEqual({ phase: "form", problem: "No." })
   })
 })

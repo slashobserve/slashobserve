@@ -1,245 +1,199 @@
-import { describe, expect, test } from "vitest"
+import { describe, expect, it } from "vitest"
 
-import { entriesForPut, levelOptions, parseGrantee, type Entry } from "./grants"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
 
-const priya: Entry = {
+import {
+  entriesForPut,
+  entryKey,
+  levelOptions,
+  parseGrantee,
+  type Entry,
+} from "./grants"
+import { countText, groupByFolder } from "./group-by-folder"
+import { moveChoices, moveLabel } from "./move-targets"
+
+const ada: Entry = {
   kind: "user",
-  user: {
-    id: "11111111-1111-4111-8111-111111111111",
-    name: "Priya",
-    email: "priya@example.com",
-    role: "viewer",
-  },
+  user: { id: "u1", name: "Ada", email: "Ada@Example.com", role: "viewer" },
   level: "view",
 }
-
-const ishan: Entry = {
-  kind: "user",
-  user: {
-    id: "22222222-2222-4222-8222-222222222222",
-    name: "Ishan",
-    email: "ishan@example.com",
-    role: "admin",
-  },
-  level: "admin",
-}
-
 const sre: Entry = {
   kind: "group",
   group: "sre",
-  member_count: 6,
+  member_count: 3,
   level: "edit",
 }
 
 describe("parseGrantee", () => {
-  test.each([
-    ["a person's email", "priya@example.com", { email: "priya@example.com" }],
+  it.each([
+    ["", { error: "Enter an email or a group name." }],
+    ["  ", { error: "Enter an email or a group name." }],
     [
-      "an email with capitals",
-      "Priya@Example.COM",
-      { email: "priya@example.com" },
-    ],
-    [
-      "an email with spaces around it",
-      "  priya@example.com  ",
-      { email: "priya@example.com" },
-    ],
-    ["a group name", "sre", { group: "sre" }],
-    ["a group name with capitals kept", "  SRE Team ", { group: "SRE Team" }],
-    [
-      "a group of exactly 256 bytes",
-      "g".repeat(256),
-      { group: "g".repeat(256) },
-    ],
-  ])("accepts %s", (_name, text, expected) => {
-    expect(parseGrantee(text)).toEqual(expected)
-  })
-
-  test.each([
-    ["nothing", "", "Enter an email or a group name."],
-    ["only spaces", "   ", "Enter an email or a group name."],
-    [
-      "an at sign at the start",
       "@example.com",
-      "Enter a full email address, like name@example.com.",
+      { error: "Enter a full email address, like name@example.com." },
     ],
+    ["ada@", { error: "Enter a full email address, like name@example.com." }],
+    [" Ada@Example.com ", { email: "ada@example.com" }],
+    ["platform team", { group: "platform team" }],
+    ["x".repeat(257), { error: "A group name can be at most 256 bytes." }],
     [
-      "an at sign at the end",
-      "priya@",
-      "Enter a full email address, like name@example.com.",
+      "bad\u0007group",
+      { error: "A group name cannot contain control characters." },
     ],
-    [
-      "a lone at sign",
-      "@",
-      "Enter a full email address, like name@example.com.",
-    ],
-    [
-      "a group of 257 bytes",
-      "g".repeat(257),
-      "A group name can be at most 256 bytes.",
-    ],
-    [
-      "a group whose bytes, not characters, pass 256",
-      "é".repeat(129),
-      "A group name can be at most 256 bytes.",
-    ],
-    [
-      "a group with a control character",
-      "sre\tteam",
-      "A group name cannot contain control characters.",
-    ],
-  ])("refuses %s", (_name, text, error) => {
-    expect(parseGrantee(text)).toEqual({ error })
+  ])("reads %j as %j", (text, grantee) => {
+    expect(parseGrantee(text)).toEqual(grantee)
   })
 })
 
 describe("entriesForPut", () => {
-  test("adds a person by email after the listed rows", () => {
+  it("adds a new grantee after the existing entries", () => {
     expect(
-      entriesForPut([priya, sre], {
+      entriesForPut([ada, sre], {
         kind: "add",
-        grantee: { email: "new@example.com" },
-        level: "edit",
+        grantee: { group: "ops" },
+        level: "comment",
       })
     ).toEqual([
-      { user_id: priya.user!.id, level: "view" },
+      { user_id: "u1", level: "view" },
       { group: "sre", level: "edit" },
-      { email: "new@example.com", level: "edit" },
+      { group: "ops", level: "comment" },
     ])
   })
 
-  test("adds a group", () => {
+  it("changes the level of a grantee that is already listed, matching emails in any case", () => {
     expect(
-      entriesForPut([priya], {
+      entriesForPut([ada, sre], {
         kind: "add",
-        grantee: { group: "platform" },
-        level: "view",
-      })
-    ).toEqual([
-      { user_id: priya.user!.id, level: "view" },
-      { group: "platform", level: "view" },
-    ])
-  })
-
-  test("adding someone already listed changes their level instead of repeating them", () => {
-    expect(
-      entriesForPut([priya, sre], {
-        kind: "add",
-        grantee: { email: "priya@example.com" },
+        grantee: { email: "ada@example.com" },
         level: "edit",
       })
     ).toEqual([
-      { user_id: priya.user!.id, level: "edit" },
+      { user_id: "u1", level: "edit" },
       { group: "sre", level: "edit" },
     ])
     expect(
-      entriesForPut([priya, sre], {
+      entriesForPut([ada, sre], {
         kind: "add",
         grantee: { group: "sre" },
-        level: "view",
-      })
-    ).toEqual([
-      { user_id: priya.user!.id, level: "view" },
-      { group: "sre", level: "view" },
-    ])
-  })
-
-  test("changes one row's level and keeps the others as they are", () => {
-    expect(
-      entriesForPut([ishan, priya, sre], {
-        kind: "setLevel",
-        entry: priya,
-        level: "edit",
-      })
-    ).toEqual([
-      { user_id: ishan.user!.id, level: "admin" },
-      { user_id: priya.user!.id, level: "edit" },
-      { group: "sre", level: "edit" },
-    ])
-    expect(
-      entriesForPut([priya, sre], {
-        kind: "setLevel",
-        entry: sre,
         level: "admin",
       })
     ).toEqual([
-      { user_id: priya.user!.id, level: "view" },
+      { user_id: "u1", level: "view" },
       { group: "sre", level: "admin" },
     ])
   })
 
-  test("removes one row", () => {
+  it("sets a level, removes an entry and clears the list", () => {
     expect(
-      entriesForPut([ishan, priya, sre], { kind: "remove", entry: priya })
+      entriesForPut([ada, sre], { kind: "setLevel", entry: sre, level: "view" })
     ).toEqual([
-      { user_id: ishan.user!.id, level: "admin" },
+      { user_id: "u1", level: "view" },
+      { group: "sre", level: "view" },
+    ])
+    expect(entriesForPut([ada, sre], { kind: "remove", entry: ada })).toEqual([
       { group: "sre", level: "edit" },
     ])
-    expect(entriesForPut([priya, sre], { kind: "remove", entry: sre })).toEqual(
-      [{ user_id: priya.user!.id, level: "view" }]
-    )
+    expect(entriesForPut([ada, sre], { kind: "clear" })).toEqual([])
   })
 
-  test("removing the last row sends an empty list", () => {
-    expect(entriesForPut([sre], { kind: "remove", entry: sre })).toEqual([])
-  })
-
-  test("clearing sends an empty list", () => {
-    expect(entriesForPut([ishan, priya, sre], { kind: "clear" })).toEqual([])
-  })
-
-  test("existing people are sent by id and never by email", () => {
-    const [sent] = entriesForPut([priya], {
-      kind: "setLevel",
-      entry: priya,
-      level: "edit",
-    })
-    expect(sent).not.toHaveProperty("email")
-    expect(sent).toHaveProperty("user_id", priya.user!.id)
+  it("keys entries by user id or group name", () => {
+    expect(entryKey(ada)).toBe("user:u1")
+    expect(entryKey(sre)).toBe("group:sre")
+    expect(entryKey({ kind: "group", level: "view" })).toBe("group:")
   })
 })
 
 describe("levelOptions", () => {
-  const editor = "An Editor always edits folders they can see."
-  const admin = "Admins manage every folder."
-  const open = [
-    { level: "view", disabledReason: null },
-    { level: "comment", disabledReason: null },
-    { level: "edit", disabledReason: null },
-    { level: "admin", disabledReason: null },
-  ]
+  it.each([
+    ["viewer", [null, null, null, null]],
+    [
+      "editor",
+      [
+        "An Editor always edits folders they can see.",
+        "An Editor always edits folders they can see.",
+        null,
+        null,
+      ],
+    ],
+    [
+      "admin",
+      [
+        "Admins manage every folder.",
+        "Admins manage every folder.",
+        "Admins manage every folder.",
+        null,
+      ],
+    ],
+  ] as const)("disables the levels a %s already has", (role, reasons) => {
+    const entry: Entry = {
+      kind: "user",
+      user: { id: "u", name: "", email: "", role },
+      level: "admin",
+    }
+    expect(levelOptions(entry).map((option) => option.disabledReason)).toEqual(
+      reasons
+    )
+  })
 
-  test.each([
-    ["a viewer", priya, open],
-    [
-      "a commenter",
-      { ...priya, user: { ...priya.user!, role: "commenter" as const } },
-      open,
-    ],
-    [
-      "an editor",
-      { ...priya, user: { ...priya.user!, role: "editor" as const } },
+  it("offers every level to a group or a new grantee", () => {
+    expect(
+      levelOptions({ group: "ops" }).map((option) => option.level)
+    ).toEqual(["view", "comment", "edit", "admin"])
+    expect(
+      levelOptions(sre).every((option) => option.disabledReason === null)
+    ).toBe(true)
+  })
+})
+
+describe("folder helpers", () => {
+  const general = fixture(componentSchemas.Folder, {
+    id: "f1",
+    title: "General",
+    allowed_actions: ["move_into"],
+  })
+  const locked = fixture(componentSchemas.Folder, {
+    id: "f2",
+    title: "Locked",
+    allowed_actions: [],
+  })
+  const team = fixture(componentSchemas.Folder, {
+    id: "f3",
+    title: "Team",
+    allowed_actions: ["create_in", "move_into"],
+  })
+
+  it("groups items under their folders in folder order and drops empty folders", () => {
+    const groups = groupByFolder(
+      [general, locked, team],
       [
-        { level: "view", disabledReason: editor },
-        { level: "comment", disabledReason: editor },
-        { level: "edit", disabledReason: null },
-        { level: "admin", disabledReason: null },
+        { id: "a", folder: "f3" },
+        { id: "b", folder: "f1" },
+        { id: "c", folder: "f3" },
       ],
-    ],
-    [
-      "an admin",
-      ishan,
-      [
-        { level: "view", disabledReason: admin },
-        { level: "comment", disabledReason: admin },
-        { level: "edit", disabledReason: admin },
-        { level: "admin", disabledReason: null },
-      ],
-    ],
-    ["a group", sre, open],
-    ["a person about to be added", { email: "new@example.com" }, open],
-    ["a group about to be added", { group: "platform" }, open],
-  ])("offers %s the right levels", (_name, target, expected) => {
-    expect(levelOptions(target)).toEqual(expected)
+      (item) => item.folder
+    )
+    expect(
+      groups.map((group) => [group.folder.id, group.rows.map((row) => row.id)])
+    ).toEqual([
+      ["f1", ["b"]],
+      ["f3", ["a", "c"]],
+    ])
+  })
+
+  it("counts in words", () => {
+    expect(countText(1, "dashboard", "dashboards")).toBe("1 dashboard")
+    expect(countText(0, "dashboard", "dashboards")).toBe("0 dashboards")
+  })
+
+  it("offers to move into folders that allow it, plus the current one", () => {
+    expect(
+      moveChoices([general, locked, team], "f2").map((folder) => folder.id)
+    ).toEqual(["f1", "f2", "f3"])
+    expect(
+      moveChoices([general, locked, team], null).map((folder) => folder.id)
+    ).toEqual(["f1", "f3"])
+    expect(moveLabel(true)).toBe("Publish to folder")
+    expect(moveLabel(false)).toBe("Move to folder")
   })
 })

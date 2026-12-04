@@ -99,7 +99,7 @@ export function statDisplay(display: Record<string, unknown>): StatDisplay {
 export type ChangeDirection = "up" | "down" | "flat"
 export type ChangeTone = "ok" | "critical" | "value" | "none"
 
-export type PercentChange = {
+type PercentChange = {
   direction: ChangeDirection
   text: string
   word: "up" | "down" | "unchanged"
@@ -124,7 +124,7 @@ export type StatTile = {
   row: number
 }
 
-export function percentChange(
+function percentChange(
   points: readonly [number, number][]
 ): PercentChange | null {
   const head = points[0]

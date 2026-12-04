@@ -1,7 +1,5 @@
 import type { AnyReducer, Reducer } from "@/spec"
 
-import type { WireField } from "./frames"
-
 export type Reduced = number | boolean | string | null
 export type ReducedKind = "number" | "bool" | "text"
 
@@ -303,8 +301,4 @@ export function reduceAny(
     default:
       return reduce(values, reducer)
   }
-}
-
-export function reduceField(field: WireField, reducer: Reducer): number | null {
-  return reduce(field.values, reducer)
 }

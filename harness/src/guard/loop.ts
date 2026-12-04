@@ -80,13 +80,6 @@ export type Growth = {
   hypotheses: string[]
 }
 
-export function provedSomething(
-  prev: readonly Hypothesis[],
-  next: readonly Hypothesis[]
-): boolean {
-  return movedForward(prev, next).length > 0
-}
-
 export function movedForward(
   prev: readonly Hypothesis[],
   next: readonly Hypothesis[]

@@ -1,305 +1,336 @@
-import { screen } from "@testing-library/react"
-import { beforeAll, describe, expect, it, vi } from "vitest"
+import { screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
-import {
-  EvidenceRailContext,
-  RunEvidenceContext,
-} from "@/bench/evidence-context"
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
-import { must } from "@/test/must"
-import { renderWithProviders } from "@/test/render"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import showPanelResult from "@/mcp-panel/fixtures/show-panel-result.json"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import { created, fakeApi, problem, renderSignedIn } from "@/test/signed-in"
 
 import { FindingCard } from "./finding-card"
-import { evidencePanels, type Finding } from "./queries"
+import type { Finding } from "./queries"
 
-vi.mock("./evidence-panel", () => ({
-  EvidencePanel: ({ panel }: { panel: { title: string } }) => (
-    <article aria-label={panel.title} />
-  ),
-}))
+const evidence = {
+  ...showPanelResult.structuredContent.panel,
+  id: "E1",
+  title: "Checkout errors",
+}
 
-vi.mock("@/bench/lead-chart", () => ({
-  LeadChart: ({ item }: { item: { title: string } }) => (
-    <figure aria-label={`Lead chart: ${item.title}`} />
-  ),
-}))
-
-const text = "The error rate **doubled** at 10:02."
-
-function finding(): Finding {
-  return {
+function finding(patch: Partially<Finding> = {}): Finding {
+  return fixture(componentSchemas.Finding, {
     id: "f1",
-    observation_id: "f1",
     agent_request_id: "r1",
-    dashboard_id: null,
-    folder_id: null,
-    ask_on: null,
-    title: "Checkout errors rose after the deploy",
-    markdown: text,
-    evidence: [
-      { id: "evidence-1", type: "timeseries", title: "Error rate" },
-      { id: "evidence-2", type: "timeseries", title: "Latency" },
-    ],
-    from: "2026-11-06T10:00:00Z",
-    to: "2026-11-06T11:00:00Z",
-    as_of: null,
-    annotation_id: null,
-    created_by: { kind: "user", id: "u1", name: "Ada" },
-    actor: {
-      kind: "user",
-      id: "u1",
-      name: "Ada",
-      origin: "web",
-      client: null,
-      run_id: "r1",
-      label: "Observe Agent for Ada",
+    title: "Checkout errors",
+    markdown: "Checkout fails since the deploy.",
+    from: "2026-11-25T14:00:00Z",
+    to: "2026-11-25T15:00:00Z",
+    ...patch,
+  })
+}
+
+const datasources = {
+  datasources: [
+    fixture(componentSchemas.DatasourceStatus, {
+      uid: "fake",
+      type: "prometheus",
+      name: "Prometheus",
+    }),
+  ],
+}
+
+const observation = (pinned: boolean, canPin = true) =>
+  fixture(componentSchemas.ObservationEnvelope, {
+    observation: {
+      id: "o1",
+      dashboard_id: "d1",
+      pinned,
+      can_pin: canPin,
     },
-    created_at: "2026-11-06T11:05:00Z",
-    url: "",
-    suggested_change: null,
-    observe_worthy: false,
-    restricted: false,
-  }
-}
-
-function investigated(): Finding {
-  return {
-    ...finding(),
-    observation_id: null,
-    root_cause: {
-      component: "checkout",
-      kind: "deploy",
-      summary: "Deploy 2.14.0 broke the payment client.",
-    },
-    causes: [
-      {
-        component: { kind: "service", name: "checkout", namespace: null },
-        kind: "deploy",
-        mechanism: "Its retries exhausted the connection pool.",
-        trigger: { kind: "deploy", key: "2.14.0", value: null },
-        onset: "2026-11-06T10:02:00Z",
-        affected: [],
-        relation: "independent",
-        knock_on_of: null,
-        evidence: {
-          panels: ["evidence-1"],
-          facts: [],
-          trace_ids: [],
-          queries: [],
-        },
-        estimate: null,
-        confidence: null,
-        band: null,
-        stated: true,
-      },
-    ],
-    strength: 3,
-    hypotheses: [
-      {
-        text: "The deploy",
-        status: "confirmed",
-        evidence: ["evidence-1"],
-        detail: "Timing matches within 20 s.",
-      },
-      {
-        text: "Frontend retries",
-        status: "ruled_out",
-        evidence: ["evidence-2"],
-        detail: null,
-      },
-    ],
-    not_checked: [
-      {
-        name: "logs",
-        datasource: "loki-uid",
-        datasource_name: "loki",
-        reason: "unreachable",
-        note: null,
-      },
-    ],
-    next_steps: ["Roll back 2.14.0."],
-  }
-}
-
-function renderCard(variant?: "card" | "page", showOpenLink = false) {
-  return renderWithProviders(
-    <FindingCard
-      finding={{ ...finding(), observation_id: "o9" }}
-      showOpenLink={showOpenLink}
-      variant={variant}
-    />,
-    { route: { path: "/", url: "/" } }
-  )
-}
-
-async function frameOf() {
-  const range = await screen.findByText(/^Evidence from/)
-  return { range, frame: range.parentElement }
-}
+  })
 
 describe("FindingCard", () => {
-  beforeAll(() => import("./finding-markdown"))
-
-  it("draws the bordered card with its lead chart by default", async () => {
-    renderCard()
-    const { frame } = await frameOf()
-    expect(frame).toHaveClass("rounded-card", "border")
-    expect(await screen.findByText("doubled")).toBeInTheDocument()
-    expect(
-      screen.getByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
-  })
-
-  it("reads as a page with a 15px measured text and no border", async () => {
-    renderCard("page")
-    const { frame } = await frameOf()
-    expect(frame).not.toHaveClass("border")
-    expect(frame).not.toHaveClass("rounded-card")
-    const body = (await screen.findByText("doubled")).closest(
-      '[class~="text-[15px]"]'
+  it("renders agent markdown without raw HTML or unsafe links", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <FindingCard
+        finding={finding({
+          agent_request_id: null,
+          markdown:
+            'Use <b>bold</b> <img src="x" onerror="alert(1)"> and [run](javascript:alert(1)) or [docs](https://example.test/docs) `rate()` ![chart](https://example.test/c.png) ![](https://example.test/d.png)\n\n<script>alert(1)</script>',
+        })}
+        showOpenLink={false}
+      />
     )
-    expect(body).toHaveClass("max-w-[680px]")
-    expect(body?.querySelector('[class*="text-"]')).toBeNull()
+
+    const docs = await screen.findByRole("link", { name: "docs" })
+    expect(docs).toHaveAttribute("href", "https://example.test/docs")
+    expect(screen.getByText("rate()").tagName).toBe("CODE")
+    expect(screen.getByRole("link", { name: "chart" })).toHaveAttribute(
+      "href",
+      "https://example.test/c.png"
+    )
+    expect(
+      screen.getByRole("link", { name: "https://example.test/d.png" })
+    ).toBeInTheDocument()
+    expect(document.querySelector("b, img, script")).toBeNull()
+    expect(
+      screen.queryByRole("link", { name: "run" })?.getAttribute("href") ?? ""
+    ).not.toMatch(/javascript/i)
   })
 
-  it("unfolds the other evidence under the lead chart", async () => {
-    const { user } = renderCard()
-    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
+  it("shows claims, folds the evidence open and reads its data from the finding", async () => {
+    const api = fakeApi({
+      "GET /datasources": datasources,
+      "GET /findings/f1/panels/E1/data": showPanelResult.structuredContent.data,
+    })
+    const { user } = await renderSignedIn(
+      <FindingCard
+        finding={finding({
+          evidence: [evidence, { ...evidence, id: "E2", title: "Latency" }],
+          claims: [
+            {
+              text: "Errors rose to 8 per second.",
+              figures: [],
+              evidence: ["E2"],
+              inferred: false,
+            },
+          ],
+        })}
+        showOpenLink={false}
+      />
+    )
+
+    expect(
+      await screen.findByText(/Errors rose to 8 per second/)
+    ).toBeInTheDocument()
+    const toggle = screen.getByRole("button", { expanded: false, name: /2/ })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await waitFor(() =>
+      expect(api.sent("GET", "/findings/f1/panels/E1/data")).not.toHaveLength(0)
+    )
+    expect(
+      await screen.findByRole("link", { name: "Open in Explore" })
+    ).toHaveAttribute("href", expect.stringContaining("/explore"))
+
+    await user.click(screen.getByRole("button", { name: "Finding actions" }))
     await user.click(
-      await screen.findByRole("button", { name: /2 evidence panels/ })
+      await screen.findByRole("menuitem", {
+        name: "Show the finding as written",
+      })
     )
-    expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
-    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
-  })
-
-  it("leaves the other evidence to the run's docked rail", async () => {
-    const answer = finding()
-    renderWithProviders(
-      <EvidenceRailContext value={{ routed: true, pick: vi.fn() }}>
-        <RunEvidenceContext
-          value={{
-            requestId: "r1",
-            finding: answer,
-            panels: evidencePanels(answer),
-          }}
-        >
-          <FindingCard finding={answer} showOpenLink={false} />
-        </RunEvidenceContext>
-      </EvidenceRailContext>,
-      { route: { path: "/", url: "/" } }
-    )
-    expect(await screen.findByText("doubled")).toBeInTheDocument()
+    const written = screen.getByRole("region", {
+      name: "The finding as written",
+    })
     expect(
-      screen.getByRole("figure", { name: "Lead chart: Error rate" })
+      await within(written).findByText("Checkout fails since the deploy.")
     ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /evidence panels/ })).toBeNull()
-    expect(screen.queryByText(/^Evidence from/)).toBeNull()
   })
 
-  it("links to the finding's observation, not to the finding", async () => {
-    renderCard("card", true)
-    const link = await screen.findByRole("link", { name: "Open observation" })
-    expect(link).toHaveAttribute("href", "/o/o9")
+  it("lays out a root cause with its strength, ruled out ideas, gaps and next steps", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <FindingCard
+        finding={finding({
+          root_cause: {
+            component: "checkout",
+            kind: "deploy",
+            summary: "The 14:02 deploy broke checkout.",
+          },
+          strength: 2,
+          hypotheses: [
+            {
+              text: "Deploy",
+              status: "confirmed",
+              evidence: [],
+              detail: "Errors start with the rollout.",
+            },
+            {
+              text: "Database saturation",
+              status: "ruled_out",
+              evidence: [],
+              detail: null,
+            },
+          ],
+          not_checked: [
+            {
+              name: "Tempo",
+              datasource: null,
+              reason: "no_access",
+              note: null,
+            },
+          ],
+          reads_refused: 1,
+          next_steps: ["Roll back", "Add a canary"],
+        })}
+        showOpenLink={false}
+      />
+    )
+
+    const finding_ = screen.getByLabelText("Finding")
+    expect(finding_).toHaveTextContent("The 14:02 deploy broke checkout.")
+    expect(finding_).toHaveTextContent("Confirmed by 2 reads")
+    expect(finding_).toHaveTextContent("Errors start with the rollout.")
+    expect(finding_).toHaveTextContent("Database saturation")
+    expect(finding_).toHaveTextContent("Tempo (no access)")
+    expect(within(finding_).getByText("Next steps")).toBeInTheDocument()
+    expect(within(finding_).getAllByRole("listitem")).toHaveLength(2)
   })
 
-  it("names the evidence range on the page", async () => {
-    renderCard("page")
-    const { range } = await frameOf()
-    expect(range.textContent).toMatch(/^Evidence from .+\.$/)
+  it("pins a saved finding's observation to its dashboard and opens the observation", async () => {
+    const api = fakeApi({
+      "GET /observations/o1": observation(false),
+      "POST /observations/o1/pin": created({
+        dashboard_id: "d1",
+        annotation_id: "a1",
+      }),
+    })
+    const { user } = await renderSignedIn(
+      <FindingCard finding={finding({ observation_id: "o1" })} showOpenLink />
+    )
+
+    expect(
+      screen.getByRole("link", { name: "Open observation" })
+    ).toHaveAttribute("href", "/o/o1")
+    await user.click(
+      await screen.findByRole("button", { name: "Pin to dashboard" })
+    )
+    expect(await screen.findByText("Pinned to the dashboard")).toBeVisible()
+    expect(screen.getByRole("link", { name: "Open dashboard" })).toBeVisible()
+    expect(api.sent("POST", "/observations/o1/pin")).toHaveLength(1)
   })
 
-  it("puts extra answer actions in its menu with Copy answer", async () => {
-    const { user } = renderWithProviders(
+  it.each([
+    [observation(true), "Pinned to the dashboard"],
+    [observation(false, false), null],
+  ])("shows the pin state it is given %#", async (envelope, text) => {
+    const api = fakeApi({ "GET /observations/o1": envelope })
+    await renderSignedIn(
+      <FindingCard
+        finding={finding({ observation_id: "o1" })}
+        showOpenLink={false}
+      />
+    )
+    await waitFor(() =>
+      expect(api.sent("GET", "/observations/o1")).toHaveLength(1)
+    )
+    if (text === null) {
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Pin to dashboard" })
+        ).not.toBeInTheDocument()
+      )
+    } else {
+      expect(await screen.findByText(text)).toBeInTheDocument()
+    }
+  })
+
+  it("makes a dashboard from the evidence and opens it with the chat", async () => {
+    const saved = fixture(componentSchemas.DashboardWithVersion, {
+      dashboard: { id: "d9", title: "Checkout" },
+    })
+    const api = fakeApi({
+      "GET /observations/o1": observation(false),
+      "GET /datasources": datasources,
+      "POST /findings/f1/dashboard": created(saved),
+    })
+    const { user, router } = await renderSignedIn(
+      <FindingCard
+        finding={finding({ observation_id: "o1", evidence: [evidence] })}
+        chatId="c1"
+        showOpenLink={false}
+      />
+    )
+
+    await user.click(screen.getByRole("button", { name: "Make a dashboard" }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe("/d/d9/checkout")
+    )
+    expect(router.state.location.search).toEqual({ tab: "chat", chat: "c1" })
+    expect(api.sent("POST", "/findings/f1/dashboard")).toHaveLength(1)
+  })
+
+  it("creates an observation from a chat answer", async () => {
+    const api = fakeApi({
+      "POST /observe/r1/observation": created({
+        observation_id: "o7",
+        url: "/o/o7",
+        replayed: false,
+        outcome: "created",
+      }),
+    })
+    const { user, router } = await renderSignedIn(
+      <FindingCard
+        finding={finding({
+          root_cause: { component: "x", kind: "deploy", summary: "A deploy." },
+        })}
+        showOpenLink={false}
+        canSave
+      />
+    )
+    await user.click(screen.getByRole("button", { name: "Create observation" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/o/o7"))
+    expect(api.sent("POST", "/observe/r1/observation")).toHaveLength(1)
+  })
+
+  it("offers to share a chat answer into a thread", async () => {
+    fakeApi({})
+    const share = vi.fn()
+    const { user } = await renderSignedIn(
       <FindingCard
         finding={finding()}
         showOpenLink={false}
-        actions={<DropdownMenuItem>Ask again</DropdownMenuItem>}
-      />,
-      { route: { path: "/", url: "/" } }
+        onShareIntoThread={share}
+      />
     )
     await user.click(
-      await screen.findByRole("button", { name: "Finding actions" })
+      screen.getByRole("button", { name: "Share into a thread" })
     )
-    expect(
-      await screen.findByRole("menuitem", { name: "Ask again" })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByRole("menuitem", { name: "Copy answer" })
-    ).toBeInTheDocument()
-  })
-})
-
-describe("FindingCard table", () => {
-  it("lays an investigation out as cause, strength, ruled out, not checked and next step", async () => {
-    renderWithProviders(
-      <FindingCard finding={investigated()} showOpenLink={false} canSave />,
-      { route: { path: "/", url: "/" } }
-    )
-    await screen.findByRole("button", { name: "Create observation" })
-    const table = must(
-      document.querySelector<HTMLElement>('dl[aria-label="Finding"]') ??
-        undefined
-    )
-    expect(
-      [...table.querySelectorAll("dt")].map((term) => term.textContent)
-    ).toEqual(["Cause", "Strength", "Ruled out", "Not checked", "Next step"])
-    expect(table).toHaveTextContent(
-      "Deploy 2.14.0 broke the payment client. Its retries exhausted the connection pool."
-    )
-    expect(table).toHaveTextContent("Confirmed by 3 reads")
-    expect(table).toHaveTextContent("Timing matches within 20 s.")
-    expect(table).toHaveTextContent("Frontend retries")
-    expect(table).toHaveTextContent("logs (unreachable)")
-    expect(table).toHaveTextContent("Roll back 2.14.0.")
-    expect(
-      screen.getByRole("button", { name: /^Evidence E2/ })
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        "The observation starts with the cause, E1 and the ledger."
-      )
-    ).toBeInTheDocument()
+    expect(share).toHaveBeenCalled()
   })
 
-  it("leaves Share into a thread out until it is switched on", async () => {
-    renderWithProviders(
-      <FindingCard finding={investigated()} showOpenLink={false} canSave />,
-      { route: { path: "/", url: "/" } }
+  it.each([
+    [() => Promise.resolve(), "Copied the answer"],
+    [() => Promise.reject(new Error("denied")), "Could not copy the answer"],
+  ])("copies the answer as written %#", async (write, text) => {
+    fakeApi({})
+    const { Toaster } = await import("@/components/ui/sonner")
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <FindingCard finding={finding()} showOpenLink={false} />
+      </>
     )
-    await screen.findByRole("button", { name: "Create observation" })
-    expect(
-      screen.queryByRole("button", { name: "Share into a thread" })
-    ).toBeNull()
-  })
-
-  it("offers Share into a thread when it is switched on", async () => {
-    const onShare = vi.fn()
-    const { user } = renderWithProviders(
-      <FindingCard
-        finding={investigated()}
-        showOpenLink={false}
-        canSave
-        onShareIntoThread={onShare}
-      />,
-      { route: { path: "/", url: "/" } }
-    )
-    await user.click(
-      await screen.findByRole("button", { name: "Share into a thread" })
-    )
-    expect(onShare).toHaveBeenCalled()
-  })
-})
-
-describe("FindingCard copy", () => {
-  it("copies the answer text", async () => {
-    const { user } = renderCard()
-    const writeText = vi.spyOn(navigator.clipboard, "writeText")
-    await user.click(
-      await screen.findByRole("button", { name: "Finding actions" })
-    )
+    const writeText = vi.fn(write)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    await user.click(screen.getByRole("button", { name: "Finding actions" }))
     await user.click(
       await screen.findByRole("menuitem", { name: "Copy answer" })
     )
-    expect(writeText).toHaveBeenCalledWith(text)
+    expect(writeText).toHaveBeenCalledWith("Checkout fails since the deploy.")
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it("shows a refused dashboard as a toast", async () => {
+    fakeApi({
+      "GET /observations/o1": observation(false),
+      "GET /datasources": datasources,
+      "POST /findings/f1/dashboard": problem(403, "forbidden", "not allowed"),
+    })
+    const { Toaster } = await import("@/components/ui/sonner")
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <FindingCard
+          finding={finding({ observation_id: "o1", evidence: [evidence] })}
+          chatId={undefined}
+          showOpenLink={false}
+        />
+      </>
+    )
+    await user.click(screen.getByRole("button", { name: "Make a dashboard" }))
+    expect(await screen.findByText("Not allowed.")).toBeInTheDocument()
   })
 })

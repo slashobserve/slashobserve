@@ -9,6 +9,7 @@ updates:
       - /tools/govulncheck
       - /tools/kind
       - /tools/helm
+      - /tools/gremlins
     schedule:
       interval: weekly
     cooldown:

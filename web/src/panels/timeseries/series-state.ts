@@ -25,7 +25,7 @@ export function visibleSeries(
   return kept.length === hidden.size ? hidden : new Set(kept)
 }
 
-export function commitKeys(
+function commitKeys(
   state: PanelSeriesState,
   keys: readonly string[]
 ): PanelSeriesState {
@@ -36,10 +36,7 @@ export function commitKeys(
   return { slots, hidden }
 }
 
-export function toggleKey(
-  state: PanelSeriesState,
-  key: string
-): PanelSeriesState {
+function toggleKey(state: PanelSeriesState, key: string): PanelSeriesState {
   const hidden = new Set(state.hidden)
   if (!hidden.delete(key)) hidden.add(key)
   return { ...state, hidden }

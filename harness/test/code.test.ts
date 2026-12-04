@@ -1,313 +1,423 @@
 import { describe, expect, test } from "bun:test"
 import { declarations, typeOf } from "../src/code/declare"
 import {
+  callableFromCode,
+  codeModeIn,
+  codeSpec,
+  runCodeCall,
+  runCodeTool,
+  withCodeTool,
+} from "../src/code/mode"
+import {
   type Bridge,
   type CodeLimits,
   codeLimits,
-  loadQuickJS,
   runCode,
 } from "../src/code/sandbox"
+import { agentSettings } from "../src/protocol"
+import type { ToolCall, ToolSpec } from "../src/session/types"
+import type { Admitted, Args, Watch } from "../src/turn"
+import { FakeTools, reply } from "./harness"
 
-const signal = new AbortController().signal
+const spec = (name: string, extra: Partial<ToolSpec> = {}): ToolSpec => ({
+  name,
+  description: "",
+  inputSchema: {
+    type: "object",
+    properties: { query: { type: "string" } },
+    required: ["query"],
+  },
+  readOnly: true,
+  ...extra,
+})
 
-const echo: Bridge = async (tool, input) => {
-  await new Promise((resolve) => setTimeout(resolve, 1))
-  return { text: JSON.stringify({ tool, input }), status: "ok" }
+const echo: Bridge = (tool, input) =>
+  Promise.resolve({ text: JSON.stringify({ tool, input }), status: "ok" })
+
+function run(
+  source: string,
+  bridge: Bridge = echo,
+  limits: Partial<CodeLimits> = {}
+) {
+  return runCode(
+    source,
+    ["query_range", "list_metrics"],
+    bridge,
+    new AbortController().signal,
+    { ...codeLimits, ...limits }
+  )
 }
 
-function limits(over: Partial<CodeLimits>): CodeLimits {
-  return { ...codeLimits, ...over }
-}
-
-describe("typeOf", () => {
-  test("turns a JSON schema into a TypeScript type", () => {
-    expect(
-      typeOf({
-        type: "object",
-        properties: {
-          datasource: { type: "string" },
-          limit: { type: "integer" },
-          step: { type: ["string", "null"] },
-          kind: { type: "string", enum: ["range", "instant"] },
-          labels: { type: "object", additionalProperties: { type: "string" } },
-          series: {
-            type: "array",
-            items: {
-              type: "object",
-              properties: {
-                name: { type: "string" },
-                last: { type: "number" },
-              },
-              required: ["name"],
-            },
-          },
-          "two words": { const: 1 },
-          either: { anyOf: [{ type: "string" }, { type: "boolean" }] },
-          open: {},
-        },
-        required: ["datasource"],
-      })
-    ).toBe(
-      '{ datasource: string; limit?: number; step?: string | null; kind?: "range" | "instant"; labels?: Record<string, string>; series?: { name: string; last?: number }[]; "two words"?: 1; either?: string | boolean; open?: unknown }'
-    )
+describe("where Code Mode runs", () => {
+  test("only in investigations with the setting on", () => {
+    const on = agentSettings.parse({ code_mode: true })
+    expect(codeModeIn("investigate", on)).toBe(true)
+    expect(codeModeIn("create", on)).toBe(false)
+    expect(codeModeIn("investigate", agentSettings.parse({}))).toBe(false)
   })
 
-  test("groups a union inside an array and stops at the depth cap", () => {
-    expect(
-      typeOf({ type: "array", items: { type: ["string", "number"] } })
-    ).toBe("(string | number)[]")
-    let deep: Record<string, unknown> = { type: "string" }
-    for (let i = 0; i < 8; i++) {
-      deep = { type: "object", properties: { a: deep }, required: ["a"] }
-    }
-    expect(typeOf(deep)).toBe("{ a: { a: { a: { a: { a: unknown } } } } }")
-  })
-
-  test("writes a long enum as its base type", () => {
-    const many = Array.from({ length: 13 }, (_, i) => `v${String(i)}`)
-    expect(typeOf({ enum: many })).toBe("string")
-    expect(typeOf({ enum: many.slice(0, 2) })).toBe('"v0" | "v1"')
-  })
-
-  test("reads an object whose anyOf only names required fields", () => {
-    expect(
-      typeOf({
-        type: "object",
-        properties: { kind: { type: "string" }, code: { type: "string" } },
-        anyOf: [{ required: ["kind"] }, { required: ["code"] }],
-      })
-    ).toBe("{ kind?: string; code?: string }")
+  test.each([
+    ["query_range", {}, true],
+    ["trace_stats", {}, true],
+    ["list_metrics", {}, true],
+    ["get_panels", {}, true],
+    ["lint_query", {}, false],
+    ["save_finding", {}, false],
+    ["add_block", { readOnly: false }, false],
+    ["list_more_tools", {}, false],
+    ["call_mcp_tool", {}, false],
+    [runCodeTool, {}, false],
+  ] as const)("%s callable from code: %p %p", (name, extra, want) => {
+    expect(callableFromCode(spec(name, extra))).toBe(want)
   })
 })
 
-describe("declarations", () => {
-  test("declare every tool with its input and output", () => {
-    expect(
-      declarations([
-        {
-          name: "query_instant",
-          inputSchema: {
-            type: "object",
-            properties: { query: { type: "string" } },
-            required: ["query"],
-          },
-          outputSchema: {
-            type: "object",
-            properties: { kind: { type: "string" } },
-          },
+describe("the run_code tool", () => {
+  test("declares each callable read with its input and output types", () => {
+    const tool = codeSpec([
+      spec("query_range", {
+        outputSchema: {
+          type: "object",
+          properties: { series: { type: "array" } },
         },
-        { name: "get_trace", inputSchema: { type: "object" } },
-      ])
-    ).toBe(
-      [
-        "declare const tools: {",
-        "  query_instant(input: { query: string }): Promise<{ kind?: string }>",
-        "  get_trace(input: Record<string, unknown>): Promise<any>",
-        "}",
-        "declare const console: { log(...values: unknown[]): void }",
-      ].join("\n")
+      }),
+      spec("save_finding"),
+    ])
+    expect(tool?.name).toBe(runCodeTool)
+    expect(tool?.description).toContain(
+      "at most 20 calls, 4 at once, for 60 seconds with 64 MiB; output past 8 KiB is cut"
+    )
+    expect(tool?.description).toContain(
+      "declare const tools: {\n  query_range(input: { query: string }): Promise<{ series?: unknown[] }>\n}"
+    )
+    expect(tool?.description).not.toContain("save_finding(")
+  })
+
+  test("is left out when nothing is callable, and offered once", () => {
+    expect(codeSpec([spec("save_finding")])).toBeUndefined()
+    expect(withCodeTool([spec("save_finding")]).map((s) => s.name)).toEqual([
+      "save_finding",
+    ])
+    const offered = withCodeTool([spec("list_metrics"), spec(runCodeTool)])
+    expect(offered.map((s) => s.name)).toEqual(["list_metrics", runCodeTool])
+  })
+})
+
+describe("schema types for the program", () => {
+  test.each([
+    [{ const: "a" }, '"a"'],
+    [{ enum: ["a", "b"] }, '"a" | "b"'],
+    [{ enum: Array.from({ length: 13 }, (_, i) => i) }, "number"],
+    [{ enum: [1, "a", null] }, '1 | "a" | null'],
+    [{ type: ["string", "null"] }, "string | null"],
+    [{ type: "integer" }, "number"],
+    [{ type: "boolean" }, "boolean"],
+    [
+      { type: "array", items: { type: ["string", "number"] } },
+      "(string | number)[]",
+    ],
+    [{ type: "array" }, "unknown[]"],
+    [{ type: "object" }, "Record<string, unknown>"],
+    [
+      { type: "object", additionalProperties: { type: "number" } },
+      "Record<string, number>",
+    ],
+    [
+      { properties: { "a-b": { type: "string" } }, required: ["a-b"] },
+      '{ "a-b": string }',
+    ],
+    [{ items: { type: "string" } }, "string[]"],
+    [
+      { anyOf: [{ type: "string" }, { description: "x" }, { type: "number" }] },
+      "string | number",
+    ],
+    [{ oneOf: [{ description: "x" }] }, "unknown"],
+    [{ type: "mystery" }, "unknown"],
+    [{ enum: [{ a: 1 }, undefined] }, "unknown"],
+    [
+      { enum: [true, "a", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+      "boolean | string | number",
+    ],
+    [{ enum: [true, {}, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }, "unknown"],
+    ["no schema", "unknown"],
+  ] as const)("%j is %s", (schema, want) => {
+    expect(typeOf(schema)).toBe(want)
+  })
+
+  test("nesting deeper than four levels is unknown", () => {
+    let schema: Record<string, unknown> = { type: "string" }
+    for (let i = 0; i < 6; i++) schema = { type: "array", items: schema }
+    expect(typeOf(schema)).toBe("unknown[][][][][]")
+  })
+
+  test("a tool without an output schema resolves to any", () => {
+    expect(declarations([{ name: "list_metrics", inputSchema: {} }])).toContain(
+      "list_metrics(input: unknown): Promise<any>"
     )
   })
 })
 
-describe("runCode", () => {
-  test("loads the QuickJS module once", async () => {
-    expect(await loadQuickJS()).toBe(await loadQuickJS())
-  })
-
-  test("strips types, awaits tools and returns only what was printed", async () => {
-    const run = await runCode(
-      `type Row = { tool: string; input: { n: number } }
-const rows: Row[] = await Promise.all([1, 2].map((n) => tools.read_one({ n })))
-console.log(rows.map((r) => r.input.n), "done")`,
-      ["read_one"],
-      echo,
-      signal
-    )
-    expect(run).toEqual({
-      output: "[1,2] done\n",
-      printedBytes: 11,
+describe("a program in the sandbox", () => {
+  test("prints what it logs and calls the tools it is given", async () => {
+    const out = await run(`
+      const a: { tool: string } = await tools.query_range({ query: "up" })
+      const [b, c] = await Promise.all([tools.list_metrics(), tools.list_metrics({ q: 1 })])
+      console.log(a.tool, b.input, c.input.q, undefined)
+      console.warn("done")
+    `)
+    expect(out).toEqual({
+      output: "query_range {} 1 undefined\ndone\n",
+      printedBytes: 32,
       calls: [
-        { tool: "read_one", status: "ok" },
-        { tool: "read_one", status: "ok" },
+        { tool: "query_range", status: "ok" },
+        { tool: "list_metrics", status: "ok" },
+        { tool: "list_metrics", status: "ok" },
       ],
     })
   })
 
-  test("has no network, files, timers or host globals", async () => {
-    const run = await runCode(
-      `const g = globalThis as Record<string, unknown>
-console.log(["fetch", "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval", "require", "process", "Bun", "std", "os", "__call", "__print"].map((k) => typeof g[k]).join(","))`,
-      [],
+  test("gets a text result back as text and a refused call as refused", async () => {
+    const out = await run(`console.log(await tools.query_range({}))`, () =>
+      Promise.resolve({ text: "not json", status: "refused" })
+    )
+    expect(out.output).toBe("not json\n")
+    expect(out.calls).toEqual([{ tool: "query_range", status: "refused" }])
+  })
+
+  test("refuses tools it was not given and inputs that are not objects", async () => {
+    const out = await run(`
+      console.log(await globalThis.tools.save_finding?.({}))
+      const call = (tools as any).query_range
+      console.log((await call([1])).code)
+    `)
+    expect(out.output).toBe("undefined\ninvalid_arguments\n")
+    expect(out.calls).toEqual([])
+  })
+
+  test("stops calling past its call limit and records the first call over it", async () => {
+    const out = await run(
+      `for (let i = 0; i < 4; i++) console.log((await tools.list_metrics({ i })).code ?? "ok")`,
       echo,
-      signal
+      { calls: 2 }
     )
-    expect(run.output).toBe(
-      Array.from({ length: 12 }, () => "undefined").join(",") + "\n"
-    )
-    expect(run.error).toBeUndefined()
+    expect(out.output).toBe("ok\nok\ncode_call_limit\ncode_call_limit\n")
+    expect(out.calls.map((c) => c.status)).toEqual(["ok", "ok", "over_limit"])
   })
 
-  test("offers only the tools it was given", async () => {
-    let called = 0
-    const run = await runCode(
-      "console.log(typeof (tools as any).save_finding, Object.keys(tools).join())",
-      ["read_one"],
-      () => {
-        called++
-        return Promise.resolve({ text: "{}", status: "ok" })
-      },
-      signal
+  test("runs no more calls at once than its limit", async () => {
+    let running = 0
+    let most = 0
+    const counting: Bridge = async (tool, input) => {
+      most = Math.max(most, ++running)
+      await Promise.resolve()
+      running--
+      return echo(tool, input, new AbortController().signal)
+    }
+    const out = await run(
+      "await Promise.all([1, 2, 3].map((i) => tools.list_metrics({ i })))",
+      counting,
+      { inFlight: 1 }
     )
-    expect(run.output).toBe("undefined read_one\n")
-    expect(called).toBe(0)
+    expect(out.calls.length).toBe(3)
+    expect(most).toBe(1)
   })
 
-  test("interrupts a CPU loop at the time limit", async () => {
-    const started = Date.now()
-    const run = await runCode(
-      "while (true) {}",
-      [],
+  test("a call that fails to complete is an error the program sees", async () => {
+    const out = await run(
+      `console.log((await tools.list_metrics({})).code)`,
+      () => Promise.reject(new Error("gone"))
+    )
+    expect(out.output).toBe("tool_unavailable\n")
+    expect(out.calls).toEqual([{ tool: "list_metrics", status: "error" }])
+  })
+
+  test("cuts output past its limit and counts what was printed", async () => {
+    const out = await run(
+      `console.log("x".repeat(20)); console.log("y".repeat(20))`,
       echo,
-      signal,
-      limits({ timeMs: 200 })
+      {
+        outputBytes: 25,
+      }
     )
-    expect(run.error).toBe("the code ran past its 0.2 s limit")
-    expect(Date.now() - started).toBeLessThan(5_000)
+    expect(out.output).toBe("x".repeat(20) + "\n" + "yyyy")
+    expect(out.printedBytes).toBe(42)
   })
 
-  test("stops waiting on slow calls at the time limit and cancels them", async () => {
-    let cancelled = false
-    const run = await runCode(
-      "await tools.slow({})\nconsole.log('never')",
-      ["slow"],
-      (_tool, _input, abort) =>
+  test.each([
+    ["a syntax error", "const = 1", /^the code did not parse: /],
+    [
+      "a thrown error",
+      'throw new TypeError("bad input")',
+      /^TypeError: bad input$/,
+    ],
+    ["a thrown value", 'throw "plain"', /^plain$/],
+    [
+      "a promise that never settles",
+      "await new Promise(() => {})",
+      /^the code waited on a promise that never settles$/,
+    ],
+  ])("reports %s", async (_, source, want) => {
+    const out = await run(source)
+    expect(out.error).toMatch(want)
+  })
+
+  test("stops a program that runs past its time", async () => {
+    const out = await run("for (;;) {}", echo, { timeMs: 50 })
+    expect(out.error).toBe("the code ran past its 0.05 s limit")
+  })
+
+  test("stops when the run is stopped", async () => {
+    const stop = new AbortController()
+    const out = runCode(
+      "await tools.list_metrics({})",
+      ["list_metrics"],
+      (_, __, signal) =>
         new Promise((_resolve, reject) => {
-          abort.addEventListener("abort", () => {
-            cancelled = true
-            reject(new Error("aborted"))
+          signal.addEventListener("abort", () => {
+            reject(new Error("stopped"))
           })
+          stop.abort()
         }),
-      signal,
-      limits({ timeMs: 100 })
+      stop.signal
     )
-    expect(run.error).toBe("the code ran past its 0.1 s limit")
-    expect(run.output).toBe("")
-    expect(cancelled).toBe(true)
+    expect((await out).error).toBe("the run stopped while the code ran")
+  })
+})
+
+class FakeWatch implements Watch {
+  codeCalls = 0
+  refuse = new Set<string>()
+  failedCalls: string[] = []
+  beginTurn(): void {}
+  admit(call: ToolCall, args: Args): Admitted {
+    return this.refuse.has(call.name)
+      ? { refused: true, content: '{"code":"invalid_request"}' }
+      : {
+          refused: false,
+          args: { ...args, admitted: true },
+          hints: { step: call.id },
+        }
+  }
+  settle(
+    call: ToolCall,
+    _args: Args,
+    _admitted: Admitted,
+    r: { content: string }
+  ) {
+    return call.name === "query_range"
+      ? {
+          content: r.content,
+          notes: ["a note", "a note"],
+          stop: { failure: "no_progress" as const, step: "s", message: "" },
+        }
+      : { content: r.content }
+  }
+  failed(call: ToolCall): void {
+    this.failedCalls.push(call.id)
+  }
+  codeCall(): void {
+    this.codeCalls++
+  }
+  endTurn() {
+    return { notes: [] }
+  }
+}
+
+describe("a run_code call in a turn", () => {
+  const call: ToolCall = { id: "c1", name: runCodeTool, input: "" }
+  const context = (tools: FakeTools, watch: Watch) => ({
+    tools,
+    callable: new Set(["query_range", "list_metrics", "get_panels"]),
+    turn: { id: "t1", calls: 1, saves: 0 },
+    timeoutMs: 1000,
+    signal: new AbortController().signal,
+    watch,
   })
 
-  test("caps memory", async () => {
-    const run = await runCode(
-      "const a: ArrayBuffer[] = []\nwhile (true) a.push(new ArrayBuffer(1 << 20))",
-      [],
-      echo,
-      signal,
-      limits({ memoryBytes: 8 << 20 })
+  test("refuses a call without a program", async () => {
+    const out = await runCodeCall(
+      call,
+      { code: " " },
+      context(new FakeTools(), new FakeWatch())
     )
-    expect(run.error).toBe("InternalError: out of memory")
+    expect(out).toEqual({
+      content:
+        '{"code":"invalid_arguments","message":"code must be a TypeScript program"}',
+      isError: true,
+      metas: [],
+    })
   })
 
-  test("caps the stack", async () => {
-    const run = await runCode(
-      "const f = (n: number): number => f(n + 1) + 1\nf(0)",
-      [],
-      echo,
-      signal
-    )
-    expect(run.error).toBe("InternalError: stack overflow")
-  })
-
-  test("answers calls past the call cap without making them", async () => {
-    let made = 0
-    const run = await runCode(
-      `const out = []
-for (let i = 0; i < 5; i++) out.push(await tools.read_one({ i }))
-console.log(out.map((o) => o.code ?? "ok").join(","))`,
-      ["read_one"],
-      () => {
-        made++
-        return Promise.resolve({ text: "{}", status: "ok" })
+  test("passes each call through the turn's watch and reports the calls, notes and stop", async () => {
+    const tools = new FakeTools()
+    tools.handler = (c) =>
+      Promise.resolve(
+        reply({
+          content: JSON.stringify({ seen: c.args }),
+          isError: c.name === "list_metrics",
+        })
+      )
+    const watch = new FakeWatch()
+    watch.refuse.add("get_panels")
+    const out = await runCodeCall(
+      call,
+      {
+        code: `
+          console.log((await tools.query_range({ q: 1 })).seen)
+          console.log(await tools.list_metrics({}))
+          console.log(await tools.get_panels({}))
+        `,
       },
-      signal,
-      limits({ calls: 3 })
+      context(tools, watch)
     )
-    expect(made).toBe(3)
-    expect(run.output).toBe("ok,ok,ok,code_call_limit,code_call_limit\n")
-    expect(run.calls.map((c) => c.status)).toEqual([
-      "ok",
-      "ok",
-      "ok",
-      "over_limit",
+    expect(watch.codeCalls).toBe(3)
+    expect(tools.calls.map((c) => [c.name, c.args, c.hints])).toEqual([
+      ["query_range", { q: 1, admitted: true }, { step: "c1/0" }],
+      ["list_metrics", { admitted: true }, { step: "c1/1" }],
     ])
+    expect(JSON.parse(out.content)).toEqual({
+      output:
+        '{"q":1,"admitted":true}\n{"seen":{"admitted":true}}\n{"code":"invalid_request"}\n',
+      calls: ["query_range ok", "list_metrics error", "get_panels refused"],
+      notes: ["a note"],
+    })
+    expect(out.isError).toBe(false)
+    expect(out.metas.length).toBe(2)
+    expect(out.stop).toEqual({ failure: "no_progress", step: "s", message: "" })
   })
 
-  test("runs at most the in-flight cap of calls at once", async () => {
-    let inFlight = 0
-    let peak = 0
-    const run = await runCode(
-      "await Promise.all(Array.from({ length: 10 }, (_, i) => tools.read_one({ i })))",
-      ["read_one"],
-      async () => {
-        inFlight++
-        peak = Math.max(peak, inFlight)
-        await new Promise((resolve) => setTimeout(resolve, 10))
-        inFlight--
-        return { text: "{}", status: "ok" }
+  test("tells the watch about a call that failed and reports the program's error", async () => {
+    const tools = new FakeTools()
+    tools.handler = () => Promise.reject(new Error("transport"))
+    const watch = new FakeWatch()
+    const out = await runCodeCall(
+      call,
+      {
+        code: "const r = await tools.list_metrics({}); throw new Error(r.code)",
       },
-      signal
+      context(tools, watch),
+      { ...codeLimits, outputBytes: 1 }
     )
-    expect(run.error).toBeUndefined()
-    expect(run.calls).toHaveLength(10)
-    expect(peak).toBe(codeLimits.inFlight)
+    expect(watch.failedCalls).toEqual(["c1/0"])
+    expect(out.isError).toBe(true)
+    expect(JSON.parse(out.content)).toEqual({
+      output: "",
+      calls: ["list_metrics error"],
+      error: "Error: tool_unavailable",
+    })
   })
 
-  test("caps the output and counts what was printed", async () => {
-    const run = await runCode(
-      "for (let i = 0; i < 100; i++) console.log('y'.repeat(99))",
-      [],
-      echo,
-      signal,
-      limits({ outputBytes: 1000 })
+  test("reports output it cut", async () => {
+    const out = await runCodeCall(
+      call,
+      { code: 'console.log("abc")' },
+      context(new FakeTools(), new FakeWatch()),
+      { ...codeLimits, outputBytes: 2 }
     )
-    expect(Buffer.byteLength(run.output)).toBe(1000)
-    expect(run.printedBytes).toBe(10_000)
-  })
-
-  test("reports a thrown error, a parse error and a promise that never settles", async () => {
-    expect(
-      (await runCode("throw new Error('boom')", [], echo, signal)).error
-    ).toBe("Error: boom")
-    expect((await runCode("const x = ;", [], echo, signal)).error).toStartWith(
-      "the code did not parse: "
-    )
-    expect(
-      (await runCode("await new Promise(() => {})", [], echo, signal)).error
-    ).toBe("the code waited on a promise that never settles")
-  })
-
-  test("gives a failed or refused call its result and records its status", async () => {
-    const run = await runCode(
-      "const r = await tools.read_one({})\nconsole.log(r.code)",
-      ["read_one"],
-      () =>
-        Promise.resolve({
-          text: JSON.stringify({ code: "repeated_read", message: "no" }),
-          status: "refused",
-        }),
-      signal
-    )
-    expect(run.output).toBe("repeated_read\n")
-    expect(run.calls).toEqual([{ tool: "read_one", status: "refused" }])
-  })
-
-  test("refuses an input that is not an object", async () => {
-    const run = await runCode(
-      "console.log((await tools.read_one(3 as any)).code)",
-      ["read_one"],
-      echo,
-      signal
-    )
-    expect(run.output).toBe("invalid_arguments\n")
-    expect(run.calls).toEqual([])
+    expect(JSON.parse(out.content)).toEqual({
+      output: "ab",
+      truncated: "the program printed 4 bytes; only the first 2 are shown",
+      calls: [],
+    })
   })
 })

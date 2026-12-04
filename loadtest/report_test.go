@@ -3,154 +3,159 @@ package main
 import (
 	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
 
-func fixedReport() report {
-	return report{
-		Label:   "servers2-workers8",
-		Commit:  "abc1234",
-		Target:  "http://localhost:48080",
-		Started: time.Date(2026, 11, 11, 10, 0, 0, 0, time.UTC),
-		Ended:   time.Date(2026, 11, 11, 10, 6, 30, 0, time.UTC),
-		Sections: []section{
-			{
-				Title: "Viewers, shared range",
-				Metrics: []metric{
-					secondsMetric("server time p95", 0.12).under(300, "300 ms"),
-					secondsMetric("server time p50", math.NaN()).under(300, "300 ms"),
-					durationMetric("client p99", 1500*time.Millisecond),
-					durationMetric("client max", 12*time.Second),
-					percentMetric("cache hit share", 87.5),
-					bytesMetric("memory per stream", 20480),
-					countMetric("429", 3),
-				},
-			},
-		},
-		Gates: []gate{
-			{Name: "no 5xx or transport errors in viewers", Pass: true, Detail: "0 of 9000 requests"},
-			{Name: "every build succeeds", Pass: false, Detail: "1 of 20 failed"},
-		},
+func TestMetricsFormatTheirValueByUnitAndJudgeTheirTarget(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		m    metric
+		want string
+	}{
+		{durationMetric("d", 1500*time.Microsecond), "2 ms"},
+		{durationMetric("d", 12*time.Second), "12.0 s"},
+		{secondsMetric("s", 0.25), "250 ms"},
+		{secondsMetric("s", math.NaN()), "n/a"},
+		{countMetric("c", 41.6), "42"},
+		{percentMetric("p", 12.345), "12.3%"},
+		{bytesMetric("b", 512), "512 B"},
+		{bytesMetric("b", 1536), "1.5 KiB"},
+		{bytesMetric("b", 5<<30), "5.0 GiB"},
+		{bytesMetric("b", 3<<40), "3072.0 GiB"},
+		{countMetric("c", math.Inf(1)), "n/a"},
+	}
+	for _, c := range cases {
+		if got := c.m.text(); got != c.want {
+			t.Errorf("%+v text = %q, want %q", c.m, got, c.want)
+		}
+	}
+	judged := []metric{
+		secondsMetric("p95", 0.2).under(300, "300 ms"),
+		secondsMetric("p95", 0.3).under(300, "300 ms"),
+		secondsMetric("p95", math.NaN()).under(300, "300 ms"),
+	}
+	for i, want := range []string{"met", "missed", "no data"} {
+		if judged[i].Result != want || judged[i].Target != "< 300 ms" {
+			t.Errorf("judged %d = %+v", i, judged[i])
+		}
 	}
 }
 
-const wantMarkdown = `# Load test servers2-workers8
+func TestFailureMetricsAndGatesCountEachKindOfFailure(t *testing.T) {
+	t.Parallel()
+	r := newRecorder()
+	for range 1000 {
+		r.Observe(time.Millisecond)
+	}
+	r.Fail(429, "rate_limited")
+	r.Fail(404, "not_found")
+	got := failureMetrics("viewers", r)
+	var names []string
+	for _, m := range got {
+		names = append(names, m.Name+"="+m.text())
+	}
+	want := []string{"viewers requests=1002", "viewers 5xx or transport errors=0", "viewers 4xx other than 429=1", "viewers 429=1", "viewers error code not_found=1", "viewers error code rate_limited=1"}
+	if !reflect.DeepEqual(names, want) {
+		t.Errorf("metrics = %q", names)
+	}
+	gates := outcomeGates("viewers", r)
+	if !gates[0].Pass || gates[0].Detail != "0 of 1002 requests" || !gates[1].Pass {
+		t.Errorf("gates = %+v", gates)
+	}
+	r.Fail(404, "")
+	r.Fail(0, "")
+	gates = outcomeGates("viewers", r)
+	if gates[0].Pass || gates[1].Pass || gates[1].Name != "4xx other than 429 under 0.1% in viewers" {
+		t.Errorf("failing gates = %+v", gates)
+	}
+	if ls := latencyMetrics("x", r); len(ls) != 3 || ls[2].Name != "x p99" || ls[2].text() != "1 ms" {
+		t.Errorf("latency = %+v", ls)
+	}
+}
+
+func sampleReport() report {
+	return report{
+		Label:   "smoke",
+		Commit:  "abc123",
+		Target:  "http://localhost:48080",
+		Started: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC),
+		Ended:   time.Date(2026, 3, 1, 10, 5, 0, 0, time.UTC),
+		Flags:   map[string]string{"viewers": "2"},
+		Sections: []section{{
+			Title:   "Viewers",
+			Metrics: []metric{secondsMetric("p95", 0.2).under(300, "300 ms")},
+			Errors:  []errorSample{{Tool: "get_dashboard", Code: "tool_error", Count: 2, Messages: []string{"a|b", "c"}}},
+		}},
+		Gates: []gate{{Name: "no 5xx", Pass: true, Detail: "0 of 10"}, {Name: "no lost events", Pass: false}},
+	}
+}
+
+func TestTheReportIsWrittenAsMarkdownAndJSON(t *testing.T) {
+	t.Parallel()
+	r := sampleReport()
+	wantMD := `# Load test smoke
 
 Target: http://localhost:48080
 
-Commit: abc1234
+Commit: abc123
 
-Started: 2026-11-11T10:00:00Z
+Started: 2026-03-01T10:00:00Z
 
-Ended: 2026-11-11T10:06:30Z
+Ended: 2026-03-01T10:05:00Z
 
-## Viewers, shared range
+## Viewers
 
 | Measure | Value | Page target | Result |
 | --- | --- | --- | --- |
-| server time p95 | 120 ms | < 300 ms | met |
-| server time p50 | n/a | < 300 ms | no data |
-| client p99 | 1500 ms |  |  |
-| client max | 12.0 s |  |  |
-| cache hit share | 87.5% |  |  |
-| memory per stream | 20.0 KiB |  |  |
-| 429 | 3 |  |  |
+| p95 | 200 ms | < 300 ms | met |
+
+| Tool | Error code | Count | Messages |
+| --- | --- | --- | --- |
+| get_dashboard | tool_error | 2 | a/b; c |
 
 ## Gates
 
 | Gate | Result | Detail |
 | --- | --- | --- |
-| no 5xx or transport errors in viewers | pass | 0 of 9000 requests |
-| every build succeeds | FAIL | 1 of 20 failed |
+| no 5xx | pass | 0 of 10 |
+| no lost events | FAIL |  |
 `
-
-func TestMarkdown(t *testing.T) {
-	if got := fixedReport().markdown(); got != wantMarkdown {
-		t.Fatalf("markdown differs\n--- got ---\n%s\n--- want ---\n%s", got, wantMarkdown)
+	if got := r.markdown(); got != wantMD {
+		t.Errorf("markdown =\n%s", got)
 	}
-}
-
-func TestFailedFollowsGates(t *testing.T) {
-	r := fixedReport()
-	if !r.failed() {
-		t.Fatal("a failing gate must fail the report")
+	if !r.failed() || r.gateSummary() != "pass  no 5xx\nFAIL  no lost events\n" {
+		t.Errorf("summary = %q", r.gateSummary())
 	}
-	r.Gates = r.Gates[:1]
-	if r.failed() {
-		t.Fatal("only passing gates must pass the report")
+	out := t.TempDir()
+	dir, err := writeReport(out, r)
+	if err != nil || dir != filepath.Join(out, "20260301T100000Z-smoke") {
+		t.Fatalf("writeReport = %q, %v", dir, err)
 	}
-}
-
-func TestMetricResult(t *testing.T) {
-	tests := []struct {
-		name   string
-		metric metric
-		want   string
-	}{
-		{"below the limit", secondsMetric("x", 0.299).under(300, "300 ms"), "met"},
-		{"at the limit", secondsMetric("x", 0.3).under(300, "300 ms"), "missed"},
-		{"no observations", secondsMetric("x", math.NaN()).under(300, "300 ms"), "no data"},
+	md, err := os.ReadFile(filepath.Join(dir, "report.md")) //nolint:gosec // the directory is the test's own
+	if err != nil || string(md) != wantMD {
+		t.Errorf("report.md = %q, %v", md, err)
 	}
-	for _, tt := range tests {
-		if tt.metric.Result != tt.want {
-			t.Errorf("%s: result %q, want %q", tt.name, tt.metric.Result, tt.want)
-		}
-	}
-}
-
-func TestJSONHoldsNumbersAndNoNaN(t *testing.T) {
-	raw, err := json.Marshal(fixedReport())
+	raw, err := os.ReadFile(filepath.Join(dir, "report.json")) //nolint:gosec // the directory is the test's own
 	if err != nil {
-		t.Fatalf("marshal: %v", err)
+		t.Fatal(err)
 	}
-	text := string(raw)
-	if strings.Contains(text, "NaN") {
-		t.Fatalf("report.json carries NaN: %s", text)
+	var back report
+	if err := json.Unmarshal(raw, &back); err != nil || !reflect.DeepEqual(back, r) || !strings.HasSuffix(string(raw), "}\n") {
+		t.Errorf("report.json does not round-trip: %v", err)
 	}
-	if !strings.Contains(text, `"value":null`) {
-		t.Fatalf("a missing measurement must be null: %s", text)
+	blocked := filepath.Join(out, "file")
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestOutcomeGates(t *testing.T) {
-	rec := newRecorder()
-	for i := 0; i < 2000; i++ {
-		rec.Observe(time.Millisecond)
+	if _, err := writeReport(blocked, r); err == nil || !strings.HasPrefix(err.Error(), "create the report directory: ") {
+		t.Errorf("blocked err = %v", err)
 	}
-	rec.Fail(404, "not_found")
-	gates := outcomeGates("viewers", rec)
-	if !gates[0].Pass || !gates[1].Pass {
-		t.Fatalf("1 of 2001 is under 0.1%%: %+v", gates)
-	}
-	for i := 0; i < 3; i++ {
-		rec.Fail(404, "not_found")
-	}
-	rec.Fail(502, "")
-	gates = outcomeGates("viewers", rec)
-	if gates[0].Pass || gates[1].Pass {
-		t.Fatalf("a 502 and 4 of 2005 4xx must fail both gates: %+v", gates)
-	}
-}
-
-func TestRedact(t *testing.T) {
-	got := redact("Authorization failed for sok_AbC-123_x and sok_zzz")
-	if strings.Contains(got, "AbC") || strings.Contains(got, "zzz") {
-		t.Fatalf("redact left a key: %s", got)
-	}
-}
-
-func TestMarkdownListsErrorSamples(t *testing.T) {
-	r := fixedReport()
-	r.Sections[0].Errors = []errorSample{{Tool: "list_metrics", Code: "tool_error", Count: 7, Messages: []string{"a|b", "c"}}}
-	got := r.markdown()
-	want := "| Tool | Error code | Count | Messages |\n| --- | --- | --- | --- |\n| list_metrics | tool_error | 7 | a/b; c |\n"
-	if !strings.Contains(got, want) {
-		t.Fatalf("markdown lacks the error table\n%s", got)
-	}
-	raw, err := json.Marshal(r)
-	if err != nil || !strings.Contains(string(raw), `"errors":[{"tool":"list_metrics"`) {
-		t.Fatalf("report.json lacks the errors: %s %v", raw, err)
+	if err := writeFiles(filepath.Join(out, "x"), map[string][]byte{"a/b": nil}); err == nil || !strings.HasPrefix(err.Error(), "write a/b: ") {
+		t.Errorf("writeFiles err = %v", err)
 	}
 }

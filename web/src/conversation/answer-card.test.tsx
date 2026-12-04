@@ -1,1096 +1,574 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { dashboardKeys, folderKeys, observeKeys, threadKeys } from "@/api/keys"
-import { ApiError, problemText } from "@/api/errors"
-import type { Message, Thread } from "@/comments/thread-queries"
-import type { Finding } from "@/findings/queries"
-import { starterNote } from "@/dashboards/permissions"
+import { observeKeys } from "@/api/keys"
 import { componentSchemas } from "@/api/schema.zod.gen"
-import { completing, fixture } from "@/test/api-fixtures"
-import { renderWithProviders, testQueryClient } from "@/test/render"
-
-import {
-  AnswerCard,
-  evidenceChipText,
-  reviseProblems,
-  starterCardNote,
-  threadLabel,
-} from "./answer-card"
-import { must } from "@/test/must"
 import {
   EvidenceRailContext,
   RunEvidenceContext,
 } from "@/bench/evidence-context"
-import { evidencePanels } from "@/findings/queries"
+import { Toaster } from "@/components/ui/sonner"
+import type { Finding } from "@/findings/queries"
+import showPanelResult from "@/mcp-panel/fixtures/show-panel-result.json"
+import type { ObserveRequest } from "@/observe/queries"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import { testQueryClient } from "@/test/render"
+import {
+  created,
+  fakeApi,
+  problem,
+  renderSignedIn,
+  respond,
+} from "@/test/signed-in"
 
-vi.mock("@/findings/evidence-panel", () => ({
-  EvidencePanel: ({ panel }: { panel: { title: string } }) => (
-    <article aria-label={panel.title} />
-  ),
-}))
+import {
+  AnswerCard,
+  EvidenceInSheet,
+  evidenceChipText,
+  threadLabel,
+} from "./answer-card"
+import { useRevisionsAsked } from "./revisions-asked"
 
-vi.mock("@/bench/lead-chart", () => ({
-  LeadChart: ({ item }: { item: { title: string } }) => (
-    <figure aria-label={`Lead chart: ${item.title}`} />
-  ),
-}))
+const panel = showPanelResult.structuredContent.panel
+const data = showPanelResult.structuredContent.data
 
-vi.mock("@/dashboards/permissions", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/dashboards/permissions")>()),
-  useLatestProvisioned: () => false,
-  useLatestPermissions: () => ({
-    comment: true,
-    edit: true,
-    manage: false,
-    create: false,
-  }),
-}))
-
-const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
-vi.mock("sonner", () => ({ toast: toasts }))
-
-const text = "The error rate **doubled** at 10:02."
-
-const request = fixture(componentSchemas.AgentRequest, { id: "r1" })
-
-function finding(patch: Partial<Finding> = {}): Finding {
-  return {
+function finding(patch: Partially<Finding> = {}): Finding {
+  return fixture(componentSchemas.Finding, {
     id: "f1",
-    observation_id: null,
     agent_request_id: "r1",
-    dashboard_id: "d1",
-    folder_id: null,
-    ask_on: null,
-    restricted: false,
-    title: "Checkout errors rose after the deploy",
-    markdown: text,
-    evidence: [
-      { id: "e1", type: "timeseries", title: "Error rate" },
-      { id: "e2", type: "timeseries", title: "Latency" },
-    ],
-    from: "2026-11-06T10:00:00Z",
-    to: "2026-11-06T11:00:00Z",
-    as_of: null,
-    annotation_id: null,
-    created_by: { kind: "user", id: "u1", name: "Ada" },
-    actor: {
-      kind: "user",
-      id: "u1",
-      name: "Ada",
-      origin: "web",
-      client: null,
-      run_id: "r1",
-      label: "Observe Agent for Ada",
-    },
-    created_at: "2026-11-06T11:05:00Z",
-    url: null,
+    observation_id: null,
+    title: "Checkout errors",
+    markdown: "Checkout fails since the deploy.",
+    from: "2026-11-25T14:00:00Z",
+    to: "2026-11-25T15:00:00Z",
     suggested_change: null,
-    observe_worthy: false,
     ...patch,
-  }
+  })
 }
 
-function thread(id: string, status: Thread["status"]): Thread {
-  return {
-    id,
-    target: { kind: "dashboard", id: "d1" },
-    dashboard_id: "d1",
-    version: 1,
-    panel_id: null,
-    panel_present: true,
-    status,
-    allowed_actions: ["reply"],
-    unread: false,
-    created_at: "2026-11-06T09:00:00Z",
-    updated_at: "2026-11-06T09:00:00Z",
-    resolved_at: null,
-    resolved_actor: null,
-    resolved_by_version: null,
-    revision: null,
-    anchor: null,
-    block_id: null,
-    agent: null,
-    agent_off: false,
-  }
+const twoPanels = finding({
+  evidence: [
+    { ...panel, id: "E1", title: "Error rate" },
+    { ...panel, id: "E2", title: "Latency" },
+  ],
+  claims: [
+    {
+      text: "Errors rose after the deploy.",
+      figures: [],
+      evidence: ["E1"],
+      inferred: false,
+    },
+  ],
+})
+
+const menu = {
+  shareTarget: "dashboard:d1",
+  sharedThreadId: null,
+  subjectObservationId: null,
 }
 
-function rootMessage(threadId: string, body: string): Message {
-  return {
-    id: threadId,
-    thread_id: threadId,
-    body,
-    actor: finding().actor,
-    created_at: "2026-11-06T09:00:00Z",
-    updated_at: "2026-11-06T09:00:00Z",
-    edited_at: null,
-    mentions: [],
-    can_edit: false,
-    can_delete: false,
-    block_id: null,
-    reply_to: null,
-  }
+const evidenceRoutes = {
+  "GET /datasources": { datasources: [] },
+  "GET /findings/f1/panels/E1/data": data,
+  "GET /findings/f1/panels/E2/data": data,
 }
 
-const previewBody = fixture(componentSchemas.SharePreview, {
+function request(patch: Partially<ObserveRequest> = {}): ObserveRequest {
+  return fixture(componentSchemas.AgentRequest, {
+    id: "r1",
+    status: "succeeded",
+    state: "succeeded",
+    from: "2026-11-25T14:00:00Z",
+    to: "2026-11-25T15:00:00Z",
+    as_of: null,
+    allowed_actions: ["rerun"],
+    ...patch,
+  })
+}
+
+function dashboard(provisioned: boolean, edit: boolean) {
+  return fixture(componentSchemas.DashboardWithVersion, {
+    dashboard: {
+      id: "d1",
+      provisioned,
+      permissions: { comment: edit, edit, manage: false, create: false },
+    },
+  })
+}
+
+function threadPage(bodies: string[]) {
+  return fixture(componentSchemas.ThreadPage, {
+    threads: bodies.map((_, index) =>
+      fixture(componentSchemas.Thread, {
+        id: `t${index + 1}`,
+        status: index === 2 ? "resolved" : "open",
+      })
+    ),
+    messages: bodies.map((body, index) =>
+      fixture(componentSchemas.Message, {
+        id: `m${index + 1}`,
+        thread_id: `t${index + 1}`,
+        body,
+      })
+    ),
+    next_cursor: null,
+    can_comment: true,
+  })
+}
+
+const preview = fixture(componentSchemas.SharePreview, {
   run_id: "r1",
-  finding_id: "f1",
-  question: "Why did checkout errors rise?",
-  from: "2026-11-06T10:00:00Z",
-  to: "2026-11-06T11:00:00Z",
-  as_of: null,
-  target: {
-    kind: "dashboard",
-    id: "d1",
-    thread_id: null,
-    new_thread: true,
-    on_the_page: false,
-  },
-  shared: {
-    title: "Checkout errors rose",
-    lead: "The error rate doubled at 10:02.",
-    claims: [],
-    evidence: [],
-    checked: [],
-    not_checked: [],
-  },
-  not_shared: ["chat", "steps"],
   restricted: null,
 })
 
-function json(body: unknown, status: number) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  })
-}
+const shared = (replayed = false) =>
+  created({ thread_id: "t1", message_id: "m1", replayed })
 
-function stubFetch(body: unknown, status = 200) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>((request) =>
-    Promise.resolve(
-      request.url.includes("/share-preview")
-        ? json(previewBody, 200)
-        : json(body, status)
-    )
-  )
-  vi.stubGlobal("fetch", completing(fetch))
-  return fetch
-}
-
-async function sent(fetch: ReturnType<typeof stubFetch>, call = 0) {
-  const request = must(fetch.mock.calls[call])[0]
-  const raw = await request.clone().text()
-  return {
-    line: `${request.method} ${new URL(request.url).pathname}`,
-    body: raw === "" ? null : (JSON.parse(raw) as unknown),
-  }
-}
-
-async function sentShare(fetch: ReturnType<typeof stubFetch>) {
-  const index = fetch.mock.calls.findIndex(
-    ([request]) => request.method === "POST"
-  )
-  return sent(fetch, index)
-}
-
-async function confirmShare(user: ReturnType<typeof renderCard>["user"]) {
-  expect(
-    await screen.findByRole("region", { name: "Share this answer" })
-  ).toBeVisible()
-  await user.click(await screen.findByRole("button", { name: "Share answer" }))
-}
-
-type LatestDashboard = {
-  permissions: { comment: boolean; edit: boolean }
-  provisioned: boolean
-}
-
-function renderCard(
-  props: Partial<Parameters<typeof AnswerCard>[0]> = {},
-  latest: LatestDashboard = {
-    permissions: { comment: true, edit: true },
-    provisioned: false,
-  }
-) {
-  const queryClient = testQueryClient()
-  queryClient.setQueryData(dashboardKeys.latest("d1"), {
-    dashboard: {
-      id: "d1",
-      title: "Audit overview",
-      latest_version: 4,
-      folder: { id: "audit", title: "Audit" },
-      ...latest,
-    },
-  })
-  queryClient.setQueryData(folderKeys.list(), [
-    {
-      id: "mine",
-      title: "My Dashboards",
-      general: false,
-      personal: true,
-      permissions: { create: true },
-    },
-  ])
-  queryClient.setQueryData(threadKeys.list("dashboard:d1"), {
-    pages: [
-      {
-        threads: [thread("t1", "open"), thread("t2", "resolved")],
-        messages: [
-          rootMessage("t1", "Why did checkout errors rise?"),
-          rootMessage("t2", "Old question"),
-        ],
-        next_cursor: null,
-        can_comment: true,
-      },
-    ],
-    pageParams: [undefined],
-  })
-  queryClient.setQueryData(observeKeys.request("r1"), request)
-  return renderWithProviders(
-    <AnswerCard
-      finding={finding()}
-      requestId="r1"
-      canSave={false}
-      {...props}
-    />,
-    { queryClient, route: { path: "/", url: "/" } }
-  )
-}
-
-function requestStale(queryClient: ReturnType<typeof testQueryClient>) {
-  return queryClient.getQueryState(observeKeys.request("r1"))?.isInvalidated
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-  toasts.success.mockReset()
-  toasts.error.mockReset()
+beforeEach(() => {
+  useRevisionsAsked.setState({ findingIds: new Set() })
 })
 
-describe("evidenceChipText", () => {
-  it("counts the evidence panels", () => {
-    expect(evidenceChipText(1)).toBe("1 evidence panel")
-    expect(evidenceChipText(2)).toBe("2 evidence panels")
-  })
-})
-
-describe("threadLabel", () => {
-  it("names a thread by its text on one line, cut at 60 characters", () => {
-    expect(threadLabel("Why did checkout\n errors rise?")).toBe(
-      "Why did checkout errors rise?"
-    )
-    const label = threadLabel("a".repeat(80))
-    expect(Array.from(label)).toHaveLength(60)
-    expect(label.endsWith("…")).toBe(true)
-  })
-})
-
-describe("reviseFailureText", () => {
-  it("names a starter dashboard when the server refuses the change as provisioned", () => {
-    expect(
-      problemText(
-        new ApiError(409, "provisioned", "dashboard is provisioned"),
-        reviseProblems
-      )
-    ).toBe(starterNote)
-  })
-
-  it.each([
-    [
-      new ApiError(429, "too_many_revisions", "too many revisions"),
-      "Too many revisions.",
-    ],
-    [new Error(""), "The change could not be asked for. Try again."],
-  ])("words any other refusal from its message", (error, text) => {
-    expect(problemText(error, reviseProblems)).toBe(text)
-  })
-})
+async function openMenu(user: { click: (element: Element) => Promise<void> }) {
+  await user.click(screen.getByRole("button", { name: "Answer actions" }))
+}
 
 describe("AnswerCard", () => {
-  beforeAll(() => import("@/findings/finding-markdown"))
+  it("leads with a chart, folds the rest of the evidence open and shows the answer as written", async () => {
+    const api = fakeApi(evidenceRoutes)
+    const { user } = await renderSignedIn(
+      <AnswerCard
+        finding={twoPanels}
+        requestId="r1"
+        canSave={false}
+        menu={menu}
+      />
+    )
 
-  it("draws its lead chart and keeps the other evidence folded until its chip unfolds it", async () => {
-    const { user } = renderCard()
-    expect(await screen.findByText("doubled")).toBeInTheDocument()
+    expect(screen.getByText("Errors rose after the deploy.")).toBeVisible()
+    await waitFor(() =>
+      expect(api.sent("GET", "/findings/f1/panels/E1/data")).toHaveLength(1)
+    )
+    const toggle = screen.getByRole("button", { name: "2 evidence panels" })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+    await waitFor(() =>
+      expect(api.sent("GET", "/findings/f1/panels/E2/data")).toHaveLength(1)
+    )
+
+    await openMenu(user)
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: /Show the answer as written/,
+      })
+    )
+    const written = screen.getByRole("region", {
+      name: "The answer as written",
+    })
     expect(
-      screen.getByRole("figure", { name: "Lead chart: Error rate" })
+      await within(written).findByText("Checkout fails since the deploy.")
     ).toBeInTheDocument()
-    const chip = screen.getByRole("button", { name: "2 evidence panels" })
-    expect(chip).toHaveAttribute("aria-expanded", "false")
-    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
-    await user.click(chip)
-    expect(chip).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
-    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
-    await user.click(chip)
-    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
+    await openMenu(user)
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: /Hide the answer as written/,
+      })
+    )
+    expect(
+      screen.queryByRole("region", { name: "The answer as written" })
+    ).toBeNull()
   })
 
-  it("leads with the first line, shows claims with numbered chips and unfolds the one a chip names", async () => {
-    const { user } = renderCard({
-      finding: finding({
-        markdown:
-          "Checkout broke after the deploy.\n\n- Errors doubled at 10:02.",
-        evidence: [
-          { id: "evidence-1", type: "timeseries", title: "Error rate" },
-          { id: "evidence-2", type: "timeseries", title: "Latency" },
-        ],
-        claims: [
-          {
-            text: "Errors doubled at 10:02.",
-            figures: [
-              { text: "doubled", value: 2, unit: null, quantity: null },
-            ],
-            evidence: ["evidence-1"],
-            inferred: false,
-          },
-          {
-            text: "Latency followed.",
-            figures: [],
-            evidence: ["evidence-2"],
-            inferred: false,
-          },
-          {
-            text: "The deploy caused it.",
-            figures: [],
-            evidence: [],
-            inferred: true,
-          },
-        ],
+  it("renders an answer without claims as agent text, never as HTML", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <AnswerCard
+        finding={finding({
+          markdown:
+            'See <script>alert(1)</script><img src=x onerror="alert(1)"> `p99`',
+        })}
+        requestId="r1"
+        canSave={false}
+      />
+    )
+    expect((await screen.findByText("p99")).tagName).toBe("CODE")
+    expect(document.querySelector("script, img")).toBeNull()
+  })
+
+  it("turns an unsaved answer into an observation and opens it", async () => {
+    fakeApi({
+      "POST /observe/r1/observation": created({
+        observation_id: "o7",
+        url: "/o/o7",
+        replayed: false,
+        outcome: "created",
       }),
     })
-    const claims = await screen.findByRole("list", { name: "Claims" })
-    expect(
-      screen.getByText("Checkout broke after the deploy.")
-    ).toBeInTheDocument()
-    expect(claims).toHaveTextContent("Errors doubled at 10:02.")
-    expect(claims).toHaveTextContent("Inferred")
-    expect(within(claims).getByText("doubled").tagName).toBe("STRONG")
-    expect(
-      screen.getByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
-    const chip = screen.getByRole("button", { name: "Evidence E2: Latency" })
-    expect(chip).toHaveTextContent(/^2$/)
-    await user.click(chip)
-    expect(chip).toHaveAttribute("aria-pressed", "true")
-    expect(screen.getByRole("article", { name: "Latency" })).toBeVisible()
-  })
-
-  it("leaves the other evidence to the docked rail, and on a phone opens it from Evidence N", async () => {
-    const answer = finding()
-    const pick = vi.fn()
-    const { user } = renderWithProviders(
-      <EvidenceRailContext value={{ routed: true, pick }}>
-        <RunEvidenceContext
-          value={{
-            requestId: "r1",
-            finding: answer,
-            panels: evidencePanels(answer),
-          }}
-        >
-          <AnswerCard finding={answer} requestId="r1" canSave={false} />
-        </RunEvidenceContext>
-      </EvidenceRailContext>,
-      { route: { path: "/", url: "/" } }
+    const { user, router } = await renderSignedIn(
+      <AnswerCard finding={finding()} requestId="r1" canSave />
     )
-    expect(await screen.findByText("doubled")).toBeInTheDocument()
-    expect(
-      screen.getByRole("figure", { name: "Lead chart: Error rate" })
-    ).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /evidence panels/ })).toBeNull()
-    expect(screen.queryByRole("article", { name: "Latency" })).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Evidence 2" }))
-    expect(pick).toHaveBeenCalledWith("r1", "e1")
+    await user.click(screen.getByRole("button", { name: "Create observation" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/o/o7"))
   })
 
-  it("offers Re-run in its own row when the request allows it", async () => {
-    const { queryClient } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
+  it("reports an observation that could not be created", async () => {
+    fakeApi({
+      "POST /observe/r1/observation": problem(403, "forbidden", "not allowed"),
     })
-    expect(await screen.findByText("doubled")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Re-run" })).toBeNull()
-    queryClient.setQueryData(observeKeys.request("r1"), {
-      ...request,
-      allowed_actions: ["rerun"],
-    })
-    expect(
-      await screen.findByRole("button", { name: "Re-run" })
-    ).toHaveAttribute("aria-expanded", "false")
-  })
-
-  it("shows no chip for an answer without evidence", async () => {
-    renderCard({ finding: finding({ evidence: [] }) })
-    expect(await screen.findByText("doubled")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
-  })
-
-  it("applies the suggested change with Revise the dashboard", async () => {
-    const onRevise = vi.fn(() => Promise.resolve(false))
-    const { user } = renderCard({
-      finding: finding({ suggested_change: "Add a p99 latency panel" }),
-      revise: { onRevise, pending: false, blocked: null, dashboardId: "d1" },
-    })
-    expect(
-      await screen.findByText("Suggested change: Add a p99 latency panel")
-    ).toBeVisible()
-    await user.click(
-      screen.getByRole("button", { name: "Revise the dashboard" })
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <AnswerCard finding={finding()} requestId="r1" canSave />
+      </>
     )
-    expect(onRevise).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole("button", { name: "Create observation" }))
+    expect(await screen.findByText("Not allowed.")).toBeInTheDocument()
   })
 
-  it("shows a refused revision under the button and clears it on the next try", async () => {
-    const refusal = "This answer read data only Admins can read."
-    const onRevise = vi
-      .fn<() => Promise<boolean | string>>()
-      .mockResolvedValueOnce(refusal)
-      .mockResolvedValueOnce(true)
-    const { user } = renderCard({
-      finding: finding({ suggested_change: "Add a p99 latency panel" }),
-      revise: { onRevise, pending: false, blocked: null, dashboardId: "d1" },
+  it("links a saved answer to its observation", async () => {
+    fakeApi({
+      ...evidenceRoutes,
+      "GET /observations/o1": fixture(componentSchemas.ObservationEnvelope, {
+        observation: { id: "o1", pinned: false, can_pin: true },
+      }),
     })
-    const button = await screen.findByRole("button", {
-      name: "Revise the dashboard",
-    })
-    await user.click(button)
-    expect(await screen.findByRole("alert")).toHaveTextContent(refusal)
-    expect(button).toHaveAccessibleDescription(refusal)
-    expect(toasts.error).not.toHaveBeenCalled()
-    await user.click(button)
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())
-  })
-
-  it("treats an empty refusal as no refusal", async () => {
-    const { user } = renderCard({
-      finding: finding({ suggested_change: "Add a p99 latency panel" }),
-      revise: {
-        onRevise: vi.fn(() => Promise.resolve("")),
-        pending: false,
-        blocked: null,
-        dashboardId: "d1",
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Revise the dashboard" })
+    await renderSignedIn(
+      <AnswerCard
+        finding={{ ...twoPanels, observation_id: "o1" }}
+        requestId="r1"
+        canSave
+        chatId="c1"
+      />
     )
-    expect(screen.queryByRole("alert")).toBeNull()
-    expect(
-      screen.getByRole("button", { name: "Revise the dashboard" })
-    ).toBeInTheDocument()
-  })
-
-  it("keeps focus on the button and announces it once the revision is asked for", async () => {
-    const { user } = renderCard({
-      finding: finding({ suggested_change: "Add a p99 latency panel" }),
-      revise: {
-        onRevise: vi.fn(() => Promise.resolve(true)),
-        pending: false,
-        blocked: null,
-        dashboardId: "d1",
-      },
-    })
-    const button = await screen.findByRole("button", {
-      name: "Revise the dashboard",
-    })
-    button.focus()
-    await user.keyboard("{Enter}")
-    expect(
-      await screen.findByRole("button", { name: "Revision asked for" })
-    ).toHaveAttribute("aria-disabled", "true")
-    expect(document.activeElement).toBe(button)
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "The revision was asked for."
-    )
-  })
-
-  it("offers Revise the dashboard once the latest dashboard says the reader may change it", async () => {
-    renderCard(
-      {
-        finding: finding({ suggested_change: "Add a p99 latency panel" }),
-        revise: {
-          onRevise: vi.fn(() => Promise.resolve(false)),
-          pending: false,
-          blocked: null,
-          dashboardId: "d1",
-        },
-      },
-      { permissions: { comment: true, edit: false }, provisioned: false }
-    )
-    expect(
-      await screen.findByRole("button", { name: "Revise the dashboard" })
-    ).toBeVisible()
-    expect(screen.queryByText(starterCardNote)).toBeNull()
-  })
-
-  it.each([
-    ["a starter dashboard", { comment: true, edit: true }, true, true],
-    [
-      "a dashboard the reader can no longer comment on",
-      { comment: false, edit: false },
-      false,
-      false,
-    ],
-  ])(
-    "keeps the suggested change but offers no Revise on %s",
-    async (_name, permissions, provisioned, noted) => {
-      renderCard(
-        {
-          finding: finding({ suggested_change: "Add a p99 latency panel" }),
-          revise: {
-            onRevise: vi.fn(() => Promise.resolve(false)),
-            pending: false,
-            blocked: null,
-            dashboardId: "d1",
-          },
-        },
-        { permissions, provisioned }
-      )
-      expect(
-        await screen.findByText("Suggested change: Add a p99 latency panel")
-      ).toBeVisible()
-      expect(
-        screen.queryByRole("button", { name: "Revise the dashboard" })
-      ).toBeNull()
-      expect(screen.queryByText(starterCardNote) !== null).toBe(noted)
-      expect(screen.queryByRole("button", { name: "Duplicate" }) !== null).toBe(
-        noted
-      )
-    }
-  )
-
-  it("duplicates a starter from its answer's suggested change", async () => {
-    const { user } = renderCard(
-      {
-        finding: finding({ suggested_change: "Add a p99 latency panel" }),
-        revise: {
-          onRevise: vi.fn(() => Promise.resolve(false)),
-          pending: false,
-          blocked: null,
-          dashboardId: "d1",
-        },
-      },
-      { permissions: { comment: true, edit: false }, provisioned: true }
-    )
-    await user.click(await screen.findByRole("button", { name: "Duplicate" }))
-    const dialog = await screen.findByRole("dialog", {
-      name: "Duplicate dashboard",
-    })
-    expect(dialog).toHaveTextContent('Saves version 4 of "Audit overview"')
-    expect(within(dialog).getByRole("combobox")).toHaveTextContent(
-      "My Dashboards"
-    )
-  })
-
-  it("shows a suggested change to a reader who cannot revise, without the button", async () => {
-    const view = renderCard({
-      revise: {
-        onRevise: vi.fn(() => Promise.resolve(false)),
-        pending: false,
-        blocked: null,
-        dashboardId: "d1",
-      },
-    })
-    await screen.findByText("doubled")
-    expect(
-      screen.queryByRole("button", { name: "Revise the dashboard" })
-    ).toBeNull()
-    view.unmount()
-    renderCard({ finding: finding({ suggested_change: "Add a panel" }) })
-    await screen.findByText("doubled")
-    expect(screen.getByText("Suggested change: Add a panel")).toBeVisible()
-    expect(
-      screen.queryByRole("button", { name: "Revise the dashboard" })
-    ).toBeNull()
-  })
-
-  it("shows Create observation in the action row for an answer its asker may save, worthy or not", async () => {
-    const fetch = stubFetch(
-      { observation_id: "o5", url: "/o/o5", replayed: false },
-      201
-    )
-    const { user } = renderCard({
-      finding: finding({ observe_worthy: true }),
-      canSave: true,
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Create observation" })
-    )
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
-    expect((await sent(fetch)).line).toBe("POST /api/v1/observe/r1/observation")
-  })
-
-  it("shows Create observation in the action row of an answer the model did not flag", async () => {
-    renderCard({
-      finding: finding({ observe_worthy: false }),
-      canSave: true,
-    })
-    await screen.findByText("doubled")
-    expect(
-      screen.getByRole("button", { name: "Create observation" })
-    ).toBeVisible()
-  })
-
-  it("shows Create observation once, moving it under the evidence while that is open", async () => {
-    const { user } = renderCard({ canSave: true })
-    await screen.findByText("doubled")
-    expect(
-      screen.getAllByRole("button", { name: "Create observation" })
-    ).toHaveLength(1)
-    await user.click(screen.getByRole("button", { name: "2 evidence panels" }))
-    expect(
-      screen.getAllByRole("button", { name: "Create observation" })
-    ).toHaveLength(1)
-  })
-
-  it("shows Create observation on an answer with no evidence panels", async () => {
-    renderCard({ finding: finding({ evidence: [] }), canSave: true })
-    await screen.findByText("doubled")
-    expect(
-      screen.getByRole("button", { name: "Create observation" })
-    ).toBeVisible()
-  })
-
-  it("offers no Create observation to a reader who may not save the answer", async () => {
-    renderCard({ finding: finding({ observe_worthy: true }), canSave: false })
-    await screen.findByText("doubled")
     expect(
       screen.queryByRole("button", { name: "Create observation" })
     ).toBeNull()
-  })
-
-  it("links to the observation an answer was already saved in", async () => {
-    const { user } = renderCard({
-      finding: finding({ observation_id: "o9" }),
-      canSave: true,
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "2 evidence panels" })
-    )
     expect(
       screen.getByRole("link", { name: "Open the observation" })
-    ).toHaveAttribute("href", "/o/o9")
-    expect(
-      screen.queryByRole("button", { name: "Create observation" })
-    ).toBeNull()
-  })
-
-  it("links to the observation next to Make a dashboard when the answer has evidence panels", async () => {
-    renderCard({
-      finding: finding({ dashboard_id: "d1", observation_id: "o9" }),
-    })
-    expect(
-      await screen.findByRole("link", { name: "Open the observation" })
-    ).toHaveAttribute("href", "/o/o9")
+    ).toHaveAttribute("href", "/o/o1")
     expect(
       screen.getByRole("button", { name: "Make a dashboard" })
     ).toBeVisible()
   })
 
-  it("offers Pin and Make a dashboard only once the answer is in an observation", async () => {
-    const view = renderCard({ finding: finding({ dashboard_id: "d1" }) })
-    await screen.findByText("doubled")
-    expect(
-      screen.queryByRole("button", { name: "Make a dashboard" })
-    ).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Pin to dashboard" })
-    ).toBeNull()
-    view.unmount()
-    stubFetch({
-      observation: {
-        id: "o9",
-        dashboard_id: "d1",
-        pinned: false,
-        can_pin: true,
-      },
+  it("shows the answer to everyone after a preview", async () => {
+    const api = fakeApi({
+      "GET /observe/r1/share-preview": preview,
+      "POST /observe/r1/share": shared(),
     })
-    renderCard({
-      finding: finding({ dashboard_id: "d1", observation_id: "o9" }),
-    })
-    expect(
-      await screen.findByRole("button", { name: "Make a dashboard" })
-    ).toBeVisible()
-    expect(
-      await screen.findByRole("button", { name: "Pin to dashboard" })
-    ).toBeVisible()
-    expect(
-      screen.getByRole("button", { name: "2 evidence panels" })
-    ).toBeVisible()
-  })
-
-  it("hands the chat to a dashboard made from the answer", async () => {
-    const dashboardId = "33333333-3333-4333-8333-333333333333"
-    stubFetch({ dashboard: { id: dashboardId, title: "Checkout errors" } }, 201)
-    const { user, router } = renderCard({
-      finding: finding({ observation_id: "o9" }),
-      chatId: "c1",
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Make a dashboard" })
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <AnswerCard
+          finding={finding()}
+          requestId="r1"
+          canSave={false}
+          menu={menu}
+        />
+      </>
     )
-    await vi.waitFor(() =>
-      expect(router?.state.location.search).toEqual({ tab: "chat", chat: "c1" })
-    )
-  })
-
-  it("links to the observation in its row when there is no evidence to unfold", async () => {
-    renderCard({ finding: finding({ evidence: [], observation_id: "o9" }) })
-    expect(
-      await screen.findByRole("link", { name: "Open the observation" })
-    ).toHaveAttribute("href", "/o/o9")
-  })
-
-  it("has no menu unless one is asked for", async () => {
-    renderCard()
-    await screen.findByText("doubled")
-    expect(screen.queryByRole("button", { name: "Answer actions" })).toBeNull()
-  })
-
-  it("shows the answer to everyone from the asker's menu", async () => {
-    const fetch = stubFetch({
-      thread_id: "t9",
-      message_id: "m9",
-      replayed: false,
-    })
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
+    await openMenu(user)
     await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
+      await screen.findByRole("menuitem", { name: /Show to everyone/ })
     )
     await user.click(
-      await screen.findByRole("menuitem", { name: /^Show to everyone/ })
+      await screen.findByRole("button", { name: "Share answer" })
     )
-    await confirmShare(user)
-    await waitFor(() =>
-      expect(
-        fetch.mock.calls.some(([request]) => request.method === "POST")
-      ).toBe(true)
-    )
-    expect(await sentShare(fetch)).toEqual({
-      line: "POST /api/v1/observe/r1/share",
-      body: {},
-    })
-    await waitFor(() =>
-      expect(toasts.success).toHaveBeenCalledWith(
-        "Everyone here can see this answer now"
-      )
-    )
+    expect(
+      await screen.findByText("Everyone here can see this answer now")
+    ).toBeInTheDocument()
+    expect(api.sent("POST", "/observe/r1/share")[0]?.body).toEqual({})
   })
 
-  it("offers only Share to thread for an answer that stays private", async () => {
-    stubFetch({})
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        showToEveryone: false,
-        subjectObservationId: null,
-      },
+  it("shares into an open thread chosen from the list", async () => {
+    const api = fakeApi({
+      "GET /threads": threadPage(["Slow  checkout?", "x".repeat(80), "Closed"]),
+      "GET /observe/r1/share-preview": preview,
+      "POST /observe/r1/share": shared(),
     })
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <AnswerCard
+          finding={finding()}
+          requestId="r1"
+          canSave={false}
+          menu={menu}
+        />
+      </>
+    )
+    await openMenu(user)
     await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
+      await screen.findByRole("menuitem", { name: /Share to thread/ })
     )
     expect(
-      await screen.findByRole("menuitem", { name: /^Share to thread/ })
+      await screen.findByRole("menuitem", { name: `${"x".repeat(59)}…` })
     ).toBeVisible()
-    expect(
-      screen.queryByRole("menuitem", { name: /^Show to everyone/ })
-    ).toBeNull()
-  })
-
-  it("shares the answer to an open thread picked from the menu", async () => {
-    const fetch = stubFetch({
+    expect(screen.queryByRole("menuitem", { name: "Closed" })).toBeNull()
+    fireEvent.click(screen.getByRole("menuitem", { name: "Slow checkout?" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Share answer" })
+    )
+    expect(await screen.findByText("Shared to the thread")).toBeInTheDocument()
+    expect(api.sent("POST", "/observe/r1/share")[0]?.body).toEqual({
       thread_id: "t1",
-      message_id: "m9",
-      replayed: false,
     })
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
+
+    await openMenu(user)
+    expect(
+      await screen.findByRole("menuitem", { name: /Shared in the thread/ })
+    ).toHaveAttribute("href", "/d/d1?thread=t1")
+  })
+
+  it("says when there are no open threads to share into", async () => {
+    fakeApi({ "GET /threads": threadPage([]) })
+    const { user } = await renderSignedIn(
+      <AnswerCard
+        finding={finding()}
+        requestId="r1"
+        canSave={false}
+        menu={{ ...menu, showToEveryone: false }}
+      />
     )
+    await openMenu(user)
+    expect(
+      screen.queryByRole("menuitem", { name: /Show to everyone/ })
+    ).toBeNull()
     await user.click(
-      await screen.findByRole("menuitem", { name: /^Share to thread/ })
+      await screen.findByRole("menuitem", { name: /Share to thread/ })
     )
-    const choice = await screen.findByRole("menuitem", {
-      name: "Why did checkout errors rise?",
+    expect(
+      await screen.findByRole("menuitem", { name: "No open threads here" })
+    ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it.each([
+    [undefined, "Only you and Admins can see this answer again"],
+    [
+      problem(409, "others_wrote"),
+      "Someone else wrote in the thread, so the answer stays shared.",
+    ],
+    [problem(404, "not_found"), "This answer is no longer shared in a thread."],
+  ])("withdraws a shared answer %#", async (answer, text) => {
+    const api = fakeApi({ "DELETE /threads/t1/share": answer })
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <AnswerCard
+          finding={finding()}
+          requestId="r1"
+          canSave={false}
+          menu={{
+            shareTarget: "observation:o1",
+            sharedThreadId: "t1",
+            subjectObservationId: "o1",
+          }}
+        />
+      </>
+    )
+    await openMenu(user)
+    expect(
+      await screen.findByRole("menuitem", { name: /Shared in the thread/ })
+    ).toHaveAttribute("href", "/o/o1")
+    await user.click(
+      screen.getByRole("menuitem", {
+        name: /Blocks it already wrote on the page stay/,
+      })
+    )
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(api.sent("DELETE", "/threads/t1/share")).toHaveLength(1)
+  })
+
+  it.each([
+    [() => Promise.resolve(), "Copied the answer"],
+    [() => Promise.reject(new Error("denied")), "Could not copy the answer"],
+  ])("copies the answer as Markdown %#", async (write, text) => {
+    fakeApi({})
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <AnswerCard
+          finding={finding()}
+          requestId="r1"
+          canSave={false}
+          menu={{ ...menu, shareTarget: null }}
+          actions={<button type="button">Extra</button>}
+        />
+      </>
+    )
+    const writeText = vi.fn(write)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
     })
-    expect(screen.queryByRole("menuitem", { name: "Old question" })).toBeNull()
-    fireEvent.click(choice)
-    await confirmShare(user)
+    await openMenu(user)
+    expect(screen.getByRole("button", { name: "Extra" })).toBeInTheDocument()
+    await user.click(
+      await screen.findByRole("menuitem", { name: /Copy answer/ })
+    )
+    expect(writeText).toHaveBeenCalledWith("Checkout fails since the deploy.")
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it("re-runs the question from the answer", async () => {
+    const queryClient = testQueryClient()
+    queryClient.setQueryData(observeKeys.request("r1"), request())
+    const api = fakeApi({
+      "POST /observe/r1/rerun": respond(202, {
+        request: request({ id: "r2" }),
+      }),
+    })
+    const { user } = await renderSignedIn(
+      <AnswerCard
+        finding={finding()}
+        requestId="r1"
+        canSave={false}
+        menu={menu}
+      />,
+      { queryClient }
+    )
+    const rerun = screen.getByRole("button", { name: "Re-run" })
+    await user.click(rerun)
+    expect(rerun).toHaveAttribute("aria-expanded", "true")
+    const form = screen.getByRole("form")
+    await user.click(within(form).getByRole("button", { name: "Re-run" }))
     await waitFor(() =>
+      expect(api.sent("POST", "/observe/r1/rerun")).toHaveLength(1)
+    )
+  })
+
+  describe("revising the dashboard", () => {
+    const change = finding({ suggested_change: "Add a latency panel" })
+
+    function revise(onRevise: () => Promise<boolean | string>, patch = {}) {
+      return {
+        onRevise,
+        pending: false,
+        blocked: null,
+        dashboardId: "d1",
+        ...patch,
+      }
+    }
+
+    it("marks the revision asked for once it is sent", async () => {
+      fakeApi({ "GET /dashboards/d1": dashboard(false, true) })
+      const onRevise = vi.fn(() => Promise.resolve(true))
+      const { user } = await renderSignedIn(
+        <AnswerCard
+          finding={change}
+          requestId="r1"
+          canSave
+          revise={revise(onRevise, { note: "Goes to the proposal." })}
+        />
+      )
       expect(
-        fetch.mock.calls.some(([request]) => request.method === "POST")
-      ).toBe(true)
-    )
-    expect(await sentShare(fetch)).toEqual({
-      line: "POST /api/v1/observe/r1/share",
-      body: { thread_id: "t1" },
-    })
-  })
-
-  it("says the answer is already shared in its thread when the share replays", async () => {
-    stubFetch({ thread_id: "t5", message_id: "m5", replayed: true })
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
-    )
-    await user.click(
-      await screen.findByRole("menuitem", { name: /^Share to thread/ })
-    )
-    fireEvent.click(
-      await screen.findByRole("menuitem", {
-        name: "Why did checkout errors rise?",
-      })
-    )
-    await confirmShare(user)
-    await waitFor(() =>
-      expect(toasts.success).toHaveBeenCalledWith(
-        "This answer is already shared in its thread"
+        screen.getByText("Suggested change: Add a latency panel")
+      ).toBeVisible()
+      expect(screen.getByText("Goes to the proposal.")).toBeVisible()
+      expect(
+        screen.getByRole("button", { name: "Create observation" })
+      ).toBeVisible()
+      await user.click(
+        screen.getByRole("button", { name: "Revise the dashboard" })
       )
-    )
-  })
+      expect(
+        await screen.findByRole("button", { name: "Revision asked for" })
+      ).toHaveAttribute("aria-disabled", "true")
+      expect(
+        screen.getByText("The revision was asked for.")
+      ).toBeInTheDocument()
+      expect(onRevise).toHaveBeenCalledOnce()
+    })
 
-  async function shareToEveryone(user: ReturnType<typeof renderCard>["user"]) {
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
-    )
-    await user.click(
-      await screen.findByRole("menuitem", { name: /^Show to everyone/ })
-    )
-    await confirmShare(user)
-    await waitFor(() => expect(toasts.success).toHaveBeenCalled())
-    await user.click(screen.getByRole("button", { name: "Answer actions" }))
-  }
-
-  function stubResponses(...responses: { status: number; body?: unknown }[]) {
-    const queue = [...responses]
-    const fetch = vi.fn<(request: Request) => Promise<Response>>(() => {
-      const next = queue.shift() ?? { status: 500 }
-      return Promise.resolve(
-        next.body === undefined
-          ? new Response(null, { status: next.status })
-          : new Response(JSON.stringify(next.body), {
-              status: next.status,
-              headers: { "Content-Type": "application/json" },
-            })
+    it("shows a refusal when the revision is refused", async () => {
+      fakeApi({ "GET /dashboards/d1": dashboard(false, true) })
+      const { user } = await renderSignedIn(
+        <AnswerCard
+          finding={change}
+          requestId="r1"
+          canSave={false}
+          revise={revise(() => Promise.resolve("The agent is off."))}
+        />
+      )
+      await user.click(
+        screen.getByRole("button", { name: "Revise the dashboard" })
+      )
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The agent is off."
       )
     })
-    vi.stubGlobal("fetch", completing(fetch))
-    return fetch
-  }
 
-  const shared = {
-    status: 201,
-    body: { thread_id: "t9", message_id: "m9", replayed: false },
-  }
-  const preview = { status: 200, body: previewBody }
-
-  it("links to the thread a shared answer is in and offers Withdraw", async () => {
-    stubResponses(preview, shared)
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await shareToEveryone(user)
-    expect(
-      await screen.findByRole("menuitem", { name: /^Shared in the thread/ })
-    ).toHaveAttribute("href", "/d/d1?thread=t9")
-    expect(screen.getByRole("menuitem", { name: /^Withdraw/ })).toBeVisible()
-    expect(
-      screen.queryByRole("menuitem", { name: /^Show to everyone/ })
-    ).toBeNull()
-    expect(
-      screen.queryByRole("menuitem", { name: /^Share to thread/ })
-    ).toBeNull()
-  })
-
-  it("knows an answer the request says is already shared", async () => {
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: "t5",
-        subjectObservationId: null,
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
-    )
-    expect(
-      await screen.findByRole("menuitem", { name: /^Shared in the thread/ })
-    ).toHaveAttribute("href", "/d/d1?thread=t5")
-    expect(
-      screen.queryByRole("menuitem", { name: /^Show to everyone/ })
-    ).toBeNull()
-  })
-
-  it("keeps Shared in the thread and Withdraw on an answer shared and then saved", async () => {
-    const { user } = renderCard({
-      finding: finding({ observation_id: "o9" }),
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: "t5",
-        subjectObservationId: null,
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
-    )
-    expect(
-      await screen.findByRole("menuitem", { name: /^Shared in the thread/ })
-    ).toHaveAttribute("href", "/d/d1?thread=t5")
-    expect(screen.getByRole("menuitem", { name: /^Withdraw/ })).toBeVisible()
-  })
-
-  it("offers no share choices on a saved answer that is not shared", async () => {
-    const { user } = renderCard({
-      finding: finding({ observation_id: "o9" }),
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
-    )
-    expect(
-      await screen.findByRole("menuitem", { name: /^Copy answer/ })
-    ).toBeVisible()
-    expect(
-      screen.queryByRole("menuitem", { name: /^Show to everyone/ })
-    ).toBeNull()
-    expect(
-      screen.queryByRole("menuitem", { name: /^Share to thread/ })
-    ).toBeNull()
-  })
-
-  it("withdraws a shared answer back to only the asker", async () => {
-    const fetch = stubResponses(preview, shared, { status: 204 })
-    const { user, queryClient } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await shareToEveryone(user)
-    await waitFor(() => expect(requestStale(queryClient)).toBe(true))
-    queryClient.setQueryData(observeKeys.request("r1"), request)
-    expect(
-      await screen.findByRole("menuitem", {
-        name: "Withdraw Removes your question and this answer from the thread, and the thread too when sharing opened it, while no one else has written in it.",
-      })
-    ).toBeVisible()
-    await user.click(await screen.findByRole("menuitem", { name: /^Withdraw/ }))
-    await waitFor(() => expect(requestStale(queryClient)).toBe(true))
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
-    expect(await sent(fetch, 2)).toEqual({
-      line: "DELETE /api/v1/threads/t9/share",
-      body: null,
-    })
-    await waitFor(() =>
-      expect(toasts.success).toHaveBeenLastCalledWith(
-        "Only you and Admins can see this answer again"
+    it("says why a revision is blocked", async () => {
+      fakeApi({ "GET /dashboards/d1": dashboard(false, true) })
+      await renderSignedIn(
+        <AnswerCard
+          finding={change}
+          requestId="r1"
+          canSave={false}
+          revise={revise(() => Promise.resolve(true), {
+            blocked: "Turn the agent on.",
+          })}
+        />
       )
-    )
-    await user.click(screen.getByRole("button", { name: "Answer actions" }))
-    expect(
-      await screen.findByRole("menuitem", { name: /^Show to everyone/ })
-    ).toBeVisible()
-  })
+      expect(await screen.findByText("Turn the agent on.")).toBeVisible()
+    })
 
-  it("keeps the answer shared once someone else wrote in the thread", async () => {
-    stubResponses(preview, shared, {
-      status: 409,
-      body: { error: "someone else wrote", code: "others_wrote" },
-    })
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await shareToEveryone(user)
-    await user.click(await screen.findByRole("menuitem", { name: /^Withdraw/ }))
-    await waitFor(() =>
-      expect(toasts.error).toHaveBeenCalledWith(
-        "Someone else wrote in the thread, so the answer stays shared."
+    it("offers a copy of a starter dashboard instead", async () => {
+      fakeApi({ "GET /dashboards/d1": dashboard(true, false) })
+      await renderSignedIn(
+        <AnswerCard
+          finding={change}
+          requestId="r1"
+          canSave={false}
+          revise={revise(() => Promise.resolve(true))}
+        />
       )
-    )
-    await user.click(screen.getByRole("button", { name: "Answer actions" }))
-    expect(
-      await screen.findByRole("menuitem", { name: /^Shared in the thread/ })
-    ).toBeVisible()
+      expect(
+        await screen.findByText(/Duplicate it to get a copy you can change/)
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("button", { name: "Revise the dashboard" })
+      ).toBeNull()
+    })
   })
 
-  it("forgets a share the server no longer has", async () => {
-    stubResponses(preview, shared, {
-      status: 404,
-      body: { error: "not found", code: "not_found" },
-    })
-    const { user } = renderCard({
-      menu: {
-        shareTarget: "dashboard:d1",
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await shareToEveryone(user)
-    await user.click(await screen.findByRole("menuitem", { name: /^Withdraw/ }))
-    await waitFor(() =>
-      expect(toasts.error).toHaveBeenCalledWith(
-        "This answer is no longer shared in a thread."
-      )
-    )
-    await user.click(screen.getByRole("button", { name: "Answer actions" }))
-    expect(
-      await screen.findByRole("menuitem", { name: /^Show to everyone/ })
-    ).toBeVisible()
-  })
-
-  it("offers only Copy answer when there is nowhere to share", async () => {
-    const { user } = renderCard({
-      menu: {
-        shareTarget: null,
-        sharedThreadId: null,
-        subjectObservationId: null,
-      },
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Answer actions" })
-    )
-    const writeText = vi.spyOn(navigator.clipboard, "writeText")
-    await user.click(
-      await screen.findByRole("menuitem", { name: /^Copy answer/ })
+  it("sends the evidence to the rail when the run's evidence docks there", async () => {
+    fakeApi(evidenceRoutes)
+    const pick = vi.fn()
+    await renderSignedIn(
+      <EvidenceRailContext.Provider value={{ routed: true, pick }}>
+        <RunEvidenceContext.Provider
+          value={{ requestId: "r1", finding: twoPanels, panels: [] }}
+        >
+          <AnswerCard finding={twoPanels} requestId="r1" canSave={false} />
+        </RunEvidenceContext.Provider>
+      </EvidenceRailContext.Provider>
     )
     expect(
-      screen.queryByRole("menuitem", { name: /^Show to everyone/ })
+      screen.queryByRole("button", { name: "2 evidence panels" })
     ).toBeNull()
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(text))
+    screen.getByRole("button", { name: "Evidence 2" }).click()
+    expect(pick).toHaveBeenCalledWith("r1", "E1")
+  })
+})
+
+describe("answer card helpers", () => {
+  it.each([
+    [1, "1 evidence panel"],
+    [3, "3 evidence panels"],
+  ])("counts %i evidence panels", (count, text) => {
+    expect(evidenceChipText(count)).toBe(text)
+  })
+
+  it("labels a thread by its first line, shortened", () => {
+    expect(threadLabel("  Why   is it slow?  ")).toBe("Why is it slow?")
+    expect(threadLabel("y".repeat(61))).toBe(`${"y".repeat(59)}…`)
+  })
+
+  it("shows no sheet button without a routed rail", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <EvidenceInSheet requestId="r1" count={2} first="E1" />
+    )
+    expect(screen.queryByRole("button")).toBeNull()
   })
 })

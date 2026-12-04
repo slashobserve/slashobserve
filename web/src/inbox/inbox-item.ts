@@ -91,21 +91,6 @@ function titleOf(item: InboxItem): string | null {
     : plainTitle(item.target_title)
 }
 
-const commentable = new Set<TargetKind>([
-  "dashboard",
-  "annotation",
-  "observation",
-  "proposal",
-])
-
-export function threadTarget(item: InboxItem): string | null {
-  if (item.target.kind !== "thread") return null
-  const ref = objectRef(item)
-  return ref !== null && commentable.has(ref.kind)
-    ? `${ref.kind}:${ref.id}`
-    : null
-}
-
 const builtInAgentName = "Observe Agent"
 
 function answeringActor(item: InboxItem): string {

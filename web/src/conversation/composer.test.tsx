@@ -1,896 +1,657 @@
-import { act, screen, waitFor } from "@testing-library/react"
 import { onlineManager } from "@tanstack/react-query"
-import { useState } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { datasourceKeys, observeKeys } from "@/api/keys"
-import { completing } from "@/test/api-fixtures"
-import { renderWithProviders, testQueryClient } from "@/test/render"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { Toaster } from "@/components/ui/sonner"
+import { fixture } from "@/test/api-fixtures"
+import {
+  editor,
+  failing,
+  fakeApi,
+  problem,
+  renderSignedIn,
+} from "@/test/signed-in"
 
-import { Composer, holdingText } from "./composer"
-import type { RunKind } from "./composer-kind"
-import { ungated } from "./delivery"
+import { Composer, holdingText, ReplyingChip } from "./composer"
+import {
+  layoutEditingText,
+  threadPlace,
+  ungated,
+  type GateInput,
+  type Place,
+} from "./delivery"
 import type { Subject } from "./send-plan"
 import {
   agentFailedText,
-  agentWaitMs,
-  nothingSentText,
+  oneAgentText,
   supersededText,
   useComposer,
+  type ComposerInput,
   type SentResult,
 } from "./use-composer"
-import { must } from "@/test/must"
-import { anyString } from "@/test/matchers"
 
-const session = vi.hoisted(() => ({ role: "editor" }))
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  useRouteContext: () => ({ principal: { id: "u1", role: session.role } }),
+vi.mock("@/lib/scoped-storage", () => ({
+  scopedKey: (base: string) => `${base}:u1`,
 }))
-
-vi.mock("@/lib/auth", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/auth")>()),
-  signedInPrincipalId: () => "u1",
-}))
-
-const toasts = vi.hoisted(() => ({ message: vi.fn(), error: vi.fn() }))
-vi.mock("sonner", () => ({ toast: toasts }))
-
-const dashboardId = "2f0f2c1e-6a53-4a35-8a0e-1d3b0d1f7a11"
-const runningId = "7a1d2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
-
-function stubCreate() {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>(
-    async (request) => {
-      const body = (await request.clone().json()) as { prompt: string }
-      return new Response(
-        JSON.stringify({ request: { id: "r1", prompt: body.prompt } }),
-        { status: 202, headers: { "Content-Type": "application/json" } }
-      )
-    }
-  )
-  vi.stubGlobal("fetch", completing(fetch))
-  return fetch
-}
-
-function ChatComposer({
-  subject: initialSubject = null,
-  removableSubject = false,
-  movableChat = false,
-  layout = "page",
-  chatId: initialChatId = null,
-  initialText,
-  runningRequestId,
-  defaultKind,
-  onSent,
-}: {
-  subject?: Subject | null
-  removableSubject?: boolean
-  movableChat?: boolean
-  layout?: "page" | "docked"
-  chatId?: string | null
-  initialText?: string
-  runningRequestId?: string
-  defaultKind?: RunKind
-  onSent: (sent: SentResult) => void
-}) {
-  const [subject, setSubject] = useState(initialSubject)
-  const [chatId, setChatId] = useState(initialChatId)
-  const model = useComposer({
-    subject,
-    place: { kind: "chat", chatId },
-    gate: ungated,
-    initialText,
-    runningRequestId,
-    defaultKind,
-    onSent,
-  })
-  return (
-    <>
-      <Composer
-        model={model}
-        layout={layout}
-        label="Message the agent"
-        placeholder="Describe a dashboard"
-      />
-      {removableSubject ? (
-        <button type="button" onClick={() => setSubject(null)}>
-          Remove chip
-        </button>
-      ) : null}
-      {movableChat ? (
-        <button type="button" onClick={() => setChatId("another-chat")}>
-          Open another chat
-        </button>
-      ) : null}
-    </>
-  )
-}
-
-function renderComposer(
-  props: Omit<Parameters<typeof ChatComposer>[0], "onSent"> = {},
-  agentLoaded = true,
-  models?: string[]
-) {
-  const queryClient = testQueryClient()
-  if (agentLoaded) {
-    queryClient.setQueryData(observeKeys.agent(), {
-      available: true,
-      provider: "anthropic",
-      model: "claude-haiku-5-5",
-      ...(models === undefined ? {} : { models }),
-      effort: "medium",
-      daily_max_cost_usd: null,
-      today_cost_usd: null,
-    })
-  }
-  queryClient.setQueryData(datasourceKeys.list(), { datasources: [] })
-  if (props.runningRequestId !== undefined) {
-    queryClient.setQueryData(observeKeys.request(props.runningRequestId), {
-      id: runningId,
-      status: "running",
-      can_cancel: true,
-      cancel_requested_at: null,
-    })
-  }
-  const onSent = vi.fn<(sent: SentResult) => void>()
-  const result = renderWithProviders(
-    <ChatComposer {...props} onSent={onSent} />,
-    { queryClient, route: { path: "/", url: "/" } }
-  )
-  return { ...result, onSent }
-}
-
-async function box() {
-  return screen.findByRole("textbox", { name: "Message the agent" })
-}
-
-async function sentBody(fetch: ReturnType<typeof stubCreate>, call = 0) {
-  return (await must(fetch.mock.calls[call])[0].clone().json()) as Record<
-    string,
-    unknown
-  >
-}
-
-beforeEach(() => {
-  localStorage.clear()
-  session.role = "editor"
-  toasts.message.mockReset()
-})
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  localStorage.clear()
+  vi.useRealTimers()
 })
 
-describe("Composer in a chat", () => {
-  it("gives the keyboard hint to screen readers as the box's description", async () => {
-    renderComposer()
-    expect(await box()).toHaveAccessibleDescription(
-      /Enter sends\. Shift\+Enter/
-    )
-  })
-
-  it("names who reads the message in the footer, with no chips to turn", async () => {
-    renderComposer()
-    await box()
-    expect(screen.getByText("Observe Agent")).toBeVisible()
-    expect(screen.getByText("Only you")).toBeVisible()
-    expect(screen.queryByText(/To:/)).toBeNull()
-    expect(screen.queryByText(/Visible to:/)).toBeNull()
-  })
-
-  it("offers Ask and Investigate on Home and Revise only about a dashboard", async () => {
-    renderComposer()
-    await box()
-    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
-    expect(screen.getByRole("button", { name: "Investigate" })).toBeEnabled()
-    expect(screen.getByRole("button", { name: "Revise" })).toBeDisabled()
-  })
-
-  it("sends an investigation when Investigate is picked", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer()
-    await user.click(await screen.findByRole("button", { name: "Investigate" }))
-    await user.type(await box(), "why is checkout slow{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(await sentBody(fetch)).toMatchObject({
-      prompt: "why is checkout slow",
-      kind: "investigate",
-    })
-    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
-  })
-
-  it("sends a revision of the chat's dashboard when Revise is picked", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer({
-      subject: { kind: "dashboard", id: dashboardId },
-      chatId: "c1",
-    })
-    await user.click(await screen.findByRole("button", { name: "Revise" }))
-    await user.type(await box(), "add a p95 row{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    const body = await sentBody(fetch)
-    expect(body).toMatchObject({
-      prompt: "add a p95 row",
-      kind: "revise",
-      dashboard_id: dashboardId,
-      chat_id: "c1",
-    })
-    expect(body).not.toHaveProperty("from")
-  })
-
-  it("starts on the kind it is given and keeps a kind the person cannot use off", async () => {
-    session.role = "commenter"
-    renderComposer({
-      subject: { kind: "dashboard", id: dashboardId },
-      chatId: "c1",
-      defaultKind: "investigate",
-    })
-    await box()
-    expect(screen.getByRole("button", { name: "Investigate" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Ask" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
-  })
-
-  it("adds a new line on Shift+Enter and sends nothing", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer()
-    await user.type(await box(), "first{Shift>}{Enter}{/Shift}second")
-    expect(await box()).toHaveValue("first\nsecond")
-    expect(fetch).not.toHaveBeenCalled()
-    expect(onSent).not.toHaveBeenCalled()
-  })
-
-  it("sends the trimmed prompt on Enter as an ask and opens the chat from Home", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer()
-    await user.type(await box(), "  checkout health  {Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(must(onSent.mock.calls[0])[0]).toMatchObject({
-      via: "chat",
-      opens: "chat",
-    })
-    expect(await sentBody(fetch)).toMatchObject({
-      prompt: "checkout health",
-      kind: "ask",
-      client_id: anyString,
-    })
-    expect(await box()).toHaveValue("")
-  })
-
-  it("continues an open chat in place with a new client id per delivered message", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer({ chatId: "c1" })
-    await user.type(await box(), "one{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    await user.type(await box(), "two{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(2))
-    const first = await sentBody(fetch, 0)
-    const second = await sentBody(fetch, 1)
-    expect(first).toMatchObject({ chat_id: "c1", kind: "ask" })
-    expect(must(onSent.mock.calls[0])[0]).toMatchObject({ opens: "same" })
-    expect(first.client_id).not.toBe(second.client_id)
-  })
-
-  it("asks about the dashboard the chat is about without changing it", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer({
-      subject: { kind: "dashboard", id: dashboardId },
-      chatId: "c1",
-    })
-    await user.type(await box(), "add a p99 panel{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(await sentBody(fetch)).toMatchObject({
-      kind: "ask",
-      dashboard_id: dashboardId,
-      chat_id: "c1",
-    })
-  })
-
-  it("recalls the sent prompt with the up arrow", async () => {
-    stubCreate()
-    const { user, onSent } = renderComposer()
-    await user.type(await box(), "checkout health{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    await user.keyboard("{ArrowUp}")
-    expect(await box()).toHaveValue("checkout health")
-  })
-
-  it.each([
-    ["editor", true],
-    ["admin", true],
-    ["commenter", false],
-    ["viewer", false],
-  ])("offers /investigate in a chat to a %s: %s", async (role, offered) => {
-    session.role = role
-    const { user } = renderComposer({ chatId: "c1" })
-    await user.type(await box(), "/inv")
-    const hint = screen.queryByText(
-      "asks a question and answers with a finding"
-    )
-    if (offered) expect(hint).toBeInTheDocument()
-    else expect(hint).not.toBeInTheDocument()
-  })
-
-  it.each(["viewer", "commenter"])(
-    "offers /investigate on Home to a %s",
-    async (role) => {
-      session.role = role
-      const { user } = renderComposer()
-      await user.type(await box(), "/inv")
-      expect(
-        screen.getByText("asks a question and answers with a finding")
-      ).toBeInTheDocument()
-    }
-  )
-
-  it("turns a typed /investigate into the Investigate kind and sends an investigation", async () => {
-    const fetch = stubCreate()
-    const { user, onSent } = renderComposer()
-    await user.type(await box(), "/investigate ")
-    expect(await box()).toHaveValue("")
-    expect(screen.getByRole("button", { name: "Investigate" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
-    await user.type(await box(), "why is checkout slow{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(await sentBody(fetch)).toMatchObject({
-      prompt: "why is checkout slow",
-      kind: "investigate",
-    })
-  })
-
-  it("offers no /revise", async () => {
-    const { user } = renderComposer({
-      subject: { kind: "dashboard", id: dashboardId },
-    })
-    await user.type(await box(), "/revise ")
-    expect(await box()).toHaveValue("/revise ")
-  })
-
-  it("shows the model and effort in the footer", async () => {
-    renderComposer()
-    expect(
-      await screen.findByText("claude-haiku-5-5, medium")
-    ).toBeInTheDocument()
-  })
-
-  it("keeps the model as plain text when only one is allowed", async () => {
-    renderComposer({}, true, ["claude-haiku-5-5"])
-    expect(
-      await screen.findByText("claude-haiku-5-5, medium")
-    ).toBeInTheDocument()
-    expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull()
-  })
-
-  describe("with more than one model allowed", () => {
-    const models = ["claude-haiku-5-5", "claude-sonnet-5-5"]
-
-    it("sends no model until one is picked, so the server's default runs", async () => {
-      const fetch = stubCreate()
-      const { user, onSent } = renderComposer({}, true, models)
-      expect(
-        await screen.findByRole("combobox", { name: "Model" })
-      ).toHaveTextContent("claude-haiku-5-5, medium")
-      await user.type(await box(), "latency of checkout{Enter}")
-      await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-      expect(await sentBody(fetch)).not.toHaveProperty("model")
-    })
-
-    it("lists the default first, sends the picked model and remembers it", async () => {
-      const fetch = stubCreate()
-      const { user, onSent, unmount } = renderComposer({}, true, models)
-      await user.click(await screen.findByRole("combobox", { name: "Model" }))
-      const options = await screen.findAllByRole("option")
-      expect(options.map((option) => option.textContent)).toEqual([
-        "claude-haiku-5-5default",
-        "claude-sonnet-5-5",
-      ])
-      await user.click(must(options[1]))
-      expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent(
-        "claude-sonnet-5-5, medium"
-      )
-      await user.type(await box(), "latency of checkout{Enter}")
-      await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-      expect(await sentBody(fetch)).toMatchObject({
-        model: "claude-sonnet-5-5",
-      })
-      unmount()
-
-      renderComposer({}, true, models)
-      expect(
-        await screen.findByRole("combobox", { name: "Model" })
-      ).toHaveTextContent("claude-sonnet-5-5, medium")
-    })
-
-    it("falls back to the default when the remembered model is no longer allowed", async () => {
-      localStorage.setItem(
-        "slashobserve-chat-model:u1",
-        JSON.stringify("gone-m")
-      )
-      const fetch = stubCreate()
-      const { user, onSent } = renderComposer({}, true, models)
-      expect(
-        await screen.findByRole("combobox", { name: "Model" })
-      ).toHaveTextContent("claude-haiku-5-5, medium")
-      await user.type(await box(), "latency of checkout{Enter}")
-      await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-      expect(await sentBody(fetch)).not.toHaveProperty("model")
-    })
-  })
-
-  it("asks for a question or a dashboard when empty, and for a change on a dashboard", async () => {
-    stubCreate()
-    const { user, unmount } = renderComposer()
-    await user.click(await screen.findByRole("button", { name: "Send" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Ask a question or describe a dashboard first."
-    )
-    unmount()
-    const next = renderComposer({
-      subject: { kind: "dashboard", id: dashboardId },
-    })
-    await next.user.click(await screen.findByRole("button", { name: "Send" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Describe the change you want first."
-    )
-  })
-
-  it("leaves a failure behind when the composer moves to another chat", async () => {
-    stubCreate()
-    const { user } = renderComposer({ movableChat: true })
-    await user.click(await screen.findByRole("button", { name: "Send" }))
-    expect(await screen.findByRole("alert")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Open another chat" }))
-    expect(screen.queryByRole("alert")).toBeNull()
-  })
-
-  it("counts characters near the limit and marks an over-long prompt", async () => {
-    const { user } = renderComposer()
-    const field = await box()
-    await user.click(field)
-    await user.paste("a".repeat(3600))
-    expect(screen.getByText("3600 of 4000")).toBeInTheDocument()
-    await user.paste("a".repeat(401))
-    expect(screen.getByText("4001 of 4000, too long")).toBeInTheDocument()
-    expect(field).toHaveAttribute("aria-invalid", "true")
-  })
-
-  it("opens with a prefilled prompt and sends nothing until the person does", async () => {
-    const fetch = stubCreate()
-    renderComposer({ initialText: "Why is GET /api/products slow?" })
-    expect(await box()).toHaveValue("Why is GET /api/products slow?")
-    expect(fetch).not.toHaveBeenCalled()
-  })
-
-  it("offers Stop for the running request", async () => {
-    stubCreate()
-    renderComposer({ runningRequestId: runningId })
-    expect(
-      await screen.findByRole("button", { name: "Stop the run" })
-    ).toBeInTheDocument()
-  })
-
-  describe("before the agent is known", () => {
-    type AgentReply = (request: Request) => Promise<Response>
-
-    function renderLoading(
-      props: Parameters<typeof renderComposer>[0] = {
-        initialText: "Why is it slow?",
-      }
-    ) {
-      const posts: Record<string, unknown>[] = []
-      const agentCalls: number[] = []
-      const waiting: Array<(response: Response) => void> = []
-      let reply: AgentReply = () =>
-        new Promise<Response>((resolve) => {
-          waiting.push(resolve)
-        })
-      vi.stubGlobal(
-        "fetch",
-        completing(
-          vi.fn<(request: Request) => Promise<Response>>(async (request) => {
-            if (request.method === "POST") {
-              const body = (await request.clone().json()) as {
-                prompt: string
-              }
-              posts.push(body)
-              return json({ request: { id: "r1", prompt: body.prompt } }, 202)
-            }
-            if (new URL(request.url).pathname.endsWith("/agent")) {
-              agentCalls.push(agentCalls.length)
-              return reply(request)
-            }
-            return json({})
-          })
-        )
-      )
-      const view = renderComposer(props, false)
-      return {
-        ...view,
-        posts,
-        agentCalls,
-        resolveAgent: (response: Response) => waiting.shift()?.(response),
-        answerNext: (next: AgentReply) => {
-          reply = next
-        },
-      }
-    }
-
-    function json(body: unknown, status = 200) {
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { "Content-Type": "application/json" },
-      })
-    }
-
-    const agentOk = () =>
-      json({
-        available: true,
-        provider: "anthropic",
-        model: "claude-haiku-5-5",
-        effort: "medium",
-        daily_max_cost_usd: null,
-        today_cost_usd: null,
-      })
-
-    afterEach(() => {
-      vi.useRealTimers()
-      onlineManager.setOnline(true)
-    })
-
-    it("holds Enter, keeps the field editable and sends the latest text once", async () => {
-      const { user, posts, resolveAgent } = renderLoading()
-      const field = await box()
-      await user.type(field, "{Enter}")
-      expect(await screen.findByText(holdingText)).toBeVisible()
-      expect(field).not.toHaveAttribute("readonly")
-      await user.type(field, " Edited")
-      await user.keyboard("{Enter}")
-      expect(posts).toEqual([])
-      resolveAgent(agentOk())
-      await waitFor(() => expect(posts).toHaveLength(1))
-      expect(posts[0]).toMatchObject({ prompt: "Why is it slow? Edited" })
-      await waitFor(() => expect(screen.queryByText(holdingText)).toBeNull())
-      expect(posts).toHaveLength(1)
-      expect(toasts.message).not.toHaveBeenCalled()
-    })
-
-    it("shows the hold, the failure and the escape in a docked composer too", async () => {
-      const { user, posts, resolveAgent } = renderLoading({
-        initialText: "Why is it slow?",
-        layout: "docked",
-      })
-      const field = await box()
-      await user.type(field, "{Enter}")
-      expect(await screen.findByText(holdingText)).toBeVisible()
-      await user.keyboard("{Escape}")
-      expect(screen.queryByText(holdingText)).toBeNull()
-      await user.type(field, "{Enter}")
-      await screen.findByText(holdingText)
-      resolveAgent(json({}, 500))
-      expect(await screen.findByText(agentFailedText)).toBeVisible()
-      expect(posts).toEqual([])
-    })
-
-    it("holds a click on Send the same way", async () => {
-      const { user, posts, resolveAgent } = renderLoading()
-      await box()
-      await user.click(screen.getByRole("button", { name: "Send" }))
-      expect(await screen.findByText(holdingText)).toBeVisible()
-      resolveAgent(agentOk())
-      await waitFor(() => expect(posts).toHaveLength(1))
-    })
-
-    it("sends what the composer holds when the agent is ready, not when Enter was pressed", async () => {
-      const { user, posts, resolveAgent } = renderLoading({
-        initialText: "Why is it slow?",
-        subject: { kind: "dashboard", id: dashboardId },
-        removableSubject: true,
-      })
-      await box()
-      await user.click(screen.getByRole("button", { name: "Send" }))
-      await screen.findByText(holdingText)
-      await user.click(screen.getByRole("button", { name: "Remove chip" }))
-      resolveAgent(agentOk())
-      await waitFor(() => expect(posts).toHaveLength(1))
-      expect(posts[0]).not.toHaveProperty("dashboard_id")
-    })
-
-    it("drops the hold when the composer moves to another chat", async () => {
-      const { user, posts, resolveAgent } = renderLoading({
-        initialText: "Why is it slow?",
-        movableChat: true,
-      })
-      await box()
-      await user.click(screen.getByRole("button", { name: "Send" }))
-      await screen.findByText(holdingText)
-      await user.click(
-        screen.getByRole("button", { name: "Open another chat" })
-      )
-      expect(screen.queryByText(holdingText)).toBeNull()
-      resolveAgent(agentOk())
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      expect(posts).toEqual([])
-    })
-
-    it("cancels the hold on Escape", async () => {
-      const { user, posts, resolveAgent } = renderLoading()
-      const field = await box()
-      await user.type(field, "{Enter}")
-      await screen.findByText(holdingText)
-      await user.keyboard("{Escape}")
-      expect(screen.queryByText(holdingText)).toBeNull()
-      resolveAgent(agentOk())
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      expect(posts).toEqual([])
-    })
-
-    it("cancels the hold when the text is cleared", async () => {
-      const { user, posts, resolveAgent } = renderLoading()
-      const field = await box()
-      await user.type(field, "{Enter}")
-      await screen.findByText(holdingText)
-      await user.clear(field)
-      expect(screen.queryByText(holdingText)).toBeNull()
-      resolveAgent(agentOk())
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      expect(posts).toEqual([])
-    })
-
-    it("never holds an empty prompt and says so at once", async () => {
-      const { user, posts } = renderLoading({})
-      await box()
-      await user.click(screen.getByRole("button", { name: "Send" }))
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        "Ask a question or describe a dashboard first."
-      )
-      expect(screen.queryByText(holdingText)).toBeNull()
-      expect(posts).toEqual([])
-    })
-
-    it("sends nothing and keeps the text when the agent cannot be reached, then holds again on the next send", async () => {
-      const { user, posts, agentCalls, resolveAgent, answerNext } =
-        renderLoading()
-      const field = await box()
-      await user.type(field, "{Enter}")
-      await screen.findByText(holdingText)
-      answerNext(() => Promise.resolve(json({}, 500)))
-      resolveAgent(json({}, 500))
-      expect(await screen.findByText(agentFailedText)).toBeVisible()
-      expect(posts).toEqual([])
-      expect(field).toHaveValue("Why is it slow?")
-      const before = agentCalls.length
-      let release: (response: Response) => void = () => undefined
-      answerNext(
-        () =>
-          new Promise<Response>((resolve) => {
-            release = resolve
-          })
-      )
-      await user.type(field, "{Enter}")
-      expect(await screen.findByText(holdingText)).toBeVisible()
-      await waitFor(() => expect(agentCalls.length).toBe(before + 1))
-      expect(posts).toEqual([])
-      release(agentOk())
-      await waitFor(() => expect(posts).toHaveLength(1))
-    })
-
-    it("fails the hold after the wait limit", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true })
-      const { user, posts } = renderLoading()
-      await user.type(await box(), "{Enter}")
-      await screen.findByText(holdingText)
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(agentWaitMs)
-      })
-      expect(await screen.findByText(agentFailedText)).toBeVisible()
-      expect(screen.queryByText(holdingText)).toBeNull()
-      expect(posts).toEqual([])
-    })
-
-    it("fails at once while offline", async () => {
-      onlineManager.setOnline(false)
-      const { user, posts } = renderLoading()
-      await user.type(await box(), "{Enter}")
-      expect(await screen.findByText(agentFailedText)).toBeVisible()
-      expect(posts).toEqual([])
-    })
-
-    it("says nothing was sent, with the no-model note, when the agent is off", async () => {
-      const { user, posts, resolveAgent } = renderLoading()
-      await user.type(await box(), "{Enter}")
-      await screen.findByText(holdingText)
-      resolveAgent(json({ available: false }))
-      expect(await screen.findByText(nothingSentText)).toBeVisible()
-      expect(
-        screen.getByText("No model is connected to this server.")
-      ).toBeVisible()
-      expect(posts).toEqual([])
-    })
-  })
+const dashboard: Subject = { kind: "dashboard", id: "d1" }
+const agentOn = fixture(componentSchemas.AgentInfo, {
+  available: true,
+  model: "m1",
+  models: ["m1", "m2"],
+  effort: "high",
 })
 
-type Answer = Response | Error
+function observed(id = "r9") {
+  return {
+    request: fixture(componentSchemas.AgentRequest, { id, status: "queued" }),
+  }
+}
 
-function stubAnswers(...answers: Answer[]) {
-  const bodies: Record<string, unknown>[] = []
-  const fetch = vi.fn(async (request: Request) => {
-    if (request.method !== "POST") {
-      return reply({ service_accounts: [], connected: [], available: true })
-    }
-    bodies.push((await request.clone().json()) as Record<string, unknown>)
-    const answer = answers.shift() ?? reply({}, 500)
-    if (answer instanceof Error) throw answer
-    return answer
+function threadSent(
+  patch: { to?: "agent" | "everyone"; replayed?: boolean; run?: boolean } = {}
+) {
+  return fixture(componentSchemas.ThreadSent, {
+    thread: fixture(componentSchemas.Thread, { id: "t1" }),
+    message: fixture(componentSchemas.Message, {
+      id: "m1",
+      thread_id: "t1",
+      run:
+        patch.run === true
+          ? { id: "r5", status: "queued", assigned_kind: "grant" }
+          : null,
+      run_refusal: null,
+    }),
+    to: patch.to ?? "everyone",
+    replayed: patch.replayed ?? false,
   })
-  vi.stubGlobal("fetch", completing(fetch))
-  return bodies
 }
 
-function reply(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  })
+type HarnessProps = {
+  place: Place
+  subject?: Subject | null
+  gate?: GateInput
+  onSent?: (sent: SentResult) => void | Promise<void>
+  layout?: "page" | "docked"
+  disabledReason?: string
+  input?: Partial<ComposerInput>
+  run?: { hint: string }
+  picker?: boolean
 }
 
-function created(prompt: string) {
-  return reply({ request: { id: "r1", prompt } }, 202)
-}
-
-function posted(replayed: boolean) {
-  return reply(
-    {
-      thread: { id: "t1" },
-      message: { id: "m1", thread_id: "t1", body: "first" },
-      to: "everyone",
-      replayed,
-    },
-    replayed ? 200 : 201
-  )
-}
-
-const lost = () => new TypeError("Failed to fetch")
-const broken = () => reply({ error: "boom", code: "internal" }, 503)
-const reused = () =>
-  reply({ error: "client id reused", code: "client_id_reused" }, 422)
-
-function ThreadComposer({ onSent }: { onSent: (sent: SentResult) => void }) {
-  const model = useComposer({
-    subject: { kind: "dashboard", id: dashboardId },
-    place: { kind: "thread", threadId: "t1", agent: null, agentOff: true },
-    gate: ungated,
-    onSent,
-  })
+function Harness({
+  place,
+  subject = null,
+  gate = ungated,
+  onSent = () => undefined,
+  layout = "page",
+  disabledReason,
+  input = {},
+  run,
+  picker = false,
+}: HarnessProps) {
+  const model = useComposer({ subject, place, gate, onSent, ...input })
   return (
     <Composer
       model={model}
-      layout="page"
-      label="Message the agent"
-      placeholder="Reply"
+      layout={layout}
+      placeholder="Ask something"
+      label="Message"
+      promptPicker={picker}
+      autoFocus={picker}
+      importLink={false}
+      {...(disabledReason === undefined ? {} : { disabledReason })}
+      {...(run === undefined ? {} : { run })}
     />
   )
 }
 
-function renderThread() {
-  const queryClient = testQueryClient()
-  const onSent = vi.fn<(sent: SentResult) => void>()
-  const invalidate = vi.spyOn(queryClient, "invalidateQueries")
-  const result = renderWithProviders(<ThreadComposer onSent={onSent} />, {
-    queryClient,
-    route: { path: "/", url: "/" },
-  })
-  return { ...result, onSent, invalidate }
+function field() {
+  return screen.getByRole("textbox", { name: "Message" })
 }
 
-describe("client ids", () => {
-  beforeEach(() => toasts.error.mockReset())
+describe("the page composer", () => {
+  it("sends a chat turn on Enter and recalls it from history", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} onSent={onSent} />
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "Why is checkout slow?{Enter}")
 
-  async function chatFailed() {
-    await waitFor(() => expect(toasts.error).toHaveBeenCalled())
-    toasts.error.mockReset()
-  }
-
-  it("keeps the id after a send whose outcome is unknown, even after an edit", async () => {
-    const bodies = stubAnswers(broken(), created("second"))
-    const { user, onSent } = renderComposer({ chatId: "c1" })
-    const field = await box()
-    await user.type(field, "first{Enter}")
-    await chatFailed()
-    await user.clear(field)
-    await user.type(field, "first, again{Enter}")
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(bodies).toHaveLength(2)
-    expect(must(bodies[1]).client_id).toBe(must(bodies[0]).client_id)
-  })
-
-  it("keeps the id across a lost answer and its one resend", async () => {
-    const bodies = stubAnswers(lost(), lost(), created("first"))
-    const { user, onSent } = renderComposer({ chatId: "c1" })
-    const field = await box()
-    await user.type(field, "first{Enter}")
-    await chatFailed()
-    await user.type(field, "{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(new Set(bodies.map((body) => body.client_id)).size).toBe(1)
-  })
-
-  it("says the first message was sent when the chat refuses the reused id, keeps the edit and sends it only when asked", async () => {
-    const bodies = stubAnswers(broken(), reused(), created("edited"))
-    const { user, onSent } = renderComposer({ chatId: "c1" })
-    const field = await box()
-    await user.type(field, "first{Enter}")
-    await chatFailed()
-    await user.clear(field)
-    await user.type(field, "edited{Enter}")
-    expect(await screen.findByText(supersededText)).toBeVisible()
-    expect(field).toHaveValue("edited")
-    expect(onSent).not.toHaveBeenCalled()
-    expect(bodies).toHaveLength(2)
-    await user.type(field, "{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(bodies[2]).toMatchObject({ prompt: "edited" })
-    expect(must(bodies[2]).client_id).not.toBe(must(bodies[0]).client_id)
-  })
-
-  it("takes a fresh id in another chat", async () => {
-    const bodies = stubAnswers(broken(), created("first"))
-    const { user, onSent } = renderComposer({ chatId: "c1", movableChat: true })
-    await user.type(await box(), "first{Enter}")
-    await chatFailed()
-    await user.click(screen.getByRole("button", { name: "Open another chat" }))
-    await user.type(await box(), "{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(bodies[1]).toMatchObject({ chat_id: "another-chat" })
-    expect(must(bodies[1]).client_id).not.toBe(must(bodies[0]).client_id)
-  })
-
-  it("refetches the thread and keeps the edit when a reply replays the first body", async () => {
-    const bodies = stubAnswers(broken(), posted(true), posted(false))
-    const { user, onSent, invalidate } = renderThread()
-    const field = await box()
-    await user.type(field, "first{Enter}")
-    await screen.findByRole("alert")
-    await user.clear(field)
-    await user.type(field, "edited{Enter}")
-    expect(await screen.findByText(supersededText)).toBeVisible()
-    expect(field).toHaveValue("edited")
-    expect(onSent).not.toHaveBeenCalled()
-    expect(invalidate).toHaveBeenCalledWith({
-      queryKey: ["threads", `dashboard:${dashboardId}`],
+    expect(onSent.mock.calls[0]?.[0]).toMatchObject({
+      via: "chat",
+      request: { id: "r9" },
     })
-    expect(must(bodies[1]).client_id).toBe(must(bodies[0]).client_id)
-    await user.type(field, "{Enter}")
-    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(bodies[2]).toMatchObject({ body: "edited" })
-    expect(must(bodies[2]).client_id).not.toBe(must(bodies[0]).client_id)
+    expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+      prompt: "Why is checkout slow?",
+      kind: "ask",
+    })
+    expect(field()).toHaveValue("")
+    expect(screen.getByText("Sent to the agent")).toBeInTheDocument()
+
+    await user.click(field())
+    await user.keyboard("{ArrowUp}")
+    expect(field()).toHaveValue("Why is checkout slow?")
+    const recalled = field()
+    if (recalled instanceof HTMLTextAreaElement)
+      recalled.setSelectionRange(21, 21)
+    await user.keyboard("{ArrowDown}")
+    expect(field()).toHaveValue("")
   })
 
-  it("treats a replay of the same body as sent", async () => {
-    stubAnswers(broken(), posted(true))
-    const { user, onSent } = renderThread()
-    const field = await box()
-    await user.type(field, "first{Enter}")
-    await screen.findByRole("alert")
-    await user.type(field, "{Enter}")
+  it("sends the chosen model when it is not the default", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.click(await screen.findByRole("combobox", { name: "Model" }))
+    await user.click(await screen.findByRole("option", { name: "m2" }))
+    await user.type(field(), "hi{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        model: "m2",
+      })
+    )
+  })
+
+  it("asks for text before sending and limits its length", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Describe the change you want first."
+    )
+    expect(field()).toHaveAttribute("aria-invalid", "true")
+
+    await act(async () => {
+      field().focus()
+      await user.paste("x".repeat(4_001))
+    })
+    await user.keyboard("{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Use at most/)
+  })
+
+  it("turns a typed slash command into the investigate kind", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    await user.type(field(), "/inv")
+    expect(screen.getByText("/investigate")).toBeVisible()
+    await user.type(field(), "estigate checkout errors")
+    expect(screen.getByRole("button", { name: "Investigate" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(field()).toHaveValue("checkout errors")
+    await user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        kind: "investigate",
+        prompt: "checkout errors",
+        dashboard_id: "d1",
+      })
+    )
+  })
+
+  it("switches between run kinds", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    await user.click(screen.getByRole("button", { name: "Revise" }))
+    expect(screen.getByRole("button", { name: "Revise" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    await user.type(field(), "Add a panel{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        kind: "revise",
+      })
+    )
+  })
+
+  it("offers no investigate kind to a viewer in an existing chat", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    await renderSignedIn(<Harness place={{ kind: "chat", chatId: "c1" }} />, {
+      principal: { ...editor, role: "viewer" },
+    })
+    expect(screen.getByRole("button", { name: "Investigate" })).toBeDisabled()
+  })
+
+  it("explains that no model is connected", async () => {
+    fakeApi({ "GET /agent": { ...agentOn, available: false } })
+    await renderSignedIn(<Harness place={{ kind: "chat", chatId: null }} />)
+    expect(await screen.findByText(/model/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+  })
+
+  it("holds a message until the agent answers, and can stop holding", async () => {
+    let ready: (value: unknown) => void = () => undefined
+    const api = fakeApi({
+      "GET /agent": () =>
+        new Promise((resolve) => {
+          ready = resolve
+        }),
+      "POST /observe": observed(),
+    })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} onSent={onSent} />
+    )
+    await user.type(field(), "hi{Enter}")
+    expect(await screen.findByText(holdingText)).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByText(holdingText)).toBeNull()
+
+    await user.keyboard("{Enter}")
+    expect(await screen.findByText(holdingText)).toBeVisible()
+    act(() => ready(agentOn))
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
-    expect(screen.queryByText(supersededText)).toBeNull()
-    expect(field).toHaveValue("")
+    expect(api.sent("POST", "/observe")).toHaveLength(1)
+  })
+
+  it("gives up waiting for an agent that never answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    fakeApi({ "GET /agent": () => new Promise(() => undefined) })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hi{Enter}")
+    expect(await screen.findByText(holdingText)).toBeVisible()
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(await screen.findByRole("alert")).toHaveTextContent(agentFailedText)
+  })
+
+  it.each([
+    [problem(422, "client_id_reused"), supersededText],
+    [problem(400, "invalid", "prompt is bad"), "Prompt is bad."],
+  ])("explains a refused send %#", async (answer, text) => {
+    fakeApi({ "GET /agent": agentOn, "POST /observe": answer })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "hi{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(text)
+    expect(field()).toHaveValue("hi")
+  })
+
+  it("queues a follow-up while a run goes, and can stop the run", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /observe/r1": {
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "r1",
+          can_cancel: true,
+          state: "running",
+          status: "running",
+        }),
+      },
+      "PUT /chats/c1/queued-turn": fixture(componentSchemas.Chat, {
+        id: "c1",
+        queued_turn: fixture(componentSchemas.QueuedTurn, {
+          prompt: "next",
+          kind: "ask",
+        }),
+      }),
+    })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: "c1" }}
+        onSent={onSent}
+        input={{ runningRequestId: "r1", queues: true }}
+        run={{ hint: "Your follow-up waits for this run" }}
+      />
+    )
+    expect(screen.getByText("Your follow-up waits for this run")).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Stop the run" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Queue a follow-up" })
+    ).toBeNull()
+    await user.type(field(), "next")
+    await user.click(screen.getByRole("button", { name: "Queue a follow-up" }))
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(api.sent("PUT", "/chats/c1/queued-turn")[0]?.body).toEqual({
+      prompt: "next",
+      kind: "ask",
+    })
+    expect(screen.getByText("Follow-up queued")).toBeInTheDocument()
+  })
+
+  it("takes the import command as a chip that Backspace removes", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "/import ")
+    expect(screen.getByText("Import")).toBeVisible()
+    expect(field()).toHaveValue("")
+    await user.keyboard("{Backspace}")
+    expect(screen.queryByText("Import")).toBeNull()
+
+    await user.type(field(), "/import ")
+    await user.click(screen.getByRole("button", { name: /Import/ }))
+    expect(screen.queryByText("Import")).toBeNull()
+    expect(field()).toHaveFocus()
+  })
+
+  it("recalls a prompt sent with a command as that command", async () => {
+    localStorage.setItem(
+      "slashobserve-prompt-history:u1",
+      JSON.stringify(["/import https://grafana.example.test/d/x"])
+    )
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.click(field())
+    await user.keyboard("{ArrowUp}")
+    expect(field()).toHaveValue("https://grafana.example.test/d/x")
+    expect(screen.getByText("Import")).toBeVisible()
+  })
+
+  it("fills a saved prompt and takes focus on a slash typed elsewhere", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /prompts": {
+        prompts: [
+          fixture(componentSchemas.SavedPrompt, {
+            id: "p1",
+            name: "Checkout health",
+            body: "How healthy is checkout?",
+            owner: { id: editor.id, name: editor.name },
+          }),
+        ],
+      },
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} picker />
+    )
+    expect(field()).toHaveFocus()
+    act(() => field().blur())
+    await user.keyboard("/")
+    expect(field()).toHaveFocus()
+    expect(field()).toHaveValue("")
+
+    await user.type(field(), "/check")
+    expect(
+      await screen.findByRole("option", { name: /Checkout health/ })
+    ).toBeVisible()
+    await user.keyboard("{ArrowDown}{Enter}")
+    expect(field()).toHaveValue("How healthy is checkout?")
+  })
+
+  it("says the agent cannot be reached while offline", async () => {
+    fakeApi({ "GET /agent": () => new Promise(() => undefined) })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hi")
+    onlineManager.setOnline(false)
+    try {
+      await user.keyboard("{Enter}")
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        agentFailedText
+      )
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it("explains a follow-up that could not be queued", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "PUT /chats/c1/queued-turn": problem(409, "no_active_turn"),
+      "GET /chats/c1": fixture(componentSchemas.ChatDetail, {
+        chat: { id: "c1" },
+      }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: "c1" }}
+        input={{ runningRequestId: "r1", queues: true }}
+      />
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "next{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already ended/)
+  })
+
+  it("reports a failure to open what was sent", async () => {
+    fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <Harness
+          place={{ kind: "chat", chatId: null }}
+          onSent={() => Promise.reject(new Error("no"))}
+        />
+      </>
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "hi{Enter}")
+    expect(
+      await screen.findByText("Sent, but it could not be opened.")
+    ).toBeInTheDocument()
+  })
+})
+
+describe("the docked composer", () => {
+  const thread = threadPlace(null)
+
+  it("comments for everyone and flips to asking the agent", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": threadSent(),
+    })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness
+        place={thread}
+        subject={dashboard}
+        layout="docked"
+        onSent={onSent}
+      />
+    )
+    const form = screen.getByRole("form", { name: "Message" })
+    expect(within(form).getByText("To: everyone here")).toBeVisible()
+    expect(within(form).getByText("Visible to: everyone here")).toBeVisible()
+
+    await user.type(field(), "Looks slow")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(api.sent("POST", "/threads")[0]?.body).toMatchObject({
+      target: "dashboard:d1",
+      body: "Looks slow",
+    })
+    expect(screen.getByText("Comment added")).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", { name: "To: everyone here. Ask the agent" })
+    )
+    expect(
+      screen.getByRole("button", { name: "Send and ask Observe Agent" })
+    ).toBeInTheDocument()
+  })
+
+  it("shows the agent's run once a reply asks it", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads/t1/messages": threadSent({ to: "agent", run: true }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace("t1", {
+          agent: { kind: "grant", id: "g1" },
+          agent_off: false,
+        })}
+        subject={dashboard}
+        layout="docked"
+        input={{ replyToId: "m0" }}
+      />
+    )
+    await user.type(field(), "Please check{Control>}{Enter}{/Control}")
+    expect(await screen.findByText(/was asked/)).toBeInTheDocument()
+    expect(api.sent("POST", "/threads/t1/messages")[0]?.body).toMatchObject({
+      body: "Please check",
+      reply_to_id: "m0",
+    })
+  })
+
+  it.each([
+    [
+      problem(422, "unknown_panel"),
+      "That panel no longer exists. Pick another target.",
+    ],
+    [
+      problem(500, "internal"),
+      "The message could not be sent right now. Try again.",
+    ],
+    [problem(403, "forbidden", "you cannot comment"), "You cannot comment."],
+    [
+      failing,
+      "The message could not be sent. Check your connection and try again.",
+    ],
+  ])("explains a message that was not sent %#", async (answer, text) => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": answer,
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={thread} subject={dashboard} layout="docked" />
+    )
+    await user.type(field(), "hi")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(text)
+  })
+
+  it("asks for a second send when a replayed message had other text", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": (request: { body: unknown }) =>
+        JSON.stringify(request.body).includes("there")
+          ? threadSent({ replayed: true })
+          : problem(500, "internal"),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={thread} subject={dashboard} layout="docked" />
+    )
+    await user.type(field(), "hi")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(/right now/)
+    await user.type(field(), " there")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(supersededText)
+    )
+  })
+
+  it("blocks sending to the agent while the layout is edited", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace("t1", {
+          agent: { kind: "builtin", id: null },
+          agent_off: false,
+        })}
+        subject={dashboard}
+        layout="docked"
+        gate={{ ...ungated, layoutEditing: true }}
+      />
+    )
+    await user.type(field(), "hi")
+    expect(screen.getByText(layoutEditingText)).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Send and ask Observe Agent" })
+    ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("refuses a message naming two agents", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+    })
+    await renderSignedIn(
+      <Harness
+        place={thread}
+        subject={dashboard}
+        layout="docked"
+        input={{
+          initialText:
+            "@[A](grant:0b0e5c9e-1111-4a6b-8c7d-9e0f1a2b3c4d) @[B](grant:0b0e5c9e-2222-4a6b-8c7d-9e0f1a2b3c4d) hi",
+        }}
+      />
+    )
+    expect(screen.getByText(oneAgentText)).toBeVisible()
+  })
+
+  it("sends nothing from the canvas when no model is connected", async () => {
+    fakeApi({ "GET /agent": { ...agentOn, available: false } })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "canvas", tool: "ask", chatId: null }}
+        subject={dashboard}
+        layout="docked"
+      />
+    )
+    await user.type(field(), "hi")
+    await waitFor(() => expect(screen.queryByText("m1, high")).toBeNull())
+    await user.keyboard("{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Nothing was sent."
+    )
+  })
+
+  it("explains why it cannot be used", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+    })
+    await renderSignedIn(
+      <Harness
+        place={thread}
+        subject={dashboard}
+        layout="docked"
+        disabledReason="Only editors comment here."
+      />
+    )
+    expect(screen.getByText("Only editors comment here.")).toBeVisible()
+    expect(field()).toBeDisabled()
+  })
+})
+
+describe("ReplyingChip", () => {
+  it("leaves the thread being replied in", async () => {
+    fakeApi({})
+    const onLeave = vi.fn()
+    const { user } = await renderSignedIn(
+      <ReplyingChip label="Errors" onLeave={onLeave} />
+    )
+    expect(screen.getByText("Replying in Errors")).toBeVisible()
+    await user.click(screen.getByRole("button"))
+    expect(onLeave).toHaveBeenCalledOnce()
   })
 })

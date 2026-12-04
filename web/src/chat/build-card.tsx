@@ -31,7 +31,7 @@ const staleBuildText =
 
 export type BuildRow = { id: string; title: string | null; panels: Panel[] }
 
-export function buildRows(spec: Dashboard): BuildRow[] {
+function buildRows(spec: Dashboard): BuildRow[] {
   const rows: BuildRow[] = []
   let loose: BuildRow | undefined
   for (const panel of spec.panels) {
@@ -52,7 +52,7 @@ export function buildRows(spec: Dashboard): BuildRow[] {
   return rows
 }
 
-export function shownRows(
+function shownRows(
   rows: readonly BuildRow[],
   max = maxShownRows
 ): { shown: BuildRow[]; hidden: number } {
@@ -62,7 +62,7 @@ export function shownRows(
   }
 }
 
-export function latestThumbnails(panels: readonly Panel[]): Panel[] {
+function latestThumbnails(panels: readonly Panel[]): Panel[] {
   const ordered = [...panels].sort((a, b) =>
     a.gridPos.y === b.gridPos.y
       ? a.gridPos.x - b.gridPos.x

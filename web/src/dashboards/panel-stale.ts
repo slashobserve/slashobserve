@@ -18,7 +18,7 @@ function shownSince(
     : `${at.slice(0, dateLength)} ${clock}`
 }
 
-export function staleNotice(
+function staleNotice(
   dataUpdatedAt: number,
   error: unknown,
   zone: string | undefined,

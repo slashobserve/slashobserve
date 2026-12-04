@@ -18,7 +18,7 @@ function heightOf(entry: LayoutItem): number {
   return pixelHeight(rowsFor(stackedHeight(entry.gridPos.h, minimum)))
 }
 
-export function printItems(entries: LayoutItem[]): PrintItem[] {
+function printItems(entries: LayoutItem[]): PrintItem[] {
   return entries
     .map((entry) => ({ entry, height: heightOf(entry) }))
     .sort(

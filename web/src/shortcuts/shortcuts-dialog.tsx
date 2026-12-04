@@ -32,7 +32,7 @@ function Keys({ keys }: { keys: readonly string[] }) {
   )
 }
 
-export function ShortcutsDialog({
+function ShortcutsDialog({
   open,
   onOpenChange,
 }: {

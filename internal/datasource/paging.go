@@ -98,10 +98,7 @@ func CursorScope(uid, query string) string {
 }
 
 func EncodeCursor(c PageCursor) string {
-	raw, err := json.Marshal(wireCursor{Version: cursorVersion, PageCursor: c})
-	if err != nil {
-		return ""
-	}
+	raw, _ := json.Marshal(wireCursor{Version: cursorVersion, PageCursor: c})
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 

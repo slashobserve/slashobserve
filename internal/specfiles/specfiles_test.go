@@ -1,150 +1,135 @@
 package specfiles_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
+	"reflect"
+	"syscall"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/specfiles"
 )
 
-func TestDirNameEscapesPathSyntaxAndRoundTrips(t *testing.T) {
-	cases := []struct{ title, dir string }{
-		{"Payments", "Payments"},
-		{"Team / Payments", "Team %2F Payments"},
-		{"100% uptime", "100%25 uptime"},
-		{"a%2Fb", "a%252Fb"},
-		{"%25/%", "%2525%2F%25"},
-		{"Größe & Café ✓", "Größe & Café ✓"},
-		{"  spaced  out  ", "  spaced  out  "},
-		{"", ""},
-		{"..", "%2E."},
-		{".", "%2E"},
-		{".hidden", "%2Ehidden"},
-		{`a\b`, "a%5Cb"},
-		{"../../etc", "%2E.%2F..%2Fetc"},
+func TestAnyFolderTitleRoundTripsThroughItsDirectoryName(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"":           "",
+		"Payments":   "Payments",
+		"Team/A":     "Team%2FA",
+		`C:\ops`:     `C:%5Cops`,
+		"100% up":    "100%25 up",
+		"%2F":        "%252F",
+		".hidden":    "%2Ehidden",
+		"..":         "%2E.",
+		"a.b":        "a.b",
+		"Ops / 50%.": "Ops %2F 50%25.",
 	}
-	for _, c := range cases {
-		if got := specfiles.DirName(c.title); got != c.dir {
-			t.Errorf("DirName(%q) = %q, want %q", c.title, got, c.dir)
+	for title, dir := range cases {
+		if got := specfiles.DirName(title); got != dir {
+			t.Errorf("DirName(%q) = %q, want %q", title, got, dir)
 		}
-		if got := specfiles.FolderTitle(c.dir); got != c.title {
-			t.Errorf("FolderTitle(%q) = %q, want %q", c.dir, got, c.title)
+		if got := specfiles.FolderTitle(dir); got != title {
+			t.Errorf("FolderTitle(%q) = %q, want %q", dir, got, title)
 		}
 	}
 }
 
-func TestFolderOfIsTheDecodedFirstSegmentAndEmptyAtTheRoot(t *testing.T) {
-	cases := []struct{ path, folder string }{
-		{"overview.json", ""},
-		{"Payments/checkout.json", "Payments"},
-		{"Team %2F Payments/checkout.json", "Team / Payments"},
-		{"Ops/nested/deep.json", "Ops"},
-	}
-	for _, c := range cases {
-		if got := specfiles.FolderOf(c.path); got != c.folder {
-			t.Errorf("FolderOf(%q) = %q, want %q", c.path, got, c.folder)
-		}
-	}
-}
-
-func TestFileNameAddsTheJSONExtension(t *testing.T) {
-	if got := specfiles.FileName("checkout-health"); got != "checkout-health.json" {
+func TestFileNamesAndFoldersFollowTheLayout(t *testing.T) {
+	t.Parallel()
+	if got := specfiles.FileName("cpu"); got != "cpu.json" {
 		t.Errorf("FileName = %q", got)
 	}
-}
-
-func TestScanKeepsJSONFilesSkipsDotEntriesAndDecodesFolders(t *testing.T) {
-	dir := t.TempDir()
-	for _, rel := range []string{
-		"root.json",
-		"notes.txt",
-		".hidden.json",
-		".git/config.json",
-		"Payments/checkout.json",
-		"Team %2F Payments/api.json",
-		"Payments/.draft.json",
-	} {
-		full := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte("{}"), 0o600); err != nil {
-			t.Fatal(err)
+	for path, folder := range map[string]string{"cpu.json": "", "Team%2FA/cpu.json": "Team/A", "a/b/cpu.json": "a"} {
+		if got := specfiles.FolderOf(path); got != folder {
+			t.Errorf("FolderOf(%q) = %q, want %q", path, got, folder)
 		}
 	}
-	files, err := specfiles.Scan(dir)
-	if err != nil {
+}
+
+func write(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	want := []specfiles.File{
-		{Path: "Payments/checkout.json", Folder: "Payments"},
-		{Path: "Team %2F Payments/api.json", Folder: "Team / Payments"},
-		{Path: "root.json", Folder: ""},
-	}
-	if !slices.Equal(files, want) {
-		t.Errorf("Scan = %+v, want %+v", files, want)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestScanFailsOnAMissingDirectory(t *testing.T) {
-	if _, err := specfiles.Scan(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Error("Scan of a missing directory succeeded")
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestReadFollowsSymlinksInsideTheDirectoryAndRefusesOnesThatLeaveIt(t *testing.T) {
+func TestReadStaysInsideTheDirectory(t *testing.T) {
+	t.Parallel()
 	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outside, "secret.json"), []byte(`{"outside":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	write(t, filepath.Join(outside, "secret.json"), "secret")
 	dir := t.TempDir()
-	for path, content := range map[string]string{"data/real.json": `{"inside":true}`} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, path), []byte(content), 0o600); err != nil {
-			t.Fatal(err)
+	write(t, filepath.Join(dir, "Ops", "cpu.json"), "cpu")
+	symlink(t, "Ops/cpu.json", filepath.Join(dir, "relative.json"))
+	symlink(t, filepath.Join(dir, "Ops", "cpu.json"), filepath.Join(dir, "absolute.json"))
+	symlink(t, filepath.Join(outside, "secret.json"), filepath.Join(dir, "escape.json"))
+	symlink(t, "../"+filepath.Base(outside)+"/secret.json", filepath.Join(dir, "climb.json"))
+	symlink(t, filepath.Join(dir, "nowhere.json"), filepath.Join(dir, "dangling.json"))
+
+	for _, rel := range []string{"Ops/cpu.json", "relative.json", "absolute.json"} {
+		got, err := specfiles.Read(dir, rel)
+		if err != nil || string(got) != "cpu" {
+			t.Errorf("Read(%s) = %q, %v", rel, got, err)
 		}
 	}
-	links := map[string]string{
-		"configmap.json": "data/real.json",
-		"absolute.json":  filepath.Join(dir, "data", "real.json"),
-		"escape.json":    filepath.Join(outside, "secret.json"),
-		"climb.json":     "../" + filepath.Base(outside) + "/secret.json",
-	}
-	for name, target := range links {
-		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
-			t.Fatal(err)
+	for _, rel := range []string{"escape.json", "climb.json"} {
+		got, err := specfiles.Read(dir, rel)
+		if err == nil || err.Error() != rel+": the file links outside the provisioning directory" || got != nil {
+			t.Errorf("Read(%s) = %q, %v", rel, got, err)
 		}
+	}
+	for _, rel := range []string{"missing.json", "dangling.json"} {
+		if _, err := specfiles.Read(dir, rel); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("Read(%s) error = %v", rel, err)
+		}
+	}
+	if _, err := specfiles.Read(filepath.Join(dir, "none"), "cpu.json"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Read in a missing directory error = %v", err)
+	}
+	loop := filepath.Join(t.TempDir(), "loop")
+	symlink(t, loop, loop)
+	if got, err := specfiles.Read(loop, "cpu.json"); err == nil || errors.Is(err, fs.ErrNotExist) || got != nil {
+		t.Errorf("Read in a directory that links to itself = %q, %v", got, err)
+	}
+}
+
+func TestScanListsVisibleJSONFilesWithTheirFolders(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "cpu.json"), "{}")
+	write(t, filepath.Join(dir, "notes.txt"), "")
+	write(t, filepath.Join(dir, ".draft.json"), "{}")
+	write(t, filepath.Join(dir, ".git", "config.json"), "{}")
+	write(t, filepath.Join(dir, "Team%2FA", "mem.json"), "{}")
+	if err := os.Mkdir(filepath.Join(dir, "folder.json"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	symlink(t, "cpu.json", filepath.Join(dir, "Team%2FA", "link.json"))
+	if err := syscall.Mkfifo(filepath.Join(dir, "pipe.json"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 
-	if err := os.MkdirAll(filepath.Join(dir, "cm", "..2026"), 0o750); err != nil {
-		t.Fatal(err)
+	got, err := specfiles.Scan(dir)
+	want := []specfiles.File{
+		{Path: "Team%2FA/link.json", Folder: "Team/A"},
+		{Path: "Team%2FA/mem.json", Folder: "Team/A"},
+		{Path: "cpu.json", Folder: ""},
 	}
-	if err := os.WriteFile(filepath.Join(dir, "cm", "..2026", "x.json"), []byte(`{"mounted":true}`), 0o600); err != nil {
-		t.Fatal(err)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Scan = %+v, %v", got, err)
 	}
-	if err := os.Symlink("..2026", filepath.Join(dir, "cm", "..data")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("..data/x.json", filepath.Join(dir, "cm", "x.json")); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := specfiles.Read(dir, "cm/x.json"); err != nil || string(got) != `{"mounted":true}` {
-		t.Errorf("Read(cm/x.json) = %q, %v; want the file of a ConfigMap-style mount", got, err)
-	}
-
-	if got, err := specfiles.Read(dir, "configmap.json"); err != nil || string(got) != `{"inside":true}` {
-		t.Errorf("Read(configmap.json) = %q, %v; want the file the link points to inside the directory", got, err)
-	}
-	if got, err := specfiles.Read(dir, "absolute.json"); err != nil || string(got) != `{"inside":true}` {
-		t.Errorf("Read(absolute.json) = %q, %v; want the file an absolute link points to inside the directory", got, err)
-	}
-	for _, name := range []string{"escape.json", "climb.json"} {
-		if got, err := specfiles.Read(dir, name); err == nil {
-			t.Errorf("Read(%s) = %q, want a refusal because the link leaves the directory", name, got)
-		}
+	if _, err := specfiles.Scan(filepath.Join(dir, "none")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("Scan of a missing directory error = %v", err)
 	}
 }

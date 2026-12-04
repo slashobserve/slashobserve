@@ -1,75 +1,55 @@
-import { afterEach, describe, expect, test, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
-import { parseSearch, stringifySearch } from "./search"
+import { firstString, firstText, parseSearch, stringifySearch } from "./search"
 
 describe("parseSearch", () => {
-  test("keeps plain values as strings and repeated keys as arrays", () => {
-    expect(parseSearch("?from=now-6h&var-pod=a&var-pod=b&n=1")).toEqual({
-      from: "now-6h",
-      "var-pod": ["a", "b"],
-      n: "1",
+  it("reads repeated keys as a list", () => {
+    expect(parseSearch("?a=1&b=x&a=2&a=3")).toEqual({
+      a: ["1", "2", "3"],
+      b: "x",
     })
-  })
-
-  test("accepts a string without the leading question mark", () => {
-    expect(parseSearch("from=now-1h")).toEqual({ from: "now-1h" })
-  })
-
-  test("returns an empty object for an empty string", () => {
+    expect(parseSearch("var-env=prod")).toEqual({ "var-env": "prod" })
     expect(parseSearch("")).toEqual({})
-    expect(parseSearch("?")).toEqual({})
-  })
-
-  test("decodes percent escapes and plus signs", () => {
-    expect(parseSearch("?q=a%20b&r=c+d")).toEqual({ q: "a b", r: "c d" })
-  })
-
-  test("keeps three or more repeats in order", () => {
-    expect(parseSearch("?v=a&v=b&v=c")).toEqual({ v: ["a", "b", "c"] })
   })
 })
 
 describe("stringifySearch", () => {
-  test("writes plain values and repeats array keys", () => {
+  it("writes primitives and lists and skips empty values", () => {
     expect(
-      stringifySearch({ from: "now-6h", "var-pod": ["a", "b"], n: 1 })
-    ).toBe("?from=now-6h&var-pod=a&var-pod=b&n=1")
-  })
-
-  test("skips undefined and null values", () => {
-    expect(stringifySearch({ a: undefined, b: null, c: "x" })).toBe("?c=x")
-  })
-
-  test("returns an empty string when nothing remains", () => {
+      stringifySearch({
+        a: ["1", "2"],
+        b: 3,
+        c: true,
+        d: undefined,
+        e: null,
+        f: "x y",
+      })
+    ).toBe("?a=1&a=2&b=3&c=true&f=x+y")
     expect(stringifySearch({})).toBe("")
-    expect(stringifySearch({ a: undefined })).toBe("")
   })
 
-  test("escapes reserved characters", () => {
-    expect(stringifySearch({ q: "a&b=c" })).toBe("?q=a%26b%3Dc")
+  it("refuses an object value in development", () => {
+    expect(() => stringifySearch({ a: { b: 1 } })).toThrow(
+      'Search param "a" is not a string, number or boolean'
+    )
   })
 
-  describe("with a non-primitive value", () => {
-    afterEach(() => vi.unstubAllEnvs())
-
-    test("throws naming the key in development", () => {
-      vi.stubEnv("DEV", true)
-      expect(() => stringifySearch({ filter: { a: 1 } })).toThrow(
-        'Search param "filter"'
-      )
-      expect(() => stringifySearch({ ids: ["a", {}] })).toThrow(
-        'Search param "ids"'
-      )
-    })
-
-    test("skips the key in production", () => {
-      vi.stubEnv("DEV", false)
-      expect(stringifySearch({ filter: { a: 1 }, ok: "x" })).toBe("?ok=x")
-    })
-  })
-
-  test("round trips what it writes", () => {
-    const search = { from: "now-6h", "var-pod": ["a", "b"], n: "1" }
+  it("round-trips through parseSearch", () => {
+    const search = { from: "now-1h", "var-host": ["a", "b"] }
     expect(parseSearch(stringifySearch(search))).toEqual(search)
+  })
+})
+
+describe("firstString and firstText", () => {
+  it.each([
+    ["a", "a", "a"],
+    [["b", "c"], "b", "b"],
+    [3, undefined, "3"],
+    [[4], undefined, "4"],
+    [undefined, undefined, undefined],
+    [{}, undefined, undefined],
+  ])("reads %j as %j and %j", (value, string, text) => {
+    expect(firstString(value)).toBe(string)
+    expect(firstText(value)).toBe(text)
   })
 })

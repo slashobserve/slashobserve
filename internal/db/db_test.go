@@ -1,51 +1,420 @@
-package db
+package db_test
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/logtest"
 )
 
-func TestPoolConfigMaxConns(t *testing.T) {
-	serviceFile := filepath.Join(t.TempDir(), "pg_service.conf")
-	if err := os.WriteFile(serviceFile, []byte("[sized]\nhost=h\nuser=u\npool_max_conns=3\n"), 0o600); err != nil {
+func TestMain(m *testing.M) {
+	os.Exit(dbtest.Main(m))
+}
+
+func migrationVersions(t *testing.T) []int64 {
+	t.Helper()
+	entries, err := fs.Glob(os.DirFS("migrations"), "*.sql")
+	if err != nil {
 		t.Fatal(err)
 	}
-	tests := []struct {
-		name    string
-		dsn     string
-		floor   int
-		want    int32
-		atLeast int32
-	}{
-		{name: "url with the parameter", dsn: "postgres://u@h:5432/d?sslmode=disable&pool_max_conns=3", want: 3},
-		{name: "postgresql scheme with the parameter", dsn: "postgresql://u@h/d?pool_max_conns=40", want: 40},
-		{name: "keyword with the parameter", dsn: "host=h user=u pool_max_conns=3", want: 3},
-		{name: "keyword with the parameter first", dsn: "pool_max_conns = 3 host=h", want: 3},
-		{name: "keyword with the parameter after a quoted value", dsn: "password='a b' pool_max_conns=3", want: 3},
-		{name: "service file with the parameter", dsn: "service=sized servicefile=" + serviceFile, want: 3},
-		{name: "url without the parameter", dsn: "postgres://u@h:5432/d?sslmode=disable", atLeast: minPoolConns},
-		{name: "floor above the minimum without the parameter", dsn: "postgres://u@h:5432/d?sslmode=disable", floor: 24, atLeast: 24},
-		{name: "floor below the minimum without the parameter", dsn: "postgres://u@h:5432/d?sslmode=disable", floor: 12, atLeast: minPoolConns},
-		{name: "floor above the minimum with the parameter", dsn: "postgres://u@h:5432/d?pool_max_conns=3", floor: 24, want: 3},
-		{name: "url whose parameter value contains the name", dsn: "postgres://u@h:5432/d?application_name=pool_max_conns", atLeast: minPoolConns},
-		{name: "url whose path contains the name", dsn: "postgres://u@h/pool_max_conns", atLeast: minPoolConns},
-		{name: "keyword without the parameter", dsn: "host=h user=u dbname=d", atLeast: minPoolConns},
-		{name: "keyword quoted password contains the assignment", dsn: "host=h password='a pool_max_conns=3 b' user=u", atLeast: minPoolConns},
-		{name: "keyword quoted password with an escaped quote", dsn: `host=h password='it\'s pool_max_conns=3' user=u`, atLeast: minPoolConns},
+	var versions []int64
+	for _, name := range entries {
+		v, err := strconv.ParseInt(strings.SplitN(name, "_", 2)[0], 10, 64)
+		if err != nil {
+			t.Fatalf("migration %s has no numeric prefix", name)
+		}
+		versions = append(versions, v)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := poolConfig(tt.dsn, tt.floor)
+	return versions
+}
+
+func open(t *testing.T, cfg db.Config) *db.DB {
+	t.Helper()
+	d, err := db.Open(t.Context(), cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(d.Close)
+	return d
+}
+
+func TestMigrationsApplyFromAnEmptyDatabaseInOrderAndOnlyOnce(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	logger, logs := logtest.New()
+	d, err := db.Open(t.Context(), db.Config{URL: empty.URL()}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if err := d.CheckMigrations(t.Context()); !errors.Is(err, db.ErrMigrationsPending) {
+		t.Fatalf("CheckMigrations on an empty database = %v, want ErrMigrationsPending", err)
+	}
+
+	var wg sync.WaitGroup
+	applied := make([][]db.AppliedMigration, 2)
+	errs := make([]error, 2)
+	for i := range 2 {
+		wg.Go(func() {
+			other, err := db.Open(t.Context(), db.Config{URL: empty.URL()}, logger)
 			if err != nil {
-				t.Fatal(err)
+				errs[i] = err
+				return
 			}
-			if tt.want != 0 && cfg.MaxConns != tt.want {
-				t.Fatalf("MaxConns = %d, want %d", cfg.MaxConns, tt.want)
-			}
-			if cfg.MaxConns < tt.atLeast {
-				t.Fatalf("MaxConns = %d, want at least %d", cfg.MaxConns, tt.atLeast)
-			}
+			defer other.Close()
+			applied[i], errs[i] = other.Migrate(t.Context())
 		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	var versions []int64
+	for _, a := range slices.Concat(applied...) {
+		versions = append(versions, a.Version)
+	}
+	if want := migrationVersions(t); !slices.Equal(versions, want) {
+		t.Fatalf("two concurrent migrators applied %v, want each of %v once in order", versions, want)
+	}
+	if got := len(logs.Records(t)); got != len(versions) {
+		t.Errorf("logged %d records, want one per applied migration (%d)", got, len(versions))
+	}
+
+	again, err := d.Migrate(t.Context())
+	if err != nil || len(again) != 0 {
+		t.Fatalf("a second Migrate applied %v, %v; want nothing", again, err)
+	}
+	if err := d.CheckMigrations(t.Context()); err != nil {
+		t.Fatalf("CheckMigrations after Migrate = %v", err)
+	}
+	fresh := open(t, db.Config{URL: empty.URL()})
+	if err := fresh.CheckMigrations(t.Context()); err != nil {
+		t.Fatalf("CheckMigrations of a migrated database from a new handle = %v", err)
+	}
+}
+
+func TestADatabaseFromAnOlderReleaseIsRefusedBeforeAnythingApplies(t *testing.T) {
+	t.Parallel()
+	legacy := dbtest.NewUnmigrated(t)
+	legacy.Exec(t, `CREATE TABLE goose_db_version (id serial, version_id bigint)`)
+	d := open(t, db.Config{URL: legacy.URL()})
+	if _, err := d.Migrate(t.Context()); !errors.Is(err, db.ErrNotUpgradable) {
+		t.Fatalf("Migrate = %v, want ErrNotUpgradable", err)
+	}
+	var tables int
+	if err := legacy.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_tables WHERE tablename = 'users'`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("users tables = %d, %v; want none", tables, err)
+	}
+
+	started := dbtest.New(t)
+	started.Exec(t, `CREATE TABLE goose_db_version (id serial, version_id bigint)`)
+	if _, err := open(t, db.Config{URL: started.URL()}).Migrate(t.Context()); err != nil {
+		t.Fatalf("a database whose own history started is not an older release: %v", err)
+	}
+}
+
+func TestAFailedMigrationNamesItsVersion(t *testing.T) {
+	t.Parallel()
+	broken := dbtest.NewUnmigrated(t)
+	broken.Exec(t, `CREATE TABLE users (id int)`)
+	_, err := open(t, db.Config{URL: broken.URL()}).Migrate(t.Context())
+	if v, ok := db.FailedMigrationVersion(err); !ok || v != 1 {
+		t.Fatalf("FailedMigrationVersion(%v) = %d, %v; want 1", err, v, ok)
+	}
+	if _, ok := db.FailedMigrationVersion(errors.New("other")); ok {
+		t.Fatal("an unrelated error names a migration")
+	}
+}
+
+func TestTheGeneratedQueriesMatchTheMigrationsAndQueries(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs sqlc")
+	}
+	t.Parallel()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "go", "tool", "-modfile=tools/sqlc/go.mod", "sqlc", "diff")
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("internal/db/dbsqlc differs from what make generate writes: %v\n%s", err, out)
+	}
+}
+
+func TestOpenRefusesBadURLs(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	other := dbtest.New(t)
+	cases := []struct {
+		name string
+		cfg  db.Config
+		want error
+	}{
+		{"unparsable", db.Config{URL: "postgres://%zz"}, nil},
+		{"unreachable", db.Config{URL: "postgres://nobody@127.0.0.1:1/x?connect_timeout=1"}, nil},
+		{"unparsable direct", db.Config{URL: d.URL(), DirectURL: "postgres://%zz"}, db.ErrDirectURL},
+		{"unreachable direct", db.Config{URL: d.URL(), DirectURL: "postgres://nobody@127.0.0.1:1/x?connect_timeout=1"}, db.ErrDirectURL},
+		{"direct to another database", db.Config{URL: d.URL(), DirectURL: other.URL()}, db.ErrDirectURLMismatch},
+	}
+	for _, c := range cases {
+		got, err := db.Open(t.Context(), c.cfg, slog.New(slog.DiscardHandler))
+		if err == nil {
+			got.Close()
+			t.Errorf("%s: Open succeeded", c.name)
+			continue
+		}
+		if c.want != nil && !errors.Is(err, c.want) {
+			t.Errorf("%s: Open = %v, want %v", c.name, err, c.want)
+		}
+	}
+
+	same := open(t, db.Config{URL: d.URL(), DirectURL: d.URL()})
+	if err := same.Ping(t.Context()); err != nil {
+		t.Fatalf("a direct URL to the same database: %v", err)
+	}
+}
+
+func TestThePoolHasAFloorThatAnExplicitMaximumOverrides(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	cases := []struct {
+		url   string
+		floor int
+		want  int32
+	}{
+		{d.URL(), 0, 16},
+		{d.URL(), 40, 40},
+		{d.URL(), -5, 16},
+		{d.URL() + "&pool_max_conns=3", 40, 3},
+	}
+	for _, c := range cases {
+		if got := open(t, db.Config{URL: c.url, MaxConnsFloor: c.floor}).Stat().MaxConns(); got != c.want {
+			t.Errorf("%s floor %d: MaxConns = %d, want %d", c.url, c.floor, got, c.want)
+		}
+	}
+}
+
+func countFolders(t *testing.T, d *dbtest.Database) int {
+	t.Helper()
+	var n int
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM folders WHERE title LIKE 'tx-%'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func insertSetting(ctx context.Context, q *dbsqlc.Queries, name string) error {
+	_, err := q.CreateFolder(ctx, dbsqlc.CreateFolderParams{Title: name})
+	return err
+}
+
+func TestInTxCommitsOnSuccessAndRollsBackOnErrorOrPanic(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx := t.Context()
+	if err := d.InTx(ctx, func(q *dbsqlc.Queries) error { return insertSetting(ctx, q, "tx-1") }); err != nil {
+		t.Fatal(err)
+	}
+	boom := errors.New("boom")
+	if err := d.InTx(ctx, func(q *dbsqlc.Queries) error {
+		if err := insertSetting(ctx, q, "tx-2"); err != nil {
+			return err
+		}
+		return boom
+	}); !errors.Is(err, boom) {
+		t.Fatalf("InTx = %v, want boom", err)
+	}
+	func() {
+		defer func() {
+			if recover() != "panic" {
+				t.Error("InTx swallowed the panic")
+			}
+		}()
+		_ = d.InTx(ctx, func(q *dbsqlc.Queries) error {
+			_ = insertSetting(ctx, q, "tx-3")
+			panic("panic")
+		})
+	}()
+	if n := countFolders(t, d); n != 1 {
+		t.Fatalf("%d rows survived, want only the committed one", n)
+	}
+}
+
+func TestAFailedSavepointRollsBackAloneAndLeavesTheTransactionUsable(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx := t.Context()
+	err := d.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
+		if err := savepoint(func(sq *dbsqlc.Queries) error { return insertSetting(ctx, sq, "tx-kept") }); err != nil {
+			return err
+		}
+		if err := savepoint(func(sq *dbsqlc.Queries) error {
+			if err := insertSetting(ctx, sq, "tx-dropped"); err != nil {
+				return err
+			}
+			return insertSetting(ctx, sq, "tx-kept")
+		}); db.ViolatedUnique(err) == "" {
+			return fmt.Errorf("savepoint = %w, want a unique violation", err)
+		}
+		func() {
+			defer func() { _ = recover() }()
+			_ = savepoint(func(sq *dbsqlc.Queries) error {
+				_ = insertSetting(ctx, sq, "tx-panicked")
+				panic("savepoint panic")
+			})
+		}()
+		return insertSetting(ctx, q, "tx-after")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countFolders(t, d); n != 2 {
+		t.Fatalf("%d rows committed, want the kept one and the one after the failed savepoint", n)
+	}
+}
+
+func TestReadWithinIsReadOnlyAndTimeBounded(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	err := d.ReadWithin(t.Context(), time.Minute, func(r db.Rows) error {
+		rows, err := r.Query(t.Context(), `INSERT INTO teams (name, created_by_name) VALUES ('read', 'Ada')`)
+		if err == nil {
+			rows.Close()
+			err = rows.Err()
+		}
+		return err
+	})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+		t.Fatalf("a write inside ReadWithin = %v, want read_only_sql_transaction", err)
+	}
+	err = d.ReadWithin(t.Context(), 50*time.Millisecond, func(r db.Rows) error {
+		rows, err := r.Query(t.Context(), `SELECT pg_sleep(5)`)
+		if err == nil {
+			rows.Close()
+			err = rows.Err()
+		}
+		return err
+	})
+	if !errors.As(err, &pgErr) || pgErr.Code != "57014" {
+		t.Fatalf("a slow read = %v, want query_canceled", err)
+	}
+}
+
+func TestListenDeliversNotificationsUntilTheContextEnds(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	listening := make(chan struct{})
+	payloads := make(chan string, 2)
+	done := make(chan error, 1)
+	go func() {
+		done <- d.Listen(ctx, "test channel", func() { close(listening) }, func(p string) { payloads <- p })
+	}()
+	<-listening
+	for _, p := range []string{"one", "two"} {
+		d.Exec(t, `SELECT pg_notify('test channel', $1)`, p)
+	}
+	for _, want := range []string{"one", "two"} {
+		if got := <-payloads; got != want {
+			t.Fatalf("payload %q, want %q", got, want)
+		}
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("Listen = %v, want context.Canceled", err)
+	}
+}
+
+func TestSessionLocksSerializeHoldersOfTheSameName(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- d.WithSessionLock(t.Context(), "boot", func(context.Context) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	if err := d.WithSessionLock(t.Context(), "other", func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("a different name waited: %v", err)
+	}
+	short, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	ran := false
+	if err := d.WithSessionLock(short, "boot", func(context.Context) error { ran = true; return nil }); !errors.Is(err, context.DeadlineExceeded) || ran {
+		t.Fatalf("a second holder ran=%v err=%v while the first held the lock", ran, err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := d.WithSessionLock(t.Context(), "boot", func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("the lock was not released with its connection: %v", err)
+	}
+}
+
+func TestExecOutsideTransactionRunsStatementsATransactionRefuses(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	if err := d.ExecOutsideTransaction(t.Context(), `CREATE INDEX CONCURRENTLY teams_created_by ON teams (created_by_name)`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPostgresErrorsAreClassifiedByCode(t *testing.T) {
+	t.Parallel()
+	fk := fmt.Errorf("wrap: %w", &pgconn.PgError{Code: "23503", ConstraintName: "fk"})
+	unique := &pgconn.PgError{Code: "23505", ConstraintName: "uq"}
+	if !db.IsForeignKeyViolation(fk) || db.ViolatedForeignKey(fk) != "fk" || db.ViolatedUnique(fk) != "" {
+		t.Error("a wrapped foreign key violation is misread")
+	}
+	if db.IsForeignKeyViolation(unique) || db.ViolatedForeignKey(unique) != "" || db.ViolatedUnique(unique) != "uq" {
+		t.Error("a unique violation is misread")
+	}
+	if db.IsForeignKeyViolation(pgx.ErrNoRows) || db.ViolatedUnique(pgx.ErrNoRows) != "" {
+		t.Error("a non-Postgres error is read as a violation")
+	}
+}
+
+func TestParseUUIDAcceptsOnlyTheCanonicalForm(t *testing.T) {
+	t.Parallel()
+	cases := map[string]bool{
+		"0190a0a0-0000-7000-8000-00000000000A": true,
+		"0190a0a0-0000-7000-8000-00000000000a": true,
+		"0190a0a000007000800000000000000a":     false,
+		"0190a0a0x0000-7000-8000-00000000000a": false,
+		"0190a0a0-0000-7000-8000-00000000000g": false,
+		"0190a0a0-0000-7000-8000-00000000000":  false,
+		"{190a0a0-0000-7000-8000-00000000000a": false,
+	}
+	for s, ok := range cases {
+		id, err := db.ParseUUID(s)
+		if (err == nil) != ok || ok && !id.Valid {
+			t.Errorf("ParseUUID(%q) = %v, %v; want ok=%v", s, id, err, ok)
+		}
 	}
 }

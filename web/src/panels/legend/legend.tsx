@@ -49,7 +49,7 @@ export const rowRem = 1.25
 const gapRem = 0.125
 export const padRem = 0.375
 
-export function legendMaxHeight(available: number, rem: number): number {
+function legendMaxHeight(available: number, rem: number): number {
   const rows = Math.max(
     1,
     Math.floor((available / rem - padRem + gapRem) / (rowRem + gapRem))

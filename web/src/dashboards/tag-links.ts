@@ -20,7 +20,7 @@ export function requestTags(link: DashboardsLink): string[] {
   return (link.tags ?? []).slice(0, maxTagsPerRequest)
 }
 
-export function linkedDashboards<T extends Listed>(
+function linkedDashboards<T extends Listed>(
   link: DashboardsLink,
   listed: T[],
   currentId: string

@@ -1,114 +1,91 @@
 import { describe, expect, it } from "vitest"
 
-import { inRect } from "../anchors"
-
+import type { Anchor } from "../anchors"
 import { hides, hitTest, locate, type PieAnchorLayout } from "./anchors"
 
-const layout: PieAnchorLayout = {
+const pie: PieAnchorLayout = {
   body: { width: 200, height: 200 },
   center: { x: 100, y: 100 },
-  outer: 80,
-  inner: 40,
+  outer: 50,
+  inner: 0,
   slices: [
-    { name: "200", text: "75", startAngle: 0, endAngle: Math.PI * 1.5 },
-    {
-      name: "500",
-      text: "25",
-      startAngle: Math.PI * 1.5,
-      endAngle: Math.PI * 2,
-    },
+    { name: "api", text: "60%", startAngle: 0, endAngle: Math.PI },
+    { name: "web", text: "25%", startAngle: Math.PI, endAngle: Math.PI * 1.5 },
   ],
+  hidden: ["db"],
 }
 
-describe("piechart hitTest", () => {
-  it("names the slice under the pointer, clockwise from twelve o'clock", () => {
-    expect(hitTest(layout, { x: 170, y: 100 })).toEqual({
-      kind: "slice",
-      pos: { x: 0.85, y: 0.5 },
-      category: "200",
-      shown: "75",
-    })
-    expect(hitTest(layout, { x: 40, y: 60 })).toMatchObject({
-      category: "500",
-      shown: "25",
-    })
+const donut = { ...pie, inner: 20 }
+const pos = { x: 0, y: 0 }
+
+describe("pie anchors", () => {
+  it.each<
+    [string, PieAnchorLayout, { x: number; y: number }, Partial<Anchor> | null]
+  >([
+    [
+      "the slice at the top",
+      pie,
+      { x: 100, y: 60 },
+      { kind: "slice", category: "api", shown: "60%", pos: { x: 0.5, y: 0.3 } },
+    ],
+    ["the slice on the right", pie, { x: 140, y: 100 }, { category: "api" }],
+    [
+      "the slice at the bottom left",
+      pie,
+      { x: 70, y: 120 },
+      { category: "web" },
+    ],
+    ["no slice where none is drawn", pie, { x: 70, y: 80 }, null],
+    ["nothing outside the pie", pie, { x: 190, y: 100 }, null],
+    ["nothing in a donut's hole", donut, { x: 100, y: 100 }, null],
+  ])("hit-tests %s", (_name, layout, point, expected) => {
+    const hit = hitTest(layout, point)
+    if (expected === null) expect(hit).toBeNull()
+    else expect(hit).toEqual(expect.objectContaining(expected))
   })
 
-  it("returns null in the donut hole and outside the ring", () => {
-    expect(hitTest(layout, { x: 100, y: 100 })).toBeNull()
-    expect(hitTest(layout, { x: 190, y: 100 })).toBeNull()
+  it.each<
+    [
+      string,
+      PieAnchorLayout,
+      Anchor,
+      { x: number; y: number; width: number; height: number } | null,
+    ]
+  >([
+    [
+      "a half pie with its centre",
+      pie,
+      { kind: "slice", pos, category: "api" },
+      { x: 100, y: 50, width: 50, height: 100 },
+    ],
+    [
+      "a quarter of a donut without its centre",
+      donut,
+      { kind: "slice", pos, category: "web" },
+      { x: 50, y: 100, width: 50, height: 50 },
+    ],
+    ["an unknown slice", pie, { kind: "slice", pos, category: "db" }, null],
+    ["another kind", pie, { kind: "series", pos }, null],
+  ])("locates %s", (_name, layout, anchor, rect) => {
+    const found = locate(layout, anchor)
+    if (rect === null) expect(found).toBeNull()
+    else
+      expect(found).toEqual(
+        Object.fromEntries(
+          Object.entries(rect).map(([key, value]) => [
+            key,
+            expect.closeTo(value),
+          ])
+        )
+      )
   })
 
-  it("names the only slice of a full ring", () => {
-    const full = {
-      ...layout,
-      slices: [
-        { name: "all", text: "9", startAngle: 0, endAngle: Math.PI * 2 },
-      ],
-    }
-    expect(hitTest(full, { x: 100, y: 30 })).toMatchObject({ category: "all" })
-  })
-})
-
-describe("piechart locate", () => {
-  it("finds the slice a hit test named", () => {
-    const point = { x: 170, y: 100 }
-    const anchor = hitTest(layout, point)
-    expect(anchor).not.toBeNull()
-    const rect = locate(layout, anchor!)
-    expect(rect).not.toBeNull()
-    expect(inRect(rect!, point)).toBe(true)
-  })
-
-  it("bounds a quarter of a ring by its corners and the arc's extremes", () => {
-    const rect = locate(layout, {
-      kind: "slice",
-      pos: { x: 0, y: 0 },
-      category: "500",
-    })
-    expect(rect!.x).toBeCloseTo(20)
-    expect(rect!.y).toBeCloseTo(20)
-    expect(rect!.width).toBeCloseTo(80)
-    expect(rect!.height).toBeCloseTo(80)
-  })
-
-  it("bounds a whole pie by its circle", () => {
-    const pie = {
-      ...layout,
-      inner: 0,
-      slices: [
-        { name: "all", text: "9", startAngle: 0, endAngle: Math.PI * 2 },
-      ],
-    }
-    const rect = locate(pie, {
-      kind: "slice",
-      pos: { x: 0, y: 0 },
-      category: "all",
-    })
-    expect(rect!.x).toBeCloseTo(20)
-    expect(rect!.width).toBeCloseTo(160)
-    expect(rect!.height).toBeCloseTo(160)
-  })
-
-  it("returns null when the slice is gone", () => {
-    const pos = { x: 0, y: 0 }
-    expect(locate(layout, { kind: "slice", pos, category: "404" })).toBeNull()
-    expect(locate(layout, { kind: "position", pos })).toBeNull()
-  })
-})
-
-describe("piechart hides", () => {
-  const pos = { x: 0, y: 0 }
-  const toggled = { ...layout, hidden: ["404"] }
-
-  it("hides a slice the legend has switched off", () => {
-    expect(hides(toggled, { kind: "slice", pos, category: "404" })).toBe(true)
-  })
-
-  it("keeps a slice that is drawn, one that is gone and a different kind", () => {
-    expect(hides(toggled, { kind: "slice", pos, category: "200" })).toBe(false)
-    expect(hides(toggled, { kind: "slice", pos, category: "503" })).toBe(false)
-    expect(hides(layout, { kind: "slice", pos, category: "404" })).toBe(false)
-    expect(hides(toggled, { kind: "position", pos })).toBe(false)
+  it.each<[string, Anchor, boolean]>([
+    ["a slice the legend hid", { kind: "slice", pos, category: "db" }, true],
+    ["a drawn slice", { kind: "slice", pos, category: "api" }, false],
+    ["an unknown slice", { kind: "slice", pos, category: "x" }, false],
+    ["another kind", { kind: "series", pos }, false],
+  ])("tells whether %s is hidden", (_name, anchor, hidden) => {
+    expect(hides(pie, anchor)).toBe(hidden)
   })
 })

@@ -46,7 +46,7 @@ const expandedPrefix = "Fields."
 const tracePrefixLength = 8
 const tabs: readonly DetailTab[] = ["table", "json", "context"]
 
-export function documentGroups(details: readonly LogDetail[]): {
+function documentGroups(details: readonly LogDetail[]): {
   core: LogDetail[]
   other: LogDetail[]
 } {
@@ -73,7 +73,7 @@ export function documentGroups(details: readonly LogDetail[]): {
   return { core, other }
 }
 
-export function entryJson(
+function entryJson(
   entry: LogEntry,
   fields: FieldResolver
 ): Record<string, unknown> {

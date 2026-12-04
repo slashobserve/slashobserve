@@ -2,7 +2,7 @@ import type { LonLat } from "./projection"
 
 type Bounds = { west: number; south: number; east: number; north: number }
 
-export const regionBounds = {
+const regionBounds = {
   "north-america": { west: -170, south: 7, east: -50, north: 72 },
   "south-america": { west: -82, south: -56, east: -34, north: 13 },
   europe: { west: -25, south: 34, east: 45, north: 72 },

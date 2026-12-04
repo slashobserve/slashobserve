@@ -24,7 +24,7 @@ const sortLabels = {
   views: "Most viewed",
 }
 
-export function sortText(value: ListSearch["sort"]): string {
+function sortText(value: ListSearch["sort"]): string {
   return value === undefined ? "by folder" : sortLabels[value].toLowerCase()
 }
 

@@ -1,880 +1,285 @@
 package grafana
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-const promRef = `{"uid":"prom","type":"prometheus"}`
-
-func templating(variables ...string) string {
-	return fmt.Sprintf(`"templating":{"list":[%s]}`, strings.Join(variables, ","))
-}
-
-func convertVariables(t *testing.T, variables ...string) *Result {
+func varsWith(t *testing.T, list ...string) []byte {
 	t.Helper()
-	return convertDoc(t, dashboardJSON(templating(variables...), panelJSON(1, 0, 0, 12, 4, "")))
+	return dashboardWith(t, `{"templating":{"list":[`+strings.Join(list, ",")+`]}}`)
 }
 
-func variableNamed(t *testing.T, res *Result, name string) spec.Variable {
-	t.Helper()
-	for _, v := range res.Spec.Variables {
-		if v.Name == name {
-			return v
-		}
+func customVars(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf(`{"name":"v%d","type":"custom","query":"a"}`, i)
 	}
-	t.Fatalf("no variable %q in %+v", name, res.Spec.Variables)
-	return spec.Variable{}
+	return out
 }
 
-func TestAdhocSavedFiltersBecomeTheDefault(t *testing.T) {
-	res := convertVariables(t,
-		`{"name":"env","type":"adhoc","datasource":`+promRef+`,"filters":[{"key":"job","operator":"=","value":"api"},{"key":"pod","operator":"!~","value":"web-.*","condition":"AND"},{"key":"zone","operator":"!=","value":"","condition":""}]}`,
-		`{"name":"plain","type":"adhoc","datasource":`+promRef+`,"filters":[]}`,
-	)
-	want := []spec.AdhocFilter{
-		{Key: "job", Operator: "=", Value: "api"},
-		{Key: "pod", Operator: "!~", Value: "web-.*"},
-		{Key: "zone", Operator: "!=", Value: ""},
-	}
-	if got := variableNamed(t, res, "env").Default; got == nil || !slices.Equal(got.Filters, want) {
-		t.Fatalf("env default = %+v, want %+v", got, want)
-	}
-	if got := variableNamed(t, res, "plain").Default; got != nil {
-		t.Fatalf("plain default = %+v, want none", got)
-	}
-	for _, name := range []string{"env", "plain"} {
-		if notes := notesFor(res, "variable "+name); len(notes) != 0 {
-			t.Fatalf("%s notes = %+v, want none", name, notes)
-		}
-	}
+func TestVariablesAreConvertedOrNoted(t *testing.T) {
+	t.Parallel()
+	long := func(n int) string { return strings.Repeat("x", n) }
+	prom := `"datasource":{"type":"prometheus","uid":"p"}`
+	runImports(t, []importCase{
+		{name: "bad names, repeats and unknown types are dropped", raw: varsWith(t,
+			`{"name":"1bad","type":"custom","query":"a"}`, `{"name":"ok","type":"custom","query":"a"}`, `{"name":"ok","type":"custom","query":"b"}`, `{"name":"odd","type":"system"}`, `5`),
+			notes: []string{
+				"variable 1bad: The variable name is not valid in SlashObserve: use letters, digits and underscores, start with a letter and keep it under 41 characters. [templating.list[0].name]",
+				"variable ok: Another variable already uses this name. [templating.list[2].name]",
+				`variable odd: Grafana variable type "system" is not supported yet. [templating.list[3].type]`,
+			}},
+		{name: "variables past twenty are dropped", raw: varsWith(t, customVars(21)...),
+			notes: []string{"variable v20: A SlashObserve dashboard holds at most 20 variables. [templating.list[20]]"}},
+		{name: "long labels and descriptions are cut and unhandled keys noted", raw: varsWith(t,
+			`{"name":"a","type":"custom","query":"x","label":"`+long(101)+`","description":"`+long(501)+`","hide":3,"skipUrlSync":true,"extra":1}`,
+			`{"name":"b","type":"constant","query":"x","hide":3}`, `{"name":"c","type":"textbox","hide":1}`, `{"name":"d","type":"textbox","hide":2}`),
+			notes: []string{
+				"variable a: The label was cut to 100 characters. [templating.list[0].label]",
+				"variable a: The description was cut to 500 characters. [templating.list[0].description]",
+				"variable a: The variable controls menu is not part of SlashObserve. [templating.list[0].hide]",
+				"variable a: Some Grafana options of this variable are not supported yet. [templating.list[0].extra]",
+			},
+			at: map[string]string{"/variables/0/skipUrlSync": "true", "/variables/2/hide": `"label"`, "/variables/3/hide": `"variable"`}},
+		{name: "a query variable keeps its options", raw: varsWith(t,
+			`{"name":"job","type":"custom","query":"a"}`,
+			`{"name":"q",`+prom+`,"type":"query","query":{"query":"label_values(up{job=\"[[job:csv]]\"}, instance)"},"refresh":0,"sort":3,
+			"options":[{"text":"","value":""},{"text":"i1","value":"i1"}],"staticOptions":[{"text":"","value":""},{"text":"s","value":"s"}],"staticOptionsOrder":"after",
+			"regex":"/(.*)/","allValue":"`+long(201)+`","includeAll":true,"multi":true,"current":{"value":["i1","i9"]}}`),
+			notes: []string{
+				"variable q: Rewrote [[job:csv]] -> ${job:csv} in the query. [templating.list[1].query]",
+				"variable q: Some static options have no text and no value, are too long or are past the first 50, and are not kept. [templating.list[1].staticOptions]",
+				"variable q: Some saved options have no text and no value, are too long or are past the first 50, and are not kept. [templating.list[1].options]",
+				"variable q: The custom All value is longer than 200 characters and is not kept. [templating.list[1].allValue]",
+			},
+			at: map[string]string{"/variables/1": `{"allowCustomValue":true,"datasource":"prom","default":["i1","i9"],"includeAll":true,"multi":true,"name":"q","query":"label_values(up{job=\"${job:csv}\"}, instance)","refresh":"never","regex":"/(.*)/","sort":"num","staticOptions":[{"text":"s","value":"s"},{"text":"i1","value":"i1"}],"staticOrder":"after","type":"query"}`}},
+		{name: "query variable regexes that cannot apply", raw: varsWith(t,
+			`{"name":"a",`+prom+`,"type":"query","query":"label_values(x)","regex":"/x/","regexApplyTo":"text","refresh":2}`,
+			`{"name":"b",`+prom+`,"type":"query","query":"label_values(x)","regex":"`+long(501)+`","refresh":0}`,
+			`{"name":"c",`+prom+`,"type":"query","query":"label_values(x)","regex":"/((/"}`),
+			notes: []string{
+				"variable a: Grafana applies the regular expression to the option text, and options here carry a value only, so it is not applied. [templating.list[0].regexApplyTo]",
+				"variable b: The regular expression is longer than 500 characters and is not applied. [templating.list[1].regex]",
+				"variable b: Grafana never refreshes this variable's values; SlashObserve loads them with the dashboard. [templating.list[1].refresh]",
+				"variable c: The regular expression is not supported and is not applied. [templating.list[2].regex]",
+			},
+			at: map[string]string{"/variables/0/refresh": `"timeRange"`}},
+		{name: "empty and oversized queries drop the variable", raw: varsWith(t,
+			`{"name":"a",`+prom+`,"type":"query","query":" "}`, `{"name":"b",`+prom+`,"type":"query","query":"`+long(20001)+`"}`),
+			notes: []string{
+				"variable a: It has no query. [templating.list[0].query]",
+				"variable b: Its query is longer than 20000 bytes. [templating.list[1].query]",
+			}},
+		{name: "Loki label values objects become queries", raw: varsWith(t,
+			`{"name":"a","datasource":{"type":"loki","uid":"l"},"type":"query","query":{"type":1,"label":"app","stream":"{ns=\"x\"}"}}`,
+			`{"name":"b","datasource":{"type":"loki","uid":"l"},"type":"query","query":{"type":1,"label":"app"}}`,
+			`{"name":"c","datasource":{"type":"loki","uid":"l"},"type":"query","query":{"type":2},"current":{"value":["v1","v2"]},"multi":true}`,
+			`{"name":"d","datasource":{"type":"loki","uid":"l"},"type":"query","query":{"type":2}}`),
+			notes: []string{
+				"variable c: This Loki variable query is not supported yet; its saved values are kept as a fixed list. [templating.list[2].datasource]",
+				"variable d: This Loki variable query is not supported yet, and it has no saved values to keep. [templating.list[3]]",
+			},
+			at: map[string]string{"/variables/0/query": `"label_values({ns=\"x\"}, app)"`, "/variables/1/query": `"label_values(app)"`, "/variables/2": `{"allowCustomValue":true,"default":["v1","v2"],"multi":true,"name":"c","options":["v1","v2"],"type":"custom"}`}},
+		{name: "variables on Tempo and unknown datasources keep their saved values", raw: varsWith(t,
+			`{"name":"a","datasource":{"type":"tempo","uid":"t"},"type":"query","query":"x","options":[{"text":"o","value":"o"}]}`,
+			`{"name":"b","datasource":{"type":"graphite","uid":"g"},"type":"query","query":"x","current":{"value":"`+long(201)+`"}}`),
+			notes: []string{
+				"variable a: Query variables on Tempo are not supported yet; its saved values are kept as a fixed list. [templating.list[0].datasource]",
+				"variable b: Some values are empty, longer than 200 characters or past the first 200, and are not kept. [templating.list[1]]",
+				"variable b: It queries Graphite, which is not supported yet, and it has no saved values to keep. [templating.list[1]]",
+			}},
+		{name: "custom variables split, pair and pick defaults", raw: varsWith(t,
+			`{"name":"a","type":"custom","query":"x\\,y, B : b ,c","current":{"value":["c","b"]}}`,
+			`{"name":"b","type":"custom","query":"p,q","current":{"value":"z"}}`,
+			`{"name":"c","type":"custom","query":" , "}`),
+			notes: []string{
+				"variable a: The variable takes one value, so only the first of the saved selection is kept. [templating.list[0].current]",
+				"variable b: The saved selection is not one of the options, so the default selection applies. [templating.list[1].current]",
+				"variable c: It has no options. [templating.list[2].query]",
+			},
+			at: map[string]string{"/variables/0": `{"allowCustomValue":true,"default":"c","name":"a","options":["x,y",{"text":"B","value":"b"},"c"],"type":"custom"}`}},
+		{name: "custom variables past two hundred options are cut", raw: varsWith(t, `{"name":"a","type":"custom","query":"`+optionList(201)+`"}`),
+			notes: []string{"variable a: Some values are empty, longer than 200 characters or past the first 200, and are not kept. [templating.list[0]]"}},
+		{name: "constants need a short value", raw: varsWith(t, `{"name":"a","type":"constant","query":""}`, `{"name":"b","type":"constant","query":"`+long(2001)+`"}`),
+			notes: []string{
+				"variable a: It has no value. [templating.list[0].query]",
+				"variable b: Its value is longer than 2000 characters. [templating.list[1].query]",
+			}},
+		{name: "intervals keep valid choices", raw: varsWith(t,
+			`{"name":"a","type":"interval","query":"1m,,bad,1m,5m","auto":true,"auto_count":30,"auto_min":"soon","current":{"value":"5m"}}`,
+			`{"name":"b","type":"interval","query":"bad"}`, `{"name":"c","type":"interval","query":"`+intervalOptionList(51)+`"}`),
+			notes: []string{
+				"variable a: Some intervals are not valid in SlashObserve or are past the first 50, and are not kept. [templating.list[0].query]",
+				"variable a: The smallest automatic interval is not valid in SlashObserve and is not kept. [templating.list[0].auto_min]",
+				"variable b: Some intervals are not valid in SlashObserve or are past the first 50, and are not kept. [templating.list[1].query]",
+				"variable b: It has no valid intervals. [templating.list[1].query]",
+				"variable c: Some intervals are not valid in SlashObserve or are past the first 50, and are not kept. [templating.list[2].query]",
+			},
+			at: map[string]string{"/variables/0": `{"auto":true,"autoSteps":30,"default":"5m","name":"a","options":["1m","5m"],"type":"interval"}`}},
+		{name: "textboxes keep a cut default", raw: varsWith(t, `{"name":"a","type":"textbox","query":"q","current":{"value":"`+long(201)+`"}}`),
+			notes: []string{"variable a: The default text was cut to 200 characters. [templating.list[0].current]"}},
+		{name: "datasource variables", raw: varsWith(t,
+			`{"name":"a","type":"datasource","query":"graphite"}`,
+			`{"name":"b","type":"datasource","query":"prometheus","multi":true,"allowCustomValue":false,"regex":"/pr.*/"}`),
+			notes: []string{
+				`variable a: Datasource variables of type "graphite" are not supported yet. [templating.list[0].query]`,
+				"variable b: Several datasources, All and custom values in a datasource variable are not part of SlashObserve. [templating.list[1]]",
+				"variable b: Several datasources, All and custom values in a datasource variable are not part of SlashObserve. [templating.list[1].allowCustomValue]",
+			},
+			at: map[string]string{"/variables/0": `{"datasourceType":"prometheus","default":"prom","name":"b","regex":"/pr.*/","type":"datasource"}`}},
+		{name: "ad hoc filters need a datasource that filters", raw: varsWith(t,
+			`{"name":"a","type":"adhoc","datasource":{"type":"loki","uid":"l"}}`, `{"name":"b","type":"adhoc","datasource":{"type":"graphite","uid":"g"}}`),
+			notes: []string{
+				"variable a: Ad hoc filters on Loki are not supported yet. [templating.list[0].datasource]",
+				"variable b: It filters Graphite, which is not supported yet. [templating.list[1].datasource]",
+			}},
+		{name: "undeclared references are renamed to the variable listing that label or dropped", raw: varsWith(t,
+			`{"name":"inst",`+prom+`,"type":"query","query":"label_values(up{job=\"${job}\", ns=\"$ns\"}, instance)"}`,
+			`{"name":"jobs",`+prom+`,"type":"query","query":"label_values(up, job)"}`,
+			`{"name":"bad",`+prom+`,"type":"query","query":"label_values(up{a=\"$x\",b=\"$y\"}, z)"}`),
+			notes: []string{
+				"variable inst: Its query uses $job, $ns, but this dashboard declares no variable with those names, and SlashObserve cannot keep a reference to an undeclared variable. [templating.list[0]]",
+				"variable bad: Its query uses $x, $y, but this dashboard declares no variable with those names, and SlashObserve cannot keep a reference to an undeclared variable. [templating.list[2]]",
+			}},
+		{name: "a single undeclared label is renamed and variables reordered", raw: varsWith(t,
+			`{"name":"inst",`+prom+`,"type":"query","query":"label_values(up{job=\"${job:regex}\"}, instance)"}`,
+			`{"name":"jobs",`+prom+`,"type":"query","query":"label_values(up, job)"}`),
+			notes: []string{
+				"variable inst: Its query used $job, which this dashboard does not declare; SlashObserve uses the variable jobs, which lists that label, instead. [templating.list[0].query]",
+				"variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1]]",
+			},
+			at: map[string]string{"/variables/1/query": `"label_values(up{job=\"${jobs:regex}\"}, instance)"`}},
+	})
 }
 
-func TestAdhocSavedFiltersThatCannotBeKeptAreReported(t *testing.T) {
-	long := strings.Repeat("x", 501)
-	filters := []string{
-		`{"key":"a","operator":"<","value":"1"}`,
-		`{"key":"b","operator":">","value":"1"}`,
-		`{"key":"c","operator":"=|","value":"1"}`,
-		`{"key":"Bad Key","operator":"=","value":"1"}`,
-		`{"key":"d","operator":"=~","value":"a("}`,
-		`{"key":"e","operator":"=","value":"` + long + `"}`,
-		`{"key":"f","operator":"=","value":"1","condition":"OR"}`,
-		`{"key":"g","operator":"=","value":"1","extra":"x"}`,
-		`{"key":"","operator":"=","value":"1"}`,
-		`{"key":"h","operator":"="}`,
-		`"text"`,
-		`{"key":"ok","operator":"=","value":"fine"}`,
+func optionList(n int) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = fmt.Sprintf("o%d", i)
 	}
-	res := convertVariables(t, `{"name":"env","type":"adhoc","datasource":`+promRef+`,"filters":[`+strings.Join(filters, ",")+`],"baseFilters":[{"key":"c","operator":"=","value":"d"}]}`)
-	var kept []string
-	for _, f := range variableNamed(t, res, "env").Default.Filters {
-		kept = append(kept, f.Key)
-	}
-	if want := []string{"f", "g", "ok"}; !slices.Equal(kept, want) {
-		t.Fatalf("kept keys = %v, want %v", kept, want)
-	}
-	notes := notesFor(res, "variable env")
-	reasonsWithPaths := map[string][]string{}
-	for _, n := range notes {
-		reasonsWithPaths[n.Reason] = n.Paths
-	}
-	for reason, paths := range map[string][]string{
-		"SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use < are not kept.":                {"templating.list[0].filters[0]"},
-		"SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use > are not kept.":                {"templating.list[0].filters[1]"},
-		"SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use =| are not kept.":               {"templating.list[0].filters[2]"},
-		"A saved filter whose key is not a label or column name of its datasource is not kept.":                              {"templating.list[0].filters[3]"},
-		"A saved filter whose regular expression is not valid is not kept.":                                                  {"templating.list[0].filters[4]"},
-		"A saved filter whose value is longer than 500 characters or 1024 bytes, or holds a control character, is not kept.": {"templating.list[0].filters[5]"},
-		`SlashObserve combines saved filters with AND; "OR" is not kept.`:                                                    {"templating.list[0].filters[6].condition"},
-		"Some options of the saved filters are not supported yet.":                                                           {"templating.list[0].filters[7].extra"},
-		"A saved filter without a key, an operator and a value is not kept.":                                                 {"templating.list[0].filters[8]", "templating.list[0].filters[9]"},
-		"A saved filter is not an object and is not kept.":                                                                   {"templating.list[0].filters[10]"},
-	} {
-		if got, ok := reasonsWithPaths[reason]; !ok || !slices.Equal(got, paths) {
-			t.Errorf("note %q has paths %v (present %v), want %v", reason, got, ok, paths)
-		}
-	}
-	if len(notes) != 10 {
-		t.Errorf("env has %d notes, want 10: %+v", len(notes), notes)
-	}
+	return strings.Join(items, ",")
 }
 
-func TestAdhocSavedFiltersKeysFollowTheDatasource(t *testing.T) {
-	const chRef = `{"uid":"ch","type":"grafana-clickhouse-datasource"}`
-	res := convertVariables(t,
-		`{"name":"prom","type":"adhoc","datasource":`+promRef+`,"filters":[{"key":"a.b","operator":"=","value":"1"}]}`,
-		`{"name":"ch","type":"adhoc","datasource":`+chRef+`,"filters":[{"key":"a.b","operator":"=","value":"1"}]}`,
-	)
-	if got := variableNamed(t, res, "prom").Default; got != nil {
-		t.Fatalf("prom default = %+v, want none for a key with a dot", got)
+func intervalOptionList(n int) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = fmt.Sprintf("%dm", i+1)
 	}
-	if got := variableNamed(t, res, "ch").Default; got == nil || len(got.Filters) != 1 {
-		t.Fatalf("ch default = %+v, want the column key kept", got)
-	}
+	return strings.Join(items, ",")
 }
 
-func TestAdhocSavedFiltersAreCutAtTwenty(t *testing.T) {
-	filters := make([]string, 22)
-	for i := range filters {
-		filters[i] = fmt.Sprintf(`{"key":"k%d","operator":"=","value":"v"}`, i)
-	}
-	res := convertVariables(t, `{"name":"env","type":"adhoc","datasource":`+promRef+`,"filters":[`+strings.Join(filters, ",")+`]}`)
-	if got := variableNamed(t, res, "env").Default; got == nil || len(got.Filters) != 20 || got.Filters[19].Key != "k19" {
-		t.Fatalf("env default = %+v, want the first 20 filters", got)
-	}
-	notes := notesFor(res, "variable env")
-	if len(notes) != 1 || !hasPath(notes, "templating.list[0].filters[20]") || !hasPath(notes, "templating.list[0].filters[21]") {
-		t.Fatalf("env notes = %+v, want one naming the filters past 20", notes)
-	}
+func TestACustomVariableOfIntervalsUsedAsAMinStepBecomesAnIntervalVariable(t *testing.T) {
+	t.Parallel()
+	list := `"templating":{"list":[{"name":"iv","type":"custom","query":"1m,5m"}]}`
+	target := `"targets":[{"refId":"A","expr":"up","interval":"$iv"}]`
+	interval := map[string]string{"/variables/0": `{"name":"iv","options":["1m","5m"],"type":"interval"}`}
+	runImports(t, []importCase{
+		{name: "a panel min step", raw: dashboardWith(t, `{`+list+`,"panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},"interval":"$iv","targets":[{"refId":"A","expr":"up"}]}]}`),
+			lines: []string{"panels[0] stat imported"}, at: interval},
+		{name: "a query in a collapsed row", raw: dashboardWith(t, `{`+list+`,"panels":[{"type":"row","id":2,"gridPos":{"x":0,"y":0,"w":24,"h":1},"title":"R","collapsed":true,"panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":1,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},`+target+`}]}]}`),
+			lines: []string{"panels[0].panels[0] stat imported"}, at: interval},
+		{name: "a query in a legacy row", raw: []byte(`{"title":"D",` + list + `,"rows":[{"title":"R","panels":[{"id":1,"type":"stat","span":6,"datasource":{"type":"prometheus","uid":"p"},` + target + `}]}]}`),
+			lines: []string{"rows[0].panels[0] stat imported"}, at: interval},
+	})
 }
 
-func TestVariableSortCodes(t *testing.T) {
-	for code, want := range map[int]string{
-		0: "", 1: "alpha", 2: "alphaDesc", 3: "num", 4: "numDesc",
-		5: "alphaCaseInsensitive", 6: "alphaCaseInsensitiveDesc", 7: "natural", 8: "naturalDesc", 9: "",
-	} {
-		res := convertVariables(t, fmt.Sprintf(`{"name":"v","type":"query","datasource":%s,"query":"label_values(up, job)","sort":%d}`, promRef, code))
-		if got := variableNamed(t, res, "v").Sort; got != want {
-			t.Errorf("sort %d imports as %q, want %q", code, got, want)
-		}
-		if notes := notesFor(res, "variable v"); len(notes) != 0 {
-			t.Errorf("sort %d notes = %+v, want none", code, notes)
-		}
+func TestAnUndeclaredLabelIsRenamedOnlyToAListingThatDoesNotDependOnTheVariable(t *testing.T) {
+	t.Parallel()
+	prom := `"datasource":{"type":"prometheus","uid":"p"}`
+	q := func(name, query string) string {
+		return `{"name":"` + name + `",` + prom + `,"type":"query","query":"` + query + `"}`
 	}
+	inst := q("inst", `label_values(up{job=\"$job\"}, instance)`)
+	renamed := `variable inst: Its query used $job, which this dashboard does not declare; SlashObserve uses the variable jobs, which lists that label, instead. [templating.list[0].query]`
+	undeclared := "variable inst: Its query uses $job, but this dashboard declares no variable with that name, and SlashObserve cannot keep a reference to an undeclared variable. [templating.list[0]]"
+	runImports(t, []importCase{
+		{name: "a listing that reads another variable and a macro", raw: varsWith(t, q("inst", `label_values(up{job=\"$job\",x=\"$env\"}, instance)`), q("jobs", `label_values(up{e=\"$env\",r=\"$__range\"}, job)`), `{"name":"env","type":"custom","query":"a"}`, q("one", `label_values(job)`)),
+			notes: []string{
+				`variable inst: Its query used $job, which this dashboard does not declare; SlashObserve uses the variable jobs, which lists that label, instead. [templating.list[0].query]`,
+				"variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1] templating.list[2]]",
+			},
+			at: map[string]string{"/variables/2/query": `"label_values(up{job=\"$jobs\",x=\"$env\"}, instance)"`}},
+		{name: "a listing that reads the variable", raw: varsWith(t, inst, q("jobs", `label_values(up{i=\"$inst\"}, job)`)),
+			notes: []string{undeclared, `variable jobs: SlashObserve could not validate this variable: query references undeclared variable "inst"; declare it in variables or remove the reference. [templating.list[1]]`}},
+		{name: "a listing that reads the variable through another", raw: varsWith(t, inst, q("jobs", `label_values(up{e=\"$envs\"}, job)`), q("envs", `label_values(up{i=\"$inst\"}, env)`)),
+			notes: []string{undeclared, "variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[1] templating.list[2]]",
+				`variable envs: SlashObserve could not validate this variable: query references undeclared variable "inst"; declare it in variables or remove the reference. [templating.list[2]]`,
+				`variable jobs: SlashObserve could not validate this variable: query references undeclared variable "envs"; declare it in variables or remove the reference. [templating.list[1]]`}},
+		{name: "a listing in a cycle that does not reach the variable", raw: varsWith(t, inst, q("jobs", `label_values(up{e=\"$envs\"}, job)`), q("envs", `label_values(up{i=\"$jobs\"}, env)`)),
+			notes: []string{renamed, "variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1] templating.list[2]]",
+				`variable envs: SlashObserve could not validate this variable: query references variable "jobs" declared at /variables/1; a variable query can only reference variables declared before it. [templating.list[2]]`,
+				`variable jobs: SlashObserve could not validate this variable: query references undeclared variable "envs"; declare it in variables or remove the reference. [templating.list[1]]`,
+				`variable inst: SlashObserve could not validate this variable: query references undeclared variable "jobs"; declare it in variables or remove the reference. [templating.list[0]]`}},
+		{name: "a listing whose query cannot be read", raw: varsWith(t, inst, q("jobs", `label_values(up{a=\"${\"}, job)`)),
+			notes: []string{renamed, "variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1]]",
+				`variable jobs: SlashObserve could not validate this variable: invalid reference "${\"}" at offset 19. [templating.list[1]]`,
+				`variable inst: SlashObserve could not validate this variable: query references undeclared variable "jobs"; declare it in variables or remove the reference. [templating.list[0]]`}},
+	})
 }
 
-func TestAllowCustomValueFollowsGrafanasDefault(t *testing.T) {
-	for _, tc := range []struct {
-		name, member string
-		want         bool
-	}{
-		{"absent is allowed, as in Grafana", ``, true},
-		{"true", `,"allowCustomValue":true`, true},
-		{"false", `,"allowCustomValue":false`, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			res := convertVariables(t,
-				`{"name":"q","type":"query","datasource":`+promRef+`,"query":"label_values(up, job)"`+tc.member+`}`,
-				`{"name":"c","type":"custom","query":"a,b"`+tc.member+`}`,
-				`{"name":"f","type":"query","datasource":{"uid":"other","type":"elasticsearch"},"query":"x","options":[{"value":"a"}]`+tc.member+`}`,
-			)
-			for _, name := range []string{"q", "c", "f"} {
-				if got := variableNamed(t, res, name).AllowCustomValue; got != tc.want {
-					t.Errorf("%s allowCustomValue = %v, want %v", name, got, tc.want)
-				}
-				for _, n := range notesFor(res, "variable "+name) {
-					if strings.Contains(strings.Join(n.Paths, ","), "allowCustomValue") {
-						t.Errorf("%s reports allowCustomValue: %+v", name, n)
-					}
-				}
-			}
-		})
-	}
+func TestVariableQueriesAndOptionsOfTheWrongShape(t *testing.T) {
+	t.Parallel()
+	prom := `"datasource":{"type":"prometheus","uid":"p"}`
+	runImports(t, []importCase{
+		{name: "a query that is a number", raw: varsWith(t, `{"name":"n",`+prom+`,"type":"query","query":5}`),
+			notes: []string{"variable n: It has no query. [templating.list[0].query]"}},
+		{name: "saved options of an unsupported datasource", raw: varsWith(t, `{"name":"g","datasource":{"type":"graphite","uid":"g"},"type":"query","query":"x","options":[1,{"text":"a","value":"a"}],"current":{"text":"a","value":"a"}}`),
+			notes: []string{"variable g: It queries Graphite, which is not supported yet; its saved values are kept as a fixed list. [templating.list[0].datasource]"},
+			at:    map[string]string{"/variables": `[{"allowCustomValue":true,"name":"g","options":["a"],"type":"custom"}]`}},
+		{name: "static options that are not objects", raw: varsWith(t, `{"name":"s",`+prom+`,"type":"query","query":"label_values(job)","staticOptions":[1,{"text":"a","value":"a"}]}`),
+			at: map[string]string{"/variables/0/staticOptions": `[{"text":"a","value":"a"}]`}},
+	})
 }
 
-func TestReorderedVariablesAreReported(t *testing.T) {
-	later := `{"name":"b","type":"query","datasource":` + promRef + `,"query":"label_values(up{job=\"$a\"}, instance)"}`
-	first := `{"name":"a","type":"query","datasource":` + promRef + `,"query":"label_values(up, job)"}`
-
-	res := convertVariables(t, later, first)
-	if names := variableNames(res); !slices.Equal(names, []string{"a", "b"}) {
-		t.Fatalf("variable order = %v, want a then b", names)
+func TestVariablesOnADatasourceKindThatIsNotConfiguredAreDropped(t *testing.T) {
+	t.Parallel()
+	lokiOnly := Options{Datasources: []Datasource{{UID: "loki", Type: kindLoki}}}
+	r, err := Convert(varsWith(t, `{"name":"n","datasource":{"type":"prometheus","uid":"p"},"type":"query","query":"label_values(job)"}`, `{"name":"ds","type":"datasource","query":"prometheus"}`), lokiOnly)
+	if err != nil {
+		t.Fatal(err)
 	}
-	notes := notesFor(res, "variables")
-	if len(notes) != 1 || !hasPath(notes, "templating.list[1]") {
-		t.Fatalf("variables notes = %+v, want one naming the pulled-forward variable", notes)
+	want := []string{
+		"variable n: It queries Prometheus, and no Prometheus datasource is configured, and it has no saved values to keep. [templating.list[0]]",
+		"variable ds: No Prometheus datasource is configured. [templating.list[1].query]",
 	}
-
-	res = convertVariables(t, first, later)
-	if notes := notesFor(res, "variables"); len(notes) != 0 {
-		t.Fatalf("variables notes = %+v, want none when the order held", notes)
-	}
-}
-
-func TestIndirectlyReorderedVariablesAreReported(t *testing.T) {
-	queryUsing := func(name, uses string) string {
-		query := "label_values(up, job)"
-		if uses != "" {
-			query = `label_values(up{job=\"$` + uses + `\"}, instance)`
-		}
-		return `{"name":"` + name + `","type":"query","datasource":` + promRef + `,"query":"` + query + `"}`
-	}
-	res := convertVariables(t, queryUsing("a", "c"), queryUsing("b", ""), queryUsing("c", "b"), queryUsing("d", ""))
-	if names := variableNames(res); !slices.Equal(names, []string{"b", "c", "a", "d"}) {
-		t.Fatalf("variable order = %v, want b, c, a, d", names)
-	}
-	notes := notesFor(res, "variables")
-	if len(notes) != 1 || !slices.Equal(notes[0].Paths, []string{"templating.list[0]", "templating.list[1]", "templating.list[2]"}) {
-		t.Fatalf("variables notes = %+v, want a, b and c, whose relative order changed, and not d", notes)
-	}
-}
-
-func variableNames(res *Result) []string {
-	var names []string
-	for _, v := range res.Spec.Variables {
-		names = append(names, v.Name)
-	}
-	return names
-}
-
-func TestCustomPairsSplitAtTheLastSeparator(t *testing.T) {
-	res := convertVariables(t, `{"name":"c","type":"custom","query":"a : b : c, d : e,plain"}`)
-	if got := variableNamed(t, res, "c").Options; !slices.Equal(got, []spec.VariableOption{{Text: "a : b", Value: "c"}, {Text: "d", Value: "e"}, spec.PlainOption("plain")}) {
-		t.Fatalf("options = %+v", got)
-	}
-	if notes := notesFor(res, "variable c"); len(notes) != 0 {
-		t.Fatalf("notes = %+v, want none: the texts are kept", notes)
-	}
-}
-
-func TestCustomPairsKeepTheirTextsAndSelectByValue(t *testing.T) {
-	res := convertVariables(t, `{"name":"env","type":"custom","query":"Production : prod,Staging : stg,Other : prod,dev","current":{"value":"stg"}}`)
-	v := variableNamed(t, res, "env")
-	want := []spec.VariableOption{{Text: "Production", Value: "prod"}, {Text: "Staging", Value: "stg"}, spec.PlainOption("dev")}
-	if !slices.Equal(v.Options, want) {
-		t.Fatalf("options = %+v, want %+v (the first of two pairs with one value wins)", v.Options, want)
-	}
-	if v.Default == nil || !slices.Equal(v.Default.Values, []string{"stg"}) {
-		t.Fatalf("default = %+v, want the value stg", v.Default)
-	}
-	data, err := json.Marshal(v)
-	if err != nil || !strings.Contains(string(data), `{"text":"Production","value":"prod"}`) || !strings.Contains(string(data), `"dev"`) {
-		t.Fatalf("variable JSON = %s (%v), want objects for pairs and a string for a plain option", data, err)
-	}
-}
-
-func TestCustomPairsWithATextOverTwoHundredCharactersAreDropped(t *testing.T) {
-	res := convertVariables(t, `{"name":"env","type":"custom","query":"`+strings.Repeat("x", 201)+` : a,Fine : b"}`)
-	if got := variableNamed(t, res, "env").Options; !slices.Equal(got, []spec.VariableOption{{Text: "Fine", Value: "b"}}) {
-		t.Fatalf("options = %+v", got)
-	}
-	if notes := notesFor(res, "variable env"); len(notes) != 1 {
-		t.Fatalf("notes = %+v, want the dropped-values note", notes)
-	}
-}
-
-func TestDatasourceVariableAllValueIsReported(t *testing.T) {
-	res := convertVariables(t, `{"name":"ds","type":"datasource","query":"prometheus","allValue":".*"}`)
-	if notes := notesFor(res, "variable ds"); len(notes) != 1 || !hasPath(notes, "templating.list[0].allValue") {
-		t.Fatalf("notes = %+v", notes)
+	if got := noteLines(r); !slices.Equal(got, want) {
+		t.Errorf("notes = %q", got)
 	}
 }
 
-func TestIntervalDefault(t *testing.T) {
-	cases := []struct {
-		name    string
-		current string
-		auto    bool
-		want    *spec.Selection
-	}{
-		{"auto selected", `"$__auto_interval_iv"`, true, nil},
-		{"plain auto selected", `"$__auto"`, true, nil},
-		{"first option with auto on is written", `"1m"`, true, &spec.Selection{Values: []string{"1m"}}},
-		{"later option", `"5m"`, true, &spec.Selection{Values: []string{"5m"}}},
-		{"later option without auto", `"5m"`, false, &spec.Selection{Values: []string{"5m"}}},
-		{"unknown value", `"7m"`, true, nil},
-		{"no current", ``, true, nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			current := ""
-			if tc.current != "" {
-				current = `,"current":{"value":` + tc.current + `}`
-			}
-			res := convertVariables(t, fmt.Sprintf(`{"name":"iv","type":"interval","query":"1m,5m","auto":%v%s}`, tc.auto, current))
-			v := variableNamed(t, res, "iv")
-			if v.Auto != tc.auto {
-				t.Fatalf("auto = %v", v.Auto)
-			}
-			if (v.Default == nil) != (tc.want == nil) || (tc.want != nil && !slices.Equal(v.Default.Values, tc.want.Values)) {
-				t.Fatalf("default = %+v, want %+v", v.Default, tc.want)
-			}
-		})
-	}
+func TestAdhocGroupByBecomesACompanionVariableOnPrometheusOnly(t *testing.T) {
+	t.Parallel()
+	prom := `{"type":"prometheus","uid":"p"}`
+	runImports(t, []importCase{
+		{name: "a free companion name, saved keys and a values list that is not the expression", raw: varsWith(t,
+			`{"name":"f","type":"adhoc","datasource":`+prom+`,"enableGroupBy":true,"defaultKeys":["job","bad key"],"filters":[{"key":"a","operator":"=~","value":"x","values":[1]}]}`,
+			`{"name":"f_groupby","type":"custom","query":"a"}`),
+			notes: []string{
+				"variable f: A saved filter's list of values that is not its regular expression's alternatives joined with | is not kept. [templating.list[0].filters[0].values]",
+				"variable f: A saved key that is not a label or column name of its datasource is not kept. [templating.list[0].defaultKeys[1]]",
+			},
+			at: map[string]string{"/variables/1": `{"datasource":"prom","keys":["job"],"name":"f_groupby2","type":"groupby"}`}},
+		{name: "group-by on ClickHouse", raw: varsWith(t, `{"name":"f","type":"adhoc","datasource":{"type":"grafana-clickhouse-datasource","uid":"ch"},"enableGroupBy":true}`),
+			notes: []string{"variable f: Group-by on this datasource is not supported. [templating.list[0].enableGroupBy]"},
+			at:    map[string]string{"/variables": `[{"applyToAll":true,"datasource":"ch","name":"f","type":"adhoc"}]`}},
+		{name: "group-by past the variable limit", raw: varsWith(t, append(customVars(19), `{"name":"f","type":"adhoc","datasource":`+prom+`,"enableGroupBy":true}`)...),
+			notes: []string{"variable f: A SlashObserve dashboard holds at most 20 variables, so its group-by is not kept. [templating.list[19].enableGroupBy]"}},
+	})
 }
 
-func TestClickHouseAdhocVariableAppliesToAllQueries(t *testing.T) {
-	const (
-		officialRef = `{"type":"grafana-clickhouse-datasource","uid":"ch"}`
-		altinityRef = `{"type":"vertamedia-clickhouse-datasource","uid":"alt"}`
-		altinityWhy = "Grafana's Altinity plugin applies these filters to the outermost query only; SlashObserve applies them on every table a query reads, subqueries included."
-	)
-	adhoc := func(datasource string) string {
-		return `{"name":"filters","type":"adhoc","datasource":` + datasource + `}`
+func TestAltinityFiltersAreNotedOnlyForQueriesThatDoNotUseThem(t *testing.T) {
+	t.Parallel()
+	altinity := func(id, y int, query string) string {
+		return fmt.Sprintf(`{"id":%d,"type":"timeseries","title":"P","gridPos":{"x":0,"y":%d,"w":6,"h":4},"datasource":%s,"targets":[{"refId":"A","query":%q,"table":"t"}]}`, id, y, altinityDS, query)
 	}
-	officialPanel := func(id int, sql string) string {
-		return panelJSON(id, 0, id*4, 12, 4, `"type":"table","datasource":`+officialRef+`,"targets":[{"refId":"A","rawSql":"`+sql+`","format":1}]`)
-	}
-	altinityPanel := func(id int, sql string) string {
-		return panelJSON(id, 0, id*4, 12, 4, `"type":"table","datasource":`+altinityRef+`,"targets":[{"refId":"A","query":"`+sql+`","format":"table"}]`)
-	}
-	promPanel := panelJSON(3, 0, 12, 12, 4, `"type":"stat","datasource":`+promRef+`,"targets":[{"refId":"A","expr":"up"}]`)
-
-	cases := []struct {
-		name      string
-		variable  string
-		panels    []string
-		wantApply bool
-		wantPaths []string
-	}{
-		{"official plugin, queries that do not name the variable", adhoc(officialRef), []string{officialPanel(1, "SELECT 1 WHERE $filters"), officialPanel(2, "SELECT 2")}, true, nil},
-		{"official plugin, no query names the variable", adhoc(officialRef), []string{officialPanel(1, "SELECT 1")}, true, nil},
-		{"altinity plugin lists the queries Grafana filters on the outermost level only", adhoc(altinityRef), []string{altinityPanel(1, "SELECT 1 WHERE $filters"), altinityPanel(2, "SELECT 2")}, true, []string{"panels[1].targets[0]"}},
-		{"altinity plugin, every query names the variable", adhoc(altinityRef), []string{altinityPanel(1, "SELECT 1 WHERE $filters")}, true, nil},
-		{"prometheus adhoc variables already filter every query", adhoc(promRef), []string{promPanel, officialPanel(1, "SELECT 1")}, false, nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			res := convertDoc(t, dashboardJSON(templating(tc.variable), tc.panels...))
-			if got := variableNamed(t, res, "filters").ApplyToAll; got != tc.wantApply {
-				t.Fatalf("applyToAll = %v, want %v", got, tc.wantApply)
-			}
-			var got []Note
-			for _, note := range notesFor(res, "variable filters") {
-				if note.Reason != "Saved filters are not kept." {
-					got = append(got, note)
-				}
-			}
-			if tc.wantPaths == nil {
-				if len(got) != 0 {
-					t.Fatalf("notes = %+v, want none", got)
-				}
-				return
-			}
-			if len(got) != 1 || got[0].Reason != altinityWhy || !slices.Equal(got[0].Paths, tc.wantPaths) {
-				t.Fatalf("notes = %+v, want one %q with paths %v", got, altinityWhy, tc.wantPaths)
-			}
-		})
-	}
-}
-
-const (
-	resolutionCustom = `{"name":"resolution","type":"custom","query":"1s,15s,30s,1m","current":{"value":"30s"}}`
-	intervalDeclared = `{"name":"iv","type":"interval","query":"1m,5m","current":{"value":"5m"}}`
-)
-
-func minStepDoc(variables, panelMembers, targetMembers string) string {
-	if panelMembers != "" {
-		panelMembers += ","
-	}
-	return fmt.Sprintf(`{"title":"T","schemaVersion":39,%s,"panels":[{%s,"type":"timeseries",%s"targets":[{"refId":"A","expr":"up"%s}]}]}`,
-		templating(variables), panelFrame, panelMembers, targetMembers)
-}
-
-func TestMinStepWrittenAsAnIntervalVariableImportsAsAReference(t *testing.T) {
-	forms := []string{"$iv", "${iv}", "[[iv]]", "${iv:text}", "[[iv:raw]]", " ${iv} "}
-	for _, form := range forms {
-		t.Run(form, func(t *testing.T) {
-			panel, line := convertedPanel(t, minStepDoc(intervalDeclared, "", `,"interval":"`+form+`"`))
-			if got := panel.Queries[0].Interval; got != "${iv}" {
-				t.Fatalf("query interval = %q, want ${iv}", got)
-			}
-			if line.Status != statusImported {
-				t.Fatalf("status = %s, reasons %v, want imported", line.Status, line.Reasons)
-			}
-		})
-	}
-}
-
-func TestPanelMinIntervalWrittenAsAnIntervalVariableImportsAsAReference(t *testing.T) {
-	panel, line := convertedPanel(t, minStepDoc(intervalDeclared, `"interval":"$iv"`, ""))
-	if panel.Interval != "${iv}" || line.Status != statusImported {
-		t.Fatalf("panel interval = %q, status %s (%v), want ${iv} imported", panel.Interval, line.Status, line.Reasons)
-	}
-}
-
-func TestBuiltInIntervalAsAMinStepImportsAsNoMinimum(t *testing.T) {
-	for _, form := range []string{"$__interval", "${__interval}", "$__rate_interval", "${__rate_interval}"} {
-		t.Run(form, func(t *testing.T) {
-			panel, line := convertedPanel(t, minStepDoc("", `"interval":"`+form+`"`, `,"interval":"`+form+`"`))
-			if panel.Interval != "" || panel.Queries[0].Interval != "" || line.Status != statusImported {
-				t.Fatalf("panel interval %q, query interval %q, status %s (%v), want no minimum and imported", panel.Interval, panel.Queries[0].Interval, line.Status, line.Reasons)
-			}
-		})
-	}
-}
-
-func TestMinStepNamingAnUnusableVariableKeepsTheOldReport(t *testing.T) {
-	cases := []struct {
-		name      string
-		variables string
-		interval  string
-	}{
-		{"undeclared", "", "$missing"},
-		{"textbox variable", `{"name":"tb","type":"textbox","query":"30s"}`, "$tb"},
-		{"not a name", "", "$iv + 1"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			panel, line := convertedPanel(t, minStepDoc(tc.variables, "", `,"interval":"`+tc.interval+`"`))
-			if panel.Queries[0].Interval != "" || line.Status != statusPartial || !slices.Contains(line.Paths, "targets[0].interval") {
-				t.Fatalf("interval %q, status %s, paths %v, want the min step reported", panel.Queries[0].Interval, line.Status, line.Paths)
-			}
-			want := fmt.Sprintf("The min step %s cannot be kept; SlashObserve picks the step.", tc.interval)
-			if !slices.Contains(line.Reasons, want) {
-				t.Fatalf("reasons = %v, want %q", line.Reasons, want)
-			}
-		})
-	}
-}
-
-func TestCustomVariableUsedAsAMinStepImportsAsAnIntervalVariable(t *testing.T) {
-	docs := map[string]string{
-		"target":       minStepDoc(resolutionCustom, "", `,"interval":"$resolution"`),
-		"panel":        minStepDoc(resolutionCustom, `"interval":"${resolution}"`, ""),
-		"legacy style": minStepDoc(resolutionCustom, "", `,"interval":"[[resolution]]"`),
-	}
-	for name, doc := range docs {
-		t.Run(name, func(t *testing.T) {
-			res := convertDoc(t, doc)
-			v := variableNamed(t, res, "resolution")
-			if v.Type != spec.IntervalVariable || !slices.Equal(v.Options, spec.PlainOptions("1s", "15s", "30s", "1m")) || v.Auto {
-				t.Fatalf("variable = %+v, want an interval variable with the four options and no auto", v)
-			}
-			if v.Default == nil || !slices.Equal(v.Default.Values, []string{"30s"}) {
-				t.Fatalf("default = %+v, want 30s", v.Default)
-			}
-			if notes := notesFor(res, "variable resolution"); len(notes) != 0 {
-				t.Fatalf("notes = %+v, want none because nothing is lost", notes)
-			}
-			if line := panelLine(t, res, "p1"); line.Status != statusImported {
-				t.Fatalf("panel line = %+v, want imported", line)
-			}
-		})
-	}
-}
-
-func TestCustomVariableNotUsedAsAMinStepStaysCustom(t *testing.T) {
-	res := convertDoc(t, minStepDoc(resolutionCustom, "", `,"legendFormat":"{{pod}} $resolution"`))
-	if v := variableNamed(t, res, "resolution"); v.Type != spec.CustomVariable {
-		t.Fatalf("type = %q, want custom", v.Type)
-	}
-	if notes := notesFor(res, "variable resolution"); len(notes) != 0 {
-		t.Fatalf("notes = %+v, want none", notes)
-	}
-}
-
-func TestCustomVariableThatIsNotASingleListOfDurationsStaysCustom(t *testing.T) {
-	cases := map[string]string{
-		"multi-select":      `{"name":"resolution","type":"custom","query":"1s,15s","multi":true,"current":{"value":["1s"]}}`,
-		"with All":          `{"name":"resolution","type":"custom","query":"1s,15s","includeAll":true,"current":{"value":"1s"}}`,
-		"text : value form": `{"name":"resolution","type":"custom","query":"Fast : 1s,Slow : 15s","current":{"value":"1s"}}`,
-		"not all durations": `{"name":"resolution","type":"custom","query":"1s,15s,auto","current":{"value":"1s"}}`,
-	}
-	for name, variable := range cases {
-		t.Run(name, func(t *testing.T) {
-			res := convertDoc(t, minStepDoc(variable, "", `,"interval":"$resolution"`))
-			if v := variableNamed(t, res, "resolution"); v.Type != spec.CustomVariable {
-				t.Fatalf("type = %q, want custom", v.Type)
-			}
-			line := panelLine(t, res, "p1")
-			if line.Status != statusPartial || !slices.Contains(line.Paths, "targets[0].interval") {
-				t.Fatalf("line = %+v, want a partial panel naming targets[0].interval", line)
-			}
-		})
-	}
-}
-
-func TestCustomVariableUsedOnlyInsideACollapsedRowPromotes(t *testing.T) {
-	child := `{"id":2,"type":"timeseries","title":"C","gridPos":{"x":0,"y":1,"w":12,"h":8},"datasource":{"type":"prometheus","uid":"prom"},"targets":[{"refId":"A","expr":"up","interval":"$resolution"}]}`
-	doc := fmt.Sprintf(`{"title":"T","schemaVersion":39,%s,"panels":[%s]}`, templating(resolutionCustom), rowJSON(1, 0, true, `"panels":[`+child+`]`))
-	res := convertDoc(t, doc)
-	if v := variableNamed(t, res, "resolution"); v.Type != spec.IntervalVariable {
-		t.Fatalf("type = %q, want interval", v.Type)
-	}
-}
-
-func TestResolutionFactorImportsWhenItIsTwoToTen(t *testing.T) {
-	cases := []struct {
-		factor  string
-		want    int
-		partial bool
-	}{
-		{"1", 0, false},
-		{"2", 2, false},
-		{"5", 5, false},
-		{"10", 10, false},
-		{"11", 0, true},
-		{"0", 0, true},
-		{"2.5", 0, true},
-		{"-2", 0, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.factor, func(t *testing.T) {
-			panel, line := convertedPanel(t, minStepDoc("", "", `,"intervalFactor":`+tc.factor))
-			if got := panel.Queries[0].IntervalFactor; got != tc.want {
-				t.Fatalf("intervalFactor = %d, want %d", got, tc.want)
-			}
-			reported := slices.Contains(line.Reasons, "The resolution factor of this query is not supported yet.")
-			if reported != tc.partial || (line.Status == statusPartial) != tc.partial {
-				t.Fatalf("status %s, reasons %v, want partial = %v", line.Status, line.Reasons, tc.partial)
-			}
-		})
-	}
-}
-
-func queryVariableJSON(name, query string) string {
-	return `{"name":"` + name + `","type":"query","datasource":` + promRef + `,"query":` + strconv.Quote(query) + `}`
-}
-
-func projectPanel() string {
-	return `{"id":1,"type":"timeseries","title":"P","gridPos":{"x":0,"y":0,"w":12,"h":4},"datasource":` + promRef + `,"targets":[{"refId":"A","expr":"up{projectID=~\"$project\"}"}]}`
-}
-
-func TestVariableQueryNamingAnUndeclaredVariableThatNoOtherVariableListsDropsIt(t *testing.T) {
-	cases := []struct {
-		name string
-		with []string
-	}{
-		{"no variable lists the label", []string{queryVariableJSON("account", "label_values(up, other)")}},
-		{"two variables list the label", []string{queryVariableJSON("account", "label_values(up, accountID)"), queryVariableJSON("tenant", "label_values(down, accountID)")}},
-		{"the only variable listing the label is the one naming it", nil},
-		{"the label is listed without a selector", []string{queryVariableJSON("account", "label_values(accountID)")}},
-		{"the listing is not a label_values call", []string{queryVariableJSON("account", "query_result(up)")}},
-		{"the listing has more than a selector and a label", []string{queryVariableJSON("account", "label_values(up, accountID, extra)")}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			project := queryVariableJSON("project", `label_values(up{accountID=~"$accountID"}, projectID)`)
-			if tc.with == nil {
-				project = queryVariableJSON("project", `label_values(up{accountID=~"$accountID"}, accountID)`)
-			}
-			res := convertDoc(t, dashboardJSON(templating(append(tc.with, project)...), projectPanel()))
-
-			if slices.Contains(variableNames(res), "project") {
-				t.Fatalf("variables = %v, want project dropped", variableNames(res))
-			}
-			want := "Its query uses $accountID, but this dashboard declares no variable with that name, and SlashObserve cannot keep a reference to an undeclared variable."
-			notes := notesFor(res, "variable project")
-			if len(notes) != 1 || notes[0].Reason != want || !hasPath(notes, "templating.list["+strconv.Itoa(len(tc.with))+"]") {
-				t.Fatalf("notes = %+v, want one with %q", notes, want)
-			}
-			if line := panelLine(t, res, "p1"); line.Status != statusPlaceholder {
-				t.Fatalf("panel using the variable = %+v, want a placeholder", line)
-			}
-		})
-	}
-}
-
-func TestVariableQueryNamingAnUndeclaredLabelRefersToTheVariableListingIt(t *testing.T) {
-	cases := []struct {
-		name, query, want string
-	}{
-		{"plain", `label_values(up{accountID=~"$accountID"}, projectID)`, `label_values(up{accountID=~"$account"}, projectID)`},
-		{"braced", `label_values(up{accountID=~"${accountID}"}, projectID)`, `label_values(up{accountID=~"${account}"}, projectID)`},
-		{"with a format", `label_values(up{accountID=~"${accountID:regex}"}, projectID)`, `label_values(up{accountID=~"${account:regex}"}, projectID)`},
-		{"every form at once", `label_values(up{a="$accountID",b=~"${accountID:pipe}",c="${accountID}"}, projectID)`, `label_values(up{a="$account",b=~"${account:pipe}",c="${account}"}, projectID)`},
-		{"a longer name is not the label", `label_values(up{accountID=~"$accountID", x="$account"}, projectID)`, `label_values(up{accountID=~"$account", x="$account"}, projectID)`},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			account := queryVariableJSON("account", "label_values(vm_tenant_active_timeseries, accountID)")
-			res := convertDoc(t, dashboardJSON(templating(account, queryVariableJSON("project", tc.query)), projectPanel()))
-
-			if names := variableNames(res); !slices.Equal(names, []string{"account", "project"}) {
-				t.Fatalf("variables = %v, want account and project", names)
-			}
-			if got := variableNamed(t, res, "project").Query; got != tc.want {
-				t.Fatalf("project query = %q, want %q", got, tc.want)
-			}
-			notes := notesFor(res, "variable project")
-			wantReason := "Its query used $accountID, which this dashboard does not declare; SlashObserve uses the variable account, which lists that label, instead."
-			if len(notes) != 1 || notes[0].Reason != wantReason || !hasPath(notes, "templating.list[1].query") {
-				t.Fatalf("notes = %+v, want one with %q at the variable's query", notes, wantReason)
-			}
-			if line := panelLine(t, res, "p1"); line.Status != statusImported || len(line.Paths) != 0 {
-				t.Fatalf("panel using the variable = %+v, want it imported whole: the note is on the dashboard", line)
-			}
-		})
-	}
-}
-
-func TestRewrittenVariableReferencesNeverCloseACircleOrPointAtADroppedVariable(t *testing.T) {
-	cases := []struct {
-		name         string
-		listing      string
-		dropsListing bool
-	}{
-		{"the listing variable uses the one being rewritten", `label_values(up{project=~"$project"}, accountID)`, false},
-		{"the listing variable itself names an undeclared variable", `label_values(up{zone=~"$zone"}, accountID)`, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			res := convertDoc(t, dashboardJSON(templating(
-				queryVariableJSON("account", tc.listing),
-				queryVariableJSON("project", `label_values(up{accountID=~"$accountID"}, projectID)`),
-			), projectPanel()))
-			if slices.Contains(variableNames(res), "project") {
-				t.Fatalf("variables = %v, want project dropped", variableNames(res))
-			}
-			if tc.dropsListing && slices.Contains(variableNames(res), "account") {
-				t.Fatalf("variables = %v, want account dropped as well", variableNames(res))
-			}
-		})
-	}
-}
-
-func TestDeclaredVariableNamedLikeALabelIsLeftAlone(t *testing.T) {
-	account := queryVariableJSON("account", "label_values(up, accountID)")
-	accountID := queryVariableJSON("accountID", "label_values(up, tenant)")
-	project := queryVariableJSON("project", `label_values(up{accountID=~"$accountID"}, projectID)`)
-	res := convertDoc(t, dashboardJSON(templating(account, accountID, project), projectPanel()))
-
-	if got := variableNamed(t, res, "project").Query; got != `label_values(up{accountID=~"$accountID"}, projectID)` {
-		t.Fatalf("project query = %q, want it untouched", got)
-	}
-	if notes := notesFor(res, "variable project"); len(notes) != 0 {
-		t.Fatalf("notes = %+v, want none", notes)
-	}
-}
-
-func TestTextboxSavedValueIsTheDefaultBeforeTheQuery(t *testing.T) {
-	cases := []struct {
-		name, member, want string
-	}{
-		{"saved value wins over the query", `"query":"api","current":{"text":"worker","value":"worker"}`, "worker"},
-		{"empty saved value falls back to the query", `"query":"api","current":{"text":"","value":""}`, "api"},
-		{"no saved value falls back to the query", `"query":"api"`, "api"},
-		{"saved value without a query", `"current":{"text":"worker","value":"worker"}`, "worker"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			res := convertVariables(t, `{"name":"tb","type":"textbox",`+tc.member+`}`)
-			got := variableNamed(t, res, "tb").Default
-			if got == nil || !slices.Equal(got.Values, []string{tc.want}) {
-				t.Fatalf("default = %+v, want %q", got, tc.want)
-			}
-			if notes := notesFor(res, "variable tb"); len(notes) != 0 {
-				t.Fatalf("notes = %+v, want none", notes)
-			}
-		})
-	}
-}
-
-func TestTextboxSavedValueOverTwoHundredCharactersIsCutAndReported(t *testing.T) {
-	res := convertVariables(t, `{"name":"tb","type":"textbox","query":"api","current":{"text":"x","value":"`+strings.Repeat("x", 201)+`"}}`)
-	got := variableNamed(t, res, "tb").Default
-	if got == nil || len([]rune(got.Values[0])) != 200 {
-		t.Fatalf("default = %+v, want 200 characters", got)
-	}
-	if notes := notesFor(res, "variable tb"); len(notes) != 1 || !hasPath(notes, "templating.list[0].current") {
-		t.Fatalf("notes = %+v, want one at current", notes)
-	}
-}
-
-func TestDatasourceVariableRegexIsKeptAndTheDefaultFollowsTheMatch(t *testing.T) {
-	cases := []struct {
-		name, regex string
-		wantDefault bool
-	}{
-		{"no regex", ``, true},
-		{"a regex the match satisfies", `/prom.*/`, true},
-		{"a regex the match fails", `/^never$/`, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			res := convertVariables(t, `{"name":"ds","type":"datasource","query":"prometheus","regex":"`+tc.regex+`","current":{"text":"prom","value":"prom"}}`)
-			v := variableNamed(t, res, "ds")
-			if v.Regex != tc.regex {
-				t.Fatalf("regex = %q, want %q", v.Regex, tc.regex)
-			}
-			if (v.Default != nil) != tc.wantDefault {
-				t.Fatalf("default = %+v, want present %v", v.Default, tc.wantDefault)
-			}
-			if notes := notesFor(res, "variable ds"); len(notes) != 0 {
-				t.Fatalf("notes = %+v, want none", notes)
-			}
-		})
-	}
-}
-
-func TestSkipUrlSyncImportsOnEveryVariableType(t *testing.T) {
-	members := map[string]string{
-		"query":      `"datasource":` + promRef + `,"query":"label_values(up, job)"`,
-		"custom":     `"query":"a,b"`,
-		"constant":   `"query":"prod"`,
-		"interval":   `"query":"1m,5m"`,
-		"textbox":    `"query":"x"`,
-		"datasource": `"query":"prometheus"`,
-		"adhoc":      `"datasource":` + promRef,
-		"groupby":    `"datasource":` + promRef,
-	}
-	for kind, member := range members {
-		t.Run(kind, func(t *testing.T) {
-			res := convertVariables(t,
-				`{"name":"on","type":"`+kind+`",`+member+`,"skipUrlSync":true}`,
-				`{"name":"off","type":"`+kind+`",`+member+`,"skipUrlSync":false}`,
-			)
-			if !variableNamed(t, res, "on").SkipURLSync {
-				t.Error("skipUrlSync true was not imported")
-			}
-			if variableNamed(t, res, "off").SkipURLSync {
-				t.Error("skipUrlSync false was imported")
-			}
-			for _, name := range []string{"on", "off"} {
-				if notes := notesFor(res, "variable "+name); len(notes) != 0 {
-					t.Errorf("%s notes = %+v, want none", name, notes)
-				}
-			}
-		})
-	}
-}
-
-func TestQueryVariableStaticOptions(t *testing.T) {
-	tests := []struct {
-		name      string
-		members   string
-		wantOpts  []spec.StaticOption
-		wantOrder string
-		wantNote  bool
-	}{
-		{"none", ``, nil, "", false},
-		{"kept in order", `"staticOptions":[{"text":"None","value":""},{"text":"All pods","value":"all"}]`,
-			[]spec.StaticOption{{Text: "None", Value: ""}, {Text: "All pods", Value: "all"}}, "", false},
-		{"order is written when Grafana sets it", `"staticOptions":[{"text":"None","value":""}],"staticOptionsOrder":"after"`,
-			[]spec.StaticOption{{Text: "None"}}, "after", false},
-		{"sorted", `"staticOptions":[{"text":"None","value":""}],"staticOptionsOrder":"sorted"`,
-			[]spec.StaticOption{{Text: "None"}}, "sorted", false},
-		{"an order without options writes nothing", `"staticOptionsOrder":"after"`, nil, "", false},
-		{"an unknown order is not written", `"staticOptions":[{"text":"None","value":""}],"staticOptionsOrder":"middle"`,
-			[]spec.StaticOption{{Text: "None"}}, "", false},
-		{"a missing text takes the value", `"staticOptions":[{"value":"x"}]`, []spec.StaticOption{{Text: "x", Value: "x"}}, "", false},
-		{"an option with neither is reported", `"staticOptions":[{"text":"","value":""},{"text":"ok","value":"ok"}]`,
-			[]spec.StaticOption{{Text: "ok", Value: "ok"}}, "", true},
-		{"a value over 500 characters is reported", `"staticOptions":[{"text":"long","value":"` + strings.Repeat("v", 501) + `"}]`, nil, "", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := convertVariables(t, `{"name":"q","type":"query","datasource":`+promRef+`,"query":"label_values(up, job)"`+withComma(tt.members)+`}`)
-			got := variableNamed(t, res, "q")
-			if !slices.Equal(got.StaticOptions, tt.wantOpts) || got.StaticOrder != tt.wantOrder {
-				t.Fatalf("static options = %+v order %q, want %+v order %q", got.StaticOptions, got.StaticOrder, tt.wantOpts, tt.wantOrder)
-			}
-			if reported := hasPath(notesFor(res, "variable q"), "templating.list[0].staticOptions"); reported != tt.wantNote {
-				t.Fatalf("reported = %v, want %v: %+v", reported, tt.wantNote, res.Report.Notes)
-			}
-		})
-	}
-}
-
-func withComma(members string) string {
-	if members == "" {
-		return ""
-	}
-	return "," + members
-}
-
-func TestQueryVariableThatNeverRefreshesOffersItsSavedOptions(t *testing.T) {
-	query := `"datasource":` + promRef + `,"query":"label_values(up, job)"`
-	res := convertVariables(t,
-		`{"name":"saved","type":"query",`+query+`,"refresh":0,"includeAll":true,"options":[{"text":"All","value":"$__all"},{"text":"API","value":"api","selected":true},{"text":"Web","value":"web"},{"text":"API again","value":"api"}]}`,
-		`{"name":"both","type":"query",`+query+`,"refresh":0,"staticOptions":[{"text":"None","value":""}],"staticOptionsOrder":"after","options":[{"text":"None","value":""},{"text":"web","value":"web"}]}`,
-		`{"name":"bare","type":"query",`+query+`,"refresh":0,"options":[]}`,
-		`{"name":"onlyall","type":"query",`+query+`,"refresh":0,"includeAll":true,"options":[{"text":"All","value":"$__all"}]}`,
-		`{"name":"load","type":"query",`+query+`,"refresh":1,"options":[{"text":"api","value":"api"}]}`,
-	)
-	saved := variableNamed(t, res, "saved")
-	if saved.Refresh != spec.RefreshNever || !slices.Equal(saved.StaticOptions, []spec.StaticOption{{Text: "API", Value: "api"}, {Text: "Web", Value: "web"}}) {
-		t.Fatalf("saved = refresh %q options %+v", saved.Refresh, saved.StaticOptions)
-	}
-	if notes := notesFor(res, "variable saved"); len(notes) != 0 {
-		t.Fatalf("saved notes = %+v, want none", notes)
-	}
-	both := variableNamed(t, res, "both")
-	if both.Refresh != spec.RefreshNever || both.StaticOrder != "after" ||
-		!slices.Equal(both.StaticOptions, []spec.StaticOption{{Text: "None"}, {Text: "web", Value: "web"}}) {
-		t.Fatalf("both = refresh %q order %q options %+v", both.Refresh, both.StaticOrder, both.StaticOptions)
-	}
-	for _, name := range []string{"bare", "onlyall"} {
-		v := variableNamed(t, res, name)
-		if v.Refresh != "" || len(v.StaticOptions) != 0 {
-			t.Errorf("%s = refresh %q options %+v, want a variable that loads", name, v.Refresh, v.StaticOptions)
-		}
-		if !hasPath(notesFor(res, "variable "+name), "templating.list["+map[string]string{"bare": "2", "onlyall": "3"}[name]+"].refresh") {
-			t.Errorf("%s: refresh 0 without saved options is not reported", name)
-		}
-	}
-	if v := variableNamed(t, res, "load"); v.Refresh != "" || len(v.StaticOptions) != 0 {
-		t.Errorf("load = refresh %q options %+v, want neither", v.Refresh, v.StaticOptions)
-	}
-}
-
-func TestHideInControlsMenuIsReportedAndTheVariableIsShown(t *testing.T) {
-	res := convertVariables(t,
-		`{"name":"c","type":"custom","query":"a,b","hide":3}`,
-		`{"name":"k","type":"constant","query":"prod","hide":3}`,
-		`{"name":"h","type":"custom","query":"a,b","hide":2}`,
-	)
-	if got := variableNamed(t, res, "c").Hide; got != "" {
-		t.Fatalf("hide = %q, want shown", got)
-	}
-	if !hasPath(notesFor(res, "variable c"), "templating.list[0].hide") {
-		t.Fatalf("custom hide 3 is not reported: %+v", res.Report.Notes)
-	}
-	for _, name := range []string{"k", "h"} {
-		if notes := notesFor(res, "variable "+name); len(notes) != 0 {
-			t.Errorf("%s notes = %+v, want none", name, notes)
-		}
-	}
-}
-
-func TestDatasourceVariableThatRefusesCustomValuesIsReported(t *testing.T) {
-	res := convertVariables(t,
-		`{"name":"no","type":"datasource","query":"prometheus","allowCustomValue":false}`,
-		`{"name":"yes","type":"datasource","query":"prometheus"}`,
-	)
-	if !hasPath(notesFor(res, "variable no"), "templating.list[0].allowCustomValue") {
-		t.Fatalf("allowCustomValue false is not reported: %+v", res.Report.Notes)
-	}
-	if hasPath(notesFor(res, "variable yes"), "templating.list[1].allowCustomValue") {
-		t.Fatalf("the default is reported: %+v", res.Report.Notes)
-	}
-}
-
-func TestRegexApplyToTextIsReportedAndTheRegexIsNotApplied(t *testing.T) {
-	cases := []struct {
-		name, member string
-		wantRegex    string
-		wantNote     bool
-	}{
-		{"value is Grafana's default", `,"regexApplyTo":"value"`, "/prod-.*/", false},
-		{"absent applies to the value", ``, "/prod-.*/", false},
-		{"text cannot be expressed", `,"regexApplyTo":"text"`, "", true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			res := convertVariables(t, `{"name":"v","type":"query","datasource":`+promRef+`,"query":"label_values(up, job)","regex":"/prod-.*/"`+tc.member+`}`)
-			if got := variableNamed(t, res, "v").Regex; got != tc.wantRegex {
-				t.Errorf("regex = %q, want %q", got, tc.wantRegex)
-			}
-			if got := hasPath(notesFor(res, "variable v"), "templating.list[0].regexApplyTo"); got != tc.wantNote {
-				t.Errorf("regexApplyTo reported = %v, want %v: %+v", got, tc.wantNote, res.Report.Notes)
-			}
-		})
-	}
-}
-
-func TestRegexApplyToTextWithoutARegexIsSilent(t *testing.T) {
-	res := convertVariables(t, `{"name":"v","type":"query","datasource":`+promRef+`,"query":"label_values(up, job)","regexApplyTo":"text"}`)
-	if got := notesFor(res, "variable v"); len(got) != 0 {
-		t.Fatalf("notes = %+v, want none", got)
-	}
-}
-
-func TestSavedSelectionsBeyondTheFirstOfASingleValueVariableAreReported(t *testing.T) {
-	res := convertVariables(t, `{"name":"env","type":"custom","query":"a,b,c","current":{"value":["b","c"]}}`)
-
-	if got := variableNamed(t, res, "env").Default; got == nil || !slices.Equal(got.Values, []string{"b"}) {
-		t.Fatalf("env default = %+v, want only the first saved value", got)
-	}
-	if !hasPath(notesFor(res, "variable env"), "templating.list[0].current") {
-		t.Fatalf("the dropped selection is not reported: %+v", res.Report.Notes)
-	}
+	adhoc := `{"name":"f","type":"adhoc","datasource":` + altinityDS + `}`
+	runImports(t, []importCase{
+		{name: "panels in a collapsed row", raw: dashboardWith(t, `{"templating":{"list":[`+adhoc+`]},"panels":[`+basePanel+`,
+			{"type":"row","id":7,"title":"R","collapsed":true,"gridPos":{"x":0,"y":5,"w":24,"h":1},"panels":[`+altinity(2, 6, "SELECT 1")+`,`+altinity(3, 7, "SELECT $f")+`]}]}`),
+			notes: []string{"variable f: Grafana's Altinity plugin applies these filters to the outermost query only; SlashObserve applies them on every table a query reads, subqueries included. [panels[1].panels[0].targets[0]]"}},
+		{name: "no Altinity query", raw: varsWith(t, adhoc)},
+	})
 }

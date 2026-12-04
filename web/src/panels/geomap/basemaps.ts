@@ -19,7 +19,7 @@ export type Basemap =
   | { kind: "unusable"; reason: string }
 
 export const outlineAttribution = "Natural Earth"
-export const unusableUrlReason =
+const unusableUrlReason =
   "The custom basemap needs an https URL with {z}, {x} and {y}."
 
 const cartoTemplate =
@@ -159,7 +159,7 @@ export function tileUrl(source: TileSource, tile: TileCoordinate): string {
     .replaceAll("{y}", String(tile.y))
 }
 
-export function tileHosts(source: TileSource, origin?: string): string[] {
+function tileHosts(source: TileSource, origin?: string): string[] {
   const hosts = new Set<string>()
   for (let shift = 0; shift < source.subdomains.length; shift++) {
     const host = remoteHost(tileUrl(source, { z: 0, x: shift, y: 0 }), origin)

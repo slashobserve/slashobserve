@@ -1,250 +1,292 @@
-import { QueryClientProvider } from "@tanstack/react-query"
+import { screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+
 import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  RouterProvider,
-} from "@tanstack/react-router"
-import { render, screen, waitFor, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { afterEach, describe, expect, it, vi } from "vitest"
+  envelopeFixture,
+  fakeServer,
+  json,
+  problem,
+  renderRoute,
+  session,
+  type Sent,
+} from "@/test/dashboard-app"
 
-import { parseSearch, stringifySearch } from "@/lib/search"
-import type { Folder } from "@/folders/queries"
-import { completing } from "@/test/api-fixtures"
-import { testQueryClient } from "@/test/render"
-
-import type { DashboardSummary } from "./dashboard-columns"
-import { DashboardList } from "./dashboard-list"
-import type { ListSearch } from "./list-filters"
-
-const shopId = "5d0c7a2e-2f43-4a4e-9a55-0d0b8f3c1a77"
-const opsId = "9c1e2d3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
-const ana = {
-  kind: "user",
-  id: "7f1f0d1e-9a3b-4c2d-8e5f-6a7b8c9d0e1f",
-  name: "Ana",
-  email: "ana@example.com",
-} as const
-const principal = { ...ana, role: "admin" } as const
-
-function folder(id: string, title: string, count: number): Folder {
-  return {
-    id,
-    title,
-    general: false,
-    personal: false,
-    restricted: false,
-    admins_only: false,
-    audit: false,
-    kind: "open",
-    allowed_actions: [
-      "create_in",
-      "move_into",
-      "rename",
-      "set_permissions",
-      "delete",
-    ],
-    dashboard_count: count,
-    grantees: [],
-    grantee_count: 0,
-    created_by: null,
-    permissions: { comment: true, edit: true, manage: true, create: true },
-    level: "admin",
-  }
+const folders = {
+  folders: [
+    {
+      id: "f1",
+      title: "Payments",
+      permissions: { create: true, edit: true },
+      allowed_actions: ["create_in", "move_into"],
+      dashboard_count: 2,
+    },
+    {
+      id: "f2",
+      title: "Search",
+      permissions: { create: true, edit: true },
+      allowed_actions: ["create_in", "move_into"],
+      dashboard_count: 1,
+    },
+  ],
 }
 
-function dashboard(id: string, title: string, inFolder: Folder) {
+function item(id: string, title: string, folder: "f1" | "f2") {
   return {
     id,
     title,
-    description: null,
-    tags: [],
+    tags: ["web"],
     latest_version: 2,
-    created_at: "2026-11-06T09:00:00Z",
-    updated_at: "2026-11-06T09:00:00Z",
-    updated_by: ana,
+    created_at: "2026-11-01T10:00:00Z",
+    updated_at: "2026-11-02T10:00:00Z",
+    updated_by: { kind: "user", id: "u1", name: "Ada" },
     creator: {
-      author: ana,
-      origin: "web",
-      origin_client: null,
+      author: { kind: "user", id: "u1", name: "Ada" },
       via: "direct",
-      actor: {
-        kind: "user",
-        id: ana.id,
-        name: ana.name,
-        origin: "web",
-        client: null,
-        run_id: null,
-        label: ana.name,
-      },
+      actor: { kind: "user", id: "u1", name: "Ada", label: "Ada" },
     },
-    datasource_uids: [],
-    open_comment_count: 0,
-    view_count: 0,
+    datasource_uids: ["ch"],
+    open_comment_count: 1,
+    view_count: 4,
     folder: {
-      id: inFolder.id,
-      title: inFolder.title,
+      id: folder,
+      title: folder === "f1" ? "Payments" : "Search",
       general: false,
       personal: false,
     },
-    permissions: { edit: true, comment: true, manage: true },
-  } as unknown as DashboardSummary
+    permissions: { comment: true, edit: true, manage: false, create: true },
+    can_delete: true,
+    can_annotate: true,
+    managed_by: "workspace",
+  }
 }
 
-const shop = folder(shopId, "Shop", 2)
-const ops = folder(opsId, "Ops", 0)
+const listed = [
+  item("d1", "Checkout", "f1"),
+  item("d2", "Refunds", "f1"),
+  item("d3", "Query latency", "f2"),
+]
 
-const checkout = dashboard("d1", "Checkout health", shop)
-const cart = dashboard("d2", "Cart errors", shop)
-
-class IdleEventSource {
-  static readonly CLOSED = 2
-  readyState = 1
-  onerror: (() => void) | null = null
-  addEventListener() {}
-  close() {}
-}
-
-function json(body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
+function list(
+  routes: Parameters<typeof fakeServer>[0] = {},
+  url = "/dashboards"
+) {
+  const server = fakeServer({
+    "GET /auth/session": session("editor"),
+    "GET /folders": folders,
+    "GET /dashboards": (request: Sent) => {
+      const params = new URLSearchParams(request.search)
+      const q = params.get("q")
+      const dashboards =
+        q === null ? listed : listed.filter((entry) => entry.title.includes(q))
+      return { dashboards, next_cursor: null, total_count: dashboards.length }
+    },
+    "GET /dashboards/tags": { tags: [{ name: "web", count: 3 }] },
+    ...routes,
   })
+  return { ...renderRoute(url), server }
 }
 
-function serve(dashboards: DashboardSummary[]) {
-  vi.stubGlobal("EventSource", IdleEventSource)
-  vi.stubGlobal(
-    "fetch",
-    completing(
-      vi.fn((request: Request) => {
-        const url = new URL(request.url)
-        if (url.pathname === "/api/v1/dashboards") {
-          return Promise.resolve(
-            json({
-              dashboards,
-              next_cursor: null,
-              total_count: dashboards.length,
-            })
-          )
-        }
-        if (url.pathname === "/api/v1/folders") {
-          return Promise.resolve(json({ folders: [shop, ops] }))
-        }
-        return Promise.resolve(
-          json({ error: { code: "not_found", message: "no" } })
-        )
+function lastList(server: ReturnType<typeof fakeServer>) {
+  return new URLSearchParams(server.calls("GET", "/dashboards").at(-1)?.search)
+}
+
+describe("the dashboard list", () => {
+  it("groups dashboards under their folders", async () => {
+    list()
+    expect(await screen.findByText("Checkout")).toBeInTheDocument()
+    expect(screen.getByText("Refunds")).toBeInTheDocument()
+    expect(screen.getByText("Query latency")).toBeInTheDocument()
+    expect(screen.getAllByText("Payments").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Search").length).toBeGreaterThan(0)
+  })
+
+  it("filters by the typed title", async () => {
+    const { server, user, router } = list()
+    await screen.findByText("Checkout")
+    await user.type(screen.getByPlaceholderText("Filter by title"), "Ref")
+    await waitFor(() => expect(lastList(server).get("q")).toBe("Ref"))
+    await waitFor(() => expect(screen.queryByText("Checkout")).toBeNull())
+    expect(router.state.location.search).toMatchObject({ q: "Ref" })
+  })
+
+  it("says no dashboard matches the filters", async () => {
+    const { user } = list()
+    await screen.findByText("Checkout")
+    await user.type(screen.getByPlaceholderText("Filter by title"), "zzz")
+    expect(
+      await screen.findByText("No dashboards match these filters.")
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ["Sort: by folder", "Name", "order", "name"],
+    ["Made by: anyone", "Me", "made_by", "me"],
+  ])("sends the %s choice %s", async (trigger, choice, key, value) => {
+    const { server, user } = list()
+    await screen.findByText("Checkout")
+    await user.click(
+      screen.getByRole("button", {
+        name: new RegExp(`^${trigger.split(":")[0]}`),
       })
     )
-  )
-}
-
-function renderList(search: ListSearch = {}) {
-  const root = createRootRoute()
-  const authed = createRoute({
-    getParentRoute: () => root,
-    id: "_authed",
-    beforeLoad: () => ({ principal }),
+    await user.click(await screen.findByRole("menuitemradio", { name: choice }))
+    await waitFor(() => expect(lastList(server).get(key)).toBe(value))
   })
-  const page = createRoute({
-    getParentRoute: () => authed,
-    path: "/dashboards",
-    component: () => (
-      <>
-        <h1 id="heading">Dashboards</h1>
-        <DashboardList
-          labelledBy="heading"
-          search={search}
-          onSearchChange={vi.fn()}
-        />
-      </>
-    ),
-  })
-  const router = createRouter({
-    routeTree: root.addChildren([authed.addChildren([page])]),
-    history: createMemoryHistory({ initialEntries: ["/dashboards"] }),
-    parseSearch,
-    stringifySearch,
-  })
-  const user = userEvent.setup()
-  render(
-    <QueryClientProvider client={testQueryClient()}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  )
-  return { user }
-}
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  document.body.replaceChildren()
-})
-
-describe("DashboardList", () => {
-  it("groups the dashboards under folder rows, collapses a folder and says an empty one has none", async () => {
-    serve([checkout, cart])
-    const { user } = renderList()
-
-    const grid = await screen.findByRole("grid", { name: "Dashboards" })
-    await within(grid).findByRole("link", { name: "Checkout health" })
-    expect(
-      within(grid).getByRole("link", { name: "Cart errors" })
-    ).toBeVisible()
-    expect(within(grid).getByText("Shop")).toBeVisible()
-    expect(within(grid).getByText("Ops")).toBeVisible()
-    expect(within(grid).getByText("No dashboards yet")).toBeVisible()
-
+  it("moves the selected dashboards to another folder", async () => {
+    const { server, user } = list({
+      "PATCH /dashboards/{id}": (_, [id]) =>
+        envelopeFixture(
+          {
+            specVersion: "0",
+            title: "x",
+            time: { from: "now-1h", to: "now" },
+            panels: [],
+          },
+          { id }
+        ),
+    })
     await user.click(
-      within(grid).getByRole("button", { name: "Collapse Shop" })
+      await screen.findByRole("checkbox", { name: "Select Checkout" })
     )
+    await user.click(screen.getByRole("checkbox", { name: "Select Refunds" }))
+    const bar = await screen.findByRole("region", {
+      name: "Selected dashboards",
+    })
+    await user.click(within(bar).getByRole("combobox"))
+    await user.click(await screen.findByRole("option", { name: "Search" }))
+    await user.click(within(bar).getByRole("button", { name: /^Move/ }))
     await waitFor(() =>
       expect(
-        within(grid).queryByRole("link", { name: "Checkout health" })
-      ).toBeNull()
+        server.calls("PATCH", /^\/api\/v1\/dashboards\/d\d$/)
+      ).toHaveLength(2)
     )
-    expect(
-      within(grid).getByRole("button", { name: "Expand Shop" })
-    ).toHaveAttribute("aria-expanded", "false")
-    expect(within(grid).getByText("No dashboards yet")).toBeVisible()
+    expect(server.calls("PATCH", "/dashboards/d1")[0]?.body).toEqual({
+      folder_id: "f2",
+    })
   })
 
-  it("lists one flat table with a Folder column when a sort is chosen", async () => {
-    serve([checkout, cart])
-    renderList({ sort: "updated" })
-
-    const grid = await screen.findByRole("grid", { name: "Dashboards" })
-    await within(grid).findByRole("link", { name: "Checkout health" })
-    expect(
-      within(grid)
-        .getAllByRole("columnheader")
-        .map((header) => header.textContent.trim())
-    ).toContain("Folder")
-    expect(within(grid).queryByRole("button", { name: /^Collapse/ })).toBeNull()
-    expect(within(grid).getAllByText("Shop")).toHaveLength(2)
+  it("creates a blank dashboard and opens it", async () => {
+    const created = envelopeFixture(
+      {
+        specVersion: "0",
+        title: "Fresh",
+        time: { from: "now-1h", to: "now" },
+        panels: [],
+      },
+      { id: "d9", version: 1 }
+    )
+    const { server, user, router } = list({
+      "POST /dashboards": json(created, 201),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: /Create dashboard/ })
+    )
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Blank dashboard" })
+    )
+    const dialog = await screen.findByRole("dialog", {
+      name: "Blank dashboard",
+    })
+    await user.type(within(dialog).getByLabelText("Title"), "Fresh")
+    await user.click(within(dialog).getByRole("button", { name: /^Create/ }))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(/^\/d\/d9/)
+    )
+    expect(server.calls("POST", "/dashboards")[0]?.body).toMatchObject({
+      spec: { title: "Fresh" },
+    })
   })
 
-  it("selects dashboards from the rows and the header, and shows the move bar", async () => {
-    serve([checkout, cart])
-    const { user } = renderList()
+  it("moves one dashboard from its row menu and says when that fails", async () => {
+    let attempts = 0
+    const { server, user } = list({
+      "PATCH /dashboards/{id}": (_, [id]) =>
+        attempts++ === 0
+          ? envelopeFixture(
+              {
+                specVersion: "0",
+                title: "Checkout",
+                time: { from: "now-1h", to: "now" },
+                panels: [],
+              },
+              { id }
+            )
+          : problem(403, "forbidden"),
+    })
+    for (const expected of ["Moved to Search", "Could not move Checkout."]) {
+      await user.click(
+        await screen.findByRole("button", { name: "More for Checkout" })
+      )
+      await user.click(
+        await screen.findByRole("menuitemradio", { name: "Search" })
+      )
+      expect(
+        (await screen.findAllByText(new RegExp(`^${expected}`))).length
+      ).toBeGreaterThan(0)
+    }
+    expect(server.calls("PATCH", "/dashboards/d1")[0]?.body).toEqual({
+      folder_id: "f2",
+    })
+  })
 
+  it.each([
+    [null, "Deleted Checkout"],
+    [problem(404, "not_found"), "Checkout was already deleted"],
+  ])("deletes a dashboard from its row menu %#", async (answer, toast) => {
+    const { server, user } = list({ "DELETE /dashboards/{id}": answer })
     await user.click(
-      await screen.findByRole("checkbox", { name: "Select Checkout health" })
+      await screen.findByRole("button", { name: "More for Checkout" })
     )
-    expect(
-      await screen.findByRole("checkbox", {
-        name: "Select every dashboard on this page",
-      })
-    ).toHaveAttribute("aria-checked", "mixed")
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Delete dashboard..." })
+    )
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Checkout?",
+    })
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete dashboard" })
+    )
+    expect(await screen.findByText(toast)).toBeInTheDocument()
+    expect(server.calls("DELETE", "/dashboards/d1")).toHaveLength(1)
+  })
 
+  it("keeps the delete dialog open with the reason when deleting fails", async () => {
+    const { user } = list({
+      "DELETE /dashboards/{id}": problem(403, "forbidden"),
+    })
     await user.click(
-      screen.getByRole("checkbox", {
-        name: "Select every dashboard on this page",
-      })
+      await screen.findByRole("button", { name: "More for Checkout" })
     )
-    expect(
-      screen.getByRole("checkbox", { name: "Select Cart errors" })
-    ).toBeChecked()
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Delete dashboard..." })
+    )
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Checkout?",
+    })
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete dashboard" })
+    )
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toBeInTheDocument()
+    )
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  })
+
+  it("pages through a long list", async () => {
+    const many = Array.from({ length: 50 }, (_, index) =>
+      item(`p${index}`, `Dash ${index}`, "f1")
+    )
+    const { server, user } = list({
+      "GET /dashboards": {
+        dashboards: many,
+        next_cursor: null,
+        total_count: 120,
+      },
+    })
+    await screen.findByText("Dash 0")
+    await user.click(screen.getByRole("link", { name: "Next page" }))
+    await waitFor(() => expect(lastList(server).get("offset")).toBe("50"))
   })
 })

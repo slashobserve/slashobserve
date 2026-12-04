@@ -1,112 +1,74 @@
 import { describe, expect, it } from "vitest"
 
-import { ApiError, NetworkError, toApiError } from "@/api/errors"
+import { ApiError, NetworkError, unreachableText } from "@/api/errors"
 
-import { saveProblemFrom } from "./save-problem"
+import { saveProblemFrom, type Problem } from "./save-problem"
 
-const heading = "The server rejected this:"
+const timeout = { path: "panels.p1", code: "query_timeout", message: "slow" }
+const invalid = { path: "title", code: "required", message: "Add a title." }
 
-describe("saveProblemFrom", () => {
-  it("reports a version conflict with the latest version", () => {
-    const error = new ApiError(
-      409,
-      "version_conflict",
-      "the dashboard changed",
-      [],
-      7
-    )
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "conflict",
-      latest: 7,
-      conflicts: [],
-    })
-  })
-
-  it("carries the overlapping units of a 409 body", () => {
-    const conflict = {
-      kind: "panel",
-      id: "latency",
-      reason: "both_changed",
-      message: "Both changed the query",
-    }
-    const error = toApiError(new Response(null, { status: 409 }), {
-      error: "the dashboard changed",
-      code: "version_conflict",
-      latest_version: 7,
-      conflicts: [conflict],
-    })
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "conflict",
-      latest: 7,
-      conflicts: [conflict],
-    })
-  })
-
-  it("treats a conflict without a latest version as a failure", () => {
-    const error = new ApiError(409, "version_conflict", "the dashboard changed")
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "failed",
-      message: "the dashboard changed",
-    })
-  })
-
-  it("reports a failure when every issue is transient", () => {
-    const error = new ApiError(422, "invalid_spec", "invalid", [
-      { path: "/panels/0", code: "datasource_unavailable", message: "down" },
-      { path: "/panels/1", code: "query_timeout", message: "slow" },
-    ])
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "failed",
-      message: "The panel queries could not be checked right now.",
-    })
-  })
-
-  it("lists the issues of a rejected Spec under the given heading", () => {
-    const error = new ApiError(422, "invalid_spec", "invalid", [
-      { path: "/title", code: "invalid", message: "title is too long" },
-    ])
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "invalid",
-      heading,
-      lines: ["title is too long"],
-    })
-  })
-
-  it("falls back to the message when a 422 has no issues", () => {
-    const error = new ApiError(422, "invalid_spec", "bad spec")
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "invalid",
-      heading,
-      lines: ["bad spec"],
-    })
-  })
-
-  it("reports other API errors by their message", () => {
-    const error = new ApiError(500, "internal", "server broke")
-    expect(saveProblemFrom(error, heading)).toEqual({
-      kind: "failed",
-      message: "server broke",
-    })
-  })
-
-  it("says the server could not be reached when the request never arrived", () => {
-    expect(
-      saveProblemFrom(new NetworkError("Failed to fetch"), heading)
-    ).toEqual({
-      kind: "failed",
-      message:
-        "Could not reach the server. Check your connection and try again.",
-    })
-  })
-
-  it("reports a plain Error by its message and anything else generically", () => {
-    expect(saveProblemFrom(new Error("x"), heading)).toEqual({
-      kind: "failed",
-      message: "x",
-    })
-    expect(saveProblemFrom("boom", heading)).toEqual({
-      kind: "failed",
-      message: "The save failed.",
-    })
+describe("save problems", () => {
+  it.each<[string, unknown, Problem]>([
+    [
+      "a newer version as a conflict",
+      new ApiError(409, "version_conflict", "stale", [], 4),
+      { kind: "conflict", latest: 4, conflicts: [] },
+    ],
+    [
+      "a conflict without its version as a failure",
+      new ApiError(409, "version_conflict", "stale"),
+      { kind: "failed", message: "stale" },
+    ],
+    [
+      "queries that could not be checked as a failure",
+      new ApiError(422, "invalid_spec", "bad", [timeout]),
+      {
+        kind: "failed",
+        message: "The panel queries could not be checked right now.",
+      },
+    ],
+    [
+      "rejected fields under the heading",
+      new ApiError(422, "invalid_spec", "bad", [timeout, invalid]),
+      {
+        kind: "invalid",
+        heading: "Not saved",
+        lines: [
+          "This version could not be checked right now. Try again later.",
+          "Add a title.",
+        ],
+      },
+    ],
+    [
+      "a rejection without issues by its message",
+      new ApiError(422, "invalid_spec", "The Spec is invalid."),
+      {
+        kind: "invalid",
+        heading: "Not saved",
+        lines: ["The Spec is invalid."],
+      },
+    ],
+    [
+      "any other API error by its message",
+      new ApiError(403, "forbidden", "No access."),
+      { kind: "failed", message: "No access." },
+    ],
+    [
+      "a lost connection",
+      new NetworkError("fetch failed"),
+      { kind: "failed", message: unreachableText },
+    ],
+    [
+      "an error by its message",
+      new Error("boom"),
+      { kind: "failed", message: "boom" },
+    ],
+    [
+      "anything else as a failed save",
+      "boom",
+      { kind: "failed", message: "The save failed." },
+    ],
+  ])("reports %s", (_name, error, problem) => {
+    expect(saveProblemFrom(error, "Not saved")).toEqual(problem)
   })
 })

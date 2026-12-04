@@ -25,20 +25,6 @@ func (q *Queries) DeleteOlderRunSessions(ctx context.Context, arg DeleteOlderRun
 	return err
 }
 
-const deleteRunSession = `-- name: DeleteRunSession :exec
-DELETE FROM run_sessions WHERE agent_request_id = $1 AND attempt = $2
-`
-
-type DeleteRunSessionParams struct {
-	AgentRequestID pgtype.UUID
-	Attempt        int32
-}
-
-func (q *Queries) DeleteRunSession(ctx context.Context, arg DeleteRunSessionParams) error {
-	_, err := q.db.Exec(ctx, deleteRunSession, arg.AgentRequestID, arg.Attempt)
-	return err
-}
-
 const getContinuedRunSession = `-- name: GetContinuedRunSession :one
 SELECT s.state FROM run_sessions s
 JOIN agent_requests r ON r.continues_id = s.agent_request_id

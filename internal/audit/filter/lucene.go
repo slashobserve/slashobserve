@@ -18,10 +18,11 @@ const (
 )
 
 type luceneLeaf struct {
-	field string
-	wild  bool
-	start int
-	end   int
+	clause map[string]any
+	field  string
+	wild   bool
+	start  int
+	end    int
 }
 
 type luceneParser struct {
@@ -64,14 +65,32 @@ func parseLucene(body string, offset int) (Query, error) {
 
 func (p *luceneParser) span(err error) (int, int) {
 	var ce *clauseError
-	if errors.As(err, &ce) {
-		for _, l := range p.leaves {
-			if (ce.free && l.wild) || (!ce.free && ce.field != "" && l.field == ce.field) {
-				return l.start, l.end
-			}
+	if !errors.As(err, &ce) {
+		return 0, len(p.src)
+	}
+	first := -1
+	for i, l := range p.leaves {
+		if !l.blamed(ce) {
+			continue
+		}
+		if failsAlone(l.clause, ce) {
+			return l.start, l.end
+		}
+		if first < 0 {
+			first = i
 		}
 	}
-	return 0, len(p.src)
+	if first < 0 {
+		return 0, len(p.src)
+	}
+	return p.leaves[first].start, p.leaves[first].end
+}
+
+func (l luceneLeaf) blamed(ce *clauseError) bool {
+	if ce.free {
+		return l.wild
+	}
+	return ce.field != "" && l.field == ce.field
 }
 
 func (p *luceneParser) fail(start, end int, format string, args ...any) *Error {
@@ -594,38 +613,35 @@ func (p *luceneParser) rangeEnd() (string, bool, error) {
 	return b.String(), true, nil
 }
 
-func (p *luceneParser) record(field string, wild bool, start int) {
-	p.leaves = append(p.leaves, luceneLeaf{field: field, wild: wild, start: start, end: p.pos})
+func (p *luceneParser) record(field string, wild bool, start int, clause map[string]any) map[string]any {
+	p.leaves = append(p.leaves, luceneLeaf{clause: clause, field: field, wild: wild, start: start, end: p.pos})
+	return clause
 }
 
 func (p *luceneParser) exists(field string, start int) map[string]any {
-	p.record(field, false, start)
-	return map[string]any{"exists": map[string]any{"field": field}}
+	return p.record(field, false, start, map[string]any{"exists": map[string]any{"field": field}})
 }
 
 func (p *luceneParser) rangeClause(field string, bounds map[string]any, start int) map[string]any {
-	p.record(field, false, start)
-	return map[string]any{"range": map[string]any{field: bounds}}
+	return p.record(field, false, start, map[string]any{"range": map[string]any{field: bounds}})
 }
 
 func (p *luceneParser) phrase(field, phrase string, start int) map[string]any {
-	p.record(field, false, start)
 	switch {
 	case field == "":
-		return map[string]any{"multi_match": map[string]any{"query": phrase, "type": "phrase"}}
+		return p.record(field, false, start, map[string]any{"multi_match": map[string]any{"query": phrase, "type": "phrase"}})
 	case strings.Contains(field, "*"):
-		return map[string]any{"multi_match": map[string]any{"query": phrase, "fields": []any{field}, "type": "phrase", "lenient": true}}
+		return p.record(field, false, start, map[string]any{"multi_match": map[string]any{"query": phrase, "fields": []any{field}, "type": "phrase", "lenient": true}})
 	}
-	return map[string]any{"match_phrase": map[string]any{field: phrase}}
+	return p.record(field, false, start, map[string]any{"match_phrase": map[string]any{field: phrase}})
 }
 
 func (p *luceneParser) value(field string, pieces []wildcardPiece, start int) map[string]any {
 	wild := slices.ContainsFunc(pieces, func(w wildcardPiece) bool { return w.kind != pieceText })
-	p.record(field, wild && field == "", start)
 	if field == "" {
-		return freeTerm(pieces, wild)
+		return p.record(field, wild, start, freeTerm(pieces, wild))
 	}
-	return fieldTerm(field, pieces, wild)
+	return p.record(field, false, start, fieldTerm(field, pieces, wild))
 }
 
 func freeTerm(pieces []wildcardPiece, wild bool) map[string]any {

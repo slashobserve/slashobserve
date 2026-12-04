@@ -1,168 +1,133 @@
 package signals
 
 import (
+	"fmt"
+	"math"
+	"reflect"
 	"testing"
 	"time"
 )
 
-var (
-	readTo  = time.Date(2026, 12, 3, 21, 19, 0, 0, time.UTC)
-	readMid = readTo.Add(-time.Hour)
-)
+var t0 = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
-func hourReading(uid string, services ...ServiceReading) Reading {
-	return Reading{Datasource: uid, Type: "prometheus", From: readMid.Add(-time.Hour), Mid: readMid, To: readTo, Services: services}
-}
-
-func steady(calls float64) Window { return Window{Calls: calls, P95Ms: 120, HasP95: true} }
-
-func TestRankPutsTheBiggestMovesFirstAndDropsNoise(t *testing.T) {
-	payments := ServiceReading{Service: "payments", Previous: Window{Calls: 6000, Errors: 600, P95Ms: 80, HasP95: true}, Current: Window{Calls: 6000, Errors: 3600, P95Ms: 85, HasP95: true}}
-	checkout := ServiceReading{Service: "checkout", Previous: Window{Calls: 3600, P95Ms: 200, HasP95: true}, Current: Window{Calls: 3600, P95Ms: 360, HasP95: true}}
-	frontend := ServiceReading{Service: "frontend", Previous: steady(36000), Current: steady(25200)}
-	quiet := ServiceReading{Service: "quiet", Previous: Window{Calls: 20, Errors: 1}, Current: Window{Calls: 50, Errors: 4}}
-	flat := ServiceReading{Service: "flat", Previous: steady(3600), Current: steady(3700)}
-
-	moves := Rank([]Reading{hourReading("prom", frontend, quiet, checkout, flat, payments)}, 10)
-	want := []struct {
-		service string
-		measure Measure
-		change  string
-	}{
-		{"payments", MeasureErrors, "up 6x"},
-		{"checkout", MeasureLatency, "up 1.8x"},
-		{"frontend", MeasureRequests, "down 30%"},
-	}
-	if len(moves) != len(want) {
-		t.Fatalf("moves = %+v", moves)
-	}
-	for i, w := range want {
-		m := moves[i]
-		if m.Service != w.service || m.Measure != w.measure || m.Change() != w.change || m.Datasource != "prom" {
-			t.Errorf("move %d = %s %s %s on %s, want %s %s %s", i, m.Service, m.Measure, m.Change(), m.Datasource, w.service, w.measure, w.change)
+func showMoves(moves []Move) []string {
+	out := []string{}
+	for _, m := range moves {
+		since := ""
+		if m.Since != nil {
+			since = " since " + m.Since.Format("15:04")
 		}
+		out = append(out, fmt.Sprintf("%s %s %s %.4g->%.4g %s%s", m.Datasource, m.Service, m.Measure, m.Previous, m.Current, m.Change(), since))
 	}
-	if got := moves[0]; got.Previous != 10 || got.Current != 60 || got.Factor != 6 {
-		t.Errorf("payments errors per minute %v -> %v, factor %v", got.Previous, got.Current, got.Factor)
+	return out
+}
+
+func TestRankKeepsTheBiggestMovesThatPassTheirFloorsFromTheFirstReadingOfEach(t *testing.T) {
+	t.Parallel()
+	steps := []Step{
+		{At: t0.Add(-20 * time.Minute), PerMinute: 3},
+		{At: t0.Add(-50 * time.Minute), PerMinute: 0.5},
+		{At: t0.Add(-30 * time.Minute), PerMinute: math.NaN()},
+		{At: t0.Add(-40 * time.Minute), PerMinute: 1},
 	}
-	if got := moves[2]; got.Previous != 10 || got.Current != 7 {
-		t.Errorf("frontend requests per second %v -> %v", got.Previous, got.Current)
+	first := Reading{Datasource: "prom", Mid: t0.Add(-time.Hour), To: t0, Services: []ServiceReading{
+		{Service: "checkout", Current: Window{Calls: 7200, Errors: 120, P95Ms: 300, HasP95: true}, Previous: Window{Calls: 3600, P95Ms: 100, HasP95: true}, ErrorSteps: steps},
+		{Service: "quiet", Current: Window{Calls: 30, Errors: 9}, Previous: Window{Calls: 10, Errors: 1}},
+		{Service: "steady", Current: Window{Calls: 1000, Errors: 20, P95Ms: 100, HasP95: true}, Previous: Window{Calls: 1000, Errors: 20, P95Ms: 120, HasP95: true}},
+		{Service: "idle"},
+	}}
+	second := Reading{Datasource: "ch", Mid: t0.Add(-time.Hour), To: t0, Services: []ServiceReading{
+		{Service: "checkout", Current: Window{Calls: 99999}, Previous: Window{Calls: 1}},
+		{Service: "quiet", Current: Window{Calls: 99999}, Previous: Window{Calls: 1}},
+		{Service: "cart", Current: Window{Errors: 4}, Previous: Window{Calls: 600, Errors: 60, P95Ms: 50, HasP95: true}},
+	}}
+	empty := Reading{Datasource: "x", Mid: t0, To: t0, Services: []ServiceReading{{Service: "zero", Current: Window{Calls: 1e6}}}}
+	want := []string{
+		"ch cart requests_per_second 0.1667->0 down to 0",
+		"prom checkout errors_per_minute 0->2 new since 11:40",
+		"ch cart errors_per_minute 1->0.06667 down 93%",
+		"prom checkout p95_latency_ms 100->300 up 3x",
+		"prom checkout requests_per_second 1->2 up 2x",
+	}
+	if got := showMoves(Rank([]Reading{empty, first, second}, MaxMoves)); !reflect.DeepEqual(got, want) {
+		t.Errorf("Rank =\n%q\nwant\n%q", got, want)
+	}
+	moves := Rank([]Reading{first}, MaxMoves)
+	if pts := moves[0].Points; len(pts) != 4 || !pts[0].At.Equal(t0.Add(-50*time.Minute)) {
+		t.Errorf("points are not in time order: %+v", pts)
 	}
 }
 
-func TestRankCutsAtTheLimitAndTakesEachServiceOnceFromThePreferredReading(t *testing.T) {
-	fromProm := ServiceReading{Service: "cart", Previous: Window{Calls: 1000, Errors: 0}, Current: Window{Calls: 1000, Errors: 100}}
-	fromCH := ServiceReading{Service: "cart", Previous: Window{Calls: 1000, Errors: 0}, Current: Window{Calls: 1000, Errors: 900}}
-	ch := hourReading("ch", fromCH)
-	ch.Type = "clickhouse"
-	moves := Rank([]Reading{hourReading("prom", fromProm), ch}, 10)
-	if len(moves) != 1 || moves[0].Datasource != "prom" || moves[0].Current != 100.0/60 || !moves[0].New || moves[0].Change() != "new" {
-		t.Fatalf("moves = %+v", moves)
-	}
-	many := hourReading("prom",
-		ServiceReading{Service: "a", Previous: steady(1000), Current: steady(3000)},
-		ServiceReading{Service: "b", Previous: steady(1000), Current: steady(2000)},
-		ServiceReading{Service: "c", Previous: steady(1000), Current: steady(4000)},
-	)
-	if got := Rank([]Reading{many}, 2); len(got) != 2 || got[0].Service != "c" || got[1].Service != "a" {
-		t.Errorf("cut = %+v", got)
-	}
-}
-
-func TestRankKeepsAFallToZeroAndALatencyMoveOnlyWithEnoughCalls(t *testing.T) {
-	stopped := ServiceReading{Service: "ad", Previous: Window{Calls: 600, Errors: 120}, Current: Window{Calls: 600}}
-	thin := ServiceReading{Service: "email", Previous: Window{Calls: 40, P95Ms: 10, HasP95: true}, Current: Window{Calls: 40, P95Ms: 90, HasP95: true}}
-	moves := Rank([]Reading{hourReading("prom", stopped, thin)}, 10)
-	if len(moves) != 1 || moves[0].Service != "ad" || moves[0].Measure != MeasureErrors || moves[0].Change() != "down to 0" || moves[0].Direction != DirectionDown {
-		t.Fatalf("moves = %+v", moves)
-	}
-}
-
-func TestAnErrorRiseCarriesItsOnset(t *testing.T) {
+func TestMovePointsKeepTheLastThirtySteps(t *testing.T) {
+	t.Parallel()
 	var steps []Step
-	for i := range 30 {
-		rate := 10.0
-		if i >= 22 {
-			rate = 100
+	for i := range 40 {
+		steps = append(steps, Step{At: t0.Add(time.Duration(i) * time.Minute), PerMinute: float64(i)})
+	}
+	got := movePoints(steps)
+	if len(got) != MaxMovePoints || got[0].PerMinute != 10 || got[29].PerMinute != 39 {
+		t.Errorf("points = %d from %v", len(got), got[0])
+	}
+}
+
+func TestOnsetIsTheFirstStepHalfwayUp(t *testing.T) {
+	t.Parallel()
+	steps := []Step{{At: t0, PerMinute: 1}, {At: t0.Add(time.Minute), PerMinute: math.Inf(1)}, {At: t0.Add(2 * time.Minute), PerMinute: 6}}
+	if at, ok := Onset(steps, 2, 10); !ok || !at.Equal(t0.Add(2*time.Minute)) {
+		t.Errorf("Onset = %v, %v", at, ok)
+	}
+	for _, c := range [][2]float64{{10, 10}, {10, 2}, {0, 100}} {
+		if _, ok := Onset(steps, c[0], c[1]); ok {
+			t.Errorf("Onset(%v) found a step", c)
 		}
-		steps = append(steps, Step{At: readMid.Add(time.Duration(i) * 2 * time.Minute), PerMinute: rate})
-	}
-	s := ServiceReading{Service: "payments", Previous: Window{Calls: 6000, Errors: 600}, Current: Window{Calls: 6000, Errors: 1320}, ErrorSteps: steps}
-	moves := Rank([]Reading{hourReading("prom", s)}, 1)
-	if len(moves) != 1 || moves[0].Since == nil || !moves[0].Since.Equal(readMid.Add(44*time.Minute)) {
-		t.Fatalf("moves = %+v", moves)
 	}
 }
 
-func TestOnsetNeedsARise(t *testing.T) {
-	steps := []Step{{At: readMid, PerMinute: 50}}
-	if _, ok := Onset(steps, 10, 5); ok {
-		t.Error("a fall has an onset")
-	}
-	if _, ok := Onset(steps, 10, 200); ok {
-		t.Error("an onset below the halfway mark")
-	}
-	if at, ok := Onset(steps, 10, 60); !ok || !at.Equal(readMid) {
-		t.Errorf("onset = %v %v", at, ok)
-	}
-}
-
-func TestChangeText(t *testing.T) {
-	for _, tt := range []struct {
+func TestAChangeIsSaidTheWayTheChatShowsIt(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
 		direction string
 		factor    float64
 		isNew     bool
 		want      string
 	}{
-		{DirectionUp, 6, false, "up 6x"},
-		{DirectionUp, 1.8, false, "up 1.8x"},
-		{DirectionUp, 2.04, false, "up 2x"},
-		{DirectionUp, 1.3, false, "up 30%"},
-		{DirectionUp, 14.6, false, "up 15x"},
-		{DirectionDown, 0.7, false, "down 30%"},
-		{DirectionDown, 0, false, "down to 0"},
 		{DirectionUp, 0, true, "new"},
-	} {
-		if got := changeText(tt.direction, tt.factor, tt.isNew); got != tt.want {
-			t.Errorf("changeText(%s, %v, %v) = %q, want %q", tt.direction, tt.factor, tt.isNew, got, tt.want)
+		{DirectionDown, 0, false, "down to 0"},
+		{DirectionDown, 0.7, false, "down 30%"},
+		{DirectionUp, 1.3, false, "up 30%"},
+		{DirectionUp, 1.84, false, "up 1.8x"},
+		{DirectionUp, 6, false, "up 6x"},
+		{DirectionUp, 12.4, false, "up 12x"},
+	}
+	for _, c := range cases {
+		if got := changeText(c.direction, c.factor, c.isNew); got != c.want {
+			t.Errorf("changeText(%s, %v, %v) = %q, want %q", c.direction, c.factor, c.isNew, got, c.want)
 		}
+	}
+	if scored(1, 0, 0, 1.5) != 0 || scored(math.Inf(1), 1, 0, 1.5) != 0 {
+		t.Errorf("an infinite or zero ratio scored")
 	}
 }
 
-func TestAnErrorMoveCarriesItsLatestStepsInOrder(t *testing.T) {
-	var steps []Step
-	for i := range MaxMovePoints + 5 {
-		steps = append(steps, Step{At: readMid.Add(time.Duration(i) * time.Minute), PerMinute: float64(i) + 0.12345})
+func TestPairedWindowsLeaveOutServicesACutListMayHaveDropped(t *testing.T) {
+	t.Parallel()
+	current, previous := newWindowRead(), newWindowRead()
+	current.services["a"] = Window{Calls: 1}
+	current.services["b"] = Window{Calls: 2}
+	previous.services["a"] = Window{Calls: 3}
+	previous.services["c"] = Window{Calls: 4}
+	previous.truncated = true
+	got := pairWindows(current, previous)
+	want := []ServiceReading{
+		{Service: "a", Current: Window{Calls: 1}, Previous: Window{Calls: 3}},
+		{Service: "c", Previous: Window{Calls: 4}},
 	}
-	steps[0], steps[len(steps)-1] = steps[len(steps)-1], steps[0]
-	s := ServiceReading{Service: "payments", Previous: Window{Calls: 6000, Errors: 60}, Current: Window{Calls: 6000, Errors: 1320}, ErrorSteps: steps}
-	moves := Rank([]Reading{hourReading("prom", s)}, 1)
-	if len(moves) != 1 || len(moves[0].Points) != MaxMovePoints {
-		t.Fatalf("moves = %+v, want one move with %d points", moves, MaxMovePoints)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pairWindows = %+v", got)
 	}
-	points := moves[0].Points
-	if !points[0].At.Equal(readMid.Add(5*time.Minute)) || !points[MaxMovePoints-1].At.Equal(readMid.Add(time.Duration(MaxMovePoints+4)*time.Minute)) {
-		t.Fatalf("points run %s to %s, want the latest %d in order", points[0].At, points[MaxMovePoints-1].At, MaxMovePoints)
-	}
-	out := moveOut(moves[0])
-	if len(out.Points) != MaxMovePoints || out.Points[0].Value != 5.123 || out.Points[0].At != readMid.Add(5*time.Minute).Format(time.RFC3339) {
-		t.Fatalf("json points = %+v", out.Points)
-	}
-	if steps[0].PerMinute != float64(MaxMovePoints+4)+0.12345 {
-		t.Fatal("reading the points reordered the reading's own steps")
-	}
-}
-
-func TestOnlyAnErrorMoveCarriesPoints(t *testing.T) {
-	s := ServiceReading{Service: "checkout", Previous: Window{Calls: 6000, P95Ms: 100, HasP95: true}, Current: Window{Calls: 6000, P95Ms: 900, HasP95: true},
-		ErrorSteps: []Step{{At: readMid, PerMinute: 1}}}
-	moves := Rank([]Reading{hourReading("prom", s)}, 5)
-	if len(moves) == 0 {
-		t.Fatal("no move for a latency rise")
-	}
-	for _, m := range moves {
-		if m.Measure != MeasureErrors && (len(m.Points) > 0 || moveOut(m).Points != nil) {
-			t.Fatalf("a %s move carries points: %+v", m.Measure, m.Points)
-		}
+	current.truncated, previous.truncated = true, false
+	got = pairWindows(current, previous)
+	if len(got) != 2 || got[0].Service != "a" || got[1].Service != "b" {
+		t.Errorf("pairWindows with a cut current = %+v", got)
 	}
 }

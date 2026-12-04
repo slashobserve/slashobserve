@@ -1,58 +1,58 @@
-import type { ReactNode } from "react"
-import { act, render, renderHook } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
 import { FakeEventSource } from "@/test/fake-event-source"
+import { must } from "@/test/must"
 
-import type { ActivityEvent } from "./activity-match"
+import type { ActivityFilter } from "./activity-match"
 import {
   ActivityStreamProvider,
   useActivitySubscription,
   useHasActivityStream,
 } from "./activity-stream"
-import { must } from "@/test/must"
 
-function event(type: string, folderId: string | null): ActivityEvent {
-  return {
-    seq: 1,
-    type,
-    target: { kind: "dashboard", id: "d1" },
-    dashboard_id: "d1",
-    folder_id: folderId,
-    actor: {
-      kind: "user",
-      id: "u1",
-      name: "Ada",
-      origin: "web",
-      client: null,
-      run_id: null,
-      label: "Ada",
-    },
-    data: {},
-    created_at: "2026-11-25T10:00:00Z",
-  } as unknown as ActivityEvent
+const event = fixture(componentSchemas.ActivityEvent, {
+  seq: 7,
+  type: "run.failed",
+  target: { kind: "run", id: "r1" },
+  folder_id: "f1",
+  actor: { kind: "user", id: "u1", name: "Ada", label: "Ada" },
+})
+
+function Listener(
+  props: ActivityFilter & { onEvent: () => void; onGap: () => void }
+) {
+  useActivitySubscription(props)
+  return <p>{useHasActivityStream() ? "streaming" : "no stream"}</p>
 }
 
-function wrapper({ children }: { children: ReactNode }) {
-  return <ActivityStreamProvider>{children}</ActivityStreamProvider>
+function setHidden(hidden: boolean) {
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    value: hidden,
+  })
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
 }
 
-function subscribers() {
-  const all = { onEvent: vi.fn(), onGap: vi.fn() }
-  const folder = { onEvent: vi.fn(), onGap: vi.fn() }
-  const types = { onEvent: vi.fn(), onGap: vi.fn() }
-  renderHook(
-    () => {
-      useActivitySubscription(all)
-      useActivitySubscription({ ...folder, folderId: "f1" })
-      useActivitySubscription({
-        ...types,
-        types: ["dashboard.created", "dashboard.deleted"],
-      })
-    },
-    { wrapper }
+function only(): FakeEventSource {
+  const open = FakeEventSource.open()
+  expect(open).toHaveLength(1)
+  return must(open[0])
+}
+
+function mount(filter: ActivityFilter = {}) {
+  const onEvent = vi.fn()
+  const onGap = vi.fn()
+  render(
+    <ActivityStreamProvider>
+      <Listener {...filter} onEvent={onEvent} onGap={onGap} />
+    </ActivityStreamProvider>
   )
-  return { all, folder, types }
+  return { onEvent, onGap }
 }
 
 beforeEach(() => {
@@ -60,84 +60,125 @@ beforeEach(() => {
   vi.stubGlobal("EventSource", FakeEventSource)
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  setHidden(false)
+})
 
 describe("ActivityStreamProvider", () => {
-  it("opens one unfiltered stream for every subscriber", () => {
-    subscribers()
-    expect(FakeEventSource.instances.map((source) => source.url)).toEqual([
-      "/api/v1/activity/stream",
-    ])
+  it("opens the one activity stream and hands matching events to subscribers", () => {
+    const { onEvent, onGap } = mount({ types: ["run.failed"] })
+    expect(screen.getByText("streaming")).toBeInTheDocument()
+    const stream = only()
+    expect(stream.url).toBe("/api/v1/activity/stream")
+
+    stream.emit("ready")
+    stream.emit("activity", event)
+    stream.emit("activity", { ...event, type: "run.started" })
+    stream.emit("activity", { nonsense: true })
+
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith(event)
+    expect(onGap).not.toHaveBeenCalled()
   })
 
-  it("hands each event only to the subscribers whose filter it matches", () => {
-    const { all, folder, types } = subscribers()
-    const created = event("dashboard.created", "f1")
-    const moved = event("dashboard.moved", "f2")
+  it("skips events outside the subscriber's folder", () => {
+    const { onEvent } = mount({ folderId: "f2" })
+    only().emit("activity", event)
+    expect(onEvent).not.toHaveBeenCalled()
+  })
+
+  it("reports a gap when the server resets the stream", () => {
+    const { onGap } = mount()
+    only().emit("reset")
+    expect(onGap).toHaveBeenCalledOnce()
+  })
+
+  it("stops for good when the server closes it for lost access", () => {
+    const { onGap } = mount()
+    const stream = only()
+    stream.emit("closed", { reason: "lifetime" })
+    expect(stream.closed).toBe(false)
+    stream.emit("closed", { reason: "access_lost" })
+    expect(stream.closed).toBe(true)
+    stream.emit("reset")
+    expect(onGap).not.toHaveBeenCalled()
+  })
+
+  it("reconnects after an error with backoff and reports the gap once ready", () => {
+    vi.useFakeTimers()
+    const { onGap } = mount()
+    const first = only()
+    first.onerror?.()
+    expect(first.closed).toBe(false)
+
+    first.readyState = FakeEventSource.CLOSED
+    first.onerror?.()
+    expect(first.closed).toBe(true)
+    expect(FakeEventSource.open()).toHaveLength(0)
 
     act(() => {
-      must(FakeEventSource.instances[0]).emit("activity", created)
-      must(FakeEventSource.instances[0]).emit("activity", moved)
+      vi.advanceTimersByTime(1_000)
     })
-
-    expect(all.onEvent.mock.calls).toEqual([[created], [moved]])
-    expect(folder.onEvent.mock.calls).toEqual([[created]])
-    expect(types.onEvent.mock.calls).toEqual([[created]])
+    const second = only()
+    first.emit("ready")
+    expect(onGap).not.toHaveBeenCalled()
+    second.emit("ready")
+    second.emit("ready")
+    expect(onGap).toHaveBeenCalledOnce()
   })
 
-  it("hands on an event that carries a member a newer server added", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {})
-    const { all } = subscribers()
-    const created = event("dashboard.created", "f1")
+  it("closes while the tab is hidden and catches up after it shows again", () => {
+    const { onGap } = mount()
+    const first = only()
+    setHidden(true)
+    expect(first.closed).toBe(true)
+    expect(FakeEventSource.open()).toHaveLength(0)
+
+    setHidden(false)
+    only().emit("ready")
+    expect(onGap).toHaveBeenCalledOnce()
+  })
+
+  it("closes when the page enters the back-forward cache and reopens when restored", () => {
+    const { onGap } = mount()
+    const first = only()
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"))
+    })
+    expect(first.closed).toBe(true)
 
     act(() => {
-      must(FakeEventSource.instances[0]).emit("activity", {
-        ...created,
-        added: 1,
-      })
+      window.dispatchEvent(
+        Object.assign(new Event("pageshow"), { persisted: false })
+      )
     })
-
-    await vi.waitFor(() => {
-      expect(all.onEvent.mock.calls).toEqual([[created]])
+    expect(FakeEventSource.open()).toHaveLength(0)
+    act(() => {
+      window.dispatchEvent(
+        Object.assign(new Event("pageshow"), { persisted: true })
+      )
     })
-    vi.restoreAllMocks()
+    only().emit("ready")
+    expect(onGap).toHaveBeenCalledOnce()
   })
 
-  it("tells every subscriber when events may have been missed", () => {
-    const { all, folder, types } = subscribers()
-
-    act(() => must(FakeEventSource.instances[0]).emit("reset"))
-
-    expect(all.onGap).toHaveBeenCalledTimes(1)
-    expect(folder.onGap).toHaveBeenCalledTimes(1)
-    expect(types.onGap).toHaveBeenCalledTimes(1)
-  })
-
-  it("stops handing events to a subscriber that unmounted", () => {
-    const onEvent = vi.fn()
-    function Subscriber() {
-      useActivitySubscription({ onEvent, onGap: () => undefined })
-      return null
-    }
-    const { rerender } = render(
+  it("closes the stream on unmount", () => {
+    const { unmount } = render(
       <ActivityStreamProvider>
-        <Subscriber />
+        <p>child</p>
       </ActivityStreamProvider>
     )
-    rerender(<ActivityStreamProvider>{null}</ActivityStreamProvider>)
-
-    act(() =>
-      must(FakeEventSource.instances[0]).emit("activity", event("x.y", null))
-    )
-
-    expect(onEvent).not.toHaveBeenCalled()
-    expect(FakeEventSource.open()).toHaveLength(1)
+    const stream = only()
+    unmount()
+    expect(stream.closed).toBe(true)
   })
+})
 
-  it("says whether a stream is shared above", () => {
-    expect(renderHook(useHasActivityStream).result.current).toBe(false)
-    expect(renderHook(useHasActivityStream, { wrapper }).result.current).toBe(
-      true
-    )
+describe("useActivitySubscription outside the provider", () => {
+  it("does nothing and reports no stream", () => {
+    render(<Listener onEvent={vi.fn()} onGap={vi.fn()} />)
+    expect(screen.getByText("no stream")).toBeInTheDocument()
+    expect(FakeEventSource.instances).toHaveLength(0)
   })
 })

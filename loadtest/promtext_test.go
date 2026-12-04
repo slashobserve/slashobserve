@@ -1,93 +1,162 @@
 package main
 
 import (
+	"context"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
-const exposition = `# HELP http_request_duration_seconds Request time.
-# TYPE http_request_duration_seconds histogram
-http_request_duration_seconds_bucket{route="/a",le="0.1"} 10
-http_request_duration_seconds_bucket{route="/a",le="0.5"} 30
-http_request_duration_seconds_bucket{route="/a",le="+Inf"} 40
-http_request_duration_seconds_bucket{route="/b",le="0.1"} 0
-http_request_duration_seconds_bucket{route="/b",le="0.5"} 0
-http_request_duration_seconds_bucket{route="/b",le="+Inf"} 5
-slashobserve_datasource_slots_in_use{datasource="prom"} 3
-slashobserve_datasource_slots_in_use{datasource="ch"} 1
-process_resident_memory_bytes 1.5e+08
-odd_label{path="a \"quoted\" \\ value",x="1"} 7
-not a sample line
+const exposition = `# HELP slashobserve_http_request_duration_seconds x
+# TYPE slashobserve_http_request_duration_seconds histogram
+slashobserve_http_request_duration_seconds_bucket{route="/p",status="200",le="0.1"} 2
+slashobserve_http_request_duration_seconds_bucket{route="/p",status="200",le="0.5"} 6
+slashobserve_http_request_duration_seconds_bucket{route="/p",status="200",le="+Inf"} 8
+slashobserve_http_request_duration_seconds_bucket{route="/p",status="500",le="+Inf"} 3
+slashobserve_proxy_cache_total{result="hit"} 30
+slashobserve_proxy_cache_total{result="miss"} 10
+process_resident_memory_bytes 1e+06
+weird{msg="a \"quoted\" \\ value\nnext", empty=""} -Inf 1700000000
+broken{unterminated="x} 1
+broken{novalue="x"}
+broken{noquote=x} 1
+nolabels NaN
+justname
+bad_value{a="b"} twelve
 `
 
-func TestParseExposition(t *testing.T) {
+func TestTheExpositionParserReadsSamplesAndSkipsBrokenLines(t *testing.T) {
+	t.Parallel()
 	samples := parseExposition(strings.NewReader(exposition))
-	if got := sumOf(samples, "slashobserve_datasource_slots_in_use", map[string]string{"datasource": "prom"}); got != 3 {
-		t.Fatalf("prom slots = %v, want 3", got)
+	if len(samples) != 9 {
+		t.Fatalf("%d samples: %+v", len(samples), samples)
 	}
-	if got := sumOf(samples, "slashobserve_datasource_slots_in_use", nil); got != 4 {
-		t.Fatalf("all slots = %v, want 4", got)
+	weird := samples[7]
+	if weird.name != "weird" || !math.IsInf(weird.value, -1) || !reflect.DeepEqual(weird.labels, map[string]string{"msg": "a \"quoted\" \\ value\nnext", "empty": ""}) {
+		t.Errorf("weird = %+v", weird)
 	}
-	if got := sumOf(samples, "process_resident_memory_bytes", nil); got != 1.5e8 {
-		t.Fatalf("rss = %v, want 1.5e8", got)
+	if s := samples[8]; s.name != "nolabels" || !math.IsNaN(s.value) || len(s.labels) != 0 {
+		t.Errorf("nolabels = %+v", s)
 	}
-	if got := sumOf(samples, "odd_label", map[string]string{"path": `a "quoted" \ value`}); got != 7 {
-		t.Fatalf("escaped label sum = %v, want 7", got)
+	if got := sumOf(samples, "slashobserve_proxy_cache_total", nil); got != 40 {
+		t.Errorf("sum = %v", got)
 	}
-}
-
-func TestBucketsAndQuantile(t *testing.T) {
-	samples := parseExposition(strings.NewReader(exposition))
-	a := buckets(samples, "http_request_duration_seconds", map[string]string{"route": "/a"})
-	if a[math.Inf(1)] != 40 || a[0.1] != 10 {
-		t.Fatalf("buckets = %v", a)
+	if got := sumOf(samples, "slashobserve_proxy_cache_total", map[string]string{"result": "hit"}); got != 30 {
+		t.Errorf("hits = %v", got)
 	}
-	got := histogramQuantile(0.5, a)
-	if math.Abs(got-0.3) > 1e-9 {
-		t.Fatalf("p50 = %v, want 0.3", got)
+	want := map[float64]float64{0.1: 2, 0.5: 6, math.Inf(1): 8}
+	if got := buckets(samples, "slashobserve_http_request_duration_seconds", map[string]string{"status": "200"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("buckets = %v", got)
 	}
-	if got := histogramQuantile(0.95, a); got != 0.5 {
-		t.Fatalf("p95 in the +Inf bucket = %v, want the highest finite bound 0.5", got)
+	if _, ok := parseLine("x{le=\"1\"} "); ok {
+		t.Errorf("a line without a value parsed")
 	}
-}
-
-func TestHistogramQuantileFromDeltas(t *testing.T) {
-	before := map[float64]float64{0.1: 10, 0.5: 20, math.Inf(1): 20}
-	after := map[float64]float64{0.1: 10, 0.5: 40, math.Inf(1): 40}
-	delta := bucketDelta(before, after)
-	got := histogramQuantile(0.5, delta)
-	if math.Abs(got-0.3) > 1e-9 {
-		t.Fatalf("delta p50 = %v, want 0.3", got)
+	if _, ok := parseLine("x} {"); ok {
+		t.Errorf("a line with braces reversed parsed")
 	}
 }
 
-func TestHistogramQuantileNoObservations(t *testing.T) {
-	same := map[float64]float64{0.1: 4, math.Inf(1): 4}
-	if got := histogramQuantile(0.95, bucketDelta(same, same)); !math.IsNaN(got) {
-		t.Fatalf("zero delta = %v, want NaN", got)
+func TestHistogramQuantileInterpolatesWithinABucket(t *testing.T) {
+	t.Parallel()
+	delta := map[float64]float64{0.1: 2, 0.5: 6, math.Inf(1): 8}
+	cases := []struct {
+		q     float64
+		delta map[float64]float64
+		want  float64
+	}{
+		{0.25, delta, 0.1},
+		{0.5, delta, 0.1 + 0.4*(4-2)/(6-2)},
+		{0.95, delta, 0.5},
+		{0.1, map[float64]float64{1: 0, 2: 5}, 1 + 1*(0.5-0)/(5-0)},
+		{0.5, map[float64]float64{1: 4, 2: 4}, 0.5},
+		{0, map[float64]float64{1: 0, 2: 5}, 1},
+		{1.5, map[float64]float64{1: 4, 2: 4}, 2},
+		{1, map[float64]float64{1: 4, 2: 4}, 1},
 	}
-	if got := histogramQuantile(0.95, nil); !math.IsNaN(got) {
-		t.Fatalf("empty = %v, want NaN", got)
+	for _, c := range cases {
+		if got := histogramQuantile(c.q, c.delta); math.Abs(got-c.want) > 1e-12 {
+			t.Errorf("histogramQuantile(%v, %v) = %v, want %v", c.q, c.delta, got, c.want)
+		}
+	}
+	for _, empty := range []map[float64]float64{{}, {1: 0}} {
+		if got := histogramQuantile(0.5, empty); !math.IsNaN(got) {
+			t.Errorf("empty = %v", got)
+		}
 	}
 }
 
-func TestAddBuckets(t *testing.T) {
-	sum := addBuckets(map[float64]float64{1: 2, math.Inf(1): 3}, map[float64]float64{1: 5, math.Inf(1): 5})
-	if sum[1] != 7 || sum[math.Inf(1)] != 8 {
-		t.Fatalf("sum = %v", sum)
+func TestDeltasSkipServersWithoutBothScrapes(t *testing.T) {
+	t.Parallel()
+	before := [][]sample{
+		{{name: "c", value: 10}, {name: "h_bucket", labels: map[string]string{"le": "1"}, value: 1}, {name: "h_bucket", labels: map[string]string{"le": "x"}, value: 1}},
+		nil,
+		{{name: "c", value: 1}},
+	}
+	after := [][]sample{
+		{{name: "c", value: 15}, {name: "h_bucket", labels: map[string]string{"le": "1"}, value: 4}},
+		{{name: "c", value: 100}},
+		{{name: "c", value: 3}},
+		{{name: "c", value: 1000}},
+	}
+	if got := counterDelta(before, after, "c", nil); got != 7 {
+		t.Errorf("counterDelta = %v", got)
+	}
+	if got := histogramDelta(before, after, "h", nil); !reflect.DeepEqual(got, map[float64]float64{1: 3}) {
+		t.Errorf("histogramDelta = %v", got)
+	}
+	if got := memoryPerStream(before, after, 0); !math.IsNaN(got) {
+		t.Errorf("memory with no streams = %v", got)
 	}
 }
 
-func TestGaugeMax(t *testing.T) {
+func TestScrapingReadsMetricsAndTracksGaugeMaxima(t *testing.T) {
+	t.Parallel()
+	hit := make(chan struct{}, 100)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/metrics" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte("slashobserve_datasource_slots_in_use{datasource=\"prom\"} 5\n"))
+		hit <- struct{}{}
+	}))
+	defer srv.Close()
+	down := httptest.NewServer(http.NotFoundHandler())
+	defer down.Close()
+	good := scraper{client: srv.Client(), baseURL: srv.URL}
+	samples, err := good.scrape(context.Background())
+	<-hit
+	if err != nil || len(samples) != 1 || samples[0].value != 5 {
+		t.Fatalf("scrape = %+v, %v", samples, err)
+	}
+	if _, err := (scraper{client: down.Client(), baseURL: down.URL}).scrape(context.Background()); err == nil || err.Error() != "scrape "+down.URL+": status 404" {
+		t.Errorf("404 err = %v", err)
+	}
+	if _, err := (scraper{client: down.Client(), baseURL: "http://127.0.0.1:1"}).scrape(context.Background()); err == nil || !strings.HasPrefix(err.Error(), "scrape http://127.0.0.1:1: ") {
+		t.Errorf("unreachable err = %v", err)
+	}
+	if _, err := (scraper{client: down.Client(), baseURL: "http://bad host"}).scrape(context.Background()); err == nil {
+		t.Errorf("a bad URL scraped")
+	}
+	tracker, stop := trackGauges(context.Background(), []scraper{good, {client: down.Client(), baseURL: down.URL}},
+		[]gaugeQuery{{key: "slots", name: "slashobserve_datasource_slots_in_use", labels: map[string]string{"datasource": "prom"}}}, time.Millisecond)
+	<-hit
+	<-hit
+	stop()
+	if got := tracker.get("slots#0"); got != 5 {
+		t.Errorf("slots#0 = %v", got)
+	}
+	if got := tracker.get("slots#1"); got != 0 {
+		t.Errorf("slots#1 = %v", got)
+	}
 	g := newGaugeMax()
-	g.observe("a", 2)
-	g.observe("a", 5)
-	g.observe("a", 3)
-	if got := g.get("a"); got != 5 {
-		t.Fatalf("max = %v, want 5", got)
-	}
-	if got := g.get("missing"); got != 0 {
-		t.Fatalf("missing = %v, want 0", got)
+	g.observe("k", 3)
+	g.observe("k", 1)
+	if g.get("k") != 3 {
+		t.Errorf("gauge max = %v", g.get("k"))
 	}
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react"
 
-export const userScrollWindowMs = 1000
+const userScrollWindowMs = 1000
 
 export type UserScroll = {
   handlers: {

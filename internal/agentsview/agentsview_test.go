@@ -1,413 +1,499 @@
 package agentsview
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
+	"reflect"
+	"strings"
 	"testing"
+	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/getkin/kin-openapi/openapi3filter"
-	"github.com/getkin/kin-openapi/routers/legacy"
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/api/apitest"
+	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
 
 func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
 	os.Exit(dbtest.Main(m))
 }
 
-var (
-	ada  = auth.Principal{Kind: auth.KindUser, ID: "11111111-1111-4111-8111-111111111111", Name: "Ada", Role: auth.RoleViewer}
-	bob  = auth.Principal{Kind: auth.KindUser, ID: "22222222-2222-4222-8222-222222222222", Name: "Bob", Role: auth.RoleViewer}
-	root = auth.Principal{Kind: auth.KindUser, ID: "44444444-4444-4444-8444-444444444444", Name: "Root", Role: auth.RoleAdmin}
-	bot  = auth.Principal{Kind: auth.KindServiceAccount, ID: "33333333-3333-4333-8333-333333333333", Name: "ci", Role: auth.RoleAdmin}
-)
-
-type overview struct {
-	ObserveAgent struct {
-		Enabled   bool    `json:"enabled"`
-		Provider  *string `json:"provider"`
-		Model     *string `json:"model"`
-		Runtime   string  `json:"runtime"`
-		Scope     string  `json:"scope"`
-		Last7Days stats   `json:"last_7_days"`
-	} `json:"observe_agent"`
-	Connected []struct {
-		GrantID     string  `json:"grant_id"`
-		ClientName  string  `json:"client_name"`
-		Mode        string  `json:"mode"`
-		Present     bool    `json:"present"`
-		Presence    string  `json:"presence"`
-		LastSeenAt  *string `json:"last_seen_at"`
-		ConnectedAt string  `json:"connected_at"`
-		Writes7d    int     `json:"writes_7d"`
-		Last7Days   stats   `json:"last_7_days"`
-	} `json:"connected"`
-	ServiceAccounts []struct {
-		ID         string  `json:"id"`
-		Name       string  `json:"name"`
-		Present    bool    `json:"present"`
-		Presence   string  `json:"presence"`
-		LastSeenAt *string `json:"last_seen_at"`
-		Last7Days  *stats  `json:"last_7_days"`
-	} `json:"service_accounts"`
+type fixture struct {
+	t *testing.T
+	d *dbtest.Database
 }
 
-type stats struct {
-	Runs                   int      `json:"runs"`
-	Failed                 int      `json:"failed"`
-	CostUSD                *float64 `json:"cost_usd"`
-	UnpricedRuns           int      `json:"unpriced_runs"`
-	MedianQueueWaitSeconds *float64 `json:"median_queue_wait_seconds"`
-}
-
-type rig struct {
-	db     *dbtest.Database
-	engine *gin.Engine
-}
-
-func newRig(t *testing.T, observe Observe) *rig {
+func newFixture(t *testing.T) fixture {
 	t.Helper()
-	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name) VALUES ($1, 'https://idp', 'ada', 'ada@example.com', 'Ada'), ($2, 'https://idp', 'bob', 'bob@example.com', 'Bob'), ($3, 'https://idp', 'root', 'root@example.com', 'Root')`, ada.ID, bob.ID, root.ID)
-	gin.SetMode(gin.TestMode)
-	engine := gin.New()
-	principals := map[string]auth.Principal{ada.ID: ada, bob.ID: bob, root.ID: root, bot.ID: bot}
-	api := engine.Group("/api/v1", func(c *gin.Context) {
-		if p, ok := principals[c.GetHeader("X-Test-Principal")]; ok {
-			c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
-		}
-	})
-	NewHandler(d.DB, observe, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(api))
-	return &rig{db: d, engine: engine}
+	return fixture{t: t, d: dbtest.New(t)}
 }
 
-func (r *rig) get(by auth.Principal) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)
-	req.Header.Set("X-Test-Principal", by.ID)
-	rec := httptest.NewRecorder()
-	r.engine.ServeHTTP(rec, req)
-	return rec
-}
-
-func (r *rig) overview(t *testing.T, by auth.Principal) overview {
-	t.Helper()
-	rec := r.get(by)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /agents as %s = %d: %s", by.Name, rec.Code, rec.Body.String())
-	}
-	var out overview
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
+func (f fixture) one(sql string, args ...any) string {
+	f.t.Helper()
+	var out string
+	if err := f.d.SQLDB(f.t).QueryRowContext(f.t.Context(), sql, args...).Scan(&out); err != nil {
+		f.t.Fatalf("%s: %v", sql, err)
 	}
 	return out
 }
 
-func (r *rig) grant(t *testing.T, user auth.Principal, client string) string {
-	t.Helper()
-	var name any
-	if client != "" {
-		name = client
-	}
-	var clientID, grantID string
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_clients (name, redirect_uris) VALUES ($1, ARRAY['http://127.0.0.1:33418/callback']) RETURNING id`, name).Scan(&clientID); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2::uuid, 'https://x/mcp', now() + interval '1 day') RETURNING id::text`, clientID, user.ID).Scan(&grantID); err != nil {
-		t.Fatal(err)
-	}
-	return grantID
+func (f fixture) user(name string, role auth.Role) auth.Principal {
+	f.t.Helper()
+	id := f.one(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id`, name, string(role))
+	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
 }
 
-func (r *rig) serviceAccount(t *testing.T, name string, takesRuns bool) string {
+func (f fixture) dashboard(title string, by auth.Principal) string {
+	f.t.Helper()
+	return f.one(`INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ($1, 1, 'user', $2, $3, 'direct') RETURNING id`, title, by.ID, by.Name)
+}
+
+func (f fixture) grant(owner auth.Principal, client any, live bool) string {
+	f.t.Helper()
+	clientID := f.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ($1, '{http://127.0.0.1/cb}') RETURNING id`, client)
+	expires := "now() + interval '1 day'"
+	if !live {
+		expires = "now() - interval '1 second'"
+	}
+	return f.one(`INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'https://so/mcp', `+expires+`) RETURNING id`, clientID, owner.ID)
+}
+
+func (f fixture) serviceAccount(name string, takesRuns bool) string {
+	f.t.Helper()
+	return f.one(`INSERT INTO service_accounts (name, takes_runs) VALUES ($1, $2) RETURNING id`, name, takesRuns)
+}
+
+type run struct {
+	by        auth.Principal
+	state     string
+	assigned  string
+	agentID   string
+	dashboard string
+	title     string
+	prompt    string
+	cost      string
+	age       time.Duration
+	waited    time.Duration
+	intent    string
+}
+
+func (f fixture) run(r run) string {
+	f.t.Helper()
+	status := map[string]string{"queued": "queued", "running": "running", "canceling": "running", "succeeded": "succeeded", "failed": "failed"}[r.state]
+	failure := ""
+	if r.state == "failed" {
+		failure = "agent_error"
+	}
+	usage := ""
+	if r.cost != "" {
+		usage = `{"cost_usd": ` + r.cost + `}`
+	}
+	intent := r.intent
+	if intent == "" {
+		intent = "ask"
+		if r.dashboard != "" {
+			intent = "apply"
+		}
+	}
+	if r.assigned == "" {
+		r.assigned = "builtin"
+	}
+	created := time.Now().Add(-r.age - time.Minute)
+	var started any
+	if r.state != "queued" {
+		started = created.Add(r.waited)
+	}
+	cancel := ""
+	if r.state == "canceling" {
+		cancel = "now()"
+	}
+	return f.one(`INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, state, status, failure_code,
+		assigned_kind, assigned_id, dashboard_id, title, run_usage, created_at, started_at, base_version, panel_id,
+		cancel_requested_at, canceled_by_kind, canceled_by_id, canceled_by_name)
+		VALUES ($1, $2, 'user', $3, $4, $5, $6, nullif($7, ''), $8, nullif($9, '')::uuid, nullif($10, '')::uuid, nullif($11, ''), nullif($12, '')::jsonb, $13, $14,
+		CASE WHEN $2 = 'suggest' THEN 1 END, CASE WHEN $2 = 'suggest' THEN 'p1' END,
+		CASE WHEN $15 <> '' THEN now() END, CASE WHEN $15 <> '' THEN 'user' END, CASE WHEN $15 <> '' THEN $3::uuid END, CASE WHEN $15 <> '' THEN $4 END)
+		RETURNING id`,
+		cmp.Or(r.prompt, "why is checkout slow"), intent, r.by.ID, r.by.Name, r.state, status, failure,
+		r.assigned, r.agentID, r.dashboard, r.title, usage, created, started, cancel)
+}
+
+func router(d *dbtest.Database, p auth.Principal, observe Observe, mw ...gin.HandlerFunc) *gin.Engine {
+	r := gin.New()
+	r.Use(mw...)
+	g := r.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
+		c.Next()
+	})
+	NewHandler(d.DB, observe, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(g))
+	return r
+}
+
+func get(t *testing.T, h http.Handler, path string, out any) int {
 	t.Helper()
-	var id string
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, role, takes_runs) VALUES ($1, 'editor', $2) RETURNING id::text`, name, takesRuns).Scan(&id); err != nil {
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+	if out != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+			t.Fatalf("GET %s: %d %s: %v", path, w.Code, w.Body, err)
+		}
+	}
+	return w.Code
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestServiceAccountKeysCannotReadAnyAgentsRoute(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: f.serviceAccount("ci", true), Name: "ci", Role: auth.RoleAdmin}
+	h := router(f.d, key, Observe{})
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
+		var body map[string]any
+		if code := get(t, h, path, &body); code != http.StatusForbidden || body["code"] != "user_session_required" {
+			t.Errorf("GET %s = %d %v, want 403 user_session_required", path, code, body)
+		}
+	}
+}
+
+func TestTheOverviewCountsOnlyTheCallersOwnRunsUnlessAdminAndNeverPricesAnUnpricedRunAsZero(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	admin := f.user("root", auth.RoleAdmin)
+	carol := f.user("carol", auth.RoleViewer)
+	f.run(run{by: ada, state: "succeeded", cost: "0.25", waited: 2 * time.Second})
+	f.run(run{by: ada, state: "failed", waited: 4 * time.Second})
+	f.run(run{by: ada, state: "queued"})
+	f.run(run{by: ada, state: "succeeded", cost: "9", age: 8 * 24 * time.Hour})
+	f.run(run{by: admin, state: "succeeded", cost: "1", waited: 6 * time.Second})
+	f.run(run{by: carol, state: "failed"})
+
+	cases := []struct {
+		caller  auth.Principal
+		observe Observe
+		want    observeJSON
+	}{
+		{ada, Observe{Enabled: true, Provider: "anthropic", Model: "m"}, observeJSON{
+			Enabled: true, Provider: ptr("anthropic"), Model: ptr("m"), Runtime: "sidecar", Scope: "you",
+			Last7Days: statsJSON{Runs: 3, Failed: 1, CostUSD: ptr(0.25), UnpricedRuns: 1, MedianQueueWaitSeconds: ptr(3.0)},
+		}},
+		{admin, Observe{}, observeJSON{
+			Runtime: "sidecar", Scope: "workspace",
+			Last7Days: statsJSON{Runs: 5, Failed: 2, CostUSD: ptr(1.25), UnpricedRuns: 2, MedianQueueWaitSeconds: ptr(3.0)},
+		}},
+		{carol, Observe{}, observeJSON{
+			Runtime: "sidecar", Scope: "you",
+			Last7Days: statsJSON{Runs: 1, Failed: 1, UnpricedRuns: 1, MedianQueueWaitSeconds: ptr(0.0)},
+		}},
+		{f.user("dan", auth.RoleViewer), Observe{}, observeJSON{
+			Runtime: "sidecar", Scope: "you", Last7Days: statsJSON{CostUSD: ptr(0.0)},
+		}},
+	}
+	for _, c := range cases {
+		var body overviewJSON
+		if code := get(t, router(f.d, c.caller, c.observe), "/api/v1/agents", &body); code != http.StatusOK {
+			t.Fatalf("%s: status %d", c.caller.Name, code)
+		}
+		if !reflect.DeepEqual(body.ObserveAgent, c.want) {
+			t.Errorf("%s: observe_agent = %+v, want %+v", c.caller.Name, js(body.ObserveAgent), js(c.want))
+		}
+	}
+}
+
+func js(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func TestTheOverviewListsTheCallersLiveGrantsAndRunTakingServiceAccounts(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	admin := f.user("root", auth.RoleAdmin)
+	claude := f.grant(ada, "claude-code", true)
+	anonymous := f.grant(ada, nil, true)
+	f.grant(ada, "expired", false)
+	f.grant(admin, "admins own", true)
+	f.d.Exec(t, `UPDATE oauth_grants SET mode = 'propose' WHERE id = $1`, anonymous)
+	f.d.Exec(t, `INSERT INTO agent_workers (id, principal_kind, principal_id, seen_at) VALUES ('grant:' || $1, 'grant', $1::uuid, now())`, claude)
+	ci := f.serviceAccount("ci", true)
+	f.serviceAccount("idle", false)
+	f.d.Exec(t, `INSERT INTO agent_workers (id, principal_kind, principal_id, seen_at) VALUES ('service_account:' || $1, 'service_account', $1::uuid, now() - interval '1 hour')`, ci)
+	f.run(run{by: ada, state: "succeeded", assigned: "grant", agentID: claude, cost: "0.5"})
+	working := f.run(run{by: ada, state: "running", assigned: "service_account", agentID: ci})
+	f.d.Exec(t, `UPDATE agent_requests SET claimed_by = 'service_account:' || $2, lease_until = now() + interval '1 minute' WHERE id = $1`, working, ci)
+
+	var body overviewJSON
+	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents", &body); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if len(body.Connected) != 2 {
+		t.Fatalf("connected = %s, want the two live grants of the caller", js(body.Connected))
+	}
+	byID := map[string]connectedJSON{}
+	for _, c := range body.Connected {
+		byID[c.GrantID] = c
+	}
+	if c := byID[claude]; c.ClientName != "Claude Code" || c.Mode != "direct" || c.Presence != "listening" || !c.Present || c.LastSeenAt == nil || c.Last7Days.Runs != 1 || *c.Last7Days.CostUSD != 0.5 {
+		t.Errorf("claude grant = %s", js(c))
+	}
+	if c := byID[anonymous]; c.ClientName != "MCP" || c.Mode != "propose" || c.Presence != "offline" || c.Present || c.LastSeenAt != nil {
+		t.Errorf("anonymous grant = %s", js(c))
+	}
+	want := []serviceAccountJSON{{ID: ci, Name: "ci", Present: true, Presence: "working", LastSeenAt: body.ServiceAccounts[0].LastSeenAt}}
+	if !reflect.DeepEqual(body.ServiceAccounts, want) || want[0].LastSeenAt == nil {
+		t.Errorf("service accounts for a non-Admin = %s, want %s without stats", js(body.ServiceAccounts), js(want))
+	}
+
+	body = overviewJSON{}
+	get(t, router(f.d, admin, Observe{}), "/api/v1/agents", &body)
+	if len(body.Connected) != 1 || body.Connected[0].ClientName != "admins own" {
+		t.Errorf("an Admin sees others' grants: %s", js(body.Connected))
+	}
+	if s := body.ServiceAccounts; len(s) != 1 || s[0].Last7Days == nil || s[0].Last7Days.Runs != 1 {
+		t.Errorf("an Admin's service accounts = %s, want stats", js(s))
+	}
+}
+
+func TestRunsRefuseMalformedQueries(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	h := router(f.d, f.user("ada", auth.RoleEditor), Observe{})
+	for _, q := range []string{
+		"", "kind=robot", "kind=builtin&id=" + f.serviceAccount("ci", true), "kind=grant", "kind=grant&id=nope",
+		"kind=service_account&id=", "kind=builtin&limit=0", "kind=builtin&limit=51", "kind=builtin&cursor=!!!", "kind=builtin&cursor=bm9jb2xvbg",
+	} {
+		var body map[string]any
+		if code := get(t, h, "/api/v1/agents/runs?"+q, &body); code != http.StatusBadRequest || body["code"] != "invalid_request" {
+			t.Errorf("?%s = %d %v, want 400 invalid_request", q, code, body)
+		}
+	}
+}
+
+func TestRunsOfAnAgentTheCallerCannotNameAnswerNotFound(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	bobs := f.grant(f.user("bob", auth.RoleEditor), "bob's agent", true)
+	h := router(f.d, ada, Observe{})
+	for _, q := range []string{"kind=grant&id=" + bobs, "kind=service_account&id=0190a0a0-0000-7000-8000-000000000001"} {
+		var body map[string]any
+		if code := get(t, h, "/api/v1/agents/runs?"+q, &body); code != http.StatusNotFound || body["code"] != "not_found" {
+			t.Errorf("?%s = %d %v, want 404 not_found", q, code, body)
+		}
+	}
+}
+
+func TestRunsArePagedNewestFirstAndShowOnlyVisibleDashboards(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	bob := f.user("bob", auth.RoleEditor)
+	admin := f.user("root", auth.RoleAdmin)
+	shown := f.dashboard("Checkout", ada)
+	hidden := f.dashboard("Payroll", ada)
+	foldertest.Move(t, f.d, pgUUID(t, hidden), foldertest.AdminsOnly(t, f.d, "Finance"))
+	long := strings.Repeat("é", 130)
+	ids := []string{
+		f.run(run{by: ada, state: "succeeded", dashboard: shown, title: "Titled", cost: "0.1", age: 4 * time.Hour}),
+		f.run(run{by: ada, state: "failed", dashboard: hidden, prompt: "\n  first line  \nsecond", age: 3 * time.Hour}),
+		f.run(run{by: ada, state: "queued", prompt: long, age: 2 * time.Hour}),
+		f.run(run{by: bob, state: "queued", prompt: "  ", age: time.Hour}),
+	}
+	f.run(run{by: ada, state: "queued", dashboard: shown, intent: "suggest"})
+
+	var page runPageJSON
+	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents/runs?kind=builtin&limit=2", &page); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if page.Scope != "you" || len(page.Items) != 2 || page.Items[0].ID != ids[2] || page.Items[1].ID != ids[1] || page.NextCursor == nil {
+		t.Fatalf("first page = %s", js(page))
+	}
+	if got := page.Items[0].Title; got != string([]rune(long)[:120]) {
+		t.Errorf("long prompt title has %d runes, want 120", len([]rune(got)))
+	}
+	if it := page.Items[1]; it.Title != "first line" || it.Dashboard != nil || it.FailureCode == nil || *it.FailureCode != "agent_error" || it.CostUSD != nil || !it.Openable || it.StartedAt == nil {
+		t.Errorf("run on a hidden dashboard = %s", js(it))
+	}
+	var next runPageJSON
+	get(t, router(f.d, ada, Observe{}), "/api/v1/agents/runs?kind=builtin&limit=2&cursor="+*page.NextCursor, &next)
+	if len(next.Items) != 1 || next.NextCursor != nil {
+		t.Fatalf("second page = %s", js(next))
+	}
+	if it := next.Items[0]; it.ID != ids[0] || it.Title != "Titled" || it.Dashboard == nil || it.Dashboard.Title != "Checkout" || *it.CostUSD != 0.1 || it.Intent != "apply" {
+		t.Errorf("titled run = %s", js(it))
+	}
+
+	var all runPageJSON
+	get(t, router(f.d, admin, Observe{}), "/api/v1/agents/runs?kind=builtin", &all)
+	if all.Scope != "workspace" || len(all.Items) != 4 || all.Items[0].ID != ids[3] || all.Items[0].Title != "ask" || all.Items[0].Openable {
+		t.Errorf("admin page = %s", js(all))
+	}
+	if all.Items[2].Dashboard == nil {
+		t.Error("an Admin does not see the dashboard in an admins-only folder")
+	}
+}
+
+func pgUUID(t *testing.T, s string) pgtype.UUID {
+	t.Helper()
+	id, err := db.ParseUUID(s)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-type run struct {
-	kind, assignedID string
-	by               auth.Principal
-	state            string
-	cost             *float64
-	createdDaysAgo   int
-	waitSeconds      int
-}
+func TestRunsOfAGrantAndAServiceAccountAreScopedToTheirAgent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	grant := f.grant(ada, "cursor", true)
+	ci := f.serviceAccount("ci", true)
+	viaGrant := f.run(run{by: ada, state: "succeeded", assigned: "grant", agentID: grant})
+	viaCI := f.run(run{by: ada, state: "running", assigned: "service_account", agentID: ci})
+	f.run(run{by: f.user("bob", auth.RoleEditor), state: "queued", assigned: "service_account", agentID: ci})
+	f.run(run{by: ada, state: "queued"})
 
-func (r *rig) run(t *testing.T, in run) {
-	t.Helper()
-	status, failure := in.state, any(nil)
-	switch in.state {
-	case "canceled":
-		status, failure = "failed", "canceled"
-	case "failed":
-		failure = "internal"
+	cases := []struct{ query, want, scope string }{
+		{"kind=grant&id=" + grant, viaGrant, "you"},
+		{"kind=service_account&id=" + ci, viaCI, "you"},
 	}
-	var usage any
-	if in.cost != nil {
-		raw, err := json.Marshal(map[string]any{"cost_usd": *in.cost})
-		if err != nil {
-			t.Fatal(err)
+	for _, c := range cases {
+		var page runPageJSON
+		get(t, router(f.d, ada, Observe{}), "/api/v1/agents/runs?"+c.query, &page)
+		if page.Scope != c.scope || len(page.Items) != 1 || page.Items[0].ID != c.want {
+			t.Errorf("?%s = %s, want only %s", c.query, js(page), c.want)
 		}
-		usage = string(raw)
-	}
-	r.db.Exec(t, `INSERT INTO agent_requests (intent, prompt, requested_by_kind, requested_by_id, requested_by_name, status, state, failure_code, run_usage, assigned_kind, assigned_id, created_at, started_at)
-		SELECT 'ask', 'p', 'user', $1::uuid, 'x', $2, $3, $4, $5::jsonb, $6, nullif($7, '')::uuid, at, CASE WHEN $2 <> 'queued' THEN at + make_interval(secs => $9) END
-		FROM (SELECT now() - make_interval(days => $8) AS at) t`,
-		in.by.ID, status, in.state, failure, usage, in.kind, in.assignedID, in.createdDaysAgo, in.waitSeconds)
-}
-
-func (r *rig) activity(t *testing.T, by auth.Principal, origin, client string, daysAgo int) {
-	t.Helper()
-	var clientArg any
-	if client != "" {
-		clientArg = client
-	}
-	r.db.Exec(t, `INSERT INTO activity (type, target_kind, target_id, actor_kind, actor_id, actor_name, origin, origin_client, created_at)
-		VALUES ('dashboard.updated', 'dashboard', gen_random_uuid(), 'user', $1::uuid, 'x', $2, $3, now() - make_interval(days => $4))`, by.ID, origin, clientArg, daysAgo)
-}
-
-func price(v float64) *float64 { return &v }
-
-func TestObserveAgentReportsTheSidecarRuntime(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true})
-	if got := r.overview(t, ada).ObserveAgent.Runtime; got != "sidecar" {
-		t.Fatalf("runtime = %q, want sidecar", got)
 	}
 }
 
-func TestAdminSeesWorkspaceScopeAndServiceAccountStats(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true, Provider: "anthropic", Model: "claude-sonnet-5-5"})
-	account := r.serviceAccount(t, "nightly", true)
-	r.run(t, run{kind: "builtin", by: ada, state: "succeeded", cost: price(0.25), waitSeconds: 4})
-	r.run(t, run{kind: "builtin", by: bob, state: "failed", cost: price(0.5), waitSeconds: 8})
-	r.run(t, run{kind: "service_account", assignedID: account, by: ada, state: "succeeded", cost: price(1), waitSeconds: 2})
-
-	got := r.overview(t, root)
-	if o := got.ObserveAgent; !o.Enabled || o.Scope != "workspace" || o.Runtime != "sidecar" || o.Provider == nil || *o.Provider != "anthropic" || o.Model == nil || *o.Model != "claude-sonnet-5-5" {
-		t.Fatalf("observe agent = %+v, want enabled anthropic claude-sonnet-5-5 in workspace scope on the sidecar runtime", o)
-	}
-	s := got.ObserveAgent.Last7Days
-	if s.Runs != 2 || s.Failed != 1 || s.CostUSD == nil || *s.CostUSD != 0.75 || s.MedianQueueWaitSeconds == nil || *s.MedianQueueWaitSeconds != 6 {
-		t.Fatalf("workspace stats = %+v, want 2 runs, 1 failed, 0.75 USD and a median wait of 6 seconds", s)
-	}
-	if len(got.ServiceAccounts) != 1 || got.ServiceAccounts[0].ID != account || got.ServiceAccounts[0].Name != "nightly" {
-		t.Fatalf("service accounts = %+v, want nightly with its id", got.ServiceAccounts)
-	}
-	if st := got.ServiceAccounts[0].Last7Days; st == nil || st.Runs != 1 || *st.CostUSD != 1 {
-		t.Fatalf("service account stats = %+v, want one run costing 1 USD", st)
-	}
-}
-
-func TestMemberSeesOwnRunsOwnGrantsAndServiceAccountsWithoutStats(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true, Provider: "anthropic", Model: "claude-sonnet-5-5"})
-	adaGrant := r.grant(t, ada, "claude-code")
-	r.grant(t, bob, "cursor")
-	account := r.serviceAccount(t, "nightly", true)
-	r.serviceAccount(t, "not-a-worker", false)
-	r.run(t, run{kind: "builtin", by: ada, state: "succeeded", cost: price(0.25)})
-	r.run(t, run{kind: "builtin", by: bob, state: "succeeded", cost: price(0.5)})
-	r.run(t, run{kind: "grant", assignedID: adaGrant, by: ada, state: "succeeded"})
-	r.run(t, run{kind: "service_account", assignedID: account, by: bob, state: "succeeded"})
-
-	got := r.overview(t, ada)
-	if got.ObserveAgent.Scope != "you" || got.ObserveAgent.Last7Days.Runs != 1 || *got.ObserveAgent.Last7Days.CostUSD != 0.25 {
-		t.Fatalf("observe agent = %+v, want scope you and only Ada's run", got.ObserveAgent)
-	}
-	if len(got.Connected) != 1 || got.Connected[0].GrantID != adaGrant || got.Connected[0].ClientName != "Claude Code" || got.Connected[0].Mode != "direct" || got.Connected[0].Last7Days.Runs != 1 {
-		t.Fatalf("connected = %+v, want only Ada's grant with its id, client and one run", got.Connected)
-	}
-	if len(got.ServiceAccounts) != 1 || got.ServiceAccounts[0].ID != account || got.ServiceAccounts[0].Last7Days != nil {
-		t.Fatalf("service accounts = %+v, want the run-taking account with null stats", got.ServiceAccounts)
-	}
-}
-
-func TestRevokedAndExpiredGrantsAreAbsent(t *testing.T) {
-	r := newRig(t, Observe{})
-	revoked := r.grant(t, ada, "old")
-	expired := r.grant(t, ada, "older")
-	live := r.grant(t, ada, "live")
-	r.db.Exec(t, `UPDATE oauth_grants SET revoked_at = now(), revoked_reason = 'person' WHERE id = $1::uuid`, revoked)
-	r.db.Exec(t, `UPDATE oauth_grants SET expires_at = now() - interval '1 minute' WHERE id = $1::uuid`, expired)
-
-	got := r.overview(t, ada)
-	if len(got.Connected) != 1 || got.Connected[0].GrantID != live {
-		t.Fatalf("connected = %+v, want only the live grant", got.Connected)
-	}
-	if o := got.ObserveAgent; o.Enabled || o.Provider != nil || o.Model != nil {
-		t.Fatalf("observe agent = %+v, want disabled with null provider and model", o)
-	}
-}
-
-func TestACostSumsThePricedRunsAndCountsTheFinishedRunsWithoutOne(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true})
-	r.run(t, run{kind: "builtin", by: ada, state: "succeeded", cost: price(0.25)})
-	r.run(t, run{kind: "builtin", by: ada, state: "queued"})
-	if s := r.overview(t, ada).ObserveAgent.Last7Days; s.Runs != 2 || s.CostUSD == nil || *s.CostUSD != 0.25 || s.UnpricedRuns != 0 {
-		t.Fatalf("stats with a priced and a queued run = %+v, want 0.25 USD and no unpriced run", s)
-	}
-
-	r.run(t, run{kind: "builtin", by: ada, state: "canceled"})
-	if s := r.overview(t, ada).ObserveAgent.Last7Days; s.Runs != 3 || s.UnpricedRuns != 0 {
-		t.Fatalf("stats with a canceled run = %+v, want no unpriced run", s)
-	}
-
-	r.run(t, run{kind: "builtin", by: ada, state: "failed"})
-	if s := r.overview(t, ada).ObserveAgent.Last7Days; s.Runs != 4 || s.Failed != 1 || s.CostUSD == nil || *s.CostUSD != 0.25 || s.UnpricedRuns != 1 {
-		t.Fatalf("stats with an unpriced finished run = %+v, want 0.25 USD and one unpriced run", s)
-	}
-}
-
-func TestACostIsNullWhenNoFinishedRunHasAPrice(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true})
-	r.run(t, run{kind: "builtin", by: ada, state: "failed"})
-	if s := r.overview(t, ada).ObserveAgent.Last7Days; s.CostUSD != nil || s.UnpricedRuns != 1 {
-		t.Fatalf("stats with only an unpriced run = %+v, want a null cost and one unpriced run", s)
-	}
-}
-
-func TestStatsCoverSevenDaysAndLeaveCanceledRunsOutOfFailed(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true})
-	r.run(t, run{kind: "builtin", by: ada, state: "succeeded", cost: price(1), createdDaysAgo: 8})
-	r.run(t, run{kind: "builtin", by: ada, state: "canceled", cost: price(0)})
-	if s := r.overview(t, ada).ObserveAgent.Last7Days; s.Runs != 1 || s.Failed != 0 {
-		t.Fatalf("stats = %+v, want the 8 day old run left out and the canceled run not failed", s)
-	}
-	none := r.overview(t, bob).ObserveAgent.Last7Days
-	if none.Runs != 0 || none.MedianQueueWaitSeconds != nil {
-		t.Fatalf("stats without runs = %+v, want zero runs and a null median", none)
-	}
-}
-
-func TestWritesCountOnlyThatClientsMCPRowsOfTheCaller(t *testing.T) {
-	r := newRig(t, Observe{})
-	r.grant(t, ada, "claude-code")
-	r.activity(t, ada, "mcp", "claude-code", 1)
-	r.activity(t, ada, "mcp", "claude-code", 6)
-	r.activity(t, ada, "mcp", "claude-code", 8)
-	r.activity(t, ada, "mcp", "cursor", 1)
-	r.activity(t, ada, "web", "", 1)
-	r.activity(t, bob, "mcp", "claude-code", 1)
-
-	got := r.overview(t, ada)
-	if len(got.Connected) != 1 || got.Connected[0].Writes7d != 2 {
-		t.Fatalf("connected = %+v, want 2 writes: two recent claude-code rows of Ada", got.Connected)
-	}
-}
-
-func TestAnAnonymousClientIsNamedMCPAndCountsRowsWithoutAClient(t *testing.T) {
-	r := newRig(t, Observe{})
-	r.grant(t, ada, "")
-	r.activity(t, ada, "mcp", "", 1)
-	r.activity(t, ada, "mcp", "cursor", 1)
-
-	got := r.overview(t, ada)
-	if len(got.Connected) != 1 || got.Connected[0].ClientName != "MCP" || got.Connected[0].Writes7d != 1 {
-		t.Fatalf("connected = %+v, want an MCP client with the one row that has no client", got.Connected)
-	}
-}
-
-func TestPresenceFollowsTheAgentWorkerAndHeldRuns(t *testing.T) {
-	r := newRig(t, Observe{})
-	grant := r.grant(t, ada, "claude-code")
-	account := r.serviceAccount(t, "nightly", true)
-	type seen struct {
-		presence string
-		present  bool
-	}
-	read := func() (grantSeen, accountSeen seen, lastSeen *string) {
-		got := r.overview(t, ada)
-		c, a := got.Connected[0], got.ServiceAccounts[0]
-		return seen{c.Presence, c.Present}, seen{a.Presence, a.Present}, c.LastSeenAt
-	}
-	if g, a, last := read(); g != (seen{"offline", false}) || a != (seen{"offline", false}) || last != nil {
-		t.Fatalf("fresh agents = %+v, %+v last seen %v, want offline, not present and never seen", g, a, last)
-	}
-
-	r.db.Exec(t, `INSERT INTO agent_workers (id, principal_kind, principal_id, seen_at) VALUES ('grant:' || $1, 'grant', $1::uuid, now()), ('service_account:' || $2, 'service_account', $2::uuid, now() - interval '5 minutes')`, grant, account)
-	if g, a, last := read(); g != (seen{"listening", true}) || a != (seen{"offline", false}) || last == nil {
-		t.Fatalf("after the grant asked for work = %+v, %+v last seen %v, want the grant listening and present, the account offline", g, a, last)
-	}
-
-	r.db.Exec(t, `INSERT INTO agent_requests (intent, prompt, requested_by_kind, requested_by_id, requested_by_name, status, state, lease_until, assigned_kind, assigned_id, claimed_by)
-		VALUES ('ask', 'p', 'user', $1::uuid, 'Ada', 'running', 'running', now() + interval '1 minute', 'service_account', $2::uuid, 'service_account:' || $2)`, ada.ID, account)
-	if _, a, _ := read(); a != (seen{"working", true}) {
-		t.Fatalf("a service account holding a run = %+v, want working and present", a)
-	}
-}
-
-func TestKeysAreRefusedWithUserSessionRequired(t *testing.T) {
-	r := newRig(t, Observe{})
-	rec := r.get(bot)
-	var body struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Code != http.StatusForbidden || body.Code != "user_session_required" {
-		t.Fatalf("a key got %d %s, want 403 user_session_required", rec.Code, rec.Body.String())
-	}
-}
-
-func TestTheResponseNamesOnlyDocumentedFields(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true, Provider: "anthropic", Model: "m"})
-	r.grant(t, ada, "claude-code")
-	r.serviceAccount(t, "nightly", true)
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(r.get(root).Body.Bytes(), &raw); err != nil {
-		t.Fatal(err)
-	}
-	keys := make([]string, 0, len(raw))
-	for k := range raw {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	if want := []string{"connected", "observe_agent", "service_accounts"}; !slices.Equal(keys, want) {
-		t.Fatalf("top level keys = %v, want %v", keys, want)
-	}
-}
-
-func (r *rig) validate(t *testing.T, rec *httptest.ResponseRecorder) {
-	t.Helper()
-	openapi3.DefineStringFormatValidator("uuid", openapi3.NewRegexpFormatValidator(openapi3.FormatOfStringForUUIDOfRFC9562))
-	doc := apitest.Load(t)
-	router, err := legacy.NewRouter(doc)
+func TestListingRunsRecordsOneReadPerCallerAgentAndScope(t *testing.T) {
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	ci := f.serviceAccount("ci", true)
+	rec := audit.New(audit.Config{DB: f.d.DB})
+	audit.Install(rec)
+	defer audit.Install(nil)
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rec.Run(ctx)
+	}()
+	mw, err := rec.Middleware()
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)
-	route, params, err := router.FindRoute(check)
-	if err != nil {
-		t.Fatalf("GET /agents is not documented: %v", err)
+	h := router(f.d, ada, Observe{}, mw)
+	for _, q := range []string{"kind=builtin", "kind=builtin", "kind=service_account&id=" + ci} {
+		if code := get(t, h, "/api/v1/agents/runs?"+q, nil); code != http.StatusOK {
+			t.Fatalf("?%s = %d", q, code)
+		}
 	}
-	options := &openapi3filter.Options{AuthenticationFunc: openapi3filter.NoopAuthenticationFunc, IncludeResponseStatus: true, SkipSettingDefaults: true}
-	input := &openapi3filter.RequestValidationInput{Request: check, PathParams: params, Route: route, Options: options}
-	response := &openapi3filter.ResponseValidationInput{RequestValidationInput: input, Status: rec.Code, Header: rec.Header(), Options: options}
-	response.SetBodyBytes(rec.Body.Bytes())
-	if err := openapi3filter.ValidateResponse(t.Context(), response); err != nil {
-		t.Fatalf("GET /agents answered %d against the document: %v\n%s", rec.Code, err, rec.Body)
+	stop()
+	<-done
+	events := f.d.AuditEvents(t, "run.list")
+	if len(events) != 2 {
+		t.Fatalf("recorded %d run.list events, want one per distinct read: %+v", len(events), events)
+	}
+	if e := events[1]; e.TargetKind != "service_account" || e.TargetID != ci || e.Data["scope"] != "you" {
+		t.Errorf("service account read = %+v", e)
+	}
+	if e := events[0]; e.TargetKind != "" || e.Data["scope"] != "you" {
+		t.Errorf("built-in read = %+v", e)
 	}
 }
 
-func TestTheResponsesMatchTheDocument(t *testing.T) {
-	r := newRig(t, Observe{Enabled: true, Provider: "anthropic", Model: "claude-sonnet-5-5"})
-	grant := r.grant(t, root, "claude-code")
-	account := r.serviceAccount(t, "nightly", true)
-	r.run(t, run{kind: "builtin", by: root, state: "succeeded", cost: price(0.5), waitSeconds: 3})
-	r.run(t, run{kind: "grant", assignedID: grant, by: root, state: "failed"})
-	r.run(t, run{kind: "service_account", assignedID: account, by: root, state: "succeeded", cost: price(1)})
-	for _, by := range []auth.Principal{root, ada, bot} {
-		r.validate(t, r.get(by))
+func TestWorkingRunsAreTheCallersOwnOrOnTheirThingsAndOnlyTheirOwnShowATitle(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	bob := f.user("bob", auth.RoleEditor)
+	admin := f.user("root", auth.RoleAdmin)
+	adas := f.dashboard("Ada's", ada)
+	grant := f.grant(ada, nil, true)
+	ci := f.serviceAccount("ci", true)
+	mine := f.run(run{by: ada, state: "running", assigned: "grant", agentID: grant, title: "Mine", age: 3 * time.Hour})
+	onMine := f.run(run{by: bob, state: "canceling", assigned: "service_account", agentID: ci, dashboard: adas, age: 2 * time.Hour})
+	again := f.run(run{by: bob, state: "queued", assigned: "service_account", agentID: ci, dashboard: adas, age: time.Hour})
+	f.run(run{by: bob, state: "queued"})
+	f.run(run{by: ada, state: "succeeded"})
+	f.run(run{by: ada, state: "queued", dashboard: adas, intent: "suggest"})
+
+	var page workingPageJSON
+	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents/working", &page); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if len(page.Items) != 3 || page.Truncated {
+		t.Fatalf("working = %s", js(page))
+	}
+	if it := page.Items[2]; it.ID != mine || !it.Mine || it.Title == nil || *it.Title != "Mine" || it.Agent != (workingAgentJSON{Kind: "grant", Name: "MCP"}) {
+		t.Errorf("own run = %s", js(it))
+	}
+	for _, it := range page.Items[:2] {
+		if it.Mine || it.Title != nil || it.Agent != (workingAgentJSON{Kind: "service_account", Name: "ci"}) || it.Dashboard == nil || it.Dashboard.ID != adas {
+			t.Errorf("run on the caller's dashboard = %s", js(it))
+		}
+	}
+	if page.Items[0].ID != again || page.Items[1].ID != onMine {
+		t.Errorf("order = %s, want newest first", js(page))
+	}
+
+	var short workingPageJSON
+	get(t, router(f.d, ada, Observe{}), "/api/v1/agents/working?limit=1", &short)
+	if len(short.Items) != 1 || !short.Truncated {
+		t.Errorf("limit 1 = %s, want one truncated item", js(short))
+	}
+	var none workingPageJSON
+	get(t, router(f.d, admin, Observe{}), "/api/v1/agents/working", &none)
+	if len(none.Items) != 0 {
+		t.Errorf("an Admin gets a wider view: %s", js(none))
+	}
+	if code := get(t, router(f.d, ada, Observe{}), "/api/v1/agents/working?limit=x", nil); code != http.StatusBadRequest {
+		t.Errorf("limit=x = %d, want 400", code)
+	}
+	var builtin workingPageJSON
+	f.run(run{by: ada, state: "queued", prompt: "the built-in"})
+	get(t, router(f.d, ada, Observe{}), "/api/v1/agents/working?limit=1", &builtin)
+	if a := builtin.Items[0].Agent; a != (workingAgentJSON{Kind: "builtin", Name: "Observe Agent"}) {
+		t.Errorf("built-in agent = %+v", a)
+	}
+}
+
+func TestAMalformedCallerIDIsAnInternalError(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	bad := auth.Principal{Kind: auth.KindUser, ID: "not-a-uuid", Role: auth.RoleAdmin}
+	for _, path := range []string{"/api/v1/agents", "/api/v1/agents/runs?kind=builtin", "/api/v1/agents/working"} {
+		var body map[string]any
+		if code := get(t, router(f.d, bad, Observe{}), path, &body); code != http.StatusInternalServerError || body["code"] != "internal" {
+			t.Errorf("GET %s = %d %v, want 500 internal", path, code, body)
+		}
+	}
+}
+
+func TestACursorPastTheLastRunEndsThePage(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ada := f.user("ada", auth.RoleEditor)
+	f.run(run{by: ada, state: "queued"})
+	cursor := httpapi.EncodeTimeCursor(time.Now().Add(-24*time.Hour), "0190a0a0-0000-7000-8000-000000000001")
+	var page runPageJSON
+	get(t, router(f.d, ada, Observe{}), fmt.Sprintf("/api/v1/agents/runs?kind=builtin&cursor=%s", cursor), &page)
+	if len(page.Items) != 0 || page.NextCursor != nil {
+		t.Errorf("page = %s, want empty", js(page))
 	}
 }

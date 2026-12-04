@@ -55,8 +55,6 @@ func newTableFunctionSet(names []string, alsoScalar map[string]bool) *tableFunct
 
 var forbiddenFunctionPrefixes = []string{"iceberg", "deltalake", "hudi", "paimon"}
 
-func guard(query string) (string, error) { return guardWith(query, nil) }
-
 func (d *Datasource) guard(query string) (string, error) {
 	return guardWith(query, d.tableFunctions.Load())
 }

@@ -1,6 +1,6 @@
 import type { Rect, Size } from "./anchors"
 
-export const edgeHeight = 2
+const edgeHeight = 2
 
 export function bottomEdge(body: Size): Rect {
   return {

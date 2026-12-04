@@ -1,117 +1,159 @@
 package server
 
 import (
+	"errors"
+	"io"
+	"io/fs"
 	"net/http"
-	"net/http/httptest"
-	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func TestWebRoutesAnswerJSONNotFoundForServerPaths(t *testing.T) {
-	for _, path := range []string{"/api/nope", "/api", "/.well-known/openid-configuration", "/.well-known", "/oauth/nope", "/oauth"} {
-		t.Run(path, func(t *testing.T) {
-			rec := serveWeb(t, Redirects{}, http.MethodGet, path)
-			if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
-				t.Fatalf("GET %s = %d %q, want a JSON 404", path, rec.Code, rec.Header().Get("Content-Type"))
-			}
-			if !strings.Contains(rec.Body.String(), `"code":"not_found"`) {
-				t.Fatalf("body %q lacks the not_found code", rec.Body.String())
-			}
-		})
-	}
-}
-
-func TestWebRoutesStillServeTheAppForConnectAndOtherPaths(t *testing.T) {
-	for _, path := range []string{"/connect/x", "/oauthish", "/settings"} {
-		t.Run(path, func(t *testing.T) {
-			rec := serveWeb(t, Redirects{}, http.MethodGet, path)
-			if strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
-				t.Fatalf("GET %s answered JSON: %s", path, rec.Body.String())
-			}
-			if rec.Code != http.StatusOK && rec.Code != http.StatusServiceUnavailable {
-				t.Fatalf("GET %s = %d, want the app or the not-built text", path, rec.Code)
-			}
-		})
-	}
-}
-
-const bundleSource = "export const answer = 42;\n"
-
-func serveBundle(t *testing.T, target, acceptEncoding string) *httptest.ResponseRecorder {
-	t.Helper()
-	dist := fstest.MapFS{
-		"index.html":           {Data: []byte("<!doctype html>")},
-		"assets/app-abc.js":    {Data: []byte(strings.Repeat(bundleSource, 100))},
-		"assets/app-abc.js.br": {Data: []byte("brotli-bytes")},
-		"assets/plain-abc.js":  {Data: []byte(strings.Repeat(bundleSource, 100))},
-		"logo.svg":             {Data: []byte("<svg/>")},
-		"logo.svg.br":          {Data: []byte("brotli-bytes")},
-	}
+func webEngine(dist fs.FS) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 	registerWebFiles(engine, Redirects{}, dist)
-	handler, err := compressReads(engine)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := httptest.NewRequest(http.MethodGet, target, nil)
-	if acceptEncoding != "" {
-		req.Header.Set("Accept-Encoding", acceptEncoding)
-	}
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	return rec
+	return engine
 }
 
-func TestAnAssetWithAPrecompressedFileIsServedBrotliToABrowserThatAsks(t *testing.T) {
-	rec := serveBundle(t, "/assets/app-abc.js", "gzip, deflate, br")
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "br" || rec.Body.String() != "brotli-bytes" {
-		t.Fatalf("got %d %q %q", rec.Code, rec.Header().Get("Content-Encoding"), rec.Body.String())
+var dist = fstest.MapFS{
+	"index.html":        {Data: []byte("<html>app</html>")},
+	"favicon.ico":       {Data: []byte("icon")},
+	"assets/app.js":     {Data: []byte("console.log(1)")},
+	"assets/app.js.br":  {Data: []byte("BROTLI")},
+	"assets/app.css":    {Data: []byte("body{}")},
+	"assets/.secret.js": {Data: []byte("hidden")},
+	".env":              {Data: []byte("KEY=1")},
+}
+
+func TestWebFiles(t *testing.T) {
+	t.Parallel()
+	const immutable = "public, max-age=31536000, immutable"
+	notFoundJSON := `{"code":"not_found","error":"not found"}`
+	cases := []struct {
+		method, path, accept string
+		status               int
+		body, cache, vary    string
+		encoding, ctype      string
+	}{
+		{"GET", "/api/nothing", "", 404, notFoundJSON, "", "", "", "application/json; charset=utf-8"},
+		{"GET", "/api", "", 404, notFoundJSON, "", "", "", "application/json; charset=utf-8"},
+		{"GET", "/oauth/authorize", "", 404, notFoundJSON, "", "", "", "application/json; charset=utf-8"},
+		{"GET", "/.well-known/openid-configuration", "", 404, notFoundJSON, "", "", "", "application/json; charset=utf-8"},
+		{"POST", "/dashboards", "", 404, notFoundJSON, "", "", "", "application/json; charset=utf-8"},
+		{"GET", "/apix", "", 200, "<html>app</html>", "no-cache", "", "", "text/html; charset=utf-8"},
+		{"GET", "/dashboards/abc", "", 200, "<html>app</html>", "no-cache", "", "", "text/html; charset=utf-8"},
+		{"HEAD", "/", "", 200, "<html>app</html>", "no-cache", "", "", "text/html; charset=utf-8"},
+		{"GET", "/index.html", "", 200, "<html>app</html>", "no-cache", "", "", "text/html; charset=utf-8"},
+		{"GET", "/assets", "", 200, "<html>app</html>", "no-cache", "", "", "text/html; charset=utf-8"},
+		{"GET", "/assets/app.js", "", 200, "console.log(1)", immutable, "Accept-Encoding", "", "text/javascript; charset=utf-8"},
+		{"GET", "/assets/app.js", "gzip, br", 200, "BROTLI", immutable, "Accept-Encoding", "br", "text/javascript; charset=utf-8"},
+		{"GET", "/assets/app.js", "br;q=0.5", 200, "BROTLI", immutable, "Accept-Encoding", "br", "text/javascript; charset=utf-8"},
+		{"GET", "/assets/app.js", "gzip, br;q=0", 200, "console.log(1)", immutable, "Accept-Encoding", "", "text/javascript; charset=utf-8"},
+		{"GET", "/assets/app.js", "gzip", 200, "console.log(1)", immutable, "Accept-Encoding", "", "text/javascript; charset=utf-8"},
+		{"GET", "/assets/app.css", "br", 200, "body{}", immutable, "Accept-Encoding", "", "text/css; charset=utf-8"},
+		{"GET", "/assets/app.js.br", "br", 404, "not found\n", "", "", "", "text/plain; charset=utf-8"},
+		{"GET", "/assets/.secret.js", "", 404, "not found\n", "", "", "", "text/plain; charset=utf-8"},
+		{"GET", "/assets/missing.js", "", 404, "not found\n", "", "", "", "text/plain; charset=utf-8"},
+		{"GET", "/favicon.ico", "br", 200, "icon", "no-cache", "", "", "image/vnd.microsoft.icon"},
+		{"GET", "/missing.png", "", 404, "not found\n", "", "", "", "text/plain; charset=utf-8"},
+		{"GET", "/.env", "", 404, "not found\n", "", "", "", "text/plain; charset=utf-8"},
+		{"GET", "/a/../favicon.ico", "", 200, "icon", "no-cache", "", "", "image/vnd.microsoft.icon"},
 	}
-	if got := rec.Header().Get("Content-Type"); !strings.Contains(got, "javascript") {
-		t.Fatalf("Content-Type %q is not JavaScript", got)
-	}
-	if got := rec.Header().Get("Vary"); !strings.Contains(got, "Accept-Encoding") {
-		t.Fatalf("Vary %q lacks Accept-Encoding", got)
-	}
-	if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
-		t.Fatalf("Cache-Control %q lost immutable", got)
+	h := webEngine(dist)
+	for _, tc := range cases {
+		rec := serve(h, tc.method, tc.path, "Accept-Encoding", tc.accept)
+		got := []string{rec.Body.String(), rec.Header().Get("Cache-Control"), rec.Header().Get("Vary"), rec.Header().Get("Content-Encoding"), rec.Header().Get("Content-Type")}
+		want := []string{tc.body, tc.cache, tc.vary, tc.encoding, tc.ctype}
+		if rec.Code != tc.status || !equalStrings(got, want) {
+			t.Errorf("%s %s (%q) = %d %q, want %d %q", tc.method, tc.path, tc.accept, rec.Code, got, tc.status, want)
+		}
 	}
 }
 
-func TestAnAssetIsNotServedBrotliWhenTheBrowserDoesNotAskOrRefusesIt(t *testing.T) {
-	for _, accept := range []string{"", "gzip", "identity", "br;q=0, gzip", "brx"} {
-		t.Run(accept, func(t *testing.T) {
-			rec := serveBundle(t, "/assets/app-abc.js", accept)
-			if rec.Header().Get("Content-Encoding") == "br" || strings.Contains(rec.Body.String(), "brotli-bytes") {
-				t.Fatalf("Accept-Encoding %q got brotli", accept)
-			}
-			if rec.Header().Get("Vary") == "" {
-				t.Fatalf("Vary is empty, so a cache could hand the plain copy to a brotli browser")
-			}
-		})
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestWithoutAnIndexTheAppSaysItIsNotBuilt(t *testing.T) {
+	t.Parallel()
+	for _, h := range []http.Handler{webEngine(fstest.MapFS{}), newServer(t, Options{})} {
+		if rec := serve(h, http.MethodGet, "/dashboards"); rec.Code != http.StatusServiceUnavailable || rec.Body.String() != webNotBuilt {
+			t.Errorf("= %d %q", rec.Code, rec.Body)
+		}
 	}
 }
 
-func TestAnAssetWithoutAPrecompressedFileFallsBackToGzip(t *testing.T) {
-	rec := serveBundle(t, "/assets/plain-abc.js", "br, gzip")
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "gzip" {
-		t.Fatalf("got %d %q, want gzip", rec.Code, rec.Header().Get("Content-Encoding"))
+type flatFS map[string]fs.File
+
+func (f flatFS) Open(name string) (fs.File, error) {
+	if file, ok := f[name]; ok {
+		return file, nil
+	}
+	return nil, fs.ErrNotExist
+}
+
+type fileInfo struct{ fs.FileInfo }
+
+func (fileInfo) IsDir() bool        { return false }
+func (fileInfo) ModTime() time.Time { return time.Time{} }
+
+type unseekable struct{ statErr error }
+
+func (u unseekable) Stat() (fs.FileInfo, error) { return fileInfo{}, u.statErr }
+func (unseekable) Read([]byte) (int, error)     { return 0, io.EOF }
+func (unseekable) Close() error                 { return nil }
+
+type statFailsOnSecondOpen struct{ opened *int }
+
+func (s statFailsOnSecondOpen) Stat() (fs.FileInfo, error) {
+	*s.opened++
+	if *s.opened > 1 {
+		return nil, errors.New("gone")
+	}
+	return fileInfo{}, nil
+}
+func (statFailsOnSecondOpen) Read([]byte) (int, error) { return 0, io.EOF }
+func (statFailsOnSecondOpen) Close() error             { return nil }
+
+func TestAFileThatCannotBeServedAnswers500(t *testing.T) {
+	t.Parallel()
+	opened := 0
+	h := webEngine(flatFS{
+		"plain.txt": unseekable{},
+		"flaky.txt": statFailsOnSecondOpen{opened: &opened},
+	})
+	vanishing := webEngine(&openOnce{fs: flatFS{"vanish.txt": unseekable{}}, opened: map[string]bool{}})
+	for _, p := range []string{"/plain.txt", "/flaky.txt"} {
+		if rec := serve(h, http.MethodGet, p); rec.Code != 500 || rec.Body.String() != "internal server error\n" {
+			t.Errorf("%s = %d %q", p, rec.Code, rec.Body)
+		}
+	}
+	if rec := serve(vanishing, http.MethodGet, "/vanish.txt"); rec.Code != 500 {
+		t.Errorf("vanished file = %d %q", rec.Code, rec.Body)
 	}
 }
 
-func TestOnlyFilesUnderAssetsAreServedPrecompressed(t *testing.T) {
-	rec := serveBundle(t, "/logo.svg", "br")
-	if rec.Header().Get("Content-Encoding") == "br" {
-		t.Fatalf("a top-level file was served brotli")
-	}
+type openOnce struct {
+	fs     fs.FS
+	opened map[string]bool
 }
 
-func TestThePrecompressedCopyIsNeverServedAsAFileOfItsOwn(t *testing.T) {
-	rec := serveBundle(t, "/assets/app-abc.js.br", "br")
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("GET the .br file = %d, want 404", rec.Code)
+func (o *openOnce) Open(name string) (fs.File, error) {
+	if o.opened[name] {
+		return nil, fs.ErrNotExist
 	}
+	o.opened[name] = true
+	return o.fs.Open(name)
 }

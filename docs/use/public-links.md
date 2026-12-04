@@ -44,6 +44,8 @@ Revoking deletes the link, so its address stops working at once.
 A lost link cannot be shown again, because the server keeps only a hash of the token.
 Create a new link and revoke the old one.
 
+From a terminal, `observe dashboards public-links revoke <dashboard-id> <link-id> --yes` revokes a link; see [CLI](cli.md#share-a-dashboard-with-a-public-link).
+
 ## Choose how variables behave
 
 Each link is **Frozen** or **Free**.
@@ -66,8 +68,10 @@ Creating, listing and revoking public links needs Manage on the dashboard's fold
 A link lets people outside the folder's list see the dashboard, so it needs that level.
 Service-account keys with Manage can call the API too.
 
-The agent and MCP clients cannot create or list public links.
-Publishing a dashboard outside the team is a person's decision.
+A connected MCP client acting for you, or a key with Manage, creates and lists links with `create_public_link` and `list_public_links`; see [MCP](mcp.md#public-link-tools).
+No MCP tool revokes a link.
+`observe dashboards public-links` creates, lists and revokes them from a terminal; see [CLI](cli.md#share-a-dashboard-with-a-public-link).
+An agent working a run never creates or lists one, because publishing outside the team is a person's decision.
 A published RCA revision has its own links; see [Share a revision](observations.md#share-a-revision).
 
 A dashboard has at most 20 unexpired links, and an expired link stops counting.

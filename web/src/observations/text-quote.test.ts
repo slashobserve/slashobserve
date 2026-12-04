@@ -1,110 +1,138 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { findQuotes, quoteOf, textAnchor, textAnchors } from "./text-quote"
+import { must } from "@/panels/must"
 
-function rootWith(...paragraphs: string[]): HTMLElement {
-  const root = document.createElement("div")
-  for (const text of paragraphs) {
-    const paragraph = document.createElement("p")
-    paragraph.textContent = text
-    root.append(paragraph)
+import {
+  findQuotes,
+  quoteOf,
+  rangeRect,
+  textAnchor,
+  textAnchors,
+} from "./text-quote"
+
+function el(
+  tag: string,
+  attributes: Record<string, string>,
+  ...children: (Node | string)[]
+): HTMLElement {
+  const element = document.createElement(tag)
+  for (const [name, value] of Object.entries(attributes)) {
+    element.setAttribute(name, value)
   }
-  document.body.append(root)
-  return root
+  element.append(...children)
+  return element
 }
 
-describe("quoteOf", () => {
-  it("folds whitespace and keeps at most 200 characters", () => {
-    expect(quoteOf("  card\n\n declined  ")).toBe("card declined")
-    expect(Array.from(quoteOf("x".repeat(300)))).toHaveLength(200)
-  })
+function root(...children: (Node | string)[]): HTMLElement {
+  const element = el("div", {}, ...children)
+  document.body.append(element)
+  return element
+}
 
-  it("never splits a character outside the Basic Multilingual Plane", () => {
-    const quote = quoteOf("a" + "🔥".repeat(250))
-    expect(Array.from(quote)).toHaveLength(200)
-    expect(quote).not.toMatch(/[\ud800-\udbff]$/)
-  })
+function box(
+  left: number,
+  top: number,
+  width: number,
+  height: number
+): DOMRect {
+  return {
+    left,
+    top,
+    width,
+    height,
+    x: left,
+    y: top,
+    right: left + width,
+    bottom: top + height,
+    toJSON: () => ({}),
+  }
+}
 
-  it("gives nothing for a selection of only whitespace", () => {
-    expect(quoteOf(" \n\t ")).toBe("")
-  })
+afterEach(() => {
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
 })
 
-describe("textAnchor", () => {
-  it("points at the selected text from where it starts in the block", () => {
+describe("text quotes", () => {
+  it("quotes a selection on one line", () => {
+    expect(quoteOf("  latency \n doubled\t after ")).toBe(
+      "latency doubled after"
+    )
+  })
+
+  it("anchors a quote at a share of the block", () => {
     expect(
-      textAnchor("card declined", { x: 50, y: 20 }, { width: 200, height: 80 })
+      textAnchor("doubled", { x: 50, y: 25 }, { width: 100, height: 100 })
     ).toEqual({
       kind: "text",
-      pos: { x: 0.25, y: 0.25 },
-      quote: "card declined",
+      pos: { x: 0.5, y: 0.25 },
+      quote: "doubled",
     })
   })
-})
 
-describe("findQuotes", () => {
-  it("finds a quote that spans two paragraphs", () => {
-    const root = rootWith("The error rate rose", "after the deploy.")
-    const [range] = findQuotes(root, "rate rose\n\nafter the")
-    expect(range?.toString()).toBe("rate roseafter the")
-  })
-
-  it("finds nothing once the text is gone", () => {
-    const root = rootWith("The error rate fell.")
-    expect(findQuotes(root, "rate rose")).toEqual([])
-    expect(findQuotes(root, "   ")).toEqual([])
-  })
-})
-
-describe("textAnchors.locate", () => {
-  it("places a repeated quote at the occurrence nearest the stored spot", () => {
-    const root = rootWith(
-      "p99 rose to 2s.",
-      "Rollback done.",
-      "p99 rose to 2s."
+  it("finds every place a quote appears, across elements and line breaks", () => {
+    const element = root(
+      el("p", {}, "Latency ", el("b", {}, "dou"), "bled."),
+      el("p", {}, "Latency\n doubled again")
     )
-    const surface = document.createElement("div")
-    surface.dataset.canvasSurface = ""
-    surface.append(root)
-    document.body.append(surface)
-    const paragraphs = Array.from(root.querySelectorAll("p"))
-    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (
-      this: Range
-    ) {
-      const row = paragraphs.findIndex((each) =>
-        each.contains(this.startContainer)
-      )
-      return [
-        DOMRect.fromRect({ x: 0, y: row * 20, width: 100, height: 16 }),
-      ] as unknown as DOMRectList
-    })
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200)
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(60)
-    const locate = textAnchors.locate as unknown as (
-      layout: unknown,
-      anchor: unknown
-    ) => { y: number } | null
-    const anchor = (y: number) => ({
-      kind: "text",
-      pos: { x: 0, y },
-      quote: "p99 rose to 2s.",
-    })
-    expect(locate({ root, markdown: "" }, anchor(56 / 60))?.y).toBe(40)
-    expect(locate({ root, markdown: "" }, anchor(16 / 60))?.y).toBe(0)
-    vi.restoreAllMocks()
+    const found = findQuotes(element, "Latency doubled")
+    expect(found.map((range) => range.toString())).toEqual([
+      "Latency doubled",
+      "Latency\n doubled",
+    ])
+    expect(findQuotes(element, "   ")).toEqual([])
+    expect(findQuotes(element, "missing")).toEqual([])
   })
 
-  it("does not place a text anchor whose quote is no longer there", () => {
-    const root = rootWith("Something else entirely.")
-    const locate = textAnchors.locate as unknown as (
-      layout: unknown,
-      anchor: unknown
-    ) => unknown
+  it("measures a quote against its root, and skips one with no size", () => {
+    const element = root(el("p", {}, "Latency doubled"))
+    const range = must(findQuotes(element, "doubled")[0])
+    vi.spyOn(element, "getBoundingClientRect").mockReturnValue(
+      box(10, 20, 300, 100)
+    )
+    vi.spyOn(range, "getClientRects").mockReturnValue([
+      box(40, 60, 50, 12),
+    ] as unknown as DOMRectList)
+    expect(rangeRect(range, element)).toEqual({
+      x: 30,
+      y: 40,
+      width: 50,
+      height: 12,
+    })
+    vi.spyOn(range, "getClientRects").mockReturnValue(
+      [] as unknown as DOMRectList
+    )
+    vi.spyOn(range, "getBoundingClientRect").mockReturnValue(box(0, 0, 0, 0))
+    expect(rangeRect(range, element)).toBeNull()
+  })
+
+  it("places a text anchor at the copy of its quote nearest where it was made", () => {
+    const text = el("p", {}, "doubled, then doubled")
+    const canvas = el("div", { "data-canvas-surface": "" }, text)
+    root(canvas)
+    Object.defineProperty(canvas, "offsetWidth", { value: 200 })
+    Object.defineProperty(canvas, "offsetHeight", { value: 100 })
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      box(0, 0, 200, 100)
+    )
+    const rects = [box(10, 10, 40, 10), box(120, 10, 40, 10)]
+    let next = 0
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(
+      () => [rects[next++ % 2]] as unknown as DOMRectList
+    )
+    const locate = must(textAnchors.locate)
+    const layout = { root: text, markdown: "" } as never
     expect(
-      locate(
-        { root, markdown: "" },
-        { kind: "text", pos: { x: 0, y: 0 }, quote: "rate rose" }
-      )
+      locate(layout, {
+        kind: "text",
+        pos: { x: 0.6, y: 0.2 },
+        quote: "doubled",
+      })
+    ).toEqual({ x: 120, y: 10, width: 40, height: 10 })
+    expect(
+      locate(layout, { kind: "text", pos: { x: 0, y: 0 }, quote: "absent" })
     ).toBeNull()
+    expect(locate(layout, { kind: "text", pos: { x: 0, y: 0 } })).toBeNull()
+    expect(textAnchors.hitTest(layout, { x: 0, y: 0 })).toBeNull()
   })
 })

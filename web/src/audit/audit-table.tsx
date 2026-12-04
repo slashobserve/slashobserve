@@ -19,7 +19,7 @@ function wrapped(text: string) {
   return text === "" ? null : <span className="py-2 wrap-anywhere">{text}</span>
 }
 
-export function auditColumns(
+function auditColumns(
   selected: string | null,
   beside: boolean
 ): DataGridColumn<AuditEvent>[] {

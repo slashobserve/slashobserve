@@ -60,13 +60,6 @@ func (t Tool) InTask(run Run) bool {
 	return slices.Contains(taskBasics, t.Name) || slices.Contains(taskTools[run.Task], t.Name) || slices.Contains(subjectTools(run), t.Name)
 }
 
-func TaskTools(task route.Task) []string {
-	if task == route.Full {
-		return nil
-	}
-	return slices.Concat(taskBasics, taskTools[task])
-}
-
 func (r *Registry) taskToolNames(run Run) []string {
 	var names []string
 	for _, t := range r.List() {

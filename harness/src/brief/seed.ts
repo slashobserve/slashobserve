@@ -38,13 +38,6 @@ function heading(reason: Reason): string {
     : "Why this is a new session: "
 }
 
-export function resumeReason(request: {
-  continues: boolean
-  attempt: number
-}): Reason {
-  return request.continues && request.attempt === 1 ? "continue" : "restart"
-}
-
 export type Seed = {
   progress: { panels: number; planned_panels: number } | null
   reason: Reason

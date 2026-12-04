@@ -89,7 +89,7 @@ func (a *app) observationsCommand() *cobra.Command {
 		Args:    groupArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.observationNewCommand(), a.observationShowCommand(), a.observationAddCommand(), a.observationResolveCommand(), a.observationListCommand(), a.observationKeepCommand(), a.observationDiscardCommand(), a.observationPublishCommand(), a.observationEditCommand(), a.observationMoveCommand(), a.observationReopenCommand(), a.observationPinCommand(), a.observationDashboardCommand(), a.observationDeleteCommand(), a.observationRCAsCommand(), a.observationWithdrawCommand(), a.observationEditBlockCommand(), a.observationRemoveBlockCommand(), a.observationArrangeCommand())
+	cmd.AddCommand(a.observationNewCommand(), a.observationShowCommand(), a.observationAddCommand(), a.observationResolveCommand(), a.observationListCommand(), a.observationKeepCommand(), a.observationDiscardCommand(), a.observationPublishCommand(), a.observationEditCommand(), a.observationMoveCommand(), a.observationReopenCommand(), a.observationPinCommand(), a.observationDashboardCommand(), a.observationDeleteCommand(), a.observationRCAsCommand(), a.rcaLinksCommand(), a.observationWithdrawCommand(), a.observationEditBlockCommand(), a.observationRemoveBlockCommand(), a.observationArrangeCommand())
 	return cmd
 }
 
@@ -571,7 +571,7 @@ func (a *app) observationPublishCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "publish <observation-id>",
 		Short: "Publish an observation as the next RCA revision",
-		Long:  "publish freezes the live blocks of an observation into the next immutable RCA revision and prints its number.\nIt never creates a public link; a person does that in the web app.\nAn observation in My Dashboards is private and cannot be published until it is moved to a shared folder.",
+		Long:  "publish freezes the live blocks of an observation into the next immutable RCA revision and prints its number.\nIt never creates a public link; observe o rca-links create does.\nAn observation in My Dashboards is private and cannot be published until it is moved to a shared folder.",
 		Args:  exactArgs(1, "one observation id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := parseID(args[0])

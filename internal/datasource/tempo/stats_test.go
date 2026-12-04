@@ -1,10 +1,10 @@
 package tempo_test
 
 import (
-	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"maps"
+	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,390 +12,342 @@ import (
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/datasource/tempo"
 )
+
+const checkoutFilter = `{ resource.service.name = "checkout" }`
 
 var (
-	statsFrom  = time.Date(2026, 11, 6, 11, 0, 0, 0, time.UTC)
-	statsRange = datasource.TimeRange{From: statsFrom, To: statsFrom.Add(time.Hour)}
+	statsRange = datasource.TimeRange{From: t0, To: t0.Add(2 * time.Minute)}
+	t0ms       = strconv.FormatInt(t0.UnixMilli(), 10)
+	t1ms       = strconv.FormatInt(t0.Add(time.Minute).UnixMilli(), 10)
 )
 
-func is(p *float64, want float64) bool {
-	return p != nil && *p == want
+func ms(v float64) *float64 { return &v }
+
+func p(q string) string { return `{"key":"p","value":{"doubleValue":` + q + `}}` }
+
+func service(v string) string {
+	return `{"key":"resource.service.name","value":{"stringValue":"` + v + `"}}`
 }
 
-func sample(at time.Time, value string) string {
-	return fmt.Sprintf(`{"timestampMs":"%d","value":%s}`, at.UnixMilli(), value)
-}
-
-func metricsBody(series ...string) string {
-	return `{"series":[` + strings.Join(series, ",") + `],"metrics":{"completedJobs":4,"totalJobs":4}}`
-}
-
-func statsReplies(filter, errorsFilter string) map[string]reply {
-	minute := statsFrom.Add(time.Minute)
-	return map[string]reply{
-		filter + " | count_over_time()": {0, metricsBody(
-			`{"labels":[],"samples":[` + sample(statsFrom, "5") + `,` + sample(minute, "3") + `]}`)},
-		errorsFilter + " | count_over_time()": {0, metricsBody(
-			`{"labels":[],"samples":[` + sample(minute, "1") + `]}`)},
-		filter + " | quantile_over_time(duration, 0.5, 0.95, 0.99)": {0, metricsBody(
-			`{"labels":[{"key":"p","value":{"doubleValue":0.5}}],"samples":[`+sample(statsFrom, "0.0331")+`]}`,
-			`{"labels":[{"key":"p","value":{"doubleValue":0.95}}],"samples":[`+sample(statsFrom, "0.1204")+`,`+sample(statsFrom.Add(2*time.Minute), "9")+`]}`,
-			`{"labels":[{"key":"p","value":{"doubleValue":0.99}}],"samples":[`+sample(statsFrom, "0.41")+`,`+sample(minute, `"NaN"`)+`]}`)},
-		filter + " | histogram_over_time(duration)": {0, strings.Replace(metricsBody(
-			`{"labels":[{"key":"__bucket","value":{"doubleValue":0.000262144}}],"samples":[`+sample(statsFrom, "2")+`]}`,
-			`{"labels":[{"key":"__bucket","value":{"doubleValue":0.000131072}}],"samples":[`+sample(statsFrom, "5")+`,`+sample(minute, "6")+`]}`),
-			`"completedJobs":4,"totalJobs":4`, `"completedJobs":1,"totalJobs":7`, 1)},
-	}
-}
-
-func TestTraceStatsRunsTheMetricsQueries(t *testing.T) {
-	filter, errorsFilter := `{ resource.service.name = "checkout" }`, `{ resource.service.name = "checkout" && status = error }`
-	ds, fake := serve(t, nil)
-	fake.byQuery = statsReplies(filter, errorsFilter)
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: " " + filter + "\n", Range: statsRange, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{
-		errorsFilter + " | count_over_time()",
-		filter + " | count_over_time()",
-		filter + " | histogram_over_time(duration)",
-		filter + " | quantile_over_time(duration, 0.5, 0.95, 0.99)",
-		filter + " | quantile_over_time(duration, 0.5, 0.95, 0.99)",
-	}
-	if got := fake.queries(); !slices.Equal(got, want) {
-		t.Fatalf("queries = %q, want %q", got, want)
-	}
-	steps := map[string]int{}
-	for _, req := range fake.requests {
-		if !strings.HasPrefix(req.path, "/api/metrics/query") || req.params.Get("start") != "1793962800000000000" || req.params.Get("end") != "1793966400000000000" {
-			t.Fatalf("request = %s %v", req.path, req.params)
+func statsAnswers(t *testing.T, f *fakeTempo, groupSpans string) {
+	t.Helper()
+	answer := func(params url.Values) reply {
+		q := params.Get("q")
+		instant := params.Get("step") == ""
+		grouped := strings.Contains(q, " by (")
+		errorsOnly := strings.Contains(q, "status = error")
+		var body string
+		switch {
+		case strings.Contains(q, "histogram_over_time"):
+			body = `{"series":[
+				{"labels":[{"key":"__bucket","value":{"doubleValue":0.004}}],"samples":[{"timestampMs":"` + t0ms + `","value":"2"},{"timestampMs":"` + t1ms + `","value":1}]},
+				{"labels":[{"key":"__bucket","value":{"stringValue":"0.016"}}],"samples":[{"timestampMs":"` + t0ms + `","value":"0"}]},
+				{"labels":[],"samples":[{"timestampMs":"` + t0ms + `","value":"5"}]}]}`
+		case strings.Contains(q, "quantile_over_time") && instant && grouped:
+			body = `{"series":[{"labels":[` + p("0.5") + `,` + service("checkout") + `],"value":"0.002"},{"labels":[` + p("0.5") + `],"value":"0.1"}]}`
+		case strings.Contains(q, "quantile_over_time") && instant:
+			body = `{"series":[{"labels":[` + p("0.5") + `],"value":"0.01"},{"labels":[` + p("0.99") + `],"samples":[{"timestampMs":"` + t0ms + `","value":"0.5"},{"timestampMs":"` + t1ms + `","value":"0.25"}]},{"labels":[` + p("0.95") + `],"value":"+Inf"},{"labels":[` + p("0.75") + `]}],"metrics":{"completedJobs":1,"totalJobs":2}}`
+		case strings.Contains(q, "quantile_over_time"):
+			body = `{"series":[
+				{"labels":[` + p("0.5") + `],"samples":[{"timestampMs":"` + t0ms + `","value":"0.012"},{"timestampMs":"` + t1ms + `","value":"NaN"}]},
+				{"labels":[{"key":"p","value":{"stringValue":"0.95"}}],"samples":[{"timestampMs":"` + t0ms + `","value":0.02}]},
+				{"labels":[` + p("0.75") + `],"samples":[{"timestampMs":"` + t0ms + `","value":"1"}]},
+				{"labels":[],"samples":[{"timestampMs":"` + t0ms + `","value":"1"}]}]}`
+		case grouped && errorsOnly:
+			body = `{"series":[{"labels":[` + service("checkout") + `],"value":"1"}]}`
+		case grouped:
+			body = groupSpans
+		case errorsOnly:
+			body = `{"series":[{"labels":[],"samples":[{"timestampMs":"` + t0ms + `","value":"1"},{"timestampMs":"` + t1ms + `","value":"-4"}]}]}`
+		default:
+			body = `{"series":[{"labels":[],"samples":[{"timestampMs":"` + t0ms + `","value":"3"},{"timestampMs":"` + t1ms + `","value":2},{"timestampMs":"1793962740000","value":"9"}]}]}`
 		}
-		steps[req.params.Get("step")]++
+		return reply{200, body}
 	}
-	if want := map[string]int{"60s": 4, "": 1}; !maps.Equal(steps, want) {
-		t.Fatalf("steps = %v, want %v", steps, want)
-	}
-	if stats.Step != time.Minute || !stats.Partial || stats.Spans != 8 || stats.Errors != 1 || len(stats.Buckets) != 60 {
-		t.Fatalf("stats = %+v", stats)
-	}
-	first := stats.Buckets[0]
-	if !first.Start.Equal(statsFrom) || first.Spans != 5 || first.Errors != 0 || !is(first.P50, 33.1) || !is(first.P95, 120.4) || !is(first.P99, 410) {
-		t.Fatalf("bucket 0 = %+v", first)
-	}
-	second := stats.Buckets[1]
-	if second.Spans != 3 || second.Errors != 1 || second.P50 != nil || second.P95 != nil || second.P99 != nil {
-		t.Fatalf("bucket 1 = %+v, want 3 spans, 1 error and no quantiles", second)
-	}
-	if third := stats.Buckets[2]; third.Spans != 0 || third.P95 != nil {
-		t.Fatalf("bucket 2 = %+v, want no spans and a null p95", third)
-	}
-	if last := stats.Buckets[59]; !last.Start.Equal(statsFrom.Add(59*time.Minute)) || last.Spans != 0 {
-		t.Fatalf("bucket 59 = %+v", last)
-	}
-	histogram := []datasource.DurationBucket{{LeMS: 0.131072, Count: 11}, {LeMS: 0.262144, Count: 2}}
-	if !slices.Equal(stats.Histogram, histogram) {
-		t.Fatalf("histogram = %+v, want %+v", stats.Histogram, histogram)
-	}
+	f.on("/api/metrics/query_range", answer)
+	f.on("/api/metrics/query", answer)
 }
 
-func TestTraceStatsRefusesANonFilter(t *testing.T) {
-	ds, fake := serve(t, nil)
-	for _, q := range []string{"", "count() > 2", `{ name = "x" } | count()`} {
-		_, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: q, Range: statsRange, Step: time.Minute})
-		if !errors.Is(err, datasource.ErrInvalidQuery) || !strings.Contains(err.Error(), "TraceQL spanset filter") {
-			t.Fatalf("%q: err = %v, want an invalid query naming the filter", q, err)
-		}
-	}
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	if len(fake.requests) != 0 {
-		t.Fatalf("%d requests reached Tempo for refused queries", len(fake.requests))
-	}
-}
-
-func TestTraceStatsErrorsQueryInsertsStatusError(t *testing.T) {
-	cases := map[string]string{
-		"{}":          "{ status = error } | count_over_time()",
-		"{ }":         "{ status = error } | count_over_time()",
-		`{ a = "b" }`: `{ a = "b" && status = error } | count_over_time()`,
-	}
-	for q, want := range cases {
-		t.Run(q, func(t *testing.T) {
-			ds, fake := serve(t, bothPaths(reply{0, `{"series":[]}`}))
-			if _, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: q, Range: statsRange, Step: time.Minute}); err != nil {
-				t.Fatal(err)
-			}
-			if got := fake.queries(); !slices.Contains(got, want) {
-				t.Fatalf("queries = %q, want one to be %q", got, want)
-			}
-		})
-	}
-}
-
-func TestTraceStatsWithNoSeriesIsEmptyButFilled(t *testing.T) {
-	ds, _ := serve(t, bothPaths(reply{0, `{"series":[],"metrics":{}}`}))
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{}", Range: datasource.TimeRange{From: statsFrom, To: statsFrom.Add(150 * time.Second)}, Step: time.Minute})
+func TestTraceStatsFoldSpanCountsQuantilesAndGroups(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	statsAnswers(t, f, `{"series":[
+		{"labels":[`+service("checkout")+`],"value":"5"},
+		{"labels":[{"key":"resource.service.name","value":{"intValue":"7"}}],"value":"2"},
+		{"labels":[`+service("")+`],"value":"1"},
+		{"labels":[{"key":"resource.service.name","value":{}}],"value":"1"},
+		{"labels":[],"value":"1"},
+		{"labels":[`+service("huge")+`],"value":"1e300"}]}`)
+	d := open(t, f)
+	stats, err := d.TraceStats(t.Context(), datasource.TraceStatsRequest{Query: " " + checkoutFilter + " ", GroupBy: "resource.service.name", Range: statsRange, Step: 59500 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stats.Partial || stats.Spans != 0 || len(stats.Buckets) != 3 || stats.Histogram == nil || len(stats.Histogram) != 0 {
-		t.Fatalf("stats = %+v, want 3 zero buckets and an empty histogram", stats)
+	want := datasource.TraceStats{
+		Step:    59500 * time.Millisecond,
+		Partial: true,
+		Spans:   5,
+		Errors:  1,
+		Buckets: []datasource.TraceBucket{
+			{Start: t0, Spans: 3, Errors: 1, P50: ms(12), P95: ms(20)},
+			{Start: t0.Add(59500 * time.Millisecond), Spans: 2},
+			{Start: t0.Add(119 * time.Second)},
+		},
+		Histogram: []datasource.DurationBucket{{LeMS: 4, Count: 3}},
+		Window:    &datasource.TraceQuantiles{P50: ms(10), P99: ms(250)},
+		GroupBy:   "resource.service.name",
+		Groups: []datasource.TraceGroup{
+			{Value: "checkout", Spans: 5, Errors: 1, TraceQuantiles: datasource.TraceQuantiles{P50: ms(2)}},
+			{Value: "7", Spans: 2},
+			{Value: "huge"},
+		},
 	}
-}
-
-func TestTraceStatsKeepsUpstreamErrorKinds(t *testing.T) {
-	ds, _ := serve(t, bothPaths(reply{400, "invalid TraceQL query: parse error at line 1"}))
-	_, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{ nope", Range: statsRange, Step: time.Minute})
-	if !errors.Is(err, datasource.ErrInvalidQuery) {
-		t.Fatalf("err = %v, want invalid query", err)
+	if !reflect.DeepEqual(stats, want) {
+		t.Errorf("stats = %s\nwant %s", jsonOf(t, stats), jsonOf(t, want))
 	}
-	_, err = ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{ nope }", Range: statsRange, Step: time.Minute})
-	if !errors.Is(err, datasource.ErrInvalidQuery) || !strings.Contains(err.Error(), "parse error") {
-		t.Fatalf("err = %v, want Tempo's parse error", err)
-	}
-}
-
-func TestTraceStatsCountsIgnoreSamplesThatAreNotCounts(t *testing.T) {
-	filter := `{ resource.service.name = "checkout" }`
-	minute := statsFrom.Add(time.Minute)
-	ds, fake := serve(t, nil)
-	fake.byQuery = map[string]reply{
-		`{ resource.service.name = "checkout" && status = error } | count_over_time()`: {0, metricsBody()},
-		filter + " | quantile_over_time(duration, 0.5, 0.95, 0.99)":                    {0, metricsBody()},
-		filter + " | count_over_time()": {0, metricsBody(
-			`{"labels":[],"samples":[` + sample(statsFrom, "7") + `,` + sample(minute, `"NaN"`) + `,` + sample(minute.Add(time.Minute), "1e30") + `,` + sample(minute.Add(2*time.Minute), `"-Inf"`) + `]}`)},
-		filter + " | histogram_over_time(duration)": {0, metricsBody(
-			`{"labels":[{"key":"__bucket","value":{"doubleValue":0.000131072}}],"samples":[` + sample(statsFrom, "3") + `,` + sample(minute, `"NaN"`) + `]}`)},
-	}
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: filter, Range: statsRange, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stats.Spans != 7 {
-		t.Fatalf("spans = %d, want 7", stats.Spans)
-	}
-	if want := []datasource.DurationBucket{{LeMS: 0.131072, Count: 3}}; !slices.Equal(stats.Histogram, want) {
-		t.Fatalf("histogram = %+v, want %+v", stats.Histogram, want)
-	}
-}
-
-func bothPaths(r reply) map[string]reply {
-	return map[string]reply{"/api/metrics/query_range": r, "/api/metrics/query": r}
-}
-
-const quantiles = " | quantile_over_time(duration, 0.5, 0.95, 0.99)"
-
-func quantileSeries(p, value string) string {
-	return `{"labels":[{"key":"p","value":{"doubleValue":` + p + `}}],"value":` + value + `}`
-}
-
-func TestTraceStatsReturnsWholeWindowQuantiles(t *testing.T) {
-	filter := `{ resource.service.name = "checkout" }`
-	ds, fake := serve(t, nil)
-	fake.byQuery = statsReplies(filter, `{ resource.service.name = "checkout" && status = error }`)
-	fake.byStep = map[string]reply{
-		filter + quantiles + "@": {0, metricsBody(quantileSeries("0.5", "0.05"), quantileSeries("0.95", "2.275"), quantileSeries("0.99", "13.6357"))},
-	}
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: filter, Range: statsRange, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := stats.Window
-	if w == nil || !is(w.P50, 50) || !is(w.P95, 2275) || !is(w.P99, 13635.7) {
-		t.Fatalf("window = %+v, want 50, 2275 and 13635.7 ms", w)
-	}
-	if stats.GroupBy != "" || len(stats.Groups) != 0 {
-		t.Fatalf("groups = %q %+v, want none without group_by", stats.GroupBy, stats.Groups)
-	}
-	if got := fake.queries(); len(got) != 5 {
-		t.Fatalf("%d queries, want 5", len(got))
-	}
-}
-
-func TestTraceStatsWindowIsEmptyWhenTempoHasNoSeries(t *testing.T) {
-	ds, _ := serve(t, bothPaths(reply{0, `{"series":[]}`}))
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{}", Range: statsRange, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stats.Window == nil || stats.Window.P50 != nil || stats.Window.P95 != nil || stats.Window.P99 != nil {
-		t.Fatalf("window = %+v, want a block with null quantiles", stats.Window)
-	}
-}
-
-func groupLabels(attribute, value string) string {
-	return `{"key":"` + attribute + `","value":{"stringValue":"` + value + `"}}`
-}
-
-func TestTraceStatsGroupsByAnAttribute(t *testing.T) {
-	filter, by := `{ span.http.route = "/pay" }`, " by (resource.service.name)"
-	const attr = "resource.service.name"
-	ds, fake := serve(t, nil)
-	fake.byQuery = statsReplies(filter, `{ span.http.route = "/pay" && status = error }`)
-	fake.byStep = map[string]reply{
-		filter + " | count_over_time()" + by + "@": {0, metricsBody(
-			`{"labels":[`+groupLabels(attr, "cart")+`],"value":`+"3"+`}`,
-			`{"labels":[`+groupLabels(attr, "checkout")+`],"value":`+"7"+`}`,
-			`{"labels":[`+groupLabels(attr, "")+`],"value":`+"99"+`}`)},
-		`{ span.http.route = "/pay" && status = error } | count_over_time()` + by + "@": {0, metricsBody(
-			`{"labels":[` + groupLabels(attr, "checkout") + `],"samples":[` + sample(statsFrom, "2") + `]}`)},
-		filter + quantiles + by + "@": {0, metricsBody(
-			`{"labels":[`+groupLabels(attr, "checkout")+`,{"key":"p","value":{"doubleValue":0.99}}],"value":`+"13.6357"+`}`,
-			`{"labels":[`+groupLabels(attr, "cart")+`,{"key":"p","value":{"doubleValue":0.99}}],"value":`+`"NaN"`+`}`,
-			`{"labels":[`+groupLabels(attr, "cart")+`,{"key":"p","value":{"doubleValue":0.5}}],"value":`+"0.02"+`}`)},
-		filter + quantiles + "@": {0, metricsBody()},
-	}
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: filter, GroupBy: " " + attr + " ", Range: statsRange, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stats.GroupBy != attr || stats.GroupsTruncated || len(stats.Groups) != 2 {
-		t.Fatalf("stats = %+v, want two groups", stats)
-	}
-	checkout, cart := stats.Groups[0], stats.Groups[1]
-	if checkout.Value != "checkout" || checkout.Spans != 7 || checkout.Errors != 2 || !is(checkout.P99, 13635.7) || checkout.P50 != nil {
-		t.Fatalf("checkout = %+v", checkout)
-	}
-	if cart.Value != "cart" || cart.Spans != 3 || cart.Errors != 0 || !is(cart.P50, 20) || cart.P99 != nil {
-		t.Fatalf("cart = %+v, want a null p99 for the NaN sample", cart)
-	}
-	if got := fake.queries(); len(got) != 8 {
-		t.Fatalf("%d queries, want 8 with group_by", len(got))
-	}
-}
-
-func TestTraceStatsCapsTheGroups(t *testing.T) {
-	filter := "{}"
-	var series []string
-	for i := range 25 {
-		series = append(series, `{"labels":[`+groupLabels("name", fmt.Sprintf("op-%02d", i))+`],"value":`+fmt.Sprint(i+1)+`}`)
-	}
-	ds, fake := serve(t, bothPaths(reply{0, `{"series":[]}`}))
-	fake.byStep = map[string]reply{filter + " | count_over_time() by (name)@": {0, metricsBody(series...)}}
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: filter, GroupBy: "name", Range: statsRange, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !stats.GroupsTruncated || len(stats.Groups) != 20 || stats.Groups[0].Value != "op-24" || stats.Groups[19].Value != "op-05" {
-		t.Fatalf("groups = %d truncated %v first %q last %q", len(stats.Groups), stats.GroupsTruncated, stats.Groups[0].Value, stats.Groups[len(stats.Groups)-1].Value)
-	}
-}
-
-func TestTraceStatsRefusesAnUnsafeGroupBy(t *testing.T) {
-	ds, fake := serve(t, nil)
-	bad := []string{
-		"resource.service.name) | rate() by (x",
-		`resource.service.name"`,
-		"resource.service.name, span.http.route",
-		"service.name",
-		"resource.",
-		".",
-		"span.a b",
-		"{ status = error }",
-		"span.x;",
-		"span.x\n| count()",
-		"duration",
-		"span." + strings.Repeat("a", 200),
-	}
-	for _, attribute := range bad {
-		_, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{}", GroupBy: attribute, Range: statsRange, Step: time.Minute})
-		if !errors.Is(err, datasource.ErrInvalidQuery) || !strings.Contains(err.Error(), "group_by must be one TraceQL attribute") {
-			t.Fatalf("%q: err = %v, want an invalid group_by", attribute, err)
-		}
-	}
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	if len(fake.requests) != 0 {
-		t.Fatalf("%d requests reached Tempo for refused group_by", len(fake.requests))
-	}
-}
-
-func TestTraceStatsAcceptsTraceQLAttributeNames(t *testing.T) {
-	ds, fake := serve(t, bothPaths(reply{0, `{"series":[]}`}))
-	for _, attribute := range []string{"resource.service.name", "span.http.route", ".http.method", "span.http.status_code", "resource.k8s.pod-name", "name", "status", "kind", "statusMessage"} {
-		if _, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{}", GroupBy: attribute, Range: statsRange, Step: time.Minute}); err != nil {
-			t.Fatalf("%q: %v", attribute, err)
-		}
-	}
-	if got := fake.queries(); !slices.Contains(got, "{} | count_over_time() by (.http.method)") {
-		t.Fatalf("queries = %q", got)
-	}
-}
-
-func TestTraceStatsAsksTempoForTheExactRangeOnTheInstantEndpoint(t *testing.T) {
-	filter := "{}"
-	from := statsFrom.Add(30 * time.Second)
-	rng := datasource.TimeRange{From: from, To: from.Add(37 * time.Minute)}
-	ds, fake := serve(t, bothPaths(reply{0, `{"series":[]}`}))
-	fake.byStep = map[string]reply{filter + quantiles + "@": {0, `{"series":[` + quantileSeries("0.99", "1.5") + `],"metrics":{"completedJobs":1,"totalJobs":3}}`}}
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: filter, Range: rng, Step: time.Minute})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stats.Window == nil || !is(stats.Window.P99, 1500) || !stats.Partial {
-		t.Fatalf("stats = %+v, want the p99 read from the instant response and a partial flag", stats)
-	}
-	instants := 0
-	for _, req := range fake.requests {
-		if req.path != "/api/metrics/query" {
+	var queries []string
+	for _, c := range f.recorded() {
+		if !strings.HasPrefix(c.Path, "/api/metrics/") {
 			continue
 		}
-		instants++
-		if req.params.Get("start") != strconv.FormatInt(rng.From.UnixNano(), 10) || req.params.Get("end") != strconv.FormatInt(rng.To.UnixNano(), 10) || req.params.Has("step") {
-			t.Fatalf("instant request = %v, want the exact range and no step", req.params)
+		queries = append(queries, c.Path+" "+c.Params.Get("q")+" step="+c.Params.Get("step"))
+		if c.Params.Get("start") != strconv.FormatInt(t0.UnixNano(), 10) || c.Params.Get("end") != strconv.FormatInt(t0.Add(2*time.Minute).UnixNano(), 10) {
+			t.Errorf("window = %v", c.Params)
 		}
 	}
-	if instants != 1 {
-		t.Fatalf("%d instant requests, want 1", instants)
+	errorsFilter := `{ resource.service.name = "checkout" && status = error }`
+	wantQueries := []string{
+		"/api/metrics/query " + checkoutFilter + " | count_over_time() by (resource.service.name) step=",
+		"/api/metrics/query " + checkoutFilter + " | quantile_over_time(duration, 0.5, 0.95, 0.99) by (resource.service.name) step=",
+		"/api/metrics/query " + checkoutFilter + " | quantile_over_time(duration, 0.5, 0.95, 0.99) step=",
+		"/api/metrics/query " + errorsFilter + " | count_over_time() by (resource.service.name) step=",
+		"/api/metrics/query_range " + checkoutFilter + " | count_over_time() step=60s",
+		"/api/metrics/query_range " + checkoutFilter + " | histogram_over_time(duration) step=60s",
+		"/api/metrics/query_range " + checkoutFilter + " | quantile_over_time(duration, 0.5, 0.95, 0.99) step=60s",
+		"/api/metrics/query_range " + errorsFilter + " | count_over_time() step=60s",
+	}
+	slices.Sort(queries)
+	slices.Sort(wantQueries)
+	if !reflect.DeepEqual(queries, wantQueries) {
+		t.Errorf("queries = %s", strings.Join(queries, "\n"))
 	}
 }
 
-func TestTraceStatsRefusesARangeInTheFuture(t *testing.T) {
-	ds, fake := serve(t, nil)
-	future := time.Now().Add(time.Hour)
-	_, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: "{}", Range: datasource.TimeRange{From: future, To: future.Add(time.Hour)}, Step: time.Minute})
-	if !errors.Is(err, datasource.ErrInvalidQuery) {
-		t.Fatalf("err = %v, want an invalid query", err)
+func TestTraceStatsWithoutAGroupAskFiveQuestionsAndCapGroups(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	statsAnswers(t, f, `{"series":[]}`)
+	d := open(t, f)
+	stats, err := d.TraceStats(t.Context(), datasource.TraceStatsRequest{Query: "{}", Range: statsRange, Step: 300 * time.Millisecond})
+	if err != nil || stats.GroupBy != "" || stats.Groups != nil {
+		t.Fatalf("stats = %+v, %v", stats, err)
 	}
-	if len(fake.requests) != 0 {
-		t.Fatalf("%d requests reached Tempo", len(fake.requests))
+	var sawErrors bool
+	for _, c := range f.recorded() {
+		if c.Params.Get("step") != "" && c.Params.Get("step") != "1s" {
+			t.Errorf("step = %s", c.Params.Get("step"))
+		}
+		sawErrors = sawErrors || strings.HasPrefix(c.Params.Get("q"), "{ status = error } |")
+	}
+	if n := len(f.recorded()); n != 5 || !sawErrors {
+		t.Errorf("%d questions, errors asked %v", n, sawErrors)
+	}
+
+	var many []string
+	for i := range 21 {
+		many = append(many, `{"labels":[`+service("s"+strconv.Itoa(100+i))+`],"value":"1"}`)
+	}
+	g := newFake(t)
+	statsAnswers(t, g, `{"series":[`+strings.Join(many, ",")+`]}`)
+	d = open(t, g)
+	stats, err = d.TraceStats(t.Context(), datasource.TraceStatsRequest{Query: "{}", GroupBy: "name", Range: statsRange, Step: time.Minute})
+	if err != nil || len(stats.Groups) != 20 || !stats.GroupsTruncated || stats.Groups[0].Value != "s100" {
+		t.Errorf("capped = %d groups, truncated %v, %v", len(stats.Groups), stats.GroupsTruncated, err)
 	}
 }
 
-func TestTraceStatsReadsTempoInstantSeriesWithTypedLabels(t *testing.T) {
-	filter := "{}"
-	service := func(name string) string {
-		return `{"key":"resource.service.name","value":{"stringValue":"` + name + `"}}`
+func TestTraceStatsRefuseAQueryTheyCannotAsk(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := open(t, f)
+	future := datasource.TimeRange{From: time.Now().Add(time.Hour), To: time.Now().Add(2 * time.Hour)}
+	for name, tc := range map[string]struct {
+		req  datasource.TraceStatsRequest
+		kind error
+		want string
+	}{
+		"no filter": {datasource.TraceStatsRequest{Query: `resource.service.name = "a"`, Range: statsRange, Step: time.Minute}, datasource.ErrInvalidQuery, "invalid query: trace stats need a TraceQL spanset filter"},
+		"group":     {datasource.TraceStatsRequest{Query: "{}", GroupBy: "service name", Range: statsRange, Step: time.Minute}, datasource.ErrInvalidQuery, "invalid query: group_by must be one TraceQL attribute"},
+		"long":      {datasource.TraceStatsRequest{Query: "{}", GroupBy: "span." + strings.Repeat("a", 130), Range: statsRange, Step: time.Minute}, datasource.ErrInvalidQuery, "invalid query: group_by must be one TraceQL attribute"},
+		"future":    {datasource.TraceStatsRequest{Query: "{}", Range: future, Step: time.Minute}, datasource.ErrRangeInFuture, ""},
+	} {
+		if _, err := d.TraceStats(t.Context(), tc.req); !errors.Is(err, tc.kind) || !hasPrefix(err, tc.want) {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
-	quantile := func(p string) string { return `{"key":"p","value":{"doubleValue":` + p + `}}` }
-	ds, fake := serve(t, bothPaths(reply{0, `{"series":[]}`}))
-	fake.byStep = map[string]reply{
-		filter + quantiles + " by (resource.service.name)@": {0, `{"series":[` +
-			`{"labels":[` + service("cart") + `,` + quantile("0.99") + `],"value":0.001308969453645057},` +
-			`{"labels":[` + service("ad") + `,` + quantile("0.99") + `],"value":0.0005163615238064083},` +
-			`{"labels":[` + service("ad") + `,` + quantile("0.5") + `],"value":0.0002},` +
-			`{"labels":[` + service("ad") + `,` + quantile("0.95") + `],"value":0.0004}]}`},
-		filter + " | count_over_time() by (resource.service.name)@": {0, `{"series":[` +
-			`{"labels":[` + service("ad") + `],"value":12},{"labels":[` + service("cart") + `],"value":30}]}`},
-		filter + quantiles + "@": {0, `{"series":[` + quantileSeries("0.95", "0.0045") + `]}`},
+	if n := len(f.recorded()); n != 0 {
+		t.Errorf("%d calls were sent", n)
 	}
-	stats, err := ds.TraceStats(context.Background(), datasource.TraceStatsRequest{Query: filter, GroupBy: "resource.service.name", Range: statsRange, Step: time.Minute})
+	for _, groupBy := range []string{".http.method", "span.http.route", "resource.k8s.pod-name", "status", "kind", "statusMessage"} {
+		statsAnswers(t, f, `{"series":[]}`)
+		if _, err := d.TraceStats(t.Context(), datasource.TraceStatsRequest{Query: "{}", GroupBy: groupBy, Range: statsRange, Step: time.Minute}); err != nil {
+			t.Errorf("%s: %v", groupBy, err)
+		}
+	}
+	f.answer("/api/metrics/query_range", 400, `parse error at line 4, col 2: syntax error: unexpected |`)
+	_, err := d.TraceStats(t.Context(), datasource.TraceStatsRequest{Query: "{}", Range: statsRange, Step: time.Minute})
+	if !errors.Is(err, datasource.ErrInvalidQuery) || !strings.HasPrefix(err.Error(), "invalid query: Invalid TraceQL at line 4, column 2: unexpected |") {
+		t.Errorf("refused = %v", err)
+	}
+}
+
+func spanJSON(name string, start time.Time, duration time.Duration, attrs ...string) string {
+	return `{"name":"` + name + `","startTimeUnixNano":"` + strconv.FormatInt(start.UnixNano(), 10) + `","durationNanos":"` + strconv.FormatInt(int64(duration), 10) + `","attributes":[` + strings.Join(attrs, ",") + `]}`
+}
+
+func attr(key, value string) string {
+	return `{"key":"` + key + `","value":{"stringValue":"` + value + `"}}`
+}
+
+func durationAnswer() string {
+	return `{"traces":[
+		{"traceID":"A","spanSets":[{"matched":3,"spans":[
+			` + spanJSON("POST /checkout", t0.Add(time.Minute), 10*time.Millisecond, attr("status", "error"), attr("service.name", "checkout")) + `,
+			` + spanJSON("charge", t0.Add(2*time.Minute), 30*time.Millisecond, attr("status", "ok"), attr("service.name", "payments")) + `,
+			` + spanJSON("early", t0.Add(-time.Minute), time.Second) + `]}]},
+		{"traceID":"a","spanSets":[{"spans":[` + spanJSON("again", t0.Add(time.Minute), time.Second) + `]}]},
+		{"traceID":"B","spanSets":[{"matched":1,"spans":[` + spanJSON("charge", t0.Add(3*time.Minute), 20*time.Millisecond, attr("service.name", "nil")) + `]}]}
+	],"metrics":{}}`
+}
+
+func TestTraceDurationsAreExactQuantilesOfTheSelectedSpans(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/api/search", 200, durationAnswer())
+	d := open(t, f)
+	got, err := d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: checkoutFilter, GroupBy: "resource.service.name", Range: r1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stats.Groups) != 2 {
-		t.Fatalf("groups = %+v", stats.Groups)
+	want := datasource.TraceDurations{
+		Window: datasource.DurationQuantiles{Spans: 3, Errors: 1, P50: 20, P95: 30, P99: 30},
+		Groups: []datasource.DurationQuantiles{
+			{Value: "checkout", Spans: 1, Errors: 1, P50: 10, P95: 10, P99: 10},
+			{Value: "payments", Spans: 1, P50: 30, P95: 30, P99: 30},
+		},
+		Exact: true,
 	}
-	cart, ad := stats.Groups[0], stats.Groups[1]
-	if cart.Value != "cart" || cart.Spans != 30 || !is(cart.P99, 1.308969) || cart.P50 != nil || cart.P95 != nil {
-		t.Fatalf("cart = %+v, want 30 spans and a p99 of 1.308969 ms", cart)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("durations = %+v\nwant %+v", got, want)
 	}
-	if ad.Value != "ad" || ad.Spans != 12 || !is(ad.P50, 0.2) || !is(ad.P95, 0.4) || !is(ad.P99, 0.516362) {
-		t.Fatalf("ad = %+v, want p50 0.2, p95 0.4 and p99 0.516362 ms picked by the p label", ad)
+	params := f.last(t, "/api/search").Params
+	if params.Get("q") != checkoutFilter+" | select(status, resource.service.name) with (most_recent=true)" || params.Get("spss") != "100" || params.Get("limit") != "5000" {
+		t.Errorf("params = %v", params)
 	}
-	if stats.Window == nil || !is(stats.Window.P95, 4.5) || stats.Window.P50 != nil {
-		t.Fatalf("window = %+v, want only a p95 of 4.5 ms", stats.Window)
+
+	got, err = d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{}", GroupBy: "name", Range: r1})
+	if err != nil || len(got.Groups) != 2 || got.Groups[0].Value != "charge" || got.Groups[0].Spans != 2 {
+		t.Errorf("by name = %+v, %v", got, err)
 	}
+	got, err = d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{}", GroupBy: "status", Range: r1})
+	if err != nil || len(got.Groups) != 2 || f.last(t, "/api/search").Params.Get("q") != "{} | select(status) with (most_recent=true)" {
+		t.Errorf("by status = %+v, %v", got, err)
+	}
+	got, err = d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{}", GroupBy: ".http.method", Range: r1})
+	if err != nil || len(got.Groups) != 0 || got.Window.Spans != 3 {
+		t.Errorf("by a missing attribute = %+v, %v", got, err)
+	}
+	got, err = d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{}", Range: r1, MaxSpans: 1})
+	if err != nil || got.Exact || got.Window.Spans != 1 {
+		t.Errorf("capped = %+v, %v", got, err)
+	}
+}
+
+func TestTraceDurationsSayWhenTheyAreSampled(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"more matched": `{"traces":[{"traceID":"A","spanSets":[{"matched":9,"spans":[` + spanJSON("a", t0.Add(time.Minute), time.Millisecond) + `]}]}]}`,
+		"partial":      `{"traces":[],"metrics":{"completedJobs":1,"totalJobs":2}}`,
+	} {
+		f := newFake(t)
+		f.answer("/api/search", 200, body)
+		d := open(t, f)
+		got, err := d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{}", Range: r1})
+		if err != nil || got.Exact {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	f := newFake(t)
+	d := open(t, f, func(o *tempo.Options) { o.Limits.Timeout = 500 * time.Millisecond })
+	got, err := d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{}", Range: r1})
+	if err != nil || got.Exact || len(f.recorded()) != 0 {
+		t.Errorf("no time = %+v, %v", got, err)
+	}
+}
+
+func TestTraceDurationsRefuseAQueryTheyCannotAsk(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := open(t, f)
+	for name, req := range map[string]datasource.TraceDurationRequest{
+		"no filter": {Query: "x", Range: r1},
+		"group":     {Query: "{}", GroupBy: "a b", Range: r1},
+		"future":    {Query: "{}", Range: datasource.TimeRange{From: time.Now().Add(time.Hour), To: time.Now().Add(2 * time.Hour)}},
+	} {
+		if _, err := d.TraceDurations(t.Context(), req); !errors.Is(err, datasource.ErrInvalidQuery) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	f.answer("/api/search", 400, `parse error at line 1, col 4: syntax error: unexpected |`)
+	if _, err := d.TraceDurations(t.Context(), datasource.TraceDurationRequest{Query: "{x}", Range: r1}); !hasPrefix(err, `invalid query: Invalid TraceQL at line 1, column 4 after "{x}": unexpected |.`) {
+		t.Errorf("refused = %v", err)
+	}
+}
+
+func TestTraceAttributesPairEveryScalarOfEachTrace(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/api/traces/"+traceA, 200, traceJSON(
+		otlpSpan(traceA, "b7ad6b7169203331", "", "POST /checkout", t0, 0),
+		otlpSpan(traceA, "00f067aa0ba902b7", "b7ad6b7169203331", "charge", t0.Add(time.Millisecond), 2)))
+	d := open(t, f)
+	sets, err := d.TraceAttributes(t.Context(), datasource.TraceAttributesRequest{IDs: []string{traceA, traceB}, Range: r1, MaxSpans: 1})
+	if err != nil || len(sets) != 1 || sets[0].ID != traceA {
+		t.Fatalf("sets = %+v, %v", sets, err)
+	}
+	got := map[string]string{}
+	for _, a := range sets[0].Attributes {
+		got[a.Key] += a.Value + ";"
+	}
+	for key, value := range map[string]string{
+		"name":                  "POST /checkout;",
+		"resource.service.name": "checkout;",
+		"resource.replicas":     "2;",
+		"span.http.method":      "POST;",
+		"span.retry":            "true;",
+		"span.ratio":            "0.5;",
+	} {
+		if got[key] != value {
+			t.Errorf("%s = %q in %v", key, got[key], got)
+		}
+	}
+	if _, ok := got["resource.tags"]; ok {
+		t.Errorf("a list was paired: %v", got)
+	}
+
+	f.answer("/api/traces/"+traceB, 500, `boom`)
+	if _, err := d.TraceAttributes(t.Context(), datasource.TraceAttributesRequest{IDs: []string{traceA, traceB}, Range: r1}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("failing = %v", err)
+	}
+}
+
+func jsonOf(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }

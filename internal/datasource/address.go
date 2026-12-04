@@ -13,11 +13,11 @@ var (
 
 func NamesAddress(message string) bool {
 	for _, token := range addressToken.FindAllString(message, -1) {
-		token = strings.Trim(token, ".:,")
+		token = strings.TrimRight(strings.TrimLeft(token, ".,"), ".:,")
 		if token == "" {
 			continue
 		}
-		if _, err := netip.ParseAddr(token); err == nil {
+		if _, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(token, "["), "]")); err == nil {
 			return true
 		}
 		if _, err := netip.ParseAddrPort(token); err == nil || hostPort.MatchString(token) {

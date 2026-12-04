@@ -1,221 +1,103 @@
-package taste
+package taste_test
 
 import (
-	"fmt"
-	"slices"
-	"strings"
+	"reflect"
 	"testing"
 
+	"github.com/slashobserve/slashobserve/internal/taste"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-const (
-	baseStatA = `{ "id": "p_a", "gridPos": { "x": 0, "y": 0, "w": 8, "h": 4 }, "type": "stat", "title": "A", "description": "A.", "datasource": "prom", "unit": "short", "queries": [{ "query": "sum(up)" }] }`
-	baseStatB = `{ "id": "p_b", "gridPos": { "x": 8, "y": 0, "w": 8, "h": 4 }, "type": "stat", "title": "B", "description": "B.", "datasource": "prom", "unit": "short", "queries": [{ "query": "sum(up)" }] }`
-	baseStatC = `{ "id": "p_c", "gridPos": { "x": 16, "y": 0, "w": 8, "h": 4 }, "type": "stat", "title": "C", "description": "C.", "datasource": "prom", "unit": "short", "queries": [{ "query": "sum(up)" }] }`
-	baseRow   = `{ "id": "r_a", "gridPos": { "x": 0, "y": 4, "w": 24, "h": 1 }, "type": "row", "title": "Is it up?", "panels": [`
-	baseLineD = `{ "id": "p_d", "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 }, "type": "timeseries", "title": "D", "datasource": "prom", "unit": "short", "queries": [{ "query": "sum(up)" }] }`
-	baseLineE = `{ "id": "p_e", "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 }, "type": "timeseries", "title": "E", "datasource": "prom", "unit": "short", "queries": [{ "query": "sum(up)" }] }`
-	baseSpec  = `{ "specVersion": "0", "title": "Base", "time": { "from": "now-1h", "to": "now" }, "panels": [
-  ` + baseStatA + `,
-  ` + baseStatB + `,
-  ` + baseStatC + `,
-  ` + baseRow + `
-    ` + baseLineD + `,
-    ` + baseLineE + `
-  ] }
-] }`
-)
+func at(x, y, w, h int) spec.GridPos { return spec.GridPos{X: x, Y: y, W: w, H: h} }
 
-func edited(t *testing.T, edits ...string) *spec.Dashboard {
+func steps() []spec.Threshold {
+	v := 80.0
+	return []spec.Threshold{{Color: "green"}, {Value: &v, Color: "red"}}
+}
+
+func stat(id string, x int) spec.Panel {
+	return spec.Panel{ID: id, Type: spec.Stat, Title: "Requests", Description: "Requests a second.", GridPos: at(x, 0, 6, 4), FieldProps: spec.FieldProps{Unit: "reqps", Thresholds: steps()}}
+}
+
+func judged(t *testing.T, d *spec.Dashboard, want map[string]taste.Judgement) {
 	t.Helper()
-	for i := 0; i < len(edits); i += 2 {
-		if !strings.Contains(baseSpec, edits[i]) {
-			t.Fatalf("edit %q matches nothing in the base", edits[i])
+	got := taste.Judge(d)
+	if len(got) != len(taste.Rules) {
+		t.Fatalf("Judge returned %d judgements", len(got))
+	}
+	for i, j := range got {
+		w := want[taste.Rules[i]]
+		w.Rule = taste.Rules[i]
+		if !reflect.DeepEqual(j, w) {
+			t.Errorf("%s:\n got %+v\nwant %+v", w.Rule, j, w)
 		}
-	}
-	d, err := spec.Parse([]byte(strings.NewReplacer(edits...).Replace(baseSpec)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
-}
-
-func failures(judgements []Judgement) []string {
-	var out []string
-	for _, j := range judgements {
-		for _, f := range j.Failed {
-			out = append(out, j.Rule+": "+f)
-		}
-	}
-	return out
-}
-
-func TestJudgeNamesEachBrokenRule(t *testing.T) {
-	quarter := func(id string, x, w int) string {
-		return fmt.Sprintf(`{ "id": %q, "gridPos": { "x": %d, "y": 5, "w": %d, "h": 8 }, "type": "timeseries", "title": "Q", "datasource": "prom", "unit": "short", "queries": [{ "query": "sum(up)" }] }`, id, x, w)
-	}
-	alone := []string{
-		`"x": 0, "y": 5, "w": 12`, `"x": 0, "y": 5, "w": 24`,
-		`"x": 12, "y": 5, "w": 12`, `"x": 0, "y": 13, "w": 24`,
-	}
-	tests := []struct {
-		name  string
-		edits []string
-		want  string
-	}{
-		{name: "valid base"},
-		{
-			name:  "line of 12 and 8",
-			edits: []string{`"x": 12, "y": 5, "w": 12`, `"x": 12, "y": 5, "w": 8`},
-			want:  "full_lines: p_d: line at y 5 in r_a spans 20 of 24 columns",
-		},
-		{
-			name: "line of five panels",
-			edits: []string{
-				`"x": 0, "y": 5, "w": 12`, `"x": 0, "y": 5, "w": 4`,
-				baseLineE, strings.Join([]string{quarter("p_e", 4, 4), quarter("p_f", 8, 4), quarter("p_g", 12, 4), quarter("p_h", 16, 8)}, ",\n"),
-			},
-			want: "full_lines: p_d: line at y 5 in r_a holds 5 panels, not 2, 3, 4 or 6",
-		},
-		{
-			name:  "gap inside a line",
-			edits: []string{`"x": 12, "y": 5, "w": 12`, `"x": 13, "y": 5, "w": 11`},
-			want:  "full_lines: p_d: line at y 5 in r_a has p_e at x 13 where the panel before it ends at x 12 and spans 23 of 24 columns",
-		},
-		{
-			name:  "uneven heights on a line",
-			edits: []string{`"x": 12, "y": 5, "w": 12, "h": 8`, `"x": 12, "y": 5, "w": 12, "h": 6`},
-			want:  "full_lines: p_d: line at y 5 in r_a has p_e 6 high where p_d is 8 high",
-		},
-		{
-			name:  "single full width timeseries without a table or right legend",
-			edits: alone,
-			want:  "lone_panels: p_d: a timeseries alone on its line must be",
-		},
-		{
-			name:  "single full width timeseries with a right legend",
-			edits: append(slices.Clone(alone), `"title": "D", `, `"title": "D", "display": { "legend": "right" }, `, `"title": "E", `, `"title": "E", "display": { "legendMode": "table" }, `),
-		},
-		{
-			name:  "headline holding a timeseries",
-			edits: []string{baseStatC, strings.Replace(baseStatC, `"type": "stat"`, `"type": "timeseries"`, 1)},
-			want:  "headline: p_c: the headline holds only stat panels, not timeseries",
-		},
-		{
-			name:  "headline of two stats",
-			edits: []string{baseStatC + ",", "", `"x": 8, "y": 0, "w": 8`, `"x": 8, "y": 0, "w": 16`},
-			want:  "headline: the top line holds 2 panels at y 0, not 3, 4 or 6 stats",
-		},
-		{
-			name:  "row title without a question mark",
-			edits: []string{`"title": "Is it up?"`, `"title": "Uptime"`},
-			want:  `row_questions: r_a: row title "Uptime" does not end with ?`,
-		},
-		{
-			name:  "stat without description",
-			edits: []string{baseStatA, strings.Replace(baseStatA, `"description": "A.", `, "", 1)},
-			want:  "descriptions: p_a: a stat needs a description",
-		},
-		{
-			name:  "timeseries without unit",
-			edits: []string{baseLineD, strings.Replace(baseLineD, `"unit": "short", `, "", 1)},
-			want:  "units: p_d: a timeseries needs a unit",
-		},
-		{
-			name:  "stat without title",
-			edits: []string{baseStatB, strings.Replace(baseStatB, `"title": "B", `, `"title": " ", `, 1)},
-			want:  "titles: p_b: a stat needs a title",
-		},
-		{
-			name:  "grouped query without legend",
-			edits: []string{baseLineD, strings.Replace(baseLineD, `sum(up)`, `sum by (route) (up)`, 1)},
-			want:  "legends: p_d: query A needs a legend",
-		},
-		{
-			name:  "without grouping counts as grouping",
-			edits: []string{baseLineD, strings.Replace(baseLineD, `sum(up)`, `sum without (instance) (up)`, 1)},
-			want:  "legends: p_d: query A needs a legend",
-		},
-		{
-			name:  "two queries with one unnamed",
-			edits: []string{baseLineD, strings.Replace(baseLineD, `{ "query": "sum(up)" }`, `{ "query": "sum(up)", "legend": "up" }, { "query": "count(up)" }`, 1)},
-			want:  "legends: p_d: query B needs a legend",
-		},
-		{
-			name:  "a hidden second query needs no legend",
-			edits: []string{baseLineD, strings.Replace(baseLineD, `{ "query": "sum(up)" }`, `{ "query": "sum(up)" }, { "query": "count(up)", "hide": true }`, 1)},
-		},
-		{
-			name:  "quantile grouped only by le needs no legend",
-			edits: []string{baseLineD, strings.Replace(baseLineD, `sum(up)`, `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))`, 1)},
-		},
-		{
-			name:  "thresholds on a timeseries",
-			edits: []string{baseLineE, strings.Replace(baseLineE, `"unit": "short", `, `"unit": "short", "thresholds": [{ "color": "ok" }, { "value": 1, "color": "critical" }], `, 1)},
-			want:  "thresholds: p_e: a timeseries does not show thresholds",
-		},
-		{
-			name:  "panel id without its prefix",
-			edits: []string{`"id": "p_e"`, `"id": "e"`},
-			want:  "ids: e: a timeseries id starts with p_",
-		},
-		{
-			name: "vertical gap below the headline",
-			edits: []string{
-				`"x": 0, "y": 4, "w": 24, "h": 1`, `"x": 0, "y": 6, "w": 24, "h": 1`,
-				`"x": 0, "y": 5, "w": 12`, `"x": 0, "y": 7, "w": 12`,
-				`"x": 12, "y": 5, "w": 12`, `"x": 12, "y": 7, "w": 12`,
-			},
-			want: "stacking: r_a: starts at y 6, but the line above ends at y 4",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := failures(Judge(edited(t, tt.edits...)))
-			if tt.want == "" {
-				if len(got) > 0 {
-					t.Fatalf("want no failure, got %q", got)
-				}
-				return
-			}
-			if !slices.ContainsFunc(got, func(f string) bool { return strings.HasPrefix(f, tt.want) }) {
-				t.Fatalf("want a failure starting %q, got %q", tt.want, got)
-			}
-		})
 	}
 }
 
-func TestJudgeCountsWhatEachRuleChecked(t *testing.T) {
-	d := edited(t, baseLineD, strings.Replace(baseLineD, `{ "query": "sum(up)" }`, `{ "query": "sum(up)", "legend": "up" }, { "query": "count(up)", "legend": "count" }`, 1))
-	want := map[string]int{
-		Titles: 5, Units: 5, Legends: 2, Descriptions: 3, Thresholds: 0,
-		FullLines: 2, Headline: 4, RowQuestions: 1, LonePanels: 0, Stacking: 3, IDs: 6,
-	}
-	judgements := Judge(d)
-	var rules []string
-	for _, j := range judgements {
-		rules = append(rules, j.Rule)
-		if j.Checked != want[j.Rule] {
-			t.Errorf("%s checked %d, want %d", j.Rule, j.Checked, want[j.Rule])
-		}
-		if len(j.Failed) > 0 {
-			t.Errorf("%s failed %q", j.Rule, j.Failed)
-		}
-	}
-	if !slices.Equal(rules, Rules) {
-		t.Fatalf("rules %v, want %v in that order", rules, Rules)
-	}
+func TestATastefulDashboardPassesEveryRule(t *testing.T) {
+	t.Parallel()
+	d := &spec.Dashboard{Panels: []spec.Panel{
+		stat("p_s1", 0), stat("p_s2", 6), stat("p_s3", 12), stat("p_s4", 18),
+		{ID: "r_latency", Type: spec.Row, Title: "Is latency normal?", GridPos: at(0, 4, 24, 1), Panels: []spec.Panel{
+			{ID: "p_by_pod", Type: spec.Timeseries, Title: "By pod", GridPos: at(0, 5, 12, 8), FieldProps: spec.FieldProps{Unit: "s"},
+				Queries: []spec.Query{{Query: "sum by (pod) (rate(x[5m]))", Legend: "{{pod}}"}}},
+			{ID: "p_p90", Type: spec.Timeseries, Title: "p90", GridPos: at(12, 5, 12, 8), FieldProps: spec.FieldProps{Unit: "s"},
+				Queries: []spec.Query{{Query: "histogram_quantile(0.9, sum by (le) (rate(x[5m])))"}}},
+			{ID: "p_logs", Type: spec.Logs, Title: "Logs", GridPos: at(0, 13, 24, 8)},
+		}},
+		{ID: "r_more", Type: spec.Row, Title: "Anything else?", GridPos: at(0, 21, 24, 1), Collapsed: true},
+	}}
+	judged(t, d, map[string]taste.Judgement{
+		taste.Titles: {Checked: 7}, taste.Units: {Checked: 6}, taste.Legends: {Checked: 1}, taste.Descriptions: {Checked: 4},
+		taste.Thresholds: {Checked: 4}, taste.FullLines: {Checked: 3}, taste.Headline: {Checked: 5}, taste.RowQuestions: {Checked: 2},
+		taste.LonePanels: {Checked: 1}, taste.Stacking: {Checked: 5}, taste.IDs: {Checked: 9},
+	})
 }
 
-func TestJudgeFailsAtMostOncePerCheck(t *testing.T) {
-	d := edited(t, baseStatC, strings.Replace(strings.Replace(baseStatC, `"type": "stat"`, `"type": "timeseries"`, 1), `"w": 8`, `"w": 7`, 1))
-	for _, j := range Judge(d) {
-		if len(j.Failed) > j.Checked {
-			t.Errorf("%s failed %d of %d checks: %q", j.Rule, len(j.Failed), j.Checked, j.Failed)
-		}
-		if j.Rule == Headline && !slices.Equal(j.Failed, []string{"p_c: the headline holds only stat panels, not timeseries and headline width 7 differs from p_a's width 8"}) {
-			t.Errorf("headline failed %q", j.Failed)
-		}
+func TestAnUntidyDashboardFailsEachRuleWithTheReason(t *testing.T) {
+	t.Parallel()
+	text := func(id string, x int) spec.Panel {
+		return spec.Panel{ID: id, Type: spec.Text, Title: "Note", GridPos: at(x, 20, 4, 2)}
 	}
+	d := &spec.Dashboard{Panels: []spec.Panel{
+		{ID: "a", Type: spec.Stat, GridPos: at(0, 0, 8, 4), FieldProps: spec.FieldProps{Thresholds: steps()}},
+		{ID: "p_b", Type: spec.Timeseries, Title: "B", GridPos: at(8, 0, 8, 4), FieldProps: spec.FieldProps{Unit: "s", Thresholds: steps()},
+			Queries: []spec.Query{{Query: "up"}, {Query: "down", Legend: "x"}, {Query: "off", Hide: true}}},
+		{ID: "p_c", Type: spec.Gauge, Title: "C", Description: " ", GridPos: at(16, 0, 6, 3), FieldProps: spec.FieldProps{Unit: "percent"}},
+		{ID: "p_d", Type: spec.Table, Title: "D", GridPos: at(0, 4, 24, 6)},
+		{ID: "row1", Type: spec.Row, Title: "Latency", GridPos: at(0, 10, 24, 1), Panels: []spec.Panel{
+			{ID: "p_e", Type: spec.BarChart, Title: "E", GridPos: at(0, 12, 24, 8), Queries: []spec.Query{{Query: "sum without (pod) (x)"}}},
+			text("p_f", 0), text("p_g", 5), text("p_h", 9), text("p_i", 13), text("p_j", 17),
+			{ID: "p_k", Type: spec.Timeseries, Title: "K", GridPos: at(0, 22, 24, 8), FieldProps: spec.FieldProps{Unit: "s"}, Display: &spec.Display{LegendMode: "table"},
+				Queries: []spec.Query{{Query: "up", Legend: "{{job}}"}, {Expression: &spec.Expression{Type: spec.ExpressionMath, Math: "$A*2"}}}},
+		}},
+	}}
+	judged(t, d, map[string]taste.Judgement{
+		taste.Titles:       {Checked: 11, Failed: []string{"a: a stat needs a title"}},
+		taste.Units:        {Checked: 4, Failed: []string{"a: a stat needs a unit"}},
+		taste.Legends:      {Checked: 4, Failed: []string{"p_b: query A needs a legend", "p_e: query A needs a legend"}},
+		taste.Descriptions: {Checked: 2, Failed: []string{"a: a stat needs a description", "p_c: a gauge needs a description"}},
+		taste.Thresholds:   {Checked: 2, Failed: []string{"p_b: a timeseries does not show thresholds"}},
+		taste.FullLines: {Checked: 5, Failed: []string{
+			"a: line at y 0 in the top level has p_c 3 high where a is 4 high and spans 22 of 24 columns",
+			"p_f: line at y 20 in row1 has p_g at x 5 where the panel before it ends at x 4 and spans 20 of 24 columns and holds 5 panels, not 2, 3, 4 or 6",
+		}},
+		taste.Headline: {Checked: 4, Failed: []string{
+			"p_b: the headline holds only stat panels, not timeseries",
+			"p_c: the headline holds only stat panels, not gauge and headline width 6 differs from a's width 8",
+		}},
+		taste.RowQuestions: {Checked: 2, Failed: []string{"p_d: a table below the headline must sit in a row", `row1: row title "Latency" does not end with ?`}},
+		taste.LonePanels: {Checked: 3, Failed: []string{
+			"p_e: a barchart alone on its line must be a logs, table, traces, state-timeline, status-history, nodeGraph or text panel, or a timeseries with a table or right legend",
+		}},
+		taste.Stacking: {Checked: 6, Failed: []string{"p_e: starts at y 12, but the line above ends at y 11"}},
+		taste.IDs:      {Checked: 12, Failed: []string{"a: a stat id starts with p_", "row1: a row id starts with r_"}},
+	})
+}
+
+func TestAnEmptyDashboardHasNoHeadline(t *testing.T) {
+	t.Parallel()
+	judged(t, &spec.Dashboard{}, map[string]taste.Judgement{
+		taste.Headline: {Checked: 1, Failed: []string{"the top line holds 0 panels at y 0, not 3, 4 or 6 stats"}},
+	})
 }

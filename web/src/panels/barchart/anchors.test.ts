@@ -1,135 +1,143 @@
 import { describe, expect, it } from "vitest"
 
+import { dataPanel, frame, num, str } from "@/test/panel-frames"
+
+import { createFieldResolver } from "../field-config"
+import { prepareFrames } from "../transforms"
+import { linearScale } from "../value-axis"
 import { hitTest, locate, type BarAnchorLayout } from "./anchors"
-import type { Bar, Layout } from "./barchart-model"
+import { barchartModel, barSource, type Layout } from "./barchart-model"
 
-function bar(value: number | null, start: number, end: number): Bar {
-  return {
-    value,
-    shown: {
-      text: value === null ? "" : `${value} ms`,
-      numeric: value,
-      color: null,
-      threshold: { level: "base", color: "", label: "" },
-      mapped: false,
-    },
-    color: "var(--series-1)",
-    start,
-    end,
-    roundEnd: false,
+function anchorLayout(props: Record<string, unknown> = {}): BarAnchorLayout {
+  const display = {}
+  const panel = dataPanel("barchart", { display, ...props })
+  const model = barchartModel(
+    barSource(
+      panel,
+      prepareFrames(panel, [
+        frame([str("h", ["a", "b"]), num("v", [5, null]), num("w", [5, 5])]),
+      ]),
+      createFieldResolver(panel),
+      display,
+      "UTC"
+    ),
+    display,
+    { width: 1, height: 1 }
+  )
+  const layout: Layout = {
+    orientation: "vertical",
+    plot: { width: 200, height: 100 },
+    min: 0,
+    max: 10,
+    scale: linearScale,
+    count: 2,
+    slotCount: 2,
+    groupWidth: 1,
+    barWidth: 1,
   }
-}
-
-const layout: Layout = {
-  orientation: "vertical",
-  plot: { width: 200, height: 100 },
-  min: 0,
-  max: 10,
-  scale: { kind: "linear" },
-  count: 2,
-  slotCount: 2,
-  groupWidth: 1,
-  barWidth: 1,
-} as Layout
-
-function surface(stack: "none" | "normal"): BarAnchorLayout {
   return {
-    body: { width: 240, height: 140 },
-    origin: { x: 20, y: 10 },
+    body: { width: 220, height: 120 },
+    origin: { x: 10, y: 10 },
     layout,
-    model: {
-      categories: [
-        { key: "a", label: "checkout", title: "checkout" },
-        { key: "b", label: "payments", title: "payments" },
-      ],
-      series: [
-        { name: "p50", stack, slot: 0 },
-        { name: "p99", stack, slot: 1 },
-      ],
-      bars: [
-        [bar(5, 0, 5), bar(10, 0, 10)],
-        [bar(2, 0, 2), bar(null, 0, 0)],
-      ],
-    } as unknown as BarAnchorLayout["model"],
+    model,
   }
 }
 
-describe("barchart hitTest", () => {
-  it("names the bar under the pointer", () => {
-    expect(hitTest(surface("none"), { x: 20 + 20, y: 10 + 80 })).toEqual({
-      kind: "bar",
-      pos: { x: 40 / 240, y: 90 / 140 },
-      category: "checkout",
-      series: { name: "p50" },
-      shown: "5 ms",
-    })
+const pos = { x: 0, y: 0 }
+
+describe("bar chart anchors", () => {
+  it.each([
+    ["left of the plot", { x: 5, y: 50 }],
+    ["above the plot", { x: 50, y: 5 }],
+    ["right of the plot", { x: 215, y: 50 }],
+    ["below the plot", { x: 50, y: 115 }],
+  ])("hit-tests nothing %s", (_name, point) => {
+    expect(hitTest(anchorLayout(), point)).toBeNull()
   })
 
-  it("names a segment when the series stack", () => {
+  it("hit-tests nothing on an empty or flat plot", () => {
+    const flat = anchorLayout()
     expect(
-      hitTest(surface("normal"), { x: 20 + 80, y: 10 + 50 })
-    ).toMatchObject({
-      kind: "segment",
-      category: "checkout",
-      series: { name: "p99" },
-    })
-  })
-
-  it("names the category when the pointer is above the bars", () => {
-    expect(hitTest(surface("none"), { x: 20 + 150, y: 10 + 5 })).toEqual({
-      kind: "bar",
-      pos: { x: 170 / 240, y: 15 / 140 },
-      category: "payments",
-    })
-  })
-
-  it("returns null outside the plot", () => {
-    expect(hitTest(surface("none"), { x: 5, y: 40 })).toBeNull()
-    expect(hitTest(surface("none"), { x: 100, y: 130 })).toBeNull()
-  })
-})
-
-describe("barchart locate", () => {
-  const pos = { x: 0, y: 0 }
-
-  it("finds the bar a series names inside its category", () => {
-    const rect = locate(surface("none"), {
-      kind: "bar",
-      pos,
-      category: "checkout",
-      series: { name: "p50" },
-    })
-    expect(rect).not.toBeNull()
-    expect(rect!.x).toBeGreaterThanOrEqual(20)
-    expect(rect!.x + rect!.width).toBeLessThanOrEqual(20 + 100)
-    expect(
-      hitTest(surface("none"), {
-        x: rect!.x + rect!.width / 2,
-        y: rect!.y + rect!.height - 1,
-      })
-    ).toMatchObject({ category: "checkout", series: { name: "p50" } })
-  })
-
-  it("finds the whole category when no series is named", () => {
-    const rect = locate(surface("none"), {
-      kind: "bar",
-      pos,
-      category: "payments",
-    })
-    expect(rect).toMatchObject({ x: 120, y: 10 })
-  })
-
-  it("returns null when the category or the series is gone", () => {
-    expect(
-      locate(surface("none"), { kind: "bar", pos, category: "search" })
+      hitTest(
+        { ...flat, layout: { ...flat.layout, count: 0 } },
+        { x: 50, y: 50 }
+      )
     ).toBeNull()
     expect(
-      locate(surface("none"), {
-        kind: "bar",
-        pos,
-        category: "checkout",
-        series: { name: "p75" },
-      })
+      hitTest(
+        {
+          ...flat,
+          layout: { ...flat.layout, plot: { width: 200, height: 0 } },
+        },
+        { x: 50, y: 0 }
+      )
+    ).toBeNull()
+  })
+
+  it("hit-tests a bar, a stacked segment and the band around them", () => {
+    expect(hitTest(anchorLayout(), { x: 35, y: 100 })).toMatchObject({
+      kind: "bar",
+      category: "a",
+      series: { name: "v" },
+    })
+    expect(
+      hitTest(anchorLayout({ stack: "normal" }), { x: 35, y: 100 })
+    ).toMatchObject({ kind: "segment", category: "a" })
+    expect(hitTest(anchorLayout(), { x: 35, y: 20 })).toEqual(
+      expect.objectContaining({ kind: "bar", category: "a" })
+    )
+    expect(hitTest(anchorLayout(), { x: 35, y: 20 })).not.toHaveProperty(
+      "series"
+    )
+  })
+
+  it("hit-tests nothing when the category is gone from the model", () => {
+    const layout = anchorLayout()
+    expect(
+      hitTest(
+        { ...layout, model: { ...layout.model, categories: [] } },
+        {
+          x: 35,
+          y: 100,
+        }
+      )
+    ).toBeNull()
+  })
+
+  it.each([
+    ["a row anchor", { kind: "row", pos }, null],
+    ["an unknown category", { kind: "bar", pos, category: "z" }, null],
+    [
+      "a category band",
+      { kind: "bar", pos, category: "b" },
+      { x: 110, y: 10, width: 100, height: 100 },
+    ],
+    [
+      "a bar",
+      { kind: "segment", pos, category: "a", series: { name: "w" } },
+      { x: 60, y: 60, width: 50, height: 50 },
+    ],
+    [
+      "a bar of an unknown series",
+      { kind: "bar", pos, category: "a", series: { name: "z" } },
+      null,
+    ],
+    [
+      "a bar without a value",
+      { kind: "bar", pos, category: "b", series: { name: "v" } },
+      null,
+    ],
+  ] as const)("locates %s", (_name, anchor, rect) => {
+    expect(locate(anchorLayout(), anchor)).toEqual(rect)
+  })
+
+  it("locates nothing past the categories the layout draws", () => {
+    const layout = anchorLayout()
+    expect(
+      locate(
+        { ...layout, layout: { ...layout.layout, count: 1 } },
+        { kind: "bar", pos, category: "b" }
+      )
     ).toBeNull()
   })
 })

@@ -250,12 +250,8 @@ func loadDatasources(path string, lookup func(string) (string, bool)) ([]Datasou
 	}
 
 	var doc datasourcesFile
-	decoder := yaml.NewDecoder(bytes.NewReader(content), yaml.DisallowUnknownField())
-	if err := decoder.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("invalid datasources file: %s", decodeMessage(err))
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return nil, errors.New("invalid datasources file: multiple YAML documents are not supported")
+	if err := decodeFile("datasources", content, &doc); err != nil {
+		return nil, err
 	}
 	if doc.Datasources == nil {
 		return nil, errors.New("invalid datasources file: datasources: required")
@@ -322,6 +318,22 @@ func (idx uidIndex) label(i int) string {
 		return fmt.Sprintf("%q", uid)
 	}
 	return fmt.Sprintf("datasources[%d]", i)
+}
+
+func decodeFile(kind string, content []byte, doc any) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = fmt.Errorf("invalid %s file: cannot parse", kind)
+		}
+	}()
+	decoder := yaml.NewDecoder(bytes.NewReader(content), yaml.DisallowUnknownField())
+	if err := decoder.Decode(doc); err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("invalid %s file: %s", kind, decodeMessage(err))
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return fmt.Errorf("invalid %s file: multiple YAML documents are not supported", kind)
+	}
+	return nil
 }
 
 func decodeMessage(err error) string {

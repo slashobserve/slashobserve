@@ -560,6 +560,7 @@ func run() error {
 		DraftBudget:    draftbudget.New(database),
 		PublicURL:      cfg.PublicURL,
 		MCPSources:     mcpSourcesService,
+		PublicLinks:    publicLinks,
 		Logger:         logger,
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 	})

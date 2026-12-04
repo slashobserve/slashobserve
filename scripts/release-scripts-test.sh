@@ -1,70 +1,70 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
-failures=0
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+passed=0
+failed=0
 
 expect() {
-  local name="$1" want="$2" got="$3"
-  if [[ "$got" != "$want" ]]; then
-    printf 'FAIL  %s\n  want: %q\n  got:  %q\n' "$name" "$want" "$got" >&2
-    failures=$((failures + 1))
+  local name="$1" want_code="$2" want="$3" code=0 got
+  shift 3
+  got="$("$@" 2>&1)" || code=$?
+  if [[ "$code" == "$want_code" && "$got" == "$want" ]]; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    printf 'FAIL %s\n  want (%s): %s\n  got  (%s): %s\n' "$name" "$want_code" "$want" "$code" "$got"
   fi
 }
 
-tags() { "$here/release-tags.sh" "$1" 2>&1 | paste -sd, -; }
+notes() {
+  bash "$ROOT/scripts/release-notes.sh" "$@"
+}
 
-expect "stable release" "0.1.0,0.1,latest" "$(tags v0.1.0)"
-expect "patch release" "1.12.3,1.12,latest" "$(tags v1.12.3)"
-expect "release candidate" "0.1.0-rc.1" "$(tags v0.1.0-rc.1)"
-expect "beta" "2.0.0-beta" "$(tags v2.0.0-beta)"
-for bad in 0.1.0 v0.1 v01.2.3 v1.2.3+build v1.2.3- vfoo; do
-  if "$here/release-tags.sh" "$bad" >/dev/null 2>&1; then
-    printf 'FAIL  %s should be rejected\n' "$bad" >&2
-    failures=$((failures + 1))
-  fi
-done
+tags() {
+  bash "$ROOT/scripts/release-tags.sh" "$@"
+}
 
-cat >"$work/CHANGELOG.md" <<'MD'
+cat >"$TMP/CHANGELOG.md" <<'EOF'
 # Changelog
 
 ## [Unreleased]
 
-### Added
+- Next thing.
 
-- Something not shipped.
-
-## [0.1.0] - 2026-11-05
+## [0.2.0] - 2026-11-20
 
 ### Added
+
+- Investigations.
+- Code Mode.
+
+
+## [0.1.0] - 2026-10-01
 
 - First release.
-- Second line.
 
-### Fixed
+[Unreleased]: https://example.com/compare/v0.2.0...HEAD
+[0.2.0]: https://example.com/compare/v0.1.0...v0.2.0
+EOF
 
-- A fix.
+expect "the notes are the section of the tag without its trailing blank lines" 0 $'### Added\n\n- Investigations.\n- Code Mode.' notes v0.2.0 "$TMP/CHANGELOG.md"
+expect "the last section ends at the link definitions" 0 '- First release.' notes v0.1.0 "$TMP/CHANGELOG.md"
+expect "a prerelease uses the section of its release" 0 $'### Added\n\n- Investigations.\n- Code Mode.' notes v0.2.0-rc.1 "$TMP/CHANGELOG.md"
+expect "a prerelease of an unwritten release uses Unreleased" 0 '- Next thing.' notes v0.3.0-rc.1 "$TMP/CHANGELOG.md"
+expect "a release without a section fails" 1 "release-notes.sh: no section for 0.3.0 in $TMP/CHANGELOG.md" notes v0.3.0 "$TMP/CHANGELOG.md"
+expect "the changelog defaults to CHANGELOG.md in the working directory" 0 '- First release.' bash -c 'cd "$1" && bash "$2" v0.1.0' _ "$TMP" "$ROOT/scripts/release-notes.sh"
+expect "the notes need a tag" 1 "$ROOT/scripts/release-notes.sh: line 4: 1: usage: release-notes.sh vX.Y.Z[-prerelease] [CHANGELOG.md]" notes
 
-## [0.0.1] - 2026-10-01
+expect "a release is tagged with its version, its minor line and latest" 0 $'1.12.3\n1.12\nlatest' tags v1.12.3
+expect "a prerelease is tagged with its version only" 0 '0.2.0-rc.1' tags v0.2.0-rc.1
+for tag in 0.2.0 v0.2 v01.2.3 v1.2.3-rc_1 v1.2.3+build; do
+  expect "$tag is not a release tag" 1 "release-tags.sh: $tag is not a vMAJOR.MINOR.PATCH[-prerelease] tag" tags "$tag"
+done
+expect "the tags need a tag" 1 "$ROOT/scripts/release-tags.sh: line 4: 1: usage: release-tags.sh vX.Y.Z[-prerelease]" tags
 
-- Old.
-
-[Unreleased]: https://example.com/compare/v0.1.0...HEAD
-[0.1.0]: https://example.com/releases/tag/v0.1.0
-MD
-
-notes() { "$here/release-notes.sh" "$1" "$work/CHANGELOG.md" 2>&1; }
-
-expect "middle section" $'### Added\n\n- First release.\n- Second line.\n\n### Fixed\n\n- A fix.' "$(notes v0.1.0)"
-expect "last section stops before link references" "- Old." "$(notes v0.0.1)"
-expect "prerelease falls back to its base version" "$(notes v0.1.0)" "$(notes v0.1.0-rc.1)"
-expect "prerelease without a base falls back to Unreleased" $'### Added\n\n- Something not shipped.' "$(notes v0.2.0-rc.1)"
-expect "missing stable section" "release-notes.sh: no section for 0.2.0 in $work/CHANGELOG.md" "$(notes v0.2.0 || true)"
-expect "a version is not matched by its prefix" "release-notes.sh: no section for 0.1 in $work/CHANGELOG.md" "$(notes v0.1 || true)"
-
-if ((failures > 0)); then
-  exit 1
-fi
-echo "release scripts: ok"
+printf 'release-scripts-test.sh: %d passed, %d failed\n' "$passed" "$failed"
+((failed == 0))

@@ -38,7 +38,7 @@ export type CanvasDraft = {
   surface: string | null
 }
 
-export type OpenTurn = {
+type OpenTurn = {
   requestId: string
   chatId: string
   ownerId: string
@@ -193,10 +193,10 @@ const toolNames: Record<CanvasTool, string> = {
   ask: "Ask",
 }
 
-export const commentModeText =
+const commentModeText =
   "Click a spot on a panel to comment on it. Esc returns to Select."
 
-export const askModeText =
+const askModeText =
   "Click a spot on a panel to ask the agent about it. Esc returns to Select."
 
 export type ModeTexts = Record<DraftTool, string>

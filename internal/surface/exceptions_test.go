@@ -1,246 +1,192 @@
 package surface
 
-type exception struct{ MCP, CLI string }
+const notBuilt = "notBuilt"
 
 const (
-	savedSearchCuration = "people delete saved searches; an agent saves, lists and updates them"
-	builtInRuns         = "an outside agent does its own work over MCP; the built-in agent's runs are read in the web app and the CLI, and their events and cost reach MCP through list_activity"
-	consentScreen       = "browser consent screen"
-	connectedAgents     = "connected agents are a person's credentials; keys never manage credentials, the CLI signs in with a key, and no MCP tool manages a person's credentials"
-	webhookAdmin        = "An Admin decides where workspace activity is sent; an agent that could register a webhook could send it anywhere."
-	datasourceAdmin     = "An Admin decides where the server connects and with which credentials; an agent that could add or change a datasource, or read its address, could point the server anywhere. Agents list datasources and recheck them."
-	mcpSourceAdmin      = "An Admin decides which servers the server connects to and which of their tools an agent may call; an agent that could register a source or approve a tool could point the server anywhere and widen its own reach."
-	publicLink          = "a public link is a person's decision: no agent or MCP tool creates, lists or revokes one"
-	noMCPDeletes        = "no MCP tool deletes a dashboard, folder, annotation or block, so people delete in the web app, the HTTP API or the CLI"
-	panelActions        = "runs a panel action a person clicks; the agent and MCP clients never add, change or run actions"
-	browserSignIn       = "the browser's sign-in and session flow; keys and MCP clients authenticate with a bearer token"
-	personOnly          = "a person's own action in the web app: keys are refused (auth.RequireUser or 403 user_session_required), and the CLI signs in with a key"
-	openRecording       = "dashboard opens are recorded for people only; a key that posts one records nothing"
-	accountKeys         = "keys never create, list or revoke keys (auth.RequireUser), and no MCP tool manages credentials"
-	webRendering        = "the web app's rendering of a saved dashboard or panel; agents run queries with query_range and query_instant, and the CLI with observe logs and observe traces"
-	liveWebPage         = "a live event stream for an open web page; MCP is stateless and does not stream"
-	publicView          = "an anonymous read through a public link token; there is no principal"
-	grafanaConnecting   = "a Grafana connection stores a credential, and connecting is a person's decision like connecting an MCP client: no agent, MCP tool or key creates, changes, tests or deletes one (auth.RequireUser)"
-	endsSignIns         = "an Admin's decision that ends a person's sessions and connected agents; keys never manage them (auth.RequireUser), the CLI signs in with a key, and no MCP tool manages them"
-	removesPeople       = "an Admin removes a deactivated person in the web app; keys never manage people's accounts (auth.RequireUser), and the CLI signs in with a key"
-	peopleAdmin         = "who may sign in, and with which role, is an Admin's decision like a webhook; an Admin key reaches it through the CLI, and no MCP tool reads or manages people"
-	viaApply            = "observe dashboards apply saves a spec file as a new dashboard or a new version through provision/apply, which is keyed by the file path, so a retried write does not duplicate"
-	presenceReport      = "an open dashboard page reports itself every 20 seconds, for people only; agents and the CLI read who is looking with list_dashboard_viewers and observe dashboards viewers"
-	auditFileExport     = "an audit export is a file of up to a million rows for a person to keep; an MCP answer holds at most 16 KiB, so agents page the same events with search_audit_events"
-	chatTurnsInOrder    = "the turns of one chat run one at a time in the order they were sent, so an agent or the CLI queues the next turn by starting it with chat_id (start_run, observe --chat); the question held on the server is the web app's editable next turn"
-	personInvestigates  = "an investigation is a person's decision: no MCP tool starts, retries, re-runs, continues or resumes one, and people resume a failed investigation or chat question in the web app or the CLI"
-	datasourceAccess    = "who may read a datasource is a person's decision like a public link: no agent, MCP tool or key requests or grants it (auth.RequireUser), and the CLI signs in with a key"
-	notBuilt            = "no tool or command yet"
+	noDelete             = "No MCP tool deletes anything"
+	peoplesDecisions     = "No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
+	webhooksAdminOnly    = "Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
+	mcpSources           = "MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them"
+	publicRoutes         = "Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential)."
+	authOutside          = "Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes`"
+	browserAssets        = "remote images, tiles and GeoJSON load through `/api/v1/assets/image` and `/api/v1/assets/geojson`"
+	browserBound         = "A connection request is bound to the browser that started it"
+	keysCannotManageKeys = "`auth.RequireUser` is a separate principal-kind check after the role, so a key cannot manage keys whatever its role."
+	starsKeys            = "`stars`: starred dashboards; keys get 403 `user_session_required`."
+	pinsKeys             = "`List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`)."
+	viewsPeopleOnly      = "`dashboard_views` is written by `POST /dashboards/{id}/views` for people only."
 )
 
-var exceptions = map[string]exception{
-	"runAction": {MCP: panelActions, CLI: panelActions},
+type missing struct{ mcp, cli string }
 
-	"exportAuditEvents": {MCP: auditFileExport},
-
-	"deleteAnnotation":     {MCP: noMCPDeletes},
-	"deleteMessage":        {MCP: noMCPDeletes},
-	"archiveChat":          {MCP: noMCPDeletes},
-	"withdrawSharedAnswer": {MCP: noMCPDeletes},
-	"markThreadRead":       {MCP: personOnly, CLI: personOnly},
-
-	"getAssetImage":   {MCP: personOnly, CLI: personOnly},
-	"getAssetGeojson": {MCP: personOnly, CLI: personOnly},
-
-	"authLogin":    {MCP: browserSignIn, CLI: browserSignIn},
-	"authCallback": {MCP: browserSignIn, CLI: browserSignIn},
-	"authLogout":   {MCP: browserSignIn, CLI: browserSignIn},
-	"authSession":  {MCP: browserSignIn, CLI: browserSignIn},
-	"getMe":        {MCP: notBuilt},
-	"getInstance":  {MCP: notBuilt},
-
-	"createDashboard":        {CLI: viaApply},
-	"listDashboardTags":      {MCP: notBuilt},
-	"deleteDashboard":        {MCP: noMCPDeletes},
-	"createDashboardVersion": {CLI: viaApply},
-	"recordDashboardView":    {MCP: openRecording, CLI: openRecording},
-	"reportDashboardViewer":  {MCP: presenceReport, CLI: presenceReport},
-
-	"streamDashboardEvents": {MCP: liveWebPage, CLI: liveWebPage},
-
-	"logVolume": {MCP: notBuilt},
-
-	"listSignalServices":     {MCP: notBuilt, CLI: notBuilt},
-	"listChangedSignals":     {MCP: notBuilt, CLI: notBuilt},
-	"listSuggestedQuestions": {MCP: notBuilt, CLI: notBuilt},
-
-	"listFindings":           {MCP: notBuilt, CLI: notBuilt},
-	"getFinding":             {MCP: notBuilt, CLI: notBuilt},
-	"saveFindingAsDashboard": {MCP: notBuilt, CLI: notBuilt},
-	"getFindingPanelData":    {MCP: personOnly, CLI: personOnly},
-
-	"deleteObservation":      {MCP: noMCPDeletes},
-	"withdrawRca":            {MCP: noMCPDeletes},
-	"removeObservationBlock": {MCP: noMCPDeletes},
-	"getSnapshot":            {MCP: webRendering, CLI: webRendering},
-	"observationBlockData":   {MCP: webRendering, CLI: webRendering},
-	"listRcaPublicLinks":     {MCP: publicLink, CLI: publicLink},
-	"createRcaPublicLink":    {MCP: publicLink, CLI: publicLink},
-	"deleteRcaPublicLink":    {MCP: publicLink, CLI: publicLink},
-	"viewPublicRca":          {MCP: publicView, CLI: publicView},
-	"viewPublicRcaSnapshot":  {MCP: publicView, CLI: publicView},
-
-	"listObserveRequestShareTargets": {MCP: notBuilt, CLI: notBuilt},
-
-	"listChatPins":         {MCP: personOnly, CLI: personOnly},
-	"pinChatEvidence":      {MCP: personOnly, CLI: personOnly},
-	"queueChatTurn":        {MCP: chatTurnsInOrder, CLI: chatTurnsInOrder},
-	"removeQueuedChatTurn": {MCP: chatTurnsInOrder, CLI: chatTurnsInOrder},
-
-	"getFolder":            {MCP: notBuilt, CLI: notBuilt},
-	"deleteFolder":         {MCP: noMCPDeletes},
-	"getFolderPermissions": {MCP: notBuilt},
-	"setFolderPermissions": {MCP: notBuilt},
-
-	"listGrafanaConnections":  {MCP: notBuilt, CLI: notBuilt},
-	"listJobs":                {MCP: notBuilt, CLI: notBuilt},
-	"createGrafanaConnection": {MCP: grafanaConnecting, CLI: personOnly},
-	"getGrafanaConnection":    {MCP: notBuilt, CLI: notBuilt},
-	"updateGrafanaConnection": {MCP: grafanaConnecting, CLI: personOnly},
-	"deleteGrafanaConnection": {MCP: grafanaConnecting, CLI: personOnly},
-	"testGrafanaConnection":   {MCP: grafanaConnecting, CLI: personOnly},
-	"listGrafanaFolders":      {MCP: notBuilt},
-	"listGrafanaDatasources":  {MCP: notBuilt, CLI: notBuilt},
-	"startGrafanaImport":      {MCP: notBuilt},
-	"getGrafanaImport":        {MCP: notBuilt},
-	"cancelGrafanaImport":     {MCP: notBuilt, CLI: notBuilt},
-	"resolveGrafanaUID":       {MCP: notBuilt},
-	"fetchGrafanaLink":        {MCP: notBuilt, CLI: notBuilt},
-
-	"listMyGrants":      {MCP: connectedAgents, CLI: connectedAgents},
-	"updateMyGrant":     {MCP: connectedAgents, CLI: connectedAgents},
-	"disconnectMyGrant": {MCP: connectedAgents, CLI: connectedAgents},
-	"listGrants":        {MCP: connectedAgents, CLI: connectedAgents},
-	"disconnectGrant":   {MCP: connectedAgents, CLI: connectedAgents},
-	"listAgents":        {MCP: connectedAgents, CLI: personOnly},
-	"listAgentRuns":     {MCP: connectedAgents, CLI: personOnly},
-	"listWorkingRuns":   {MCP: connectedAgents, CLI: personOnly},
-
-	"listInbox":         {CLI: personOnly},
-	"markInboxRead":     {MCP: personOnly, CLI: personOnly},
-	"setInboxItemState": {CLI: personOnly},
-
-	"requestHealthRepairs": {MCP: notBuilt},
-
-	"previewImport":      {MCP: notBuilt},
-	"listImports":        {MCP: notBuilt, CLI: notBuilt},
-	"getDashboardImport": {MCP: notBuilt, CLI: notBuilt},
-
-	"getNewsFeed": {MCP: personOnly, CLI: personOnly},
-
-	"getConnectionRequest":     {MCP: consentScreen, CLI: consentScreen},
-	"approveConnectionRequest": {MCP: consentScreen, CLI: consentScreen},
-	"denyConnectionRequest":    {MCP: consentScreen, CLI: consentScreen},
-
-	"getAgent":                  {MCP: notBuilt},
-	"saveObserveRequestBuild":   {MCP: notBuilt, CLI: notBuilt},
-	"resumeObserveRequest":      {MCP: personInvestigates},
-	"getBuildPanelData":         {MCP: personOnly, CLI: personOnly},
-	"getBuildVariableValues":    {MCP: personOnly, CLI: personOnly},
-	"getProposalPanelData":      {MCP: personOnly, CLI: personOnly},
-	"getProposalVariableValues": {MCP: personOnly, CLI: personOnly},
-
-	"listOutboundDomains":  {MCP: personOnly, CLI: personOnly},
-	"allowOutboundDomain":  {MCP: personOnly, CLI: personOnly},
-	"removeOutboundDomain": {MCP: personOnly, CLI: personOnly},
-
-	"previewDraftPanel":       {MCP: personOnly, CLI: personOnly},
-	"previewObservationBlock": {MCP: personOnly, CLI: personOnly},
-
-	"listSavedPrompts":  {MCP: notBuilt},
-	"createSavedPrompt": {MCP: personOnly, CLI: personOnly},
-	"updateSavedPrompt": {MCP: personOnly, CLI: personOnly},
-	"deleteSavedPrompt": {MCP: personOnly, CLI: personOnly},
-
-	"getProvisionStatus":    {MCP: notBuilt, CLI: notBuilt},
-	"runProvisioning":       {MCP: notBuilt, CLI: notBuilt},
-	"applyDashboardFile":    {MCP: notBuilt},
-	"listAppliedDashboards": {MCP: notBuilt},
-
-	"listPublicLinks":         {MCP: publicLink, CLI: publicLink},
-	"createPublicLink":        {MCP: publicLink, CLI: publicLink},
-	"deletePublicLink":        {MCP: publicLink, CLI: publicLink},
-	"getPublicDashboard":      {MCP: publicView, CLI: publicView},
-	"getPublicPanelData":      {MCP: publicView, CLI: publicView},
-	"getPublicVariableValues": {MCP: publicView, CLI: publicView},
-
-	"getPanelData":      {MCP: webRendering, CLI: webRendering},
-	"getVariableValues": {MCP: webRendering, CLI: webRendering},
-
-	"listRepairs":    {MCP: notBuilt, CLI: notBuilt},
-	"requestRepairs": {MCP: notBuilt, CLI: notBuilt},
-
-	"listDashboardRevisions": {MCP: builtInRuns},
-	"getDashboardRevision":   {MCP: builtInRuns},
-
-	"deleteSavedSearch": {MCP: savedSearchCuration},
-
-	"createServiceAccount":     {MCP: accountKeys, CLI: accountKeys},
-	"listServiceAccounts":      {MCP: accountKeys, CLI: accountKeys},
-	"updateServiceAccountRole": {MCP: accountKeys, CLI: accountKeys},
-	"createServiceAccountKey":  {MCP: accountKeys, CLI: accountKeys},
-	"listServiceAccountKeys":   {MCP: accountKeys, CLI: accountKeys},
-	"revokeServiceAccountKey":  {MCP: accountKeys, CLI: accountKeys},
-	"deleteServiceAccount":     {MCP: accountKeys, CLI: accountKeys},
-
-	"starDashboard":   {CLI: personOnly},
-	"unstarDashboard": {CLI: personOnly},
-	"listStars":       {CLI: personOnly},
-
-	"getHomeDashboard":   {CLI: personOnly},
-	"setHomeDashboard":   {CLI: personOnly},
-	"clearHomeDashboard": {CLI: personOnly},
-
-	"createPanelSuggestion": {MCP: notBuilt, CLI: notBuilt},
-	"getPanelSuggestion":    {MCP: notBuilt, CLI: notBuilt},
-
-	"tailLogs": {MCP: liveWebPage},
-
-	"listUsers":             {MCP: peopleAdmin},
-	"updatePersonRole":      {MCP: personOnly, CLI: personOnly},
-	"signOutUserEverywhere": {MCP: personOnly, CLI: personOnly},
-	"deactivatePerson":      {MCP: endsSignIns, CLI: endsSignIns},
-	"reactivatePerson":      {MCP: endsSignIns, CLI: endsSignIns},
-	"removePerson":          {MCP: noMCPDeletes, CLI: removesPeople},
-	"listInvites":           {MCP: peopleAdmin},
-	"createInvite":          {MCP: peopleAdmin},
-	"deleteInvite":          {MCP: noMCPDeletes},
-	"listTeams":             {MCP: peopleAdmin},
-	"createTeam":            {MCP: peopleAdmin},
-	"deleteTeam":            {MCP: noMCPDeletes},
-	"addTeamMember":         {MCP: peopleAdmin},
-	"removeTeamMember":      {MCP: noMCPDeletes},
-
-	"getDatasourceConfig":           {MCP: datasourceAdmin},
-	"createDatasource":              {MCP: datasourceAdmin},
-	"updateDatasource":              {MCP: datasourceAdmin},
-	"deleteDatasource":              {MCP: datasourceAdmin},
-	"testDatasource":                {MCP: datasourceAdmin},
-	"requestDatasourceAccess":       {MCP: datasourceAccess, CLI: datasourceAccess},
-	"listDatasourceAccessRequests":  {MCP: datasourceAccess, CLI: datasourceAccess},
-	"grantDatasourceAccess":         {MCP: datasourceAccess, CLI: datasourceAccess},
-	"declineDatasourceAccess":       {MCP: datasourceAccess, CLI: datasourceAccess},
-	"listMCPSources":                {MCP: mcpSourceAdmin},
-	"createMCPSource":               {MCP: mcpSourceAdmin},
-	"getMCPSource":                  {MCP: mcpSourceAdmin},
-	"updateMCPSource":               {MCP: mcpSourceAdmin},
-	"deleteMCPSource":               {MCP: mcpSourceAdmin},
-	"discoverMCPSourceTools":        {MCP: mcpSourceAdmin},
-	"listMCPSourceTools":            {MCP: mcpSourceAdmin},
-	"approveReadOnlyMCPSourceTools": {MCP: mcpSourceAdmin},
-	"approveMCPSourceTool":          {MCP: mcpSourceAdmin},
-	"revokeMCPSourceTool":           {MCP: mcpSourceAdmin},
-	"listWebhooks":                  {MCP: webhookAdmin},
-	"createWebhook":                 {MCP: webhookAdmin},
-	"updateWebhook":                 {MCP: webhookAdmin},
-	"deleteWebhook":                 {MCP: webhookAdmin},
-	"rotateWebhookSecret":           {MCP: webhookAdmin},
-	"testWebhook":                   {MCP: webhookAdmin},
-	"skipWebhookEvent":              {MCP: webhookAdmin},
-	"listWebhookDeliveries":         {MCP: webhookAdmin},
+// The observe CLI signs in only with a service-account key, so a rule that refuses keys explains a missing command.
+var exceptions = map[string]missing{
+	"DELETE /annotations/{id}":                                        {mcp: noDelete},
+	"DELETE /blocks/{id}":                                             {mcp: noDelete},
+	"DELETE /chats/{id}":                                              {mcp: noDelete},
+	"DELETE /chats/{id}/queued-turn":                                  {mcp: noDelete, cli: notBuilt},
+	"DELETE /dashboards/{id}":                                         {mcp: noDelete},
+	"DELETE /dashboards/{id}/public-links/{link_id}":                  {mcp: noDelete},
+	"DELETE /dashboards/{id}/star":                                    {cli: starsKeys},
+	"DELETE /datasources/{uid}":                                       {mcp: noDelete},
+	"DELETE /folders/{id}":                                            {mcp: noDelete},
+	"DELETE /grafana/{id}":                                            {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"DELETE /grants/{id}":                                             {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"DELETE /invites/{id}":                                            {mcp: noDelete},
+	"DELETE /mcp-sources/{uid}":                                       {mcp: mcpSources},
+	"DELETE /me/grants/{id}":                                          {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"DELETE /me/home-dashboard":                                       {cli: notBuilt},
+	"DELETE /messages/{message_id}":                                   {mcp: noDelete},
+	"DELETE /observations/{id}":                                       {mcp: noDelete},
+	"DELETE /observations/{id}/public-links/{link_id}":                {mcp: noDelete},
+	"DELETE /observations/{id}/rcas/{revision}":                       {mcp: noDelete},
+	"DELETE /outbound-domains/{domain}":                               {mcp: noDelete, cli: notBuilt},
+	"DELETE /prompts/{id}":                                            {mcp: noDelete, cli: notBuilt},
+	"DELETE /saved-searches/{id}":                                     {mcp: noDelete},
+	"DELETE /service-accounts/{id}":                                   {mcp: noDelete, cli: keysCannotManageKeys},
+	"DELETE /service-accounts/{id}/keys/{keyId}":                      {mcp: noDelete, cli: keysCannotManageKeys},
+	"DELETE /teams/{id}":                                              {mcp: noDelete},
+	"DELETE /teams/{id}/members/{user_id}":                            {mcp: noDelete},
+	"DELETE /threads/{thread_id}/share":                               {mcp: notBuilt},
+	"DELETE /users/{id}":                                              {mcp: noDelete, cli: notBuilt},
+	"DELETE /users/{id}/sessions":                                     {mcp: noDelete, cli: notBuilt},
+	"DELETE /webhooks/{id}":                                           {mcp: webhooksAdminOnly},
+	"GET /agent":                                                      {mcp: notBuilt},
+	"GET /agents":                                                     {mcp: notBuilt, cli: notBuilt},
+	"GET /agents/runs":                                                {mcp: notBuilt, cli: notBuilt},
+	"GET /agents/working":                                             {mcp: notBuilt, cli: notBuilt},
+	"GET /assets/geojson":                                             {mcp: browserAssets, cli: browserAssets},
+	"GET /assets/image":                                               {mcp: browserAssets, cli: browserAssets},
+	"GET /audit/export":                                               {mcp: notBuilt},
+	"GET /auth/callback":                                              {mcp: authOutside, cli: authOutside},
+	"GET /auth/login":                                                 {mcp: authOutside, cli: authOutside},
+	"GET /auth/session":                                               {mcp: authOutside, cli: authOutside},
+	"GET /blocks/{id}/data":                                           {mcp: notBuilt, cli: notBuilt},
+	"GET /chats/{id}/pins":                                            {mcp: notBuilt, cli: pinsKeys},
+	"GET /dashboards/tags":                                            {mcp: notBuilt},
+	"GET /dashboards/{id}/events":                                     {mcp: notBuilt, cli: notBuilt},
+	"GET /dashboards/{id}/import":                                     {mcp: notBuilt, cli: notBuilt},
+	"GET /dashboards/{id}/revisions":                                  {mcp: notBuilt},
+	"GET /dashboards/{id}/revisions/{revision_id}":                    {mcp: notBuilt},
+	"GET /dashboards/{id}/suggestions/{suggestion_id}":                {mcp: notBuilt, cli: notBuilt},
+	"GET /dashboards/{id}/versions/{version}/panels/{panel_id}/data":  {mcp: notBuilt, cli: notBuilt},
+	"GET /dashboards/{id}/versions/{version}/variables/{name}/values": {mcp: notBuilt, cli: notBuilt},
+	"GET /datasources/{uid}/access-requests":                          {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"GET /datasources/{uid}/config":                                   {mcp: notBuilt},
+	"GET /datasources/{uid}/tail":                                     {mcp: notBuilt},
+	"GET /findings":                                                   {mcp: notBuilt, cli: notBuilt},
+	"GET /findings/{id}":                                              {mcp: notBuilt, cli: notBuilt},
+	"GET /findings/{id}/panels/{panel_id}/data":                       {mcp: notBuilt, cli: notBuilt},
+	"GET /folders/{id}":                                               {mcp: notBuilt, cli: notBuilt},
+	"GET /folders/{id}/permissions":                                   {mcp: notBuilt},
+	"GET /grafana":                                                    {mcp: peoplesDecisions, cli: notBuilt},
+	"GET /grafana/resolve/{uid}":                                      {mcp: peoplesDecisions},
+	"GET /grafana/{id}":                                               {mcp: peoplesDecisions, cli: notBuilt},
+	"GET /grafana/{id}/datasources":                                   {mcp: peoplesDecisions, cli: notBuilt},
+	"GET /grafana/{id}/folders":                                       {mcp: peoplesDecisions},
+	"GET /grafana/{id}/imports/{sync_id}":                             {mcp: peoplesDecisions},
+	"GET /grants":                                                     {mcp: notBuilt, cli: notBuilt},
+	"GET /imports":                                                    {mcp: notBuilt, cli: notBuilt},
+	"GET /inbox":                                                      {cli: notBuilt},
+	"GET /instance":                                                   {mcp: notBuilt},
+	"GET /invites":                                                    {mcp: notBuilt},
+	"GET /jobs":                                                       {mcp: notBuilt, cli: notBuilt},
+	"GET /mcp-sources":                                                {mcp: notBuilt},
+	"GET /mcp-sources/{uid}":                                          {mcp: notBuilt},
+	"GET /mcp-sources/{uid}/tools":                                    {mcp: notBuilt},
+	"GET /me":                                                         {mcp: notBuilt},
+	"GET /me/grants":                                                  {mcp: notBuilt, cli: notBuilt},
+	"GET /me/home-dashboard":                                          {cli: notBuilt},
+	"GET /news":                                                       {mcp: notBuilt, cli: notBuilt},
+	"GET /oauth/requests/{id}":                                        {mcp: browserBound, cli: browserBound},
+	"GET /observe/{id}/build/panels/{panel_id}/data":                  {mcp: notBuilt, cli: notBuilt},
+	"GET /observe/{id}/build/variables/{name}/values":                 {mcp: notBuilt, cli: notBuilt},
+	"GET /observe/{id}/share-targets":                                 {mcp: notBuilt, cli: notBuilt},
+	"GET /outbound-domains":                                           {mcp: notBuilt, cli: notBuilt},
+	"GET /prompts":                                                    {mcp: notBuilt},
+	"GET /proposals/{id}/panels/{panel_id}/data":                      {mcp: notBuilt, cli: notBuilt},
+	"GET /proposals/{id}/variables/{name}/values":                     {mcp: notBuilt, cli: notBuilt},
+	"GET /provision":                                                  {mcp: notBuilt, cli: notBuilt},
+	"GET /provision/applied":                                          {mcp: notBuilt},
+	"GET /public/{token}":                                             {mcp: publicRoutes, cli: publicRoutes},
+	"GET /public/{token}/panels/{panel_id}/data":                      {mcp: publicRoutes, cli: publicRoutes},
+	"GET /public/{token}/rca":                                         {mcp: publicRoutes, cli: publicRoutes},
+	"GET /public/{token}/rca/snapshots/{snapshot_id}":                 {mcp: publicRoutes, cli: publicRoutes},
+	"GET /public/{token}/variables/{name}/values":                     {mcp: publicRoutes, cli: publicRoutes},
+	"GET /repairs":                                                    {mcp: notBuilt, cli: notBuilt},
+	"GET /service-accounts":                                           {mcp: notBuilt, cli: keysCannotManageKeys},
+	"GET /service-accounts/{id}/keys":                                 {mcp: notBuilt, cli: keysCannotManageKeys},
+	"GET /signals/changed":                                            {mcp: notBuilt, cli: notBuilt},
+	"GET /signals/services":                                           {mcp: notBuilt, cli: notBuilt},
+	"GET /signals/suggestions":                                        {mcp: notBuilt, cli: notBuilt},
+	"GET /snapshots/{id}":                                             {mcp: notBuilt, cli: notBuilt},
+	"GET /stars":                                                      {cli: starsKeys},
+	"GET /teams":                                                      {mcp: notBuilt},
+	"GET /users":                                                      {mcp: notBuilt},
+	"GET /webhooks":                                                   {mcp: webhooksAdminOnly},
+	"GET /webhooks/{id}/deliveries":                                   {mcp: webhooksAdminOnly},
+	"PATCH /datasources/{uid}":                                        {mcp: notBuilt},
+	"PATCH /grafana/{id}":                                             {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"PATCH /mcp-sources/{uid}":                                        {mcp: mcpSources},
+	"PATCH /me/grants/{id}":                                           {mcp: notBuilt, cli: notBuilt},
+	"PATCH /prompts/{id}":                                             {mcp: notBuilt, cli: notBuilt},
+	"PATCH /service-accounts/{id}":                                    {mcp: notBuilt, cli: keysCannotManageKeys},
+	"PATCH /users/{id}":                                               {mcp: notBuilt, cli: notBuilt},
+	"PATCH /webhooks/{id}":                                            {mcp: webhooksAdminOnly},
+	"POST /auth/logout":                                               {mcp: authOutside, cli: authOutside},
+	"POST /chats/{id}/pins":                                           {mcp: notBuilt, cli: pinsKeys},
+	"POST /dashboards":                                                {cli: notBuilt},
+	"POST /dashboards/{id}/actions":                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /dashboards/{id}/suggestions":                               {mcp: notBuilt, cli: notBuilt},
+	"POST /dashboards/{id}/versions":                                  {cli: notBuilt},
+	"POST /dashboards/{id}/viewers":                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /dashboards/{id}/views":                                     {mcp: notBuilt, cli: viewsPeopleOnly},
+	"POST /datasource-access-requests/{id}/decline":                   {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /datasource-access-requests/{id}/grant":                     {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /datasources":                                               {mcp: notBuilt},
+	"POST /datasources/test":                                          {mcp: notBuilt},
+	"POST /datasources/{uid}/access-requests":                         {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /datasources/{uid}/log-volume":                              {mcp: notBuilt},
+	"POST /datasources/{uid}/preview":                                 {mcp: notBuilt, cli: notBuilt},
+	"POST /findings/{id}/dashboard":                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /grafana":                                                   {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /grafana/link":                                              {mcp: peoplesDecisions, cli: notBuilt},
+	"POST /grafana/{id}/imports":                                      {mcp: peoplesDecisions},
+	"POST /grafana/{id}/imports/{sync_id}/cancel":                     {mcp: peoplesDecisions, cli: notBuilt},
+	"POST /grafana/{id}/test":                                         {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /health/repairs":                                            {mcp: notBuilt},
+	"POST /imports/preview":                                           {mcp: notBuilt},
+	"POST /inbox/read":                                                {mcp: notBuilt, cli: notBuilt},
+	"POST /invites":                                                   {mcp: notBuilt},
+	"POST /mcp-sources":                                               {mcp: mcpSources},
+	"POST /mcp-sources/{uid}/discover":                                {mcp: mcpSources},
+	"POST /mcp-sources/{uid}/tools/approve-read-only":                 {mcp: mcpSources},
+	"POST /mcp-sources/{uid}/tools/{name}/approve":                    {mcp: mcpSources},
+	"POST /mcp-sources/{uid}/tools/{name}/revoke":                     {mcp: mcpSources},
+	"POST /oauth/requests/{id}/approve":                               {mcp: browserBound, cli: browserBound},
+	"POST /oauth/requests/{id}/deny":                                  {mcp: browserBound, cli: browserBound},
+	"POST /observations/{id}/blocks/preview":                          {mcp: notBuilt, cli: notBuilt},
+	"POST /observe/{id}/build/save":                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /observe/{id}/resume":                                       {mcp: notBuilt},
+	"POST /outbound-domains":                                          {mcp: notBuilt, cli: notBuilt},
+	"POST /prompts":                                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /provision/apply":                                           {mcp: notBuilt},
+	"POST /provision/run":                                             {mcp: notBuilt, cli: notBuilt},
+	"POST /repairs":                                                   {mcp: notBuilt, cli: notBuilt},
+	"POST /service-accounts":                                          {mcp: notBuilt, cli: keysCannotManageKeys},
+	"POST /service-accounts/{id}/keys":                                {mcp: notBuilt, cli: keysCannotManageKeys},
+	"POST /teams":                                                     {mcp: notBuilt},
+	"POST /threads/{thread_id}/read":                                  {mcp: notBuilt, cli: notBuilt},
+	"POST /users/{id}/deactivate":                                     {mcp: notBuilt, cli: notBuilt},
+	"POST /users/{id}/reactivate":                                     {mcp: notBuilt, cli: notBuilt},
+	"POST /webhooks":                                                  {mcp: webhooksAdminOnly},
+	"POST /webhooks/{id}/secret":                                      {mcp: webhooksAdminOnly},
+	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},
+	"POST /webhooks/{id}/test":                                        {mcp: webhooksAdminOnly},
+	"PUT /chats/{id}/queued-turn":                                     {mcp: notBuilt, cli: notBuilt},
+	"PUT /dashboards/{id}/star":                                       {cli: starsKeys},
+	"PUT /folders/{id}/permissions":                                   {mcp: notBuilt},
+	"PUT /inbox/items/{seq}":                                          {cli: notBuilt},
+	"PUT /me/home-dashboard":                                          {cli: notBuilt},
+	"PUT /teams/{id}/members/{user_id}":                               {mcp: notBuilt},
 }

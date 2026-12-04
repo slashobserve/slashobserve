@@ -1,0 +1,345 @@
+package egress
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"io"
+	"math"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"reflect"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/slashobserve/slashobserve/internal/egress/domains"
+)
+
+type mutableList struct {
+	mu   sync.Mutex
+	list domains.List
+}
+
+func (m *mutableList) Allowed(context.Context) (domains.List, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.list, nil
+}
+
+func (m *mutableList) set(t *testing.T, patterns ...string) {
+	t.Helper()
+	var list domains.List
+	for _, p := range patterns {
+		pattern, err := domains.ParsePattern(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list = append(list, pattern)
+	}
+	m.mu.Lock()
+	m.list = list
+	m.mu.Unlock()
+}
+
+// reachable dials a loopback TLS server with the guarded transport too, which only an in-package test can do.
+func reachable(t *testing.T, allow Allowlist, handler http.Handler) *Client {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true, IsCA: true, DNSNames: []string{"example.com", "*.example.com"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leaf, _ := x509.ParseCertificate(der)
+	pool := x509.NewCertPool()
+	pool.AddCert(leaf)
+	srv := httptest.NewUnstartedServer(handler)
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	open := dialer(refuseMetadata, srv.Listener.Addr().String())
+	return newClient(allow, Options{UserAgent: "T/1", CacheTTL: time.Hour}, open, open, open, pool)
+}
+
+func TestBlockedCoversEveryPrivateAndReservedRange(t *testing.T) {
+	t.Parallel()
+	for addr, want := range map[string]bool{
+		"127.0.0.1": true, "10.0.0.1": true, "172.31.255.255": true, "192.168.0.1": true, "169.254.1.1": true,
+		"0.1.2.3": true, "100.64.0.1": true, "100.127.255.255": true, "192.0.0.1": true, "192.0.2.1": true,
+		"198.18.0.1": true, "198.19.255.255": true, "198.51.100.1": true, "203.0.113.1": true, "224.0.0.1": true,
+		"240.0.0.1": true, "255.255.255.255": true, "::1": true, "fc00::1": true, "fe80::1": true, "ff01::1": true,
+		"ff05::1": true, "64:ff9b::a00:1": true, "64:ff9b:1::1": true, "2001:db8::1": true, "2002::1": true,
+		"fec0::1": true, "::ffff:10.0.0.1": true, "fd00:ec2::254": true,
+		"8.8.8.8": false, "100.63.255.255": false, "100.128.0.0": false, "172.32.0.1": false, "198.20.0.1": false,
+		"2606:4700::1111": false, "::ffff:8.8.8.8": false,
+	} {
+		if got := blocked(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("%s: got %v", addr, got)
+		}
+	}
+	if !errors.Is(refuseBlocked("tcp", "not an address", nil), ErrBlockedAddress) || refuseBlocked("tcp", "8.8.8.8:443", nil) != nil {
+		t.Fatal("the dial control misread an address")
+	}
+}
+
+func TestAFetchIsCachedPerURLAcceptAndSize(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	var seen http.Header
+	c := reachable(t, allowAll(t), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		seen = r.Header.Clone()
+		w.Header().Set("Content-Type", "Image/PNG; charset=latin1")
+		_, _ = io.WriteString(w, "png")
+	}))
+	req := Request{URL: "https://img.example.com/a.png#x", Accept: []string{"image/png", "image/gif"}}
+	first, err := c.Fetch(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Response{Body: []byte("png"), ContentType: "image/png", Charset: "latin1", FinalURL: "https://img.example.com/a.png", FetchedAt: first.FetchedAt}
+	if !reflect.DeepEqual(first, want) || first.FetchedAt.IsZero() {
+		t.Fatalf("got %+v", first)
+	}
+	if seen.Get("User-Agent") != "T/1" || seen.Get("Accept") != "image/png, image/gif" {
+		t.Fatalf("headers %v", seen)
+	}
+	first.Body[0] = 'X'
+	again, err := c.Fetch(t.Context(), Request{URL: "https://img.example.com/a.png", Accept: req.Accept})
+	if err != nil || string(again.Body) != "png" || !again.FetchedAt.Equal(first.FetchedAt) || hits.Load() != 1 {
+		t.Fatalf("cache: %+v %v hits=%d", again, err, hits.Load())
+	}
+	if _, err := c.Fetch(t.Context(), Request{URL: req.URL, Accept: req.Accept, MaxBytes: 10}); err != nil || hits.Load() != 2 {
+		t.Fatalf("a different size limit shared the entry: %v hits=%d", err, hits.Load())
+	}
+}
+
+func allowAll(t *testing.T) *mutableList {
+	t.Helper()
+	m := &mutableList{}
+	m.set(t, "*.example.com")
+	return m
+}
+
+func TestRedirectsStayOnTheAllowlistAndAreRecheckedOnACacheHit(t *testing.T) {
+	t.Parallel()
+	allow := allowAll(t)
+	var referers []string
+	var mu sync.Mutex
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		referers = append(referers, r.Referer())
+		mu.Unlock()
+		switch r.Host {
+		case "start.example.com":
+			http.Redirect(w, r, "https://cdn.example.com/final", http.StatusFound)
+		case "loop.example.com":
+			http.Redirect(w, r, "https://loop.example.com/again", http.StatusFound)
+		case "off.example.com":
+			http.Redirect(w, r, "https://evil.example.org/", http.StatusFound)
+		case "plain.example.com":
+			http.Redirect(w, r, "http://plain.example.com/", http.StatusFound)
+		default:
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, "done")
+		}
+	})
+	c := reachable(t, allow, mux)
+	fetch := func(host string) (Response, error) {
+		return c.Fetch(t.Context(), Request{URL: "https://" + host + "/", Accept: []string{"text/plain"}})
+	}
+	got, err := fetch("start.example.com")
+	if err != nil || got.FinalURL != "https://cdn.example.com/final" || string(got.Body) != "done" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	mu.Lock()
+	if strings.Join(referers, ",") != "," {
+		t.Fatalf("a redirect sent a Referer: %q", referers)
+	}
+	mu.Unlock()
+	for host, want := range map[string]error{
+		"loop.example.com":  &HostError{Host: "loop.example.com", Err: ErrUnavailable},
+		"off.example.com":   &HostError{Host: "evil.example.org", Err: ErrNotAllowed},
+		"plain.example.com": &HostError{Host: "plain.example.com", Err: ErrInvalidURL},
+	} {
+		if _, err := fetch(host); !reflect.DeepEqual(err, want) {
+			t.Errorf("%s: got %v, want %v", host, err, want)
+		}
+	}
+	allow.set(t, "start.example.com")
+	if _, err := fetch("start.example.com"); !reflect.DeepEqual(err, &HostError{Host: "cdn.example.com", Err: ErrNotAllowed}) {
+		t.Fatalf("a cached response through a removed host was served: %v", err)
+	}
+}
+
+func TestAResponseIsRefusedForItsStatusTypeOrSizeAndTheFailureIsCached(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "text/plain")
+		switch r.URL.Path {
+		case "/error":
+			w.WriteHeader(http.StatusInternalServerError)
+		case "/untyped":
+			w.Header().Del("Content-Type")
+			w.Header().Set("Content-Type", "")
+		case "/html":
+			w.Header().Set("Content-Type", "text/html")
+		case "/declared":
+			w.Header().Set("Content-Length", "11")
+			_, _ = io.WriteString(w, strings.Repeat("a", 11))
+		case "/streamed":
+			_, _ = io.WriteString(w, strings.Repeat("a", 6))
+			w.(http.Flusher).Flush()
+			_, _ = io.WriteString(w, strings.Repeat("a", 5))
+		case "/truncated":
+			w.Header().Set("Content-Length", "10")
+			_, _ = io.WriteString(w, "abc")
+		}
+	})
+	c := reachable(t, allowAll(t), mux)
+	host := "files.example.com"
+	for path, want := range map[string]error{
+		"/error":     ErrUnavailable,
+		"/untyped":   ErrContentType,
+		"/html":      ErrContentType,
+		"/declared":  ErrTooLarge,
+		"/streamed":  ErrTooLarge,
+		"/truncated": ErrUnavailable,
+	} {
+		req := Request{URL: "https://" + host + path, Accept: []string{"text/plain"}, MaxBytes: 10}
+		before := hits.Load()
+		for range 2 {
+			if _, err := c.Fetch(t.Context(), req); !reflect.DeepEqual(err, &HostError{Host: host, Err: want}) {
+				t.Errorf("%s: got %v", path, err)
+			}
+		}
+		if hits.Load() != before+1 {
+			t.Errorf("%s: the failure was not cached", path)
+		}
+	}
+}
+
+func TestClampBytesBoundsTheSizeLimit(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[int64]int64{-1: 1 << 20, 0: 1 << 20, 1: 1, 8 << 20: 8 << 20, 8<<20 + 1: 8 << 20} {
+		if got := clampBytes(in); got != want {
+			t.Errorf("%d: got %d", in, got)
+		}
+	}
+}
+
+func TestAFullClientWaitsOnlyAsLongAsTheCaller(t *testing.T) {
+	t.Parallel()
+	c := New(allowAll(t), Options{})
+	for range cap(c.slots) {
+		c.slots <- struct{}{}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := c.Fetch(ctx, Request{URL: "https://a.example.com/"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("fetch: got %v", err)
+	}
+	if _, err := c.FetchAuthorized(ctx, AuthorizedRequest{Request: Request{URL: "https://a.example.com/"}}); !errors.Is(err, context.Canceled) {
+		t.Errorf("authorized fetch: got %v", err)
+	}
+	if _, err := c.Send(ctx, SendRequest{Method: http.MethodPost, URL: "https://a.example.com/"}); !errors.Is(err, context.Canceled) {
+		t.Errorf("send: got %v", err)
+	}
+}
+
+func TestSendWithholdsCredentialsAndReportsTheStatus(t *testing.T) {
+	t.Parallel()
+	var seen *http.Request
+	var body string
+	c := reachable(t, allowAll(t), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Clone(context.Background())
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Retry-After", "30")
+		w.Header().Set("Location", "https://hooks.example.com/elsewhere")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+	}))
+	header := http.Header{
+		"Content-Type": {"application/json"}, "X-Signature": {"a", "b"}, "User-Agent": {"Spoof"},
+		"Authorization": {"Bearer x"}, "Proxy-Authorization": {"x"}, "Cookie": {"c=1"}, "Referer": {"https://x"},
+	}
+	got, err := c.Send(t.Context(), SendRequest{Method: http.MethodPut, URL: "https://hooks.example.com/in", Header: header, Body: []byte(`{"a":1}`)})
+	if err != nil || got != (SendResult{Status: http.StatusTemporaryRedirect, RetryAfter: 30 * time.Second}) {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if seen.Method != http.MethodPut || body != `{"a":1}` || seen.UserAgent() != "T/1" || !reflect.DeepEqual(seen.Header.Values("X-Signature"), []string{"a", "b"}) {
+		t.Fatalf("request %s %q %v", seen.Method, body, seen.Header)
+	}
+	for _, name := range []string{"Authorization", "Proxy-Authorization", "Cookie", "Referer"} {
+		if seen.Header.Get(name) != "" {
+			t.Errorf("%s was sent", name)
+		}
+	}
+	if _, err := c.Send(t.Context(), SendRequest{Method: http.MethodPost, URL: "https://hooks.example.com/in", Body: make([]byte, 64<<10+1)}); !reflect.DeepEqual(err, &HostError{Host: "hooks.example.com", Err: ErrTooLarge}) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := c.Send(t.Context(), SendRequest{Method: "BAD METHOD", URL: "https://hooks.example.com/in"}); !reflect.DeepEqual(err, &HostError{Host: "hooks.example.com", Err: ErrUnavailable}) {
+		t.Fatalf("got %v", err)
+	}
+	if got, err := c.Send(t.Context(), SendRequest{Method: http.MethodGet, URL: "https://hooks.example.com/in"}); err != nil || got.Status != http.StatusTemporaryRedirect {
+		t.Fatalf("got %+v %v", got, err)
+	}
+}
+
+func TestRetryAfterReadsSecondsOrADate(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for value, want := range map[string]time.Duration{
+		"":                              0,
+		"0":                             0,
+		"120":                           2 * time.Minute,
+		"4294967296":                    math.MaxInt32 * time.Second,
+		"99999999999999999999":          math.MaxInt32 * time.Second,
+		"-1":                            0,
+		"soon":                          0,
+		"Thu, 01 Jan 2026 00:01:30 GMT": 90 * time.Second,
+		"Wed, 31 Dec 2025 23:00:00 GMT": 0,
+	} {
+		h := http.Header{}
+		if value != "" {
+			h.Set("Retry-After", value)
+		}
+		if got := retryAfter(h, now); got != want {
+			t.Errorf("%q: got %v, want %v", value, got, want)
+		}
+	}
+}
+
+func TestACallerThatCancelsMidRequestGetsCanceledNotAHostError(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	c := reachable(t, allowAll(t), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-r.Context().Done()
+	}))
+	_, err := c.Send(ctx, SendRequest{Method: http.MethodPost, URL: "https://hooks.example.com/in"})
+	var hostErr *HostError
+	if !errors.Is(err, context.Canceled) || errors.As(err, &hostErr) {
+		t.Errorf("got %v", err)
+	}
+}

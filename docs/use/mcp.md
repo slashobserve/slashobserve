@@ -337,6 +337,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
 - Activity: `list_activity` reads the [activity](activity.md) log.
+- Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
 - Inbox: `list_inbox` and `set_inbox_item_done` read and clear a person's [inbox](inbox.md).
 - Access: `request_comment_access` asks for comment access and `list_access_requests` lists open requests.
 - Audit trail: six Admin-only tools read the [audit trail](../reference/audit-queries.md).
@@ -597,6 +598,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `create_dashboard` | Viewer |
 | `create_folder` | Viewer |
 | `create_observation` | Viewer |
+| `create_public_link` | Viewer |
 | `diff_dashboard_versions` | Viewer |
 | `discard_block` | Viewer |
 | `discard_proposal` | Viewer |
@@ -645,6 +647,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_observations` | Viewer |
 | `list_pinned_dashboards` | Viewer |
 | `list_proposals` | Viewer |
+| `list_public_links` | Viewer |
 | `list_rcas` | Viewer |
 | `list_runs` | Viewer |
 | `list_saved_searches` | Viewer |
@@ -1700,7 +1703,7 @@ Publishes an observation as the next immutable RCA revision; see [Observations](
 - It takes `observation_id` and answers with the `revision`, the number of `blocks` and `snapshots` it holds and the `observation_url`.
 - A failing panel answers `panel_failed` with the block it names.
 - The other refusals are `rca_limit`, `rca_unchanged`, `observation_changed`, `snapshot_too_large` and `personal_folder`.
-- It never creates a public link: a person does that, and no tool lists or revokes one either.
+- It never creates a public link: `create_public_link` does, when your person asks for one.
 
 #### `list_rcas` and `get_rca`
 
@@ -2038,6 +2041,29 @@ Marks one inbox item done by its `seq` from `list_inbox`, or brings it back with
 A done item leaves the default list, counts as read and stays done when the inbox is read, as the done button in the web app does.
 It answers like `PUT /api/v1/inbox/items/{seq}`.
 A service-account key gets `user_session_required`.
+
+### Public link tools
+
+A [public link](public-links.md) opens a dashboard, or one published RCA revision, read only for anyone who has its address, with no sign-in.
+Making one shows work to people outside the team, so a client makes one only when its person asks for it.
+Both tools need Manage on the folder, checked as the HTTP API checks it, for a person's connection and for a service-account key alike.
+Neither is offered in a run, so an agent working a run never creates or lists a link.
+No tool revokes a link, because no MCP tool deletes anything: a person revokes it in the web app, over the HTTP API or with `observe dashboards public-links revoke` or `observe o rca-links revoke`.
+
+#### `create_public_link`
+
+Creates a link and answers with the `link` and its `url`, which is shown only in this answer.
+
+- It takes exactly one of `dashboard_id` and `observation_id`; `observation_id` needs the `revision` from `list_rcas`.
+- A dashboard link also takes `label` (up to 80 characters), `variables` (`frozen`, the default, or `free`) and `selections`, and always shows the dashboard's latest version.
+- Both take `expires_at`, an RFC 3339 time, and a link without one never expires.
+- A dashboard or observation the caller cannot see answers `not_found`, the same as an unknown id, and one it can see without Manage answers `forbidden_role` with `needed_access`.
+- The other refusals are `personal_folder`, `admins_only_folder`, `user_scoped`, `invalid_expiry`, `unknown_variable`, `selection_not_allowed`, `variable_options_unavailable` and `too_many_links`.
+
+#### `list_public_links`
+
+Lists the links of a dashboard, or of one RCA revision with `observation_id` and `revision`, newest first, without their addresses, as the HTTP API returns them.
+It needs Manage on the folder and answers with the same refusals.
 
 ### Audit tools
 

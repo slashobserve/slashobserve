@@ -6,12 +6,9 @@ import (
 	"github.com/slashobserve/slashobserve/api/apitest"
 )
 
-func TestLoadParsesTheDocumentOnceAndKeepsItValid(t *testing.T) {
-	first := apitest.Load(t)
-	if first.Paths.Len() == 0 {
-		t.Fatal("the document has no paths")
-	}
-	if second := apitest.Load(t); first != second {
-		t.Fatal("Load parsed the document again")
+func TestTheDocumentIsLoadedOnceAndShared(t *testing.T) {
+	t.Parallel()
+	if second, err := apitest.Document(t.Context()); err != nil || apitest.Load(t) != second {
+		t.Fatalf("Document loaded the contract twice or failed: %v", err)
 	}
 }

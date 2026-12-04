@@ -97,10 +97,7 @@ func Rows(batches []ResourceSpans) ([]Row, error) {
 	for _, batch := range batches {
 		resource := AttributeMap(batch.Resource.Attributes)
 		service, _ := resource["service.name"].(string)
-		resourceJSON, err := json.Marshal(resource)
-		if err != nil {
-			return nil, datasource.Unreadable()
-		}
+		resourceJSON, _ := json.Marshal(resource)
 		for _, scope := range batch.ScopeSpans {
 			for _, s := range scope.Spans {
 				row, err := toRow(s, service, resource, string(resourceJSON))

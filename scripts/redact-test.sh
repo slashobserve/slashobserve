@@ -1,41 +1,74 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/redact.sh
-. "$here/redact.sh"
-failures=0
+. "$ROOT/scripts/redact.sh"
 
-check() {
-  local input="$1" want="$2" got
+passed=0
+failed=0
+
+expect() {
+  local name="$1" input="$2" want="$3" got
   got="$(printf '%s\n' "$input" | redact)"
-  if [[ "$got" != "$want" ]]; then
-    echo "FAIL redact: $input" >&2
-    echo "  got:  $got" >&2
-    echo "  want: $want" >&2
-    failures=$((failures + 1))
+  if [[ "$got" == "$want" ]]; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    printf 'FAIL %s\n  input: %s\n  want:  %s\n  got:   %s\n' "$name" "$input" "$want" "$got"
   fi
 }
 
-for prefix in sok sot sob soa sor soc pub; do
-  check "token ${prefix}_AbC-12_xyz in a dump" "token ${prefix}_[redacted] in a dump"
-done
-check "Authorization: Bearer abc.def" "Authorization: [redacted]"
-check "curl -H 'Bearer abc.def'" "curl -H 'Bearer [redacted]'"
-check "postgres://user:pw@db:5432/x" "postgres://[redacted]@db:5432/x"
-check '{"api_key":"abc","tokens":12}' '{"api_key":"[redacted]","tokens":12}'
-check "GET /callback?code=xyz&state=1" "GET /callback?code=[redacted]&state=1"
-check "--password hunter2" "--password [redacted]"
-check "so_session abc" "so_session [redacted]"
-check "the soft_limit and a plain word stay" "the soft_limit and a plain word stay"
+expect "credentials in a URL are hidden and the host kept" \
+  'DATABASE_URL=postgres://slashobserve:hunter2@postgres:5432/db' \
+  'DATABASE_URL=postgres://[redacted]@postgres:5432/db'
+expect "every token prefix the server mints is hidden in any case" \
+  'sok_AbC1-_x SOT_abc sob_1 soa_2 sor_3 soc_4 pub_5' \
+  'sok_[redacted] SOT_[redacted] sob_[redacted] soa_[redacted] sor_[redacted] soc_[redacted] pub_[redacted]'
+expect "words that only look like a token prefix are kept" \
+  'sox_6 isok_7 republic_8' \
+  'sox_6 isok_7 republic_8'
+expect "a bearer token is hidden" \
+  'curl -H "X: Bearer eyJ.abc-def~+/="' \
+  'curl -H "X: Bearer [redacted]"'
+expect "an authorization header loses its whole value" \
+  'Authorization: Basic dXNlcjpwYXNz' \
+  'Authorization: [redacted]'
+expect "quoted header values are hidden inside their quotes" \
+  "{\"authorization\": \"Bearer abc\", \"Cookie\": 'so_session=abc; other=1', \"x-api-key\": \"k\\\"ey\"}" \
+  "{\"authorization\": \"[redacted]\", \"Cookie\": '[redacted]', \"x-api-key\": \"[redacted]\"}"
+expect "a set-cookie header is hidden" \
+  'set-cookie: so_session=abc; Path=/; HttpOnly' \
+  'set-cookie: [redacted]'
+expect "a session cookie written with a space is hidden" \
+  'cookie so_session abcdef' \
+  'cookie so_session [redacted]'
+expect "a password flag is hidden in both spellings" \
+  'psql --password secret --password=other' \
+  'psql --password [redacted] --password [redacted]'
+expect "secret-named settings are hidden whether quoted or not" \
+  "password=hunter2 client_secret: abc DB_PASSWORD='p w' \"api_key\": \"xyz\" private-key=k access_key=a" \
+  "password=[redacted] client_secret: [redacted] DB_PASSWORD='[redacted]' \"api_key\": \"[redacted]\" private-key=[redacted] access_key=[redacted]"
+expect "token counts stay readable while a token value is hidden" \
+  '{"input_tokens": 120, "output_tokens":5, "token": 4, "max_tokens": "x"}' \
+  '{"input_tokens": 120, "output_tokens":5, "token": [redacted], "max_tokens": "[redacted]"}'
+expect "an OAuth code in a query string is hidden and the rest kept" \
+  'GET /callback?state=xyz&code=abc123#frag' \
+  'GET /callback?state=xyz&code=[redacted]#frag'
+expect "an already redacted value is left alone" \
+  'token=[redacted] stays' \
+  'token=[redacted] stays'
+expect "a line with nothing secret is unchanged" \
+  'GET /api/v1/dashboards 200 in 42 ms' \
+  'GET /api/v1/dashboards 200 in 42 ms'
 
-got="$(printf 'held secret-value-1\n' | REDACT_LITERAL=secret-value-1 redact)"
-[[ "$got" == "held [redacted]" ]] || {
-  echo "FAIL redact: REDACT_LITERAL hides the given value, got: $got" >&2
-  failures=$((failures + 1))
-}
-
-if ((failures > 0)); then
-  exit 1
+literal="$(REDACT_LITERAL='my.literal+value' bash -c '. "$1"; printf "x my.literal+value y\n" | redact' _ "$ROOT/scripts/redact.sh")"
+if [[ "$literal" == 'x [redacted] y' ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1))
+  printf 'FAIL REDACT_LITERAL hides one more exact value\n  got: %s\n' "$literal"
 fi
-echo "redact tests passed"
+
+printf 'redact-test.sh: %d passed, %d failed\n' "$passed" "$failed"
+((failed == 0))

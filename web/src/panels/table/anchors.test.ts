@@ -1,160 +1,149 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import { edgeHeight } from "../list-anchors"
-
+import type { Anchor } from "../anchors"
 import { hitTest, locate, reveal, type TableAnchorLayout } from "./anchors"
 
-const layout: TableAnchorLayout = {
-  body: { width: 400, height: 200 },
-  gridBottom: 160,
-  header: { y: 0, height: 32 },
-  columns: [
-    { name: "service", left: 0, width: 100, dimension: true },
-    { name: "span", left: 100, width: 150, dimension: true },
-    { name: "errors", left: 250, width: 100, dimension: false },
-  ],
-  rows: [
-    { top: 32, height: 25, cells: ["frontend", "HTTP POST", "1,318"] },
-    { top: 57, height: 25, cells: ["payments", "authorize_card", "440"] },
-  ],
+const pos = { x: 0, y: 0 }
+
+function layout(extra: Partial<TableAnchorLayout> = {}): TableAnchorLayout {
+  return {
+    body: { width: 300, height: 200 },
+    gridBottom: 150,
+    header: { y: 0, height: 20 },
+    columns: [
+      { name: "host", left: 0, width: 100, dimension: true },
+      { name: "cpu", left: 100, width: 100, dimension: false },
+      { name: "", left: 200, width: 100, dimension: false },
+    ],
+    rows: [
+      { top: 20, height: 20, cells: ["a", "1", "x"] },
+      { top: 40, height: 20, cells: ["", "2", ""] },
+    ],
+    ...extra,
+  }
 }
 
-describe("table hitTest", () => {
-  it("names a column from its header", () => {
-    expect(hitTest(layout, { x: 300, y: 10 })).toEqual({
-      kind: "column",
-      pos: { x: 0.75, y: 0.05 },
-      column: "errors",
+describe("table hit test", () => {
+  it.each<[string, { x: number; y: number }, Partial<Anchor> | null]>([
+    [
+      "names a column from its header",
+      { x: 150, y: 10 },
+      { kind: "column", column: "cpu" },
+    ],
+    ["finds no column right of the last header", { x: 350, y: 10 }, null],
+    [
+      "names a row by its dimension and the value under the pointer",
+      { x: 150, y: 30 },
+      { kind: "row", row: { host: "a" }, shown: "1" },
+    ],
+    [
+      "names a row without the value of a dimension cell",
+      { x: 50, y: 30 },
+      { kind: "row", row: { host: "a" } },
+    ],
+    [
+      "names a row by every cell when its dimensions are empty",
+      { x: 250, y: 50 },
+      { kind: "row", row: { host: "", cpu: "2" } },
+    ],
+    ["finds nothing below the rows", { x: 50, y: 120 }, null],
+  ])("%s", (_, point, anchor) => {
+    const found = hitTest(layout(), point)
+    if (anchor === null) expect(found).toBeNull()
+    else expect(found).toMatchObject(anchor)
+  })
+
+  it("reads a row without a header and finds nothing for a row without names", () => {
+    const headless = layout({ header: null })
+    expect(hitTest(headless, { x: 150, y: 10 })).toBeNull()
+    expect(hitTest(layout(), { x: 350, y: 10 })).toBeNull()
+    expect(
+      hitTest(layout({ rows: [{ top: 20, height: 20, cells: [""] }] }), {
+        x: 250,
+        y: 30,
+      })
+    ).toMatchObject({ row: { host: "", cpu: "" } })
+    expect(hitTest(headless, { x: 150, y: 30 })).toMatchObject({ kind: "row" })
+    const unnamed = layout({
+      columns: [{ name: "", left: 0, width: 100, dimension: false }],
+      rows: [{ top: 20, height: 20, cells: ["a"] }],
     })
-  })
-
-  it("names a row by its dimension cells", () => {
-    expect(hitTest(layout, { x: 20, y: 60 })).toEqual({
-      kind: "row",
-      pos: { x: 0.05, y: 0.3 },
-      row: { service: "payments", span: "authorize_card" },
-    })
-  })
-
-  it("keeps the value of a measure cell under the pointer as shown", () => {
-    expect(hitTest(layout, { x: 300, y: 60 })).toMatchObject({
-      kind: "row",
-      row: { service: "payments", span: "authorize_card" },
-      shown: "440",
-    })
-  })
-
-  it("uses every column when none is a dimension", () => {
-    const flat = {
-      ...layout,
-      columns: layout.columns.map((column) => ({
-        ...column,
-        dimension: false,
-      })),
-    }
-    expect(hitTest(flat, { x: 20, y: 40 })).toMatchObject({
-      row: { service: "frontend", span: "HTTP POST", errors: "1,318" },
-    })
-  })
-
-  it("returns null below the last row and beside the columns", () => {
-    expect(hitTest(layout, { x: 20, y: 150 })).toBeNull()
-    expect(hitTest(layout, { x: 380, y: 10 })).toBeNull()
-  })
-
-  it("reads a body row when the table has no header", () => {
-    const bare = { ...layout, header: null }
-    expect(hitTest(bare, { x: 20, y: 40 })?.kind).toBe("row")
+    expect(hitTest(unnamed, { x: 50, y: 30 })).toBeNull()
   })
 })
 
-describe("table locate", () => {
-  const pos = { x: 0, y: 0 }
-
-  it("finds a row by its dimension labels", () => {
-    expect(
-      locate(layout, {
-        kind: "row",
-        pos,
-        row: { service: "payments", span: "authorize_card" },
-      })
-    ).toEqual({ x: 0, y: 57, width: 400, height: 25 })
+describe("table anchors on the drawn table", () => {
+  const revealRow = vi.fn()
+  const table = layout({
+    elsewhere: [{ key: "row-7", cells: ["z", "9", ""] }],
+    reveal: revealRow,
   })
 
-  it("finds a cell and a column", () => {
+  it.each<
+    [
+      string,
+      Anchor,
+      { x: number; y: number; width: number; height: number } | null,
+    ]
+  >([
+    [
+      "places a column at its header",
+      { kind: "column", pos, column: "cpu" },
+      { x: 100, y: 0, width: 100, height: 20 },
+    ],
+    ["finds no unknown column", { kind: "column", pos, column: "mem" }, null],
+    [
+      "places a row across the table",
+      { kind: "row", pos, row: { host: "a" } },
+      { x: 0, y: 20, width: 300, height: 20 },
+    ],
+    [
+      "places a cell in its row and column",
+      { kind: "cell", pos, row: { host: "a" }, column: "cpu" },
+      { x: 100, y: 20, width: 100, height: 20 },
+    ],
+    [
+      "finds no cell of an unknown column",
+      { kind: "cell", pos, row: { host: "a" }, column: "mem" },
+      null,
+    ],
+    [
+      "points at the grid bottom for a row elsewhere",
+      { kind: "row", pos, row: { host: "z" } },
+      { x: 0, y: 148, width: 300, height: 2 },
+    ],
+    [
+      "finds no row that is nowhere",
+      { kind: "row", pos, row: { host: "q" } },
+      null,
+    ],
+    ["finds nothing for another kind", { kind: "point", pos }, null],
+  ])("%s", (_, anchor, rect) => {
+    const found = locate(table, anchor)
+    if (rect === null) expect(found).toBeNull()
+    else
+      expect(found).toMatchObject({ x: rect.x, y: rect.y, width: rect.width })
+  })
+
+  it("places a column at the top without a header", () => {
     expect(
-      locate(layout, {
-        kind: "cell",
-        pos,
-        row: { service: "frontend" },
-        column: "errors",
-      })
-    ).toEqual({ x: 250, y: 32, width: 100, height: 25 })
-    expect(locate(layout, { kind: "column", pos, column: "span" })).toEqual({
+      locate(layout({ header: null }), { kind: "column", pos, column: "cpu" })
+    ).toEqual({
       x: 100,
       y: 0,
-      width: 150,
-      height: 32,
+      width: 100,
+      height: 0,
     })
   })
 
-  it("points at the grid bottom edge, above the pagination bar, for a row on another page", () => {
-    const scrolled = {
-      ...layout,
-      elsewhere: [{ key: "r9", cells: ["search", "query", "12"] }],
-    }
-    expect(
-      locate(scrolled, { kind: "row", pos, row: { service: "search" } })
-    ).toEqual({ x: 0, y: 160 - edgeHeight, width: 400, height: edgeHeight })
-    const edge = locate(scrolled, {
-      kind: "row",
-      pos,
-      row: { service: "search" },
-    })
-    expect(edge ? edge.y + edge.height : 0).toBeLessThanOrEqual(
-      scrolled.gridBottom
+  it("reveals a row shown elsewhere and nothing else", () => {
+    expect(reveal(table, { kind: "row", pos, row: { host: "z" } })).toBe(true)
+    expect(revealRow).toHaveBeenCalledWith("row-7")
+    expect(reveal(table, { kind: "row", pos, row: { host: "a" } })).toBe(false)
+    expect(reveal(table, { kind: "row", pos, row: { host: "q" } })).toBe(false)
+    expect(reveal(table, { kind: "column", pos, column: "cpu" })).toBe(false)
+    expect(reveal(layout(), { kind: "row", pos, row: { host: "z" } })).toBe(
+      false
     )
-  })
-
-  it("returns null when the row or column is gone", () => {
-    expect(
-      locate(layout, { kind: "row", pos, row: { service: "search" } })
-    ).toBeNull()
-    expect(
-      locate(layout, { kind: "column", pos, column: "latency" })
-    ).toBeNull()
-  })
-})
-
-describe("table reveal", () => {
-  const pos = { x: 0, y: 0 }
-
-  it("asks the table to show a row that is scrolled out of view", () => {
-    const shown: string[] = []
-    const scrolled: TableAnchorLayout = {
-      ...layout,
-      elsewhere: [{ key: "r9", cells: ["search", "query", "12"] }],
-      reveal: (key) => shown.push(key),
-    }
-    expect(
-      reveal(scrolled, { kind: "row", pos, row: { service: "search" } })
-    ).toBe(true)
-    expect(shown).toEqual(["r9"])
-  })
-
-  it("does nothing for a row in view or a row that is gone", () => {
-    const shown: string[] = []
-    const scrolled: TableAnchorLayout = {
-      ...layout,
-      elsewhere: [],
-      reveal: (key) => shown.push(key),
-    }
-    expect(
-      reveal(scrolled, { kind: "row", pos, row: { service: "payments" } })
-    ).toBe(false)
-    expect(
-      reveal(scrolled, { kind: "row", pos, row: { service: "billing" } })
-    ).toBe(false)
-    expect(shown).toEqual([])
   })
 })

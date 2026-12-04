@@ -1,3 +1,0 @@
-{
-  "queries": [{ "query": "count(traces_span_metrics_calls_total) * 2" }]
-}

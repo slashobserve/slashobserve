@@ -63,7 +63,7 @@ export function traceNotes(meta: TraceMeta): string[] {
   return notes
 }
 
-export function traceSizeText(meta: TraceMeta): string | null {
+function traceSizeText(meta: TraceMeta): string | null {
   return meta.bytes === undefined || meta.bytes <= 0
     ? null
     : `about ${formatValue(meta.bytes, "decbytes", 0)}`

@@ -1,0 +1,242 @@
+package revisions
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+)
+
+func ids(list map[string]any) []string {
+	var out []string
+	for _, r := range list["requests"].([]any) {
+		out = append(out, r.(map[string]any)["id"].(string))
+	}
+	return out
+}
+
+func TestTheAgentShowsSpendOnlyToAdminsAndTheDailyLimitStopsNewRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithDailySpendLimit(1), WithModels([]string{"claude", "haiku"}))
+	ada, root := w.user("Ada", auth.RoleViewer), w.user("Root", auth.RoleAdmin)
+
+	info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK)
+	if info["available"] != true || info["model"] != "claude" || fmt.Sprint(info["models"]) != "[claude haiku]" || info["effort"] != "high" || info["today_cost_usd"] != nil || info["daily_max_cost_usd"] != nil {
+		t.Errorf("a viewer reads %v", info)
+	}
+	if got := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "model": "gpt"}, http.StatusBadRequest); got["code"] != CodeModelNotAllowed {
+		t.Errorf("an unlisted model = %v", got)
+	}
+	first := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "haiku"})
+	if first["model"] != "haiku" {
+		t.Errorf("model = %v", first["model"])
+	}
+	held := w.claim(builtin)
+	cost := 2.5
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError, Usage: &Usage{Provider: "anthropic", Model: "haiku", ModelCalls: 1, CostUSD: &cost}}); err != nil {
+		t.Fatal(err)
+	}
+	info = w.want(root, http.MethodGet, "/agent", nil, http.StatusOK)
+	if info["today_cost_usd"] != 2.5 || info["daily_max_cost_usd"] != 1.0 {
+		t.Errorf("an Admin reads %v", info)
+	}
+	if got := w.get(ada, first["id"].(string))["usage"].(map[string]any); got["model_calls"] != 1.0 {
+		t.Errorf("usage = %v", got)
+	}
+
+	over := w.ask(ada, "Why is search slow?")
+	w.noClaim(builtin)
+	got := w.get(ada, over)
+	if got["state"] != "failed" || got["failure_code"] != string(FailureDailySpendLimit) || len(got["steps"].([]any)) != 0 {
+		t.Errorf("a run over the daily limit = %v", got)
+	}
+	if limit := w.get(root, over)["daily_spend_limit_usd"]; limit != 1.0 {
+		t.Errorf("an Admin reads the limit as %v", limit)
+	}
+	if limit := w.get(ada, over)["daily_spend_limit_usd"]; limit != nil {
+		t.Errorf("the requester reads the limit as %v", limit)
+	}
+
+	if err := w.exec(`ALTER TABLE agent_requests RENAME COLUMN run_usage TO run_usage_gone`); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.want(root, http.MethodGet, "/agent", nil, http.StatusInternalServerError); got["code"] != "internal" {
+		t.Errorf("an unreadable spend = %v", got)
+	}
+}
+
+func TestAnUnavailableAgentTakesNoRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(s *Service) { s.builtInAgent = false })
+	ada := w.user("Ada", auth.RoleEditor)
+	if info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK); info["available"] != false || info["model"] != nil || fmt.Sprint(info["models"]) != "[]" {
+		t.Errorf("agent = %v", info)
+	}
+	for _, body := range []map[string]any{{"prompt": "x"}, {"prompt": "x", "kind": "investigate"}, {"prompt": "x", "kind": "revise", "dashboard_id": w.dashboard("D", pgtype.UUID{}).String()}} {
+		if got := w.want(ada, http.MethodPost, "/observe", body, http.StatusServiceUnavailable); got["code"] != "agent_unavailable" {
+			t.Errorf("%v = %v", body, got)
+		}
+	}
+}
+
+func TestTheRunListShowsOnlyWhatTheCallerMaySeeInPinnedThenNewestOrder(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, grace, root := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	oldest := w.ask(ada, "Why is checkout slow?")
+	middle := w.ask(ada, "Why is search 100% slow_ish?")
+	revise := w.start(ada, map[string]any{"prompt": "Add a latency panel", "kind": "revise", "dashboard_id": dash.String()})["id"].(string)
+	w.ask(grace, "Why is cart slow?")
+	newest := revise
+
+	pinned := w.want(ada, http.MethodPatch, "/observe/"+oldest, map[string]any{"pinned": true}, http.StatusOK)["request"].(map[string]any)
+	if pinned["pinned_at"] == nil {
+		t.Errorf("pinned = %v", pinned)
+	}
+	titled := w.want(ada, http.MethodPatch, "/observe/"+middle, map[string]any{"title": "  Search  "}, http.StatusOK)["request"].(map[string]any)
+	if titled["title"] != "Search" {
+		t.Errorf("titled = %v", titled["title"])
+	}
+	if got := w.want(ada, http.MethodPatch, "/observe/"+middle, map[string]any{"title": nil}, http.StatusOK)["request"].(map[string]any); got["title"] != "Why is search 100% slow_ish?" {
+		t.Errorf("a cleared title = %v", got["title"])
+	}
+	for _, body := range []any{map[string]any{}, map[string]any{"title": 5}, map[string]any{"title": strings.Repeat("t", 1000)}, `{`} {
+		w.want(ada, http.MethodPatch, "/observe/"+middle, body, http.StatusBadRequest)
+	}
+	w.want(grace, http.MethodPatch, "/observe/"+middle, map[string]any{"pinned": true}, http.StatusNotFound)
+	w.want(root, http.MethodPatch, "/observe/"+middle, map[string]any{"pinned": true}, http.StatusNotFound)
+
+	list := w.want(ada, http.MethodGet, "/observe", nil, http.StatusOK)
+	if got := fmt.Sprint(ids(list)); got != fmt.Sprint([]string{oldest, newest, middle}) {
+		t.Errorf("order = %s", got)
+	}
+	if s := list["summary"].(map[string]any); s["total"] != 3.0 || s["people"] != nil || list["next_cursor"] != nil {
+		t.Errorf("summary = %v", list)
+	}
+	var paged []string
+	cursor := ""
+	for range 4 {
+		page := w.want(ada, http.MethodGet, "/observe?limit=1"+cursor, nil, http.StatusOK)
+		paged = append(paged, ids(page)...)
+		if cursor != "" && page["summary"] != nil {
+			t.Errorf("a later page repeats the summary")
+		}
+		next, _ := page["next_cursor"].(string)
+		if next == "" {
+			break
+		}
+		cursor = "&cursor=" + url.QueryEscape(next)
+	}
+	if fmt.Sprint(paged) != fmt.Sprint([]string{oldest, newest, middle}) {
+		t.Errorf("paged = %v", paged)
+	}
+
+	chat := w.row(middle).ChatID.String()
+	for _, c := range []struct {
+		query string
+		want  []string
+	}{
+		{"q=" + url.QueryEscape("100% slow_"), []string{middle}},
+		{"q=cart", nil},
+		{"pinned=true", []string{oldest}},
+		{"pinned=false", []string{newest, middle}},
+		{"state=queued&state=running", []string{oldest, newest, middle}},
+		{"state=failed", nil},
+		{"dashboard_id=" + dash.String(), []string{newest}},
+		{"chat_id=" + chat, []string{middle}},
+		{"observation_id=" + chat, nil},
+		{"anchored=true", nil},
+		{"anchored=false&scope=mine", []string{oldest, newest, middle}},
+	} {
+		if got := ids(w.want(ada, http.MethodGet, "/observe?"+c.query, nil, http.StatusOK)); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s lists %v, want %v", c.query, got, c.want)
+		}
+	}
+	all := w.want(root, http.MethodGet, "/observe?scope=all", nil, http.StatusOK)
+	if s := all["summary"].(map[string]any); s["total"] != 4.0 || s["people"] != 2.0 || len(ids(all)) != 4 {
+		t.Errorf("all = %v", all["summary"])
+	}
+	page := w.want(root, http.MethodGet, "/observe?scope=all&limit=3", nil, http.StatusOK)
+	rest := w.want(root, http.MethodGet, "/observe?scope=all&limit=3&cursor="+url.QueryEscape(page["next_cursor"].(string)), nil, http.StatusOK)
+	if len(ids(page)) != 3 || len(ids(rest)) != 1 {
+		t.Errorf("all paged %v then %v", ids(page), ids(rest))
+	}
+	if got := w.want(ada, http.MethodGet, "/observe?scope=all", nil, http.StatusForbidden); got["code"] != "forbidden_role" {
+		t.Errorf("a non-Admin listing all = %v", got)
+	}
+	for _, q := range []string{"scope=team", "state=done", "q=", "pinned=yes", "dashboard_id=x", "observation_id=x", "anchored=1", "chat_id=x", "limit=0", "cursor=nope", "anchored=true&scope=all"} {
+		if got := w.want(root, http.MethodGet, "/observe?"+q, nil, http.StatusBadRequest); got["code"] != "invalid_request" {
+			t.Errorf("%s = %v", q, got)
+		}
+	}
+
+	w.want(grace, http.MethodDelete, "/observe/"+middle, nil, http.StatusNotFound)
+	w.want(ada, http.MethodDelete, "/observe/"+middle, nil, http.StatusNoContent)
+	if got := ids(w.want(ada, http.MethodGet, "/observe", nil, http.StatusOK)); fmt.Sprint(got) != fmt.Sprint([]string{oldest, newest}) {
+		t.Errorf("after archive = %v", got)
+	}
+	w.want(ada, http.MethodDelete, "/observe/nope", nil, http.StatusBadRequest)
+}
+
+func TestTheRunDeskAnswersTheSameRunsAsTheAPI(t *testing.T) {
+	t.Parallel()
+	b := &builds{}
+	w := newWorld(t, func(s *Service) { s.builds = b })
+	b.w = w
+	desk := NewRunDesk(w.svc, w.opts)
+	ada, grace := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor)
+	prompt := "Why is checkout slow?"
+	raw, err := desk.Start(t.Context(), ada, StartRequest{Prompt: &prompt})
+	if err != nil || !strings.Contains(string(raw), `"state":"queued"`) {
+		t.Fatalf("start = %s, %v", raw, err)
+	}
+	id := w.row(strings.Split(strings.Split(string(raw), `"id":"`)[1], `"`)[0]).ID
+	held := w.claim(builtin)
+	steps := NewSteps(w.d.DB, w.svc.logger)
+	for i := range 3 {
+		steps.RecordStep(t.Context(), held.Request, Step{At: time.Now(), Phase: "query", Tool: "query", Status: "ok", Message: fmt.Sprintf("step %d", i)})
+	}
+	run, err := desk.Run(t.Context(), id, ada, 2)
+	if err != nil || !strings.Contains(string(run), `"steps_truncated":true`) || strings.Contains(string(run), "step 0") || !strings.Contains(string(run), "step 2") {
+		t.Errorf("run = %s, %v", run, err)
+	}
+	if _, err := desk.Run(t.Context(), id, grace, 0); err == nil {
+		t.Errorf("another person read the run")
+	}
+	if build, err := desk.Build(t.Context(), id, ada); err != nil || !strings.Contains(string(build), `"planned_panels":3`) {
+		t.Errorf("build = %s, %v", build, err)
+	}
+	title := "Checkout"
+	pin := true
+	if out, err := desk.Update(t.Context(), id, ada, &title, false, &pin); err != nil || !strings.Contains(string(out), `"title":"Checkout"`) {
+		t.Errorf("update = %s, %v", out, err)
+	}
+	if list, err := desk.List(t.Context(), ada, ListFilter{Scope: ScopeMine}, 10, ""); err != nil || !strings.Contains(string(list), `"total":1`) {
+		t.Errorf("list = %s, %v", list, err)
+	}
+	if out, err := desk.Cancel(t.Context(), id, ada); err != nil || !strings.Contains(string(out), `"state":"canceling"`) {
+		t.Errorf("cancel = %s, %v", out, err)
+	}
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := desk.Retry(t.Context(), id, ada); err != nil || !strings.Contains(string(out), `"state":"queued"`) {
+		t.Errorf("retry = %s, %v", out, err)
+	}
+	if _, err := desk.Retry(t.Context(), id, ada); err == nil {
+		t.Errorf("a second retry was taken")
+	}
+	if err := desk.Archive(t.Context(), id, ada); err != nil {
+		t.Errorf("archive = %v", err)
+	}
+	if _, err := desk.Build(t.Context(), id, grace); err == nil {
+		t.Errorf("another person read the build")
+	}
+}

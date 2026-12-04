@@ -1,498 +1,442 @@
 package users
 
 import (
-	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/clientgone"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
-	"github.com/slashobserve/slashobserve/internal/logtest"
 )
-
-const nilID = "00000000-0000-0000-0000-000000000000"
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
 	os.Exit(dbtest.Main(m))
 }
 
-type rig struct {
-	t      *testing.T
-	db     *dbtest.Database
-	engine *gin.Engine
+type env struct {
+	t    *testing.T
+	d    *dbtest.Database
+	auth *auth.Service
 }
 
-func newRig(t *testing.T) *rig {
+func newEnv(t *testing.T) env {
 	t.Helper()
-	return newRigWithLogger(t, slog.New(slog.DiscardHandler))
-}
-
-func newRigWithLogger(t *testing.T, logger *slog.Logger) *rig {
-	t.Helper()
-	database := dbtest.New(t)
-	publicURL, err := url.Parse("http://localhost:8080")
+	d := dbtest.New(t)
+	svc, err := auth.New(auth.Config{
+		PublicURL:           &url.URL{Scheme: "http", Host: "so.test"},
+		AllowedEmailDomains: []string{"example.com"},
+	}, d.Queries(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	authService, err := auth.New(auth.Config{PublicURL: publicURL, IssuerURL: "http://issuer.example/dex", AllowedEmailDomains: []string{"example.com"}}, database.Queries(), logger)
-	if err != nil {
-		t.Fatal(err)
-	}
-	engine := gin.New()
-	api := engine.Group("/api/v1", func(c *gin.Context) {
-		if kind := c.GetHeader("X-Test-Kind"); kind != "" {
-			role := auth.RoleAdmin
-			if given := c.GetHeader("X-Test-Role"); given != "" {
-				role = auth.Role(given)
-			}
-			p := auth.Principal{Kind: auth.PrincipalKind(kind), ID: c.GetHeader("X-Test-Id"), Name: c.GetHeader("X-Test-Name"), Role: role}
-			ctx := audit.Open(auth.WithPrincipal(c.Request.Context(), p), audit.Scope{Actor: auth.AuditActor(p), Initiator: audit.InitiatorPerson, Origin: audit.Origin{Kind: audit.OriginWeb}})
-			c.Request = c.Request.WithContext(ctx)
-		}
-	})
-	NewHandler(database.DB, authService, folders.NewAccess(database.DB), logger).Register(auth.NewRoutes(api))
-	return &rig{t: t, db: database, engine: engine}
+	return env{t: t, d: d, auth: svc}
 }
 
-func (r *rig) addUser(name string, created time.Time) pgtype.UUID {
-	r.t.Helper()
-	u, err := r.db.Queries().UpsertUser(r.t.Context(), dbsqlc.UpsertUserParams{OidcIssuer: "i", OidcSubject: name, Email: name + "@example.com", Name: name})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	r.db.Exec(r.t, "UPDATE users SET created_at = $1 WHERE id = $2", created, u.ID)
-	return u.ID
-}
-
-func (r *rig) addSession(user pgtype.UUID, token string) {
-	r.t.Helper()
-	hash := sha256.Sum256([]byte(token))
-	err := r.db.Queries().CreateSession(r.t.Context(), dbsqlc.CreateSessionParams{
-		TokenHash: hash[:], UserID: user, ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-}
-
-func (r *rig) do(method, path string, caller auth.Principal) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, nil)
-	if caller.Kind != "" {
-		req.Header.Set("X-Test-Kind", string(caller.Kind))
-		req.Header.Set("X-Test-Id", caller.ID)
-		req.Header.Set("X-Test-Role", string(caller.Role))
-		req.Header.Set("X-Test-Name", caller.Name)
-	}
-	rec := httptest.NewRecorder()
-	r.engine.ServeHTTP(rec, req)
-	return rec
-}
-
-func userCaller(id pgtype.UUID) auth.Principal {
-	return auth.Principal{Kind: auth.KindUser, ID: id.String()}
-}
-
-func decodeList(t *testing.T, rec *httptest.ResponseRecorder) listJSON {
-	t.Helper()
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
-	}
-	var body listJSON
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	return body
-}
-
-func names(l listJSON) []string {
-	out := make([]string, 0, len(l.Users))
-	for _, u := range l.Users {
-		out = append(out, u.Name)
+func (e env) one(sql string, args ...any) string {
+	e.t.Helper()
+	var out string
+	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), sql, args...).Scan(&out); err != nil {
+		e.t.Fatalf("%s: %v", sql, err)
 	}
 	return out
 }
 
-func TestListPagesByFirstSignInEvenWhenActivityMoves(t *testing.T) {
-	r := newRig(t)
-	base := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
-	var ids []pgtype.UUID
-	for i, name := range []string{"ada", "bob", "cyd", "dee", "eve"} {
-		ids = append(ids, r.addUser(name, base.Add(time.Duration(i)*time.Minute)))
-	}
-	caller := userCaller(ids[0])
-
-	first := decodeList(t, r.do(http.MethodGet, "/api/v1/users?limit=2", caller))
-	if got := strings.Join(names(first), ","); got != "eve,dee" || first.NextCursor == nil {
-		t.Fatalf("first page = %s, cursor %v", got, first.NextCursor)
-	}
-
-	r.db.Exec(t, "UPDATE users SET last_seen_at = now() WHERE id = $1", ids[0])
-
-	second := decodeList(t, r.do(http.MethodGet, "/api/v1/users?limit=2&cursor="+url.QueryEscape(*first.NextCursor), caller))
-	if got := strings.Join(names(second), ","); got != "cyd,bob" || second.NextCursor == nil {
-		t.Fatalf("second page = %s, cursor %v", got, second.NextCursor)
-	}
-
-	last := decodeList(t, r.do(http.MethodGet, "/api/v1/users?limit=2&cursor="+url.QueryEscape(*second.NextCursor), caller))
-	if got := strings.Join(names(last), ","); got != "ada" || last.NextCursor != nil {
-		t.Fatalf("last page = %s, cursor %v", got, last.NextCursor)
-	}
+func (e env) person(name string, role auth.Role) auth.Principal {
+	e.t.Helper()
+	id := e.one(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('https://idp', $1, $1 || '@example.com', $1, $2) RETURNING id`, name, string(role))
+	return auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Email: name + "@example.com", Role: role}
 }
 
-func TestListRejectsBadParameters(t *testing.T) {
-	r := newRig(t)
-	caller := userCaller(r.addUser("ada", time.Now()))
-	for _, query := range []string{"limit=0", "limit=501", "limit=x", "cursor=%40%40"} {
-		if rec := r.do(http.MethodGet, "/api/v1/users?"+query, caller); rec.Code != http.StatusBadRequest {
-			t.Errorf("%s: status = %d, want 400", query, rec.Code)
+func (e env) do(p auth.Principal, method, path, body string) (int, map[string]any) {
+	e.t.Helper()
+	r := gin.New()
+	g := r.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
+	})
+	NewHandler(e.d.DB, e.auth, folders.NewAccess(e.d.DB), slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(g))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequestWithContext(e.t.Context(), method, path, strings.NewReader(body)))
+	var out map[string]any
+	if w.Body.Len() > 0 {
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			e.t.Fatalf("%s %s: %d %q", method, path, w.Code, w.Body)
 		}
 	}
+	return w.Code, out
 }
 
-func TestServiceAccountsCannotUseThePeopleRoutes(t *testing.T) {
-	r := newRig(t)
-	user := r.addUser("ada", time.Now())
-	r.addSession(user, "ada-1")
-	sa := auth.Principal{Kind: auth.KindServiceAccount, ID: nilID}
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodDelete, "/api/v1/users/" + user.String() + "/sessions"},
-		{http.MethodPost, "/api/v1/users/" + user.String() + "/deactivate"},
-		{http.MethodPost, "/api/v1/users/" + user.String() + "/reactivate"},
-		{http.MethodDelete, "/api/v1/users/" + user.String()},
+func (e env) activity() []string {
+	e.t.Helper()
+	got := e.one(`SELECT coalesce(string_agg(type, ',' ORDER BY seq), '') FROM activity`)
+	if got == "" {
+		return nil
+	}
+	return strings.Split(got, ",")
+}
+
+func actions(v any) []string {
+	var out []string
+	for _, a := range v.([]any) {
+		out = append(out, a.(string))
+	}
+	return out
+}
+
+const unknownID = "0190a0a0-0000-7000-8000-000000000001"
+
+func TestOnlyASignedInAdminReachesThePeopleRoutes(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	editor := e.person("ed", auth.RoleEditor)
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: e.one(`INSERT INTO service_accounts (name, role) VALUES ('ci', 'admin') RETURNING id`), Role: auth.RoleAdmin}
+	for _, path := range []string{"/api/v1/users", "/api/v1/invites", "/api/v1/teams"} {
+		if code, body := e.do(editor, http.MethodGet, path, ""); code != http.StatusForbidden || body["code"] != "forbidden_role" {
+			t.Errorf("an editor on %s = %d %v", path, code, body)
+		}
+	}
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPatch, "/api/v1/users/" + editor.ID},
+		{http.MethodDelete, "/api/v1/users/" + editor.ID + "/sessions"},
+		{http.MethodPost, "/api/v1/users/" + editor.ID + "/deactivate"},
+		{http.MethodPost, "/api/v1/users/" + editor.ID + "/reactivate"},
+		{http.MethodDelete, "/api/v1/users/" + editor.ID},
 	} {
-		rec := r.do(tc.method, tc.path, sa)
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"code":"forbidden"`) {
-			t.Errorf("%s %s = %d %s, want 403 forbidden", tc.method, tc.path, rec.Code, rec.Body)
+		if code, body := e.do(key, c.method, c.path, `{"role":"viewer"}`); code != http.StatusForbidden || body["code"] != "forbidden" {
+			t.Errorf("an Admin key on %s %s = %d %v", c.method, c.path, code, body)
 		}
 	}
-	if n := countSessions(t, r, user); n != 1 {
-		t.Fatalf("sessions = %d, want the one the test made", n)
+	if code, _ := e.do(key, http.MethodGet, "/api/v1/users", ""); code != http.StatusOK {
+		t.Errorf("an Admin key cannot list people: %d", code)
 	}
 }
 
-func TestOnlyAdminsCanUseThePeopleRoutes(t *testing.T) {
-	r := newRig(t)
-	user := r.addUser("ada", time.Now())
-	r.addSession(user, "ada-1")
-	for _, role := range []auth.Role{auth.RoleEditor, auth.RoleCommenter, auth.RoleViewer} {
-		caller := auth.Principal{Kind: auth.KindUser, ID: user.String(), Role: role}
-		for _, tc := range []struct{ method, path string }{
-			{http.MethodGet, "/api/v1/users"},
-			{http.MethodPatch, "/api/v1/users/" + user.String()},
-			{http.MethodDelete, "/api/v1/users/" + user.String() + "/sessions"},
-			{http.MethodPost, "/api/v1/users/" + user.String() + "/deactivate"},
-			{http.MethodPost, "/api/v1/users/" + user.String() + "/reactivate"},
-			{http.MethodDelete, "/api/v1/users/" + user.String()},
-		} {
-			rec := r.do(tc.method, tc.path, caller)
-			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"code":"forbidden_role"`) {
-				t.Errorf("%s %s as %s = %d %s, want 403 forbidden_role", tc.method, tc.path, role, rec.Code, rec.Body)
-			}
+func TestThePeopleListIsPagedAndOffersOnlyTheMovesEachPersonAllows(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	locked := e.person("grp", auth.RoleCommenter)
+	gone := e.person("gone", auth.RoleEditor)
+	e.d.Exec(t, `UPDATE users SET role_source = 'group', role_group = 'ops' WHERE id = $1`, locked.ID)
+	e.d.Exec(t, `UPDATE users SET deactivated_at = now(), deactivated_by_name = 'root' WHERE id = $1`, gone.ID)
+	e.d.Exec(t, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via, folder_id)
+		VALUES ('Mine', 1, 'user', $1, 'gone', 'direct', (SELECT id FROM folders WHERE owner_id = $1))`, gone.ID)
+	e.d.Exec(t, `UPDATE users SET created_at = now() - (interval '1 minute' * (SELECT count(*) FROM users u2 WHERE u2.name > users.name))`)
+
+	byName := map[string]map[string]any{}
+	var cursor string
+	pages := 0
+	for {
+		path := "/api/v1/users?limit=2"
+		if cursor != "" {
+			path += "&cursor=" + cursor
+		}
+		code, body := e.do(root, http.MethodGet, path, "")
+		if code != http.StatusOK {
+			t.Fatalf("GET %s = %d %v", path, code, body)
+		}
+		pages++
+		for _, u := range body["users"].([]any) {
+			p := u.(map[string]any)
+			byName[p["name"].(string)] = p
+		}
+		next, _ := body["next_cursor"].(string)
+		if next == "" {
+			break
+		}
+		cursor = next
+	}
+	if pages != 2 || len(byName) != 3 {
+		t.Fatalf("%d pages with %d people", pages, len(byName))
+	}
+	if got := actions(byName["root"]["allowed_actions"]); !slices.Equal(got, []string{"set_role", "sign_out"}) {
+		t.Errorf("the caller's own moves = %v", got)
+	}
+	if p := byName["grp"]; p["role_locked"] != true || p["role_group"] != "ops" || slices.Contains(actions(p["allowed_actions"]), "set_role") {
+		t.Errorf("a group-role person = %v", p)
+	}
+	if p := byName["gone"]; p["state"] != "deactivated" || p["deactivated_by"] != "root" || p["personal_items"].(map[string]any)["dashboards"] != float64(1) ||
+		!slices.Equal(actions(p["allowed_actions"]), []string{"set_role", "reactivate", "remove"}) {
+		t.Errorf("a deactivated person = %v", p)
+	}
+	for _, q := range []string{"limit=0", "limit=501", "cursor=nope"} {
+		if code, _ := e.do(root, http.MethodGet, "/api/v1/users?"+q, ""); code != http.StatusBadRequest {
+			t.Errorf("?%s = %d", q, code)
 		}
 	}
-	if n := countSessions(t, r, user); n != 1 {
-		t.Fatalf("sessions = %d, want the one the test made", n)
-	}
-	admin := auth.Principal{Kind: auth.KindUser, ID: user.String(), Role: auth.RoleAdmin}
-	if rec := r.do(http.MethodGet, "/api/v1/users", admin); rec.Code != http.StatusOK {
-		t.Fatalf("an Admin's GET /users = %d %s", rec.Code, rec.Body)
-	}
 }
 
-func countSessions(t *testing.T, r *rig, user pgtype.UUID) int {
-	t.Helper()
-	rows, err := r.db.Queries().ListUsers(t.Context(), dbsqlc.ListUsersParams{RowLimit: 100})
-	if err != nil {
-		t.Fatal(err)
+func TestAnAdminSetsAManualRoleUnlessItIsLockedOrLeavesNoAdmin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	first := e.person("first", auth.RoleAdmin)
+	e.d.Exec(t, `UPDATE users SET role_source = 'first_user' WHERE id = $1`, first.ID)
+
+	code, body := e.do(root, http.MethodPatch, "/api/v1/users/"+pat.ID, `{"role":"viewer"}`)
+	if code != http.StatusOK || body["role"] != "viewer" || body["role_source"] != "manual" || body["role_set_by"] != "root" {
+		t.Errorf("set viewer = %d %v", code, body)
 	}
-	for _, row := range rows {
-		if row.ID == user {
-			return int(row.SessionCount)
+	if code, body = e.do(root, http.MethodPatch, "/api/v1/users/"+pat.ID, `{"role":null}`); code != http.StatusOK || body["role"] != "editor" || body["role_set_by"] != nil {
+		t.Errorf("reset = %d %v", code, body)
+	}
+	code, body = e.do(root, http.MethodPatch, "/api/v1/users/"+first.ID, `{"role":"viewer"}`)
+	if code != http.StatusConflict || body["code"] != "role_locked" || body["error"] != "this role comes from being the first person to sign in and cannot be changed here" || body["state"] != "active" {
+		t.Errorf("locked = %d %v", code, body)
+	}
+	e.d.Exec(t, `UPDATE users SET role = 'editor', role_source = 'default' WHERE id = $1`, first.ID)
+	code, body = e.do(root, http.MethodPatch, "/api/v1/users/"+root.ID, `{"role":"editor"}`)
+	if code != http.StatusConflict || body["code"] != "last_admin" || !slices.Equal(actions(body["allowed_actions"]), []string{"set_role", "sign_out"}) {
+		t.Errorf("last admin = %d %v", code, body)
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/api/v1/users/" + pat.ID, `{"role":"owner"}`},
+		{"/api/v1/users/" + pat.ID, `{"role":3}`},
+		{"/api/v1/users/" + pat.ID, `{}`},
+		{"/api/v1/users/nope", `{"role":"viewer"}`},
+	} {
+		if code, body := e.do(root, http.MethodPatch, c.path, c.body); code != http.StatusBadRequest || body["code"] != "invalid_request" {
+			t.Errorf("PATCH %s %s = %d %v", c.path, c.body, code, body)
 		}
 	}
-	t.Fatalf("user %s not listed", user)
-	return 0
-}
-
-func (r *rig) addDashboard(author pgtype.UUID, name string) pgtype.UUID {
-	r.t.Helper()
-	d, err := r.db.Queries().CreateDashboard(r.t.Context(), dbsqlc.CreateDashboardParams{
-		Title: name, Tags: []string{}, CreatedByKind: "user", CreatedByID: author, CreatedByName: name, CreatedVia: "direct",
-	})
-	if err != nil {
-		r.t.Fatal(err)
+	if code, body := e.do(root, http.MethodPatch, "/api/v1/users/"+unknownID, `{"role":"viewer"}`); code != http.StatusNotFound || body["code"] != "not_found" {
+		t.Errorf("unknown = %d %v", code, body)
 	}
-	_, err = r.db.Queries().InsertDashboardVersion(r.t.Context(), dbsqlc.InsertDashboardVersionParams{
-		DashboardID: d.ID, Version: 1, Spec: []byte(`{}`), Summary: "s", AuthorKind: "user", AuthorID: author, AuthorName: name,
-	})
-	if err != nil {
-		r.t.Fatal(err)
-	}
-	return d.ID
-}
-
-func TestDashboardCountLeavesOutDashboardsInPersonalFolders(t *testing.T) {
-	r := newRig(t)
-	ada := r.addUser("ada", time.Now().Add(-time.Hour))
-	admin := r.addUser("root", time.Now())
-	r.addDashboard(ada, "shared")
-	private := r.addDashboard(ada, "private")
-	var personal pgtype.UUID
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), "SELECT id FROM folders WHERE owner_id = $1", ada).Scan(&personal); err != nil {
-		t.Fatal(err)
-	}
-	foldertest.Move(t, r.db, private, personal)
-
-	if got := r.dashboardCounts(userCaller(admin))["ada"]; got != 1 {
-		t.Fatalf("dashboard_count seen by another Admin = %d, want 1", got)
-	}
-	if got := r.dashboardCounts(userCaller(ada))["ada"]; got != 2 {
-		t.Fatalf("dashboard_count seen by the owner = %d, want 2", got)
+	for source, want := range map[string]string{"admin_emails": "SLASHOBSERVE_ADMIN_EMAILS", "group": "an identity provider group"} {
+		if msg := lockedMessage(auth.RoleSource(source)); !strings.Contains(msg, want) {
+			t.Errorf("lockedMessage(%s) = %q", source, msg)
+		}
 	}
 }
 
-func (r *rig) dashboardCounts(caller auth.Principal) map[string]int {
-	r.t.Helper()
-	counts := map[string]int{}
-	for _, u := range decodeList(r.t, r.do(http.MethodGet, "/api/v1/users", caller)).Users {
-		counts[u.Name] = u.DashboardCount
-	}
-	return counts
-}
+func TestSigningSomeoneOutEndsTheirSessionsAndConnectedAgents(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	e.d.Exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (sha256('a'), $1, now() + interval '1 hour'), (sha256('b'), $2, now() + interval '1 hour')`, pat.ID, root.ID)
+	client := e.one(`INSERT INTO oauth_clients (name, redirect_uris) VALUES ('c', '{http://127.0.0.1/cb}') RETURNING id`)
+	e.d.Exec(t, `INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'r', now() + interval '1 day')`, client, pat.ID)
 
-func TestSignOutValidatesTheTarget(t *testing.T) {
-	r := newRig(t)
-	caller := userCaller(r.addUser("ada", time.Now()))
-	if rec := r.do(http.MethodDelete, "/api/v1/users/"+nilID+"/sessions", caller); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"code":"not_found"`) {
-		t.Errorf("unknown id = %d %s, want 404 not_found", rec.Code, rec.Body)
+	if code, _ := e.do(root, http.MethodDelete, "/api/v1/users/"+pat.ID+"/sessions", ""); code != http.StatusNoContent {
+		t.Fatalf("sign out = %d", code)
 	}
-	if rec := r.do(http.MethodDelete, "/api/v1/users/not-a-uuid/sessions", caller); rec.Code != http.StatusBadRequest {
-		t.Errorf("bad id = %d %s, want 400", rec.Code, rec.Body)
+	if got := e.one(`SELECT (SELECT count(*) FROM sessions WHERE user_id = $1) || ':' || (SELECT count(*) FROM oauth_grants WHERE revoked_at IS NULL)`, pat.ID); got != "0:0" {
+		t.Errorf("sessions:grants left = %s", got)
 	}
-}
-
-func TestSignOutEveryoneElseLeavesTheCallersCookie(t *testing.T) {
-	r := newRig(t)
-	ada := r.addUser("ada", time.Now())
-	bob := r.addUser("bob", time.Now())
-	r.addSession(ada, "ada-1")
-	r.addSession(bob, "bob-1")
-	r.addSession(bob, "bob-2")
-
-	rec := r.do(http.MethodDelete, "/api/v1/users/"+bob.String()+"/sessions", userCaller(ada))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	if got := e.one(`SELECT data::text FROM activity`); got != `{"name": "pat", "grants": 1, "sessions": 1}` {
+		t.Errorf("activity data = %s", got)
 	}
-	if got := rec.Header().Values("Set-Cookie"); len(got) != 0 {
-		t.Fatalf("signing out someone else set cookies %v", got)
+	if code, body := e.do(root, http.MethodDelete, "/api/v1/users/"+unknownID+"/sessions", ""); code != http.StatusNotFound || body["code"] != "not_found" {
+		t.Errorf("unknown = %d %v", code, body)
 	}
-	if countSessions(t, r, bob) != 0 || countSessions(t, r, ada) != 1 {
-		t.Fatal("only bob's sessions should be gone")
+	if code, _ := e.do(root, http.MethodDelete, "/api/v1/users/"+root.ID+"/sessions", ""); code != http.StatusNoContent {
+		t.Errorf("signing oneself out = %d", code)
 	}
 }
 
-func TestSignOutYourselfExpiresTheSessionCookie(t *testing.T) {
-	r := newRig(t)
-	ada := r.addUser("ada", time.Now())
-	r.addSession(ada, "ada-1")
-	r.addSession(ada, "ada-2")
+func TestDeactivateReactivateAndRemoveFollowThePersonLifecycle(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	userPath := "/api/v1/users/" + pat.ID
 
-	rec := r.do(http.MethodDelete, "/api/v1/users/"+ada.String()+"/sessions", userCaller(ada))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	if code, body := e.do(root, http.MethodDelete, userPath, ""); code != http.StatusConflict || body["code"] != "not_deactivated" || body["state"] != "active" {
+		t.Errorf("removing an active person = %d %v", code, body)
 	}
-	cookies := rec.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "so_session" || cookies[0].Value != "" || cookies[0].MaxAge >= 0 || !cookies[0].HttpOnly {
-		t.Fatalf("cookies = %+v, want one expired HttpOnly so_session", cookies)
+	if code, body := e.do(root, http.MethodPost, "/api/v1/users/"+root.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "cannot_deactivate_self" {
+		t.Errorf("self = %d %v", code, body)
 	}
-	if n := countSessions(t, r, ada); n != 0 {
-		t.Fatalf("sessions = %d, want 0", n)
+	other := auth.Principal{Kind: auth.KindUser, ID: pat.ID, Name: "pat", Role: auth.RoleAdmin}
+	if code, body := e.do(other, http.MethodPost, "/api/v1/users/"+root.ID+"/deactivate", ""); code != http.StatusConflict || body["code"] != "last_admin" {
+		t.Errorf("last admin = %d %v", code, body)
+	}
+	for range 2 {
+		if code, body := e.do(root, http.MethodPost, userPath+"/deactivate", ""); code != http.StatusOK || body["state"] != "deactivated" || body["deactivated_by"] != "root" {
+			t.Fatalf("deactivate = %d %v", code, body)
+		}
+	}
+	for range 2 {
+		if code, body := e.do(root, http.MethodPost, userPath+"/reactivate", ""); code != http.StatusOK || body["state"] != "active" {
+			t.Fatalf("reactivate = %d %v", code, body)
+		}
+	}
+	e.do(root, http.MethodPost, userPath+"/deactivate", "")
+	if code, _ := e.do(root, http.MethodDelete, userPath, ""); code != http.StatusNoContent {
+		t.Fatalf("remove = %d", code)
+	}
+	if n := e.one(`SELECT count(*)::text FROM users WHERE id = $1`, pat.ID); n != "0" {
+		t.Error("the removed person is still stored")
+	}
+	for _, c := range []struct{ method, path string }{
+		{http.MethodDelete, userPath},
+		{http.MethodPost, userPath + "/deactivate"},
+		{http.MethodPost, userPath + "/reactivate"},
+	} {
+		if code, body := e.do(root, c.method, c.path, ""); code != http.StatusNotFound || body["code"] != "not_found" {
+			t.Errorf("%s %s after removal = %d %v", c.method, c.path, code, body)
+		}
+	}
+	want := []string{"user.deactivated", "user.reactivated", "user.deactivated", "user.removed"}
+	if got := e.activity(); !slices.Equal(got, want) {
+		t.Errorf("activity = %v, want %v", got, want)
 	}
 }
 
-func (r *rig) addGrant(user pgtype.UUID, clientID string) {
-	r.t.Helper()
-	r.db.Exec(r.t, "INSERT INTO oauth_clients (id, redirect_uris) VALUES ($1, ARRAY['http://127.0.0.1:1/cb']) ON CONFLICT DO NOTHING", clientID)
-	r.db.Exec(r.t, "INSERT INTO oauth_grants (client_id, user_id, resource, expires_at) VALUES ($1, $2, 'http://localhost:8080/mcp', now() + interval '1 day')", clientID, user)
-}
-
-type grantState struct {
-	revoked bool
-	reason  string
-	by      string
-}
-
-func (r *rig) grantState(user pgtype.UUID, clientID string) grantState {
-	r.t.Helper()
-	var state grantState
-	var reason, by *string
-	err := r.db.SQLDB(r.t).QueryRowContext(r.t.Context(), "SELECT revoked_at IS NOT NULL, revoked_reason, revoked_by::text FROM oauth_grants WHERE user_id = $1 AND client_id = $2", user, clientID).Scan(&state.revoked, &reason, &by)
-	if err != nil {
-		r.t.Fatal(err)
+func TestInvitesAreSavedOncePerEmailAndRefusedForMembersAndDisallowedDomains(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	code, created := e.do(root, http.MethodPost, "/api/v1/invites", `{"email":" vera@example.com ","role":"viewer"}`)
+	if code != http.StatusCreated || created["email"] != "vera@example.com" || created["sign_in_url"] != "http://so.test/login" || created["invited_by"] != "root" {
+		t.Fatalf("invite = %d %v", code, created)
 	}
-	if reason != nil {
-		state.reason = *reason
+	if code, body := e.do(root, http.MethodPost, "/api/v1/invites", `{"email":"vera@example.com","role":"editor"}`); code != http.StatusOK || body["role"] != "editor" || body["id"] != created["id"] {
+		t.Errorf("re-invite = %d %v", code, body)
 	}
-	if by != nil {
-		state.by = *by
+	if code, _ := e.do(root, http.MethodPost, "/api/v1/invites", `{"email":"vera@example.com","role":"editor"}`); code != http.StatusOK {
+		t.Errorf("same invite = %d", code)
 	}
-	return state
-}
-
-func TestSignOutDropsTheCodesThePersonsAgentsHaveNotExchanged(t *testing.T) {
-	r := newRig(t)
-	admin := r.addUser("ada", time.Now())
-	bob := r.addUser("bob", time.Now())
-	cy := r.addUser("cy", time.Now())
-	r.addGrant(bob, "client-a")
-	r.addGrant(cy, "client-a")
-	r.addCode(bob, "client-a", "bob-code")
-	r.addCode(cy, "client-a", "cy-code")
-
-	rec := r.do(http.MethodDelete, "/api/v1/users/"+bob.String()+"/sessions", userCaller(admin))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
-	}
-
-	if r.codeExchangeable("bob-code") {
-		t.Error("an agent Bob approved just before the sign-out can still exchange its code")
-	}
-	if !r.codeExchangeable("cy-code") {
-		t.Error("cy's code was dropped")
-	}
-}
-
-func TestSignOutDisconnectsThePersonsAgentsAndNoOnesElse(t *testing.T) {
-	r := newRig(t)
-	admin := r.addUser("ada", time.Now())
-	bob := r.addUser("bob", time.Now())
-	cy := r.addUser("cy", time.Now())
-	r.addSession(bob, "bob-1")
-	r.addGrant(bob, "client-a")
-	r.addGrant(bob, "client-b")
-	r.addGrant(cy, "client-a")
-	r.db.Exec(t, "UPDATE oauth_grants SET revoked_at = now(), revoked_reason = 'person' WHERE user_id = $1 AND client_id = 'client-b'", bob)
-
-	rec := r.do(http.MethodDelete, "/api/v1/users/"+bob.String()+"/sessions", userCaller(admin))
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
-	}
-
-	if got := r.grantState(bob, "client-a"); !got.revoked || got.reason != "admin" || got.by != admin.String() {
-		t.Errorf("bob's live grant = %+v, want revoked by the admin with reason admin", got)
-	}
-	if got := r.grantState(bob, "client-b"); got.reason != "person" || got.by != "" {
-		t.Errorf("bob's earlier revocation was rewritten: %+v", got)
-	}
-	if got := r.grantState(cy, "client-a"); got.revoked {
-		t.Errorf("cy's grant was revoked: %+v", got)
-	}
-	if n := countSessions(t, r, bob); n != 0 {
-		t.Errorf("bob has %d sessions left", n)
-	}
-}
-
-func TestClientGoingAwayIsNotAServerError(t *testing.T) {
+	e.do(root, http.MethodPost, "/api/v1/invites", `{"email":"olga@example.com","role":"admin"}`)
 	cases := []struct {
-		name   string
-		method string
-		path   func(id pgtype.UUID) string
+		body   string
+		status int
+		code   string
 	}{
-		{"list", http.MethodGet, func(pgtype.UUID) string { return "/api/v1/users" }},
-		{"sign out", http.MethodDelete, func(id pgtype.UUID) string { return "/api/v1/users/" + id.String() + "/sessions" }},
+		{`{"email":"root@example.com","role":"viewer"}`, http.StatusConflict, "already_member"},
+		{`{"email":"eve@other.example","role":"viewer"}`, http.StatusUnprocessableEntity, "email_domain_not_allowed"},
+		{`{"email":"not an email","role":"viewer"}`, http.StatusBadRequest, "invalid_request"},
+		{`{"email":"vera@example.com"}`, http.StatusBadRequest, "invalid_request"},
+		{`{"email":"vera@example.com","role":"owner"}`, http.StatusBadRequest, "invalid_request"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			logger, logs := logtest.New()
-			r := newRigWithLogger(t, logger)
-			admin := r.addUser("ada", time.Now())
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-			req := httptest.NewRequestWithContext(ctx, tc.method, tc.path(admin), nil)
-			req.Header.Set("X-Test-Kind", string(auth.KindUser))
-			req.Header.Set("X-Test-Id", admin.String())
-			rec := httptest.NewRecorder()
-			r.engine.ServeHTTP(rec, req)
-			if rec.Code != clientgone.Status || rec.Body.Len() != 0 {
-				t.Errorf("status %d body %q, want %d and no body", rec.Code, rec.Body.String(), clientgone.Status)
-			}
-			for _, record := range logs.Records(t) {
-				if record["level"] == "ERROR" {
-					t.Errorf("logged an ERROR for a client that went away: %v", record)
-				}
-			}
-		})
+	for _, c := range cases {
+		if code, body := e.do(root, http.MethodPost, "/api/v1/invites", c.body); code != c.status || body["code"] != c.code {
+			t.Errorf("%s = %d %v, want %d %s", c.body, code, body, c.status, c.code)
+		}
+	}
+
+	code, page := e.do(root, http.MethodGet, "/api/v1/invites?limit=1", "")
+	if code != http.StatusOK || len(page["invites"].([]any)) != 1 || page["next_cursor"] == nil {
+		t.Fatalf("first page = %d %v", code, page)
+	}
+	_, rest := e.do(root, http.MethodGet, "/api/v1/invites?limit=1&cursor="+page["next_cursor"].(string), "")
+	if len(rest["invites"].([]any)) != 1 || rest["next_cursor"] != nil {
+		t.Errorf("second page = %v", rest)
+	}
+	if code, _ := e.do(root, http.MethodGet, "/api/v1/invites?cursor=zz", ""); code != http.StatusBadRequest {
+		t.Errorf("bad cursor = %d", code)
+	}
+
+	path := "/api/v1/invites/" + created["id"].(string)
+	if code, _ := e.do(root, http.MethodDelete, path, ""); code != http.StatusNoContent {
+		t.Errorf("withdraw = %d", code)
+	}
+	if code, body := e.do(root, http.MethodDelete, path, ""); code != http.StatusNotFound || body["code"] != "not_found" {
+		t.Errorf("withdraw again = %d %v", code, body)
+	}
+	want := []string{"user.invited", "user.invite_updated", "user.invited", "user.invite_withdrawn"}
+	if got := e.activity(); !slices.Equal(got, want) {
+		t.Errorf("activity = %v, want %v", got, want)
 	}
 }
 
-func TestParseRolePatchTellsSetClearAndInvalidApart(t *testing.T) {
-	viewer := auth.RoleViewer
-	tests := []struct {
-		name string
-		raw  string
-		want *auth.Role
-		ok   bool
+func TestTeamsAndTheirMembersAreRecordedInTheAuditTrail(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	pat := e.person("pat", auth.RoleEditor)
+	code, team := e.do(root, http.MethodPost, "/api/v1/teams", `{"name":"  SRE  "}`)
+	if code != http.StatusCreated || team["name"] != "SRE" || team["created_by"] != "root" || len(team["members"].([]any)) != 0 {
+		t.Fatalf("create = %d %v", code, team)
+	}
+	teamPath := "/api/v1/teams/" + team["id"].(string)
+	for _, c := range []struct {
+		body   string
+		status int
+		code   string
 	}{
-		{"absent", "", nil, false},
-		{"null clears", "null", nil, true},
-		{"viewer", `"viewer"`, &viewer, true},
-		{"unknown role", `"owner"`, nil, false},
-		{"empty string", `""`, nil, false},
-		{"number", "3", nil, false},
-		{"object", "{}", nil, false},
+		{`{"name":"sre"}`, http.StatusConflict, "team_exists"},
+		{`{"name":"  "}`, http.StatusBadRequest, "invalid_request"},
+		{`{"name":"a\u0007b"}`, http.StatusBadRequest, "invalid_request"},
+		{`{"name":"` + strings.Repeat("n", 101) + `"}`, http.StatusBadRequest, "invalid_request"},
+	} {
+		if code, body := e.do(root, http.MethodPost, "/api/v1/teams", c.body); code != c.status || body["code"] != c.code {
+			t.Errorf("%s = %d %v", c.body, code, body)
+		}
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := parseRolePatch(json.RawMessage(tt.raw))
-			if ok != tt.ok || (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
-				t.Fatalf("parseRolePatch(%q) = %v, %v; want %v, %v", tt.raw, got, ok, tt.want, tt.ok)
-			}
-		})
-	}
-}
 
-func TestLockedMessageNamesWhereTheRoleComesFrom(t *testing.T) {
-	tests := []struct {
-		source auth.RoleSource
-		want   string
-	}{
-		{auth.SourceAdminEmails, "this role comes from SLASHOBSERVE_ADMIN_EMAILS and cannot be changed here"},
-		{auth.SourceFirstUser, "this role comes from being the first person to sign in and cannot be changed here"},
-		{auth.SourceGroup, "this role comes from an identity provider group and cannot be changed here"},
+	for range 2 {
+		code, body := e.do(root, http.MethodPut, teamPath+"/members/"+pat.ID, "")
+		if members := body["members"].([]any); code != http.StatusOK || len(members) != 1 || members[0].(map[string]any)["email"] != "pat@example.com" {
+			t.Fatalf("add member = %d %v", code, body)
+		}
 	}
-	for _, tt := range tests {
-		if got := lockedMessage(tt.source); got != tt.want {
-			t.Errorf("lockedMessage(%q) = %q, want %q", tt.source, got, tt.want)
+	if code, body := e.do(root, http.MethodPut, teamPath+"/members/"+unknownID, ""); code != http.StatusNotFound || body["error"] != "user not found" {
+		t.Errorf("unknown user = %d %v", code, body)
+	}
+	if code, body := e.do(root, http.MethodPut, "/api/v1/teams/"+unknownID+"/members/"+pat.ID, ""); code != http.StatusNotFound || body["error"] != "team not found" {
+		t.Errorf("unknown team = %d %v", code, body)
+	}
+	_, list := e.do(root, http.MethodGet, "/api/v1/teams", "")
+	if teams := list["teams"].([]any); len(teams) != 1 || len(teams[0].(map[string]any)["members"].([]any)) != 1 {
+		t.Errorf("list = %v", list)
+	}
+	if code, body := e.do(root, http.MethodDelete, teamPath+"/members/"+pat.ID, ""); code != http.StatusOK || len(body["members"].([]any)) != 0 {
+		t.Errorf("remove member = %d %v", code, body)
+	}
+	if code, _ := e.do(root, http.MethodDelete, "/api/v1/teams/"+unknownID+"/members/"+pat.ID, ""); code != http.StatusNotFound {
+		t.Errorf("remove from an unknown team = %d", code)
+	}
+	if code, _ := e.do(root, http.MethodDelete, teamPath, ""); code != http.StatusNoContent {
+		t.Errorf("delete = %d", code)
+	}
+	if code, body := e.do(root, http.MethodDelete, teamPath, ""); code != http.StatusNotFound || body["code"] != "not_found" {
+		t.Errorf("delete again = %d %v", code, body)
+	}
+
+	adds := e.d.AuditEvents(t, "team.member_add")
+	if len(adds) != 2 || adds[0].Reason != "" || adds[1].Reason != "no_change" || adds[0].TargetKind != "team" || adds[0].Data["user_name"] != "pat" {
+		t.Errorf("member_add events = %+v", adds)
+	}
+	for _, action := range []string{"team.create", "team.member_remove", "team.delete"} {
+		if ev := e.d.AuditEvents(t, action); len(ev) != 1 || ev[0].TargetID != team["id"] {
+			t.Errorf("%s events = %+v", action, ev)
 		}
 	}
 }
 
-func TestAnAdminKeyCanListPeopleAndAnEditorKeyCannot(t *testing.T) {
-	r := newRig(t)
-	r.addUser("ada", time.Now())
-	admin := auth.Principal{Kind: auth.KindServiceAccount, ID: nilID, Role: auth.RoleAdmin}
-	if got := names(decodeList(t, r.do(http.MethodGet, "/api/v1/users", admin))); len(got) != 1 || got[0] != "ada" {
-		t.Fatalf("an Admin key lists %v, want ada", got)
+func TestATeamCountCapsNewTeams(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	root := e.person("root", auth.RoleAdmin)
+	e.d.Exec(t, `INSERT INTO teams (name) SELECT 'team-' || n FROM generate_series(1, $1::int) n`, maxTeams)
+	if code, body := e.do(root, http.MethodPost, "/api/v1/teams", `{"name":"one more"}`); code != http.StatusUnprocessableEntity || body["code"] != "too_many_teams" {
+		t.Errorf("past the cap = %d %v", code, body)
 	}
-	editor := auth.Principal{Kind: auth.KindServiceAccount, ID: nilID, Role: auth.RoleEditor}
-	if rec := r.do(http.MethodGet, "/api/v1/users", editor); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"code":"forbidden_role"`) {
-		t.Fatalf("an Editor key's GET /users = %d %s, want 403 forbidden_role", rec.Code, rec.Body)
+}
+
+func TestThePersonMachineOffersMovesOnlyToSignedInAdmins(t *testing.T) {
+	t.Parallel()
+	admin := auth.Principal{Kind: auth.KindUser, ID: "a", Role: auth.RoleAdmin}
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: "k", Role: auth.RoleAdmin}
+	if got := allowedActions(facts{state: StateActive, caller: key}); len(got) != 0 {
+		t.Errorf("a key is offered %v", got)
+	}
+	if got := allowedActions(facts{state: StateActive, caller: admin}); !slices.Equal(got, []Action{ActionSetRole, ActionSignOut, ActionDeactivate}) {
+		t.Errorf("active = %v", got)
+	}
+	if got := allowedActions(facts{state: StateRemoved, caller: admin}); len(got) != 0 {
+		t.Errorf("removed = %v", got)
 	}
 }

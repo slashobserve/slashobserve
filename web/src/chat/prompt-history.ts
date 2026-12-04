@@ -5,7 +5,7 @@ import { parseJson } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
 
 const promptHistoryKey = "slashobserve-prompt-history"
-export const promptHistoryLimit = 20
+const promptHistoryLimit = 20
 
 export type HistoryCursor = { index: number; draft: string }
 

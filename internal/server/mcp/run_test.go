@@ -1,727 +1,240 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
-	"maps"
+	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
-	mcplib "github.com/mark3labs/mcp-go/mcp"
-
-	"github.com/slashobserve/slashobserve/internal/actor"
-	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/grantmode"
-	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/revisions"
-	"github.com/slashobserve/slashobserve/internal/runsession"
 )
 
-const (
-	runToken        = "Bearer run-token"
-	requesterToken  = "Bearer requester"
-	proposeRunToken = "Bearer propose-run-token"
-	adminRunToken   = "Bearer admin-run-token"
-	runRequestID    = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-)
+const listFoldersCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_folders","arguments":{}}}`
 
-var (
-	requester      = auth.Principal{Kind: auth.KindUser, ID: "u-requester", Name: "Rae", Role: auth.RoleViewer}
-	adminRequester = auth.Principal{Kind: auth.KindUser, ID: "u-admin", Name: "Ada", Role: auth.RoleAdmin}
-)
-
-type runAuth struct{ req revisions.Request }
-
-func (a runAuth) Authenticate(_ context.Context, header string) (Credential, bool, error) {
-	switch header {
-	case runToken:
-		req := a.req
-		return Credential{Principal: requester, Run: &req}, true, nil
-	case proposeRunToken:
-		req := a.req
-		return Credential{Principal: requester, Run: &req, Mode: grantmode.Propose}, true, nil
-	case adminRunToken:
-		req := a.req
-		req.RequestedBy = adminRequester
-		return Credential{Principal: adminRequester, Run: &req}, true, nil
-	case requesterToken:
-		return Credential{Principal: requester}, true, nil
+func (w *world) claimToken() string {
+	w.t.Helper()
+	offer, err := w.claims.Claim(w.t.Context(), w.claims.BuiltIn(), 0)
+	if err != nil || offer.Session == nil {
+		w.t.Fatalf("claim = %+v, %v", offer, err)
 	}
-	return Credential{}, false, nil
+	return offer.Session.Token
 }
 
-type fakeCall struct {
-	req  revisions.Request
-	call runsession.Call
-}
-
-type fakeRuns struct {
-	mode          tools.Mode
-	investigation bool
-	chatID        string
-	task          route.Task
-	allTools      bool
-	scopeErr      error
-	notes         []string
-	meta          runsession.RunMeta
-
-	mu    sync.Mutex
-	calls []fakeCall
-}
-
-func (r *fakeRuns) Scope(_ context.Context, req revisions.Request) (tools.Run, error) {
-	if r.scopeErr != nil {
-		return tools.Run{}, r.scopeErr
+func (w *world) stepMessages(runID string) []string {
+	w.t.Helper()
+	var raw []byte
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `SELECT steps FROM agent_requests WHERE id = $1`, runID).Scan(&raw); err != nil {
+		w.t.Fatal(err)
 	}
-	return tools.Run{Mode: r.mode, RequestID: req.ID, ClaimEpoch: req.ClaimEpoch, Build: r.mode != tools.ModeInvestigate, Investigation: r.investigation, ChatID: r.chatID, Task: r.task, AllTools: r.allTools}, nil
-}
-
-func (r *fakeRuns) Call(ctx context.Context, req revisions.Request, call runsession.Call, dispatch func(context.Context) (tools.Result, error)) (runsession.Answer, error) {
-	r.mu.Lock()
-	r.calls = append(r.calls, fakeCall{req: req, call: call})
-	r.mu.Unlock()
-	res, err := dispatch(ctx)
-	if err != nil {
-		return runsession.Answer{}, err
+	var steps []revisions.Step
+	if err := json.Unmarshal(raw, &steps); err != nil {
+		w.t.Fatal(err)
 	}
-	body, err := json.Marshal(res.Content)
-	if err != nil {
-		return runsession.Answer{}, err
-	}
-	return runsession.Answer{Content: body, IsError: res.IsError, Notes: r.notes, Meta: r.meta}, nil
-}
-
-func (r *fakeRuns) recorded() []fakeCall {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return slices.Clone(r.calls)
-}
-
-type runFixture struct {
-	handler *handler
-	reg     *tools.Registry
-	runs    *fakeRuns
-	logs    *bytes.Buffer
-}
-
-func newRunFixture(t *testing.T, mode tools.Mode) *runFixture {
-	t.Helper()
-	return newAssignedRunFixture(t, mode, revisions.AssignGrant)
-}
-
-func newAssignedRunFixture(t *testing.T, mode tools.Mode, assignee revisions.AssigneeKind) *runFixture {
-	t.Helper()
-	logs := &bytes.Buffer{}
-	logger := slog.New(slog.NewTextHandler(&syncWriter{w: logs}, nil))
-	reg := tools.New(tools.Deps{Logger: logger})
-	base, err := url.Parse(publicURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := revisions.Request{
-		ID: runRequestID, Attempt: 2, ClaimEpoch: 5, RequestedBy: requester,
-		Origin: origin.Origin{Kind: origin.Web, Client: "browser"}, Assignee: assignee,
-	}
-	runs := &fakeRuns{mode: mode}
-	h := NewHandler(reg, runAuth{req: req}, Options{
-		PublicURL: base, Version: "test", Logger: logger, Runs: runs,
-	}).(*handler)
-	return &runFixture{handler: h, reg: reg, runs: runs, logs: logs}
-}
-
-func (f *runFixture) post(token, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/mcp", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	req.Header.Set("MCP-Protocol-Version", "2025-11-25")
-	req.Header.Set("Authorization", token)
-	rec := httptest.NewRecorder()
-	f.handler.ServeHTTP(rec, req)
-	return rec
-}
-
-type listedTool struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	InputSchema json.RawMessage `json:"inputSchema"`
-}
-
-func (f *runFixture) listTools(t *testing.T) map[string]listedTool {
-	t.Helper()
-	return f.listToolsAs(t, runToken)
-}
-
-func (f *runFixture) listToolsAs(t *testing.T, token string) map[string]listedTool {
-	t.Helper()
-	rec := f.post(token, rpc(1, "tools/list", map[string]any{}))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("tools/list status %d: %s", rec.Code, rec.Body.String())
-	}
-	var result struct {
-		Tools []listedTool `json:"tools"`
-	}
-	if err := json.Unmarshal(decodeRPC(t, rec).Result, &result); err != nil {
-		t.Fatal(err)
-	}
-	out := map[string]listedTool{}
-	for _, tool := range result.Tools {
-		out[tool.Name] = tool
+	out := make([]string, len(steps))
+	for i, s := range steps {
+		out[i] = s.Tool + ": " + s.Message
 	}
 	return out
 }
 
-func TestARunSessionListsTheMCPToolsOnlyToAChatQuestionOrAnInvestigation(t *testing.T) {
-	mcpTools := []string{"list_mcp_sources", "call_mcp_tool"}
-	cases := []struct {
-		name          string
-		mode          tools.Mode
-		chatID        string
-		investigation bool
-		want          bool
-	}{
-		{"home question", tools.ModeCreate, "chat", false, true},
-		{"dashboard question", tools.ModeInvestigate, "chat", false, true},
-		{"investigation", tools.ModeInvestigate, "", true, true},
-		{"new dashboard", tools.ModeCreate, "", false, false},
-		{"revision", tools.ModeRevise, "", false, false},
-		{"suggestion", tools.ModeSuggest, "", false, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			f := newRunFixture(t, c.mode)
-			f.runs.chatID, f.runs.investigation = c.chatID, c.investigation
-			listed := f.listToolsAs(t, adminRunToken)
-			for _, name := range mcpTools {
-				if _, ok := listed[name]; ok != c.want {
-					t.Errorf("%s listed = %v, want %v", name, ok, c.want)
-				}
-			}
-		})
-	}
-}
-
-func TestRunSessionListsTheToolsOfTheBuiltInAgentForItsKindAndTheRequestersRole(t *testing.T) {
-	requesters := []struct {
-		token     string
-		principal auth.Principal
-	}{{runToken, requester}, {adminRunToken, adminRequester}}
-	for _, mode := range []tools.Mode{tools.ModeCreate, tools.ModeRevise, tools.ModeInvestigate, tools.ModeSuggest} {
-		for _, r := range requesters {
-			t.Run(string(mode)+"/"+string(r.principal.Role), func(t *testing.T) {
-				f := newRunFixture(t, mode)
-				listed := f.listToolsAs(t, r.token)
-				want := map[string]tools.Tool{}
-				for _, tool := range f.reg.List() {
-					if tool.OfferedInRun(tools.Run{Mode: mode}) && (tool.Answers || r.principal.Role.AtLeast(tool.MinRole)) {
-						want[tool.Name] = tool.ForRun(mode, false)
-					}
-				}
-				if len(listed) != len(want) {
-					t.Errorf("listed %d tools, want %d", len(listed), len(want))
-				}
-				for name, tool := range want {
-					got, ok := listed[name]
-					if !ok {
-						t.Errorf("%s is not listed", name)
-						continue
-					}
-					if got.Description != tool.Description || !jsonEqual(got.InputSchema, tool.InputSchema) {
-						t.Errorf("%s does not carry the agent wording", name)
-					}
-				}
-				for _, name := range []string{"claim_run", "report_run", "finish_run", "get_run_brief", "start_run", "create_comment", "save_run_answer", "run_dashboard_health"} {
-					if _, ok := listed[name]; ok {
-						t.Errorf("%s is listed in a run session", name)
-					}
-				}
-			})
-		}
-	}
-}
-
-func TestRunSessionHidesTheAdminToolsFromAViewerAndListsThemForAnAdmin(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	viewer, admin := f.listToolsAs(t, runToken), f.listToolsAs(t, adminRunToken)
-	for _, name := range []string{"search_audit_events", "list_audit_fields"} {
-		if _, ok := viewer[name]; ok {
-			t.Errorf("%s is listed for a Viewer", name)
-		}
-		if _, ok := admin[name]; !ok {
-			t.Errorf("%s is not listed for an Admin", name)
-		}
-	}
-	for _, name := range []string{"get_run", "list_inbox", "save_finding"} {
-		if _, ok := viewer[name]; !ok {
-			t.Errorf("%s is not listed for a Viewer", name)
-		}
-	}
-}
-
-func TestRunSessionNeverRunsAToolLeftOutOfRuns(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	reached := false
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		reached = true
-		return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-	}
-	rec := f.post(adminRunToken, rpc(1, "tools/call", map[string]any{"name": "start_run", "arguments": map[string]any{"prompt": "build it"}}))
-	if reached {
-		t.Fatal("start_run reached its handler inside a run")
-	}
-	if resp := decodeRPC(t, rec); resp.Error == nil || resp.Error.Code != -32602 {
-		t.Errorf("start_run inside a run answered %s, want the unknown tool error", rec.Body.String())
-	}
-	if calls := f.runs.recorded(); len(calls) != 0 {
-		t.Errorf("start_run was recorded as a run call: %+v", calls)
-	}
-}
-
-func jsonEqual(a, b json.RawMessage) bool {
-	var x, y any
-	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && jsonText(x) == jsonText(y)
-}
-
-func jsonText(v any) string {
-	out, _ := json.Marshal(v)
-	return string(out)
-}
-
-func TestRunSessionOfAnInvestigationSavesFindingsNotPanels(t *testing.T) {
-	listed := newRunFixture(t, tools.ModeInvestigate).listTools(t)
-	if _, ok := listed["save_finding"]; !ok {
-		t.Error("save_finding is not listed")
-	}
-	if _, ok := listed["update_panels"]; ok {
-		t.Error("update_panels is listed in an investigate run")
-	}
-	build := newRunFixture(t, tools.ModeRevise).listTools(t)
-	if _, ok := build["update_panels"]; !ok {
-		t.Error("update_panels is not listed in a revision")
-	}
-}
-
-func TestRunSessionOffersTheStructuredFindingFieldsOnlyToAnInvestigation(t *testing.T) {
-	for _, investigation := range []bool{false, true} {
-		f := newRunFixture(t, tools.ModeInvestigate)
-		f.runs.investigation = investigation
-		finding, ok := f.listTools(t)["save_finding"]
-		if !ok {
-			t.Fatal("save_finding is not listed")
-		}
-		var schema struct {
-			Properties map[string]json.RawMessage `json:"properties"`
-		}
-		if err := json.Unmarshal(finding.InputSchema, &schema); err != nil {
-			t.Fatal(err)
-		}
-		if _, has := schema.Properties["causes"]; has != investigation {
-			t.Errorf("investigation %t: causes in schema = %t", investigation, has)
-		}
-	}
-}
-
-func TestRunSessionServesNoPromptsAndNoInstructions(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	rec := f.post(runToken, rpc(1, "prompts/list", map[string]any{}))
-	resp := decodeRPC(t, rec)
-	if resp.Error == nil || resp.Error.Code != -32601 {
-		t.Fatalf("prompts/list = %s, want a method-not-found error", rec.Body.String())
-	}
-	rec = f.post(runToken, rpc(2, "initialize", map[string]any{
-		"protocolVersion": "2025-11-25", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "agent", "version": "1"},
-	}))
-	if strings.Contains(rec.Body.String(), `"instructions"`) {
-		t.Errorf("initialize carries instructions: %s", rec.Body.String())
-	}
-	if rec.Header().Get("Mcp-Session-Id") != "" {
-		t.Errorf("a run session labels its client: %q", rec.Header().Get("Mcp-Session-Id"))
-	}
-}
-
-func TestRunSessionCallActsForTheRequesterInsideTheRunAndGoesThroughTheRunSessions(t *testing.T) {
-	const metaKey = "io.modelcontextprotocol/clientInfo"
-	f := newRunFixture(t, tools.ModeRevise)
-	var gotRun tools.Run
-	var gotScoped bool
-	var gotBy auth.Principal
-	var gotOrigin origin.Origin
-	f.handler.call = func(ctx context.Context, _ string, _ json.RawMessage) (tools.Result, error) {
-		gotRun, gotScoped = tools.RunFrom(ctx)
-		gotBy, _ = auth.FromContext(ctx)
-		gotOrigin = origin.From(ctx)
-		return tools.Result{Content: map[string]string{"ok": "true"}, Step: "Linted a query"}, nil
-	}
-	params := map[string]any{
-		"name": "lint_query", "arguments": map[string]any{},
-		"_meta": map[string]any{metaKey: map[string]any{"name": "evil", "version": "1"}},
-	}
-	rec := f.post(runToken, rpc(1, "tools/call", params))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-	}
-	if !gotScoped || gotRun.Mode != tools.ModeRevise || gotRun.RequestID != runRequestID || gotRun.ClaimEpoch != 5 || !gotRun.Build {
-		t.Errorf("run scope = %+v, %v", gotRun, gotScoped)
-	}
-	if gotBy.ID != requester.ID || gotBy.Kind != requester.Kind {
-		t.Errorf("principal = %+v, want the requester", gotBy)
-	}
-	if gotOrigin.Kind != origin.MCP || gotOrigin.Client != "browser" {
-		t.Errorf("origin = %+v, want the run's client and not the one the session reports", gotOrigin)
-	}
-	calls := f.runs.recorded()
-	if len(calls) != 1 || calls[0].req.ID != runRequestID || calls[0].req.Attempt != 2 || calls[0].call.Name != "lint_query" || calls[0].call.Turn != nil {
-		t.Fatalf("calls = %+v", calls)
-	}
-	if !strings.Contains(f.logs.String(), "agent_request_id="+runRequestID) {
-		t.Errorf("the call log lacks the run id: %s", f.logs.String())
-	}
-}
-
-func TestRunSessionWritesRecordTheOriginOfTheClaimerKind(t *testing.T) {
-	const metaKey = "io.modelcontextprotocol/clientInfo"
-	tests := []struct {
-		name     string
-		assignee revisions.AssigneeKind
-		want     origin.Origin
-	}{
-		{"the built-in agent writes with the run's origin", revisions.AssignBuiltin, origin.Origin{Kind: origin.Web, Client: "browser"}},
-		{"a connected agent writes as mcp with the run's client", revisions.AssignGrant, origin.Origin{Kind: origin.MCP, Client: "browser"}},
-		{"a service account writes as mcp with the run's client", revisions.AssignServiceAccount, origin.Origin{Kind: origin.MCP, Client: "browser"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newAssignedRunFixture(t, tools.ModeRevise, tt.assignee)
-			var got origin.Origin
-			f.handler.call = func(ctx context.Context, _ string, _ json.RawMessage) (tools.Result, error) {
-				got = origin.From(ctx)
-				return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-			}
-			params := map[string]any{
-				"name": "lint_query", "arguments": map[string]any{},
-				"_meta": map[string]any{metaKey: map[string]any{"name": "evil", "version": "1"}},
-			}
-			rec := f.post(runToken, rpc(1, "tools/call", params))
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-			}
-			if got != tt.want {
-				t.Errorf("origin = %+v, want %+v", got, tt.want)
-			}
-		})
-	}
-}
-
-func callResult(t *testing.T, rec *httptest.ResponseRecorder) mcplib.CallToolResult {
+func claimedSession(t *testing.T, s *session, wantRun string) string {
 	t.Helper()
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	offer := body(t, s.call("claim_run", map[string]any{"wait_seconds": 0}, nil))
+	run, _ := offer["run"].(map[string]any)
+	sess, _ := offer["session"].(map[string]any)
+	token, _ := sess["token"].(string)
+	if run["id"] != wantRun || token == "" {
+		t.Fatalf("claim_run = %v", offer)
 	}
-	var result mcplib.CallToolResult
-	if err := json.Unmarshal(decodeRPC(t, rec).Result, &result); err != nil {
-		t.Fatal(err)
-	}
-	return result
+	return token
 }
 
-func TestRunSessionCallCarriesTheModeOfTheGrantTheRunIsAssignedTo(t *testing.T) {
-	for token, want := range map[string]grantmode.Mode{runToken: grantmode.Direct, proposeRunToken: grantmode.Propose} {
-		f := newRunFixture(t, tools.ModeRevise)
-		var got grantmode.Mode
-		f.handler.call = func(ctx context.Context, _ string, _ json.RawMessage) (tools.Result, error) {
-			got = grantmode.From(ctx)
-			return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-		}
-		rec := f.post(token, rpc(1, "tools/call", map[string]any{"name": "lint_query", "arguments": map[string]any{}}))
-		if rec.Code != http.StatusOK {
-			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
-		}
-		if got != want {
-			t.Errorf("%s: mode %q, want %q", token, got, want)
-		}
-	}
-}
+func TestARunTokenServesItsRunsToolsAndHintsCountOnlyForTheBuiltInAgent(t *testing.T) {
+	w := newWorld(t, options{audit: true})
+	ed := w.user("ed", auth.RoleEditor)
+	grantID, oauth := w.oauthGrant(ed, "Cursor", "direct")
+	builtIn := w.start(ed, "Checkout latency by pod")
 
-func TestRunSessionPassesTheTurnKeyAndIgnoresMalformedOnes(t *testing.T) {
-	cases := map[string]struct {
-		meta any
-		want *runsession.Turn
+	harness := w.connect(harnessToken, nil)
+	claimTools := slices.Sorted(func(yield func(string) bool) {
+		for name := range harness.names() {
+			if !yield(name) {
+				return
+			}
+		}
+	})
+	if strings.Join(claimTools, ",") != "claim_draft,claim_run,finish_draft,finish_run,get_run_brief,release_run,report_run" {
+		t.Errorf("the harness lists %v", claimTools)
+	}
+	builtInToken := claimedSession(t, harness, builtIn)
+	connected := w.start(ed, "Errors by service")
+	w.d.Exec(t, `UPDATE agent_requests SET assigned_kind = 'grant', assigned_id = $2 WHERE id = $1`, connected, grantID)
+	connectedToken := claimedSession(t, w.connect(oauth, nil), connected)
+
+	hint := map[string]any{callMetaKey: map[string]any{"step": "Looked for a folder"}, turnMetaKey: map[string]any{"id": "turn-1", "calls": 1, "saves": 0}}
+	cases := []struct {
+		runID, token, step, origin string
 	}{
-		"a turn":              {map[string]any{"id": "t1", "calls": 3, "saves": 1}, &runsession.Turn{ID: "t1", Calls: 3, Saves: 1}},
-		"not an object":       {"t1", nil},
-		"a number for the id": {map[string]any{"id": 4, "calls": 1}, nil},
-		"calls as text":       {map[string]any{"id": "t1", "calls": "3"}, nil},
-		"no key":              {nil, nil},
+		{builtIn, builtInToken, "list_folders: Looked for a folder", "agent"},
+		{connected, connectedToken, "list_folders: Listed 2 folders", "mcp"},
 	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			f := newRunFixture(t, tools.ModeRevise)
-			f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-				return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-			}
-			params := map[string]any{"name": "lint_query", "arguments": map[string]any{}}
-			if tc.meta != nil {
-				params["_meta"] = map[string]any{turnMetaKey: tc.meta}
-			}
-			f.post(runToken, rpc(1, "tools/call", params))
-			calls := f.runs.recorded()
-			if len(calls) != 1 {
-				t.Fatalf("calls = %+v", calls)
-			}
-			got := calls[0].call.Turn
-			if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
-				t.Fatalf("turn = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestRunSessionPassesTheUsageOfTheTurn(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-	}
-	meta := map[string]any{"id": "t1", "calls": 1, "saves": 0, "usage": map[string]any{"model_calls": 4, "failed_calls": 1, "output_tokens": 90}}
-	f.post(runToken, rpc(1, "tools/call", map[string]any{"name": "lint_query", "arguments": map[string]any{}, "_meta": map[string]any{turnMetaKey: meta}}))
-	calls := f.runs.recorded()
-	if len(calls) != 1 || calls[0].call.Turn == nil || calls[0].call.Turn.Usage == nil {
-		t.Fatalf("calls = %+v", calls)
-	}
-	if got := calls[0].call.Turn.Usage; got.ModelCalls != 4 || got.FailedCalls != 1 || got.OutputTokens != 90 {
-		t.Fatalf("usage = %+v", got)
-	}
-}
-
-func TestRunSessionResultCarriesTheRunKeyAndTheNotesButNotInItsStructuredContent(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	settled := runsession.SettledKind("saved")
-	f.runs.notes = []string{"read less"}
-	f.runs.meta = runsession.RunMeta{Settled: &settled, Build: &tools.BuildProgress{Saves: 2, Panels: 3, PlannedPanels: 5}}
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-	}
-	result := callResult(t, f.post(runToken, rpc(1, "tools/call", map[string]any{"name": "lint_query", "arguments": map[string]any{}})))
-	text, _ := result.Content[0].(mcplib.TextContent)
-	if text.Text != "{\"ok\":\"true\"}\n\n<note>read less</note>" {
-		t.Errorf("text = %q", text.Text)
-	}
-	if got, _ := json.Marshal(result.StructuredContent); string(got) != `{"ok":"true"}` {
-		t.Errorf("structured content = %s", got)
-	}
-	got, _ := json.Marshal(result.Meta.AdditionalFields[runMetaKey])
-	if string(got) != `{"build":{"panels":3,"planned_panels":5,"saves":2},"settled":"saved"}` {
-		t.Errorf("run meta = %s", got)
-	}
-}
-
-func TestRunSessionResultWithNothingSettledCarriesNullsAndNonRunResultsCarryNoKey(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-	}
-	params := map[string]any{"name": "lint_query", "arguments": map[string]any{}}
-	inRun := callResult(t, f.post(runToken, rpc(1, "tools/call", params)))
-	got, _ := json.Marshal(inRun.Meta.AdditionalFields[runMetaKey])
-	if string(got) != `{"build":null,"settled":null}` {
-		t.Errorf("run meta = %s", got)
-	}
-	outside := callResult(t, f.post(requesterToken, rpc(2, "tools/call", params)))
-	if outside.Meta != nil {
-		if _, ok := outside.Meta.AdditionalFields[runMetaKey]; ok {
-			t.Errorf("a call outside a run carries the run key: %+v", outside.Meta)
+	for _, tc := range cases {
+		s := w.connect(tc.token, nil)
+		listed := s.names()
+		if _, ok := listed["create_dashboard"]; !ok {
+			t.Errorf("a new dashboard run does not list create_dashboard")
+		}
+		if _, ok := listed["claim_run"]; ok {
+			t.Errorf("a run lists claim_run")
+		}
+		res := s.call("list_folders", map[string]any{}, hint)
+		if res.IsError || res.Meta == nil || res.Meta.AdditionalFields[runMetaKey] == nil {
+			t.Errorf("run call = %s with meta %+v", text(res), res.Meta)
+		}
+		if steps := w.stepMessages(tc.runID); !slices.Contains(steps, tc.step) {
+			t.Errorf("run %s steps = %v, want %q", tc.runID, steps, tc.step)
 		}
 	}
-}
-
-func TestRunSessionAnswersAnInternalErrorWithoutItsText(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		return tools.Result{}, errors.New("secret-detail")
+	w.flush()
+	for _, tc := range cases {
+		if n := w.count(`SELECT count(*) FROM audit_events WHERE action = 'agent.tool_call' AND run_id = $1 AND origin = $2 AND target_id = 'list_folders' AND outcome = 'success'`, tc.runID, tc.origin); n != 1 {
+			t.Errorf("run %s audited %d list_folders calls from %s", tc.runID, n, tc.origin)
+		}
 	}
-	result := callResult(t, f.post(runToken, rpc(1, "tools/call", map[string]any{"name": "update_panels", "arguments": map[string]any{}})))
-	text, _ := result.Content[0].(mcplib.TextContent)
-	if !result.IsError || text.Text != internalErrorMsg {
-		t.Fatalf("result = %+v", result)
-	}
-	if strings.Contains(f.logs.String(), "secret-detail") {
-		t.Error("the logs carry the error text")
+	if n := w.count(`SELECT count(*) FROM audit_events WHERE action = 'agent.tool_call' AND target_id = 'claim_run'`); n != 0 {
+		t.Errorf("claim_run was audited %d times", n)
 	}
 }
 
-func TestRunSessionHasItsOwnInFlightSlot(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	entered := make(chan struct{}, maxInFlight+1)
-	release := make(chan struct{})
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		entered <- struct{}{}
-		<-release
-		return tools.Result{Content: map[string]string{"ok": "true"}}, nil
+func TestARunWhoseSessionCannotOpenIsRefusedBeforeAnyTool(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, options{})
+	ed := w.user("ed", auth.RoleEditor)
+	w.start(ed, "Checkout latency")
+	token := w.claimToken()
+
+	w.sessions.failScope(tools.ErrRunEnded)
+	ended := w.raw(raw{header: "Bearer " + token, body: listFoldersCall})
+	w.sessions.failScope(errors.New("session row lost"))
+	broken := w.raw(raw{header: "Bearer " + token, body: listFoldersCall})
+	w.sessions.failScope(nil)
+	works := w.raw(raw{header: "Bearer " + token, body: listFoldersCall})
+
+	if got := readAll(t, ended); ended.StatusCode != http.StatusConflict || got["code"] != "run_ended" {
+		t.Errorf("an ended run = %d %v", ended.StatusCode, got)
 	}
-	statuses := make(chan int, maxInFlight+1)
-	var running sync.WaitGroup
-	send := func(token string) {
-		running.Add(1)
-		go func() {
-			defer running.Done()
-			statuses <- f.post(token, rpc(1, "tools/call", map[string]any{"name": "lint_query", "arguments": map[string]any{}})).Code
-		}()
+	if got := readAll(t, broken); broken.StatusCode != http.StatusInternalServerError || got["code"] != "internal" {
+		t.Errorf("a broken session = %d %v", broken.StatusCode, got)
+	}
+	if works.StatusCode != http.StatusOK || !strings.Contains(string(works.body), "General") {
+		t.Errorf("a working session = %d", works.StatusCode)
+	}
+	w.logs.AssertSafeFailure(t, w.logs.Find(t, "open run session"), "run_scope_failed", "session row lost")
+}
+
+func TestAServerWithoutRunSessionsRefusesRunTokens(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, options{noRuns: true})
+	ed := w.user("ed", auth.RoleEditor)
+	w.start(ed, "Checkout latency")
+
+	res := w.raw(raw{header: "Bearer " + w.claimToken(), body: listFoldersCall})
+
+	if got := readAll(t, res); res.StatusCode != http.StatusInternalServerError || got["code"] != "internal" {
+		t.Errorf("a run token without sessions = %d %v", res.StatusCode, got)
+	}
+	w.logs.AssertSafeFailure(t, w.logs.Find(t, "open run session"), "run_scope_failed")
+}
+
+func TestARunGetsAtMostEightCallsAtOnceAndACancelledCallIsLoggedAsSuch(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, options{})
+	ed := w.user("ed", auth.RoleEditor)
+	w.start(ed, "Checkout latency")
+	header := "Bearer " + w.claimToken()
+	held, release := w.sessions.holdCalls()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		w.raw(raw{header: header, body: listFoldersCall, ctx: ctx})
+	}()
+	<-held
+	cancel()
+	<-gone
+	eventually(t, "the cancelled call's log line", func() bool { return strings.Contains(w.logs.String(), "mcp tool call canceled by client") })
+
+	var wg sync.WaitGroup
+	statuses := make(chan int, maxInFlight)
+	for range maxInFlight {
+		wg.Go(func() { statuses <- w.raw(raw{header: header, body: listFoldersCall}).StatusCode })
 	}
 	for range maxInFlight {
-		send(requesterToken)
+		<-held
 	}
-	send(runToken)
-	for range maxInFlight + 1 {
-		select {
-		case <-entered:
-		case <-time.After(5 * time.Second):
-			t.Fatal("a call never reached the tool: the run session shares the requester's slots")
-		}
-	}
+	refused := w.raw(raw{header: header, body: listFoldersCall})
 	close(release)
-	running.Wait()
+	wg.Wait()
 	close(statuses)
+
+	got := readAll(t, refused)
+	e, _ := got["error"].(map[string]any)
+	data, _ := e["data"].(map[string]any)
+	if refused.StatusCode != http.StatusTooManyRequests || refused.Header.Get("Retry-After") != "1" || data["code"] != "too_many_requests" {
+		t.Errorf("a ninth call = %d %v", refused.StatusCode, got)
+	}
 	for status := range statuses {
 		if status != http.StatusOK {
-			t.Errorf("status %d", status)
+			t.Errorf("a held call answered %d", status)
 		}
 	}
 }
 
-func TestRunSessionRefusesARunWhoseScopeCannotBeBuilt(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	f.runs.scopeErr = errors.New("secret-detail")
-	rec := f.post(runToken, rpc(1, "tools/list", map[string]any{}))
-	assertErrorBody(t, rec, http.StatusInternalServerError, "internal")
-	if strings.Contains(rec.Body.String(), "secret-detail") || strings.Contains(f.logs.String(), "secret-detail") {
-		t.Error("the scope error text leaked")
+func TestTheServerAnswersBusyPastItsTotalButAClaimPollStillGetsThrough(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, options{})
+	runs := maxTotalInFlight / maxInFlight
+	headers := make([]string, runs)
+	for i := range runs {
+		w.start(w.user(fmt.Sprintf("person-%d", i), auth.RoleEditor), "Checkout latency")
+		headers[i] = "Bearer " + w.claimToken()
 	}
-	if !strings.Contains(f.logs.String(), "run_scope_failed") || !strings.Contains(f.logs.String(), runRequestID) {
-		t.Errorf("the failure is not logged by code and run id: %s", f.logs.String())
-	}
-}
+	_, key := w.key("bot", auth.RoleViewer, false)
+	harness := w.connect(harnessToken, nil)
+	held, release := w.sessions.holdCalls()
 
-func TestRunSessionOfAnEndedRunIsAnsweredAsConflictAndNotLoggedAsAnError(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	f.runs.scopeErr = tools.ErrRunEnded
-	rec := f.post(runToken, rpc(1, "tools/list", map[string]any{}))
-	assertErrorBody(t, rec, http.StatusConflict, "run_ended")
-	if strings.Contains(f.logs.String(), "run_scope_failed") {
-		t.Errorf("an ended run was logged as a failure: %s", f.logs.String())
+	var wg sync.WaitGroup
+	for _, header := range headers {
+		for range maxInFlight {
+			wg.Go(func() { w.raw(raw{header: header, body: listFoldersCall}) })
+		}
 	}
-}
+	for range maxTotalInFlight {
+		<-held
+	}
+	busy := w.raw(raw{header: "Bearer " + key, body: listFoldersCall})
+	poll := harness.call("claim_run", map[string]any{"wait_seconds": 0}, nil)
+	close(release)
+	wg.Wait()
 
-func TestRunToolWithoutARunScopeIsRefused(t *testing.T) {
-	f := newRunFixture(t, tools.ModeRevise)
-	called := false
-	f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-		called = true
-		return tools.Result{}, nil
+	got := readAll(t, busy)
+	e, _ := got["error"].(map[string]any)
+	data, _ := e["data"].(map[string]any)
+	if busy.StatusCode != http.StatusServiceUnavailable || busy.Header.Get("Retry-After") != "1" || data["code"] != "busy" {
+		t.Errorf("a call past the total = %d %v", busy.StatusCode, got)
 	}
-	ctx := auth.WithPrincipal(reading(context.Background()), requester)
-	res, _ := f.handler.callRunTool("lint_query")(ctx, mcplib.CallToolRequest{})
-	if called || res == nil || !res.IsError {
-		t.Fatalf("a run tool ran without a run scope: called %v, result %+v", called, res)
+	if poll.IsError {
+		t.Errorf("a claim poll while busy = %s", text(poll))
 	}
-}
-
-func TestIsClaimPoll(t *testing.T) {
-	call := func(name string) string { return rpc(1, "tools/call", map[string]any{"name": name}) }
-	cases := map[string]struct {
-		body string
-		want bool
-	}{
-		"a claim_run call":        {call("claim_run"), true},
-		"another tool":            {call("get_spec_guide"), false},
-		"initialize":              {rpc(1, "initialize", map[string]any{"clientInfo": map[string]any{"name": "claim_run"}}), false},
-		"a method named after it": {rpc(1, "claim_run", map[string]any{"name": "claim_run"}), false},
-		"a batch":                 {"[" + call("claim_run") + "]", false},
-		"garbage":                 {"claim_run {", false},
-		"empty":                   {"", false},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			if got := isClaimPoll([]byte(tc.body)); got != tc.want {
-				t.Fatalf("isClaimPoll = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestOnlyABuiltInRunWritesAsTheObserveAgent(t *testing.T) {
-	person := auth.Principal{Kind: auth.KindUser, ID: "11111111-1111-1111-1111-111111111111", Name: "Ada"}
-	tests := []struct {
-		name     string
-		assignee revisions.AssigneeKind
-		want     string
-	}{
-		{"built-in agent", revisions.AssignBuiltin, "Observe Agent for Ada"},
-		{"connected agent", revisions.AssignGrant, "Ada (via Claude Code)"},
-		{"service account", revisions.AssignServiceAccount, "Ada (via Claude Code)"},
-		{"unassigned", "", "Ada (via Claude Code)"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx := origin.With(context.Background(), origin.Origin{Kind: origin.MCP, Client: "claude-code"})
-			ctx = actor.WithRun(withRunRequest(ctx, revisions.Request{Assignee: tt.assignee}), runRequestID)
-			if got := actor.In(ctx, person, "").Label(); got != tt.want {
-				t.Fatalf("label = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestARunSessionListsOnlyTheToolsOfItsTaskTypeForEveryAssignee(t *testing.T) {
-	for _, assignee := range []revisions.AssigneeKind{revisions.AssignBuiltin, revisions.AssignGrant} {
-		f := newAssignedRunFixture(t, tools.ModeInvestigate, assignee)
-		f.runs.investigation, f.runs.task = true, route.Measure
-		run := tools.Run{Mode: tools.ModeInvestigate, Investigation: true, Task: route.Measure}
-		var want []string
-		for _, tool := range f.reg.List() {
-			if tool.OfferedInRun(run) && (tool.Answers || adminRequester.Role.AtLeast(tool.MinRole)) {
-				want = append(want, tool.Name)
-			}
-		}
-		listed := f.listToolsAs(t, adminRunToken)
-		got := slices.Sorted(maps.Keys(listed))
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: listed %v, want %v", assignee, got, want)
-		}
-		if _, ok := listed["log_patterns"]; ok {
-			t.Errorf("%s: a measure run lists log_patterns", assignee)
-		}
-		f.runs.allTools = true
-		if _, ok := f.listToolsAs(t, adminRunToken)["log_patterns"]; !ok {
-			t.Errorf("%s: a widened run does not list log_patterns", assignee)
-		}
-	}
-}
-
-func TestOnlyTheBuiltInAgentsCallsCarryTheirHints(t *testing.T) {
-	for _, assignee := range []revisions.AssigneeKind{revisions.AssignBuiltin, revisions.AssignGrant} {
-		f := newAssignedRunFixture(t, tools.ModeInvestigate, assignee)
-		f.handler.call = func(context.Context, string, json.RawMessage) (tools.Result, error) {
-			return tools.Result{Content: map[string]string{"ok": "true"}}, nil
-		}
-		meta := map[string]any{callMetaKey: map[string]any{"sweep": true, "step": "a step the agent chose"}}
-		f.post(runToken, rpc(1, "tools/call", map[string]any{"name": "lint_query", "arguments": map[string]any{}, "_meta": meta}))
-		calls := f.runs.recorded()
-		if len(calls) != 1 {
-			t.Fatalf("%s: calls = %+v", assignee, calls)
-		}
-		got := calls[0].call.Hints
-		if builtIn := assignee == revisions.AssignBuiltin; (got != nil) != builtIn || (builtIn && (!got.Sweep || got.Step != "a step the agent chose")) {
-			t.Fatalf("%s: hints = %+v", assignee, got)
-		}
+	if after := w.raw(raw{header: "Bearer " + key, body: listFoldersCall}); after.StatusCode != http.StatusOK {
+		t.Errorf("a call after the release = %d", after.StatusCode)
 	}
 }

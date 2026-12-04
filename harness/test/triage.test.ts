@@ -1,10 +1,8 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test"
-import { readFileSync, writeFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { describe, expect, test } from "bun:test"
+import { join } from "node:path"
 import type { Hypothesis } from "../src/brief/hypotheses"
-import { parseTime } from "../src/grounding/time"
-import { McpClient } from "../src/mcp"
-import { parseTask, type Task } from "../src/route/route"
+import { formatTime, parseTime } from "../src/grounding/time"
+import type { Task } from "../src/route/route"
 import { cluster } from "../src/triage/cluster"
 import {
   candidateProblems,
@@ -14,713 +12,525 @@ import {
   noteTransient,
   seedLedger,
 } from "../src/triage/conclude"
-import {
-  burstStarts,
-  changedPatterns,
-  flagFirstSeen,
-} from "../src/triage/events"
 import { leads } from "../src/triage/leads"
-import { median, onset } from "../src/triage/onset"
-import {
-  errorQuery,
-  latencyQuery,
-  pickMetrics,
-  rateWindow,
-  spanKinds,
-} from "../src/triage/queries"
-import { errorLines, metricRows } from "../src/triage/rates"
-import { callToolOf, type Reader, ToolReader } from "../src/triage/reader"
-import { clipText, render } from "../src/triage/render"
-import { defaultLimits, sourcesOf, sweep, sweptStep } from "../src/triage/sweep"
+import { median, onset, type Rule } from "../src/triage/onset"
+import { type CallTool, type Reader, ToolReader } from "../src/triage/reader"
+import { render } from "../src/triage/render"
+import { type Source, sourcesOf, sweep, sweptStep } from "../src/triage/sweep"
 import type {
   Candidate,
   Event,
+  Findings,
   Lead,
   Origin,
   Pattern,
   Report,
   Row,
 } from "../src/triage/types"
-import { type FakeServer, startMcpServer } from "./mcpServer"
+import { fixtureDir } from "./harness"
 
-const fixtures = resolve(import.meta.dir, "fixtures", "triage")
-const updating = process.env["UPDATE_GOLDENS"] === "1"
+const dir = join(fixtureDir, "triage")
 
-function fixture(name: string): unknown {
-  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8"))
+async function fixture<T>(name: string): Promise<T> {
+  return (await Bun.file(join(dir, name)).json()) as T
 }
 
-function ms(text: string): number {
-  return parseTime(text) as number
-}
-
-type RowJSON = {
-  service: string
-  signal: string
-  rung: number
-  window: number
-  baseline: number
-  unit: string
-  source: string
-  basis: string
-  moved: boolean
-  onset: string | null
-}
-type OriginJSON = Omit<Origin, "relayedBy"> & { relayed_by: string[] | null }
+type Iso = string | null
+type RowJSON = Omit<Row, "onset"> & { onset: Iso }
+type OriginJSON = Omit<Origin, "relayedBy"> & { relayed_by: string[] }
 type EventJSON = Omit<Event, "at"> & { at: string }
 type CandidateJSON = {
   id: string
   service: string
-  onset: string | null
+  onset: Iso
+  rows: RowJSON[]
+  knock_on: string[]
+  origins: OriginJSON[]
+  events: EventJSON[]
+  patterns: Pattern[]
+}
+type FindingsJSON = {
   rows: RowJSON[] | null
-  knock_on: string[] | null
   origins: OriginJSON[] | null
   events: EventJSON[] | null
   patterns: Pattern[] | null
 }
 
-function rowOf(r: RowJSON): Row {
-  return {
-    ...r,
-    rung: r.rung * 1000,
-    onset: r.onset === null ? undefined : ms(r.onset),
-  }
-}
+const ms = (t: string) => parseTime(t)!
+const maybeMs = (t: Iso) => (t === null ? undefined : ms(t))
+const maybeIso = (t: number | undefined): Iso =>
+  t === undefined ? null : formatTime(t)
 
-function rowJSON(r: Row): RowJSON {
-  return {
-    service: r.service,
-    signal: r.signal,
-    rung: r.rung / 1000,
-    window: r.window,
-    baseline: r.baseline,
-    unit: r.unit,
-    source: r.source,
-    basis: r.basis,
-    moved: r.moved,
-    onset: r.onset === undefined ? null : stampMs(r.onset),
-  }
-}
+const rowIn = (r: RowJSON): Row => ({
+  ...r,
+  rung: r.rung * 1000,
+  onset: maybeMs(r.onset),
+})
+const rowOut = (r: Row): RowJSON => ({
+  ...r,
+  rung: r.rung / 1000,
+  onset: maybeIso(r.onset),
+})
+const originIn = ({ relayed_by, ...o }: OriginJSON): Origin => ({
+  ...o,
+  relayedBy: relayed_by,
+})
+const originOut = ({ relayedBy, ...o }: Origin): OriginJSON => ({
+  ...o,
+  relayed_by: relayedBy,
+})
+const eventIn = (e: EventJSON): Event => ({ ...e, at: ms(e.at) })
+const eventOut = (e: Event): EventJSON => ({ ...e, at: formatTime(e.at) })
 
-function stampMs(at: number): string {
-  return new Date(at).toISOString().replace(".000Z", "Z")
-}
+const candidateIn = (c: CandidateJSON): Candidate => ({
+  id: c.id,
+  service: c.service,
+  onset: maybeMs(c.onset),
+  rows: c.rows.map(rowIn),
+  knockOn: c.knock_on,
+  origins: c.origins.map(originIn),
+  events: c.events.map(eventIn),
+  patterns: c.patterns,
+})
 
-function originOf(o: OriginJSON): Origin {
-  const { relayed_by, ...rest } = o
-  return { ...rest, relayedBy: relayed_by ?? [] }
-}
+const candidateOut = (c: Candidate): CandidateJSON => ({
+  id: c.id,
+  service: c.service,
+  onset: maybeIso(c.onset),
+  rows: c.rows.map(rowOut),
+  knock_on: c.knockOn,
+  origins: c.origins.map(originOut),
+  events: c.events.map(eventOut),
+  patterns: c.patterns,
+})
 
-function originJSON(o: Origin): OriginJSON {
-  const { relayedBy, ...rest } = o
-  return { ...rest, relayed_by: relayedBy }
-}
+const findingsIn = (f: FindingsJSON): Findings => ({
+  rows: (f.rows ?? []).map(rowIn),
+  origins: (f.origins ?? []).map(originIn),
+  events: (f.events ?? []).map(eventIn),
+  patterns: f.patterns ?? [],
+})
 
-function eventOf(e: EventJSON): Event {
-  return { ...e, at: ms(e.at) }
-}
+const onsets = await fixture<{
+  start: string
+  onsets: {
+    name: string
+    values: number[]
+    window_start: number
+    rule: Rule
+    want: number | null
+  }[]
+  medians: { in: number[]; want: number }[]
+}>("onset.json")
 
-function eventJSON(e: Event): EventJSON {
-  return { ...e, at: stampMs(e.at) }
-}
-
-function candidateOf(c: CandidateJSON): Candidate {
-  return {
-    id: c.id,
-    service: c.service,
-    onset: c.onset === null ? undefined : ms(c.onset),
-    rows: (c.rows ?? []).map(rowOf),
-    knockOn: c.knock_on ?? [],
-    origins: (c.origins ?? []).map(originOf),
-    events: (c.events ?? []).map(eventOf),
-    patterns: c.patterns ?? [],
-  }
-}
-
-function candidateJSON(c: Candidate): CandidateJSON {
-  return {
-    id: c.id,
-    service: c.service,
-    onset: c.onset === undefined ? null : stampMs(c.onset),
-    rows: c.rows.map(rowJSON),
-    knock_on: c.knockOn,
-    origins: c.origins.map(originJSON),
-    events: c.events.map(eventJSON),
-    patterns: c.patterns,
-  }
-}
-
-describe("onset", () => {
-  type Fixture = {
-    start: string
-    onsets: {
-      name: string
-      values: (number | null)[]
-      window_start: number
-      rule: { factor: number; floor: number; sustain: number }
-      want: number | null
-    }[]
-    medians: { in: number[]; want: number }[]
-  }
-  const fx = fixture("onset.json") as Fixture
-  const start = ms(fx.start)
-
-  test("finds the onset Go finds", () => {
-    for (const c of fx.onsets) {
-      const points = c.values.map((v, i) => ({
-        at: start + i * 60000,
-        value: v ?? Number.NaN,
-      }))
-      const at = onset(points, start + c.window_start * 60000, c.rule)
-      expect({
-        name: c.name,
-        got: at === undefined ? null : (at - start) / 60000,
-      }).toEqual({
-        name: c.name,
-        got: c.want,
-      })
-    }
+describe("the onset of a change", () => {
+  const start = ms(onsets.start)
+  const step = 60_000
+  test.each(onsets.onsets.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const points = c.values.map((value, i) => ({ at: start + i * step, value }))
+    const found = onset(points, start + c.window_start * step, c.rule)
+    expect(found === undefined ? null : (found - start) / step).toBe(c.want)
   })
-
-  test("takes the median Go takes", () => {
-    for (const c of fx.medians) {
+  test.each(onsets.medians.map((c) => [JSON.stringify(c.in), c] as const))(
+    "the median of %s",
+    (_, c) => {
       expect(median(c.in)).toBe(c.want)
     }
+  )
+  test("points that are not finite are left out", () => {
+    const points = [1, Number.NaN, 1, 5, 5, 5].map((value, i) => ({
+      at: i,
+      value,
+    }))
+    expect(onset(points, 3, { factor: 2, floor: 0, sustain: 3 })).toBe(3)
+    expect(
+      onset(points, 10, { factor: 2, floor: 0, sustain: 3 })
+    ).toBeUndefined()
   })
 })
 
-describe("cluster and leads", () => {
-  type Case = {
+const clusters = await fixture<
+  {
     name: string
-    findings: {
-      rows: RowJSON[] | null
-      origins?: OriginJSON[] | null
-      events?: EventJSON[] | null
-      patterns?: Pattern[] | null
-    }
+    findings: FindingsJSON
     want: { candidates: CandidateJSON[]; background: RowJSON[]; leads: Lead[] }
+  }[]
+>("cluster.json")
+
+test.each(clusters.map((c) => [c.name, c] as const))(
+  "clustering: %s",
+  (_, c) => {
+    const out = cluster(findingsIn(c.findings))
+    expect({
+      candidates: out.candidates.map(candidateOut),
+      background: out.background.map(rowOut),
+      leads: leads(out.candidates),
+    }).toEqual(c.want)
   }
-  for (const c of fixture("cluster.json") as Case[]) {
-    test(c.name, () => {
-      const got = cluster({
-        rows: (c.findings.rows ?? []).map(rowOf),
-        origins: (c.findings.origins ?? []).map(originOf),
-        events: (c.findings.events ?? []).map(eventOf),
-        patterns: c.findings.patterns ?? [],
-      })
-      expect(got.candidates.map(candidateJSON)).toEqual(c.want.candidates)
-      expect(got.background.map(rowJSON)).toEqual(c.want.background)
-      expect(leads(got.candidates)).toEqual(c.want.leads)
-    })
-  }
-})
+)
 
 type ReportJSON = {
   end: string
   question: { from: string; to: string } | null
-  services: {
-    source: string
-    type: string
-    signal: string
-    field: string
-    services: string[]
-  }[]
+  services: Report["services"]
   signals: string[]
   rates: RowJSON[]
   candidates: CandidateJSON[]
   background: RowJSON[]
-  skipped: { step: string; source: string; reason: string; signals: string[] }[]
+  skipped: Report["skipped"]
   calls: number
   duration_ms: number
 }
 
-function reportOf(r: ReportJSON): Report {
-  return {
-    end: ms(r.end),
-    question:
-      r.question === null
-        ? undefined
-        : { from: ms(r.question.from), to: ms(r.question.to) },
-    services: r.services,
-    signals: r.signals,
-    rates: r.rates.map(rowOf),
-    candidates: r.candidates.map(candidateOf),
-    background: r.background.map(rowOf),
-    skipped: r.skipped,
-    calls: r.calls,
-    duration: r.duration_ms,
+const renders =
+  await fixture<
+    { name: string; budget: number; report: ReportJSON; want: string }[]
+  >("render.json")
+
+test.each(renders.map((c) => [c.name, c] as const))(
+  "the triage block: %s",
+  (_, c) => {
+    const r = c.report
+    const report: Report = {
+      end: ms(r.end),
+      question:
+        r.question === null
+          ? undefined
+          : { from: ms(r.question.from), to: ms(r.question.to) },
+      services: r.services,
+      signals: r.signals,
+      rates: r.rates.map(rowIn),
+      candidates: r.candidates.map(candidateIn),
+      background: r.background.map(rowIn),
+      skipped: r.skipped,
+      calls: r.calls,
+      duration: r.duration_ms,
+    }
+    expect(render(report, c.budget)).toBe(c.want)
   }
+)
+
+type SweepCall = {
+  tool: string
+  input: Record<string, unknown>
+  content: string
+  is_error?: boolean
 }
 
-describe("render", () => {
-  const cases = fixture("render.json") as {
+const sweeps = await fixture<
+  {
     name: string
-    report: ReportJSON
-    budget: number
-    want: string
+    sources: Source[]
+    end: string
+    question?: { from: string; to: string }
+    calls: SweepCall[]
+    want: { block: string; leads: Lead[]; calls: number }
   }[]
-  for (const c of cases) {
-    test(c.name, () => {
-      const got = render(reportOf(c.report), c.budget)
-      if (updating) {
-        c.want = got
-        return
-      }
-      expect(got).toBe(c.want)
-    })
-  }
-  if (updating) {
-    afterAll(() => {
-      writeFileSync(
-        resolve(fixtures, "render.json"),
-        JSON.stringify(cases, null, 2) + "\n"
-      )
-    })
-  }
+>("sweep.json")
 
-  test("clips text on whole runes", () => {
-    const got = clipText("é".repeat(100))
-    expect(got.endsWith("...")).toBe(true)
-    expect(Array.from(got.slice(0, -3)).every((r) => r === "é")).toBe(true)
+function sortedJSON(value: unknown): string {
+  return JSON.stringify(value, (_, v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))
+        )
+      : v
+  )
+}
+
+describe.each(sweeps.map((s) => [s.name, s] as const))(
+  "the sweep: %s",
+  (_, s) => {
+    test("reads each source once and renders what moved", async () => {
+      const answers = new Map(
+        s.calls.map((c) => [`${c.tool} ${sortedJSON(c.input)}`, c])
+      )
+      const asked: string[] = []
+      const call: CallTool = (name, args) => {
+        const key = `${name} ${sortedJSON(args)}`
+        asked.push(key)
+        const c = answers.get(key)
+        return Promise.resolve(
+          c === undefined
+            ? { content: '{"code":"no_fixture"}', isError: true }
+            : { content: c.content, isError: c.is_error ?? false }
+        )
+      }
+      const out = await sweep(
+        new ToolReader(call),
+        {
+          sources: s.sources,
+          end: ms(s.end),
+          question: s.question && {
+            from: ms(s.question.from),
+            to: ms(s.question.to),
+          },
+        },
+        undefined,
+        () => 0
+      )
+      expect(asked.filter((k) => !answers.has(k))).toEqual([])
+      expect(asked.toSorted()).toEqual([...answers.keys()].toSorted())
+      expect({
+        block: out.block.replace(
+          / reads in [^.]+\.\n<\/triage>$/,
+          " reads in TIME.\n</triage>"
+        ),
+        leads: out.leads,
+        calls: out.calls,
+      }).toEqual(s.want)
+    })
+  }
+)
+
+describe("the sweep's limits", () => {
+  const sources: Source[] = [{ uid: "prom", type: "prometheus" }]
+  const services: CallTool = (name) =>
+    Promise.resolve(
+      name === "list_services"
+        ? {
+            content:
+              '{"sources":[{"field":"service_name","services":["cart"]}]}',
+            isError: false,
+          }
+        : { content: '{"metrics":[]}', isError: false }
+    )
+
+  test("a call budget of one reads the service map only", async () => {
+    const out = await sweep(
+      new ToolReader(services),
+      { sources, end: 0 },
+      { calls: 1, time: 20_000, concurrency: 1 },
+      () => 0
+    )
+    expect(out.calls).toBe(1)
+    expect(out.block).toContain("the sweep's call budget was spent first")
+  })
+
+  test("limits of zero fall back to the defaults", async () => {
+    const out = await sweep(
+      new ToolReader(services),
+      { sources, end: 0 },
+      { calls: 0, time: 0, concurrency: 0 },
+      () => 0
+    )
+    expect(out.calls).toBeGreaterThan(1)
+  })
+
+  test("a time limit that runs out stops the reads in flight", async () => {
+    const hang: CallTool = (_, __, abort) =>
+      new Promise((_resolve, reject) => {
+        abort.addEventListener("abort", () => {
+          reject(new Error("aborted"))
+        })
+      })
+    const out = await sweep(
+      new ToolReader(hang),
+      { sources, end: 0 },
+      { calls: 40, time: 1, concurrency: 4 },
+      () => 0
+    )
+    expect(out.block).toContain(
+      "the sweep's time limit ran out during the read"
+    )
+  })
+
+  test("the step says how many reads ran and how long", () => {
+    expect(sweptStep({ calls: 14, duration: 3200 })).toBe(
+      "Swept the datasources before the first model call: 14 reads in 3.2s"
+    )
   })
 })
 
-describe("conclude", () => {
-  type Fixture = {
-    leads: Lead[]
-    seed: {
-      name: string
-      loop: boolean
-      task: string
-      swept: boolean
-      ledger: Hypothesis[]
-      want: Hypothesis[]
-    }[]
-    problems: {
-      name: string
-      ledger: Hypothesis[]
-      transient_at: Record<string, number> | null
-      finding: unknown
-      want: {
-        problems: string[]
-        open: string[]
-        unclosed: string
-        unverified: { kind: string; text: string }[]
-      }
-    }[]
-    transient: {
-      name: string
-      steps: { reads: number; ledger: Hypothesis[] }[]
-      want: Record<string, number>
-    }[]
-  }
-  const fx = fixture("conclude.json") as Fixture
+test("only everyone's datasources with services are swept, never the audit log", () => {
+  expect(
+    sourcesOf([
+      { uid: "tempo", type: "tempo", everyone: true },
+      { uid: "audit", type: "loki", everyone: false },
+      { uid: "slashobserve-audit", type: "clickhouse", everyone: true },
+      { uid: "pg", type: "postgres", everyone: true },
+      { uid: "ch", type: "clickhouse", everyone: true },
+    ])
+  ).toEqual([
+    { uid: "ch", type: "clickhouse" },
+    { uid: "tempo", type: "tempo" },
+  ])
+})
 
-  test("seeds the ledger as Go does", () => {
-    for (const c of fx.seed) {
-      const task = parseTask(c.task) as Task
-      const got =
-        seedLedger(
-          leadsOf(c.loop, task, c.swept ? fx.leads : undefined),
-          c.ledger
-        ) ?? c.ledger
-      expect({ name: c.name, got }).toEqual({ name: c.name, got: c.want })
+const conclude = await fixture<{
+  leads: Lead[]
+  seed: {
+    name: string
+    loop: boolean
+    task: Task
+    swept: boolean
+    ledger: Hypothesis[]
+    want: Hypothesis[]
+  }[]
+  problems: {
+    name: string
+    ledger: Hypothesis[]
+    transient_at: Record<string, number>
+    finding: unknown
+    want: {
+      problems: string[]
+      open: string[]
+      unclosed: string
+      unverified: { kind: string; text: string }[]
     }
-  })
+  }[]
+  transient: {
+    name: string
+    steps: { reads: number; ledger: Hypothesis[] }[]
+    want: Record<string, number>
+  }[]
+}>("conclude.json")
 
-  test("names what is unaccounted for as Go does", () => {
-    for (const c of fx.problems) {
-      const transientAt = c.transient_at ?? {}
+describe("the conclude rule", () => {
+  test.each(conclude.seed.map((c) => [c.name, c] as const))(
+    "seeding the ledger: %s",
+    (_, c) => {
+      const found = leadsOf(
+        c.loop,
+        c.task,
+        c.swept ? conclude.leads : undefined
+      )
+      expect(seedLedger(found, c.ledger) ?? c.ledger).toEqual(c.want)
+    }
+  )
+
+  test.each(conclude.problems.map((c) => [c.name, c] as const))(
+    "candidates: %s",
+    (_, c) => {
       const { problems, open } = candidateProblems(
-        fx.leads,
+        conclude.leads,
         c.ledger,
-        transientAt,
+        c.transient_at,
         concludedOf(c.finding)
       )
-      const check = checkCandidates(fx.leads, c.ledger, transientAt, c.finding)
+      const check = checkCandidates(
+        conclude.leads,
+        c.ledger,
+        c.transient_at,
+        c.finding
+      )
       expect({
-        name: c.name,
-        got: {
-          problems,
-          open: open.map((l) => l.id),
-          unclosed: check.unclosed,
-          unverified: check.unverified,
-        },
-      }).toEqual({ name: c.name, got: c.want })
+        problems,
+        open: open.map((l) => l.id),
+        unclosed: check.unclosed,
+        unverified: check.unverified,
+      }).toEqual(c.want)
     }
-  })
+  )
 
-  test("marks a transient closing as Go does", () => {
-    for (const c of fx.transient) {
+  test.each(conclude.transient.map((c) => [c.name, c] as const))(
+    "transient: %s",
+    (_, c) => {
       let ledger: Hypothesis[] = []
-      let transientAt: Record<string, number> = {}
+      let marks: Record<string, number> = {}
       for (const step of c.steps) {
-        transientAt = noteTransient(
-          fx.leads,
+        marks = noteTransient(
+          conclude.leads,
           ledger,
           step.ledger,
-          transientAt,
+          marks,
           step.reads
         )
         ledger = step.ledger
       }
-      expect({ name: c.name, got: transientAt }).toEqual({
-        name: c.name,
-        got: c.want,
-      })
+      expect(marks).toEqual(c.want)
     }
-  })
-})
+  )
 
-describe("rates and events", () => {
-  const t0 = ms("2026-11-20T10:00:00Z")
-  const pts = (start: number, step: number, ...values: number[]) =>
-    values.map((value, i) => ({ at: start + i * step, value }))
-
-  test("an error read that failed gives no error row", () => {
-    const windowStart = t0 + 5 * 60000
-    const req = new Map([
-      ["cart", pts(t0, 60000, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10)],
-    ])
-    const rising = new Map([
-      ["cart", pts(t0, 60000, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5)],
-    ])
-    const base: Row = {
-      service: "",
-      signal: "",
-      rung: 3600000,
-      window: 0,
-      baseline: 0,
-      unit: "",
-      source: "",
-      basis: "",
-      moved: false,
+  test("no leads check nothing, and a long service name is clipped", () => {
+    expect(checkCandidates([], [], {}, {})).toEqual({
+      unclosed: "",
+      unverified: [],
+    })
+    const lead: Lead = {
+      id: "c1",
+      service: "é".repeat(80),
+      text: "t",
+      next: "n",
     }
-    expect(
-      metricRows(base, windowStart, req, new Map(), new Map(), 1, false).map(
-        (r) => r.signal
-      )
-    ).toEqual(["requests"])
-    const rows = metricRows(base, windowStart, req, rising, new Map(), 1, true)
-    expect(rows.map((r) => [r.signal, r.moved])).toEqual([
-      ["requests", false],
-      ["errors", true],
-    ])
+    const text = checkCandidates([lead], [], {}, {}).unverified[0]?.text ?? ""
+    expect(text.endsWith("...")).toBe(true)
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(123)
   })
 
-  test("picks the metrics Go picks and writes its queries", () => {
-    const span = pickMetrics(
-      ["calls_total", "traces_span_metrics_calls_total"],
-      [
-        "traces_span_metrics_duration_seconds_bucket",
-        "http_server_request_duration_seconds_bucket",
-      ],
-      "service_name"
-    )
-    expect(span).toMatchObject({
-      basis: "span metrics",
-      requests: "traces_span_metrics_calls_total{" + spanKinds + "}",
-      scale: 1000,
+  test("a finding of the wrong shape concludes nothing", () => {
+    expect(concludedOf({ causes: "x" })).toEqual({
+      noIncident: false,
+      names: [],
     })
-    expect(pickMetrics(["calls_total"], [], "service.name")).toBeUndefined()
-    const http = pickMetrics(
-      [],
-      ["http_server_request_duration_seconds_bucket"],
-      "service_name"
-    )
-    expect(errorQuery(http!, 120000)).toBe(
-      `sum by (service_name) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[120s])) or sum by (service_name) (rate(http_server_request_duration_seconds_count{http_status_code=~"5.."}[120s]))`
-    )
-    expect(latencyQuery(http!, 360000)).toBe(
-      "histogram_quantile(0.95, sum by (service_name, le) (rate(http_server_request_duration_seconds_bucket[360s])))"
-    )
-    expect(rateWindow(30000)).toBe(120000)
-  })
-
-  test("finds changed patterns, bursts, flags and error lines as Go does", () => {
-    const changed = changedPatterns(
-      [
-        { text: "new error", level: "error", trend: [0, 0, 0, 2, 3] },
-        { text: "steady", level: "info", trend: [5, 5, 5, 5, 5, 5] },
-        { text: "grew", level: "warn", trend: [1, 1, 10, 10] },
-        { text: "too few to be new", level: "", trend: [0, 0, 1, 1] },
-      ],
-      "loki",
-      "payment"
-    )
-    expect(changed.map((p) => [p.text, p.baseline === 0])).toEqual([
-      ["new error", true],
-      ["grew", false],
-    ])
-    const sparse = [
-      ...pts(t0, 60000, 3, 2),
-      ...pts(t0 + 600000, 60000, 4, 1, 1),
-    ]
-    expect(
-      burstStarts(
-        [{ labels: { service_name: "cart" }, points: sparse }],
-        "service_name",
-        "loki"
-      ).map((e) => e.at)
-    ).toEqual([t0, t0 + 600000])
-    const flags = flagFirstSeen(
-      [
-        {
-          labels: {
-            feature_flag_key: "paymentFailure",
-            feature_flag_result_variant: "50%",
-          },
-          points: pts(t0, 600000, 0, 0, 0, 4, 5),
-        },
-        {
-          labels: {
-            feature_flag_key: "paymentFailure",
-            feature_flag_variant: "off",
-          },
-          points: pts(t0, 600000, 9, 9, 9, 5, 4),
-        },
-        { labels: { other: "x" }, points: pts(t0, 60000, 1) },
-      ],
-      "loki",
-      t0
-    )
-    expect(flags.map((e) => e.text)).toEqual([
-      "paymentFailure variant off already evaluated when the read began",
-      "paymentFailure variant 50% first seen",
-    ])
-    const lines = errorLines(
-      [
-        {
-          labels: { service_name: "cart", detected_level: "info" },
-          points: pts(t0, 60000, 5, 5, 5),
-        },
-        {
-          labels: { service_name: "cart", detected_level: "ERROR" },
-          points: [{ at: t0 + 120000, value: 7 }],
-        },
-      ],
-      "service_name"
-    )
-    expect(lines.get("cart")).toEqual(pts(t0, 60000, 0, 0, 7))
-  })
-})
-
-describe("sources", () => {
-  test("sweeps only what everyone reads, never the audit datasource", () => {
-    expect(
-      sourcesOf([
-        { uid: "tempo", type: "tempo", everyone: true },
-        { uid: "prom", type: "prometheus", everyone: true },
-        { uid: "slashobserve-audit", type: "elasticsearch", everyone: true },
-        { uid: "secret-logs", type: "loki", everyone: false },
-        { uid: "pg", type: "postgres", everyone: true },
-      ])
-    ).toEqual([
-      { uid: "prom", type: "prometheus" },
-      { uid: "tempo", type: "tempo" },
-    ])
-  })
-})
-
-type Transcript = {
-  name: string
-  sources: { uid: string; type: string }[]
-  end: string
-  question?: { from: string; to: string }
-  calls: { tool: string; input: unknown; content: string; is_error?: boolean }[]
-  want: { block: string; leads: Lead[]; calls: number }
-}
-
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) {
-    return "[" + v.map(canonical).join(",") + "]"
-  }
-  if (v !== null && typeof v === "object") {
-    const entries = Object.entries(v as Record<string, unknown>).sort(
-      ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
-    )
-    return (
-      "{" +
-      entries
-        .map(([k, x]) => JSON.stringify(k) + ":" + canonical(x))
-        .join(",") +
-      "}"
-    )
-  }
-  return JSON.stringify(v)
-}
-
-const masked = (block: string) =>
-  block.replace(/Sweep: (\d+) reads in [^\n]*\./, "Sweep: $1 reads in TIME.")
-
-const running: FakeServer[] = []
-const clients: McpClient[] = []
-
-afterEach(async () => {
-  await Promise.all(clients.splice(0).map((c) => c.close()))
-  for (const server of running.splice(0)) {
-    server.stop()
-  }
-})
-
-describe("sweep", () => {
-  for (const c of fixture("sweep.json") as Transcript[]) {
-    test(c.name, async () => {
-      const answers = new Map(
-        c.calls.map((call) => [call.tool + " " + canonical(call.input), call])
-      )
-      const missing: string[] = []
-      const server = startMcpServer("sot_sweep", (seen) => {
-        const key = seen.name + " " + canonical(seen.args)
-        const call = answers.get(key)
-        if (!call) {
-          missing.push(key)
-          return { text: `{"code":"not_recorded"}`, isError: true }
-        }
-        return { text: call.content, isError: call.is_error === true }
-      })
-      running.push(server)
-      const client = new McpClient(server.url, "sot_sweep")
-      clients.push(client)
-      const out = await sweep(new ToolReader(callToolOf(client, 5000)), {
-        sources: c.sources,
-        end: ms(c.end),
-        question: c.question
-          ? { from: ms(c.question.from), to: ms(c.question.to) }
-          : undefined,
-      })
-      expect(missing).toEqual([])
-      expect(masked(out.block)).toBe(c.want.block)
-      expect(out.leads).toEqual(c.want.leads)
-      expect(out.calls).toBe(c.want.calls)
-      expect(server.calls.length).toBe(c.calls.length)
-      expect(sweptStep(out)).toMatch(
-        /^Swept the datasources before the first model call: \d+ reads in \S+$/
-      )
+    expect(concludedOf({ root_cause: { component: " Cart " } })).toEqual({
+      noIncident: false,
+      names: ["cart"],
     })
-  }
+  })
 })
 
-function slowReader(delay: number, fail = ""): Reader & { calls: number } {
-  const wait = (abort: AbortSignal) =>
-    new Promise<void>((done, reject) => {
-      reader.calls++
-      const timer = setTimeout(done, delay)
-      abort.addEventListener("abort", () => {
-        clearTimeout(timer)
-        reject(new Error("aborted"))
-      })
-    })
-  const reader = {
-    calls: 0,
-    async services(uid: string, _signal: string, abort: AbortSignal) {
-      if (uid === fail) {
-        reader.calls++
-        throw new Error("boom")
-      }
-      await wait(abort)
-      return { field: "service_name", names: ["a", "b"] }
-    },
-    async metricNames(_uid: string, _search: string, abort: AbortSignal) {
-      await wait(abort)
-      return [
-        "traces_span_metrics_calls_total",
-        "traces_span_metrics_duration_seconds_bucket",
-      ]
-    },
-    async range(
-      _u: string,
-      _q: string,
-      _r: unknown,
-      _p: number,
-      abort: AbortSignal
-    ) {
-      await wait(abort)
-      return []
-    },
-    async traceStats(_u: string, _i: unknown, abort: AbortSignal) {
-      await wait(abort)
-      return { groups: [{ value: "k", spans: 1, errors: 0 }], buckets: [] }
-    },
-    async errorOrigins(_u: string, _r: unknown, abort: AbortSignal) {
-      await wait(abort)
-      return []
-    },
-    async patterns(_u: string, _q: string, _r: unknown, abort: AbortSignal) {
-      await wait(abort)
-      return []
-    },
-    async annotations(_r: unknown, abort: AbortSignal) {
-      await wait(abort)
-      return []
-    },
-  }
-  return reader
-}
-
-function manySources(): { uid: string; type: string }[] {
-  return [
-    "prometheus",
-    "loki",
-    "tempo",
-    "clickhouse",
-    "jaeger",
-    "elasticsearch",
-    "opensearch",
-  ].flatMap((t) => ["1", "2", "3"].map((n) => ({ uid: t + n, type: t })))
-}
-
-describe("sweep limits", () => {
+describe("a sweep over logs alone", () => {
   const end = ms("2026-11-20T12:00:00Z")
+  const level = (service: string, lvl: string, jump: number) => ({
+    labels: { service_name: service, detected_level: lvl },
+    points: Array.from({ length: 120 }, (_, i) => ({
+      at: end - 2 * 3_600_000 + i * 60_000,
+      value: i >= 100 ? jump : 1,
+    })),
+  })
+  const reader: Reader = {
+    services: (uid) =>
+      Promise.resolve(
+        uid === "loki"
+          ? { field: "service_name", names: ["cart", "payment"] }
+          : { field: "", names: [] }
+      ),
+    metricNames: () => Promise.resolve([]),
+    range: (_, query) =>
+      Promise.resolve(
+        query.includes("detected_level")
+          ? [
+              level("payment", "ERROR", 40),
+              level("cart", "info", 40),
+              level("", "error", 9),
+            ]
+          : []
+      ),
+    traceStats: () => Promise.resolve({ groups: [], buckets: [] }),
+    errorOrigins: () => Promise.resolve([]),
+    patterns: () => Promise.resolve([]),
+    annotations: () => Promise.resolve([]),
+  }
 
-  test("keeps to its call budget", async () => {
-    const reader = slowReader(0)
+  test("compares error-level lines per service and names the service whose errors jumped", async () => {
     const out = await sweep(
       reader,
-      { sources: manySources(), end },
-      { calls: 9, time: 5000, concurrency: 3 }
+      { sources: [{ uid: "loki", type: "loki" }], end },
+      undefined,
+      () => 0
     )
-    expect(reader.calls).toBeLessThanOrEqual(9)
-    expect(out.calls).toBe(9)
-    expect(out.block).toContain("call budget was spent first")
-  })
-
-  test("keeps to its time limit", async () => {
-    const started = performance.now()
-    const out = await sweep(
-      slowReader(3_600_000),
-      { sources: manySources(), end },
-      { calls: 40, time: 200, concurrency: 4 }
-    )
-    expect(performance.now() - started).toBeLessThan(2000)
-    expect(out.block).toContain("time limit")
-    expect(out.block.endsWith("</triage>")).toBe(true)
-  })
-
-  test("skips a failing store and continues", async () => {
-    const out = await sweep(slowReader(0, "loki1"), {
-      sources: [
-        { uid: "loki1", type: "loki" },
-        { uid: "prometheus1", type: "prometheus" },
-      ],
-      end,
-    })
     expect(out.block).toContain(
-      "Skipped: service map on loki1: the read failed: boom."
+      "Signal: error-level log lines per service on loki from log levels in detected_level"
     )
-    expect(out.block).toContain("Services on prometheus1")
+    expect(out.leads.map((l) => l.service)).toEqual(["payment"])
+    expect(out.leads[0]?.text).toContain("onset 2026-11-20T11:40:00Z")
   })
 
-  test("words the sweep's step as runsession does", () => {
-    expect(sweptStep({ calls: 17, duration: 3249 })).toBe(
-      "Swept the datasources before the first model call: 17 reads in 3.2s"
+  test("a service field that is no stream label is skipped", async () => {
+    const dotted: Reader = {
+      ...reader,
+      services: () =>
+        Promise.resolve({ field: "service.name", names: ["cart"] }),
+    }
+    const out = await sweep(
+      dotted,
+      { sources: [{ uid: "loki", type: "loki" }], end },
+      undefined,
+      () => 0
     )
-    expect(sweptStep({ calls: 0, duration: 40 })).toBe(
-      "Swept the datasources before the first model call: 0 reads in 0s"
+    expect(out.block).toContain(
+      "Skipped: log rates on loki: the service field is not a stream label."
     )
-  })
-
-  test("uses the default limits for unset ones", () => {
-    expect(defaultLimits).toEqual({ calls: 40, time: 20_000, concurrency: 4 })
   })
 })

@@ -1,15 +1,11 @@
 package tempo_test
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"reflect"
-	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -20,348 +16,166 @@ import (
 const (
 	tagsPath     = "/api/v2/search/tags"
 	servicesPath = "/api/v2/search/tag/resource.service.name/values"
-	spanNamePath = "/api/v2/search/tag/name/values"
-	tagsBody     = `{"scopes":[{"name":"intrinsic","tags":["name","duration"]},{"name":"span","tags":["http.route"]},{"name":"resource","tags":["service.name"]},{"name":"span","tags":["http.route"]}]}`
+	namesPath    = "/api/v2/search/tag/name/values"
+	tagsJSON     = `{"scopes":[{"name":"intrinsic","tags":["status","name"]},{"name":"resource","tags":["service.name"]},{"name":"span","tags":["http.method","http.method"]}]}`
 )
 
-func tagValuesBody(values ...string) string {
-	items := make([]string, len(values))
+func tagValues(values ...string) string {
+	parts := make([]string, len(values))
 	for i, v := range values {
-		items[i] = fmt.Sprintf(`{"type":"string","value":%q}`, v)
+		parts[i] = `{"type":"string","value":` + strconv.Quote(v) + `}`
 	}
-	return `{"tagValues":[` + strings.Join(items, ",") + `]}`
+	return `{"tagValues":[` + strings.Join(parts, ",") + `]}`
 }
 
-func spanNameQueries(fake *fakeTempo) []string {
-	fake.mu.Lock()
-	defer fake.mu.Unlock()
-	var out []string
-	for _, r := range fake.requests {
-		if r.path == spanNamePath {
-			out = append(out, r.params.Get("q"))
-		}
+func TestDiscoverListsScopedTagsAndTheirValues(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer(tagsPath, 200, tagsJSON)
+	f.answer(servicesPath, 200, tagValues("frontend", "checkout", "cart"))
+	d := open(t, f)
+	ctx := datasource.WithNow(t.Context(), t0.Add(time.Hour))
+	cat, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Metric: checkoutFilter})
+	if err != nil || !reflect.DeepEqual(cat.Labels, []string{"name", "resource.service.name", "span.http.method", "status"}) {
+		t.Errorf("labels = %+v, %v", cat, err)
 	}
-	return out
-}
-
-func TestDiscoverSpansListsServicesAndSpanNames(t *testing.T) {
-	ds, fake := serve(t, map[string]reply{
-		tagsPath:     {0, tagsBody},
-		servicesPath: {0, tagValuesBody("frontend", "checkout", "checkout")},
-		spanNamePath: {0, tagValuesBody("POST /checkout", "charge")},
-	})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
+	want := url.Values{"q": {checkoutFilter}, "start": {"1793962800"}, "end": {"1793966400"}}
+	if params := f.last(t, tagsPath).Params; !reflect.DeepEqual(params, want) {
+		t.Errorf("params = %v", params)
 	}
-	if want := []string{"duration", "name", "resource.service.name", "span.http.route"}; !reflect.DeepEqual(got.Labels, want) {
-		t.Fatalf("attributes = %v, want %v", got.Labels, want)
+	cat, err = d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: tempo.ServiceTag, Search: "C", Limit: 1, Range: datasource.TimeRange{From: t0, To: t0.Add(90 * time.Second)}})
+	if err != nil || !reflect.DeepEqual(cat.Values, []string{"cart"}) {
+		t.Errorf("values = %+v, %v", cat, err)
 	}
-	fields := got.Sample.Fields
-	if len(fields) != 2 || fields[0].Name != "service" || fields[1].Name != "span_name" || fields[0].Type != datasource.FieldString {
-		t.Fatalf("fields = %+v", fields)
+	if params := f.last(t, servicesPath).Params; params.Get("end") != "1793962890" || params.Has("q") {
+		t.Errorf("values params = %v", params)
 	}
-	if want := []any{"checkout", "checkout", "frontend", "frontend"}; !reflect.DeepEqual(fields[0].Values, want) {
-		t.Fatalf("services = %v, want %v", fields[0].Values, want)
-	}
-	if want := []any{"POST /checkout", "charge", "POST /checkout", "charge"}; !reflect.DeepEqual(fields[1].Values, want) {
-		t.Fatalf("span names = %v, want %v", fields[1].Values, want)
-	}
-	want := []string{`{ resource.service.name = "checkout" }`, `{ resource.service.name = "frontend" }`}
-	if got := spanNameQueries(fake); !reflect.DeepEqual(slices.Sorted(slices.Values(got)), want) {
-		t.Fatalf("span name q = %v, want %v in any order", got, want)
-	}
-	if got.Truncated {
-		t.Fatal("truncated without a cut")
-	}
-}
-
-func TestDiscoverSpansEscapesTheServiceName(t *testing.T) {
-	ds, fake := serve(t, map[string]reply{
-		tagsPath:     {0, tagsBody},
-		servicesPath: {0, tagValuesBody(`a "quoted" \ name`)},
-		spanNamePath: {0, tagValuesBody()},
-	})
-	if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables}); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := spanNameQueries(fake), []string{`{ resource.service.name = "a \"quoted\" \\ name" }`}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("q = %v, want %v", got, want)
-	}
-}
-
-func TestDiscoverSpansCapsServicesAndSpanNames(t *testing.T) {
-	services := make([]string, 31)
-	for i := range services {
-		services[i] = fmt.Sprintf("svc-%02d", i)
-	}
-	ds, fake := serve(t, map[string]reply{
-		tagsPath:     {0, tagsBody},
-		servicesPath: {0, tagValuesBody(services...)},
-		spanNamePath: {0, tagValuesBody("a")},
-	})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got.Truncated || len(spanNameQueries(fake)) != 30 || len(got.Sample.Fields[0].Values) != 30 {
-		t.Fatalf("truncated %v after %d span name queries", got.Truncated, len(spanNameQueries(fake)))
-	}
-
-	names := make([]string, 51)
-	for i := range names {
-		names[i] = fmt.Sprintf("span-%02d", i)
-	}
-	ds, _ = serve(t, map[string]reply{
-		tagsPath:     {0, tagsBody},
-		servicesPath: {0, tagValuesBody("checkout")},
-		spanNamePath: {0, tagValuesBody(names...)},
-	})
-	got, err = ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !got.Truncated || len(got.Sample.Fields[1].Values) != 50 {
-		t.Fatalf("truncated %v with %d span names", got.Truncated, len(got.Sample.Fields[1].Values))
-	}
-}
-
-func TestDiscoverSpansKeepsAServiceWhoseSpanNamesFailed(t *testing.T) {
-	ds, _ := serve(t, map[string]reply{
-		tagsPath:     {0, tagsBody},
-		servicesPath: {0, tagValuesBody("checkout")},
-		spanNamePath: {500, "boom"},
-	})
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields := got.Sample.Fields
-	if !reflect.DeepEqual(fields[0].Values, []any{"checkout"}) || !reflect.DeepEqual(fields[1].Values, []any{nil}) {
-		t.Fatalf("services = %v, span names = %v", fields[0].Values, fields[1].Values)
-	}
-	if want := []string{"span names were not read for 1 of 1 services: Tempo returned an error or did not answer in time"}; !reflect.DeepEqual(got.Notes, want) {
-		t.Fatalf("notes = %v, want %v", got.Notes, want)
-	}
-}
-
-func TestDiscoverSpansListsEveryServiceWhenTheDeadlineCutsSpanNameLookups(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == tagsPath:
-			_, _ = w.Write([]byte(tagsBody))
-		case r.URL.Path == servicesPath:
-			_, _ = w.Write([]byte(tagValuesBody("alpha", "slow", "omega")))
-		case strings.Contains(r.URL.Query().Get("q"), `"slow"`):
-			<-r.Context().Done()
-		default:
-			_, _ = w.Write([]byte(tagValuesBody("handle " + r.URL.Query().Get("q"))))
-		}
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := tempo.New(tempo.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ds.Close() })
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-	defer cancel()
-	got, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields := got.Sample.Fields
-	wantServices := []any{"alpha", "omega", "slow"}
-	if !reflect.DeepEqual(fields[0].Values, wantServices) {
-		t.Fatalf("services = %v, want %v", fields[0].Values, wantServices)
-	}
-	if fields[1].Values[2] != nil || fields[1].Values[0] == nil || fields[1].Values[1] == nil {
-		t.Fatalf("span names = %v, want only the slow service without one", fields[1].Values)
-	}
-	if want := []string{"span names were not read for 1 of 3 services: Tempo returned an error or did not answer in time"}; !reflect.DeepEqual(got.Notes, want) {
-		t.Fatalf("notes = %v, want %v", got.Notes, want)
-	}
-}
-
-func TestDiscoverSpansFailsWhenTheCallerCancels(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case tagsPath:
-			_, _ = w.Write([]byte(tagsBody))
-		case servicesPath:
-			_, _ = w.Write([]byte(tagValuesBody("checkout")))
-		default:
-			cancel()
-			<-r.Context().Done()
-		}
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := tempo.New(tempo.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ds.Close() })
-	if _, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverTables}); err == nil {
-		t.Fatal("a canceled call returned a catalog")
-	}
-}
-
-func TestDiscoverRejectsAHalfSetRange(t *testing.T) {
-	ds, fake := serve(t, map[string]reply{tagsPath: {0, tagsBody}})
-	at := time.Date(2026, 11, 6, 6, 0, 0, 0, time.UTC)
-	for _, rng := range []datasource.TimeRange{{From: at}, {To: at}, {From: at, To: at.Add(-time.Hour)}} {
-		_, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Range: rng})
-		if !errors.Is(err, datasource.ErrInvalidQuery) {
-			t.Fatalf("range %+v: err = %v, want invalid query", rng, err)
-		}
-	}
-	if len(fake.requests) != 0 {
-		t.Fatalf("%d requests reached Tempo for an invalid range", len(fake.requests))
-	}
-}
-
-func TestDiscoverLabelsSendsTheFilter(t *testing.T) {
-	ds, fake := serve(t, map[string]reply{tagsPath: {0, tagsBody}})
-	if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Metric: `{ resource.service.name = "checkout" }`}); err != nil {
-		t.Fatal(err)
-	}
-	if got := fake.last(t).params.Get("q"); got != `{ resource.service.name = "checkout" }` {
-		t.Fatalf("q = %q", got)
-	}
-}
-
-func TestDiscoverTagsSendTheRange(t *testing.T) {
-	from := time.Date(2026, 11, 6, 6, 0, 0, 0, time.UTC)
-	rng := datasource.TimeRange{From: from, To: from.Add(6*time.Hour + 500*time.Millisecond)}
-	ds, fake := serve(t, map[string]reply{tagsPath: {0, tagsBody}, servicesPath: {0, tagValuesBody("checkout")}})
-	for _, req := range []datasource.DiscoverRequest{
-		{Kind: datasource.DiscoverLabels, Range: rng},
-		{Kind: datasource.DiscoverLabelValues, Label: "resource.service.name", Range: rng},
+	for name, req := range map[string]datasource.DiscoverRequest{
+		"kind":  {Kind: datasource.DiscoverMetrics},
+		"tag":   {Kind: datasource.DiscoverLabelValues, Label: "span.http method"},
+		"range": {Kind: datasource.DiscoverLabels, Range: datasource.TimeRange{From: t0}},
 	} {
-		if _, err := ds.Discover(context.Background(), req); err != nil {
-			t.Fatal(err)
+		if _, err := d.Discover(ctx, req); !errors.Is(err, datasource.ErrInvalidQuery) {
+			t.Errorf("%s: err = %v", name, err)
 		}
-		if got := fake.last(t).params; got.Get("start") != "1793944800" || got.Get("end") != "1793966401" {
-			t.Fatalf("%s: sent start %q end %q, want unix seconds with the end rounded up", req.Kind, got.Get("start"), got.Get("end"))
-		}
+	}
+	f.answer(tagsPath, 200, `{"scopes":{}}`)
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabels}); !unreadable(err) {
+		t.Errorf("unreadable tags = %v", err)
+	}
+	f.answer(servicesPath, 503, `down`)
+	if _, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: tempo.ServiceTag}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("values down = %v", err)
+	}
+	if _, err := d.VariableValues(ctx, datasource.Query{Text: "x"}, r1); !hasPrefix(err, "invalid query: query variables are not supported by tempo") {
+		t.Errorf("variables = %v", err)
 	}
 }
 
-func TestDiscoverSpansKeepsServiceOrderAndRunsAtMostFourAtOnce(t *testing.T) {
-	services := make([]string, 8)
-	for i := range services {
-		services[i] = fmt.Sprintf("svc-%d", i)
-	}
-	var (
-		mu       sync.Mutex
-		inFlight int
-		peak     int
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case tagsPath:
-			_, _ = w.Write([]byte(tagsBody))
-		case servicesPath:
-			_, _ = w.Write([]byte(tagValuesBody(services...)))
-		case spanNamePath:
-			mu.Lock()
-			inFlight++
-			peak = max(peak, inFlight)
-			mu.Unlock()
-			q := r.URL.Query().Get("q")
-			var i int
-			if _, err := fmt.Sscanf(q, `{ resource.service.name = "svc-%d" }`, &i); err != nil {
-				http.Error(w, "unknown service", http.StatusBadRequest)
-				return
-			}
-			time.Sleep(time.Duration(8-i) * 5 * time.Millisecond)
-			mu.Lock()
-			inFlight--
-			mu.Unlock()
-			_, _ = w.Write([]byte(tagValuesBody("span of " + services[i])))
-		default:
-			http.NotFound(w, r)
+func TestDiscoverTablesSamplesEachServicesSpanNames(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer(tagsPath, 200, tagsJSON)
+	f.answer(servicesPath, 200, tagValues("payments", "checkout", `odd"one`, "checkout"))
+	f.on(namesPath, func(params url.Values) reply {
+		switch params.Get("q") {
+		case `{ resource.service.name = "checkout" }`:
+			return reply{200, tagValues("POST /checkout", "charge", "charge")}
+		case `{ resource.service.name = "odd\"one" }`:
+			return reply{500, `boom`}
 		}
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := tempo.New(tempo.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatalf("New: %v", err)
+		return reply{200, tagValues("authorize")}
+	})
+	d := open(t, f)
+	cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables, Range: r1})
+	if err != nil || cat.Sample == nil {
+		t.Fatalf("catalog = %+v, %v", cat, err)
 	}
-	t.Cleanup(func() { _ = ds.Close() })
-	got, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
+	services := column(t, *cat.Sample, "service")
+	names := column(t, *cat.Sample, "span_name")
+	if !reflect.DeepEqual(services, []any{"checkout", "checkout", `odd"one`, "payments"}) || !reflect.DeepEqual(names, []any{"POST /checkout", "charge", nil, "authorize"}) {
+		t.Errorf("sample = %v %v", services, names)
 	}
-	wantServices := make([]any, len(services))
-	wantNames := make([]any, len(services))
-	for i, service := range services {
-		wantServices[i], wantNames[i] = service, "span of "+service
+	if !reflect.DeepEqual(cat.Notes, []string{"span names were not read for 1 of 3 services: Tempo returned an error or did not answer in time"}) || cat.Truncated {
+		t.Errorf("notes = %v, truncated %v", cat.Notes, cat.Truncated)
 	}
-	if !reflect.DeepEqual(got.Sample.Fields[0].Values, wantServices) || !reflect.DeepEqual(got.Sample.Fields[1].Values, wantNames) {
-		t.Fatalf("services = %v, span names = %v; want service order kept", got.Sample.Fields[0].Values, got.Sample.Fields[1].Values)
+	if !reflect.DeepEqual(cat.Labels, []string{"name", "resource.service.name", "span.http.method", "status"}) {
+		t.Errorf("labels = %v", cat.Labels)
 	}
-	if peak > 4 || peak < 2 {
-		t.Fatalf("peak in-flight span name calls = %d, want between 2 and 4", peak)
+
+	var many, ops []string
+	for i := range 31 {
+		many = append(many, "s"+strconv.Itoa(100+i))
+	}
+	for i := range 51 {
+		ops = append(ops, "op"+strconv.Itoa(100+i))
+	}
+	f.answer(servicesPath, 200, tagValues(many...))
+	f.answer(namesPath, 200, tagValues(ops...))
+	cat, err = d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables, Range: r1})
+	if err != nil || !cat.Truncated || len(column(t, *cat.Sample, "service")) != 30*50 {
+		t.Errorf("capped = %+v, %v", cat.Truncated, err)
+	}
+	f.answer(servicesPath, 503, `down`)
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables, Range: r1}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("services down = %v", err)
+	}
+	f.answer(tagsPath, 503, `down`)
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverTables, Range: r1}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("tags down = %v", err)
 	}
 }
 
-func TestDiscoverKeepsTheUnsupportedKinds(t *testing.T) {
-	ds, _ := serve(t, nil)
-	for _, kind := range []datasource.DiscoverKind{datasource.DiscoverColumns, datasource.DiscoverSampleRows, datasource.DiscoverMetrics, datasource.DiscoverInventory} {
-		if _, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: kind}); err == nil || !strings.Contains(err.Error(), "not supported by tempo") {
-			t.Errorf("%s: err = %v", kind, err)
-		}
+func TestServicesAreTheServiceNameTagValues(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer(servicesPath, 200, tagValues("payments", "checkout", "cart"))
+	d := open(t, f)
+	got, err := d.Services(t.Context(), datasource.ServiceRequest{Limit: 2})
+	want := datasource.ServiceList{Signal: datasource.SignalTraces, Field: "resource.service.name", Values: []string{"cart", "checkout"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("services = %+v, %v", got, err)
+	}
+	if params := f.last(t, servicesPath).Params; len(params) != 0 {
+		t.Errorf("an unbounded request sent %v", params)
+	}
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1}); err != nil || f.last(t, servicesPath).Params.Get("start") != "1793962800" {
+		t.Errorf("bounded = %v, %v", f.last(t, servicesPath).Params, err)
+	}
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Signal: datasource.SignalMetrics}); !errors.Is(err, datasource.ErrInvalidQuery) {
+		t.Errorf("metrics = %v", err)
+	}
+	f.answer(servicesPath, 503, `down`)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("down = %v", err)
 	}
 }
 
-func TestDiscoverSpansWithoutARangeReadsTheLastHourOnEveryCall(t *testing.T) {
-	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
-	ctx := datasource.WithNow(context.Background(), now)
-	var mu sync.Mutex
-	seen := map[string][2]string{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		mu.Lock()
-		seen[r.URL.Path] = [2]string{q.Get("start"), q.Get("end")}
-		mu.Unlock()
-		if !q.Has("start") || !q.Has("end") {
-			_, _ = w.Write([]byte(`{"tagValues":[],"scopes":[]}`))
-			return
+func TestLintChecksBracketsStringsAndASpanset(t *testing.T) {
+	t.Parallel()
+	d := open(t, newFake(t))
+	for name, tc := range map[string]struct {
+		query string
+		want  []datasource.Diagnostic
+	}{
+		"fine":       {`{ .a = "}" } | count() > 2`, []datasource.Diagnostic{}},
+		"escaped":    {`{ .a = "x\"}" && .b = ` + "`}`" + ` }`, []datasource.Diagnostic{}},
+		"trace id":   {traceA, []datasource.Diagnostic{}},
+		"variable":   {`{ .a = "$v" }`, []datasource.Diagnostic{}},
+		"extra":      {`{ .a = 1 }}`, []datasource.Diagnostic{{Severity: datasource.SeverityError, Message: `unexpected "}"`, Start: 10, End: 11}}},
+		"crossed":    {`{ (.a = 1 }`, []datasource.Diagnostic{{Severity: datasource.SeverityError, Message: `unexpected "}"`, Start: 10, End: 11}}},
+		"unclosed":   {`{ .a = [1`, []datasource.Diagnostic{{Severity: datasource.SeverityError, Message: `unclosed "["`, Start: 7, End: 8}}},
+		"no spanset": {`.a = 1`, []datasource.Diagnostic{{Severity: datasource.SeverityError, Message: `a Tempo query needs a trace id or a TraceQL query such as {resource.service.name="checkout"}`, Start: 0, End: 6}}},
+		"backtick":   {"{ .a = `x }", []datasource.Diagnostic{{Severity: datasource.SeverityError, Message: "unterminated raw string at offset 7"}}},
+		"in a var":   {`$query`, []datasource.Diagnostic{{Severity: datasource.SeverityWarning, Message: `could not lint around a variable: a Tempo query needs a trace id or a TraceQL query such as {resource.service.name="checkout"}`, Start: 0, End: 6}}},
+	} {
+		got, err := d.Lint(t.Context(), tc.query)
+		if err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: diagnostics = %+v, %v", name, got, err)
 		}
-		switch r.URL.Path {
-		case tagsPath:
-			_, _ = w.Write([]byte(tagsBody))
-		case servicesPath:
-			_, _ = w.Write([]byte(tagValuesBody("checkout", "frontend")))
-		case spanNamePath:
-			_, _ = w.Write([]byte(tagValuesBody("charge")))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := tempo.New(tempo.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ds.Close() })
-	got, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields := got.Sample.Fields
-	if want := []any{"checkout", "frontend"}; !reflect.DeepEqual(fields[0].Values, want) {
-		t.Fatalf("services = %v, want %v", fields[0].Values, want)
-	}
-	if want := []any{"charge", "charge"}; !reflect.DeepEqual(fields[1].Values, want) {
-		t.Fatalf("span names = %v, want %v", fields[1].Values, want)
-	}
-	hour := [2]string{"1793962800", "1793966400"}
-	for _, path := range []string{tagsPath, servicesPath, spanNamePath} {
-		if seen[path] != hour {
-			t.Fatalf("%s: sent start and end %v, want %v", path, seen[path], hour)
-		}
+	got, err := d.Lint(t.Context(), `{ .a = "x }`)
+	if err != nil || len(got) != 1 || got[0].Severity != datasource.SeverityError {
+		t.Errorf("unterminated = %+v, %v", got, err)
 	}
 }

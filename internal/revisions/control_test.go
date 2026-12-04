@@ -1,100 +1,175 @@
 package revisions
 
 import (
-	"errors"
-	"slices"
+	"fmt"
+	"net/http"
+	"strings"
 	"testing"
-	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func TestCancelNeedsAnActiveRequestAndTheRequester(t *testing.T) {
-	requesterID := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
-	otherID := pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
-	requester := auth.Principal{Kind: auth.KindUser, ID: requesterID.String()}
-	tests := []struct {
-		name   string
-		state  State
-		source Source
-		by     auth.Principal
-		want   bool
-	}{
-		{"requester while queued", StateQueued, SourcePrompt, requester, true},
-		{"requester while running", StateRunning, SourcePrompt, requester, true},
-		{"requester again while canceling", StateCanceling, SourcePrompt, requester, true},
-		{"requester after success", StateSucceeded, SourcePrompt, requester, false},
-		{"requester after failure", StateFailed, SourcePrompt, requester, false},
-		{"requester after cancel", StateCanceled, SourcePrompt, requester, false},
-		{"requester of a running suggestion", StateRunning, SourceSuggest, requester, false},
-		{"another user while queued", StateQueued, SourcePrompt, auth.Principal{Kind: auth.KindUser, ID: otherID.String()}, false},
-		{"another user while running", StateRunning, SourcePrompt, auth.Principal{Kind: auth.KindUser, ID: otherID.String()}, false},
-		{"service account with the requester's id", StateRunning, SourcePrompt, auth.Principal{Kind: auth.KindServiceAccount, ID: requesterID.String()}, false},
-		{"administrator who is not the requester", StateRunning, SourcePrompt, auth.Principal{Kind: auth.KindUser, ID: otherID.String(), Role: auth.RoleAdmin}, false},
+func (w *world) failWith(id string, code FailureCode) {
+	w.t.Helper()
+	held := w.claim(builtin)
+	if held.Request.ID != id {
+		w.t.Fatalf("claimed %s, want %s", held.Request.ID, id)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			row := shapedAs(dbsqlc.AgentRequest{State: string(tc.state), RequestedByKind: string(auth.KindUser), RequestedByID: requesterID}, tc.source)
-			if got := slices.Contains(allowedActions(factsOf(row, buildState{}, tc.by, true, true)), ActionCancel); got != tc.want {
-				t.Fatalf("cancel allowed = %t, want %t", got, tc.want)
-			}
-		})
+	if _, err := w.svc.End(w.t.Context(), held.Row, Ending{Failure: code, Message: string(code)}); err != nil {
+		w.t.Fatal(err)
 	}
 }
 
-func TestContinueIsAllowedOnlyForAnUnsavedStoppedBuildOfTheRequester(t *testing.T) {
-	requesterID := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
-	requester := auth.Principal{Kind: auth.KindUser, ID: requesterID.String()}
-	saved := pgtype.Timestamptz{Time: time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC), Valid: true}
-	continuedBy := "next"
-	withPanels := buildState{build: &buildProgressJSON{Panels: 2}}
-	tests := []struct {
-		name    string
-		state   State
-		source  Source
-		savedAt pgtype.Timestamptz
-		build   buildState
-		want    bool
-	}{
-		{"failed and unsaved", StateFailed, SourcePrompt, pgtype.Timestamptz{}, withPanels, true},
-		{"canceled and unsaved", StateCanceled, SourceObserve, pgtype.Timestamptz{}, withPanels, true},
-		{"failed and saved", StateFailed, SourcePrompt, saved, withPanels, false},
-		{"failed with no panels in the build", StateFailed, SourcePrompt, pgtype.Timestamptz{}, buildState{build: &buildProgressJSON{}}, false},
-		{"failed with no build", StateFailed, SourcePrompt, pgtype.Timestamptz{}, buildState{}, false},
-		{"failed and already continued", StateFailed, SourcePrompt, pgtype.Timestamptz{}, buildState{build: &buildProgressJSON{Panels: 2}, continuedBy: &continuedBy}, false},
-		{"failed investigation", StateFailed, SourceInvestigate, pgtype.Timestamptz{}, withPanels, false},
-		{"queued", StateQueued, SourcePrompt, pgtype.Timestamptz{}, withPanels, false},
-		{"running", StateRunning, SourcePrompt, pgtype.Timestamptz{}, withPanels, false},
-		{"canceling", StateCanceling, SourcePrompt, pgtype.Timestamptz{}, withPanels, false},
-		{"succeeded", StateSucceeded, SourcePrompt, pgtype.Timestamptz{}, withPanels, false},
+func TestOnlyTheRequesterCancelsAndACanceledRunSettles(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, grace, root := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
+	queued := w.ask(ada, "Queued question")
+	w.want(grace, http.MethodPost, "/observe/"+queued+"/cancel", nil, http.StatusNotFound)
+	w.want(root, http.MethodPost, "/observe/"+queued+"/cancel", nil, http.StatusNotFound)
+	got := w.want(ada, http.MethodPost, "/observe/"+queued+"/cancel", nil, http.StatusOK)["request"].(map[string]any)
+	if got["state"] != "canceled" || got["canceled_by"].(map[string]any)["name"] != "Ada" || got["can_cancel"] != false {
+		t.Errorf("canceled queued run = %v", got)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			row := shapedAs(dbsqlc.AgentRequest{State: string(tc.state), BuildSavedAt: tc.savedAt, RequestedByKind: string(auth.KindUser), RequestedByID: requesterID}, tc.source)
-			if got := slices.Contains(allowedActions(factsOf(row, tc.build, requester, false, true)), ActionContinue); got != tc.want {
-				t.Fatalf("continue allowed = %t, want %t", got, tc.want)
-			}
-		})
+	if again := w.want(ada, http.MethodPost, "/observe/"+queued+"/cancel", nil, http.StatusOK)["request"].(map[string]any); again["state"] != "canceled" {
+		t.Errorf("canceling twice = %v", again)
+	}
+
+	running := w.ask(ada, "Running question")
+	held := w.claim(builtin)
+	if got := w.want(ada, http.MethodPost, "/observe/"+running+"/cancel", nil, http.StatusOK)["request"].(map[string]any); got["state"] != "canceling" || got["cancel_requested_at"] == nil {
+		t.Errorf("canceling a live run = %v", got)
+	}
+	if renewal, err := w.svc.RenewLease(t.Context(), held.Row); err != nil || !renewal.Canceled {
+		t.Errorf("renewal = %+v, %v; want the cancel", renewal, err)
+	}
+	ended, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError})
+	if err != nil || ended.State != "canceled" || ended.FailureCode.String != string(FailureCanceled) {
+		t.Errorf("a canceled run ends %s %s, %v", ended.State, ended.FailureCode.String, err)
+	}
+
+	stale := w.ask(ada, "Abandoned question")
+	held = w.claim(builtin)
+	w.expireLease(held.Row.ID)
+	if got := w.want(ada, http.MethodPost, "/observe/"+stale+"/cancel", nil, http.StatusOK)["request"].(map[string]any); got["state"] != "canceled" {
+		t.Errorf("canceling a run with an expired lease = %v", got)
+	}
+
+	done := w.ask(ada, "Finished question")
+	w.failWith(done, FailureProviderError)
+	got = w.want(ada, http.MethodPost, "/observe/"+done+"/cancel", nil, http.StatusConflict)
+	if got["code"] != CodeRequestFinished || got["state"] != "failed" {
+		t.Errorf("canceling a finished run = %v", got)
+	}
+	w.want(ada, http.MethodPost, "/observe/"+done+"/conclude", nil, http.StatusConflict)
+	w.want(ada, http.MethodPost, "/observe/nope/cancel", nil, http.StatusBadRequest)
+}
+
+func TestAnInvestigationConcludesContinuesAndResumesOnlyAfterTheRightFailure(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	investigate := func(prompt string) string {
+		return w.start(ada, map[string]any{"prompt": prompt, "kind": "investigate"})["id"].(string)
+	}
+
+	live := investigate("Why did errors spike?")
+	held := w.claim(builtin)
+	first := w.want(ada, http.MethodPost, "/observe/"+live+"/conclude", nil, http.StatusOK)["request"].(map[string]any)
+	if first["conclude_requested_at"] == nil || first["investigation"] != true {
+		t.Fatalf("conclude = %v", first)
+	}
+	if again := w.want(ada, http.MethodPost, "/observe/"+live+"/conclude", nil, http.StatusOK)["request"].(map[string]any); again["conclude_requested_at"] != first["conclude_requested_at"] {
+		t.Errorf("a second conclude moved the request time: %v", again)
+	}
+	if renewal, err := w.svc.RenewLease(t.Context(), held.Row); err != nil || !renewal.Conclude {
+		t.Errorf("renewal = %+v, %v", renewal, err)
+	}
+	ended, err := w.svc.End(t.Context(), held.Row, Ending{})
+	if err != nil || ended.FailureCode.String != string(FailureNoFinding) {
+		t.Errorf("an investigation without a finding ends %s, %v", ended.FailureCode.String, err)
+	}
+	if got := w.want(ada, http.MethodPost, "/observe/"+live+"/resume", nil, http.StatusConflict); got["code"] != CodeNotContinuable || got["reason"] != ReasonFailureCode {
+		t.Errorf("resuming after no_finding = %v", got)
+	}
+
+	budget := investigate("Why is p99 up?")
+	w.failWith(budget, FailureCallCeiling)
+	view := w.get(ada, budget)
+	if got := fmt.Sprint(strs(view["allowed_actions"])); got != "[conclude continue retry rerun pin archive]" {
+		t.Errorf("a budget stop offers %s", got)
+	}
+	for _, bad := range []string{`{"extra_calls":0}`, `{"extra_calls":21}`, `{"note":"` + strings.Repeat("n", 5000) + `"}`, `[`} {
+		w.want(ada, http.MethodPost, "/observe/"+budget+"/continue", bad, http.StatusBadRequest)
+	}
+	next := w.want(ada, http.MethodPost, "/observe/"+budget+"/continue", map[string]any{"extra_calls": 3, "note": "look at the database"}, http.StatusCreated)["request"].(map[string]any)
+	if next["continues_id"] != budget || next["extra_calls"] != 3.0 || next["continue_note"] != "look at the database" {
+		t.Errorf("continued = %v", next)
+	}
+	if got := w.want(ada, http.MethodPost, "/observe/"+budget+"/conclude", nil, http.StatusConflict); got["reason"] != ReasonContinued {
+		t.Errorf("concluding a continued run = %v", got)
+	}
+	w.want(ada, http.MethodPost, "/observe/"+next["id"].(string)+"/cancel", nil, http.StatusOK)
+
+	concluding := investigate("Why is the queue deep?")
+	w.failWith(concluding, FailureModelCallLimit)
+	successor := w.want(ada, http.MethodPost, "/observe/"+concluding+"/conclude", nil, http.StatusCreated)["request"].(map[string]any)
+	if successor["id"] == concluding || successor["conclude_requested_at"] == nil || successor["extra_calls"] != float64(ConcludeExtraCalls) {
+		t.Errorf("conclude after a budget stop = %v", successor)
+	}
+	w.want(ada, http.MethodPost, "/observe/"+successor["id"].(string)+"/cancel", nil, http.StatusOK)
+
+	provider := investigate("Why is disk full?")
+	w.failWith(provider, FailureRateLimited)
+	if got := w.want(ada, http.MethodPost, "/observe/"+provider+"/continue", nil, http.StatusConflict); got["reason"] != ReasonInvestigation {
+		t.Errorf("continuing after a provider failure = %v", got)
+	}
+	resumed := w.want(ada, http.MethodPost, "/observe/"+provider+"/resume", `{"note":"try again"}`, http.StatusCreated)["request"].(map[string]any)
+	if resumed["continues_id"] != provider || resumed["investigation"] != true {
+		t.Errorf("resumed = %v", resumed)
+	}
+	w.want(ada, http.MethodPost, "/observe/"+provider+"/resume", nil, http.StatusConflict)
+}
+
+func TestAChatQuestionResumesOnlyAfterItMadeCalls(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.ask(ada, "Why is checkout slow?")
+	w.failWith(id, FailureProviderError)
+	if got := w.want(ada, http.MethodPost, "/observe/"+id+"/resume", nil, http.StatusConflict); got["reason"] != ReasonNoCalls {
+		t.Errorf("resuming a question that made no calls = %v", got)
+	}
+	if got := w.want(ada, http.MethodPost, "/observe/"+id+"/continue", map[string]any{"extra_calls": 2}, http.StatusBadRequest); !strings.Contains(got["error"].(string), "investigation") {
+		t.Errorf("extra_calls on a question = %v", got)
+	}
+	if got := w.want(ada, http.MethodPost, "/observe/"+id+"/continue", nil, http.StatusConflict); got["reason"] != ReasonNoBuild {
+		t.Errorf("continuing without a build = %v", got)
 	}
 }
 
-func TestCancelOfAFinishedRequestSucceedsOnlyWhenItWasCanceled(t *testing.T) {
-	canceled := dbsqlc.AgentRequest{Status: string(StatusFailed), State: string(StateCanceled), FailureCode: pgtype.Text{String: string(FailureCanceled), Valid: true}}
-	row, err := canceledOrFinished(canceled)
-	if err != nil || row.State != string(StateCanceled) {
-		t.Fatalf("canceled request = %+v, %v; want the request and no error", row, err)
+func TestARerunChangesTheWindowAndNamesTheFirstRun(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, root := w.user("Ada", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "from": "now-1h", "to": "now", "time_zone": "Europe/Berlin"})["id"].(string)
+	w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"from": "now-2h", "to": "now"}, http.StatusConflict)
+	w.failWith(id, FailureProviderError)
+	for _, bad := range []string{`{}`, `{"from":"now-2h"}`, `{"time_zone":"Nowhere/Land"}`, `{"as_of":5}`} {
+		w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", bad, http.StatusBadRequest)
 	}
-	others := []dbsqlc.AgentRequest{
-		{Status: string(StatusSucceeded), State: string(StateSucceeded)},
-		{Status: string(StatusFailed), State: string(StateFailed), FailureCode: pgtype.Text{String: string(FailureNoProgress), Valid: true}},
-		{Status: string(StatusFailed), State: string(StateFailed)},
+	w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"as_of": "2026-01-01T00:00:00Z"}, http.StatusForbidden)
+	first := w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"from": "now-6h", "to": "now-5h"}, http.StatusAccepted)["request"].(map[string]any)
+	if first["rerun_of"] != id || first["scope"].(map[string]any)["from"] != "now-6h" || first["scope"].(map[string]any)["time_zone"] != "Europe/Berlin" {
+		t.Errorf("rerun = %v", first)
 	}
-	for _, other := range others {
-		if _, err := canceledOrFinished(other); !errors.Is(err, ErrRequestFinished) {
-			t.Fatalf("canceledOrFinished(%+v) = %v, want ErrRequestFinished", other, err)
-		}
+	w.failWith(first["id"].(string), FailureProviderError)
+	second := w.want(ada, http.MethodPost, "/observe/"+first["id"].(string)+"/rerun", map[string]any{"time_zone": "UTC"}, http.StatusAccepted)["request"].(map[string]any)
+	if second["rerun_of"] != id {
+		t.Errorf("a rerun of a rerun names %v, want the first run", second["rerun_of"])
 	}
+	if versions := w.get(ada, id)["versions"].([]any); len(versions) != 3 {
+		t.Errorf("versions = %v", versions)
+	}
+	w.want(root, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"time_zone": "UTC"}, http.StatusNotFound)
 }

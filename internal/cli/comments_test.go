@@ -1,790 +1,196 @@
 package cli
 
 import (
-	"bytes"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-const (
-	testDashboard = "11111111-2222-3333-4444-555555555555"
-	testThread    = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-	testReply     = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
-	testPanel     = "cccccccc-cccc-cccc-cccc-cccccccccccc"
-	testFinding   = "dddddddd-dddd-dddd-dddd-dddddddddddd"
-	testRun       = "ffffffff-ffff-ffff-ffff-ffffffffffff"
-)
-
-var spaces = regexp.MustCompile(` {2,}`)
-
-type recordedRequest struct {
-	method string
-	path   string
-	query  string
-	body   string
+func TestComments(t *testing.T) {
+	t.Parallel()
+	thread := func(kind string, fields string) string {
+		return `{"id":"` + id2 + `","target":{"kind":"` + kind + `","id":"` + id1 + `"}` + fields + `}`
+	}
+	message := func(fields string) string {
+		return `{"id":"` + id3 + `","thread_id":"` + id2 + `","body":"hi"` + fields + `}`
+	}
+	envelope := func(fields string) string {
+		return `{"thread":` + thread("dashboard", "") + `,"message":` + message(fields) + `}`
+	}
+	run := `,"run":{"id":"` + id4 + `","status":"queued","assigned_kind":"builtin"}`
+	refusal := `,"run_refusal":{"code":"agent_unavailable","message":"no agent"}`
+	long := strings.Repeat("c", 85)
+	runCases(t, []cliCase{
+		{
+			name: "list prints the comments of a dashboard",
+			args: []string{"comments", "list", id1, "--panel", "p1", "--status", "all", "--limit", "500"},
+			calls: []call{{req: "GET threads?limit=500&panel_id=p1&status=all&target=dashboard%3A" + id1, reply: `{"threads":[` + thread("dashboard", `,"panel_id":"p1","panel_present":false,"status":"open"`) + `,` + strings.Replace(thread("dashboard", `,"panel_id":null,"status":"resolved"`), id2, id4, 1) + `],"messages":[` +
+				message(`,"actor":{"label":"Ada"},"created_at":"`+at1+`","body":"`+long+`\nmore"`) + `,` +
+				`{"id":"` + id1 + `","thread_id":"` + id2 + `","body":"Answer:","created_at":"` + at1 + `","answer":{"finding":{"title":"disk"}}},` +
+				`{"id":"` + id4 + `","thread_id":"` + id4 + `","body":"","created_at":"` + at1 + `","answer":null}],"next_cursor":null}`}},
+			out: tab("ID\tTHREAD\tPANEL\tSTATUS\tAUTHOR\tCREATED\tCOMMENT",
+				id3+"\t"+id2+"\tp1 (removed)\topen\tAda\t2026-01-02T03:04Z\t"+strings.Repeat("c", 80)+"...",
+				id1+"\t"+id2+"\tp1 (removed)\topen\tx\t2026-01-02T03:04Z\tAnswer: disk",
+				id4+"\t-\tdashboard\tresolved\tx\t2026-01-02T03:04Z\t"),
+		},
+		{
+			name:  "list takes a target as its argument",
+			args:  []string{"comments", "list", "observation:" + id1, "--cursor", "c"},
+			calls: []call{{req: "GET threads?cursor=c&limit=50&status=open&target=observation%3A" + id1, reply: `{"threads":[],"messages":[],"next_cursor":"n"}`}},
+			out:   "ID  THREAD  PANEL  STATUS  AUTHOR  CREATED  COMMENT\n",
+			err:   "Showing 0, and more exist. More: --cursor n, or --all for every page.\n",
+		},
+		{name: "list --on --json prints the body", args: []string{"comments", "list", "--on", "proposal:" + id1, "--json"}, calls: []call{{req: "GET threads?limit=50&status=open&target=proposal%3A" + id1, reply: `{"threads":[],"messages":[],"next_cursor":null}`}}, out: "{reply:0}\n"},
+		{name: "list needs a target", args: []string{"comments", "list"}, code: 2, err: "comments list takes a dashboard id or --on <kind>:<id>, one of them\n"},
+		{name: "list refuses both targets", args: []string{"comments", "list", id1, "--on", "dashboard:" + id1}, code: 2, err: "comments list takes a dashboard id or --on <kind>:<id>, one of them\n"},
+		{name: "list refuses an unknown status", args: []string{"comments", "list", id1, "--status", "x"}, code: 2, err: "--status must be open, resolved or all\n"},
+		{name: "list refuses an unknown kind", args: []string{"comments", "list", "--on", "folder:" + id1}, code: 2, err: "--on \"folder:" + id1 + "\" is not <kind>:<id> with kind dashboard, annotation, observation or proposal\n"},
+		{name: "list refuses a bad dashboard id", args: []string{"comments", "list", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "list refuses a bad limit", args: []string{"comments", "list", id1, "--limit", "0"}, code: 2, err: "--limit must be 1 to 500\n"},
+		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "comments", "list", id1}, code: 1, err: msgSignIn + "\n"},
+		{name: "list reports an unreadable reply", args: []string{"comments", "list", id1}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{
+			name:  "add starts a thread anchored to a panel, version and spot that asks an agent",
+			args:  []string{"comments", "add", "--on", "dashboard:" + id1, "--panel", "p1", "--version", "3", "--at", "pos:0.4,0.3", "--to", "agent", "why", "--json?"},
+			calls: []call{{req: "POST threads", body: `{"target":"dashboard:` + id1 + `","body":"why --json?","panel_id":"p1","version":3,"anchor":{"kind":"position","pos":{"x":0.4,"y":0.3}},"to":"agent"}`, status: 201, reply: envelope(run)}},
+			out:   "Started thread " + id2 + " on dashboard:" + id1 + "\nStarted run " + id4 + ", taken by builtin\n",
+		},
+		{
+			name:  "add on an observation block reports a refused run",
+			args:  []string{"comments", "add", "--on", "observation:" + id1, "--block", id3, "look"},
+			calls: []call{{req: "POST threads", body: `{"target":"observation:` + id1 + `","body":"look","block_id":"` + id3 + `","to":"everyone"}`, reply: envelope(refusal)}},
+			out:   "Started thread " + id2 + " on dashboard:" + id1 + "\n",
+			err:   "No run started (agent_unavailable): no agent\n",
+		},
+		{name: "add needs a target", args: []string{"comments", "add", "x"}, code: 2, err: "--on <kind>:<id> is required\n"},
+		{name: "add needs text", args: []string{"comments", "add", "--on", "dashboard:" + id1, " "}, code: 2, err: "add needs text\n"},
+		{name: "add refuses a bad block", args: []string{"comments", "add", "--on", "dashboard:" + id1, "--block", "b", "x"}, code: 2, err: "\"b\" is not a valid id\n"},
+		{name: "add refuses version 0", args: []string{"comments", "add", "--on", "dashboard:" + id1, "--version", "0", "x"}, code: 2, err: "--version must be 1 or higher\n"},
+		{name: "add refuses an unknown recipient", args: []string{"comments", "add", "--on", "dashboard:" + id1, "--to", "bob", "x"}, code: 2, err: "--to must be agent or everyone, not \"bob\"\n"},
+		{name: "add needs a key", bare: true, args: []string{"--server", "{server}", "comments", "add", "--on", "dashboard:" + id1, "x"}, code: 1, err: msgSignIn + "\n"},
+		{name: "add reports a failing write", args: []string{"comments", "add", "--on", "dashboard:" + id1, "x"}, calls: []call{{req: "POST threads", body: `{"target":"dashboard:` + id1 + `","body":"x","to":"everyone"}`, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{
+			name:  "reply answers a comment and asks an agent",
+			args:  []string{"comments", "reply", "--to", "agent", "--block", id4, "--reply-to", id3, id2, "and", "-q"},
+			calls: []call{{req: "POST threads/" + id2 + "/messages", body: `{"body":"and -q","to":"agent","block_id":"` + id4 + `","reply_to_id":"` + id3 + `"}`, status: 201, reply: envelope(run)}},
+			out:   "Replied to thread " + id2 + " as " + id3 + "\nStarted run " + id4 + ", taken by builtin\n",
+		},
+		{name: "reply --json prints the body", args: []string{"--json", "comments", "reply", id2, "ok"}, calls: []call{{req: "POST threads/" + id2 + "/messages", body: `{"body":"ok","to":"everyone"}`, reply: envelope("")}}, out: "{reply:0}\n"},
+		{name: "reply needs an id", args: []string{"comments", "reply"}, code: 2, err: "observe comments reply takes a comment id and the reply text\n"},
+		{name: "reply needs text", args: []string{"comments", "reply", id2}, code: 2, err: "reply needs text\n"},
+		{name: "reply refuses a bad recipient", args: []string{"comments", "reply", "--to", "x", id2, "a"}, code: 2, err: "--to must be agent or everyone, not \"x\"\n"},
+		{name: "reply refuses a bad reply-to", args: []string{"comments", "reply", "--reply-to", "r", id2, "a"}, code: 2, err: "\"r\" is not a valid id\n"},
+		{name: "reply refuses a bad id", args: []string{"comments", "reply", "x", "a"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "reply needs a key", bare: true, args: []string{"--server", "{server}", "comments", "reply", id2, "a"}, code: 1, err: msgSignIn + "\n"},
+		{name: "reply reports a failing write", args: []string{"comments", "reply", id2, "a"}, calls: []call{{req: "POST threads/" + id2 + "/messages", body: `{"body":"a","to":"everyone"}`, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "reply reports an unreadable reply", args: []string{"comments", "reply", id2, "a"}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "edit replaces the text", args: []string{"comments", "edit", id3, "new", "text"}, calls: []call{{req: "PATCH messages/" + id3, body: `{"body":"new text"}`, reply: envelope("")}}, out: "Edited comment " + id3 + "\n"},
+		{name: "edit needs an id", args: []string{"comments", "edit"}, code: 2, err: "observe comments edit takes a comment id and the new text\n"},
+		{name: "edit needs text", args: []string{"comments", "edit", id3}, code: 2, err: "edit needs text\n"},
+		{name: "edit refuses a bad id", args: []string{"comments", "edit", "x", "a"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "edit needs a key", bare: true, args: []string{"--server", "{server}", "comments", "edit", id3, "a"}, code: 1, err: msgSignIn + "\n"},
+		{name: "edit reports a failing write", args: []string{"comments", "edit", id3, "a"}, calls: []call{{req: "PATCH messages/" + id3, body: `{"body":"a"}`, status: 403, reply: `{"error":"not yours","code":"forbidden"}`}}, code: 1, err: "not yours (forbidden)\n"},
+		{name: "delete deletes a comment", args: []string{"comments", "delete", id3}, calls: []call{{req: "DELETE messages/" + id3, status: 204}}, out: "Deleted comment " + id3 + "\n"},
+		{name: "delete refuses a bad id", args: []string{"comments", "delete", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "withdraw withdraws a shared answer", args: []string{"comments", "withdraw", id2}, calls: []call{{req: "DELETE threads/" + id2 + "/share", status: 204}}, out: "Withdrew the answer shared in thread " + id2 + "\n"},
+		{name: "withdraw refuses a bad id", args: []string{"comments", "withdraw", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{
+			name:  "apply asks for the suggested change",
+			args:  []string{"comments", "apply", id2, id4},
+			calls: []call{{req: "POST threads/" + id2 + "/apply", body: `{"finding_id":"` + id4 + `"}`, status: 201, reply: `{"thread":` + thread("dashboard", "") + `,"message":` + message(run) + `,"replayed":false}`}},
+			out:   "Asked to revise the dashboard in thread " + id2 + "\nStarted run " + id4 + ", taken by builtin\n",
+		},
+		{
+			name:  "apply again names the first run",
+			args:  []string{"comments", "apply", id2, id4},
+			calls: []call{{req: "POST threads/" + id2 + "/apply", body: `{"finding_id":"` + id4 + `"}`, reply: `{"thread":` + thread("dashboard", "") + `,"message":` + message(run) + `,"replayed":true}`}},
+			out:   "Already applied by run " + id4 + "\n",
+		},
+		{name: "apply refuses a bad finding id", args: []string{"comments", "apply", id2, "f"}, code: 2, err: "\"f\" is not a valid id\n"},
+		{name: "apply refuses a bad thread id", args: []string{"comments", "apply", "t", id4}, code: 2, err: "\"t\" is not a valid id\n"},
+		{name: "apply reports an unreadable reply", args: []string{"comments", "apply", id2, id4}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{
+			name:  "people lists who can be mentioned",
+			args:  []string{"comments", "people", "--on", "dashboard:" + id1, "--search", "a", "--limit", "5"},
+			calls: []call{{req: "GET threads/mentionable?limit=5&q=a&target=dashboard%3A" + id1, reply: `{"people":[{"id":"` + id3 + `","name":"Ada","email":"ada@example.com"}],"more":true}`}},
+			out:   tab("NAME\tEMAIL\tMENTION", "Ada\tada@example.com\t@[Ada](user:"+id3+")"),
+			err:   "more people match: narrow the list with --search or raise --limit\n",
+		},
+		{name: "people needs a target", args: []string{"comments", "people"}, code: 2, err: "--on <kind>:<id> is required\n"},
+		{name: "people reports a failing read", args: []string{"comments", "people", "--on", "dashboard:" + id1}, calls: []call{{req: "GET threads/mentionable?limit=20&q=&target=dashboard%3A" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "resolve resolves a thread", args: []string{"comments", "resolve", id2}, calls: []call{{req: "POST threads/" + id2 + "/resolve", body: `{}`, reply: `{"thread":` + thread("dashboard", `,"resolved_by_version":null`) + `}`}}, out: "Resolved thread " + id2 + "\n"},
+		{name: "resolve records the version", args: []string{"comments", "resolve", id2, "--version", "4"}, calls: []call{{req: "POST threads/" + id2 + "/resolve", body: `{"version":4}`, reply: `{"thread":` + thread("dashboard", `,"resolved_by_version":4`) + `}`}}, out: "Resolved thread " + id2 + " by version 4\n"},
+		{name: "resolve --json prints the body", args: []string{"--json", "comments", "resolve", id2, "--version", "4"}, calls: []call{{req: "POST threads/" + id2 + "/resolve", body: `{"version":4}`, reply: `{"thread":` + thread("dashboard", `,"resolved_by_version":4`) + `}`}}, out: "{reply:0}\n"},
+		{name: "resolve reports a version already recorded", args: []string{"comments", "resolve", id2, "--version", "4"}, calls: []call{{req: "POST threads/" + id2 + "/resolve", body: `{"version":4}`, reply: `{"thread":` + thread("dashboard", `,"resolved_by_version":3`) + `}`}}, code: 1, err: "thread " + id2 + " is already resolved by version 3; --version was not applied\n"},
+		{name: "resolve reports a thread resolved without a version", args: []string{"comments", "resolve", id2, "--version", "4"}, calls: []call{{req: "POST threads/" + id2 + "/resolve", body: `{"version":4}`, reply: `{"thread":` + thread("dashboard", `,"resolved_by_version":null`) + `}`}}, code: 1, err: "thread " + id2 + " is already resolved; --version was not applied\n"},
+		{name: "resolve refuses version 0", args: []string{"comments", "resolve", id2, "--version", "0"}, code: 2, err: "--version must be 1 or higher\n"},
+		{name: "resolve refuses a bad id", args: []string{"comments", "resolve", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "resolve needs a key", bare: true, args: []string{"--server", "{server}", "comments", "resolve", id2}, code: 1, err: msgSignIn + "\n"},
+		{name: "resolve reports a failing write", args: []string{"comments", "resolve", id2}, calls: []call{{req: "POST threads/" + id2 + "/resolve", body: `{}`, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "resolve reports an unreadable reply", args: []string{"comments", "resolve", id2}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "reopen reopens a thread", args: []string{"comments", "reopen", id2}, calls: []call{{req: "POST threads/" + id2 + "/reopen", reply: `{"thread":` + thread("annotation", "") + `}`}}, out: "Reopened thread " + id2 + "\n"},
+		{name: "reopen refuses a bad id", args: []string{"comments", "reopen", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "reopen needs a key", bare: true, args: []string{"--server", "{server}", "comments", "reopen", id2}, code: 1, err: msgSignIn + "\n"},
+		{name: "reopen reports a failing write", args: []string{"comments", "reopen", id2}, calls: []call{{req: "POST threads/" + id2 + "/reopen", status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+	})
 }
 
-func orNull(s string) string {
-	if s == "" {
-		return "null"
+func TestProposals(t *testing.T) {
+	t.Parallel()
+	proposal := func(fields string) string {
+		return `{"id":"` + id1 + `","dashboard_id":"` + id2 + `","title":"Faster","state":"open","revision":2,"base_version":3,"latest_version":5,"summary":"tune","author":{"name":"Ada"}` + fields + `}`
 	}
-	return fmt.Sprintf("%q", s)
-}
-
-func threadJSON(id, kind, targetID, panel string, present bool, status, version string) string {
-	return fmt.Sprintf(`{"id":%q,"target":{"kind":%q,"id":%q},"panel_id":%s,"panel_present":%t,"status":%q,"resolved_by_version":%s}`,
-		id, kind, targetID, orNull(panel), present, status, version)
-}
-
-func messageJSON(id, threadID, label, body string) string {
-	return fmt.Sprintf(`{"id":%q,"thread_id":%q,"actor":{"label":%q},"created_at":"2026-01-02T03:04:05Z","body":%q}`, id, threadID, label, body)
-}
-
-func TestCommentsCommands(t *testing.T) {
-	longBody := strings.Repeat("é", 81)
-	wholeThread := "11111111-1111-4111-8111-111111111111"
-	goneThread := "22222222-2222-4222-8222-222222222222"
-	dashboardPage := `{"threads":[` + strings.Join([]string{
-		threadJSON(wholeThread, "dashboard", testDashboard, "", true, "open", "null"),
-		threadJSON(goneThread, "dashboard", testDashboard, testPanel, false, "open", "null"),
-	}, ",") + `],"messages":[` + strings.Join([]string{
-		messageJSON(wholeThread, wholeThread, "Ada", "whole dashboard note"),
-		messageJSON(goneThread, goneThread, "Grace", "gone panel"),
-		messageJSON("c3000000-0000-4000-8000-000000000003", wholeThread, "Linus", "a reply"),
-		messageJSON("c4000000-0000-4000-8000-000000000004", wholeThread, "Ken", "first line\nsecond line"),
-		messageJSON("c5000000-0000-4000-8000-000000000005", wholeThread, "Rob", longBody),
-		messageJSON("c6000000-0000-4000-8000-000000000006", wholeThread, "Eve\u202eevil", "bidi author"),
-	}, ",") + `],"next_cursor":null,"can_comment":true}`
-	threadsPage := `{"threads":[` + strings.Join([]string{
-		threadJSON(testThread, "observation", testFinding, "", true, "open", "null"),
-		threadJSON(testReply, "dashboard", testDashboard, testPanel, false, "resolved", "2"),
-	}, ",") + `],"messages":[` + strings.Join([]string{
-		messageJSON(testThread, testThread, "Ada", "is this real?"),
-		messageJSON("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", testThread, "Observe Agent for Sam", "yes, see the finding"),
-		messageJSON(testReply, testReply, "Eve\u202eevil", "gone panel"),
-	}, ",") + `],"next_cursor":"next","can_comment":true}`
-	threadResolved := func(version string) string {
-		return `{"thread":` + threadJSON(testThread, "observation", testFinding, "", true, "resolved", version) + `}`
-	}
-	messageEnvelope := `{"thread":` + threadJSON(testThread, "observation", testFinding, "", true, "open", "null") + `,"message":` + messageJSON(testReply, testThread, "Ada", "x") + `}`
-	on := "observation:" + testFinding
-	messageWith := func(extra string) string {
-		message := messageJSON(testReply, testThread, "Ada", "@observe go")
-		return `{"thread":` + threadJSON(testThread, "observation", testFinding, "", true, "open", "null") + `,"message":` + strings.TrimSuffix(message, "}") + `,` + extra + `}}`
-	}
-	startedMessageEnvelope := messageWith(`"run":{"id":"` + testRun + `","status":"queued","assigned_kind":"builtin"},"run_refusal":null`)
-	refusedMessageEnvelope := messageWith(`"run":null,"run_refusal":{"code":"too_many_runs","message":"the dashboard already has its limit of runs"}`)
-
-	cases := []struct {
-		name       string
-		args       []string
-		status     int
-		response   string
-		wantCode   int
-		wantMethod string
-		wantPath   string
-		wantQuery  string
-		wantBody   string
-		wantOut    []string
-		wantNotOut []string
-		wantExact  *string
-		wantErr    string
-	}{
-		{
-			name:       "list by dashboard id reads its threads and renders every row shape",
-			args:       []string{"comments", "list", testDashboard},
-			response:   dashboardPage,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads",
-			wantQuery:  "limit=50&status=open&target=dashboard%3A" + testDashboard,
-			wantOut: []string{
-				"ID", "THREAD", "COMMENT",
-				wholeThread + " - dashboard",
-				goneThread + " - " + testPanel + " (removed)",
-				"c3000000-0000-4000-8000-000000000003 " + wholeThread + " dashboard",
-				"first line",
-				strings.Repeat("é", 80) + "...",
-				"Eve evil",
-			},
-			wantNotOut: []string{"second line", strings.Repeat("é", 81), "\u202e"},
-		},
-		{
-			name:       "list by dashboard id sends status and panel",
-			args:       []string{"comments", "list", testDashboard, "--status", "all", "--panel", testPanel},
-			response:   `{"threads":[],"messages":[],"next_cursor":null,"can_comment":true}`,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads",
-			wantQuery:  "limit=50&panel_id=" + testPanel + "&status=all&target=dashboard%3A" + testDashboard,
-		},
-		{
-			name:     "list rejects an unknown status",
-			args:     []string{"comments", "list", testDashboard, "--status", "bogus"},
-			wantCode: 2,
-			wantErr:  "--status must be open, resolved or all",
-		},
-		{
-			name:       "people lists the mention to paste and says when more match",
-			args:       []string{"comments", "people", "--on", on, "--search", "ad"},
-			response:   `{"people":[{"id":"` + testRun + `","name":"Ada","email":"ada@example.com"}],"more":true}`,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads/mentionable",
-			wantQuery:  "limit=20&q=ad&target=" + strings.Replace(on, ":", "%3A", 1),
-			wantOut:    []string{"Ada", "ada@example.com", "@[Ada](user:" + testRun + ")"},
-			wantErr:    "more people match",
-		},
-		{
-			name:     "people needs a target",
-			args:     []string{"comments", "people"},
-			wantCode: 2,
-			wantErr:  "--on <kind>:<id> is required",
-		},
-		{
-			name:       "resolve with --quiet prints nothing",
-			args:       []string{"-q", "comments", "resolve", testThread},
-			response:   threadResolved("null"),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{}`,
-			wantExact:  new(string),
-		},
-		{
-			name:       "resolve reports a version that was not applied to a thread resolved without one",
-			args:       []string{"comments", "resolve", testThread, "--version", "5"},
-			response:   threadResolved("null"),
-			wantCode:   1,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{"version":5}`,
-			wantExact:  new(string),
-			wantErr:    "thread " + testThread + " is already resolved; --version was not applied",
-		},
-		{
-			name:     "resolve rejects version 0",
-			args:     []string{"comments", "resolve", testThread, "--version", "0"},
-			wantCode: 2,
-			wantErr:  "--version must be 1 or higher",
-		},
-		{
-			name:       "reply still prints with --quiet",
-			args:       []string{"-q", "comments", "reply", testThread, "ok"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"ok","to":"everyone"}`,
-			wantOut:    []string{"Replied to thread " + testThread + " as " + testReply},
-		},
-		{
-			name:       "reply keeps flag-like words in the text",
-			args:       []string{"comments", "reply", testThread, "rerun", "with", "-q", "and", "--json", "to", "check"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"rerun with -q and --json to check","to":"everyone"}`,
-			wantOut:    []string{"Replied to thread " + testThread + " as " + testReply},
-			wantNotOut: []string{`"message"`},
-		},
-		{
-			name:       "reply reads a second id as the start of the text",
-			args:       []string{"comments", "reply", testThread, testReply, "is", "the", "one"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"` + testReply + ` is the one","to":"everyone"}`,
-			wantOut:    []string{"Replied to thread " + testThread + " as " + testReply},
-		},
-		{
-			name:    "reply with a help flag as its whole text shows help",
-			args:    []string{"comments", "reply", testThread, "--help"},
-			wantOut: []string{"observe comments reply [flags] <comment-id> <text...>"},
-		},
-		{
-			name:    "reply with -h as its whole text shows help",
-			args:    []string{"comments", "reply", testThread, "-h"},
-			wantOut: []string{"observe comments reply [flags] <comment-id> <text...>"},
-		},
-		{
-			name:       "resolve with --json reports a version that was not applied",
-			args:       []string{"comments", "resolve", "--json", testThread, "--version", "5"},
-			response:   threadResolved("2"),
-			wantCode:   1,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{"version":5}`,
-			wantOut:    []string{`"resolved_by_version":2`},
-			wantNotOut: []string{"Resolved thread"},
-			wantErr:    "thread " + testThread + " is already resolved by version 2; --version was not applied",
-		},
-		{
-			name:       "list on a target renders messages with their thread",
-			args:       []string{"comments", "list", "--on", on},
-			response:   threadsPage,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads",
-			wantQuery:  "limit=50&status=open&target=observation%3A" + testFinding,
-			wantOut: []string{
-				testThread + " - observation open Ada",
-				"eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee " + testThread + " observation open Observe Agent for Sam",
-				testReply + " - " + testPanel + " (removed) resolved Eve evil",
-			},
-			wantNotOut: []string{"\u202e"},
-			wantErr:    "More: --cursor next",
-		},
-		{
-			name:       "list on a target sends status and panel",
-			args:       []string{"comments", "list", "--on", "dashboard:" + testDashboard, "--status", "all", "--panel", testPanel},
-			response:   `{"threads":[],"messages":[],"next_cursor":null,"can_comment":true}`,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads",
-			wantQuery:  "limit=50&panel_id=" + testPanel + "&status=all&target=dashboard%3A" + testDashboard,
-		},
-		{
-			name:       "list on a target with --json prints the body",
-			args:       []string{"comments", "list", "--json", "--on", on},
-			response:   threadsPage,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads",
-			wantQuery:  "limit=50&status=open&target=observation%3A" + testFinding,
-			wantOut:    []string{`"can_comment":true`},
-		},
-		{
-			name:       "list on an observation sends its target",
-			args:       []string{"comments", "list", "--on", "observation:" + testFinding},
-			response:   threadsPage,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/threads",
-			wantQuery:  "limit=50&status=open&target=observation%3A" + testFinding,
-			wantErr:    "More: --cursor next",
-		},
-		{
-			name:     "list takes a dashboard id or --on",
-			args:     []string{"comments", "list"},
-			wantCode: 2,
-			wantErr:  "comments list takes a dashboard id or --on <kind>:<id>, one of them",
-		},
-		{
-			name:     "list refuses a dashboard id with --on",
-			args:     []string{"comments", "list", testDashboard, "--on", on},
-			wantCode: 2,
-			wantErr:  "comments list takes a dashboard id or --on <kind>:<id>, one of them",
-		},
-		{
-			name:     "list rejects an unknown target kind",
-			args:     []string{"comments", "list", "--on", "run:" + testFinding},
-			wantCode: 2,
-			wantErr:  `--on "run:` + testFinding + `" is not <kind>:<id>`,
-		},
-		{
-			name:     "list rejects a target without an id",
-			args:     []string{"comments", "list", "--on", "observation"},
-			wantCode: 2,
-			wantErr:  `--on "observation" is not <kind>:<id>`,
-		},
-		{
-			name:     "list rejects a target with a bad id",
-			args:     []string{"comments", "list", "--on", "observation:nope"},
-			wantCode: 2,
-			wantErr:  `--on "observation:nope" is not <kind>:<id>`,
-		},
-		{
-			name:       "add starts a thread on an observation",
-			args:       []string{"comments", "add", "--on", on, "looks", "wrong"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"looks wrong","target":"` + on + `","to":"everyone"}`,
-			wantOut:    []string{"Started thread " + testThread + " on observation:" + testFinding},
-		},
-		{
-			name:       "add anchors to a panel and a version",
-			args:       []string{"comments", "add", "--on", "dashboard:" + testDashboard, "--panel", "p1", "--version", "3", "check", "this"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"check this","panel_id":"p1","target":"dashboard:` + testDashboard + `","to":"everyone","version":3}`,
-		},
-		{
-			name:       "add keeps flag-like words and mentions in the text",
-			args:       []string{"comments", "add", "--on", on, "@observe", "rerun", "with", "--json"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"@observe rerun with --json","target":"` + on + `","to":"everyone"}`,
-			wantNotOut: []string{`"thread"`},
-		},
-		{
-			name:       "add with --json prints the body",
-			args:       []string{"comments", "add", "--json", "--on", on, "ok"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"ok","target":"` + on + `","to":"everyone"}`,
-			wantOut:    []string{`"thread"`},
-		},
-		{
-			name:     "add needs a target",
-			args:     []string{"comments", "add", "ok"},
-			wantCode: 2,
-			wantErr:  "--on <kind>:<id> is required",
-		},
-		{
-			name:     "add needs text",
-			args:     []string{"comments", "add", "--on", on, "  "},
-			wantCode: 2,
-			wantErr:  "add needs text",
-		},
-		{
-			name:     "add rejects version 0",
-			args:     []string{"comments", "add", "--on", on, "--version", "0", "ok"},
-			wantCode: 2,
-			wantErr:  "--version must be 1 or higher",
-		},
-		{
-			name:       "reply with one id uses the thread endpoint",
-			args:       []string{"comments", "reply", testThread, "looks", "good"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"looks good","to":"everyone"}`,
-			wantOut:    []string{"Replied to thread " + testThread + " as " + testReply},
-		},
-		{
-			name:       "reply with one id with --json prints the body",
-			args:       []string{"comments", "reply", "--json", testThread, "ok"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"ok","to":"everyone"}`,
-			wantOut:    []string{`"message"`},
-		},
-		{
-			name:     "reply with one id needs text",
-			args:     []string{"comments", "reply", testThread},
-			wantCode: 2,
-			wantErr:  "reply needs text",
-		},
-		{
-			name:     "reply rejects an id that is not one",
-			args:     []string{"comments", "reply", "nope", "text"},
-			wantCode: 2,
-			wantErr:  `"nope" is not a valid id`,
-		},
-		{
-			name:       "add anchors an observation comment to a block",
-			args:       []string{"comments", "add", "--on", on, "--block", testPanel, "slow", "here"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"block_id":"` + testPanel + `","body":"slow here","target":"` + on + `","to":"everyone"}`,
-		},
-		{
-			name:     "add rejects a block that is not an id",
-			args:     []string{"comments", "add", "--on", on, "--block", "nope", "ok"},
-			wantCode: 2,
-			wantErr:  `"nope" is not a valid id`,
-		},
-		{
-			name:       "reply anchors to a block and quotes a comment of the thread",
-			args:       []string{"comments", "reply", "--block", testPanel, "--reply-to", testReply, testThread, "agreed"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"block_id":"` + testPanel + `","body":"agreed","reply_to_id":"` + testReply + `","to":"everyone"}`,
-		},
-		{
-			name:     "reply rejects a quoted comment that is not an id",
-			args:     []string{"comments", "reply", "--reply-to", "nope", testThread, "agreed"},
-			wantCode: 2,
-			wantErr:  `"nope" is not a valid id`,
-		},
-		{
-			name:       "add with --to agent asks and prints the run",
-			args:       []string{"comments", "add", "--to", "agent", "--on", "dashboard:" + testDashboard, "@observe", "why", "is", "it", "slow"},
-			status:     http.StatusCreated,
-			response:   startedMessageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"@observe why is it slow","target":"dashboard:` + testDashboard + `","to":"agent"}`,
-			wantOut:    []string{"Started thread " + testThread, "Started run " + testRun + ", taken by builtin"},
-		},
-		{
-			name:       "add with --to agent prints a refusal and still succeeds",
-			args:       []string{"comments", "add", "--to", "agent", "--on", on, "@observe", "hi"},
-			status:     http.StatusCreated,
-			response:   refusedMessageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"@observe hi","target":"` + on + `","to":"agent"}`,
-			wantOut:    []string{"Started thread " + testThread},
-			wantNotOut: []string{"Started run"},
-			wantErr:    "No run started (too_many_runs): the dashboard already has its limit of runs",
-		},
-		{
-			name:       "add without --to sends a plain comment",
-			args:       []string{"comments", "add", "--on", on, "@observe", "hi"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"body":"@observe hi","target":"` + on + `","to":"everyone"}`,
-		},
-		{
-			name:       "reply with --to agent uses the thread endpoint and prints the run",
-			args:       []string{"comments", "reply", "--to", "agent", testThread, "@observe", "go"},
-			status:     http.StatusCreated,
-			response:   startedMessageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"@observe go","to":"agent"}`,
-			wantOut:    []string{"Replied to thread " + testThread + " as " + testReply, "Started run " + testRun + ", taken by builtin"},
-		},
-		{
-			name:       "reply with --to agent and --json prints the body",
-			args:       []string{"comments", "reply", "--json", "--to", "agent", testThread, "@observe", "go"},
-			status:     http.StatusCreated,
-			response:   startedMessageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/messages",
-			wantBody:   `{"body":"@observe go","to":"agent"}`,
-			wantOut:    []string{`"run"`},
-			wantNotOut: []string{"Started run"},
-		},
-		{
-			name:     "add refuses an unknown --to",
-			args:     []string{"comments", "add", "--to", "nobody", "--on", on, "hi"},
-			wantCode: 2,
-			wantErr:  `--to must be agent or everyone, not "nobody"`,
-		},
-		{
-			name:       "add with --at sends the anchor",
-			args:       []string{"comments", "add", "--at", `{"kind":"position","pos":{"x":0.4,"y":0.3}}`, "--on", on, "here"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"anchor":{"kind":"position","pos":{"x":0.4,"y":0.3}},"body":"here","target":"` + on + `","to":"everyone"}`,
-		},
-		{
-			name:       "add with --at sends the short anchor form",
-			args:       []string{"comments", "add", "--at", "series:service=checkout", "--on", on, "here"},
-			status:     http.StatusCreated,
-			response:   messageEnvelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads",
-			wantBody:   `{"anchor":{"kind":"series","pos":{"x":0.5,"y":0.5},"series":{"service":"checkout"}},"body":"here","target":"` + on + `","to":"everyone"}`,
-		},
-		{
-			name:     "add refuses a short --at that is not an anchor",
-			args:     []string{"comments", "add", "--at", "pos:0.4", "--on", on, "here"},
-			wantCode: 2,
-			wantErr:  "--at: anchor: pos: want <x>,<y>",
-		},
-		{
-			name:     "add refuses an --at that is not an anchor",
-			args:     []string{"comments", "add", "--at", `{"kind":"range","pos":{"x":0.4,"y":0.3}}`, "--on", on, "here"},
-			wantCode: 2,
-			wantErr:  "--at: anchor:",
-		},
-		{
-			name:     "reply needs an id",
-			args:     []string{"comments", "reply"},
-			wantCode: 2,
-			wantErr:  "comments reply takes a comment id and the reply text",
-		},
-		{
-			name:       "edit replaces the text",
-			args:       []string{"comments", "edit", testReply, "better", "text"},
-			response:   messageEnvelope,
-			wantMethod: http.MethodPatch,
-			wantPath:   "/api/v1/messages/" + testReply,
-			wantBody:   `{"body":"better text"}`,
-			wantOut:    []string{"Edited comment " + testReply},
-		},
-		{
-			name:       "edit with --quiet prints nothing",
-			args:       []string{"-q", "comments", "edit", testReply, "ok"},
-			response:   messageEnvelope,
-			wantMethod: http.MethodPatch,
-			wantPath:   "/api/v1/messages/" + testReply,
-			wantBody:   `{"body":"ok"}`,
-			wantExact:  new(string),
-		},
-		{
-			name:       "edit with --json prints the body",
-			args:       []string{"comments", "edit", "--json", testReply, "ok"},
-			response:   messageEnvelope,
-			wantMethod: http.MethodPatch,
-			wantPath:   "/api/v1/messages/" + testReply,
-			wantBody:   `{"body":"ok"}`,
-			wantOut:    []string{`"message"`},
-		},
-		{
-			name:       "delete sends the message route",
-			args:       []string{"comments", "delete", testReply},
-			wantMethod: http.MethodDelete,
-			wantPath:   "/api/v1/messages/" + testReply,
-			wantOut:    []string{"Deleted comment " + testReply},
-		},
-		{
-			name:     "delete needs an id",
-			args:     []string{"comments", "delete"},
-			wantCode: 2,
-			wantErr:  "observe comments delete takes one comment id",
-		},
-		{
-			name:       "withdraw sends the thread's share route",
-			args:       []string{"comments", "withdraw", testThread},
-			status:     http.StatusNoContent,
-			wantMethod: http.MethodDelete,
-			wantPath:   "/api/v1/threads/" + testThread + "/share",
-			wantOut:    []string{"Withdrew the answer shared in thread " + testThread},
-		},
-		{
-			name:       "withdraw shows the refusal when someone else wrote",
-			args:       []string{"comments", "withdraw", testThread},
-			status:     http.StatusConflict,
-			response:   `{"error":"someone else wrote in this thread, so the answer stays shared there","code":"others_wrote"}`,
-			wantCode:   1,
-			wantMethod: http.MethodDelete,
-			wantPath:   "/api/v1/threads/" + testThread + "/share",
-			wantExact:  new(string),
-			wantErr:    "someone else wrote in this thread",
-		},
-		{
-			name:     "withdraw needs an id",
-			args:     []string{"comments", "withdraw"},
-			wantCode: 2,
-			wantErr:  "observe comments withdraw takes one comment id",
-		},
-		{
-			name:     "edit needs text",
-			args:     []string{"comments", "edit", testReply},
-			wantCode: 2,
-			wantErr:  "edit needs text",
-		},
-		{
-			name:     "edit needs an id",
-			args:     []string{"comments", "edit"},
-			wantCode: 2,
-			wantErr:  "comments edit takes a comment id and the new text",
-		},
-		{
-			name:    "edit with -h as its whole text shows help",
-			args:    []string{"comments", "edit", testReply, "-h"},
-			wantOut: []string{"observe comments edit [flags] <comment-id> <text...>"},
-		},
-		{
-			name:       "resolve with one id uses the thread endpoint",
-			args:       []string{"comments", "resolve", testThread},
-			response:   threadResolved("null"),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{}`,
-			wantOut:    []string{"Resolved thread " + testThread},
-			wantNotOut: []string{"by version"},
-		},
-		{
-			name:       "resolve with one id and a version",
-			args:       []string{"comments", "resolve", testThread, "--version", "3"},
-			response:   threadResolved("3"),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{"version":3}`,
-			wantOut:    []string{"Resolved thread " + testThread + " by version 3"},
-		},
-		{
-			name:       "resolve with one id reports a version that was not applied",
-			args:       []string{"comments", "resolve", testThread, "--version", "5"},
-			response:   threadResolved("2"),
-			wantCode:   1,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{"version":5}`,
-			wantExact:  new(string),
-			wantErr:    "thread " + testThread + " is already resolved by version 2; --version was not applied",
-		},
-		{
-			name:       "resolve with one id and --json prints the body",
-			args:       []string{"comments", "resolve", "--json", testThread},
-			response:   threadResolved("null"),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/resolve",
-			wantBody:   `{}`,
-			wantOut:    []string{`"thread"`},
-			wantNotOut: []string{"Resolved thread"},
-		},
-		{
-			name:     "resolve takes one id",
-			args:     []string{"comments", "resolve", testDashboard, testThread},
-			wantCode: 2,
-			wantErr:  "comments resolve takes a comment id",
-		},
-		{
-			name:       "reopen sends no body",
-			args:       []string{"comments", "reopen", testThread},
-			response:   `{"thread":` + threadJSON(testThread, "observation", testFinding, "", true, "open", "null") + `}`,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/reopen",
-			wantOut:    []string{"Reopened thread " + testThread},
-		},
-		{
-			name:       "reopen with --quiet prints nothing",
-			args:       []string{"-q", "comments", "reopen", testThread},
-			response:   `{"thread":` + threadJSON(testThread, "observation", testFinding, "", true, "open", "null") + `}`,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/reopen",
-			wantExact:  new(string),
-		},
-		{
-			name:       "reopen with --json prints the body",
-			args:       []string{"comments", "reopen", "--json", testThread},
-			response:   `{"thread":` + threadJSON(testThread, "observation", testFinding, "", true, "open", "null") + `}`,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/threads/" + testThread + "/reopen",
-			wantOut:    []string{`"thread"`},
-		},
-		{
-			name:     "reopen needs one id",
-			args:     []string{"comments", "reopen"},
-			wantCode: 2,
-			wantErr:  "comments reopen takes a comment id",
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var got []recordedRequest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, _ := io.ReadAll(r.Body)
-				got = append(got, recordedRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(body)})
-				w.Header().Set("Content-Type", "application/json")
-				status := tc.status
-				if status == 0 {
-					status = http.StatusOK
-				}
-				w.WriteHeader(status)
-				_, _ = fmt.Fprint(w, tc.response)
-			}))
-			t.Cleanup(server.Close)
-
-			var stdout, stderr bytes.Buffer
-			args := append([]string{"--server", server.URL, "--token", "k"}, tc.args...)
-			code := Main(args, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-			if code != tc.wantCode {
-				t.Fatalf("exit %d, want %d (stdout %q, stderr %q)", code, tc.wantCode, stdout.String(), stderr.String())
-			}
-			if tc.wantMethod == "" {
-				if len(got) != 0 {
-					t.Fatalf("expected no request, got %v", got)
-				}
-			} else {
-				if len(got) != 1 {
-					t.Fatalf("want one request, got %v", got)
-				}
-				want := recordedRequest{tc.wantMethod, tc.wantPath, tc.wantQuery, tc.wantBody}
-				if got[0] != want {
-					t.Fatalf("request %+v, want %+v", got[0], want)
-				}
-			}
-			squeezed := spaces.ReplaceAllString(stdout.String(), " ")
-			for _, want := range tc.wantOut {
-				if !strings.Contains(squeezed, want) {
-					t.Fatalf("stdout lacks %q:\n%s", want, stdout.String())
-				}
-			}
-			for _, unwanted := range tc.wantNotOut {
-				if strings.Contains(stdout.String(), unwanted) {
-					t.Fatalf("stdout has %q:\n%s", unwanted, stdout.String())
-				}
-			}
-			if tc.wantExact != nil && stdout.String() != *tc.wantExact {
-				t.Fatalf("stdout %q, want %q", stdout.String(), *tc.wantExact)
-			}
-			if tc.wantErr == "" && stderr.Len() > 0 {
-				t.Fatalf("unexpected stderr %q", stderr.String())
-			}
-			if tc.wantErr != "" && !strings.Contains(stderr.String(), tc.wantErr) {
-				t.Fatalf("stderr %q lacks %q", stderr.String(), tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestAPlainCommentPrintsNoRunLine(t *testing.T) {
-	reply := `{"thread":{"id":"` + testAnnotation + `","target":{"kind":"dashboard","id":"` + testDashboard + `"}},"message":{"id":"` + testAnnotation + `","run":null,"run_refusal":null},"to":"everyone","replayed":false}`
-	for _, args := range [][]string{
-		{"comments", "add", "--on", "dashboard:" + testDashboard, "plain comment"},
-		{"comments", "reply", testAnnotation, "plain reply"},
-	} {
-		_, _, stderr, code := runAgainst(t, 200, reply, args...)
-		if code != 0 || strings.Contains(stderr, "No run started") {
-			t.Fatalf("%v: exit %d, stderr %q", args, code, stderr)
-		}
-	}
-}
-
-func TestARunReplyPreviewsItsAnswerTitle(t *testing.T) {
-	page, err := decode[threadPage]([]byte(`{"threads":[],"messages":[` +
-		`{"id":"m1","thread_id":"t1","body":"Answered.","answer":{"finding":{"title":"Checkout errors doubled"},"can_save":false}},` +
-		`{"id":"m2","thread_id":"t1","body":"is this real?","answer":null}` +
-		`],"next_cursor":null}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := page.Messages[0].preview(); got != "Answered. Checkout errors doubled" {
-		t.Errorf("answered reply previews %q", got)
-	}
-	if got := page.Messages[1].preview(); got != "is this real?" {
-		t.Errorf("plain message previews %q", got)
-	}
-}
-
-func TestListingByDashboardIDGivesWhatListingTheDashboardTargetGives(t *testing.T) {
-	page := `{"threads":[{"id":"` + testThread + `","target":{"kind":"dashboard","id":"` + testDashboard + `"},"panel_id":"p1","panel_present":true,"status":"open","resolved_by_version":null,` +
-		`"anchor":{"kind":"time","pos":{"x":0.4,"y":0.3},"from":"2026-11-20T23:56:00Z"}}],"messages":[` +
-		`{"id":"` + testThread + `","thread_id":"` + testThread + `","actor":{"label":"Ada"},"created_at":"2026-01-02T03:04:05Z","body":"@observe why?","answer":null},` +
-		`{"id":"` + testReply + `","thread_id":"` + testThread + `","actor":{"label":"Observe Agent for Ada"},"created_at":"2026-01-02T03:05:05Z","body":"Answered.","answer":{"finding":{"title":"Checkout errors doubled"}}}` +
-		`],"next_cursor":null,"can_comment":true}`
-	for _, json := range []bool{false, true} {
-		var outs []string
-		for _, args := range [][]string{
-			{"comments", "list", testDashboard},
-			{"comments", "list", "--on", "dashboard:" + testDashboard},
-		} {
-			if json {
-				args = append(args, "--json")
-			}
-			call, stdout, stderr, code := runAgainst(t, http.StatusOK, page, args...)
-			if code != 0 || call.path != "/api/v1/threads" {
-				t.Fatalf("%v: exit %d, path %q, stderr %q", args, code, call.path, stderr)
-			}
-			outs = append(outs, stdout)
-		}
-		if outs[0] != outs[1] {
-			t.Fatalf("json %v: by dashboard id\n%s\nby --on\n%s", json, outs[0], outs[1])
-		}
-		want := []string{"Answered. Checkout errors doubled"}
-		if json {
-			want = []string{`"answer":{"finding":{"title":"Checkout errors doubled"}}`, `"anchor":{"kind":"time"`}
-		}
-		for _, w := range want {
-			if !strings.Contains(outs[0], w) {
-				t.Errorf("json %v: output lacks %q:\n%s", json, w, outs[0])
-			}
-		}
-	}
+	runCases(t, []cliCase{
+		{
+			name:  "list prints the proposals of a dashboard",
+			args:  []string{"proposals", "list", id2, "--state", "all"},
+			calls: []call{{req: "GET dashboards/" + id2 + "/proposals?limit=50&state=all", reply: `{"proposals":[` + proposal(`,"behind":true`) + `,` + strings.Replace(proposal(`,"behind":false,"state":"merged"`), `"state":"open",`, "", 1) + `],"next_cursor":null}`}},
+			out:   tab("ID\tSTATE\tREVISION\tBEHIND\tTITLE", id1+"\topen\t2\tbehind main\tFaster", id1+"\tmerged\t2\t-\tFaster"),
+		},
+		{name: "list refuses an unknown state", args: []string{"proposals", "list", id2, "--state", "x"}, code: 2, err: "--state must be one of open, merged, discarded, all\n"},
+		{name: "list refuses a bad limit", args: []string{"proposals", "list", id2, "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},
+		{name: "list refuses a bad id", args: []string{"proposals", "list", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "proposals", "list", id2}, code: 1, err: msgSignIn + "\n"},
+		{name: "list reports a failing read", args: []string{"proposals", "list", id2}, calls: []call{{req: "GET dashboards/" + id2 + "/proposals?limit=50", status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{
+			name: "show prints an open proposal with its changes and conflicts",
+			args: []string{"proposals", "show", id1},
+			calls: []call{{req: "GET proposals/" + id1, reply: strings.TrimSuffix(proposal(`,"behind":true,"target_version":6,"panel_counts":{"added":1,"changed":1,"removed":0,"moved":0},"waiting_for":{"kind":"requester","person":{"name":"Bo"}},"origin_client":"Claude","allowed_actions":["merge","discard"]`), "}") +
+				`,"changes":[{"kind":"panel","id":"p1","change":"changed"},{"kind":"panel","id":"p2","change":"added"},{"kind":"variable","id":"env","change":"removed"}],"panel_changes":[{"id":"p1","title":"CPU","fields":["targets","title"],"comments":2},{"id":"p2","title":"","fields":[],"comments":0}],"conflicts":[{"kind":"panel","id":"p1","message":"both changed"}]}`}},
+			out: tab("Title\tFaster", "ID\t"+id1, "Dashboard\t"+id2, "State\topen", "Revision\t2", "Based on\tversion 3 (latest 5, behind main)", "Merges as\tversion 6", "Panels\t1 added, 1 changed, 0 removed, 0 moved", "Author\tAda", "Waiting for\tBo, who asked for it", "Via\tClaude", "Summary\ttune") +
+				"\nChanges\n  changed panel p1 \"CPU\" (targets, title), 2 comments stay on older versions\n  added panel p2\n  removed variable env\n\nConflicts\n  panel p1: both changed\n\nAllowed actions: merge, discard\n",
+		},
+		{
+			name:  "show prints a closed proposal",
+			args:  []string{"proposals", "show", id1},
+			calls: []call{{req: "GET proposals/" + id1, reply: strings.Replace(proposal(`,"merged_version":4,"close_reason":"done","waiting_for":{"kind":"editors","person":{"name":"Cy"}}`), `"state":"open"`, `"state":"discarded"`, 1)}},
+			out:   tab("Title\tFaster", "ID\t"+id1, "Dashboard\t"+id2, "State\tdiscarded", "Revision\t2", "Based on\tversion 3", "Panels\t0 added, 0 changed, 0 removed, 0 moved", "Author\tAda", "Waiting for\tCy, who can edit the dashboard", "Summary\ttune", "Merged as\tversion 4", "Discarded because\tdone") + "\nAllowed actions: -\n",
+		},
+		{
+			name:  "show names any editor when nobody is named",
+			args:  []string{"proposals", "show", id1},
+			calls: []call{{req: "GET proposals/" + id1, reply: proposal(`,"waiting_for":{"kind":"editors","person":null}`)}},
+			out:   tab("Title\tFaster", "ID\t"+id1, "Dashboard\t"+id2, "State\topen", "Revision\t2", "Based on\tversion 3", "Panels\t0 added, 0 changed, 0 removed, 0 moved", "Author\tAda", "Waiting for\tan editor of the dashboard", "Summary\ttune") + "\nAllowed actions: -\n",
+		},
+		{name: "show --json prints the body", args: []string{"proposals", "show", id1, "--json"}, calls: []call{{req: "GET proposals/" + id1, reply: proposal("")}}, out: "{reply:0}\n"},
+		{name: "show refuses a bad id", args: []string{"proposals", "show", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "show reports an unreadable reply", args: []string{"proposals", "show", id1}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "merge merges as a new version", args: []string{"proposals", "merge", id1, "--revision", "2"}, calls: []call{{req: "POST proposals/" + id1 + "/merge", body: `{"revision":2}`, reply: proposal(`,"merged_version":6,"warning":"managed by file"`)}}, out: "Merged as version 6\n", err: "managed by file\n"},
+		{
+			name:  "merge keeps the dashboard's side of a conflict",
+			args:  []string{"proposals", "merge", id1, "--revision", "2", "--take", "panel:p=1=ours", "--take", "variable:env=theirs"},
+			calls: []call{{req: "POST proposals/" + id1 + "/merge", body: `{"revision":2,"choices":[{"kind":"panel","id":"p=1","take":"ours"},{"kind":"variable","id":"env","take":"theirs"}]}`, reply: proposal(`,"merged_version":null`)}},
+			out:   "Merged without a new version\nThe proposed change to panel \"p=1\" was dropped; the dashboard keeps its own\n",
+		},
+		{name: "merge of a change already in the dashboard says so", args: []string{"proposals", "merge", id1, "--revision", "2"}, calls: []call{{req: "POST proposals/" + id1 + "/merge", body: `{"revision":2}`, reply: proposal(`,"merged_version":null`)}}, out: "Already in the dashboard\n"},
+		{name: "merge needs a revision", args: []string{"proposals", "merge", id1}, code: 2, err: "--revision <n> is required, the revision from observe proposals show\n"},
+		{name: "merge refuses a take without a kind", args: []string{"proposals", "merge", id1, "--revision", "1", "--take", "p1=ours"}, code: 2, err: "--take \"p1=ours\" is not <kind>:<id>=ours|theirs with kind panel, variable, setting\n"},
+		{name: "merge refuses a take without a side", args: []string{"proposals", "merge", id1, "--revision", "1", "--take", "panel:p1"}, code: 2, err: "--take \"panel:p1\" is not <kind>:<id>=ours|theirs with kind panel, variable, setting\n"},
+		{name: "merge refuses an unknown side", args: []string{"proposals", "merge", id1, "--revision", "1", "--take", "panel:p1=mine"}, code: 2, err: "--take \"panel:p1=mine\" is not <kind>:<id>=ours|theirs with kind panel, variable, setting\n"},
+		{name: "merge refuses a bad id", args: []string{"proposals", "merge", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "merge reports a changed proposal", args: []string{"proposals", "merge", id1, "--revision", "1"}, calls: []call{{req: "POST proposals/" + id1 + "/merge", body: `{"revision":1}`, status: 409, reply: `{"error":"changed","code":"proposal_changed"}`}}, code: 1, err: "changed (proposal_changed)\n"},
+		{name: "merge reports an unreadable reply", args: []string{"proposals", "merge", id1, "--revision", "1"}, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "discard closes it with a reason", args: []string{"proposals", "discard", id1, "--reason", "stale"}, calls: []call{{req: "POST proposals/" + id1 + "/discard", body: `{"reason":"stale"}`, reply: proposal("")}}, out: "Discarded\n"},
+		{name: "discard closes it", args: []string{"proposals", "discard", id1}, calls: []call{{req: "POST proposals/" + id1 + "/discard", body: `{}`, reply: proposal("")}}, out: "Discarded\n"},
+		{name: "discard refuses a bad id", args: []string{"proposals", "discard", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+	})
 }

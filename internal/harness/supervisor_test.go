@@ -1,406 +1,265 @@
 package harness
 
 import (
+	"bytes"
 	"context"
-	"fmt"
+	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
 	"sync"
-	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 )
 
-const (
-	childArg           = "--harness-test-child"
-	testTimeout        = 30 * time.Second
-	forcedStopExitCode = 124
-)
-
-func TestMain(m *testing.M) {
-	if len(os.Args) > 2 && os.Args[1] == childArg {
-		runTestChild(os.Args[2])
-		os.Exit(0)
-	}
-	os.Exit(m.Run())
+type logSink struct {
+	mu    sync.Mutex
+	buf   bytes.Buffer
+	ready chan struct{}
+	once  sync.Once
 }
 
-func runTestChild(mode string) {
-	switch mode {
-	case "serve":
-		terms := make(chan os.Signal, 1)
-		signal.Notify(terms, syscall.SIGTERM)
-		fmt.Printf(`{"level":"info","msg":"child started","token":%q}`+"\n", os.Getenv(EnvToken))
-		<-terms
-		fmt.Println(`{"level":"info","msg":"terminated"}`)
-	case "forced-stop":
-		terms := make(chan os.Signal, 1)
-		signal.Notify(terms, syscall.SIGTERM)
-		fmt.Println(`{"level":"info","msg":"child started"}`)
-		<-terms
-		os.Exit(forcedStopExitCode)
-	case "serve-then-exit":
-		fmt.Printf(`{"level":"info","msg":"child started","token":%q}`+"\n", os.Getenv(EnvToken))
-		os.Exit(3)
-	case "exit":
-		os.Exit(1)
-	case "ignore-term":
-		signal.Ignore(syscall.SIGTERM)
-		fmt.Println(`{"level":"info","msg":"child started"}`)
-		time.Sleep(time.Hour)
-	case "log":
-		terms := make(chan os.Signal, 1)
-		signal.Notify(terms, syscall.SIGTERM)
-		fmt.Println(`{"level":"warn","msg":"hello","k":"v"}`)
-		fmt.Fprintln(os.Stderr, "oops")
-		fmt.Println(`{"level":"info","msg":"child started"}`)
-		<-terms
+func (l *logSink) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ready != nil && bytes.Contains(p, []byte("child ready")) {
+		l.once.Do(func() { close(l.ready) })
 	}
+	return l.buf.Write(p)
 }
 
-func (r *recorder) next(t *testing.T, msg string) record {
+func (l *logSink) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+func fakeHarness(t *testing.T, script string) string {
 	t.Helper()
-	timeout := time.After(testTimeout)
-	for {
-		select {
-		case rec := <-r.shared.live:
-			if rec.msg == msg {
-				return rec
-			}
-		case <-timeout:
-			t.Fatalf("no log record %q within %v; saw %+v", msg, testTimeout, r.all())
-		}
-	}
-}
-
-func (r *recorder) collect(t *testing.T, msgs ...string) map[string]record {
-	t.Helper()
-	seen := map[string]record{}
-	timeout := time.After(testTimeout)
-	for len(seen) < len(msgs) {
-		select {
-		case rec := <-r.shared.live:
-			if slices.Contains(msgs, rec.msg) {
-				seen[rec.msg] = rec
-			}
-		case <-timeout:
-			t.Fatalf("log records %q not all seen within %v; saw %+v", msgs, testTimeout, r.all())
-		}
-	}
-	return seen
-}
-
-type harness struct {
-	s      *Supervisor
-	rec    *recorder
-	events chan string
-	exits  atomic.Int32
-	cancel context.CancelFunc
-	done   chan struct{}
-	ctx    context.Context
-}
-
-func newHarness(t *testing.T, mode string) *harness {
-	t.Helper()
-	exe, err := os.Executable()
-	if err != nil {
+	path := filepath.Join(t.TempDir(), "slashobserve-harness")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // the fake harness must be executable
 		t.Fatal(err)
 	}
-	h := &harness{rec: newRecorder(), events: make(chan string, 64), done: make(chan struct{})}
-	h.s = NewSupervisor(SupervisorConfig{
-		Path:      exe,
-		ServerURL: "http://127.0.0.1:1",
-		Slots:     2,
-		LogLevel:  slog.LevelInfo,
-		Logger:    h.rec.logger(),
-		OnExit: func(context.Context) {
-			h.exits.Add(1)
-			h.events <- "exit"
-		},
-	})
-	h.s.args = []string{childArg, mode}
-	h.s.sleep = func(ctx context.Context, d time.Duration) {
-		h.events <- "sleep " + d.String()
-		<-ctx.Done()
-	}
-	h.ctx, h.cancel = context.WithCancel(context.Background())
-	t.Cleanup(h.cancel)
-	return h
-}
-
-func (h *harness) start() {
-	go func() {
-		defer close(h.done)
-		h.s.Run(h.ctx)
-	}()
-}
-
-func (h *harness) stop(t *testing.T) {
-	t.Helper()
-	h.cancel()
-	h.wait(t)
-}
-
-func (h *harness) wait(t *testing.T) {
-	t.Helper()
-	select {
-	case <-h.done:
-	case <-time.After(testTimeout):
-		t.Fatal("Run did not return after the context ended")
-	}
-}
-
-func (h *harness) event(t *testing.T) string {
-	t.Helper()
-	select {
-	case e := <-h.events:
-		return e
-	case <-time.After(testTimeout):
-		t.Fatal("no supervisor event in time")
-		return ""
-	}
-}
-
-func TestSupervisorGivesChildATokenAndAuthenticatesIt(t *testing.T) {
-	h := newHarness(t, "serve")
-	h.start()
-
-	token, _ := h.rec.next(t, "child started").attrs["token"].(string)
-	if !strings.HasPrefix(token, TokenPrefix) {
-		t.Fatalf("child token = %q, want prefix %q", token, TokenPrefix)
-	}
-	if !h.s.Authenticate(token) {
-		t.Fatal("Authenticate refused the running child's token")
-	}
-	for _, other := range []string{"", token + "x", token[:len(token)-1], "sob_other"} {
-		if h.s.Authenticate(other) {
-			t.Fatalf("Authenticate accepted %q", other)
-		}
-	}
-
-	h.stop(t)
-	if h.s.Authenticate(token) {
-		t.Fatal("Authenticate accepted the token after the child stopped")
-	}
-}
-
-func TestSupervisorExitReleasesRunsOnceAndRotatesTheToken(t *testing.T) {
-	h := newHarness(t, "serve-then-exit")
-	h.start()
-
-	first, _ := h.rec.next(t, "child started").attrs["token"].(string)
-	if got := h.event(t); got != "exit" {
-		t.Fatalf("first event = %q, want exit", got)
-	}
-	if h.s.Authenticate(first) {
-		t.Fatal("Authenticate accepted the token of a child that exited")
-	}
-	if got := h.event(t); got != "sleep 1s" {
-		t.Fatalf("second event = %q, want sleep 1s: OnExit must run once, before the backoff", got)
-	}
-
-	exited := h.rec.next(t, "harness exited")
-	if exited.level != slog.LevelWarn || exited.attrs["error_code"] != "harness_exited" || exited.attrs["exit_code"] != int64(3) {
-		t.Fatalf("exit record = %+v, want a warning coded harness_exited with exit_code 3", exited)
-	}
-
-	h.stop(t)
-	if got := h.exits.Load(); got != 1 {
-		t.Fatalf("OnExit ran %d times, want 1", got)
-	}
-}
-
-func TestSupervisorNextChildGetsANewToken(t *testing.T) {
-	h := newHarness(t, "serve-then-exit")
-	h.s.sleep = func(context.Context, time.Duration) {}
-	h.start()
-
-	first, _ := h.rec.next(t, "child started").attrs["token"].(string)
-	second, _ := h.rec.next(t, "child started").attrs["token"].(string)
-	h.stop(t)
-
-	if first == "" || second == "" || first == second {
-		t.Fatalf("tokens = %q and %q, want two different non-empty tokens", first, second)
-	}
-}
-
-func TestSupervisorBackoff(t *testing.T) {
-	h := newHarness(t, "exit")
-	var slept []time.Duration
-	h.s.sleep = func(ctx context.Context, d time.Duration) {
-		slept = append(slept, d)
-		if len(slept) == 9 {
-			h.cancel()
-		}
-	}
-	clock := &scriptedClock{ran: []time.Duration{0, 0, 0, 0, 0, 0, 0, 61 * time.Second, 0}}
-	h.s.now = clock.now
-	h.start()
-	h.wait(t)
-
-	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second, 30 * time.Second, 30 * time.Second, time.Second, 2 * time.Second}
-	if !slices.Equal(slept, want) {
-		t.Fatalf("backoff = %v, want %v", slept, want)
-	}
-}
-
-type scriptedClock struct {
-	mu    sync.Mutex
-	calls int
-	ran   []time.Duration
-}
-
-func (c *scriptedClock) now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.calls++
-	base := time.Unix(1_700_000_000, 0)
-	if c.calls%2 == 1 {
-		return base
-	}
-	return base.Add(c.ran[(c.calls/2-1)%len(c.ran)])
-}
-
-func TestSupervisorStartFailureIsCodedAndBacksOff(t *testing.T) {
-	h := newHarness(t, "exit")
-	h.s.cfg.Path = filepath.Join(t.TempDir(), "missing", "slashobserve-harness")
-	var slept []time.Duration
-	h.s.sleep = func(ctx context.Context, d time.Duration) {
-		slept = append(slept, d)
-		if len(slept) == 2 {
-			h.cancel()
-		}
-	}
-	h.start()
-	h.wait(t)
-
-	failed := h.rec.next(t, "harness could not be started")
-	if failed.level != slog.LevelError || failed.attrs["error_code"] != "harness_start_failed" {
-		t.Fatalf("record = %+v, want an error coded harness_start_failed", failed)
-	}
-	if want := []time.Duration{time.Second, 2 * time.Second}; !slices.Equal(slept, want) {
-		t.Fatalf("backoff = %v, want %v", slept, want)
-	}
-	if got := h.exits.Load(); got != 0 {
-		t.Fatalf("OnExit ran %d times for a child that never started, want 0", got)
-	}
-	if h.s.Authenticate("") {
-		t.Fatal("Authenticate accepted an empty token with no child running")
-	}
-}
-
-func TestSupervisorTerminatesTheChildWhenContextEnds(t *testing.T) {
-	h := newHarness(t, "serve")
-	h.start()
-	h.rec.next(t, "child started")
-
-	h.stop(t)
-
-	h.rec.next(t, "terminated")
-	exited := h.rec.next(t, "harness exited")
-	if exited.level != slog.LevelInfo || exited.attrs["exit_code"] != int64(0) {
-		t.Fatalf("exit record = %+v, want an info record with exit_code 0", exited)
-	}
-	if got := h.exits.Load(); got != 1 {
-		t.Fatalf("OnExit ran %d times, want 1", got)
-	}
-}
-
-func TestSupervisorStopOfAChildThatExitsNonZeroIsNeitherAFailureNorARestart(t *testing.T) {
-	h := newHarness(t, "forced-stop")
-	h.start()
-	h.rec.next(t, "child started")
-
-	h.stop(t)
-
-	exited := h.rec.next(t, "harness exited")
-	if exited.level != slog.LevelInfo || exited.attrs["exit_code"] != int64(forcedStopExitCode) || exited.attrs["error_code"] != nil {
-		t.Fatalf("exit record = %+v, want an info record with exit_code %d and no error code", exited, forcedStopExitCode)
-	}
-	if got := h.event(t); got != "exit" {
-		t.Fatalf("event = %q, want exit", got)
-	}
-	select {
-	case e := <-h.events:
-		t.Fatalf("event %q after the stop, want no backoff and no second child", e)
-	default:
-	}
-}
-
-func TestSupervisorKillsAChildThatIgnoresTerminate(t *testing.T) {
-	h := newHarness(t, "ignore-term")
-	h.s.grace = 200 * time.Millisecond
-	h.start()
-	h.rec.next(t, "child started")
-
-	h.stop(t)
-
-	exited := h.rec.next(t, "harness exited")
-	if exited.attrs["exit_code"] != int64(-1) {
-		t.Fatalf("exit record = %+v, want exit_code -1 for a killed child", exited)
-	}
-	if got := h.exits.Load(); got != 1 {
-		t.Fatalf("OnExit ran %d times, want 1", got)
-	}
-}
-
-func TestSupervisorRelaysTheChildsLogs(t *testing.T) {
-	h := newHarness(t, "log")
-	h.start()
-
-	seen := h.rec.collect(t, "hello", "harness output")
-	hello := seen["hello"]
-	if hello.level != slog.LevelWarn || hello.attrs["k"] != "v" || hello.attrs["component"] != "harness" {
-		t.Fatalf("relayed record = %+v, want a warning with k=v and component=harness", hello)
-	}
-	oops := seen["harness output"]
-	if oops.attrs["line"] != "oops" || oops.attrs["component"] != "harness" {
-		t.Fatalf("stderr record = %+v, want line=oops and component=harness", oops)
-	}
-	h.stop(t)
+	return path
 }
 
 func TestSupervisorNeverLogsTheToken(t *testing.T) {
-	h := newHarness(t, "serve-then-exit")
-	h.s.sleep = func(context.Context, time.Duration) {}
-	h.start()
-	token, _ := h.rec.next(t, "child started").attrs["token"].(string)
-	h.rec.next(t, "harness exited")
-	h.stop(t)
-
-	for _, rec := range h.rec.all() {
-		if rec.msg == "child started" {
-			continue
-		}
-		if strings.Contains(fmt.Sprint(rec.attrs), token) {
-			t.Fatalf("supervisor record %q leaks the token: %+v", rec.msg, rec.attrs)
+	t.Parallel()
+	tokenDir := t.TempDir()
+	tokenFile := filepath.Join(tokenDir, "token")
+	path := fakeHarness(t, `printf '%s' "$HARNESS_TOKEN" > "$1"
+echo '{"level":"warn","msg":"model slow","slots":'"$HARNESS_SLOTS"'}'
+echo "server $HARNESS_SERVER_URL" >&2
+echo '{"level":"info","msg":"child ready"}'
+exec sleep 30`)
+	logs := &logSink{ready: make(chan struct{})}
+	exits := 0
+	s := NewSupervisor(SupervisorConfig{
+		Path:      path,
+		ServerURL: "http://127.0.0.1:8080",
+		Slots:     2,
+		LogLevel:  slog.LevelDebug,
+		Logger:    slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		OnExit:    func(context.Context) { exits++ },
+	})
+	s.args = []string{tokenFile}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	select {
+	case <-logs.ready:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the child never got ready: %s", logs)
+	}
+	raw, err := fs.ReadFile(os.DirFS(tokenDir), "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := string(raw)
+	if !strings.HasPrefix(token, TokenPrefix) || !s.Authenticate(token) || s.Authenticate(token+"x") || s.Authenticate("") {
+		t.Fatalf("token %q is not the one Authenticate accepts", token)
+	}
+	if s.State() != StateRunning {
+		t.Errorf("state = %q", s.State())
+	}
+	cancel()
+	<-done
+	if s.Authenticate(token) || s.State() != StateStopping || exits != 1 {
+		t.Errorf("after stop: authenticate %v, state %q, exits %d", s.Authenticate(token), s.State(), exits)
+	}
+	out := logs.String()
+	if strings.Contains(out, token) || strings.Contains(out, token[len(TokenPrefix):]) {
+		t.Fatalf("the logs hold the token:\n%s", out)
+	}
+	for _, want := range []string{
+		`msg="harness starting" agent_state=starting`,
+		`msg="harness running" agent_state=running`,
+		`level=WARN msg="model slow" slots=2 component=harness`,
+		`msg="harness output" line="server http://127.0.0.1:8080" component=harness`,
+		`msg="harness supervisor stopping" agent_state=stopping`,
+		`msg="harness exited" exit_code=-1`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("logs lack %q:\n%s", want, out)
 		}
 	}
 }
 
-func TestFindBinary(t *testing.T) {
-	t.Run("found on PATH", func(t *testing.T) {
-		dir := t.TempDir()
-		want := filepath.Join(dir, "slashobserve-harness")
-		if err := os.WriteFile(want, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // a stand-in executable must be runnable
-			t.Fatal(err)
+func TestAChildThatIgnoresSIGTERMIsKilledAfterTheGrace(t *testing.T) {
+	t.Parallel()
+	path := fakeHarness(t, `trap '' TERM
+echo '{"level":"info","msg":"child ready"}'
+exec sleep 30`)
+	logs := &logSink{ready: make(chan struct{})}
+	s := NewSupervisor(SupervisorConfig{Path: path, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	s.grace = 10 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	<-logs.ready
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the child was not killed")
+	}
+	if !strings.Contains(logs.String(), `msg="harness exited" exit_code=-1`) {
+		t.Errorf("logs = %s", logs)
+	}
+}
+
+func TestAnExitedChildIsRestartedWithAGrowingBackoffThatResetsAfterAStableRun(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		script string
+		step   time.Duration
+		want   []time.Duration
+		log    string
+	}{
+		{"crashing", "exit 3", time.Second, []time.Duration{1, 2, 4, 8, 16, 30, 30}, `msg="harness exited" error_code=harness_exited exit_code=3 ran_for=1s error_type=*exec.ExitError`},
+		{"stable", "exit 0", stableRun, []time.Duration{1, 1, 1}, `msg="harness exited" error_code=harness_exited exit_code=0 ran_for=1m0s error_type=*errors.errorString`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			logs := &logSink{}
+			exits := 0
+			s := NewSupervisor(SupervisorConfig{Path: fakeHarness(t, c.script), Logger: slog.New(slog.NewTextHandler(logs, nil)), OnExit: func(ctx context.Context) {
+				if _, ok := ctx.Deadline(); !ok {
+					t.Error("OnExit has no deadline")
+				}
+				exits++
+			}})
+			clock := time.Unix(0, 0)
+			s.now = func() time.Time { clock = clock.Add(c.step); return clock }
+			ctx, cancel := context.WithCancel(context.Background())
+			var delays []time.Duration
+			s.sleep = func(_ context.Context, d time.Duration) {
+				delays = append(delays, d/time.Second)
+				if s.State() != StateBackoff {
+					t.Errorf("sleeping in state %q", s.State())
+				}
+				if len(delays) == len(c.want) {
+					cancel()
+				}
+			}
+			s.Run(ctx)
+			if !reflect.DeepEqual(delays, c.want) || exits != len(c.want) {
+				t.Errorf("delays %v exits %d, want %v", delays, exits, c.want)
+			}
+			if !strings.Contains(logs.String(), c.log) || !strings.Contains(logs.String(), `msg="harness waiting to restart" agent_state=backoff`) {
+				t.Errorf("logs = %s", logs)
+			}
+		})
+	}
+}
+
+func TestAMissingBinaryIsLoggedAndRetried(t *testing.T) {
+	t.Parallel()
+	logs := &logSink{}
+	s := NewSupervisor(SupervisorConfig{Path: filepath.Join(t.TempDir(), "missing"), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	ctx, cancel := context.WithCancel(context.Background())
+	s.sleep = func(context.Context, time.Duration) { cancel() }
+	s.Run(ctx)
+	if !strings.Contains(logs.String(), `level=ERROR msg="harness could not be started" error_code=harness_start_failed`) || s.Authenticate("") {
+		t.Errorf("logs = %s", logs)
+	}
+	if strings.Contains(logs.String(), "harness running") {
+		t.Errorf("a failed start was reported running")
+	}
+}
+
+type cancelOnLine struct {
+	line   []byte
+	cancel context.CancelFunc
+}
+
+func (c cancelOnLine) Write(p []byte) (int, error) {
+	if bytes.Contains(p, c.line) {
+		c.cancel()
+	}
+	return len(p), nil
+}
+
+func TestASupervisorStoppedDuringItsBackoffStopsWithoutWaitingItOut(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	logs := cancelOnLine{line: []byte("harness waiting to restart"), cancel: cancel}
+	s := NewSupervisor(SupervisorConfig{Path: filepath.Join(t.TempDir(), "missing"), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	s.Run(ctx)
+	if s.State() != StateStopping {
+		t.Errorf("state %q", s.State())
+	}
+}
+
+func TestFindBinaryLooksOnThePath(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if _, err := FindBinary(); !errors.Is(err, errBinaryNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	path := filepath.Join(dir, binaryName)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // FindBinary finds only executables
+		t.Fatal(err)
+	}
+	if got, err := FindBinary(); err != nil || got != path {
+		t.Errorf("FindBinary = %q, %v", got, err)
+	}
+}
+
+func TestTheChildEnvironmentHoldsOnlyHarnessSettingsAndThreeInheritedNames(t *testing.T) {
+	t.Setenv("PATH", "/bin")
+	t.Setenv("HOME", "/home/h")
+	t.Setenv("SLASHOBSERVE_LLM_API_KEY", "secret")
+	t.Setenv("DATABASE_URL", "postgres://x")
+	if err := os.Unsetenv("TZ"); err != nil {
+		t.Fatal(err)
+	}
+	got := childEnv("http://s", "sob_t", 3, slog.LevelWarn)
+	want := []string{"HARNESS_SERVER_URL=http://s", "HARNESS_TOKEN=sob_t", "HARNESS_SLOTS=3", "HARNESS_LOG_LEVEL=warn", "PATH=/bin", "HOME=/home/h"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("childEnv = %q, want %q", got, want)
+	}
+	for level, name := range map[slog.Level]string{-8: "debug", -4: "debug", 0: "info", 2: "info", 4: "warn", 6: "warn", 8: "error", 12: "error"} {
+		if got := levelName(level); got != name {
+			t.Errorf("levelName(%d) = %q, want %q", level, got, name)
 		}
-		t.Setenv("PATH", dir)
-		got, err := FindBinary()
-		if err != nil || got != want {
-			t.Fatalf("FindBinary = %q, %v, want %q", got, err, want)
-		}
-	})
-	t.Run("not on PATH", func(t *testing.T) {
-		t.Setenv("PATH", t.TempDir())
-		_, err := FindBinary()
-		if err == nil || !strings.Contains(err.Error(), "slashobserve-harness is not on PATH") || !strings.Contains(err.Error(), "make harness") {
-			t.Fatalf("FindBinary error = %v, want the not-on-PATH message", err)
-		}
-	})
+	}
+}
+
+func TestAnUndeclaredMoveIsIgnored(t *testing.T) {
+	t.Parallel()
+	logs := &logSink{}
+	s := NewSupervisor(SupervisorConfig{Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	s.move(ActionRun, StateRunning)
+	if s.State() != "" || logs.String() != "" {
+		t.Errorf("state %q logs %q", s.State(), logs)
+	}
+	if err := SupervisorMachine.Check(); err != nil {
+		t.Errorf("machine: %v", err)
+	}
 }

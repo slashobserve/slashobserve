@@ -153,8 +153,8 @@ export const emptyCanvasReason =
   "This canvas has no elements. Add elements, such as metrics, text or shapes, to the panel's display in the Spec."
 
 const noDataText = "No data"
-export const defaultLineColor = "var(--muted-foreground)"
-export const foregroundColor = "var(--foreground)"
+const defaultLineColor = "var(--muted-foreground)"
+const foregroundColor = "var(--foreground)"
 
 const aligns = ["left", "center", "right"] as const
 const valigns = ["top", "middle", "bottom"] as const

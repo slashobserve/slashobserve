@@ -1,5 +1,3 @@
-import { oneOf } from "../narrow"
-
 export const tasks = [
   "measure",
   "logs",
@@ -12,10 +10,6 @@ export const tasks = [
 export type Task = "" | (typeof tasks)[number]
 
 export const full = ""
-
-export function parseTask(raw: string): Task | undefined {
-  return raw === full || oneOf(tasks, raw) ? raw : undefined
-}
 
 export function taskName(task: Task): string {
   return task === full ? "full" : task

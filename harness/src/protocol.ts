@@ -240,7 +240,6 @@ export const agentState = z.object({
   carry: z.unknown().optional(),
   continued: z.boolean().optional(),
 })
-export type AgentState = z.infer<typeof agentState>
 
 export const briefAnswer = z.object({
   reason: z.string().default(""),
@@ -331,7 +330,6 @@ export type TurnMeta = z.infer<typeof turnMeta>
 export const claimInput = z.strictObject({
   wait_seconds: z.number().int().min(0).max(30),
 })
-export type ClaimInput = z.infer<typeof claimInput>
 
 const runRef = {
   run_id: z.string().min(1),

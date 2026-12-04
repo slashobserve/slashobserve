@@ -1,146 +1,168 @@
-import { screen, waitFor } from "@testing-library/react"
+import { screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { renderWithProviders } from "@/test/render"
+import { ApiError } from "@/api/errors"
+import { renderPage, type Routes } from "@/test/web-app"
 
 import { RequestCommentAccess } from "./request-comment-access"
+import {
+  noteProblem,
+  outcomeOf,
+  outcomeText,
+  requestedAtOf,
+} from "./request-access"
 
-const dashboardId = "3f2c8d1e-0b5a-4c7d-9e11-2a6b8c4d5e70"
-
-afterEach(() => vi.unstubAllGlobals())
-
-function answer(status: number, body: unknown) {
-  const bodies: unknown[] = []
-  const fetchMock = vi.fn(async (input: Request) => {
-    bodies.push(await input.clone().json())
-    return new Response(JSON.stringify(body), {
-      status,
-      headers: { "Content-Type": "application/json" },
-    })
-  })
-  vi.stubGlobal("fetch", fetchMock)
-  return { fetchMock, bodies }
-}
-
-const created = {
-  state: "open",
-  id: "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71",
-  object: { kind: "dashboard", id: dashboardId, title: "Checkout" },
-  folder: { id: "f1", title: "General", general: true },
-  requested_by: { kind: "user", id: "u1", name: "Ben" },
-  note: "",
-  created_at: "2026-11-20T10:00:00Z",
-}
-
-function renderButton() {
-  return renderWithProviders(
-    <RequestCommentAccess object={{ kind: "dashboard", id: dashboardId }} />
+function refused(code: string, requestedAt?: string) {
+  return Response.json(
+    {
+      error: "Refused",
+      code,
+      ...(requestedAt === undefined ? {} : { requested_at: requestedAt }),
+    },
+    { status: 409 }
   )
 }
 
-describe("RequestCommentAccess", () => {
-  it("asks for a note before it sends anything", async () => {
-    const { fetchMock } = answer(201, created)
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
-    )
-    expect(
-      screen.getByRole("textbox", {
-        name: "Note for the people who can grant access (optional)",
-      })
-    ).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
+function renderRequest(routes: Routes = {}) {
+  return renderPage(
+    <RequestCommentAccess object={{ kind: "observation", id: "o1" }} />,
+    { routes }
+  )
+}
 
-  it("sends the object and the trimmed note, then says it was sent", async () => {
-    const { bodies } = answer(201, created)
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
-    )
-    await user.type(screen.getByRole("textbox"), "  on call this week  ")
-    await user.click(screen.getByRole("button", { name: "Send request" }))
-    expect(await screen.findByRole("status")).toHaveTextContent("Request sent.")
-    expect(bodies).toEqual([
-      {
-        object: { kind: "dashboard", id: dashboardId },
-        note: "on call this week",
-      },
-    ])
-    expect(
-      screen.queryByRole("button", { name: "Request comment access" })
-    ).toBeNull()
+async function compose(user: ReturnType<typeof renderRequest>["user"]) {
+  await user.click(
+    await screen.findByRole("button", { name: "Request comment access" })
+  )
+  return screen.getByRole("textbox", {
+    name: "Note for the people who can grant access (optional)",
   })
+}
 
-  it("leaves the note out when it is empty", async () => {
-    const { bodies } = answer(201, created)
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
-    )
-    await user.click(screen.getByRole("button", { name: "Send request" }))
-    await screen.findByRole("status")
-    expect(bodies).toEqual([{ object: { kind: "dashboard", id: dashboardId } }])
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("request access rules", () => {
+  it.each([
+    ["", null],
+    ["Please", null],
+    ["two\nlines", "Keep the note to one line."],
+    ["carriage\rreturn", "Keep the note to one line."],
+    ["😀".repeat(200), null],
+    ["😀".repeat(201), "Keep the note to 200 characters."],
+    [` ${"a".repeat(200)} `, null],
+  ])("checks the note %#", (note, problem) => {
+    expect(noteProblem(note)).toBe(problem)
   })
 
   it.each([
-    [
-      "request_open",
-      "You already asked for comment access here, and the request is still open.",
-    ],
-    [
-      "already_can_comment",
-      "You can already comment here. Reload the page to start.",
-    ],
-  ])("answers %s with what is true now", async (code, text) => {
-    answer(409, { error: "refused", code })
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
-    )
-    await user.click(screen.getByRole("button", { name: "Send request" }))
-    expect(await screen.findByRole("status")).toHaveTextContent(text)
+    [new ApiError(409, "request_open", "x"), "open"],
+    [new ApiError(409, "already_can_comment", "x"), "can_comment"],
+    [new ApiError(500, "internal", "x"), "failed"],
+    [new Error("boom"), "failed"],
+  ] as const)("reads the outcome of %s", (error, outcome) => {
+    expect(outcomeOf(error)).toBe(outcome)
   })
 
-  it("says since when an open request has waited", async () => {
-    answer(409, {
-      error: "you already asked",
-      code: "request_open",
-      requested_at: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+  it("reads when an open request was made", () => {
+    expect(
+      requestedAtOf(
+        new ApiError(
+          409,
+          "request_open",
+          "x",
+          [],
+          undefined,
+          undefined,
+          undefined,
+          [],
+          "2026-12-01T00:00:00Z"
+        )
+      )
+    ).toBe("2026-12-01T00:00:00Z")
+    expect(requestedAtOf(new Error("x"))).toBeUndefined()
+  })
+
+  it.each([
+    ["sent", undefined, /^Request sent\./],
+    ["open", undefined, /^You already asked for comment access here/],
+    [
+      "open",
+      "2026-12-04T11:55:00Z",
+      /^You asked for comment access here 5 min ago, and the request is still open\.$/,
+    ],
+    ["can_comment", undefined, /^You can already comment here\./],
+    ["failed", undefined, /^The request was not sent\.$/],
+  ] as const)("words the %s outcome", (outcome, at, text) => {
+    expect(
+      outcomeText(outcome, at, Date.parse("2026-12-04T12:00:00Z"))
+    ).toMatch(text)
+  })
+})
+
+describe("RequestCommentAccess", () => {
+  it("sends the request with a trimmed note", async () => {
+    const { user, calls } = renderRequest({
+      "POST /access-requests": { id: "a1" },
     })
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
-    )
+    const note = await compose(user)
+    await user.type(note, "  On call this week  ")
     await user.click(screen.getByRole("button", { name: "Send request" }))
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "You asked for comment access here 3 h ago, and the request is still open."
+      /^Request sent\./
+    )
+    expect(calls("POST", "/access-requests")[0]?.body).toEqual({
+      object: { kind: "observation", id: "o1" },
+      note: "On call this week",
+    })
+  })
+
+  it("leaves out an empty note", async () => {
+    const { user, calls } = renderRequest({
+      "POST /access-requests": { id: "a1" },
+    })
+    await compose(user)
+    await user.click(screen.getByRole("button", { name: "Send request" }))
+    await screen.findByRole("status")
+    expect(calls("POST", "/access-requests")[0]?.body).toEqual({
+      object: { kind: "observation", id: "o1" },
+    })
+  })
+
+  it("says when a request is already open", async () => {
+    const { user } = renderRequest({
+      "POST /access-requests": refused("request_open", "2020-01-01T00:00:00Z"),
+    })
+    await compose(user)
+    await user.click(screen.getByRole("button", { name: "Send request" }))
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /^You asked for comment access here .*, and the request is still open\.$/
     )
   })
 
-  it("keeps the form after a failure so the person can try again", async () => {
-    const { fetchMock } = answer(500, {
-      error: "internal error",
-      code: "internal",
+  it("says when the person can already comment", async () => {
+    const { user } = renderRequest({
+      "POST /access-requests": refused("already_can_comment"),
     })
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
+    await compose(user)
+    await user.click(screen.getByRole("button", { name: "Send request" }))
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "You can already comment here. Reload the page to start."
     )
+  })
+
+  it("asks to try again when the request fails and resets on cancel", async () => {
+    const { user } = renderRequest({
+      "POST /access-requests": Response.json(
+        { error: "Down", code: "internal" },
+        { status: 500 }
+      ),
+    })
+    await compose(user)
     await user.click(screen.getByRole("button", { name: "Send request" }))
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The request was not sent."
-    )
-    await user.click(screen.getByRole("button", { name: "Send request" }))
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-  })
-
-  it("goes back to the button on Cancel", async () => {
-    answer(201, created)
-    const { user } = renderButton()
-    await user.click(
-      screen.getByRole("button", { name: "Request comment access" })
+      "The request was not sent. Try again."
     )
     await user.click(screen.getByRole("button", { name: "Cancel" }))
     expect(

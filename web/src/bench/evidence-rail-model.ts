@@ -9,8 +9,7 @@ import { durationText, evidenceElementId, queryResultText } from "./run-record"
 const chatColumnWidth = 760
 const pageGutters = 48
 
-export const railContentWidth =
-  chatColumnWidth + pageGutters + panelWidth.initial
+const railContentWidth = chatColumnWidth + pageGutters + panelWidth.initial
 
 export function shownSidebarWidth(sidebar: {
   width: number

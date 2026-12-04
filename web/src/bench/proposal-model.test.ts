@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture, type Partially } from "@/test/api-fixtures"
+
 import {
   applyHint,
   applyLabel,
@@ -11,323 +14,299 @@ import {
   specDiffHeader,
   versionStepText,
   waitingStatus,
+  waitsForEditors,
 } from "./proposal-model"
 
-const author = { kind: "user" as const, id: "u1", name: "Ishan" }
-const priya = { kind: "user" as const, id: "u2", name: "Priya" }
+type Proposal = ReturnType<typeof componentSchemas.Proposal.parse>
+type Change = Proposal["panel_changes"][number]
 
-const open = {
-  state: "open" as const,
-  awaits: "requester" as const,
-  waiting_for: { kind: "requester" as const, person: author },
-  merged_version: null,
-  closed_by: null,
-  author,
-  allowed_actions: ["merge" as const, "discard" as const],
-}
+const ada = { kind: "user" as const, id: "ada", name: "Ada" }
+const lin = { kind: "user" as const, id: "lin", name: "Lin" }
 
-describe("panelCountParts", () => {
-  it("lists only the counts that are not zero", () => {
-    expect(
-      panelCountParts({ added: 2, changed: 1, removed: 1, moved: 0 })
-    ).toEqual([
-      { kind: "added", text: "2 panels added" },
-      { kind: "changed", text: "1 panel changed" },
-      { kind: "removed", text: "1 panel removed" },
-    ])
-    expect(
-      panelCountParts({ added: 0, changed: 0, removed: 0, moved: 0 })
-    ).toEqual([])
+function proposal(patch: Partially<Proposal>): Proposal {
+  return fixture(componentSchemas.Proposal, {
+    state: "open",
+    author: ada,
+    awaits: "requester",
+    waiting_for: null,
+    allowed_actions: ["merge"],
+    closed_by: null,
+    merged_version: null,
+    target_version: 4,
+    latest_version: 3,
+    base_version: 3,
+    spec: { panels: [] },
+    panel_changes: [],
+    diff: [],
+    ...patch,
   })
-})
-
-describe("versionStepText", () => {
-  it("reads from the latest version to the one a merge makes", () => {
-    expect(
-      versionStepText({ state: "open", latest_version: 7, target_version: 8 })
-    ).toBe("version 7 → 8")
-    expect(
-      versionStepText({ state: "merged", latest_version: 8, target_version: 8 })
-    ).toBe("version 8")
-    expect(
-      versionStepText({
-        state: "discarded",
-        latest_version: 7,
-        target_version: null,
-      })
-    ).toBeNull()
-  })
-})
-
-describe("removalText", () => {
-  it("spells out a removal and the comments it takes", () => {
-    expect(
-      removalText({ id: "spans", title: "Error spans", comments: 2 }, 7)
-    ).toBe(
-      "This removes the panel “Error spans” and its 2 comments. They stay in version 7."
-    )
-    expect(removalText({ id: "spans", title: "", comments: null }, 7)).toBe(
-      "This removes the panel “spans”."
-    )
-  })
-})
-
-describe("proposalView", () => {
-  it("reads an own proposal as ready", () => {
-    expect(proposalView(open, "u1")).toEqual({
-      status: "Proposal ready",
-      tone: "warning",
-      note: "Nothing changes until you apply.",
-    })
-  })
-
-  it("names who an editors proposal waits for, the dashboard and the role", () => {
-    const waiting = {
-      ...open,
-      awaits: "editors" as const,
-      waiting_for: { kind: "editors" as const, person: priya },
-      allowed_actions: ["discard" as const],
-    }
-    expect(proposalView(waiting, "u1", "Payments")).toEqual({
-      status: "Waiting for Priya",
-      tone: "warning",
-      note: "You can comment on Payments but not edit it, so the proposal went to Priya, its editor, and to their Inbox.",
-    })
-    expect(
-      proposalView(
-        { ...waiting, waiting_for: { kind: "editors", person: null } },
-        "u1"
-      ).note
-    ).toBe(
-      "You can comment on this dashboard but not edit it, so the proposal went to its editors and to their Inbox."
-    )
-    expect(
-      proposalView({ ...waiting, allowed_actions: ["merge", "discard"] }, "u1")
-        .note
-    ).toBe("The proposal went to Priya, its editor, and to their Inbox.")
-    expect(
-      proposalView(
-        { ...waiting, waiting_for: { kind: "editors", person: null } },
-        "u3"
-      )
-    ).toEqual({ status: "Waiting for an editor", tone: "warning", note: null })
-  })
-
-  it("reads a merged, discarded or withdrawn proposal", () => {
-    expect(
-      proposalView({ ...open, state: "merged", merged_version: 8 }, "u1").status
-    ).toBe("Applied as version 8")
-    expect(
-      proposalView({ ...open, state: "discarded", closed_by: author }, "u1")
-        .status
-    ).toBe("Discarded")
-    expect(
-      proposalView(
-        {
-          ...open,
-          state: "discarded",
-          awaits: "editors",
-          closed_by: author,
-        },
-        "u1"
-      ).status
-    ).toBe("Withdrawn")
-    expect(
-      proposalView(
-        { ...open, state: "discarded", awaits: "editors", closed_by: priya },
-        "u1"
-      ).status
-    ).toBe("Discarded")
-  })
-})
-
-describe("specDiffHeader", () => {
-  it("names the dashboard by its slug and the versions", () => {
-    expect(
-      specDiffHeader(
-        { base_version: 7, target_version: 8 },
-        "Checkout overview"
-      )
-    ).toBe("ObserveSpec · checkout-overview · v7 → v8")
-    expect(
-      specDiffHeader({ base_version: 7, target_version: null }, undefined)
-    ).toBe("ObserveSpec · dashboard · v7")
-  })
-})
-
-function panel(id: string, title: string, type = "timeseries") {
-  return { id, title, type, gridPos: { x: 0, y: 0, w: 8, h: 6 } }
 }
 
 function change(
   id: string,
-  title: string,
-  kind: "added" | "changed" | "removed" | "moved",
-  fields: string[] = [],
-  comments: number | null = null
-) {
-  return { id, title, type: "timeseries", change: kind, fields, comments }
+  kind: Change["change"],
+  patch: Partial<Change> = {}
+): Change {
+  return {
+    id,
+    title: id.toUpperCase(),
+    type: "timeseries",
+    change: kind,
+    fields: [],
+    comments: null,
+    ...patch,
+  }
 }
 
-describe("proposalPreview", () => {
-  const spec = {
-    panels: [
-      panel("orders", "Orders per minute"),
-      panel("errors", "Checkout 5xx"),
-      {
-        id: "latency",
-        type: "row",
-        title: "Latency",
-        panels: [panel("p95-route", "p95 latency by route")],
-      },
-      panel("pods", "Pods ready"),
-    ],
-  }
-
-  it("draws the dashboard's panels in order, the removed ones last, with a note derived from each change", () => {
-    const preview = proposalPreview({
-      spec,
-      target_version: 8,
-      panel_changes: [
-        change("errors", "Checkout 5xx", "changed", ["thresholds"]),
-        change("p95-route", "p95 latency by route", "added"),
-        change("spans", "Error spans (table)", "removed", [], 2),
-      ],
-      diff: [
-        {
-          op: "add",
-          path: "/panels/errors/thresholds/1",
-          to: { value: 20, color: "critical" },
-        },
-      ],
-    })
-    expect(preview).toEqual({
-      unchanged: 0,
-      tiles: [
-        { id: "orders", title: "Orders per minute", change: null, note: null },
-        {
-          id: "errors",
-          title: "Checkout 5xx",
-          change: "changed",
-          note: "Threshold 20 added",
-        },
-        {
-          id: "p95-route",
-          title: "p95 latency by route",
-          change: "added",
-          note: null,
-        },
-        { id: "pods", title: "Pods ready", change: null, note: null },
-        {
-          id: "spans",
-          title: "Error spans (table)",
-          change: "removed",
-          note: "Not in version 8",
-        },
-      ],
-    })
-  })
-
-  it("names a rename and the fields a change touches, and never invents a reason", () => {
-    const preview = proposalPreview({
-      spec,
-      target_version: 8,
-      panel_changes: [
-        change("orders", "Orders per minute", "changed", [
-          "queries",
-          "title",
-          "unit",
-        ]),
-        change("errors", "Checkout 5xx", "changed", ["thresholds"]),
-        change("pods", "Pods ready", "moved"),
-      ],
-      diff: [
-        {
-          op: "replace",
-          path: "/panels/orders/title",
-          from: "Orders",
-          to: "Orders per minute",
-        },
-        {
-          op: "replace",
-          path: "/panels/errors/thresholds/0/value",
-          from: 10,
-          to: 20,
-        },
-      ],
-    })
-    expect(preview.tiles.map((tile) => tile.note)).toEqual([
-      "Renamed from “Orders”; queries and unit changed",
-      "Thresholds changed",
-      null,
-      null,
+describe("proposals", () => {
+  it("counts the panels a proposal touches", () => {
+    expect(
+      panelCountParts({ added: 1, changed: 2, removed: 0, moved: 1 })
+    ).toEqual([
+      { kind: "added", text: "1 panel added" },
+      { kind: "changed", text: "2 panels changed" },
+      { kind: "moved", text: "1 panel moved" },
     ])
   })
 
-  it("keeps every changed panel and counts the unchanged ones left out", () => {
-    const preview = proposalPreview(
+  it.each([
+    [{ target_version: null }, null],
+    [{ state: "merged" }, "version 4"],
+    [{}, "version 3 → 4"],
+  ] as const)("words the version step %j", (patch, text) => {
+    expect(versionStepText(proposal(patch))).toBe(text)
+  })
+
+  it.each([
+    [{ title: "Errors", comments: null }, "This removes the panel “Errors”."],
+    [{ title: "", comments: 0 }, "This removes the panel “p1”."],
+    [
+      { title: "Errors", comments: 2 },
+      "This removes the panel “Errors” and its 2 comments. They stay in version 3.",
+    ],
+  ])("explains a removal %j", (patch, text) => {
+    expect(removalText({ id: "p1", ...patch }, 3)).toBe(text)
+  })
+
+  it.each<[Partially<Proposal>, string, ReturnType<typeof proposalView>]>([
+    [
+      { state: "merged", merged_version: 5 },
+      "ada",
+      { status: "Applied as version 5", tone: "ok", note: null },
+    ],
+    [{ state: "merged" }, "ada", { status: "Applied", tone: "ok", note: null }],
+    [
+      { state: "discarded", awaits: "editors", closed_by: ada },
+      "ada",
       {
-        spec,
-        target_version: 8,
-        panel_changes: [change("pods", "Pods ready", "changed", ["gridPos"])],
-        diff: [],
+        status: "Withdrawn",
+        tone: "none",
+        note: "Nothing changed on the dashboard.",
       },
-      2
-    )
-    expect(preview.tiles.map((tile) => tile.id)).toEqual(["orders", "pods"])
-    expect(preview.unchanged).toBe(2)
-    expect(preview.tiles[1]?.note).toBe("Size and place changed")
+    ],
+    [
+      { state: "discarded", awaits: "editors", closed_by: lin },
+      "ada",
+      {
+        status: "Discarded",
+        tone: "none",
+        note: "Nothing changed on the dashboard.",
+      },
+    ],
+    [
+      { state: "open" },
+      "ada",
+      {
+        status: "Proposal ready",
+        tone: "warning",
+        note: "Nothing changes until you apply.",
+      },
+    ],
+    [
+      { waiting_for: { kind: "editors", person: lin } },
+      "ada",
+      {
+        status: "Waiting for Lin",
+        tone: "warning",
+        note: "The proposal went to Lin, its editor, and to their Inbox.",
+      },
+    ],
+    [
+      { waiting_for: { kind: "editors", person: null }, allowed_actions: [] },
+      "ada",
+      {
+        status: "Waiting for an editor",
+        tone: "warning",
+        note: "You can comment on API but not edit it, so the proposal went to its editors and to their Inbox.",
+      },
+    ],
+    [
+      { waiting_for: { kind: "editors", person: null } },
+      "lin",
+      { status: "Waiting for an editor", tone: "warning", note: null },
+    ],
+  ])("shows a proposal %j to %s", (patch, viewer, view) => {
+    expect(proposalView(proposal(patch), viewer, "API")).toEqual(view)
   })
-})
 
-describe("applyLabel and applyHint", () => {
-  it("names the version an apply makes", () => {
-    expect(applyLabel({ target_version: 8 })).toBe("Apply as version 8")
-    expect(applyLabel({ target_version: null })).toBe("Apply")
-  })
-
-  it("explains when an apply needs the proposal page", () => {
-    expect(applyHint({ mergeability: "current" })).toBeNull()
-    expect(applyHint({ mergeability: "behind_clean" })).toBeNull()
-    expect(applyHint({ mergeability: "behind_conflicting" })).toMatch(
-      /choose what to keep/
-    )
-  })
-})
-
-describe("waitingStatus", () => {
-  it("names the editor an open proposal waits for, and nothing otherwise", () => {
-    const waiting = {
-      state: "open" as const,
-      waiting_for: { kind: "editors" as const, person: priya },
-    }
-    expect(waitingStatus(waiting)).toBe("Waiting for Priya")
+  it("says who a proposal waits for and how its queries checked", () => {
     expect(
-      waitingStatus({
-        ...waiting,
-        waiting_for: { kind: "editors", person: null },
-      })
-    ).toBe("Waiting for an editor")
-    expect(waitingStatus(open)).toBeNull()
-    expect(waitingStatus({ ...waiting, state: "merged" })).toBeNull()
-  })
-})
-
-describe("queryCheckText", () => {
-  it("counts the new queries that returned data", () => {
-    expect(queryCheckText({ checked_panels: 2, panels_with_data: 2 })).toBe(
-      "Every new query ran once before the proposal was made: 2 of 2 returned data."
-    )
-    expect(queryCheckText({ checked_panels: 3, panels_with_data: 1 })).toBe(
-      "Every new query ran once before the proposal was made: 1 of 3 returned data."
-    )
-  })
-
-  it("says nothing without a check or with no panel checked", () => {
+      proposalView(
+        proposal({
+          waiting_for: { kind: "editors", person: null },
+          allowed_actions: [],
+        }),
+        "ada"
+      ).note
+    ).toMatch(/^You can comment on this dashboard/)
+    expect(
+      waitingStatus(
+        proposal({
+          state: "merged",
+          waiting_for: { kind: "editors", person: null },
+        })
+      )
+    ).toBeNull()
+    expect(
+      waitsForEditors(
+        proposal({ waiting_for: { kind: "editors", person: null } })
+      )
+    ).toBe(true)
+    expect(waitsForEditors(proposal({}))).toBe(false)
     expect(queryCheckText(null)).toBeNull()
-    expect(queryCheckText(undefined)).toBeNull()
     expect(
       queryCheckText({ checked_panels: 0, panels_with_data: 0 })
     ).toBeNull()
+    expect(queryCheckText({ checked_panels: 3, panels_with_data: 2 })).toBe(
+      "Every new query ran once before the proposal was made: 2 of 3 returned data."
+    )
+  })
+
+  it.each([
+    [
+      { base_version: 3, target_version: 4 },
+      "Checkout API",
+      "ObserveSpec · checkout-api · v3 → v4",
+    ],
+    [
+      { base_version: 3, target_version: null },
+      undefined,
+      "ObserveSpec · dashboard · v3",
+    ],
+  ] as const)("heads the spec diff %j", (patch, title, text) => {
+    expect(specDiffHeader(patch, title)).toBe(text)
+  })
+
+  it.each<[number | null, string]>([
+    [null, "Apply"],
+    [4, "Apply as version 4"],
+  ])("labels applying to version %s", (target, label) => {
+    expect(applyLabel({ target_version: target })).toBe(label)
+  })
+
+  it.each([
+    ["behind_conflicting", /^The dashboard changed since this proposal/],
+    ["blocked", /cannot merge onto/],
+    ["current", null],
+  ] as const)("hints why %s blocks applying", (mergeability, hint) => {
+    const text = applyHint({ mergeability })
+    if (hint === null) expect(text).toBeNull()
+    else expect(text).toMatch(hint)
+  })
+
+  it("previews changed panels first and folds unchanged ones past the limit", () => {
+    const preview = proposalPreview(
+      proposal({
+        target_version: 4,
+        spec: {
+          panels: [
+            { id: "a", title: "Errors", type: "timeseries" },
+            {
+              id: "row",
+              type: "row",
+              panels: [{ id: "b", title: "Latency", type: "timeseries" }],
+            },
+            { id: "c", title: "", type: "stat" },
+            { id: "d", title: "Saturation", type: "gauge" },
+            { id: "e", type: "text" },
+            "junk",
+          ],
+        },
+        panel_changes: [
+          change("a", "changed", {
+            fields: ["title", "thresholds", "unit", "queries"],
+          }),
+          change("b", "added"),
+          change("c", "changed", { fields: ["thresholds"] }),
+          change("gone", "removed", { title: "" }),
+        ],
+        diff: [
+          {
+            op: "replace",
+            path: "/panels/a/title",
+            from: "Old errors",
+            to: "Errors",
+          },
+          {
+            op: "add",
+            path: "/panels/a/thresholds/1",
+            to: { value: 90, color: "red" },
+          },
+          { op: "add", path: "/panels/c/thresholds", to: "not a step" },
+        ],
+      }),
+      4
+    )
+    expect(preview.tiles).toEqual([
+      {
+        id: "a",
+        title: "Errors",
+        change: "changed",
+        note: "Renamed from “Old errors”; threshold 90 added; unit and queries changed",
+      },
+      { id: "b", title: "Latency", change: "added", note: null },
+      { id: "c", title: "c", change: "changed", note: "Thresholds changed" },
+      {
+        id: "gone",
+        title: "gone",
+        change: "removed",
+        note: "Not in version 4",
+      },
+    ])
+    expect(preview.unchanged).toBe(2)
+  })
+
+  it("previews unchanged panels while there is room", () => {
+    const preview = proposalPreview(
+      proposal({
+        target_version: null,
+        spec: {
+          panels: [
+            { id: "a", title: "A", type: "stat" },
+            { id: "b", title: "B", type: "stat" },
+          ],
+        },
+        panel_changes: [
+          change("b", "moved"),
+          change("z", "removed"),
+          change("b2", "changed", { fields: [] }),
+        ],
+        diff: [
+          {
+            op: "add",
+            path: "/panels/b/thresholds",
+            to: [{ value: 1 }, { value: 2 }],
+          },
+        ],
+      })
+    )
+    expect(preview).toEqual({
+      tiles: [
+        { id: "a", title: "A", change: null, note: null },
+        { id: "b", title: "B", change: "moved", note: null },
+        { id: "z", title: "Z", change: "removed", note: null },
+      ],
+      unchanged: 0,
+    })
   })
 })

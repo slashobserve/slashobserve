@@ -1,15 +1,17 @@
 package viewers
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"slices"
+	"reflect"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -20,179 +22,144 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
 	os.Exit(dbtest.Main(m))
 }
 
-var (
-	ada    = auth.Principal{Kind: auth.KindUser, ID: "11111111-1111-4111-8111-111111111111", Name: "Ada", Role: auth.RoleViewer}
-	bob    = auth.Principal{Kind: auth.KindUser, ID: "22222222-2222-4222-8222-222222222222", Name: "Bob", Role: auth.RoleViewer}
-	cy     = auth.Principal{Kind: auth.KindUser, ID: "44444444-4444-4444-8444-444444444444", Name: "", Role: auth.RoleViewer}
-	bot    = auth.Principal{Kind: auth.KindServiceAccount, ID: "33333333-3333-4333-8333-333333333333", Name: "ci", Role: auth.RoleAdmin}
-	nobody = auth.Principal{Kind: auth.KindUser, ID: "55555555-5555-4555-8555-555555555555", Name: "Nobody", Role: auth.RoleViewer}
-)
-
-type rig struct {
-	db      *dbtest.Database
+type env struct {
+	d       *dbtest.Database
 	service *Service
-	access  *folders.Access
+	engine  *gin.Engine
+	people  map[string]auth.Principal
 }
 
-func newRig(t *testing.T) rig {
-	t.Helper()
+func newEnv(t *testing.T) *env {
 	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name) VALUES
-		($1, 'https://idp', 'ada', 'ada@example.com', 'Ada'),
-		($2, 'https://idp', 'bob', 'bob@example.com', 'bob'),
-		($3, 'https://idp', 'cy', 'cy@example.com', ''),
-		($4, 'https://idp', 'nobody', 'nobody@example.com', 'Nobody')`, ada.ID, bob.ID, cy.ID, nobody.ID)
-	return rig{db: d, service: New(d.DB), access: folders.NewAccess(d.DB)}
+	e := &env{d: d, service: New(d.DB), engine: gin.New(), people: map[string]auth.Principal{}}
+	group := e.engine.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
+	})
+	NewHandler(e.service, folders.NewAccess(d.DB), slog.Default()).Register(auth.NewRoutes(group))
+	return e
 }
 
-func (r rig) dashboard(t *testing.T) pgtype.UUID {
+func scalar[T any](t *testing.T, d *dbtest.Database, query string, args ...any) T {
 	t.Helper()
-	var raw string
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('Checkout', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`).Scan(&raw); err != nil {
+	conn, err := pgx.Connect(t.Context(), d.URL())
+	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.ParseUUID(raw)
+	defer func() { _ = conn.Close(context.Background()) }()
+	var v T
+	if err := conn.QueryRow(t.Context(), query, args...).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+func (e *env) person(t *testing.T, name, display string) auth.Principal {
+	id := scalar[string](t, e.d, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, lower($1) || '@example.com', $2, 'viewer') RETURNING id::text`, name, display)
+	p := auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: auth.RoleViewer}
+	e.people[name] = p
+	return p
+}
+
+func (e *env) dashboard(t *testing.T) pgtype.UUID {
+	id, err := db.ParseUUID(scalar[string](t, e.d, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('CPU', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-func names(viewers []Viewer) []string {
-	out := make([]string, len(viewers))
-	for i, v := range viewers {
-		out[i] = v.Name
-	}
-	return out
-}
-
-func (r rig) others(t *testing.T, by auth.Principal, dash pgtype.UUID) []string {
-	t.Helper()
-	got, err := r.service.Others(t.Context(), by, dash)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return names(got)
-}
-
-func TestPeopleAreListedByNameWhileTheirPageKeepsReporting(t *testing.T) {
-	r := newRig(t)
-	dash := r.dashboard(t)
-	for _, p := range []auth.Principal{cy, bob, ada} {
-		if err := r.service.Record(t.Context(), p, dash); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if got := r.others(t, ada, dash); !slices.Equal(got, []string{"bob", "cy@example.com"}) {
-		t.Fatalf("what Ada sees = %v, want Bob and Cy by name or email, without Ada", got)
-	}
-	if got := r.others(t, bot, dash); len(got) != 3 {
-		t.Fatalf("what a key sees = %v, want all three", got)
-	}
-
-	r.db.Exec(t, `UPDATE dashboard_viewers SET seen_at = now() - interval '2 minutes' WHERE user_id = $1::uuid`, bob.ID)
-	if got := r.others(t, ada, dash); !slices.Equal(got, []string{"cy@example.com"}) {
-		t.Fatalf("after Bob stopped reporting = %v, want only Cy", got)
-	}
-	if err := r.service.Record(t.Context(), bob, dash); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.others(t, ada, dash); len(got) != 2 {
-		t.Fatalf("after Bob reported again = %v, want Bob back", got)
-	}
-}
-
-func TestOnlyPeopleAreRecordedAndOldRowsAreDropped(t *testing.T) {
-	r := newRig(t)
-	dash := r.dashboard(t)
-	if err := r.service.Record(t.Context(), bot, dash); err != nil {
-		t.Fatalf("a key: %v", err)
-	}
-	ghost := auth.Principal{Kind: auth.KindUser, ID: "66666666-6666-4666-8666-666666666666", Name: "Ghost"}
-	if err := r.service.Record(t.Context(), ghost, dash); err != nil {
-		t.Fatalf("a person with no account: %v", err)
-	}
-	if err := r.service.Record(t.Context(), bob, dash); err != nil {
-		t.Fatal(err)
-	}
-	r.db.Exec(t, `UPDATE dashboard_viewers SET seen_at = now() - interval '2 hours' WHERE user_id = $1::uuid`, bob.ID)
-	if err := r.service.Record(t.Context(), ada, dash); err != nil {
-		t.Fatal(err)
-	}
-	var rows int
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM dashboard_viewers`).Scan(&rows); err != nil {
-		t.Fatal(err)
-	}
-	if rows != 1 {
-		t.Fatalf("%d rows remain, want only Ada's", rows)
-	}
-}
-
-func serve(t *testing.T, r rig, by auth.Principal, method, path string) *httptest.ResponseRecorder {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	engine := gin.New()
-	api := engine.Group("/api/v1", func(c *gin.Context) {
-		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), by))
-	})
-	NewHandler(r.service, r.access, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(api))
+func (e *env) do(as, method, target string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
+	req.Header.Set("X-As", as)
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(method, "/api/v1"+path, nil))
+	e.engine.ServeHTTP(rec, req)
 	return rec
 }
 
-func viewersOf(t *testing.T, rec *httptest.ResponseRecorder) []string {
+func wantBody(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
 	t.Helper()
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	var got, want any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != status {
+		t.Fatalf("%d %s, want %d", rec.Code, rec.Body, status)
 	}
-	var body struct {
-		Viewers []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"viewers"`
+	_ = json.Unmarshal([]byte(body), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %s\nwant %s", rec.Body, body)
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Viewers == nil {
-		t.Fatalf("body %s: %v", rec.Body, err)
-	}
-	out := make([]string, len(body.Viewers))
-	for i, v := range body.Viewers {
-		out[i] = v.Name
-	}
-	return out
 }
 
-func TestTheRoutesReportAndListAndHonourFolderAccess(t *testing.T) {
-	r := newRig(t)
-	dash := r.dashboard(t)
-	path := "/dashboards/" + dash.String() + "/viewers"
+func TestEachViewerSeesTheOthersOnADashboardByName(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	bob := e.person(t, "Bob", "")
+	ann := e.person(t, "Ann", "Ann Lee")
+	e.person(t, "Late", "Late")
+	dash := e.dashboard(t)
+	path := "/api/v1/dashboards/" + dash.String() + "/viewers"
+	wantBody(t, e.do("Ann", http.MethodPost, path), 200, `{"viewers":[]}`)
+	wantBody(t, e.do("Bob", http.MethodPost, path), 200, `{"viewers":[{"id":"`+ann.ID+`","name":"Ann Lee"}]}`)
+	wantBody(t, e.do("Ann", http.MethodGet, path), 200, `{"viewers":[{"id":"`+bob.ID+`","name":"bob@example.com"}]}`)
+	wantBody(t, e.do("Late", http.MethodGet, path), 200, `{"viewers":[{"id":"`+ann.ID+`","name":"Ann Lee"},{"id":"`+bob.ID+`","name":"bob@example.com"}]}`)
 
-	if got := viewersOf(t, serve(t, r, bob, http.MethodPost, path)); len(got) != 0 {
-		t.Fatalf("Bob alone sees %v", got)
+	e.d.Exec(t, `UPDATE dashboard_viewers SET seen_at = now() - interval '2 hours' WHERE user_id = $1`, bob.ID)
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: bob.ID, Role: auth.RoleAdmin}
+	if err := e.service.Record(t.Context(), key, dash); err != nil {
+		t.Fatal(err)
 	}
-	if got := viewersOf(t, serve(t, r, ada, http.MethodPost, path)); !slices.Equal(got, []string{"bob"}) {
-		t.Fatalf("Ada's report answers %v, want Bob", got)
+	others, err := e.service.Others(t.Context(), key, dash)
+	if err != nil || !reflect.DeepEqual(others, []Viewer{{ID: ann.ID, Name: "Ann Lee"}}) {
+		t.Errorf("a key sees %+v, %v; a stale viewer stays or a key is recorded", others, err)
 	}
-	if got := viewersOf(t, serve(t, r, bot, http.MethodGet, path)); !slices.Equal(got, []string{"Ada", "bob"}) {
-		t.Fatalf("a key reads %v, want both", got)
+	if err := e.service.Record(t.Context(), ann, dash); err != nil {
+		t.Fatal(err)
 	}
-	if got := viewersOf(t, serve(t, r, bot, http.MethodPost, path)); len(got) != 2 {
-		t.Fatalf("a key reporting changed the list to %v", got)
+	if n := scalar[int](t, e.d, `SELECT count(*)::int FROM dashboard_viewers`); n != 1 {
+		t.Errorf("%d viewer rows, want the stale one pruned", n)
 	}
+	if err := e.service.Record(t.Context(), ann, pgtype.UUID{Bytes: [16]byte{1}, Valid: true}); err != nil {
+		t.Errorf("a viewer of a deleted dashboard: %v", err)
+	}
+	if err := e.service.Record(t.Context(), auth.Principal{Kind: auth.KindUser, ID: "x"}, dash); err == nil {
+		t.Error("a malformed viewer id is recorded")
+	}
+}
 
-	restricted := foldertest.Restricted(t, r.db, "Payroll", "payroll-team")
-	foldertest.Move(t, r.db, dash, restricted)
-	if rec := serve(t, r, nobody, http.MethodGet, path); rec.Code != http.StatusNotFound {
-		t.Fatalf("a person who cannot see the folder: status %d, want 404", rec.Code)
+func TestOthersStopsAtFiftyViewers(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	dash := e.dashboard(t)
+	e.d.Exec(t, `WITH u AS (INSERT INTO users (oidc_issuer, oidc_subject, email, name) SELECT 'test', 'u' || n, 'u' || n || '@example.com', 'U' || lpad(n::text, 2, '0') FROM generate_series(1, 52) n RETURNING id)
+INSERT INTO dashboard_viewers (dashboard_id, user_id, seen_at) SELECT $1, id, now() FROM u`, dash)
+	first := auth.Principal{Kind: auth.KindUser, ID: scalar[string](t, e.d, `SELECT id::text FROM users WHERE name = 'U01'`)}
+	others, err := e.service.Others(t.Context(), first, dash)
+	if err != nil || len(others) != 50 || others[0].Name != "U02" || others[49].Name != "U51" {
+		t.Errorf("others = %d, first %+v, %v", len(others), others[0], err)
 	}
-	if rec := serve(t, r, nobody, http.MethodPost, path); rec.Code != http.StatusNotFound {
-		t.Fatalf("reporting without access: status %d, want 404", rec.Code)
+}
+
+func TestViewersOfAHiddenDashboardAnswerNotFound(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.person(t, "Vic", "Vic")
+	dash := e.dashboard(t)
+	notFound := `{"error":"dashboard not found","code":"not_found"}`
+	foldertest.Move(t, e.d, dash, foldertest.Restricted(t, e.d, "Hidden", "nobody"))
+	for _, id := range []string{dash.String(), "0190a000-0000-7000-8000-00000000abcd"} {
+		wantBody(t, e.do("Vic", http.MethodGet, "/api/v1/dashboards/"+id+"/viewers"), 404, notFound)
+		wantBody(t, e.do("Vic", http.MethodPost, "/api/v1/dashboards/"+id+"/viewers"), 404, notFound)
 	}
-	if rec := serve(t, r, ada, http.MethodGet, "/dashboards/00000000-0000-4000-8000-000000000000/viewers"); rec.Code != http.StatusNotFound {
-		t.Fatalf("a missing dashboard: status %d, want 404", rec.Code)
-	}
+	foldertest.Move(t, e.d, dash, scalarUUID(t, e.d, `SELECT id FROM folders WHERE general`))
+	e.d.Exec(t, `ALTER TABLE dashboard_viewers RENAME TO gone`)
+	internal := `{"error":"internal error","code":"internal"}`
+	wantBody(t, e.do("Vic", http.MethodPost, "/api/v1/dashboards/"+dash.String()+"/viewers"), 500, internal)
+	wantBody(t, e.do("Vic", http.MethodGet, "/api/v1/dashboards/"+dash.String()+"/viewers"), 500, internal)
+}
+
+func scalarUUID(t *testing.T, d *dbtest.Database, query string) pgtype.UUID {
+	return scalar[pgtype.UUID](t, d, query)
 }

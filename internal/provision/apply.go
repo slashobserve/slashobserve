@@ -340,9 +340,9 @@ func failure(res Result, err error) (Result, error) {
 		return refused(res, CodeVersionConflict, "the dashboard got a newer version while the file was applied; apply it again"), nil
 	case errors.As(err, &restricted):
 		return refused(res, CodeRestricted, restricted.Error()), nil
-	case errors.Is(err, folders.ErrNotFound), errors.Is(err, dashboards.ErrNotFound), errors.Is(err, dashboards.ErrFolderNotFound):
+	case errors.Is(err, folders.ErrNotFound), errors.Is(err, folders.ErrNoAccess), errors.Is(err, dashboards.ErrNotFound), errors.Is(err, dashboards.ErrFolderNotFound):
 		return refused(res, CodeNotFound, "the dashboard or its folder no longer exists"), nil
-	case errors.Is(err, folders.ErrForbidden), errors.Is(err, folders.ErrNoAccess):
+	case errors.Is(err, folders.ErrForbidden):
 		return refused(res, forbidden.Code, "you cannot save into this folder or dashboard"), nil
 	}
 	return Result{}, err

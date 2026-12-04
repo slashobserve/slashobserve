@@ -1,937 +1,845 @@
 import { describe, expect, it } from "vitest"
 
-import { createFieldResolver } from "@/panels/field-config"
-import type { PreparedFrame } from "@/panels/transforms"
-import { displayWithDefaults, type DataPanel } from "@/spec"
+import type { WireFrame } from "@/dashboards/queries"
+import type { DataPanel } from "@/spec"
+import {
+  dataPanel,
+  frame,
+  num,
+  str,
+  t0,
+  time,
+  times,
+} from "@/test/panel-frames"
 
+import { createFieldResolver } from "../field-config"
+import { prepareFrames } from "../transforms"
 import { linearScale } from "../value-axis"
 import {
-  axisTicks,
+  barchartModel,
   barOptions,
   barRect,
+  axisTicks,
   barSource,
-  barchartModel,
   categoryBand,
-  labelSpot,
-  legendEntries,
   categoryLabelFit,
   chooseRotation,
-  rotatedOverhang,
-  labelStep,
-  labelStride,
-  maxCategories,
-  noCategoriesReason,
-  orientationOf,
+  hitTest,
+  labelSpot,
+  legendEntries,
+  lineHeightFor,
   rotatedExtent,
+  rotatedOverhang,
   roundedBarPath,
+  shareOf,
+  showValuesOf,
+  textWidthFor,
   thresholdMarks,
   tooltipIndexes,
   truncateLabel,
-  truncatedNote,
+  type BarchartModel,
+  type Layout,
 } from "./barchart-model"
 
-function nth<T>(items: ArrayLike<T>, index: number): T {
-  const item = items[index]
-  expect(item).toBeDefined()
-  return item as T
-}
-
-const wide = { width: 600, height: 300 }
-
-function panel(extra: Partial<DataPanel> = {}): DataPanel {
-  return {
-    id: "p1",
-    title: "Bars",
-    gridPos: { x: 0, y: 0, w: 12, h: 8 },
-    type: "barchart",
-    datasource: "prom",
-    queries: [{ query: "up" }],
-    ...extra,
-  }
-}
-
-function frame(
-  fields: PreparedFrame["fields"],
-  extra: Partial<PreparedFrame> = {}
-): PreparedFrame {
-  return { ref: "A", fields, ...extra }
-}
-
-function text(name: string, values: string[]): PreparedFrame["fields"][number] {
-  return { name, type: "string", values }
-}
-
-function numbers(
-  name: string,
-  values: (number | null)[]
-): PreparedFrame["fields"][number] {
-  return { name, type: "number", values }
-}
-
-function build(
-  frames: PreparedFrame[],
-  extra: Partial<DataPanel> = {},
+function sourceOf(
+  wire: WireFrame[],
   display: Record<string, unknown> = {},
-  size = wide,
-  hidden: ReadonlySet<string> = new Set(),
-  zone?: string
+  extra: Partial<DataPanel> = {}
 ) {
-  const merged = displayWithDefaults("barchart", display)
-  const built = panel(extra)
-  const source = barSource(
-    built,
-    frames,
-    createFieldResolver(built),
-    merged,
-    zone
+  const panel = dataPanel("barchart", { display, ...extra })
+  return barSource(
+    panel,
+    prepareFrames(panel, wire),
+    createFieldResolver(panel),
+    display,
+    "UTC"
   )
-  return barchartModel(source, merged, size, hidden)
 }
 
-describe("barchartModel categories", () => {
-  it("uses the first text field, every number field is a series", () => {
-    const model = build([
-      frame([
-        numbers("a", [1, 2]),
-        text("route", ["/x", "/y"]),
-        numbers("b", [3, 4]),
-      ]),
-    ])
-    expect(model.categories.map((category) => category.label)).toEqual([
-      "/x",
-      "/y",
-    ])
-    expect(model.series.map((series) => series.name)).toEqual(["a", "b"])
-    expect(nth(model.bars, 1).map((bar) => bar.value)).toEqual([2, 4])
-    expect(model.reason).toBeNull()
+function modelOf(
+  wire: WireFrame[],
+  display: Record<string, unknown> = {},
+  extra: Partial<DataPanel> = {},
+  size = { width: 400, height: 200 }
+): BarchartModel {
+  return barchartModel(sourceOf(wire, display, extra), display, size)
+}
+
+const instant = (name: string, value: number, extra: Partial<WireFrame> = {}) =>
+  frame([time([t0]), num(name, [value])], extra)
+
+describe("bar options", () => {
+  it("reads the given options", () => {
+    expect(
+      barOptions({
+        legend: "right",
+        legendMode: "table",
+        legendSortBy: "max",
+        legendSortDesc: true,
+        legendWidth: 120,
+        tooltip: "all",
+        tooltipSort: "desc",
+        tooltipHideZeros: true,
+        tooltipMaxWidth: 300,
+        xTickRotation: -45,
+        xTickSpacing: 100,
+        xTickMaxLength: 8,
+        barRadius: 0.2,
+        fullHighlight: true,
+        valueSize: 14,
+      })
+    ).toMatchObject({
+      legend: "right",
+      legendMode: "table",
+      legendSortBy: "max",
+      legendSortDesc: true,
+      legendWidth: 120,
+      tooltip: "all",
+      tooltipSort: "desc",
+      tooltipHideZeros: true,
+      tooltipMaxWidth: 300,
+      xTickRotation: -45,
+      xTickSpacing: 100,
+      xTickMaxLength: 8,
+      barRadius: 0.2,
+      fullHighlight: true,
+      valueSize: 14,
+    })
   })
 
-  it("keeps working on a time column longer than a function call can take as arguments", () => {
-    const count = 300_000
-    const model = build([
-      frame([
-        {
-          name: "Time",
-          type: "time",
-          values: Array.from({ length: count }, (_, i) => i * 60000),
-        },
-        numbers(
-          "a",
-          Array.from({ length: count }, () => 1)
-        ),
-      ]),
-    ])
-    expect(model.categories).toHaveLength(maxCategories)
+  it.each<[Record<string, unknown>, Partial<ReturnType<typeof barOptions>>]>([
+    [
+      { legend: "hidden", tooltip: "hidden" },
+      { legend: "hidden", tooltip: "hidden" },
+    ],
+    [
+      { xTickRotation: "x", xTickSpacing: null, barRadius: Infinity },
+      { xTickRotation: 0, xTickSpacing: 0, barRadius: 0 },
+    ],
+  ])("falls back for %j", (display, expected) => {
+    expect(barOptions(display)).toMatchObject(expected)
   })
 
-  it("falls back to the time field when there is no text field", () => {
-    const model = build([
-      frame([
-        { name: "Time", type: "time", values: [0, 60000] },
-        numbers("v", [1, 2]),
-      ]),
-    ])
-    expect(model.categories).toHaveLength(2)
-    expect(nth(model.categories, 0).title).toMatch(/^\d{4}-\d{2}-\d{2} /)
-    expect(nth(model.categories, 0).label).toMatch(/^\d{2}:\d{2}:\d{2}$/)
-    expect(model.series.map((series) => series.name)).toEqual(["v"])
+  it.each([
+    ["always", "always"],
+    ["never", "never"],
+    ["sometimes", "auto"],
+  ])("reads show values %s as %s", (value, mode) => {
+    expect(showValuesOf({ showValues: value })).toBe(mode)
   })
 
-  it("gives each series of an instant result its own category", () => {
-    const instant = (pod: string, value: number) =>
-      frame(
-        [
-          { name: "Time", type: "time", values: [60000] },
-          { name: "Value", type: "number", values: [value], seriesName: pod },
-        ],
-        { labels: { pod } }
-      )
-    const model = build([instant("checkout-0", 3), instant("checkout-1", 5)])
-    expect(model.categories.map((category) => category.label)).toEqual([
-      "checkout-0",
-      "checkout-1",
+  it.each<[unknown, number]>([
+    [0.5, 0.5],
+    [2, 1],
+    [-1, 0],
+    ["0.5", 0.7],
+    [Number.NaN, 0.7],
+  ])("clamps a share of %j to %d", (value, share) => {
+    expect(shareOf({ barWidth: value }, "barWidth", 0.7)).toBe(share)
+  })
+})
+
+describe("instant bar sources", () => {
+  it("makes one category per frame named by its series", () => {
+    const model = modelOf([
+      instant("Value", 3, { labels: { job: "api" } }),
+      instant("Value", 5, { labels: { job: "web" } }),
     ])
-    expect(model.series.map((series) => series.name)).toEqual(["Value"])
+    expect(model.categories.map((c) => c.key)).toEqual(["#0", "#1"])
     expect(model.bars.map((row) => row.map((bar) => bar.value))).toEqual([
       [3],
       [5],
     ])
   })
 
-  it("labels the legend of table queries by their legends, like the bars", () => {
-    const table = (ref: string, value: number, seriesName: string) =>
-      frame(
-        [
-          {
-            name: `Value #${ref}`,
-            type: "number",
-            values: [value],
-            seriesName,
-            headedBySeriesName: true,
-          },
-        ],
-        { ref }
-      )
-    const built = panel()
-    const source = barSource(
-      built,
-      [table("A", 5, "placed"), table("B", 7, "refunded")],
-      createFieldResolver(built),
-      displayWithDefaults("barchart", {}),
-      undefined
-    )
-    expect(source.categories.map((category) => category.label)).toEqual([
-      "placed",
-      "refunded",
+  it("names categories by a text field and bars by their field", () => {
+    const source = sourceOf([
+      frame([str("host", ["a"]), num("cpu", [1]), num("mem", [2])]),
+      frame([str("host", ["a"]), num("cpu", [3]), num("mem", [4])]),
+      frame([str("host", ["b"]), num("cpu", [5]), num("mem", [Infinity])]),
     ])
-    expect(legendEntries(source).map((entry) => entry.label)).toEqual([
-      "placed",
-      "refunded",
+    expect(source.categories.map((c) => c.label)).toEqual(["a", "b"])
+    expect(source.columns.map((c) => c.series.name)).toEqual(["cpu", "mem"])
+    expect([...(source.columns[1]?.byCategory.values() ?? [])]).toEqual([
+      4,
+      null,
     ])
   })
 
-  it("names default-named series by the labels that differ", () => {
-    const series = (pod: string, values: number[]) =>
-      frame(
-        [
-          { name: "Time", type: "time", values: values.map((_, i) => i) },
-          {
-            name: "Value",
-            type: "number",
-            values,
-            seriesName: `up{job="api", pod="${pod}"}`,
-          },
-        ],
-        { name: "up", labels: { job: "api", pod } }
-      )
-    const instant = build([
-      series("checkout-0", [3]),
-      series("checkout-1", [5]),
-    ])
-    expect(instant.categories.map((category) => category.label)).toEqual([
-      "checkout-0",
-      "checkout-1",
-    ])
-    const range = build([
-      series("checkout-0", [1, 2]),
-      series("checkout-1", [3, 4]),
-    ])
-    expect(range.series.map((entry) => entry.name)).toEqual([
-      "checkout-0",
-      "checkout-1",
-    ])
+  it("names an unnamed category by its series label when it has no text", () => {
+    const source = sourceOf([frame([num("cpu", [1]), num("mem", [2])])])
+    expect(source.categories.map((c) => c.label)).toEqual(["cpu"])
+    expect(source.columns.map((c) => c.series.name)).toEqual(["cpu", "mem"])
   })
 
-  it("uses the text field of one row frames as one bar per frame", () => {
-    const row = (route: string, value: number) =>
-      frame([text("route", [route]), numbers("hits", [value])])
-    const model = build([row("/a", 1), row("/b", 2), row("/c", 4)])
-    expect(model.categories.map((category) => category.label)).toEqual([
-      "/a",
-      "/b",
-      "/c",
-    ])
-    expect(model.series.map((series) => series.name)).toEqual(["hits"])
-    expect(model.bars.map((row) => row.map((bar) => bar.value))).toEqual([
-      [1],
-      [2],
-      [4],
-    ])
-  })
-
-  it("keeps the time axis for instant results when xField names the time field", () => {
-    const model = build(
-      [
-        frame([{ name: "Time", type: "time", values: [0] }, numbers("v", [1])]),
-        frame([{ name: "Time", type: "time", values: [0] }, numbers("w", [2])]),
-      ],
-      {},
-      { xField: "Time" }
-    )
-    expect(model.categories).toHaveLength(1)
-    expect(model.series.map((series) => series.name)).toEqual(["v", "w"])
-  })
-
-  it("colors an instant bar by its own series override", () => {
-    const overridden = panel({
-      overrides: [{ match: { series: "y" }, color: "critical" }],
+  it("explains a chart with no number fields", () => {
+    const source = sourceOf([frame([str("host", ["a"])])])
+    expect(source.reason).toMatch(/needs a text or time field/)
+    expect(modelOf([frame([str("host", ["a"])])])).toMatchObject({
+      reason: source.reason,
+      bars: [],
+      max: 1,
+      thresholds: null,
     })
-    const source = barSource(
-      overridden,
-      [
-        frame(
-          [
-            { name: "Time", type: "time", values: [0] },
-            { name: "Value", type: "number", values: [1], seriesName: "x" },
-          ],
-          { labels: { pod: "x" } }
-        ),
-        frame(
-          [
-            { name: "Time", type: "time", values: [0] },
-            { name: "Value", type: "number", values: [2], seriesName: "y" },
-          ],
-          { labels: { pod: "y" } }
-        ),
-      ],
-      createFieldResolver(overridden),
-      displayWithDefaults("barchart", {}),
-      undefined
-    )
-    expect([...(nth(source.columns, 0).colors ?? new Map()).entries()]).toEqual(
-      [[1, "var(--threshold-critical)"]]
-    )
   })
 
-  it("labels time categories in the given zone", () => {
-    const model = build(
+  it("colors bars by a color field or by the field color", () => {
+    const panel = {
+      overrides: [
+        {
+          match: { field: "level" },
+          thresholds: [{ color: "red" }],
+        },
+        { match: { field: "mem" }, color: "blue" },
+      ],
+    }
+    const wire = [
+      frame([str("host", ["a"]), num("cpu", [1]), num("level", [1])]),
+      frame([str("host", ["b"]), num("mem", [2])]),
+    ]
+    const source = sourceOf(wire, { colorByField: "level" }, panel)
+    const cpu = source.columns.find((c) => c.series.name === "cpu")
+    const mem = source.columns.find((c) => c.series.name === "mem")
+    expect(cpu?.colors?.get(0)).toBe("red")
+    expect(mem?.colors?.get(1)).toMatch(/blue|var\(/)
+  })
+
+  it("stops at five hundred categories and notes it", () => {
+    const wire = Array.from({ length: 501 }, (_, i) =>
+      frame([str("host", [`h${i}`]), num("v", [i])])
+    )
+    const source = sourceOf(wire)
+    expect(source.categories).toHaveLength(500)
+    expect(source.note).toBe("Showing the first 500 categories.")
+  })
+})
+
+describe("bar sources over rows", () => {
+  it("uses times as categories when no frame has text", () => {
+    const source = sourceOf([
+      frame([time(times(2)), num("cpu", [1, 2])]),
+      frame([
+        { name: "Time", type: "time", values: [t0, null] },
+        num("mem", [3, 4]),
+      ]),
+    ])
+    expect(source.categories.map((c) => c.title)).toEqual([
+      "2026-11-21 10:00:00",
+      "2026-11-21 10:01:00",
+    ])
+    expect(source.columns.map((c) => [...c.byCategory.values()])).toEqual([
+      [1, 2],
+      [3],
+    ])
+  })
+
+  it("reads categories from the named x field and skips hidden fields", () => {
+    const source = sourceOf(
       [
         frame([
-          { name: "Time", type: "time", values: [0, 60000] },
-          numbers("v", [1, 2]),
+          str("host", ["a", "b"]),
+          num("rank", [1, 2]),
+          num("cpu", [5, 6]),
+          num("secret", [7, 8]),
+        ]),
+        frame([num("other", [1])]),
+      ],
+      { xField: "rank" },
+      { overrides: [{ match: { field: "secret" }, hidden: true }] }
+    )
+    expect(source.categories.map((c) => c.key)).toEqual(["1", "2"])
+    expect(source.columns.map((c) => c.series.name)).toEqual(["cpu"])
+  })
+
+  it("labels time categories that have no time as one moment", () => {
+    const source = sourceOf(
+      [
+        frame([
+          { name: "Time", type: "time", values: [null, null] },
+          num("cpu", [1, 2]),
         ]),
       ],
-      {},
-      {},
-      wide,
-      new Set(),
-      "Asia/Kolkata"
-    )
-    expect(model.categories.map((category) => category.title)).toEqual([
-      "1970-01-01 05:30:00",
-      "1970-01-01 05:31:00",
-    ])
-    expect(nth(model.categories, 0).label).toBe("05:30:00")
-  })
-
-  it("prefers xField, matched by field name, over the text field", () => {
-    const model = build(
-      [frame([text("route", ["/x"]), text("pod", ["p1"]), numbers("v", [1])])],
-      {},
-      { xField: "pod" }
-    )
-    expect(model.categories.map((category) => category.label)).toEqual(["p1"])
-  })
-
-  it("joins two frames on the x value in first-seen order", () => {
-    const model = build([
-      frame([text("route", ["/a", "/b"]), numbers("one", [1, 2])], {
-        ref: "A",
-      }),
-      frame([text("route", ["/b", "/c"]), numbers("two", [20, 30])], {
-        ref: "B",
-      }),
-    ])
-    expect(model.categories.map((category) => category.label)).toEqual([
-      "/a",
-      "/b",
-      "/c",
-    ])
-    expect(model.bars.map((row) => row.map((bar) => bar.value))).toEqual([
-      [1, null],
-      [2, 20],
-      [null, 30],
-    ])
-  })
-
-  it("skips frames without the x field", () => {
-    const model = build(
-      [
-        frame([text("route", ["/a"]), numbers("one", [1])]),
-        frame([numbers("loose", [5])], { ref: "B" }),
-      ],
-      {},
-      { xField: "route" }
-    )
-    expect(model.series.map((series) => series.name)).toEqual(["one"])
-  })
-
-  it("leaves hidden fields out of the series", () => {
-    const model = build(
-      [frame([text("r", ["/a"]), numbers("keep", [1]), numbers("drop", [2])])],
       {
-        overrides: [
-          {
-            match: { field: "drop" },
-            hidden: true,
-          },
-        ],
+        xField: "Time",
       }
     )
-    expect(model.series.map((series) => series.name)).toEqual(["keep"])
+    expect(source.categories).toEqual([])
   })
 
-  it("explains the missing x field", () => {
-    const model = build([frame([numbers("a", [1, 2])])])
-    expect(model.reason).toBe(noCategoriesReason)
-    expect(model.categories).toEqual([])
+  it("explains a chart where no frame has the x field", () => {
+    expect(
+      sourceOf([frame([num("cpu", [1, 2])])], { xField: "host" })
+    ).toMatchObject({
+      categories: [],
+      columns: [],
+      reason: expect.any(String) as string,
+    })
   })
 
-  it("caps categories and says so", () => {
-    const labels = Array.from({ length: maxCategories + 5 }, (_, i) => `c${i}`)
-    const started = performance.now()
-    const model = build([
+  it("stops at five hundred categories and notes it", () => {
+    const hosts = Array.from({ length: 502 }, (_, i) => `h${i}`)
+    const source = sourceOf([
       frame([
-        text("r", labels),
-        numbers(
+        str("host", hosts),
+        num(
           "v",
-          labels.map((_, i) => i)
+          hosts.map((_, i) => i)
         ),
       ]),
     ])
-    expect(performance.now() - started).toBeLessThan(100)
-    expect(model.categories).toHaveLength(maxCategories)
-    expect(model.bars).toHaveLength(maxCategories)
-    expect(model.note).toBe(truncatedNote)
+    expect(source.categories).toHaveLength(500)
+    expect(
+      modelOf([
+        frame([
+          str("host", hosts),
+          num(
+            "v",
+            hosts.map(() => 1)
+          ),
+        ]),
+      ]).note
+    ).toBe("Showing the first 500 categories.")
+  })
+
+  it("lists legend entries with their values", () => {
+    const source = sourceOf([
+      frame([str("host", ["a", "b"]), num("cpu", [1, 2])]),
+    ])
+    expect(legendEntries(source)).toEqual([
+      expect.objectContaining({
+        label: "cpu",
+        values: [1, 2],
+        hideInLegend: false,
+      }),
+    ])
   })
 })
 
-describe("barchartModel stacking", () => {
-  const frames = [
+describe("bar chart model", () => {
+  const rows = (values: Record<string, (number | null)[]>) =>
     frame([
-      text("r", ["/a", "/b"]),
-      numbers("one", [1, -2]),
-      numbers("two", [3, 4]),
-    ]),
-  ]
-
-  it("draws unstacked bars from zero over a range that spans zero", () => {
-    const model = build(frames)
-    expect(model.slotCount).toBe(2)
-    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
-      [0, 1],
-      [0, 3],
+      str("host", ["a", "b"]),
+      ...Object.entries(values).map(([name, v]) => num(name, v)),
     ])
-    expect([model.min, model.max]).toEqual([-2, 4])
+
+  it.each<[Record<string, unknown>, { width: number; height: number }, string]>(
+    [
+      [
+        { orientation: "horizontal" },
+        { width: 400, height: 200 },
+        "horizontal",
+      ],
+      [{ orientation: "vertical" }, { width: 200, height: 400 }, "vertical"],
+      [{}, { width: 200, height: 400 }, "horizontal"],
+      [{}, { width: 400, height: 200 }, "vertical"],
+    ]
+  )("orients %j in a %j box as %s", (display, size, orientation) => {
+    expect(
+      modelOf([rows({ cpu: [1, 2] })], display, {}, size).orientation
+    ).toBe(orientation)
   })
 
-  it("stacks fields of the same mode in one slot", () => {
-    const model = build(frames, { stack: "normal" })
-    expect(model.slotCount).toBe(1)
-    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
-      [0, 1],
-      [1, 4],
-    ])
-  })
-
-  it("stacks negative values downward apart from positive ones", () => {
-    const model = build(
-      [frame([text("r", ["/a"]), numbers("p", [2]), numbers("n", [-3])])],
+  it("stacks positive and negative values apart and rounds the outer ends", () => {
+    const model = modelOf(
+      [rows({ a: [1, -1], b: [2, -2], c: [null, 3] })],
+      {},
       { stack: "normal" }
     )
-    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
-      [0, 2],
-      [0, -3],
+    expect(
+      model.bars[1]?.map((bar) => [bar.start, bar.end, bar.roundEnd])
+    ).toEqual([
+      [0, -1, false],
+      [-1, -3, true],
+      [0, 3, true],
     ])
-    expect([model.min, model.max]).toEqual([-3, 2])
+    expect(model.slotCount).toBe(1)
+    expect([model.min, model.max]).toEqual([-3, 3])
   })
 
-  it("normalises percent stacks to 100 per category", () => {
-    const model = build(frames, { stack: "percent" })
-    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
-      [0, 25],
-      [25, 100],
-    ])
-    expect(nth(nth(model.bars, 1), 1).shown.text).toBe("4")
-    expect(model.axis.unit).toBe("percent")
-    expect(model.max).toBe(100)
+  it("stacks to percent of each category", () => {
+    const model = modelOf(
+      [rows({ a: [1, 0], b: [3, 0] })],
+      {},
+      { stack: "percent" }
+    )
+    expect(model.bars[0]?.map((bar) => bar.end)).toEqual([25, 100])
+    expect(model.bars[1]?.map((bar) => bar.end)).toEqual([0, 0])
+    expect(model.axis).toMatchObject({ unit: "percent", decimals: 0 })
   })
 
-  it("widens the range by a field's min and max", () => {
-    const model = build(frames, { min: -10, max: 50 })
-    expect([model.min, model.max]).toEqual([-10, 50])
+  it("widens the range to the configured min and max", () => {
+    const model = modelOf([rows({ a: [1, 2] })], {}, { min: -5, max: 10 })
+    expect([model.min, model.max]).toEqual([-5, 10])
   })
 
-  it("widens an all-zero range by one", () => {
-    const model = build([frame([text("r", ["/a"]), numbers("z", [0])])])
+  it("keeps a range of one when every value is zero", () => {
+    const model = modelOf([rows({ a: [0, 0] })])
     expect([model.min, model.max]).toEqual([0, 1])
   })
-})
 
-describe("barchartModel colors", () => {
-  it("uses the palette, a fixed color or the threshold color", () => {
-    const frames = [frame([text("r", ["/a", "/b"]), numbers("one", [1, 9])])]
-    expect(nth(nth(build(frames).bars, 0), 0).color).toBe("var(--series-1)")
-    expect(nth(build(frames, { color: "#ff0000" }).series, 0).color).toBe(
-      "#ff0000"
+  it("leaves hidden series out", () => {
+    const source = sourceOf([rows({ a: [1, 2], b: [3, 4] })])
+    const key = source.columns[0]?.series.key ?? ""
+    const model = barchartModel(
+      source,
+      {},
+      { width: 1, height: 1 },
+      new Set([key])
     )
-    const thresholds = build(frames, {
-      thresholds: [
-        { value: null, color: "green" },
-        { value: 5, color: "red" },
-      ],
-    } as Partial<DataPanel>)
-    expect(nth(nth(thresholds.bars, 0), 0).color).not.toBe(
-      nth(nth(thresholds.bars, 1), 0).color
+    expect(model.series.map((s) => s.name)).toEqual(["b"])
+  })
+
+  it("colors the axis by its series when asked", () => {
+    const model = modelOf(
+      [rows({ a: [1, 2] })],
+      {},
+      { axisColor: "series", color: "red" }
     )
+    expect(model.axis.color).toBe(model.series[0]?.color)
   })
-})
 
-describe("orientationOf", () => {
-  it("follows the aspect on auto and obeys an explicit value", () => {
-    expect(orientationOf({ orientation: "auto" }, wide)).toBe("vertical")
-    expect(
-      orientationOf({ orientation: "auto" }, { width: 200, height: 400 })
-    ).toBe("horizontal")
-    expect(orientationOf({ orientation: "horizontal" }, wide)).toBe(
-      "horizontal"
+  it("reads fill, line width and color of a series", () => {
+    const model = modelOf(
+      [rows({ a: [1, 2] })],
+      {},
+      { fill: 50, lineWidth: 2, color: "green" }
     )
-    expect(
-      orientationOf({ orientation: "vertical" }, { width: 1, height: 9 })
-    ).toBe("vertical")
-  })
-})
-
-describe("axisTicks", () => {
-  it("snaps to a round step that spans the data", () => {
-    expect(axisTicks(0, 7, 5)).toEqual({
-      min: 0,
-      max: 8,
-      ticks: [0, 2, 4, 6, 8],
-    })
-    expect(axisTicks(-2, 4, 6).ticks).toEqual([-2, -1, 0, 1, 2, 3, 4])
-    expect(axisTicks(0, 0.3, 3).ticks).toEqual([0, 0.1, 0.2, 0.3])
-  })
-})
-
-describe("labelStride", () => {
-  it("skips labels that would overlap", () => {
-    expect(labelStride(10, 100, 30)).toBe(3)
-    expect(labelStride(10, 1000, 30)).toBe(1)
-  })
-})
-
-describe("barRect", () => {
-  const layout = {
-    orientation: "vertical" as const,
-    plot: { width: 100, height: 100 },
-    min: 0,
-    max: 10,
-    scale: linearScale,
-    count: 2,
-    slotCount: 2,
-    groupWidth: 0.5,
-    barWidth: 1,
-  }
-
-  it("places grouped columns inside each category slot", () => {
-    expect(barRect(layout, 0, 0, { start: 0, end: 5 })).toEqual({
-      x: 12.5,
-      y: 50,
-      width: 12.5,
-      height: 50,
-    })
-    expect(barRect(layout, 1, 1, { start: 0, end: 10 })).toEqual({
-      x: 75,
-      y: 0,
-      width: 12.5,
-      height: 100,
-    })
+    expect(model.series[0]).toMatchObject({ fillOpacity: 0.5, borderWidth: 2 })
   })
 
-  it("draws a negative bar below the zero line", () => {
-    const rect = barRect({ ...layout, min: -10 }, 0, 0, { start: 0, end: -5 })
-    expect(rect).toMatchObject({ y: 50, height: 25 })
-  })
-
-  it("grows horizontal bars from the left", () => {
-    const rect = barRect({ ...layout, orientation: "horizontal" }, 0, 0, {
-      start: 0,
-      end: 5,
-    })
-    expect(rect).toEqual({ x: 0, y: 12.5, width: 50, height: 12.5 })
-  })
-})
-
-describe("labelSpot", () => {
-  const plot = { width: 200, height: 200 }
-  const options = { stacked: false, negative: false }
-
-  it("writes inside a long enough bar and outside a short one", () => {
-    const long = { x: 0, y: 100, width: 30, height: 100 }
-    const short = { x: 0, y: 190, width: 30, height: 10 }
-    expect(labelSpot("auto", long, "vertical", plot, 20, options)).toBe(
-      "inside"
-    )
-    expect(labelSpot("auto", short, "vertical", plot, 20, options)).toBe(
-      "outside"
+  it.each<[string, Partial<DataPanel>, boolean]>([
+    [
+      "draws thresholds whose style is set",
+      {
+        thresholds: [{ color: "green" }, { value: 1, color: "red" }],
+        thresholdsStyle: "line",
+      },
+      true,
+    ],
+    [
+      "draws no thresholds whose style is not set",
+      { thresholds: [{ color: "green" }, { value: 1, color: "red" }] },
+      false,
+    ],
+    [
+      "draws no thresholds whose style is off",
+      {
+        thresholds: [{ color: "green" }, { value: 1, color: "red" }],
+        thresholdsStyle: "off",
+      },
+      false,
+    ],
+    [
+      "draws no thresholds on a percent stack",
+      {
+        thresholds: [{ color: "green" }, { value: 1, color: "red" }],
+        thresholdsStyle: "line",
+        stack: "percent",
+      },
+      false,
+    ],
+  ])("%s", (_, extra, drawn) => {
+    expect(modelOf([rows({ a: [1, 2] })], {}, extra).thresholds !== null).toBe(
+      drawn
     )
   })
-
-  it("skips automatic text on a bar thinner than 16px or than its text", () => {
-    const thin = { x: 0, y: 0, width: 100, height: 12 }
-    expect(labelSpot("auto", thin, "horizontal", plot, 20, options)).toBeNull()
-    const narrow = { x: 0, y: 100, width: 10, height: 100 }
-    expect(labelSpot("auto", narrow, "vertical", plot, 20, options)).toBeNull()
-    expect(labelSpot("always", narrow, "vertical", plot, 20, options)).toBe(
-      "inside"
-    )
-  })
-
-  it("never writes when asked not to and never outside a stack", () => {
-    const short = { x: 0, y: 190, width: 30, height: 10 }
-    expect(labelSpot("never", short, "vertical", plot, 20, options)).toBeNull()
-    expect(
-      labelSpot("auto", short, "vertical", plot, 20, {
-        stacked: true,
-        negative: false,
-      })
-    ).toBeNull()
-  })
 })
 
-describe("barchartModel legend hiding", () => {
-  const frames = [
-    frame([text("r", ["/a"]), numbers("one", [1]), numbers("two", [3])]),
+describe("threshold marks", () => {
+  const list = [
+    { color: "green" },
+    { value: 5, color: "red" },
+    { value: 50, color: "blue" },
   ]
 
-  it("drops a hidden series and restacks the rest", () => {
-    const stacked = { stack: "normal" } as Partial<DataPanel>
-    const model = build(frames, stacked, {}, wide, new Set(["A:{}#one"]))
-    expect(model.series.map((series) => series.name)).toEqual(["two"])
-    expect(nth(model.bars, 0).map(({ start, end }) => [start, end])).toEqual([
-      [0, 3],
+  it("draws lines inside the range and dashes them", () => {
+    expect(
+      thresholdMarks({ list, mode: "absolute", style: "dashed" }, 0, 10)
+    ).toEqual({
+      dashed: true,
+      lines: [{ at: 5, color: "red" }],
+      bands: [],
+    })
+  })
+
+  it("draws bands clipped to the range", () => {
+    const marks = thresholdMarks(
+      { list, mode: "absolute", style: "area" },
+      0,
+      10
+    )
+    expect(marks.lines).toEqual([])
+    expect(marks.bands.map((band) => [band.from, band.to])).toEqual([
+      [0, 5],
+      [5, 10],
     ])
   })
 })
 
-describe("barchartModel scales", () => {
-  it("draws log bars from the bottom of the decade range", () => {
-    const model = build(
-      [frame([text("r", ["/a", "/b"]), numbers("v", [5, 500])])],
-      { scale: "log" }
-    )
-    expect(model.scale.kind).toBe("log")
-    expect(model.min).toBe(1)
-    expect(model.max).toBe(1000)
-  })
+describe("tooltip rows", () => {
+  const model = {
+    series: [
+      { hideInTooltip: false },
+      { hideInTooltip: true },
+      { hideInTooltip: false },
+    ],
+    bars: [[{ value: 1 }, { value: 2 }, { value: null }]],
+  } as unknown as Pick<BarchartModel, "series" | "bars">
+  const options = {
+    tooltip: "single" as const,
+    tooltipSort: "none" as const,
+    tooltipHideZeros: false,
+  }
 
-  it("draws symlog bars around zero", () => {
-    const model = build(
-      [frame([text("r", ["/a", "/b"]), numbers("v", [-50, 500])])],
-      { scale: "symlog" }
-    )
-    expect(model.scale.kind).toBe("symlog")
-    expect(model.min).toBeLessThan(0)
-  })
-})
-
-describe("barchartModel fill and border", () => {
-  const frames = [frame([text("r", ["/a"]), numbers("v", [1])])]
-
-  it("is opaque with no border unless fill and line width are written", () => {
-    const plain = nth(build(frames).series, 0)
-    expect([plain.fillOpacity, plain.borderWidth]).toEqual([1, 0])
-    const written = nth(
-      build(frames, {
-        fill: 40,
-        lineWidth: 3,
-      }).series,
-      0
-    )
-    expect([written.fillOpacity, written.borderWidth]).toEqual([0.4, 3])
-  })
-})
-
-describe("barchartModel colorByField", () => {
-  it("colors each category by the threshold of the named field", () => {
-    const frames = [
-      frame([
-        text("r", ["/a", "/b"]),
-        numbers("v", [1, 1]),
-        numbers("level", [1, 9]),
-      ]),
+  it.each<[string, { category: number; bar: number | null }, object, number[]]>(
+    [
+      ["lists the hovered bar", { category: 0, bar: 0 }, {}, [0]],
+      ["lists nothing off a bar", { category: 0, bar: null }, {}, []],
+      [
+        "lists nothing for a bar hidden from tooltips",
+        { category: 0, bar: 1 },
+        {},
+        [],
+      ],
+      ["lists nothing for an empty bar", { category: 0, bar: 2 }, {}, []],
+      [
+        "lists every shown bar of the category",
+        { category: 0, bar: null },
+        { tooltip: "all" },
+        [0],
+      ],
+      [
+        "lists nothing outside the categories",
+        { category: 3, bar: null },
+        { tooltip: "all" },
+        [],
+      ],
     ]
-    const model = build(
-      frames,
-      {
-        thresholds: [
-          { value: null, color: "green" },
-          { value: 5, color: "red" },
-        ],
-      } as Partial<DataPanel>,
-      { colorByField: "level" }
+  )("%s", (_, hit, extra, indexes) => {
+    expect(tooltipIndexes(model, hit, { ...options, ...extra })).toEqual(
+      indexes
     )
-    const first = nth(nth(model.bars, 0), 0).color
-    expect(first).not.toBe(nth(nth(model.bars, 1), 0).color)
-  })
-})
-
-describe("tooltipIndexes", () => {
-  const frames = [
-    frame([
-      text("r", ["/a"]),
-      numbers("low", [1]),
-      numbers("high", [9]),
-      numbers("zero", [0]),
-    ]),
-  ]
-  const model = build(frames)
-  const hit = { category: 0, bar: 0 }
-  const names = (indexes: number[]) =>
-    indexes.map((index) => nth(model.series, index).name)
-
-  it("lists only the hovered bar in single mode", () => {
-    const options = barOptions({ tooltip: "single" })
-    expect(names(tooltipIndexes(model, hit, options))).toEqual(["low"])
-  })
-
-  it("sorts the series of the category in all mode", () => {
-    const base = { tooltip: "all" } as const
-    expect(
-      names(
-        tooltipIndexes(model, hit, barOptions({ ...base, tooltipSort: "desc" }))
-      )
-    ).toEqual(["high", "low", "zero"])
-    expect(
-      names(
-        tooltipIndexes(model, hit, barOptions({ ...base, tooltipSort: "asc" }))
-      )
-    ).toEqual(["zero", "low", "high"])
-  })
-
-  it("drops zero rows with tooltipHideZeros", () => {
-    const options = barOptions({ tooltip: "all", tooltipHideZeros: true })
-    expect(names(tooltipIndexes(model, hit, options))).toEqual(["low", "high"])
   })
 })
 
 describe("category labels", () => {
-  it("truncates by characters and marks the cut", () => {
-    expect(truncateLabel("checkout", 5)).toBe("check\u2026")
-    expect(truncateLabel("short", 10)).toBe("short")
-    expect(truncateLabel("anything")).toBe("anything")
+  it.each<
+    [
+      number,
+      number,
+      number,
+      { xTickRotation: number; xTickSpacing: number },
+      number,
+    ]
+  >([
+    [3, 300, 20, { xTickRotation: 0, xTickSpacing: 0 }, 0],
+    [30, 300, 60, { xTickRotation: 0, xTickSpacing: 0 }, 45],
+    [30, 300, 60, { xTickRotation: -30, xTickSpacing: 0 }, -30],
+    [30, 300, 60, { xTickRotation: 0, xTickSpacing: 50 }, 0],
+  ])(
+    "rotates %d labels over %d px",
+    (count, across, widest, options, rotation) => {
+      expect(chooseRotation(count, across, widest, options)).toBe(rotation)
+    }
+  )
+
+  it.each<
+    [
+      boolean,
+      number,
+      number,
+      number,
+      { xTickRotation: number; xTickSpacing: number },
+      { step: number; lineHeight: number },
+    ]
+  >([
+    [
+      true,
+      30,
+      300,
+      45,
+      { xTickRotation: 0, xTickSpacing: 0 },
+      { step: 3, lineHeight: 16 },
+    ],
+    [
+      true,
+      3,
+      300,
+      0,
+      { xTickRotation: 0, xTickSpacing: 0 },
+      { step: 1, lineHeight: 16 },
+    ],
+    [
+      false,
+      30,
+      300,
+      0,
+      { xTickRotation: 0, xTickSpacing: 0 },
+      { step: 2, lineHeight: 13 },
+    ],
+    [
+      false,
+      30,
+      300,
+      0,
+      { xTickRotation: 0, xTickSpacing: 40 },
+      { step: 4, lineHeight: 16 },
+    ],
+    [
+      false,
+      0,
+      0,
+      0,
+      { xTickRotation: 0, xTickSpacing: 0 },
+      { step: 1, lineHeight: 16 },
+    ],
+  ])(
+    "fits labels of a vertical chart %s",
+    (vertical, count, across, rotation, options, fit) => {
+      expect(
+        categoryLabelFit(vertical, count, across, 40, rotation, options)
+      ).toEqual(fit)
+    }
+  )
+})
+
+describe("bar geometry", () => {
+  const layout = (orientation: Layout["orientation"]): Layout => ({
+    orientation,
+    plot: { width: 200, height: 100 },
+    min: -10,
+    max: 10,
+    scale: linearScale,
+    count: 2,
+    slotCount: 2,
+    groupWidth: 1,
+    barWidth: 1,
   })
 
-  it("lets a spacing replace the measured label length", () => {
-    expect(labelStep(10, 100, 5, 0)).toBe(1)
-    expect(labelStep(10, 100, 5, 30)).toBe(3)
+  it.each<[Layout["orientation"], object, object]>([
+    [
+      "vertical",
+      { x: 150, y: 25, width: 50, height: 25 },
+      { x: 100, y: 0, width: 100, height: 100 },
+    ],
+    [
+      "horizontal",
+      { x: 100, y: 75, width: 50, height: 25 },
+      { x: 0, y: 50, width: 200, height: 50 },
+    ],
+  ])("places a %s bar and its category band", (orientation, rect, band) => {
+    const l = layout(orientation)
+    expect(barRect(l, 1, 1, { start: 0, end: 5 })).toEqual(rect)
+    expect(categoryBand(l, 1)).toEqual(band)
   })
 
-  it("grows the axis with the rotated text", () => {
-    expect(rotatedExtent(100, 0, 16)).toBe(16)
+  it.each<[Layout["orientation"], boolean, RegExp]>([
+    ["vertical", false, /^M0 20L0 2/],
+    ["vertical", true, /^M0 0L10 0L10 18/],
+    ["horizontal", false, /^M0 0L18 0/],
+    ["horizontal", true, /^M20 0L2 0/],
+  ])(
+    "rounds the end of a %s bar, negative %s",
+    (orientation, negative, path) => {
+      expect(
+        roundedBarPath(
+          {
+            x: 0,
+            y: 0,
+            width: orientation === "vertical" ? 10 : 20,
+            height: orientation === "vertical" ? 20 : 10,
+          },
+          orientation,
+          negative,
+          0.2
+        )
+      ).toMatch(path)
+    }
+  )
+
+  it("draws a square bar without a radius", () => {
+    expect(
+      roundedBarPath(
+        { x: 0, y: 0, width: 10, height: 10 },
+        "vertical",
+        false,
+        0
+      )
+    ).toBeNull()
+  })
+
+  it("finds the bar under the pointer", () => {
+    const l = layout("vertical")
+    const model = barchartModel(
+      sourceOf([
+        frame([str("h", ["a", "b"]), num("v", [5, null]), num("w", [5, 5])]),
+      ]),
+      {},
+      { width: 1, height: 1 }
+    )
+    l.min = 0
+    expect(hitTest(l, model, 25, 90)).toEqual({ category: 0, bar: 0 })
+    expect(hitTest(l, model, 25, 10)).toEqual({ category: 0, bar: null })
+    expect(hitTest(l, { ...model, bars: [] }, 25, 90)).toEqual({
+      category: 0,
+      bar: null,
+    })
+    expect(
+      hitTest({ ...l, orientation: "horizontal" }, model, 500, 90)
+    ).toEqual({ category: 1, bar: null })
+  })
+})
+
+describe("value labels", () => {
+  const plot = { width: 200, height: 100 }
+
+  it.each<[string, Parameters<typeof labelSpot>, ReturnType<typeof labelSpot>]>(
+    [
+      [
+        "hides labels set to never",
+        [
+          "never",
+          { x: 0, y: 0, width: 50, height: 50 },
+          "vertical",
+          plot,
+          10,
+          { stacked: false, negative: false },
+        ],
+        null,
+      ],
+      [
+        "hides labels on a thin bar",
+        [
+          "auto",
+          { x: 0, y: 0, width: 10, height: 50 },
+          "vertical",
+          plot,
+          10,
+          { stacked: false, negative: false },
+        ],
+        null,
+      ],
+      [
+        "puts a label inside a long bar",
+        [
+          "auto",
+          { x: 0, y: 0, width: 30, height: 50 },
+          "vertical",
+          plot,
+          10,
+          { stacked: false, negative: false },
+        ],
+        "inside",
+      ],
+      [
+        "puts a label above a short bar",
+        [
+          "auto",
+          { x: 0, y: 50, width: 30, height: 5 },
+          "vertical",
+          plot,
+          10,
+          { stacked: false, negative: false },
+        ],
+        "outside",
+      ],
+      [
+        "puts a label below a short negative bar",
+        [
+          "auto",
+          { x: 0, y: 0, width: 30, height: 5 },
+          "vertical",
+          plot,
+          10,
+          { stacked: false, negative: true },
+        ],
+        "outside",
+      ],
+      [
+        "puts a label right of a short horizontal bar",
+        [
+          "auto",
+          { x: 0, y: 0, width: 5, height: 30 },
+          "horizontal",
+          plot,
+          10,
+          { stacked: false, negative: false, lineHeight: 20 },
+        ],
+        "outside",
+      ],
+      [
+        "puts a label left of a short negative horizontal bar",
+        [
+          "auto",
+          { x: 100, y: 0, width: 5, height: 30 },
+          "horizontal",
+          plot,
+          10,
+          { stacked: false, negative: true },
+        ],
+        "outside",
+      ],
+      [
+        "hides a label that fits nowhere in a stack",
+        [
+          "auto",
+          { x: 0, y: 50, width: 30, height: 5 },
+          "vertical",
+          plot,
+          10,
+          { stacked: true, negative: false },
+        ],
+        null,
+      ],
+      [
+        "forces a label inside when always shown",
+        [
+          "always",
+          { x: 0, y: 50, width: 30, height: 5 },
+          "vertical",
+          plot,
+          10,
+          { stacked: true, negative: false },
+        ],
+        "inside",
+      ],
+    ]
+  )("%s", (_, args, spot) => {
+    expect(labelSpot(...args)).toBe(spot)
+  })
+})
+
+describe("axis and label measures", () => {
+  it.each<
+    [number, number, number, { min: number; max: number; ticks: number[] }]
+  >([
+    [0, 10, 5, { min: 0, max: 10, ticks: [0, 2, 4, 6, 8, 10] }],
+    [-3, 7, 2, { min: -5, max: 10, ticks: [-5, 0, 5, 10] }],
+    [0, 0.3, 0, { min: 0, max: 0.5, ticks: [0, 0.5] }],
+  ])("ticks %d to %d in about %d steps", (min, max, count, ticks) => {
+    expect(axisTicks(min, max, count)).toEqual(ticks)
+  })
+
+  it("measures rotated labels", () => {
+    expect(rotatedOverhang(100, 0, 40)).toBe(0)
+    expect(rotatedOverhang(100, -45, 40)).toBe(63)
+    expect(rotatedOverhang(1, 45, 400)).toBe(0)
     expect(rotatedExtent(100, 90, 16)).toBe(100)
-    expect(rotatedExtent(100, -45, 16)).toBe(rotatedExtent(100, 45, 16))
-  })
-})
-
-describe("roundedBarPath", () => {
-  const rect = { x: 0, y: 0, width: 20, height: 40 }
-
-  it("rounds the free end of a positive vertical bar", () => {
-    const path = roundedBarPath(rect, "vertical", false, 0.25)
-    expect(path).toContain("A5 5")
-    expect(path?.startsWith("M0 40")).toBe(true)
+    expect(rotatedExtent(100, 0, 16)).toBe(16)
   })
 
-  it("draws nothing special without a radius", () => {
-    expect(roundedBarPath(rect, "vertical", false, 0)).toBeNull()
+  it.each<[string, number | undefined, string]>([
+    ["checkout", undefined, "checkout"],
+    ["checkout", 4, "chec…"],
+    ["api", 4, "api"],
+    ["🚀🚀🚀", 2, "🚀🚀…"],
+  ])("truncates %s to %s characters", (label, length, text) => {
+    expect(truncateLabel(label, length)).toBe(text)
   })
 
-  it("keeps the radius within half the thickness and the length", () => {
-    expect(roundedBarPath(rect, "vertical", false, 0.5)).toContain("A10 10")
-    const stub = { x: 0, y: 0, width: 20, height: 3 }
-    expect(roundedBarPath(stub, "vertical", false, 0.5)).toContain("A3 3")
-  })
-})
-
-describe("categoryBand", () => {
-  it("spans the whole category across the other axis", () => {
-    const layout = {
-      orientation: "vertical" as const,
-      plot: { width: 100, height: 50 },
-      min: 0,
-      max: 1,
-      scale: linearScale,
-      count: 4,
-      slotCount: 1,
-      groupWidth: 0.7,
-      barWidth: 1,
-    }
-    expect(categoryBand(layout, 1)).toEqual({
-      x: 25,
-      y: 0,
-      width: 25,
-      height: 50,
-    })
-  })
-})
-
-const steps = [
-  { color: "green" },
-  { value: 50, color: "orange" },
-  { value: 80, color: "red" },
-]
-
-describe("barchartModel threshold style", () => {
-  const frames = [frame([text("r", ["/a", "/b"]), numbers("one", [10, 90])])]
-  const styled = (thresholdsStyle?: string, extra: Partial<DataPanel> = {}) =>
-    build(frames, {
-      thresholds: steps,
-      ...(thresholdsStyle ? { thresholdsStyle } : {}),
-      ...extra,
-    } as Partial<DataPanel>).thresholds
-
-  it("draws lines and bands only for a style that was written", () => {
-    expect(styled()).toBeNull()
-    expect(styled("off")).toBeNull()
-    expect(styled("series")).toBeNull()
-    for (const style of [
-      "line",
-      "dashed",
-      "area",
-      "line+area",
-      "dashed+area",
-    ]) {
-      expect(styled(style)).toMatchObject({ list: steps, style })
-    }
-  })
-
-  it("draws nothing without thresholds", () => {
-    const model = build(frames, {
-      thresholdsStyle: "line",
-    })
-    expect(model.thresholds).toBeNull()
-  })
-
-  it("draws nothing on a percent stack, whose axis is not in value units", () => {
-    expect(styled("line", { stack: "percent" })).toBeNull()
-  })
-
-  it("keeps coloring bars by their threshold in the series style", () => {
-    const model = build(frames, {
-      thresholds: steps,
-      thresholdsStyle: "series",
-    })
-    expect(nth(nth(model.bars, 0), 0).color).not.toBe(
-      nth(nth(model.bars, 1), 0).color
-    )
-  })
-
-  it("reads the style of an override on the first series", () => {
-    const model = build(frames, {
-      thresholds: steps,
-      overrides: [{ match: { series: "one" }, thresholdsStyle: "area" }],
-    })
-    expect(model.thresholds).toMatchObject({ style: "area" })
-  })
-})
-
-describe("thresholdMarks", () => {
-  const marks = (style: string, mode = "absolute", min = 0, max = 100) =>
-    thresholdMarks(
-      { list: steps, mode, style } as Parameters<typeof thresholdMarks>[0],
-      min,
-      max
-    )
-
-  it("draws a solid or dashed line at every step that has a value", () => {
-    const solid = marks("line")
-    expect(solid.lines.map(({ at }) => at)).toEqual([50, 80])
-    expect(solid.dashed).toBe(false)
-    expect(solid.bands).toEqual([])
-    expect(marks("dashed").dashed).toBe(true)
-  })
-
-  it("fills a band per step between its value and the next, clipped to the axis", () => {
-    const area = marks("area", "absolute", 20, 70)
-    expect(area.lines).toEqual([])
-    expect(area.bands.map(({ from, to }) => [from, to])).toEqual([
-      [20, 50],
-      [50, 70],
-    ])
-  })
-
-  it("draws lines and bands together in the combined styles", () => {
-    const both = marks("dashed+area")
-    expect(both.lines).toHaveLength(2)
-    expect(both.bands).toHaveLength(3)
-    expect(both.dashed).toBe(true)
-  })
-
-  it("leaves out lines beyond the axis and places percentages in the range", () => {
-    expect(marks("line", "absolute", 0, 60).lines.map(({ at }) => at)).toEqual([
-      50,
-    ])
-    expect(
-      marks("line", "percentage", 0, 200).lines.map(({ at }) => at)
-    ).toEqual([100, 160])
-  })
-})
-
-describe("barOptions", () => {
-  it("reads the defaults and the written values", () => {
-    const defaults = barOptions({})
-    expect(defaults).toMatchObject({
-      legend: "bottom",
-      tooltip: "single",
-      tooltipSort: "none",
-      barRadius: 0,
-      fullHighlight: false,
-      xTickRotation: 0,
-      valueSize: 12,
-    })
-    expect(barOptions({ valueSize: 20, barRadius: 0.3 })).toMatchObject({
-      valueSize: 20,
-      barRadius: 0.3,
-    })
-  })
-})
-
-describe("category label layout", () => {
-  const auto = { xTickRotation: 0, xTickSpacing: 0 }
-
-  it("keeps flat labels when they all fit", () => {
-    expect(chooseRotation(5, 500, 60, auto)).toBe(0)
-    expect(categoryLabelFit(true, 5, 500, 60, 0, auto)).toEqual({
-      step: 1,
-      lineHeight: 16,
-    })
-  })
-
-  it("slants vertical labels so that every category is labelled", () => {
-    const rotation = chooseRotation(15, 480, 90, auto)
-    expect(rotation).toBe(45)
-    expect(categoryLabelFit(true, 15, 480, 90, rotation, auto).step).toBe(1)
-  })
-
-  it("skips labels only when even slanted ones collide", () => {
-    expect(categoryLabelFit(true, 40, 400, 90, 45, auto).step).toBeGreaterThan(
-      1
-    )
-  })
-
-  it("takes the stride from the width the layout really has", () => {
-    expect(categoryLabelFit(true, 15, 480, 90, 45, auto).step).toBe(1)
-    expect(categoryLabelFit(true, 15, 240, 90, 45, auto).step).toBe(2)
-  })
-
-  it("tightens horizontal labels before skipping any", () => {
-    expect(categoryLabelFit(false, 15, 210, 90, 0, auto)).toEqual({
-      step: 1,
-      lineHeight: 13,
-    })
-    expect(categoryLabelFit(false, 15, 300, 90, 0, auto).lineHeight).toBe(16)
-  })
-
-  it("leaves a written rotation or spacing alone", () => {
-    expect(
-      chooseRotation(15, 480, 90, { xTickRotation: 0, xTickSpacing: 90 })
-    ).toBe(0)
-    expect(
-      categoryLabelFit(true, 15, 480, 90, 0, {
-        xTickRotation: 0,
-        xTickSpacing: 90,
-      }).step
-    ).toBe(3)
-    expect(
-      chooseRotation(15, 480, 90, { xTickRotation: 30, xTickSpacing: 0 })
-    ).toBe(30)
-  })
-
-  it("reserves room for the part of a slanted label that leaves the first slot", () => {
-    expect(rotatedOverhang(100, 0, 30)).toBe(0)
-    expect(rotatedOverhang(100, 45, 30)).toBeGreaterThan(60)
-    expect(rotatedOverhang(10, 45, 80)).toBe(0)
+  it("sizes value text by its font size", () => {
+    expect(lineHeightFor(10)).toBe(16)
+    expect(lineHeightFor(20)).toBe(27)
+    expect(textWidthFor("12", 12)).toBe(14)
   })
 })

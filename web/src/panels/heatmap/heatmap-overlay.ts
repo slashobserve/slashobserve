@@ -17,7 +17,7 @@ export type TooltipLook = {
   maxHeight: number | undefined
 }
 
-export const maxTooltipRows = 10
+const maxTooltipRows = 10
 const exemplarRadius = 6
 
 function sizeOf(value: unknown): number | undefined {
@@ -88,7 +88,7 @@ export function scaleMarker(look: HeatmapLook, value: number): number {
   return rangePosition(value, look.labelLow, look.labelHigh)
 }
 
-export function rowPosition(model: HeatmapModel, value: number): number | null {
+function rowPosition(model: HeatmapModel, value: number): number | null {
   for (const [i, { from, to }] of model.rows.entries()) {
     if (from !== undefined && value < from) continue
     if (to !== undefined && value > to) continue

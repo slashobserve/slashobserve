@@ -1,209 +1,153 @@
 package server
 
 import (
-	"bytes"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
 )
 
-func TestUnknownQueryNamesComeFromTheDocument(t *testing.T) {
-	params, err := documentedQueryParams()
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestListRoutesRefuseUnknownOrInvalidQueryParameters(t *testing.T) {
+	t.Parallel()
+	h := newServer(t, Options{Auth: as(auth.RoleViewer), API: []Registrar{routesFunc(func(r auth.Routes) {
+		r.GET("/dashboards", auth.RoleViewer, ok)
+	})}})
+	takes := "cursor, datasource, "
 	cases := []struct {
-		name   string
-		method string
-		path   string
-		query  map[string][]string
-		want   []string
+		method, query string
+		status        int
+		body          string
 	}{
-		{"documented names", "GET", "/api/v1/search", map[string][]string{"q": {"a"}, "kind": {"dashboard"}, "limit": {"5"}}, nil},
-		{"a misspelt filter", "GET", "/api/v1/dashboards", map[string][]string{"health": {"duplicate_title"}, "problem": {"x"}, "limit": {"5"}}, []string{"health"}},
-		{"names are sorted", "GET", "/api/v1/dashboards", map[string][]string{"zeta": {"1"}, "alpha": {"1"}}, []string{"alpha", "zeta"}},
-		{"a selection is never unknown", "GET", "/api/v1/dashboards/{id}/panels/{panelId}/data", map[string][]string{"var-pod": {"a"}}, nil},
-		{"an undocumented route is not judged", "GET", "/api/v1/nope", map[string][]string{"x": {"1"}}, nil},
+		{"GET", "limit=5&offset=0&var-env=prod", 200, "ok"},
+		{"GET", "limit=0", 400, `{"code":"invalid_request","error":"query parameter \"limit\" must be an integer from 1 to 200"}`},
+		{"GET", "offset=-1", 400, `{"code":"invalid_request","error":"query parameter \"offset\" must be an integer from 0 to 100000"}`},
+		{"GET", "datasource=", 400, `{"code":"invalid_request","error":"query parameter \"datasource\" must be a valid value of 1 to 64 characters"}`},
+		{"GET", "limit=5;x", 400, `{"code":"invalid_request","error":"the query string is malformed; escape ; and other reserved characters in a value"}`},
 	}
 	for _, tc := range cases {
-		got := params.unknown(tc.method, tc.path, tc.query)
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		rec := serve(h, tc.method, "/api/v1/dashboards?"+tc.query)
+		if rec.Code != tc.status || (tc.body != "" && rec.Body.String() != tc.body) {
+			t.Errorf("%s ?%s = %d %s", tc.method, tc.query, rec.Code, rec.Body)
 		}
+	}
+	rec := serve(h, http.MethodGet, "/api/v1/dashboards?zzz=1&b%20ad=2")
+	body := decode(t, rec)
+	if msg, _ := body["error"].(string); rec.Code != 400 || !strings.HasPrefix(msg, "unknown query parameter zzz, ...; this route takes "+takes) {
+		t.Errorf("unknown = %d %v", rec.Code, body)
+	}
+
+	none := serve(h, http.MethodGet, "/api/v1/datasources?q=1")
+	if none.Code != 400 || none.Body.String() != `{"code":"invalid_request","error":"unknown query parameter q; this route takes no query parameters"}` {
+		t.Errorf("datasources = %d %s", none.Code, none.Body)
 	}
 }
 
-func TestAnUnknownQueryParameterOfANonListRouteIsReportedInAHeaderAndStillServed(t *testing.T) {
+func TestAHeadRequestIsCheckedAsItsGet(t *testing.T) {
+	t.Parallel()
 	params, err := documentedQueryParams()
 	if err != nil {
 		t.Fatal(err)
 	}
-	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	group := engine.Group(apiPrefix)
-	group.Use(warnUnknownQuery(params))
-	group.GET("/dashboards/:id", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{}) })
-	const id = "/api/v1/dashboards/3f2b8a52-6f2e-4a54-9a3e-0d4d3a6a9b11"
-	cases := map[string]string{
-		id + "?version=1":                "version",
-		id:                               "",
-		id + "?b=1&a=1":                  "a, b",
-		id + "?x%0d%0aSet-Cookie=1&ok=1": "ok, ...",
+	engine.Group(apiPrefix, warnUnknownQuery(params)).HEAD("/dashboards", ok)
+	if rec := serve(engine, http.MethodHead, "/api/v1/dashboards?limit=5"); rec.Code != 200 {
+		t.Errorf("documented = %d", rec.Code)
 	}
-	for target, want := range cases {
-		rec := serve(engine, httptest.NewRequest(http.MethodGet, target, nil))
-		if rec.Code != http.StatusOK || rec.Header().Get(unknownQueryHeader) != want {
-			t.Errorf("%s: %d %q, want %q", target, rec.Code, rec.Header().Get(unknownQueryHeader), want)
+	if rec := serve(engine, http.MethodHead, "/api/v1/dashboards?zzz=1"); rec.Code != 400 {
+		t.Errorf("unknown = %d", rec.Code)
+	}
+}
+
+func TestOtherRoutesOnlyReportUnknownQueryParameters(t *testing.T) {
+	t.Parallel()
+	h := newServer(t, Options{Auth: as(auth.RoleViewer), API: []Registrar{routesFunc(func(r auth.Routes) {
+		r.GET("/not-in-the-document", auth.RoleViewer, ok)
+	})}})
+	cases := []struct {
+		method, target, header string
+	}{
+		{"POST", "/api/v1/datasources/prom/recheck?b=1&a=2&var-x=3", "a, b"},
+		{"POST", "/api/v1/datasources/prom/recheck", ""},
+		{"GET", "/api/v1/not-in-the-document?a=1", ""},
+	}
+	for _, tc := range cases {
+		if got := serve(h, tc.method, tc.target).Header().Get(unknownQueryHeader); got != tc.header {
+			t.Errorf("%s %s header = %q, want %q", tc.method, tc.target, got, tc.header)
 		}
 	}
 }
 
-func TestTheContractCheckRefusesToAcceptAnUndocumentedQueryParameter(t *testing.T) {
-	var logs bytes.Buffer
-	engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-		g.POST("/auth/logout", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-	})
-	rec := serve(engine, httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout?surprise=1", nil))
-	if rec.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "a query parameter the document does not list") {
-		t.Fatalf("status %d, logs %s", rec.Code, logs.String())
+func TestReportedNamesAreCappedAndHideUnreportableNames(t *testing.T) {
+	t.Parallel()
+	twelve := strings.Split("a b c d e f g h i j k l", " ")
+	cases := []struct {
+		names []string
+		want  string
+	}{
+		{[]string{"limit", "x.y", "a[0]", "snake_case-1"}, "limit, x.y, a[0], snake_case-1"},
+		{twelve, "a, b, c, d, e, f, g, h, i, j, ..."},
+		{[]string{"ok", "<script>", strings.Repeat("n", 65)}, "ok, ..."},
+		{[]string{"bad name"}, "..."},
 	}
-	logs.Reset()
-	if rec := serve(engine, httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)); rec.Code != http.StatusNoContent {
-		t.Fatalf("status %d, logs %s", rec.Code, logs.String())
+	for _, tc := range cases {
+		if got := reportedNames(tc.names); got != tc.want {
+			t.Errorf("reportedNames(%q) = %q, want %q", tc.names, got, tc.want)
+		}
 	}
 }
 
-func listEngine(t *testing.T) *gin.Engine {
-	t.Helper()
+func TestExpectationDescribesTheSchema(t *testing.T) {
+	t.Parallel()
+	one, ten, max64 := 1.0, 10.5, uint64(64)
+	schema := func(s *openapi3.Schema) *openapi3.SchemaRef { return &openapi3.SchemaRef{Value: s} }
+	typed := func(kind string) *openapi3.Schema { return &openapi3.Schema{Type: &openapi3.Types{kind}} }
+	with := func(s *openapi3.Schema, f func(*openapi3.Schema)) *openapi3.Schema { f(s); return s }
+	cases := []struct {
+		ref  *openapi3.SchemaRef
+		want string
+	}{
+		{nil, "a valid value"},
+		{&openapi3.SchemaRef{}, "a valid value"},
+		{schema(&openapi3.Schema{Enum: []any{"asc", "desc"}}), "one of asc, desc"},
+		{schema(typed("integer")), "an integer"},
+		{schema(with(typed("integer"), func(s *openapi3.Schema) { s.Min, s.Max = &one, &ten })), "an integer from 1 to 10.5"},
+		{schema(with(typed("number"), func(s *openapi3.Schema) { s.Min = &one })), "a number of at least 1"},
+		{schema(with(typed("number"), func(s *openapi3.Schema) { s.Max = &ten })), "a number of at most 10.5"},
+		{schema(typed("boolean")), "true or false"},
+		{schema(with(typed("array"), func(s *openapi3.Schema) { s.Items = schema(&openapi3.Schema{Format: "uuid"}) })), "a list in which each value is a UUID"},
+		{schema(&openapi3.Schema{Format: "date-time"}), "an RFC 3339 time"},
+		{schema(with(typed("string"), func(s *openapi3.Schema) { s.MinLength, s.MaxLength = 2, &max64 })), "a valid value of 2 to 64 characters"},
+		{schema(with(typed("string"), func(s *openapi3.Schema) { s.MaxLength = &max64 })), "a valid value of at most 64 characters"},
+		{schema(with(typed("string"), func(s *openapi3.Schema) { s.MinLength = 2 })), "a valid value"},
+	}
+	for _, tc := range cases {
+		if got := expectation(tc.ref); got != tc.want {
+			t.Errorf("expectation = %q, want %q", got, tc.want)
+		}
+	}
+}
+
+func TestEveryListOperationIsAGetWhoseQueryParametersAreKnown(t *testing.T) {
+	t.Parallel()
 	params, err := documentedQueryParams()
 	if err != nil {
 		t.Fatal(err)
 	}
-	gin.SetMode(gin.ReleaseMode)
-	engine := gin.New()
-	group := engine.Group(apiPrefix)
-	group.Use(warnUnknownQuery(params))
-	ok := func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{}) }
-	group.GET("/dashboards", ok)
-	group.GET("/observations", ok)
-	group.GET("/folders", ok)
-	group.GET("/observe", ok)
-	return engine
-}
-
-func TestAListRouteRefusesAnUnknownQueryParameterByName(t *testing.T) {
-	engine := listEngine(t)
-	for target, want := range map[string]string{
-		"/api/v1/dashboards?health=duplicate_title&limit=200": `unknown query parameter health; this route takes `,
-		"/api/v1/observations?bogus=1":                        `unknown query parameter bogus; this route takes `,
-		"/api/v1/folders?bogus=1":                             `unknown query parameter bogus`,
-		"/api/v1/observe?source=observe":                      `unknown query parameter source; this route takes anchored, chat_id, `,
-		"/api/v1/dashboards?folder_id=notauuid&sort=x":        `unknown query parameter folder_id, sort`,
-	} {
-		rec := serve(engine, httptest.NewRequest(http.MethodGet, target, nil))
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) || !strings.Contains(rec.Body.String(), `"code":"invalid_request"`) {
-			t.Errorf("%s: %d %s, want 400 with %q", target, rec.Code, rec.Body.String(), want)
-		}
+	list := params["GET /api/v1/dashboards"]
+	if !list.list || list.takes() == "no query parameters" {
+		t.Errorf("listDashboards = %+v", list)
 	}
-}
-
-func TestAListRouteRefusesABadQueryValueByName(t *testing.T) {
-	engine := listEngine(t)
-	for target, want := range map[string]string{
-		"/api/v1/observations?folder_id=notauuid": `query parameter \"folder_id\" must be a UUID`,
-		"/api/v1/dashboards?order=oldest":         `query parameter \"order\" must be one of updated, folder, views`,
-		"/api/v1/dashboards?order=;drop":          `the query string is malformed`,
-		"/api/v1/dashboards?order=":               `query parameter \"order\" must be one of updated, folder, views`,
-		"/api/v1/dashboards?limit=0":              `query parameter \"limit\" must be an integer from 1 to 200`,
-		"/api/v1/dashboards?limit=abc":            `query parameter \"limit\" must be an integer from 1 to 200`,
-		"/api/v1/dashboards?tag=Not%20A%20Tag":    `query parameter \"tag\" must be a list`,
-	} {
-		rec := serve(engine, httptest.NewRequest(http.MethodGet, target, nil))
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("%s: %d %s, want 400 with %q", target, rec.Code, rec.Body.String(), want)
-		}
+	if params["POST /api/v1/datasources/{uid}/recheck"].list {
+		t.Error("recheck is a list route")
 	}
-}
-
-func TestAListRouteServesDocumentedParametersAndSelections(t *testing.T) {
-	engine := listEngine(t)
-	for _, target := range []string{
-		"/api/v1/dashboards",
-		"/api/v1/dashboards?limit=200&order=views&tag=checkout&tag=prod&q=latency",
-		"/api/v1/observations?folder_id=3f2b8a52-6f2e-4a54-9a3e-0d4d3a6a9b11&state=open",
-	} {
-		if rec := serve(engine, httptest.NewRequest(http.MethodGet, target, nil)); rec.Code != http.StatusOK {
-			t.Errorf("%s: %d %s", target, rec.Code, rec.Body.String())
-		}
+	if got := params.unknown("get", "/api/v1/dashboards", map[string][]string{"limit": nil, "var-x": nil, "zz": nil, "aa": nil}); strings.Join(got, ",") != "aa,zz" {
+		t.Errorf("unknown = %v", got)
 	}
-}
-
-func sampleQueryValue(t *testing.T, ref *openapi3.SchemaRef) string {
-	t.Helper()
-	s := ref.Value
-	switch {
-	case s.Default != nil:
-		return fmt.Sprint(s.Default)
-	case len(s.Enum) > 0:
-		return fmt.Sprint(s.Enum[0])
-	case s.Type.Is("integer"), s.Type.Is("number"):
-		if s.Min != nil {
-			return strconv.FormatFloat(*s.Min, 'f', -1, 64)
-		}
-		return "1"
-	case s.Type.Is("boolean"):
-		return "true"
-	case s.Type.Is("array"):
-		return sampleQueryValue(t, s.Items)
-	case s.Format == "uuid":
-		return "3f2b8a52-6f2e-4a54-9a3e-0d4d3a6a9b11"
-	case s.Format == "date-time":
-		return "2026-01-02T03:04:05Z"
-	}
-	value := "a"
-	for uint64(len(value)) < s.MinLength {
-		value += "a"
-	}
-	return value
-}
-
-func TestEveryDocumentedParameterOfEveryListRouteIsAccepted(t *testing.T) {
-	params, err := documentedQueryParams()
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	for key, route := range params {
-		if !route.list {
-			continue
-		}
-		method, template, _ := strings.Cut(key, " ")
-		for _, p := range route.parameters {
-			query := url.Values{p.Name: {sampleQueryValue(t, p.Schema)}}
-			for _, required := range route.parameters {
-				if required.Required {
-					query.Set(required.Name, sampleQueryValue(t, required.Schema))
-				}
-			}
-			req := httptest.NewRequest(method, template+"?"+query.Encode(), nil)
-			if unknown := params.unknown(method, template, query); len(unknown) > 0 {
-				t.Errorf("%s: documented parameter %s is unknown", key, p.Name)
-			}
-			if message := route.refusal(req, nil); message != "" {
-				t.Errorf("%s ?%s: %s", key, query.Encode(), message)
-			}
-			checked++
-		}
-	}
-	if checked == 0 {
-		t.Fatal("no list route parameters were walked")
+	if got := params.unknown(http.MethodGet, "/nowhere", map[string][]string{"x": nil}); got != nil {
+		t.Errorf("unknown on an undocumented route = %v", got)
 	}
 }

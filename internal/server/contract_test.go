@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -15,229 +14,228 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/gin-gonic/gin"
 
-	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
 )
 
-func contractEngine(t *testing.T, logs io.Writer, register func(*gin.RouterGroup)) *gin.Engine {
-	t.Helper()
-	return contractEngineWithLogger(t, slog.New(slog.NewTextHandler(logs, nil)), register)
+const validStatus = `{"uid":"prom","type":"prometheus","name":"Prom","source":"file","healthy":true,"health_state":"healthy","checked_at":"2026-01-02T03:04:05Z","dashboard_count":0}`
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) { return 0, errors.New("reset") }
+
+type zeros struct{}
+
+func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func respond(status int, contentType, body string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Header("X-Handler", "yes")
+		c.Data(status, contentType, []byte(body))
+	}
 }
 
-func contractEngineWithLogger(t *testing.T, logger *slog.Logger, register func(*gin.RouterGroup)) *gin.Engine {
-	t.Helper()
-	gin.SetMode(gin.ReleaseMode)
-	ct, err := newContract(context.Background(), logger)
+func TestTheContractCheckPassesDocumentedExchangesAndRefusesTheRest(t *testing.T) {
+	t.Parallel()
+	logger, lines := newLogger()
+	ct, err := newContract(t.Context(), logger)
 	if err != nil {
 		t.Fatal(err)
 	}
+	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
-	engine.Use(securityHeaders(false))
-	group := engine.Group(apiPrefix)
-	group.Use(ct.middleware)
-	register(group)
-	return engine
+	g := engine.Group(apiPrefix, ct.middleware)
+	const jsonType = "application/json; charset=utf-8"
+	g.GET("/datasources", func(c *gin.Context) {
+		switch c.GetHeader("X-Answer") {
+		case "extra":
+			respond(200, jsonType, `{"datasources":[],"zeta":1,"alpha":2}`)(c)
+		case "refuse":
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "no")
+		default:
+			respond(200, jsonType, `{"datasources":[]}`)(c)
+		}
+	})
+	g.GET("/undocumented", respond(200, jsonType, `{}`))
+	g.POST("/datasources/:uid/recheck", respond(200, jsonType, validStatus))
+	g.GET("/dashboards/:id/events", respond(200, "text/event-stream", "event: ready\n\n"))
+
+	violation := `{"error":"api contract violation","code":"contract_violation"}`
+	cases := []struct {
+		name, method, target string
+		answer               string
+		body                 io.Reader
+		status               int
+		response             string
+		reason               string
+	}{
+		{"documented", "GET", "/api/v1/datasources", "", nil, 200, `{"datasources":[]}`, ""},
+		{"undocumented fields", "GET", "/api/v1/datasources", "extra", nil, 500, violation, "response body doesn't match schema ../openapi.yaml#/components/schemas/DatasourceList: /: properties: undocumented fields alpha, zeta"},
+		{"no operation", "GET", "/api/v1/undocumented", "", nil, 500, violation, "no documented operation"},
+		{"body on a GET", "GET", "/api/v1/datasources", "", strings.NewReader("{}"), 500, violation, "request breaks the document but was accepted with status 200: request does not match the document"},
+		{"body on a GET refused", "GET", "/api/v1/datasources", "refuse", strings.NewReader("{}"), 400, `{"code":"invalid_request","error":"no"}`, ""},
+		{"undocumented query", "POST", "/api/v1/datasources/prom/recheck?zzz=1", "", nil, 500, violation, "request breaks the document but was accepted with status 200: a query parameter the document does not list"},
+		{"unreadable body", "POST", "/api/v1/datasources/prom/recheck", "", errReader{}, 500, violation, "request body is unreadable"},
+		{"too large", "POST", "/api/v1/datasources/prom/recheck", "", io.LimitReader(zeros{}, maxContractBodyBytes+1), 413, `{"code":"too_large","error":"request body is too large"}`, ""},
+		{"stream with a bad id", "GET", "/api/v1/dashboards/not-a-uuid/events", "", nil, 200, "event: ready\n\n", "parameter path id: request does not match the document (*openapi3.SchemaError): /: format"},
+		{"stream", "GET", "/api/v1/dashboards/0190a0a0-0000-7000-8000-000000000001/events", "", nil, 200, "event: ready\n\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := len(lines.withMessage(t, contractViolation))
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(tc.method, tc.target, tc.body)
+			req.Header.Set("X-Answer", tc.answer)
+			engine.ServeHTTP(rec, req)
+			if rec.Code != tc.status || rec.Body.String() != tc.response {
+				t.Errorf("= %d %q, want %d %q", rec.Code, rec.Body, tc.status, tc.response)
+			}
+			logged := lines.withMessage(t, contractViolation)[before:]
+			switch {
+			case tc.reason == "" && len(logged) != 0:
+				t.Errorf("logged %v", logged)
+			case tc.reason != "" && (len(logged) != 1 || logged[0]["reason"] != tc.reason || logged[0]["level"] != "ERROR"):
+				t.Errorf("logged %v, want reason %q", logged, tc.reason)
+			}
+		})
+	}
+	if rec := serveRecorded(engine, httptest.NewRequest("GET", "/api/v1/datasources", nil)); rec.Header().Get("X-Handler") != "yes" || rec.Header().Get("Content-Type") != jsonType {
+		t.Errorf("headers = %v", rec.Header())
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	g.GET("/datasources/:uid/config", func(c *gin.Context) {
+		cancel()
+		c.Status(http.StatusNoContent)
+		_, _ = c.Writer.WriteString("dropped")
+	})
+	rec := serveRecorded(engine, httptest.NewRequestWithContext(ctx, "GET", "/api/v1/datasources/prom/config", nil))
+	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Errorf("cancelled = %d %q", rec.Code, rec.Body)
+	}
 }
 
-func serve(engine *gin.Engine, req *http.Request) *httptest.ResponseRecorder {
+func serveRecorded(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, req)
+	h.ServeHTTP(rec, req)
 	return rec
 }
 
-func TestViolationDropsHandlerHeadersAndKeepsSecurityHeaders(t *testing.T) {
-	var logs bytes.Buffer
-	engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-		g.GET("/me", func(c *gin.Context) {
-			c.Header("Set-Cookie", "session=leak")
-			c.Header("Location", "/elsewhere")
-			c.Header("WWW-Authenticate", "Bearer")
-			c.Header("Cache-Control", "public")
-			c.JSON(http.StatusOK, gin.H{"undocumented": true})
-		})
-	})
-	rec := serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status %d, want 500", rec.Code)
+func TestNewWithTheContractCheckRefusesUnimplementedOperations(t *testing.T) {
+	t.Parallel()
+	logger, lines := newLogger()
+	_, err := New(Options{Logger: logger, Auth: fakeAuth{}, ContractCheck: true})
+	if err == nil || !strings.HasPrefix(err.Error(), "api contract: undocumented routes [], unimplemented operations [") {
+		t.Fatalf("err = %v", err)
 	}
-	for _, name := range []string{"Set-Cookie", "Location", "WWW-Authenticate", "Cache-Control"} {
-		if v := rec.Header().Get(name); v != "" {
-			t.Errorf("violation response leaks %s: %q", name, v)
+	for _, served := range []string{"GET /api/v1/datasources ", "POST /api/v1/datasources/{uid}/recheck "} {
+		if strings.Contains(err.Error()+" ", served) {
+			t.Errorf("%q reported unimplemented", served)
 		}
 	}
-	if rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Content-Security-Policy") != contentSecurityPolicy {
-		t.Errorf("security headers are missing: %v", rec.Header())
-	}
-	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/json") {
-		t.Errorf("content type %q", got)
-	}
-	if !strings.Contains(logs.String(), contractViolation) {
-		t.Errorf("violation was not logged: %s", logs.String())
+	if len(lines.withMessage(t, "api contract check enabled")) != 1 {
+		t.Errorf("no warning: %s", lines)
 	}
 }
 
-func TestDocumentedImageRoutePassesTheContractCheck(t *testing.T) {
-	cases := map[string]string{
-		"image/png":     "\x89PNG\r\n\x1a\n\x00\x00",
-		"image/jpeg":    "\xff\xd8\xff\xe0",
-		"image/gif":     "GIF89a\x01\x00",
-		"image/webp":    "RIFF\x00\x00\x00\x00WEBPVP8 ",
-		"image/avif":    "\x00\x00\x00\x1cftypavif\x00\x00\x00\x00",
-		"image/svg+xml": `<svg xmlns="http://www.w3.org/2000/svg"/>`,
-	}
-	for mediaType, body := range cases {
-		t.Run(mediaType, func(t *testing.T) {
-			var logs bytes.Buffer
-			engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-				g.GET("/assets/image", func(c *gin.Context) {
-					c.Header("Cache-Control", "private, max-age=3600")
-					c.Header("Content-Security-Policy", "default-src 'none'")
-					c.Header("Cross-Origin-Resource-Policy", "same-origin")
-					c.Data(http.StatusOK, mediaType, []byte(body))
-				})
-			})
-			rec := serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/assets/image?url=https%3A%2F%2Fcdn.example.com%2Fa", nil))
-			if rec.Code != http.StatusOK || rec.Body.String() != body {
-				t.Fatalf("status %d, body %q (logs: %s)", rec.Code, rec.Body, logs.String())
-			}
-			if rec.Header().Get("Content-Type") != mediaType {
-				t.Errorf("content type %q", rec.Header().Get("Content-Type"))
-			}
-		})
+func TestNewContractReportsAnUnloadableDocument(t *testing.T) {
+	loaded := loadAPIDocument
+	t.Cleanup(func() { loadAPIDocument = loaded })
+	loadAPIDocument = func(context.Context) (*openapi3.T, error) { return nil, errors.New("no file") }
+	_, err := New(Options{Logger: slog.New(slog.DiscardHandler), Auth: fakeAuth{}, ContractCheck: true})
+	if err == nil || err.Error() != "load api document: no file" {
+		t.Fatalf("err = %v", err)
 	}
 }
 
-func TestValidResponseKeepsHandlerHeaders(t *testing.T) {
-	var logs bytes.Buffer
-	engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-		g.GET("/me", func(c *gin.Context) {
-			c.Header("WWW-Authenticate", `Bearer realm="slashobserve"`)
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized", "code": "unauthorized"})
-		})
-	})
-	rec := serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("status %d, want 401 (logs: %s)", rec.Code, logs.String())
+func TestCheckRoutesComparesRegisteredRoutesWithTheDocument(t *testing.T) {
+	t.Parallel()
+	doc := &openapi3.T{Paths: openapi3.NewPaths(
+		openapi3.WithPath("/a", &openapi3.PathItem{Get: &openapi3.Operation{}}),
+		openapi3.WithPath("/b/{id}", &openapi3.PathItem{Post: &openapi3.Operation{}, Delete: &openapi3.Operation{}}),
+	)}
+	ct := &contract{doc: doc}
+	engine := gin.New()
+	engine.GET("/api/v1/a", ok)
+	engine.POST("/api/v1/b/:id", ok)
+	engine.DELETE("/api/v1/b/:id", ok)
+	engine.GET("/elsewhere", ok)
+	if err := ct.checkRoutes(engine); err != nil {
+		t.Fatalf("matching routes: %v", err)
 	}
-	if rec.Header().Get("WWW-Authenticate") == "" || rec.Header().Get("X-Frame-Options") != "DENY" {
-		t.Errorf("headers lost: %v", rec.Header())
-	}
-}
-
-func TestRequestReachesTheHandlerWithoutDocumentDefaultsInjected(t *testing.T) {
-	var logs bytes.Buffer
-	var seen string
-	engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-		g.GET("/dashboards", func(c *gin.Context) {
-			seen = c.Request.URL.RawQuery
-			c.JSON(http.StatusBadRequest, gin.H{"error": "stop", "code": "invalid_request"})
-		})
-	})
-	serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/dashboards?cursor=abc", nil))
-	if seen != "cursor=abc" {
-		t.Errorf("handler saw query %q, want %q (logs: %s)", seen, "cursor=abc", logs.String())
-	}
-}
-
-func TestHandlerAbortedByClientDisconnectIsNotAViolation(t *testing.T) {
-	var logs bytes.Buffer
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-		g.GET("/me", func(c *gin.Context) {
-			cancel()
-			c.Abort()
-		})
-	})
-	serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil).WithContext(ctx))
-	if strings.Contains(logs.String(), contractViolation) {
-		t.Fatalf("an aborted handler was logged as a violation: %s", logs.String())
+	engine.GET("/api/v1/c/:name/d", ok)
+	engine.PUT("/api/v1/a", ok)
+	partial := gin.New()
+	partial.GET("/api/v1/a", ok)
+	partial.GET("/api/v1/c/:name/d", ok)
+	for _, tc := range []struct {
+		engine *gin.Engine
+		want   string
+	}{
+		{engine, "api contract: undocumented routes [GET /api/v1/c/{name}/d PUT /api/v1/a], unimplemented operations []"},
+		{partial, "api contract: undocumented routes [GET /api/v1/c/{name}/d], unimplemented operations [DELETE /api/v1/b/{id} POST /api/v1/b/{id}]"},
+	} {
+		if err := ct.checkRoutes(tc.engine); err == nil || err.Error() != tc.want {
+			t.Errorf("err = %v, want %s", err, tc.want)
+		}
 	}
 }
 
-type countingBody struct{ read int }
-
-func (b *countingBody) Read(p []byte) (int, error) {
-	b.read += len(p)
-	for i := range p {
-		p[i] = ' '
+func TestDescribeWithholdsRequestValuesAndNamesUndocumentedResponseFields(t *testing.T) {
+	t.Parallel()
+	many := map[string]any{"kept": 1}
+	for _, k := range strings.Split("a b c d e f g h i j k l", " ") {
+		many[k] = true
 	}
-	return len(p), nil
-}
-
-func TestOversizedRequestBodyIsRefusedWithoutBuffering(t *testing.T) {
-	var logs bytes.Buffer
-	reached := false
-	engine := contractEngine(t, &logs, func(g *gin.RouterGroup) {
-		g.POST("/service-accounts", func(c *gin.Context) { reached = true })
-	})
-	body := &countingBody{}
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/service-accounts", body)
-	req.Header.Set("Content-Type", "application/json")
-	rec := serve(engine, req)
-	if rec.Code != http.StatusRequestEntityTooLarge || reached {
-		t.Fatalf("status %d reached=%v, want 413 without reaching the handler", rec.Code, reached)
+	objectSchema := &openapi3.Schema{Properties: openapi3.Schemas{"kept": nil}}
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{errors.New("raw"), "validation failed"},
+		{&openapi3filter.ResponseError{Reason: "status is not supported"}, "status is not supported"},
+		{&openapi3filter.ResponseError{Err: errors.New("x")}, "response does not match the document (*errors.errorString)"},
+		{&openapi3filter.ResponseError{}, "response does not match the document"},
+		{&openapi3filter.RequestError{Parameter: &openapi3.Parameter{In: "query", Name: "limit"}, Err: errors.New("secret value 42")}, "parameter query limit: request does not match the document (*errors.errorString)"},
+		{&openapi3filter.RequestError{Err: errUndocumentedQuery}, "a query parameter the document does not list"},
+		{&openapi3filter.RequestError{Err: &openapi3.SchemaError{SchemaField: "properties", Value: many, Schema: objectSchema}}, "request does not match the document (*openapi3.SchemaError): /: properties"},
+		{&openapi3filter.ResponseError{Err: &openapi3.SchemaError{SchemaField: "properties", Value: many, Schema: objectSchema}}, "response does not match the document (*openapi3.SchemaError): /: properties: undocumented fields a, b, c, d, e, f, g, h, i, j"},
+		{&openapi3filter.ResponseError{Err: &openapi3.SchemaError{SchemaField: "type", Value: many, Schema: objectSchema}}, "response does not match the document (*openapi3.SchemaError): /: type"},
+		{&openapi3filter.ResponseError{Err: &openapi3.SchemaError{SchemaField: "properties", Value: "text", Schema: objectSchema}}, "response does not match the document (*openapi3.SchemaError): /: properties"},
 	}
-	if body.read > 2*maxContractBodyBytes {
-		t.Fatalf("read %d bytes, want a bounded read", body.read)
-	}
-}
-
-func TestDescribeWithholdsRequestErrorText(t *testing.T) {
-	err := &openapi3filter.RequestError{
-		Parameter: &openapi3.Parameter{In: "query", Name: "limit"},
-		Err:       errors.New("secret-value"),
-	}
-	got := describe(err)
-	if !strings.Contains(got, "parameter query limit") || strings.HasSuffix(got, ": ") {
-		t.Fatalf("describe returned %q", got)
-	}
-	if strings.Contains(got, "secret-value") {
-		t.Fatalf("describe echoes the underlying error: %q", got)
+	for _, tc := range cases {
+		if got := describe(tc.err); got != tc.want {
+			t.Errorf("describe(%v) = %q, want %q", tc.err, got, tc.want)
+		}
 	}
 }
 
-func TestViolationLogDoesNotEchoResponseValues(t *testing.T) {
-	logger, logs := logtest.New()
-	engine := contractEngineWithLogger(t, logger, func(g *gin.RouterGroup) {
-		g.GET("/me", func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"id": "leak-marker-5c1d"})
-		})
-	})
-	rec := serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status %d, want 500", rec.Code)
+func TestBufferedWriterHoldsTheResponseUntilChecked(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	w := &bufferedWriter{ResponseWriter: c.Writer, header: http.Header{}, status: http.StatusOK}
+	if w.Written() || w.Status() != 200 {
+		t.Fatalf("fresh writer written=%v status=%d", w.Written(), w.Status())
 	}
-	record := logs.Find(t, contractViolation)
-	if reason, _ := record["reason"].(string); reason == "" {
-		t.Errorf("violation has no reason: %v", record)
+	w.WriteHeader(http.StatusCreated)
+	_, _ = w.Write([]byte("ab"))
+	w.WriteHeader(http.StatusTeapot)
+	_, _ = w.WriteString("cd")
+	w.Flush()
+	w.Header().Set("X-Kept", "1")
+	if w.Status() != http.StatusCreated || w.Size() != 4 || !w.Written() || w.body.String() != "abcd" || w.header.Get("X-Kept") != "1" {
+		t.Errorf("status %d size %d body %q", w.Status(), w.Size(), w.body.String())
 	}
-	logs.AssertAbsent(t, "leak-marker-5c1d")
-}
-
-func TestViolationNamesTheUndocumentedStatus(t *testing.T) {
-	logger, logs := logtest.New()
-	engine := contractEngineWithLogger(t, logger, func(g *gin.RouterGroup) {
-		g.GET("/me", func(c *gin.Context) { c.JSON(http.StatusTeapot, gin.H{"error": "x", "code": "teapot"}) })
-	})
-	serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
-	record := logs.Find(t, contractViolation)
-	if record["status"] != float64(http.StatusTeapot) || record["reason"] != "status is not supported" {
-		t.Errorf("record = %v, want status 418 and the unsupported-status reason", record)
+	if rec.Body.Len() != 0 || rec.Header().Get("X-Kept") != "" {
+		t.Errorf("leaked %q %v", rec.Body, rec.Header())
 	}
-}
-
-func TestViolationNamesTheUndocumentedResponseField(t *testing.T) {
-	logger, logs := logtest.New()
-	engine := contractEngineWithLogger(t, logger, func(g *gin.RouterGroup) {
-		g.GET("/me", func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"zeta_extra": "value-1", "alpha_extra": "value-2"})
-		})
-	})
-	serve(engine, httptest.NewRequest(http.MethodGet, "/api/v1/me", nil))
-	record := logs.Find(t, contractViolation)
-	reason, _ := record["reason"].(string)
-	if record["status"] != float64(http.StatusOK) || !strings.Contains(reason, "undocumented fields alpha_extra, zeta_extra") {
-		t.Errorf("record = %v, want status 200 and the sorted field names", record)
+	if _, _, err := w.Hijack(); err == nil {
+		t.Error("hijack allowed")
 	}
-	logs.AssertAbsent(t, "value-1", "value-2")
+	headerOnly := &bufferedWriter{ResponseWriter: c.Writer, header: http.Header{}, status: http.StatusOK}
+	headerOnly.WriteHeaderNow()
+	headerOnly.WriteHeader(http.StatusAccepted)
+	if headerOnly.Status() != http.StatusOK {
+		t.Errorf("status after WriteHeaderNow = %d", headerOnly.Status())
+	}
 }

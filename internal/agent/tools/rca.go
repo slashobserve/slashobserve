@@ -15,7 +15,7 @@ const (
 
 	codePersonalFolder = "personal_folder"
 
-	descPublishRCA = "Publish an observation as the next RCA revision: its live text blocks and a frozen snapshot of each panel block are kept as an immutable copy, without query text. Needs edit access to the observation's folder, which is not My Dashboards. Never creates a public link; a person creates links in the web app. Returns the revision and counts."
+	descPublishRCA = "Publish an observation as the next RCA revision: its live text blocks and a frozen snapshot of each panel block are kept as an immutable copy, without query text. Needs edit access to the observation's folder, which is not My Dashboards. Never creates a public link{public_link_maker}. Returns the revision and counts."
 
 	schemaPublishRCA = `{"type":"object","properties":{` + propObservationID + `},"required":["observation_id"],"additionalProperties":false}`
 )

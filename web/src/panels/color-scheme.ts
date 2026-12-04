@@ -39,9 +39,6 @@ export function isColorScheme(value: unknown): value is ColorScheme {
   return typeof value === "string" && Object.hasOwn(ramps, value)
 }
 
-export const schemes: readonly ColorScheme[] =
-  Object.keys(ramps).filter(isColorScheme)
-
 function mix(from: string, to: string, percentOfTo: number): string {
   if (percentOfTo <= 0) return `var(${from})`
   if (percentOfTo >= 100) return `var(${to})`

@@ -1,42 +1,42 @@
 import { describe, expect, it } from "vitest"
 
+import { liveRegionText } from "./live-region"
 import { lowerFirst, nameParts } from "./text"
+import { withoutKeys } from "./without-keys"
 
 describe("lowerFirst", () => {
-  it("lowercases the first character only", () => {
-    expect(lowerFirst("Yesterday")).toBe("yesterday")
-    expect(lowerFirst("In 74 days")).toBe("in 74 days")
-    expect(lowerFirst("")).toBe("")
+  it.each([
+    ["Query failed", "query failed"],
+    ["", ""],
+    ["a", "a"],
+  ])("lowers the first letter of %j", (text, lowered) => {
+    expect(lowerFirst(text)).toBe(lowered)
   })
 })
 
 describe("nameParts", () => {
-  it("offers a break after each dot and underscore", () => {
-    expect(nameParts("http.request.method")).toEqual([
-      "http.",
-      "request.",
-      "method",
-    ])
-    expect(nameParts("http.response.status_code")).toEqual([
-      "http.",
-      "response.",
-      "status_",
-      "code",
-    ])
+  it.each([
+    ["http_requests_total", ["http_", "requests_", "total"]],
+    ["service.name", ["service.", "name"]],
+    ["requestCount2XX", ["request", "Count2", "XX"]],
+    ["plain", ["plain"]],
+  ])("splits %j where a line may break", (name, parts) => {
+    expect(nameParts(name)).toEqual(parts)
   })
+})
 
-  it("offers a break at a camel case boundary", () => {
-    expect(nameParts("ResourceAttributes.service.name")).toEqual([
-      "Resource",
-      "Attributes.",
-      "service.",
-      "name",
-    ])
+describe("liveRegionText", () => {
+  it("alternates a trailing no-break space so a repeated message is spoken again", () => {
+    expect(liveRegionText("Saved", 0)).toBe("Saved")
+    expect(liveRegionText("Saved", 1)).toBe("Saved ")
+    expect(liveRegionText("", 1)).toBe("")
   })
+})
 
-  it("keeps a plain name whole", () => {
-    expect(nameParts("level")).toEqual(["level"])
-    expect(nameParts("")).toEqual([""])
-    expect(nameParts("HTTP")).toEqual(["HTTP"])
+describe("withoutKeys", () => {
+  it("copies a value without the named keys", () => {
+    const value = { a: 1, b: 2, c: 3 }
+    expect(withoutKeys(value, ["a", "c"])).toEqual({ b: 2 })
+    expect(value).toEqual({ a: 1, b: 2, c: 3 })
   })
 })

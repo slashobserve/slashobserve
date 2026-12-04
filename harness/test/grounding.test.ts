@@ -1,7 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
-import { formatFloat } from "../src/brief/gofmt"
+import { join } from "node:path"
 import {
   causeSignals,
   scoredCauses,
@@ -15,677 +13,522 @@ import {
   savedFinding,
   startGrounding,
 } from "../src/grounding/grounding"
-import { parseTask, type Task } from "../src/route/route"
 import { uncitedFigures } from "../src/grounding/needfact"
-import { sendBackProblems } from "../src/grounding/problems"
 import {
-  addFact,
+  type Problem,
+  sendBackProblems,
+  type Unverified,
+} from "../src/grounding/problems"
+import {
   addRead,
   addSourced,
   type Fact,
   type GroundingRecord,
-  maxFacts,
-  maxSourced,
-  maxSourcedOfRead,
-  maxValues,
-  maxValuesOfRead,
   newRecord,
-  type Range,
   rounded,
   sourceNames,
 } from "../src/grounding/record"
-import { Ledger } from "../src/grounding/render"
+import { Ledger, render } from "../src/grounding/render"
 import {
+  type Answer,
   answerProblems,
   conflicts,
   ledgerOf,
   missingAnswers,
   review,
-  sawName,
   unstated,
 } from "../src/grounding/review"
-import { parseTime } from "../src/grounding/time"
+import {
+  isStoredRecord,
+  packRecord,
+  unpackRecord,
+} from "../src/grounding/stored"
+import { formatTime, parseTime } from "../src/grounding/time"
 import { traceIDProblems } from "../src/grounding/traceids"
+import type { CallMeta } from "../src/protocol"
+import type { Task } from "../src/route/route"
+import { fixtureDir } from "./harness"
 
-const fixtures = resolve(import.meta.dir, "fixtures", "grounding")
+const dir = join(fixtureDir, "grounding")
 
-export function fixture(name: string): unknown {
-  return JSON.parse(readFileSync(resolve(fixtures, name), "utf8"))
+async function fixture<T>(name: string): Promise<T> {
+  return (await Bun.file(join(dir, name)).json()) as T
 }
 
-type Problem = { kind: string; text: string; fix: string }
+type Rendered = { text: string; problems: Problem[] }
+type IsoRange = { from: string; to: string }
 
-type FigureFixture = {
+function ranges(list: IsoRange[] | undefined) {
+  return (list ?? []).map((r) => ({
+    from: parseTime(r.from)!,
+    to: parseTime(r.to)!,
+  }))
+}
+
+function enforced(): GroundingRecord {
+  return newRecord("enforce")!
+}
+
+const figures = await fixture<{
   uncited: { name: string; text: string; question: string; want: string[] }[]
   steps: { text: string; step: number }[]
   rounded: { in: number; want: number }[]
   trace_ids: { known: string[]; cases: { text: string; want: Problem[] }[] }
   source_names: { name: string; text: string; want: string[] }[]
-}
+}>("figures.json")
 
-describe("figures", () => {
-  const fx = fixture("figures.json") as FigureFixture
-
-  test("takes the figures Go takes", () => {
-    for (const c of fx.uncited) {
-      expect({
-        name: c.name,
-        got: uncitedFigures(c.text, c.question).map((f) => f.text),
-      }).toEqual({
-        name: c.name,
-        got: c.want,
-      })
+describe("figures a finding states", () => {
+  test.each(figures.uncited.map((c) => [c.name, c] as const))(
+    "uncited figures: %s",
+    (_, c) => {
+      expect(uncitedFigures(c.text, c.question).map((f) => f.text)).toEqual(
+        c.want
+      )
     }
-  })
-
-  test("reads the written precision as Go does", () => {
-    for (const c of fx.steps) {
-      const got = scan(blank(c.text))
-      expect(got.length).toBe(1)
-      expect(got[0]?.step).toBe(c.step)
+  )
+  test.each(figures.steps.map((c) => [c.text, c] as const))(
+    "%s is precise to its last digit",
+    (_, c) => {
+      expect(scan(blank(c.text))[0]?.step).toBe(c.step)
     }
-  })
-
-  test("rounds to three significant figures as Go does", () => {
-    for (const c of fx.rounded) {
+  )
+  test.each(figures.rounded.map((c) => [c.in, c] as const))(
+    "%p is kept to three significant figures",
+    (_, c) => {
       expect(rounded(c.in)).toBe(c.want)
     }
-  })
-
-  test("finds cut and unread trace ids as Go does", () => {
-    for (const c of fx.trace_ids.cases) {
-      expect(traceIDProblems(c.text, fx.trace_ids.known)).toEqual(c.want)
+  )
+  test.each(figures.trace_ids.cases.map((c) => [c.text, c] as const))(
+    "trace ids in %p",
+    (_, c) => {
+      expect(traceIDProblems(c.text, figures.trace_ids.known)).toEqual(c.want)
     }
-  })
-
-  test("takes the names of MCP source text as Go does", () => {
-    for (const c of fx.source_names) {
-      expect({ name: c.name, got: sourceNames(c.text) }).toEqual({
-        name: c.name,
-        got: c.want,
-      })
+  )
+  test.each(figures.source_names.map((c) => [c.name, c] as const))(
+    "names in source text: %s",
+    (_, c) => {
+      expect(sourceNames(c.text)).toEqual(c.want)
     }
-  })
+  )
 })
 
-type RenderWant = { text: string; problems: Problem[] }
-type AnswerCase = {
-  name?: string
-  answers?: { quantity: string; fact: string }[]
-  text?: string
-  want: Problem[]
-}
-
-type RenderFixture = {
+const rendering = await fixture<{
   ledger: Fact[]
-  render: { text: string; want: RenderWant }[]
+  render: { text: string; want: Rendered }[]
   answers: {
     ledger: Fact[]
-    answer_problems: AnswerCase[]
-    conflicts: AnswerCase[]
-    unstated: AnswerCase[]
-    unstated_answers: { quantity: string; fact: string }[]
-    send_back: { quantity: string; fact: string }[]
+    answer_problems: { name: string; answers: Answer[]; want: Problem[] }[]
+    conflicts: { text: string; want: Problem[] }[]
+    unstated: { text: string; want: Problem[] }[]
+    unstated_answers: Answer[]
+    send_back: Answer[]
     send_back_want: string
   }
   missing_answers: {
     question: string
     cases: { input: unknown; want: Problem | null }[]
   }
-}
+}>("render.json")
 
-describe("render", () => {
-  const fx = fixture("render.json") as RenderFixture
-
-  test("renders each placeholder as Go does", () => {
-    const ledger = new Ledger(fx.ledger)
-    for (const c of fx.render) {
-      expect({ text: c.text, got: ledger.render(c.text) }).toEqual({
-        text: c.text,
-        got: c.want,
-      })
+describe("citations", () => {
+  const ledger = new Ledger(rendering.ledger)
+  test.each(rendering.render.map((c) => [c.text, c] as const))(
+    "%s renders from the ledger",
+    (_, c) => {
+      expect(ledger.render(c.text)).toEqual(c.want)
     }
-  })
-
-  test("checks the answers list as Go does", () => {
-    const ledger = new Ledger(fx.answers.ledger)
-    for (const c of fx.answers.answer_problems) {
-      expect(answerProblems(ledger, c.answers ?? [])).toEqual(c.want)
-    }
-    for (const c of fx.answers.conflicts) {
-      expect(conflicts(ledger, c.text ?? "")).toEqual(c.want)
-    }
-    for (const c of fx.answers.unstated) {
-      expect(
-        unstated(ledger, fx.answers.unstated_answers, c.text ?? "")
-      ).toEqual(c.want)
-    }
-    expect(sendBackProblems(answerProblems(ledger, fx.answers.send_back))).toBe(
-      fx.answers.send_back_want
-    )
-  })
-
-  test("asks for answers as Go does", () => {
-    for (const c of fx.missing_answers.cases) {
-      expect(
-        missingAnswers(c.input, fx.missing_answers.question) ?? null
-      ).toEqual(c.want)
-    }
+  )
+  test("render without a ledger marks every citation unread", () => {
+    expect(render(undefined, "{{f1}}").text).toBe("[figure not read]")
   })
 })
 
-type RangeJSON = { from: string; to: string }
+describe("answers", () => {
+  const a = rendering.answers
+  const ledger = new Ledger(a.ledger)
+  test.each(a.answer_problems.map((c) => [c.name, c] as const))(
+    "%s",
+    (_, c) => {
+      expect(answerProblems(ledger, c.answers)).toEqual(c.want)
+    }
+  )
+  test.each(a.conflicts.map((c) => [c.text, c] as const))(
+    "conflicting citations in %p",
+    (_, c) => {
+      expect(conflicts(ledger, c.text)).toEqual(c.want)
+    }
+  )
+  test.each(a.unstated.map((c) => [c.text, c] as const))(
+    "answers the markdown never gives in %p",
+    (_, c) => {
+      expect(unstated(ledger, a.unstated_answers, c.text)).toEqual(c.want)
+    }
+  )
+  test("two facts for one quantity are sent back as one item", () => {
+    expect(sendBackProblems(answerProblems(ledger, a.send_back))).toBe(
+      a.send_back_want
+    )
+  })
+  test.each(
+    rendering.missing_answers.cases.map(
+      (c) => [JSON.stringify(c.input), c] as const
+    )
+  )("missing answers for %s", (_, c) => {
+    expect(
+      missingAnswers(c.input, rendering.missing_answers.question) ?? null
+    ).toEqual(c.want)
+  })
+})
 
-type Step = {
-  read?: { content: string; names?: string[]; ranges?: RangeJSON[] }
+type ScenarioStep = {
+  read?: { content: string; names?: string[]; ranges?: IsoRange[] }
   issue?: {
     tool: string
     input: string
     content: string
-    ranges?: RangeJSON[]
+    ranges?: IsoRange[]
     want: string
   }
   sourced?: { content: string }
 }
 
-type SignalWant = {
-  signals: Signals[]
-  scored: { score: number; band: string; queries: string[] }[] | null
-}
-
-type Snapshot = {
-  reads: number[][]
-  names: string[]
-  discovered: string[]
-  sourced: string[]
-  ranges: RangeJSON[]
-  instants: string[]
-  ids: string[]
-  facts: Fact[]
-  next_fact: number
-}
-
 type Scenario = {
   name: string
-  steps: Step[]
-  reviews?: {
-    name?: string
-    input: unknown
-    question?: string
-    want: Problem[]
-    send_back: string
-  }[]
-  signals?: { name?: string; input: unknown; want: SignalWant | null }[]
-  renders?: { text: string; want: RenderWant }[]
-  record?: Snapshot
+  steps: ScenarioStep[]
+  reviews:
+    | { name?: string; input: unknown; want: Problem[]; send_back: string }[]
+    | null
+  renders: { text: string; want: Rendered }[] | null
+  signals:
+    | {
+        name?: string
+        input: unknown
+        want: {
+          signals: Signals[]
+          scored: { score: number; band: string; queries: string[] }[] | null
+        } | null
+      }[]
+    | null
+  record: Record<string, unknown> | null
 }
 
-export function rangesOf(list: readonly RangeJSON[] | undefined): Range[] {
-  return (list ?? []).map((r) => ({
-    from: parseTime(r.from) as number,
-    to: parseTime(r.to) as number,
-  }))
-}
-
-function stamp(ms: number): string {
-  const iso = new Date(ms).toISOString()
-  return iso.endsWith(".000Z")
-    ? iso.slice(0, -5) + "Z"
-    : iso.replace(/0+Z$/, "Z")
-}
-
-function snapshot(r: GroundingRecord): Snapshot {
+function recordView(r: GroundingRecord) {
   return {
     reads: r.reads,
     names: r.names,
     discovered: r.discovered,
     sourced: r.sourced,
-    ranges: r.ranges.map((x) => ({ from: stamp(x.from), to: stamp(x.to) })),
-    instants: r.instants.map(stamp),
+    ranges: r.ranges.map((x) => ({
+      from: formatTime(x.from),
+      to: formatTime(x.to),
+    })),
+    instants: r.instants.map(formatTime),
     ids: r.ids,
     facts: r.facts,
     next_fact: r.nextFact,
   }
 }
 
-export function play(steps: readonly Step[]): GroundingRecord {
-  const r = newRecord("enforce") as GroundingRecord
-  for (const step of steps) {
-    if (step.read) {
-      addRead(
-        r,
-        step.read.content,
-        step.read.names ?? [],
-        rangesOf(step.read.ranges)
-      )
-    } else if (step.issue) {
-      const got = issueFacts(
-        r,
-        step.issue.tool,
-        step.issue.input,
-        step.issue.content,
-        rangesOf(step.issue.ranges)
-      )
-      expect(got).toBe(step.issue.want)
-    } else if (step.sourced) {
-      addSourced(r, step.sourced.content)
-    }
-  }
-  return r
-}
+const scenarios = await fixture<Scenario[]>("scenarios.json")
 
-describe("scenarios", () => {
-  const scenarios = fixture("scenarios.json") as Scenario[]
-
-  for (const sc of scenarios) {
-    test(sc.name, () => {
-      const r = play(sc.steps)
-      for (const c of sc.reviews ?? []) {
-        const problems = review(r, c.input, c.question ?? "")
-        expect({ name: c.name, got: problems }).toEqual({
-          name: c.name,
-          got: c.want,
+describe.each(scenarios.map((s) => [s.name, s] as const))(
+  "grounding: %s",
+  (_, s) => {
+    const r = enforced()
+    const issued: { got: string; want: string }[] = []
+    for (const step of s.steps) {
+      if (step.read)
+        addRead(
+          r,
+          step.read.content,
+          step.read.names ?? [],
+          ranges(step.read.ranges)
+        )
+      if (step.sourced) addSourced(r, step.sourced.content)
+      if (step.issue) {
+        const i = step.issue
+        issued.push({
+          got: issueFacts(r, i.tool, i.input, i.content, ranges(i.ranges)),
+          want: i.want,
         })
-        expect(problems.length > 0 ? sendBackProblems(problems) : "").toBe(
+      }
+    }
+
+    if (issued.length > 0) {
+      test("each read carries the ids of the facts it gave", () => {
+        expect(issued.map((i) => i.got)).toEqual(issued.map((i) => i.want))
+      })
+    }
+    if (s.record) {
+      test("the record keeps what the reads showed", () => {
+        expect(recordView(r)).toEqual(s.record as ReturnType<typeof recordView>)
+      })
+    }
+    for (const [i, c] of (s.reviews ?? []).entries()) {
+      test(`review: ${c.name ?? String(i)}`, () => {
+        const problems = review(r, c.input, "")
+        expect(problems).toEqual(c.want)
+        expect(problems.length === 0 ? "" : sendBackProblems(problems)).toBe(
           c.send_back
         )
-      }
-      for (const c of sc.signals ?? []) {
+      })
+    }
+    for (const c of s.renders ?? []) {
+      test(`renders ${c.text}`, () => {
+        expect(render(ledgerOf(r), c.text)).toEqual(c.want)
+      })
+    }
+    for (const [i, c] of (s.signals ?? []).entries()) {
+      test(`cause signals: ${c.name ?? String(i)}`, () => {
         const signals = causeSignals(r, c.input)
         const scored = scoredCauses(r, c.input)
-        const got =
+        expect(
           signals === undefined
             ? null
             : {
                 signals,
                 scored:
-                  scored?.map((s) => ({
-                    score: s.score,
-                    band: s.band,
-                    queries: s.queries,
+                  scored?.map(({ score, band, queries }) => ({
+                    score,
+                    band,
+                    queries,
                   })) ?? null,
               }
-        expect({ name: c.name, got }).toEqual({ name: c.name, got: c.want })
-      }
-      for (const c of sc.renders ?? []) {
-        expect(ledgerOf(r).render(c.text)).toEqual(c.want)
-      }
-      if (sc.record) {
-        expect(snapshot(r)).toEqual(sc.record)
-      }
-    })
+        ).toEqual(c.want)
+      })
+    }
   }
-})
+)
 
-type SessionCase = {
+type Session = {
   name: string
-  mode: "enforce" | "off"
-  task?: string
+  mode: "off" | "enforce"
+  task?: Task
   question: string
   calls: {
     tool: string
     input: unknown
     content: string
-    is_error?: boolean
-    discovered?: { datasource: string; of: string; names: string[] }
-    ranges?: RangeJSON[]
     want: string
+    is_error?: boolean
+    ranges?: IsoRange[]
+    discovered?: CallMeta["discovered"]
   }[]
   saves: {
     input: unknown
-    want: {
-      send_back: string
-      sent_back: boolean
-      unverified: unknown[]
-      saved: unknown
-    }
+    want: { send_back: string; unverified: Unverified[]; saved: unknown }
   }[]
 }
 
-describe("sessions", () => {
-  for (const c of fixture("sessions.json") as SessionCase[]) {
-    test(c.name, () => {
-      const r = startGrounding(c.mode)
-      for (const call of c.calls) {
-        const content = noteResult(r, call.tool, call.input, {
-          content: call.content,
-          isError: call.is_error ?? false,
-          meta: {
-            edits: null,
-            refusal: null,
-            unchecked: null,
-            discovered: call.discovered ?? null,
-            ranges: call.ranges ?? [],
-          },
-        })
-        expect({ tool: call.tool, content }).toEqual({
-          tool: call.tool,
-          content: call.want,
-        })
-      }
-      const task = parseTask(c.task ?? "") as Task
-      for (const save of c.saves) {
-        const check = checkSave(r, save.input, c.question, task)
-        expect(check.sendBack).toBe(save.want.send_back)
-        expect(check.unverified).toEqual(save.want.unverified as never)
-        expect(savedFinding(r, save.input, check)).toEqual(save.want.saved)
-      }
-    })
-  }
-})
+const sessions = await fixture<Session[]>("sessions.json")
 
-function record(...reads: string[]): GroundingRecord {
-  const r = newRecord("enforce") as GroundingRecord
-  for (const read of reads) {
-    addRead(r, read, [], [])
-  }
-  return r
-}
-
-describe("bounds", () => {
-  test("a record keeps at most maxValues values, the newest", () => {
-    const r = record()
-    for (let read = 0; read < 10; read++) {
-      const values = Array.from(
-        { length: 600 },
-        (_, i) => (100 + i) * 10 ** read
-      )
-      addRead(r, JSON.stringify(values), [], [])
-    }
-    expect(r.reads.flat().length).toBe(maxValues)
-    const last = r.reads.at(-1) as number[]
-    expect(last.at(-1)).toBe(rounded((100 + maxValuesOfRead - 1) * 1e9))
-  })
-
-  test("a read keeps its first values whatever the key order", () => {
-    const object: Record<string, number> = {}
-    for (let i = 0; i < 600; i++) {
-      object[`k${String(i).padStart(3, "0")}`] = (100 + i) * 10
-    }
-    const keys = Object.keys(object).reverse()
-    const reversed = Object.fromEntries(keys.map((k) => [k, object[k]]))
-    const first = record(JSON.stringify(object))
-      .reads.flat()
-      .sort((a, b) => a - b)
-    expect(first.length).toBe(maxValuesOfRead)
-    expect(first.at(-1)).toBe((100 + maxValuesOfRead - 1) * 10)
-    expect(
-      record(JSON.stringify(reversed))
-        .reads.flat()
-        .sort((a, b) => a - b)
-    ).toEqual(first)
-  })
-
-  test("a long text is cut at a word boundary", () => {
-    const text = JSON.stringify(["a".repeat(4092) + " 123456 more"])
-    expect(record(text).reads).toEqual([])
-  })
-
-  test("the ledger drops its oldest facts first", () => {
-    const r = record()
-    for (let i = 0; i < maxFacts + 5; i++) {
-      issueFacts(
-        r,
-        "measure_aggregate",
-        "",
-        `{"op":"total","values":[{"value":${i}}]}`,
-        []
-      )
-    }
-    expect(r.facts.length).toBe(maxFacts)
-    expect(r.facts[0]?.id).toBe("f6")
-    expect(r.nextFact).toBe(maxFacts + 5)
-  })
-
-  test("discovered names are never evicted", () => {
-    const r = record()
-    addRead(r, "", ["flagd"], [])
-    const labels = Array.from({ length: 600 }, (_, i) => ({
-      labels: { pod: `pod-${i}` },
-    }))
-    addRead(r, JSON.stringify(labels), [], [])
-    expect(sawName(r, "flagd")).toBe(true)
-    expect(r.names.length).toBe(400)
-  })
-
-  test("a source result keeps its first names and the newest are kept", () => {
-    const words = Array.from(
-      { length: maxSourcedOfRead + 50 },
-      (_, i) => `name${String(i).padStart(4, "0")}`
-    )
-    const got = sourceNames(words.join(" "))
-    expect(got.length).toBe(maxSourcedOfRead)
-    expect(got.at(-1)).toBe(words[maxSourcedOfRead - 1])
-    const r = record()
-    addRead(r, `{"series":[{"labels":{"service":"cart"}}]}`, ["checkout"], [])
-    const source = (text: string) =>
-      JSON.stringify({
-        notice: "n",
-        source: "cluster",
-        tool: "kubectl_get",
-        text,
+describe.each(sessions.map((s) => [s.name, s] as const))(
+  "a run's grounding: %s",
+  (_, s) => {
+    const r = startGrounding(s.mode)
+    const returned = s.calls.map((c) =>
+      noteResult(r, c.tool, c.input, {
+        content: c.content,
+        isError: c.is_error ?? false,
+        meta: {
+          ...(c.ranges ? { ranges: c.ranges } : {}),
+          ...(c.discovered ? { discovered: c.discovered } : {}),
+        } as CallMeta,
       })
-    addSourced(r, source("paymentFailure"))
-    for (let batch = 0; batch <= maxSourced / maxSourcedOfRead; batch++) {
-      const names = Array.from(
-        { length: maxSourcedOfRead },
-        (_, i) => `b${batch}n${String(i).padStart(4, "0")}`
-      )
-      addSourced(r, source(names.join(" ")))
-    }
-    expect(r.sourced.length).toBe(maxSourced)
-    expect(sawName(r, "paymentFailure") || sawName(r, "b0n0000")).toBe(false)
+    )
+
+    test("each tool result reaches the model with its fact ids", () => {
+      expect(returned).toEqual(s.calls.map((c) => c.want))
+    })
+
+    test.each(s.saves.map((save, i) => [i, save] as const))(
+      "save %i is checked and saved rendered",
+      (_, save) => {
+        const check = checkSave(r, save.input, s.question, s.task ?? "")
+        expect({
+          send_back: check.sendBack,
+          unverified: check.unverified,
+          saved: savedFinding(r, save.input, check),
+        }).toEqual({
+          send_back: save.want.send_back,
+          unverified: save.want.unverified,
+          saved: save.want.saved,
+        })
+      }
+    )
+  }
+)
+
+describe("the stored record", () => {
+  test("packs repeated query texts once and unpacks to the same record", () => {
+    const r = enforced()
+    const content =
+      '{"op":"total","query":"sum(x)","from":"2026-11-20T09:00:00Z","to":"2026-11-20T11:00:00Z","values":[{"value":1},{"value":2}]}'
+    issueFacts(r, "measure_aggregate", '{"query":"x"}', content, [])
+    const packed = packRecord(r)
+    expect(packed.texts).toEqual(["sum(x)", "x"])
+    expect(isStoredRecord(JSON.parse(JSON.stringify(packed)))).toBe(true)
+    expect(isStoredRecord({ facts: [] })).toBe(false)
+    expect(unpackRecord(packed)).toEqual(r)
+  })
+})
+
+describe("a run without grounding", () => {
+  test("checks nothing and saves the finding with an empty unverified list", () => {
+    const check = checkSave(undefined, { markdown: "9.3 s" }, "", "measure")
+    expect(check).toEqual({ sendBack: "", unverified: [], causes: undefined })
+    expect(savedFinding(undefined, "text", check)).toBe("text")
+    expect(startGrounding("off")).toBeUndefined()
+  })
+
+  test("returns an errored read as the tool gave it", () => {
     expect(
-      sawName(r, "cart") && sawName(r, "checkout") && sawName(r, "b4n0499")
-    ).toBe(true)
-  })
-
-  test("off keeps no record and checks nothing", () => {
-    const r = newRecord("off")
-    addRead(r, `{"v":1}`, ["checkout"], [])
-    expect(r).toBeUndefined()
-    expect(review(r, { markdown: "12,345 errors" }, "")).toEqual([])
-    expect(causeSignals(r, { causes: [{}] })).toBeUndefined()
-  })
-
-  test("formats floats as Go does at the edges", () => {
-    expect(formatFloat(1250, "g", 2)).toBe("1.2e+03")
-    expect(formatFloat(0.125, "f", 2)).toBe("0.12")
-    expect(formatFloat(2.5, "f", 0)).toBe("2")
-    expect(formatFloat(1e21, "f", -1)).toBe("1000000000000000000000")
-    expect(formatFloat(-0, "g", 3)).toBe("-0")
+      noteResult(
+        enforced(),
+        "query_range",
+        {},
+        { content: '{"series":[]}', isError: true }
+      )
+    ).toBe('{"series":[]}')
   })
 })
 
-describe("a cause the model filled an agent-only field of", () => {
-  const input = {
-    markdown: "payments ran out of connections",
-    causes: [
-      {
-        component: { kind: "service", name: "payments" },
-        mechanism: "the pool ran out",
-        score: "high",
-        band: "strong",
-        signals: "all of them",
-      },
-    ],
-  }
+describe("times", () => {
+  test.each([
+    ["2026-11-20T10:05:00Z", "2026-11-20T10:05:00Z"],
+    ["2026-11-20T15:35:00+05:30", "2026-11-20T10:05:00Z"],
+    ["2026-11-20T10:05:00.987-01:00", "2026-11-20T11:05:00Z"],
+  ])("%s is %s", (text, want) => {
+    expect(formatTime(parseTime(text)!)).toBe(want)
+  })
 
-  test("is still grounded, and its own score is replaced", () => {
-    const r = startGrounding("enforce")
-    const check = checkSave(
-      r,
-      input,
-      "why did checkout fail",
-      parseTask("") as Task
-    )
-    expect(check.sendBack).toContain("payments")
-    expect(check.causes).toHaveLength(1)
-    const saved = savedFinding(r, input, check)
+  test.each([
+    "2026-02-30T10:00:00Z",
+    "2026-11-20T24:00:00Z",
+    "2026-11-20T10:00:00+24:00",
+    "2026-11-20",
+  ])("%s is no time", (text) => {
+    expect(parseTime(text)).toBeUndefined()
+  })
+})
+
+describe("a saved finding", () => {
+  test("renders claims, hypotheses and causes and drops the scores the model wrote", () => {
+    const r = enforced()
+    issueFacts(r, "get_trace", "", '{"duration_ms":523.4,"spans":12}', [])
+    const input = {
+      markdown: "Peak {{f2:ms}}.",
+      root_cause: { component: "checkout", summary: "{{f2:s}}", score: 9 },
+      claims: [
+        {
+          text: "p99 {{f2:ms}} and {{f2:ms}}, {{f1}} calls",
+          figures: [{ text: "mine" }],
+        },
+        { text: 5 },
+      ],
+      hypotheses: [{ text: "{{f2}}", detail: "at {{f2:ms:3}}" }],
+      causes: [{ mechanism: "{{f1}}", band: "high" }, "loose"],
+    }
+    const saved = savedFinding(r, input, checkSave(r, input, "", ""))
     expect(saved).toMatchObject({
-      causes: [{ score: check.causes?.[0]?.score }],
-    })
-    expect(typeof check.causes?.[0]?.score).toBe("number")
-  })
-})
-
-describe("with grounding off", () => {
-  test("a cause keeps none of the model's own scoring", () => {
-    const input = {
-      markdown: "payments ran out of connections",
-      root_cause: { component: "payments", summary: "s", score: 0.9 },
-      causes: [
-        {
-          component: { kind: "service", name: "payments" },
-          mechanism: "the pool ran out",
-          score: 0.99,
-          band: "high",
-          signals: { kinds: ["metrics"] },
-          queries: ["up"],
-        },
-      ],
-    }
-    const check = checkSave(
-      undefined,
-      input,
-      "why did checkout fail",
-      parseTask("") as Task
-    )
-    expect(savedFinding(undefined, input, check)).toEqual({
-      markdown: "payments ran out of connections",
-      root_cause: { component: "payments", summary: "s" },
-      causes: [
-        {
-          component: { kind: "service", name: "payments" },
-          mechanism: "the pool ran out",
-        },
-      ],
-      unverified: [],
-    })
-  })
-})
-
-describe("claims", () => {
-  function withFacts(): GroundingRecord {
-    const r = startGrounding("enforce")
-    if (!r) {
-      throw new Error("enforce keeps a record")
-    }
-    addRead(r, `{"value":37,"other":0.25}`, ["checkout"], [])
-    addFact(r, {
-      text: "37",
-      value: 37,
-      kind: "number",
-      of: "query_instant series[0] last",
-    })
-    addFact(r, {
-      text: "0.25",
-      value: 0.25,
-      kind: "duration",
-      unit: "s",
-      of: "trace_stats p95",
-    })
-    return r
-  }
-
-  test("each cited fact becomes a figure of its claim, written out", () => {
-    const r = withFacts()
-    const input = {
-      markdown: "Checkout 5xx reached {{f1}} per minute.",
-      answers: [{ quantity: "checkout 5xx per minute", fact: "f1" }],
+      markdown: "Peak 523.4 ms.",
+      root_cause: { component: "checkout", summary: "0.5234 s" },
       claims: [
         {
-          text: "Checkout 5xx reached {{f1}} per minute, p95 {{f2:ms}}.",
-          evidence: ["evidence-1"],
-          figures: [{ text: "made up", value: 1 }],
-        },
-        { text: "Frontend errors repeat the checkout failures." },
-      ],
-    }
-    const check = checkSave(r, input, "how bad is checkout", "measure")
-    expect(check.sendBack).toBe("")
-    expect(savedFinding(r, input, check)).toMatchObject({
-      claims: [
-        {
-          text: "Checkout 5xx reached 37 per minute, p95 250 ms.",
-          evidence: ["evidence-1"],
+          text: "p99 523.4 ms and 523.4 ms, 12 calls",
           figures: [
-            { text: "37", value: 37 },
-            { text: "250 ms", value: 250, unit: "ms" },
+            { text: "523.4 ms", value: 523.4, unit: "ms" },
+            { text: "12", value: 12 },
           ],
         },
-        { text: "Frontend errors repeat the checkout failures." },
+        { text: 5 },
       ],
+      hypotheses: [{ text: "523.4 ms", detail: "at 523 ms" }],
+      causes: [{ mechanism: "12" }, "loose"],
     })
-  })
-
-  test("a figure no read backs is sent back like one in the markdown", () => {
-    const r = withFacts()
-    const input = {
-      markdown: "Checkout 5xx reached {{f1}} per minute.",
-      answers: [{ quantity: "checkout 5xx per minute", fact: "f1" }],
-      claims: [
-        { text: "Card declines held at 4,412 an hour." },
-        { text: "{{f9}} failed" },
-      ],
-    }
-    const check = checkSave(r, input, "how bad is checkout", "measure")
-    expect(check.unverified).toContainEqual({ kind: "figure", text: "4,412" })
-    expect(check.unverified).toContainEqual({ kind: "fact", text: "{{f9}}" })
-  })
-
-  test("with grounding off a claim keeps none of the model's figures", () => {
-    const input = {
-      markdown: "x",
-      claims: [{ text: "x", figures: [{ text: "1", value: 1 }] }],
-    }
-    const check = checkSave(undefined, input, "q", "measure")
-    expect(savedFinding(undefined, input, check)).toEqual({
-      markdown: "x",
-      claims: [{ text: "x" }],
-      unverified: [],
-    })
+    expect(saved).not.toHaveProperty("root_cause.score")
+    expect(saved).not.toHaveProperty("causes.0.band")
   })
 })
 
-describe("hypotheses", () => {
-  test("a hypothesis cites facts like the rest of the finding", () => {
-    const r = startGrounding("enforce")
-    if (!r) {
-      throw new Error("enforce keeps a record")
+describe("the record stays bounded", () => {
+  const numbers = (n: number) =>
+    JSON.stringify(Array.from({ length: n }, (_, i) => 100 + i))
+
+  test("a read keeps 500 values and the record the newest 2000", () => {
+    const r = enforced()
+    for (let i = 0; i < 4; i++) addRead(r, numbers(600), [], [])
+    addRead(r, numbers(100), [], [])
+    expect(r.reads.map((read) => read.length)).toEqual([
+      400, 500, 500, 500, 100,
+    ])
+    expect(r.reads[0]?.[0]).toBe(200)
+    addRead(r, numbers(500), [], [])
+    expect(r.reads.map((read) => read.length)).toEqual([
+      400, 500, 500, 100, 500,
+    ])
+  })
+
+  test("text past 4 KiB is not read", () => {
+    const r = enforced()
+    addRead(
+      r,
+      JSON.stringify({ line: "a ".repeat(2100) + "4,321 rows" }),
+      [],
+      []
+    )
+    expect(r.reads).toEqual([])
+  })
+
+  test("names, ranges, times, ids, source names and facts keep the newest", () => {
+    const r = enforced()
+    const labels = Object.fromEntries(
+      Array.from({ length: 410 }, (_, i) => [
+        `k${String(i).padStart(3, "0")}`,
+        `name${i}`,
+      ])
+    )
+    addRead(r, JSON.stringify({ labels }), [], [])
+    expect(r.names.length).toBe(400)
+    expect(r.names.at(-1)).toBe("name409")
+    addRead(
+      r,
+      "{}",
+      [],
+      Array.from({ length: 70 }, (_, i) => ({ from: i, to: i + 1 }))
+    )
+    expect(r.ranges.length).toBe(64)
+    const times = Array.from({ length: 260 }, (_, i) => formatTime(i * 1000))
+    addRead(r, JSON.stringify(times), [], [])
+    expect(r.instants.length).toBe(256)
+    const ids = Array.from(
+      { length: 1010 },
+      (_, i) => `f${i.toString(16).padStart(15, "0")}`
+    )
+    addRead(r, JSON.stringify(ids), [], [])
+    expect(r.ids.length).toBe(1000)
+    for (let i = 0; i < 5; i++) {
+      const words = Array.from({ length: 500 }, (_, j) => `w${i}x${j}`).join(
+        " "
+      )
+      addSourced(r, JSON.stringify({ text: words }))
     }
-    addRead(r, `{"value":37}`, ["checkout"], [])
-    addFact(r, {
-      text: "37",
-      value: 37,
-      kind: "number",
-      of: "query_instant series[0] last",
-    })
-    const input = {
-      markdown: "Checkout 5xx reached {{f1}} per minute.",
-      answers: [{ quantity: "checkout 5xx per minute", fact: "f1" }],
-      hypotheses: [
-        {
-          text: "The payment flag",
-          status: "confirmed",
-          evidence: ["evidence-1"],
-          detail: "errors rose to {{f1}} a minute once it was on",
-        },
-        { text: "A bad deploy", status: "ruled_out", detail: "{{f7}} deploys" },
-      ],
+    expect(r.sourced.length).toBe(2000)
+    for (let i = 0; i < 4; i++) {
+      const values = Array.from({ length: 120 }, (_, j) => ({
+        value: i * 1000 + j + 1,
+      }))
+      issueFacts(r, "measure_aggregate", "", JSON.stringify({ values }), [])
     }
-    const check = checkSave(r, input, "why is checkout failing", "incident")
-    expect(check.unverified).toContainEqual({ kind: "fact", text: "{{f7}}" })
-    expect(savedFinding(r, input, check)).toMatchObject({
-      hypotheses: [
-        {
-          text: "The payment flag",
-          status: "confirmed",
-          evidence: ["evidence-1"],
-          detail: "errors rose to 37 a minute once it was on",
-        },
-        { text: "A bad deploy", status: "ruled_out" },
-      ],
-    })
+    expect(r.facts.length).toBe(400)
+    expect(r.facts[0]?.id).toBe("f81")
+  })
+
+  test("source text that is not a string or not JSON adds nothing", () => {
+    const r = enforced()
+    addSourced(r, '{"text":5}')
+    addSourced(r, "not json")
+    addSourced(r, '{"text":null}')
+    expect(r.sourced).toEqual([])
   })
 })

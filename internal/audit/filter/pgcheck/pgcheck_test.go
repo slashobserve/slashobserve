@@ -1,14 +1,16 @@
 package pgcheck
 
 import (
-	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"os"
-	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/slashobserve/slashobserve/internal/audit/filter"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
@@ -18,492 +20,320 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Main(m))
 }
 
-const schema = `
-CREATE SCHEMA audit_filter_test;
-SET search_path TO audit_filter_test;
-CREATE SEQUENCE audit_events_seq;
-CREATE TABLE audit_events (
-  id             uuid        NOT NULL,
-  seq            bigint      NOT NULL DEFAULT nextval('audit_events_seq'),
-  xid            xid8        NOT NULL DEFAULT pg_current_xact_id(),
-  occurred_at    timestamptz NOT NULL,
-  category       text        NOT NULL,
-  action         text        NOT NULL,
-  outcome        text        NOT NULL CHECK (outcome IN ('success','denied','failed')),
-  reason         text,
-  status         integer,
-  duration_ms    integer,
-  actor_kind     text        NOT NULL CHECK (actor_kind IN ('user','service_account','anonymous','system')),
-  actor_id       uuid,
-  actor_name     text,
-  actor_role     text,
-  initiator      text        NOT NULL CHECK (initiator IN ('person','agent','system')),
-  agent_id       uuid,
-  agent_name     text,
-  run_id         uuid,
-  auth_method    text,
-  credential_id  text,
-  origin         text        NOT NULL,
-  origin_client  text,
-  tool           text,
-  client_ip      inet,
-  user_agent     text,
-  request_id     uuid,
-  trace_id       text,
-  http_method    text,
-  route          text,
-  target_kind    text,
-  target_id      text,
-  target_name    text,
-  folder_id      uuid,
-  dashboard_id   uuid,
-  observation_id uuid,
-  thread_id      uuid,
-  chat_id        uuid,
-  datasource_uid text,
-  data           jsonb       NOT NULL DEFAULT '{}',
-  search         tsvector    NOT NULL,
-  server_id      text        NOT NULL,
-  server_version text        NOT NULL,
-  PRIMARY KEY (occurred_at, id)
-) PARTITION BY RANGE (occurred_at);
-CREATE TABLE audit_events_p PARTITION OF audit_events FOR VALUES FROM ('2000-01-01') TO ('2100-01-01');
-CREATE TABLE users (id uuid PRIMARY KEY, email text NOT NULL);
-`
+const bobby = "Robert'); DROP TABLE canary; --"
 
-const runID = "5b1e0a52-0b7c-4f08-9b1f-6a1d3d6a9a10"
+var payloads = []string{"DROP", "canary", "pg_sleep", "O'Brien", "Robert", `back\slash`, "Zoë", "100%", "ada@example", "IT'S", "Asia/"}
 
-var base = time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-
-type event struct {
-	n          byte
-	category   string
-	action     string
-	outcome    string
-	reason     any
-	status     any
-	duration   any
-	actorKind  string
-	actorName  any
-	initiator  string
-	run        any
-	origin     string
-	tool       any
-	ip         any
-	targetKind any
-	targetID   any
-	datasource any
-	search     string
+type seed struct {
+	tag, actor, action, outcome, reason, kind, ip, origin, tool, targetKind, targetID, targetName, datasource string
+	status, duration                                                                                          int
+	actorID                                                                                                   uuid.UUID
 }
 
-var events = []event{
-	{1, "content", "dashboard.update", "success", nil, 200, 12, "user", "Ishan Dubey", "person", nil, "web", nil, "10.4.1.5", "dashboard", "d1", nil, "dashboard.update Ishan Dubey Checkout health"},
-	{2, "content", "dashboard.update", "denied", "forbidden_role", 403, 30, "user", "Riya", "agent", runID, "mcp", "save_dashboard", "10.5.0.1", "dashboard", "d1", nil, "dashboard.update Riya forbidden_role"},
-	{3, "query", "query.run", "success", nil, 200, 200, "user", "Ishan Dubey", "agent", runID, "mcp", "query_range", "10.5.0.1", nil, nil, "prom", "query.run Ishan Dubey up"},
-	{4, "auth", "auth.login_failed", "denied", "oidc_error", 401, nil, "anonymous", nil, "person", nil, "api", nil, "203.0.113.9", nil, nil, nil, "auth.login_failed"},
-	{5, "content", "dashboard.view", "success", nil, 200, 8, "user", "Riya", "person", nil, "web", nil, "10.4.2.2", "dashboard", "d2", nil, "dashboard.view Riya Checkout health"},
+type checker struct {
+	t      *testing.T
+	sql    *sql.DB
+	window filter.Window
+	seeds  []seed
 }
 
-func eventID(n byte) string {
-	return uuid.UUID{15: n}.String()
-}
-
-func seed(ctx context.Context, t *testing.T, conn *pgx.Conn) {
+func newChecker(t *testing.T) *checker {
 	t.Helper()
-	for _, e := range events {
-		_, err := conn.Exec(ctx, `
-INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_name,
-  initiator, run_id, origin, tool, client_ip, target_kind, target_id, datasource_uid, search, server_id, server_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, to_tsvector('simple', $19::text), 's1', 'test')`,
-			eventID(e.n), base.Add(time.Duration(e.n)*time.Minute), e.category, e.action, e.outcome, e.reason, e.status, e.duration,
-			e.actorKind, e.actorName, e.initiator, e.run, e.origin, e.tool, e.ip, e.targetKind, e.targetID, e.datasource, e.search)
-		if err != nil {
-			t.Fatalf("seed event %d: %v", e.n, err)
+	d := dbtest.New(t)
+	ada := uuid.New()
+	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ($1, 'iss', 'ada', 'ada@example.com', 'Ada', 'editor')`, ada)
+	d.Exec(t, `CREATE TABLE canary (id int)`)
+	now := time.Now().UTC()
+	c := &checker{t: t, sql: d.SQLDB(t), window: filter.Window{From: now.Add(-time.Hour), To: now.Add(time.Minute)}, seeds: []seed{
+		{tag: "ada", actor: "Ada", actorID: ada, action: "dashboard.update", outcome: "success", status: 200, duration: 12, ip: "10.4.0.7", origin: "web",
+			targetKind: "dashboard", targetID: "d1", targetName: "Checkout latency"},
+		{tag: "obrien", actor: "O'Brien", action: "dashboard.view", outcome: "denied", reason: "forbidden_role", status: 403, duration: 3, ip: "2001:db8::1", origin: "cli",
+			targetKind: "dashboard", targetID: "d2", targetName: "It's 100%_done"},
+		{tag: "bobby", actor: bobby, action: "auth.login_failed", outcome: "failed", status: 500, origin: "mcp", tool: "$1; SELECT pg_sleep(10)",
+			targetKind: "folder", targetID: "f1", targetName: `back\slash "quoted"`},
+		{tag: "zoe", actor: "Zoë ✓", action: "query.run", outcome: "success", status: 200, duration: 900, origin: "agent", targetName: "a_b", datasource: "prom"},
+		{tag: "system", kind: "system", action: "job.run", outcome: "unknown", origin: "job", targetName: "axb"},
+	}}
+	for i, s := range c.seeds {
+		d.Exec(t, `INSERT INTO audit_events (id, occurred_at, category, action, outcome, reason, status, duration_ms, actor_kind, actor_id, actor_name, initiator,
+origin, tool, client_ip, credential_id, target_kind, target_id, target_name, datasource_uid, data, server_id, server_version)
+VALUES ($1, $2, 'content', $3, $4, nullif($5, ''), nullif($6, 0), nullif($7, 0), coalesce(nullif($8, ''), 'user'), $9, nullif($10, ''), 'person',
+$11, nullif($12, ''), nullif($13, '')::inet, $14, nullif($15, ''), nullif($16, ''), $17, nullif($18, ''), '{"query":"rate(http_requests_total[5m])"}', 'test', 'test')`,
+			uuid.New(), now.Add(-time.Duration(i+1)*time.Minute), s.action, s.outcome, s.reason, s.status, s.duration, s.kind,
+			uuid.NullUUID{UUID: s.actorID, Valid: s.actorID != uuid.Nil}, s.actor, s.origin, s.tool, s.ip, s.tag, s.targetKind, s.targetID, s.targetName, s.datasource)
+	}
+	return c
+}
+
+func (c *checker) aggregation(what string) func(filter.Aggregation, error) [][]any {
+	return func(a filter.Aggregation, err error) [][]any {
+		c.t.Helper()
+		return c.run(what)(filter.Compiled{SQL: a.SQL, Args: a.Args}, err)
+	}
+}
+
+func (c *checker) run(what string) func(filter.Compiled, error) [][]any {
+	return func(compiled filter.Compiled, err error) [][]any {
+		c.t.Helper()
+		return c.query(what, compiled, err)
+	}
+}
+
+func (c *checker) query(what string, compiled filter.Compiled, err error) [][]any {
+	c.t.Helper()
+	if err != nil {
+		c.t.Fatalf("%s did not compile: %v", what, err)
+	}
+	for _, p := range payloads {
+		if strings.Contains(compiled.SQL, p) {
+			c.t.Fatalf("%s: the SQL holds the caller's text %q:\n%s", what, p, compiled.SQL)
 		}
 	}
-}
-
-func connect(t *testing.T) (context.Context, *pgx.Conn) {
-	t.Helper()
-	d := dbtest.NewUnmigrated(t)
-	ctx := context.Background()
-	conn, err := pgx.Connect(ctx, d.URL())
+	rows, err := c.sql.QueryContext(c.t.Context(), compiled.SQL, compiled.Args...)
 	if err != nil {
-		t.Fatalf("connect: %v", err)
+		c.t.Fatalf("%s failed in Postgres: %v\n%s\n%v", what, err, compiled.SQL, compiled.Args)
 	}
-	t.Cleanup(func() { _ = conn.Close(ctx) })
-	if _, err := conn.Exec(ctx, schema); err != nil {
-		t.Fatalf("create the audit_events table: %v", err)
-	}
-	seed(ctx, t, conn)
-	return ctx, conn
-}
-
-func window() filter.Window {
-	return filter.Window{From: base, To: base.Add(time.Hour)}
-}
-
-func parse(t *testing.T, text string) filter.Query {
-	t.Helper()
-	q, err := filter.Parse(text)
-	if err != nil {
-		t.Fatalf("Parse(%q): %v", text, err)
-	}
-	return q
-}
-
-func values(ctx context.Context, t *testing.T, conn *pgx.Conn, sql string, args []any) [][]any {
-	t.Helper()
-	rows, err := conn.Query(ctx, sql, args...)
-	if err != nil {
-		t.Fatalf("run %s: %v", sql, err)
-	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
+	cols, _ := rows.Columns()
 	var out [][]any
 	for rows.Next() {
-		row, err := rows.Values()
-		if err != nil {
-			t.Fatalf("read a row: %v", err)
+		row := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range row {
+			ptrs[i] = &row[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			c.t.Fatal(err)
 		}
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
-		t.Fatalf("read rows: %v", err)
+		c.t.Fatalf("%s failed in Postgres: %v", what, err)
 	}
 	return out
 }
 
-func rowNumbers(ctx context.Context, t *testing.T, conn *pgx.Conn, c filter.Compiled) []int {
-	t.Helper()
-	var ids []int
-	for _, row := range values(ctx, t, conn, c.SQL, c.Args) {
-		id := row[0].([16]byte)
-		ids = append(ids, int(id[15]))
+func (c *checker) tags(rows [][]any, column int) []string {
+	out := []string{}
+	for _, r := range rows {
+		out = append(out, asText(r[column]))
 	}
-	return ids
-}
-
-func TestRowsRunAndSelectWhatTheQuerySays(t *testing.T) {
-	ctx, conn := connect(t)
-	for _, tc := range []struct {
-		text string
-		want []int
-	}{
-		{"", []int{5, 4, 3, 2, 1}},
-		{"action:dashboard.*", []int{5, 2, 1}},
-		{"action:(query.run or auth.login_failed)", []int{4, 3}},
-		{"outcome:denied", []int{4, 2}},
-		{"not actor:Riya", []int{4, 3, 1}},
-		{"actor:Ishan*", []int{3, 1}},
-		{"client_ip:10.4.0.0/16", []int{5, 1}},
-		{"client_ip:203.0.113.9", []int{4}},
-		{"run_id:" + runID, []int{3, 2}},
-		{"target:dashboard/d1", []int{2, 1}},
-		{"target:dashboard/d*", []int{5, 2, 1}},
-		{"target:dashboard", []int{5, 2, 1}},
-		{"duration_ms:(12 or 30)", []int{2, 1}},
-		{"status >= 400", []int{4, 2}},
-		{"status:403", []int{2}},
-		{"category:con*", []int{5, 2, 1}},
-		{"datasource:prom", []int{3}},
-		{"reason:*", []int{4, 2}},
-		{"occurred_at >= \"2026-11-01T10:03:00Z\"", []int{5, 4, 3}},
-		{"Ishan", []int{3, 1}},
-		{`"Ishan Dubey"`, []int{3, 1}},
-		{"check*", []int{5, 1}},
-		{"not Ishan", []int{5, 4, 2}},
-		{"outcome:success and check*", []int{5, 1}},
-		{`action:dashboard.* and "it's"`, nil},
-		{`"zz'; DROP TABLE audit_events; --"`, nil},
-		{`route:"x'y"`, nil},
-		{`{"query":{"bool":{"filter":[{"term":{"outcome":"denied"}},{"range":{"status":{"gte":401}}}]}}}`, []int{4, 2}},
-		{`{"query":{"terms":{"origin":["mcp","api"]}}}`, []int{4, 3, 2}},
-		{`{"query":{"wildcard":{"action":{"value":"DASHBOARD.*","case_insensitive":true}}}}`, []int{5, 2, 1}},
-		{`{"query":{"wildcard":{"action":"dashboard.v?ew"}}}`, []int{5}},
-		{`{"query":{"wildcard":{"action":"DASHBOARD.*"}}}`, nil},
-		{`{"query":{"exists":{"field":"tool"}}}`, []int{3, 2}},
-		{`{"query":{"bool":{"must_not":[{"exists":{"field":"reason"}}]}}}`, []int{5, 3, 1}},
-		{`{"query":{"match_all":{}}}`, []int{5, 4, 3, 2, 1}},
-		{`{"query":{"match_none":{}}}`, nil},
-		{`{"query":{"multi_match":{"query":"Riya","fields":["actor_name","agent_name"]}}}`, []int{5, 2}},
-		{`{"query":{"query_string":{"query":"Checkout"}}}`, []int{5, 1}},
-		{`{"query":{"term":{"client_ip":"10.5.0.0/16"}}}`, []int{3, 2}},
-		{`{"query":{"bool":{"should":[{"term":{"origin":"web"}},{"term":{"outcome":"denied"}},{"term":{"category":"content"}}],"minimum_should_match":2}}}`, []int{5, 2, 1}},
-		{"lucene: outcome:denied", []int{4, 2}},
-		{"lucene: outcome:(denied OR failed) AND NOT actor:Riya", []int{4}},
-		{"lucene: +outcome:denied origin:api", []int{4, 2}},
-		{"lucene: action:dashboard.*", []int{5, 2, 1}},
-		{"lucene: action:DASHBOARD.*", []int{5, 2, 1}},
-		{"lucene: actor:Ishan*", []int{3, 1}},
-		{"lucene: actor:Ish?n*", []int{3, 1}},
-		{"lucene: act*:Riya", []int{5, 2}},
-		{"lucene: *:Riya", []int{5, 2}},
-		{"lucene: status:[400 TO 499]", []int{4, 2}},
-		{"lucene: status:{401 TO 403]", []int{2}},
-		{"lucene: status:>=401", []int{4, 2}},
-		{"lucene: status:<=200", []int{5, 3, 1}},
-		{"lucene: duration_ms:[10 TO 100]", []int{2, 1}},
-		{"lucene: duration_ms:[100 TO *]", []int{3}},
-		{"lucene: _exists_:reason", []int{4, 2}},
-		{"lucene: NOT _exists_:reason", []int{5, 3, 1}},
-		{"lucene: reason:*", []int{4, 2}},
-		{"lucene: client_ip:10.4.0.0/16", []int{5, 1}},
-		{"lucene: client_ip:203.0.113.9", []int{4}},
-		{"lucene: target:dashboard/d1", []int{2, 1}},
-		{"lucene: target:dashboard", []int{5, 2, 1}},
-		{"lucene: run_id:" + runID, []int{3, 2}},
-		{"lucene: occurred_at:[2026-11-01T10:02:00Z TO 2026-11-01T10:04:00Z]", []int{4, 3, 2}},
-		{"lucene: occurred_at:[2026-11-01T10:02:00Z TO 2026-11-01T10:04:00Z}", []int{3, 2}},
-		{"lucene: Ishan", []int{3, 1}},
-		{`lucene: "Ishan Dubey"`, []int{3, 1}},
-		{"lucene: check*", []int{5, 1}},
-		{"lucene: -Ishan", []int{5, 4, 2}},
-		{`lucene: route:"x'y"`, nil},
-		{`lucene: "zz'; DROP TABLE audit_events; --"`, nil},
-		{`lucene: action:zz\'\;\ DROP`, nil},
-	} {
-		t.Run(tc.text, func(t *testing.T) {
-			c, err := parse(t, tc.text).Rows(window(), filter.Page{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := rowNumbers(ctx, t, conn, c); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("rows = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestRowsPageByKeyset(t *testing.T) {
-	ctx, conn := connect(t)
-	q := parse(t, "")
-	first, err := q.Rows(window(), filter.Page{Limit: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := rowNumbers(ctx, t, conn, first); !reflect.DeepEqual(got, []int{5, 4, 3}) {
-		t.Fatalf("first page = %v, want the page plus one row that shows there is more", got)
-	}
-	cursor := &filter.Cursor{OccurredAt: base.Add(4 * time.Minute), ID: eventID(4)}
-	second, err := q.Rows(window(), filter.Page{After: cursor, Limit: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := rowNumbers(ctx, t, conn, second); !reflect.DeepEqual(got, []int{3, 2, 1}) {
-		t.Fatalf("second page = %v", got)
-	}
-}
-
-func TestWindowBoundsTheRows(t *testing.T) {
-	ctx, conn := connect(t)
-	w := filter.Window{From: base.Add(2 * time.Minute), To: base.Add(4 * time.Minute)}
-	c, err := parse(t, "").Rows(w, filter.Page{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := rowNumbers(ctx, t, conn, c); !reflect.DeepEqual(got, []int{3, 2}) {
-		t.Fatalf("rows = %v", got)
-	}
-}
-
-type aggRow struct {
-	keys    []any
-	count   float64
-	metrics map[string]float64
-}
-
-func aggregate(ctx context.Context, t *testing.T, conn *pgx.Conn, text string) []aggRow {
-	t.Helper()
-	a, err := parse(t, text).Aggregate(window())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return readAggregation(ctx, t, conn, a)
-}
-
-func readAggregation(ctx context.Context, t *testing.T, conn *pgx.Conn, a filter.Aggregation) []aggRow {
-	t.Helper()
-	var out []aggRow
-	for _, row := range values(ctx, t, conn, a.SQL, a.Args) {
-		levels := len(a.Levels)
-		r := aggRow{keys: row[:levels], count: row[levels].(float64), metrics: map[string]float64{}}
-		for i, m := range a.Metrics {
-			if v, ok := row[levels+1+i].(float64); ok {
-				name := m.Name
-				if m.Key != "" {
-					name += "/" + m.Key
-				}
-				r.metrics[name] = v
-			}
-		}
-		out = append(out, r)
-	}
+	slices.Sort(out)
 	return out
 }
 
-func TestAggregateRunsEveryShape(t *testing.T) {
-	ctx, conn := connect(t)
-
-	byMinute := aggregate(ctx, t, conn, `{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1m"}}}}`)
-	if len(byMinute) != 5 || byMinute[0].count != 1 || !byMinute[0].keys[0].(time.Time).Equal(base.Add(time.Minute)) {
-		t.Errorf("date_histogram = %+v", byMinute)
+func asText(v any) string {
+	switch s := v.(type) {
+	case string:
+		return s
+	case []byte:
+		return string(s)
 	}
-
-	byOrigin := aggregate(ctx, t, conn, `{"aggs":{"o":{"terms":{"field":"origin"}}}}`)
-	if len(byOrigin) != 3 || byOrigin[0].keys[0] != "api" || byOrigin[0].count != 1 || byOrigin[1].keys[0] != "mcp" || byOrigin[1].count != 2 || byOrigin[2].keys[0] != "web" {
-		t.Errorf("terms on origin = %+v", byOrigin)
-	}
-
-	top := aggregate(ctx, t, conn, `{"aggs":{"o":{"terms":{"field":"origin","size":2}}}}`)
-	if len(top) != 2 || top[0].keys[0] != "mcp" || top[1].keys[0] != "web" {
-		t.Errorf("top 2 origins = %+v", top)
-	}
-
-	withMetrics := aggregate(ctx, t, conn, `{"aggs":{"o":{"terms":{"field":"origin"},"aggs":{"d":{"avg":{"field":"duration_ms"}},"n":{"value_count":{"field":"status"}}}}}}`)
-	if len(withMetrics) != 3 || withMetrics[1].metrics["d"] != 115 || withMetrics[2].metrics["d"] != 10 || withMetrics[1].metrics["n"] != 2 {
-		t.Errorf("terms with avg and value_count = %+v", withMetrics)
-	}
-	if _, ok := withMetrics[0].metrics["d"]; ok {
-		t.Errorf("an average over no values must be null: %+v", withMetrics[0])
-	}
-
-	nested := aggregate(ctx, t, conn, `{"aggs":{"o":{"terms":{"field":"origin"},"aggs":{"a":{"terms":{"field":"actor_name","size":1}}}}}}`)
-	if len(nested) != 2 || nested[0].keys[0] != "mcp" || nested[0].keys[1] != "Ishan Dubey" || nested[1].keys[0] != "web" || nested[1].keys[1] != "Ishan Dubey" {
-		t.Errorf("terms in terms = %+v", nested)
-	}
-
-	overTime := aggregate(ctx, t, conn, `{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1h"},"aggs":{"o":{"terms":{"field":"origin","size":1},"aggs":{"p":{"percentiles":{"field":"duration_ms","percents":[50]}}}}}}}}`)
-	if len(overTime) != 1 || overTime[0].keys[1] != "mcp" || overTime[0].metrics["p/50"] != 115 {
-		t.Errorf("histogram, terms and percentiles = %+v", overTime)
-	}
-
-	perBucket := aggregate(ctx, t, conn, `{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"2m"},"aggs":{"o":{"terms":{"field":"origin","size":1}}}}}}`)
-	if len(perBucket) != 3 || perBucket[0].keys[1] != "web" || perBucket[1].keys[1] != "mcp" || perBucket[1].count != 2 || perBucket[2].keys[1] != "api" {
-		t.Errorf("the top origin of each two minute bucket = %+v", perBucket)
-	}
-
-	aroundBuckets := aggregate(ctx, t, conn, `{"aggs":{"o":{"terms":{"field":"origin","size":1},"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"2m"},"aggs":{"a":{"terms":{"field":"actor_name","size":1}}}}}}}}`)
-	if len(aroundBuckets) != 1 || aroundBuckets[0].keys[0] != "mcp" || !aroundBuckets[0].keys[1].(time.Time).Equal(base.Add(2*time.Minute)) || aroundBuckets[0].keys[2] != "Ishan Dubey" {
-		t.Errorf("terms, histogram and terms = %+v", aroundBuckets)
-	}
-
-	totals := aggregate(ctx, t, conn, `{"query":{"term":{"category":"content"}},"aggs":{"lo":{"min":{"field":"duration_ms"}},"hi":{"max":{"field":"duration_ms"}},"sum":{"sum":{"field":"duration_ms"}},"who":{"cardinality":{"field":"actor_name"}},"p":{"percentiles":{"field":"duration_ms","percents":[50]}}}}`)
-	if len(totals) != 1 || totals[0].count != 3 || totals[0].metrics["lo"] != 8 || totals[0].metrics["hi"] != 30 || totals[0].metrics["sum"] != 50 || totals[0].metrics["who"] != 2 || totals[0].metrics["p/50"] != 12 {
-		t.Errorf("metrics over content events = %+v", totals)
-	}
-
-	a, err := parse(t, "outcome:denied").Histogram(window(), time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	denied := readAggregation(ctx, t, conn, a)
-	if len(denied) != 2 || !denied[0].keys[0].(time.Time).Equal(base.Add(2*time.Minute)) || !denied[1].keys[0].(time.Time).Equal(base.Add(4*time.Minute)) {
-		t.Errorf("Histogram of denied events = %+v", denied)
-	}
+	return ""
 }
 
-func TestFacetsRunUnderTheQuery(t *testing.T) {
-	ctx, conn := connect(t)
-	facet := func(text, field string) [][2]any {
-		c, err := parse(t, text).Facets(window(), field, 10)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out [][2]any
-		for _, row := range values(ctx, t, conn, c.SQL, c.Args) {
-			out = append(out, [2]any{row[0], row[1]})
+func cell(v any) any {
+	if f, ok := v.(float64); ok {
+		return int64(f)
+	}
+	if s := asText(v); s != "" {
+		return s
+	}
+	return v
+}
+
+func asInt(v any) int64 {
+	switch n := v.(type) {
+	case int64:
+		return n
+	case float64:
+		return int64(n)
+	case []byte:
+		var out int64
+		for _, b := range n {
+			out = out*10 + int64(b-'0')
 		}
 		return out
 	}
-	if got, want := facet("", "actor"), [][2]any{{"Ishan Dubey", int64(2)}, {"Riya", int64(2)}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("actor facet = %v, want %v", got, want)
-	}
-	if got, want := facet("", "origin"), [][2]any{{"mcp", int64(2)}, {"web", int64(2)}, {"api", int64(1)}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("origin facet = %v, want %v", got, want)
-	}
-	if got, want := facet("outcome:denied", "action"), [][2]any{{"auth.login_failed", int64(1)}, {"dashboard.update", int64(1)}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("action facet under outcome:denied = %v, want %v", got, want)
-	}
-	if ips := facet("", "ip"); len(ips) != 4 || ips[0][0] != "10.5.0.1" || ips[0][1] != int64(2) {
-		t.Errorf("ip facet = %v", ips)
+	return -1
+}
+
+func (c *checker) checkTableIntact() {
+	c.t.Helper()
+	var n int
+	if err := c.sql.QueryRowContext(c.t.Context(), `SELECT (SELECT count(*) FROM canary) + (SELECT count(*) FROM audit_events)`).Scan(&n); err != nil || n != len(c.seeds) {
+		c.t.Fatalf("after the queries the canary table and the trail = %d, %v", n, err)
 	}
 }
 
-func TestOneQuestionInThreeFormsReturnsTheSameRows(t *testing.T) {
-	ctx, conn := connect(t)
+func TestEveryFilterRunsInPostgresWithTheCallersTextOnlyInArguments(t *testing.T) {
+	c := newChecker(t)
+	credential := slices.Index(eventColumns(t), "credential_id")
 	for _, tc := range []struct {
-		forms [3]string
-		want  []int
+		text string
+		want []string
 	}{
-		{[3]string{"outcome:denied and status:403", "lucene: outcome:denied AND status:403", `{"query":{"bool":{"filter":[{"term":{"outcome":"denied"}},{"term":{"status":403}}]}}}`}, []int{2}},
-		{[3]string{"outcome:denied or outcome:failed", "lucene: outcome:denied OR outcome:failed", `{"query":{"terms":{"outcome":["denied","failed"]}}}`}, []int{4, 2}},
-		{[3]string{"not actor:Riya", "lucene: NOT actor:Riya", `{"query":{"bool":{"must_not":[{"term":{"actor_name":"Riya"}}]}}}`}, []int{4, 3, 1}},
-		{[3]string{"status >= 400", "lucene: status:>=400", `{"query":{"range":{"status":{"gte":400}}}}`}, []int{4, 2}},
-		{[3]string{"occurred_at:2026-11-01", "lucene: occurred_at:2026-11-01", `{"query":{"term":{"occurred_at":"2026-11-01"}}}`}, []int{5, 4, 3, 2, 1}},
-		{[3]string{"occurred_at:2026-11-02", "lucene: occurred_at:2026-11-02", `{"query":{"term":{"occurred_at":"2026-11-02"}}}`}, nil},
-		{[3]string{"occurred_at <= 2026-11-01", "lucene: occurred_at:<=2026-11-01", `{"query":{"range":{"occurred_at":{"lte":"2026-11-01"}}}}`}, []int{5, 4, 3, 2, 1}},
-		{[3]string{"occurred_at > 2026-11-01", "lucene: occurred_at:>2026-11-01", `{"query":{"range":{"occurred_at":{"gt":"2026-11-01"}}}}`}, nil},
-		{[3]string{"occurred_at >= 2026-11-01", "lucene: occurred_at:>=2026-11-01", `{"query":{"range":{"occurred_at":{"gte":"2026-11-01"}}}}`}, []int{5, 4, 3, 2, 1}},
-		{[3]string{"occurred_at < 2026-11-01", "lucene: occurred_at:<2026-11-01", `{"query":{"range":{"occurred_at":{"lt":"2026-11-01"}}}}`}, nil},
-		{[3]string{"reason:*", "lucene: _exists_:reason", `{"query":{"exists":{"field":"reason"}}}`}, []int{4, 2}},
-		{[3]string{"client_ip:10.4.0.0/16", "lucene: client_ip:10.4.0.0/16", `{"query":{"term":{"client_ip":"10.4.0.0/16"}}}`}, []int{5, 1}},
-		{[3]string{"target:dashboard/d1", "lucene: target:dashboard/d1", `{"query":{"term":{"target":"dashboard/d1"}}}`}, []int{2, 1}},
-		{[3]string{"Ishan", "lucene: Ishan", `{"query":{"multi_match":{"query":"Ishan"}}}`}, []int{3, 1}},
-		{[3]string{"check*", "lucene: check*", `{"query":{"query_string":{"query":"check*"}}}`}, []int{5, 1}},
-		{[3]string{`occurred_at >= "2026-11-01T10:03:00Z"`, `lucene: occurred_at:>="2026-11-01T10:03:00Z"`, `{"query":{"range":{"occurred_at":{"gte":"2026-11-01T10:03:00Z"}}}}`}, []int{5, 4, 3}},
+		{``, []string{"ada", "bobby", "obrien", "system", "zoe"}},
+		{`actor:"O'Brien"`, []string{"obrien"}},
+		{`actor_name:"Robert'); DROP TABLE canary; --"`, []string{"bobby"}},
+		{`target_name:"back\\slash \"quoted\""`, []string{"bobby"}},
+		{`target_name:back\\slash*`, []string{"bobby"}},
+		{`target_name:a_*`, []string{"zoe"}},
+		{`target_name:*100%_*`, []string{"obrien"}},
+		{`tool:"$1; SELECT pg_sleep(10)"`, []string{"bobby"}},
+		{`status >= 400 and not outcome:denied`, []string{"bobby"}},
+		{`ip:10.4.0.0/16 or ip:"2001:db8::1"`, []string{"ada", "obrien"}},
+		{`actor:ada@example.com`, []string{"ada"}},
+		{`actor_email:ADA@EXAMPLE.COM`, []string{"ada"}},
+		{`actor_email:ada@*`, []string{"ada"}},
+		{`duration_ms > 10`, []string{"ada", "zoe"}},
+		{`target:dashboard/d1`, []string{"ada"}},
+		{`target:dashboard`, []string{"ada", "obrien"}},
+		{`not actor_name:*`, []string{"system"}},
+		{`"Zoë"`, []string{"zoe"}},
+		{`checkout`, []string{"ada"}},
+		{`checko*`, []string{"ada"}},
+		{`rate*`, []string{"ada", "bobby", "obrien", "system", "zoe"}},
+		{`action:dashboard.*`, []string{"ada", "obrien"}},
+		{`DROP* TABLE`, []string{"bobby"}},
+		{`occurred_at >= "2000-01-01" and category:content`, []string{"ada", "bobby", "obrien", "system", "zoe"}},
+		{`lucene:actor_name:"O'Brien" AND status:[400 TO 499]`, []string{"obrien"}},
+		{`lucene:+outcome:failed -status:200`, []string{"bobby"}},
+		{`lucene:target_name:back\\slash*`, []string{"bobby"}},
+		{`lucene:actor_name:Robert\'\)*`, []string{"bobby"}},
+		{`{"query":{"term":{"actor_name":"Robert'); DROP TABLE canary; --"}}}`, []string{"bobby"}},
+		{`{"query":{"wildcard":{"target_name":{"value":"IT'S*","case_insensitive":true}}}}`, []string{"obrien"}},
+		{`{"query":{"bool":{"should":[{"term":{"status":403}},{"term":{"status":500}}],"minimum_should_match":1}}}`, []string{"bobby", "obrien"}},
+		{`{"query":{"terms":{"actor_name":["Ada","O'Brien"]}}}`, []string{"ada", "obrien"}},
+		{`{"query":{"range":{"duration_ms":{"gte":3,"lt":900}}}}`, []string{"ada", "obrien"}},
+		{`{"query":{"query_string":{"query":"Robert*","fields":["actor_name"]}}}`, []string{"bobby"}},
+		{`{"query":{"exists":{"field":"datasource*"}}}`, []string{"zoe"}},
+		{`{"query":{"multi_match":{"query":"prom","fields":["datasource_uid","tool"]}}}`, []string{"zoe"}},
+		{`{"query":{"match_phrase":{"actor_name":"Zoë ✓"}}}`, []string{"zoe"}},
+		{`{"query":{"bool":{"must_not":[{"match_all":{}}]}}}`, nil},
 	} {
-		for _, text := range tc.forms {
-			t.Run(text, func(t *testing.T) {
-				c, err := parse(t, text).Rows(window(), filter.Page{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got := rowNumbers(ctx, t, conn, c); !reflect.DeepEqual(got, tc.want) {
-					t.Errorf("rows = %v, want %v", got, tc.want)
-				}
-			})
+		q, err := filter.Parse(tc.text)
+		if err != nil {
+			t.Errorf("%s did not parse: %v", tc.text, err)
+			continue
+		}
+		want := tc.want
+		if want == nil {
+			want = []string{}
+		}
+		rows := c.run(tc.text)(q.Rows(c.window, filter.Page{Limit: filter.MaxRows}))
+		if got := c.tags(rows, credential); !slices.Equal(got, want) {
+			t.Errorf("%s matched %v, want %v", tc.text, got, want)
+		}
+		if n := c.run(tc.text + " count")(q.Count(c.window, 0)); asInt(n[0][0]) != int64(len(want)) {
+			t.Errorf("%s counted %v, want %d", tc.text, n[0][0], len(want))
+		}
+		if got := c.tags(c.run(tc.text+" follow")(q.Follow(c.window, filter.Position{}, filter.MaxRows)), credential); !slices.Equal(got, want) {
+			t.Errorf("%s followed %v, want %v", tc.text, got, want)
+		}
+		var total int64
+		for _, r := range c.run(tc.text + " facets")(q.Facets(c.window, "origin", filter.MaxFacets)) {
+			total += asInt(r[1])
+		}
+		var buckets int64
+		for _, r := range c.aggregation(tc.text + " histogram")(q.Histogram(c.window, time.Minute)) {
+			buckets += asInt(r[1])
+		}
+		if total != int64(len(want)) || buckets != int64(len(want)) {
+			t.Errorf("%s facets %d and histogram %d, want %d", tc.text, total, buckets, len(want))
 		}
 	}
+	c.checkTableIntact()
 }
 
-func TestRowsReadOldestFirstFromAnOffset(t *testing.T) {
-	ctx, conn := connect(t)
-	c, err := parse(t, "").Rows(window(), filter.Page{Limit: 2, Offset: 1, Ascending: true})
+func eventColumns(t *testing.T) []string {
+	t.Helper()
+	compiled, err := filter.Query{}.Rows(filter.Window{From: time.Unix(0, 0), To: time.Unix(1, 0)}, filter.Page{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := rowNumbers(ctx, t, conn, c); !reflect.DeepEqual(got, []int{2, 3, 4}) {
-		t.Fatalf("rows = %v, want the oldest skipped and the page plus one", got)
-	}
+	return compiled.Columns
 }
 
-func TestCountMatchesUpToTheCap(t *testing.T) {
-	ctx, conn := connect(t)
+func TestEveryAggregationRunsInPostgres(t *testing.T) {
+	c := newChecker(t)
 	for _, tc := range []struct {
 		text string
-		upTo int
-		want int64
+		want []string
 	}{
-		{"", 0, 5},
-		{"", 3, 3},
-		{"outcome:denied", 0, 2},
+		{`{"aggs":{"o":{"terms":{"field":"outcome","order":{"_key":"asc"}}}}}`, []string{"denied 1", "failed 1", "success 2", "unknown 1"}},
+		{`{"aggs":{"o":{"terms":{"field":"actor_name","size":2,"order":{"_count":"desc"}}}}}`, []string{"Ada 1", "O'Brien 1"}},
+		{`{"query":{"term":{"actor_name":"Robert'); DROP TABLE canary; --"}},"aggs":{"x\"; DROP TABLE canary; --":{"terms":{"field":"target_kind"}}}}`, []string{"folder 1"}},
+		{`{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1h","time_zone":"Asia/Kolkata"},
+			"aggs":{"a":{"terms":{"field":"action","order":{"_key":"desc"}},"aggs":{"ip":{"terms":{"field":"client_ip"},
+				"aggs":{"p":{"percentiles":{"field":"duration_ms","percents":[50,99.9]}},
+					"c":{"cardinality":{"field":"actor_name"}},"v":{"value_count":{"field":"status"}},"s":{"sum":{"field":"duration_ms"}},
+					"lo":{"min":{"field":"status"}},"hi":{"max":{"field":"status"}},"m":{"avg":{"field":"duration_ms"}}}}}}}}}}`, nil},
+		{`{"aggs":{"d":{"date_histogram":{"field":"occurred_at","calendar_interval":"day","time_zone":"America/Argentina/Buenos_Aires"}}}}`, nil},
+		{`{"aggs":{"d":{"date_histogram":{"field":"occurred_at","fixed_interval":"30s","time_zone":"Etc/GMT-14"}}}}`, nil},
+		{`{"query":{"wildcard":{"target_name":"*%*"}},"aggs":{"n":{"count":{"field":"id"}},"x":{"max":{"field":"status"}}}}`, []string{"1 1"}},
 	} {
-		c, err := parse(t, tc.text).Count(window(), tc.upTo)
+		q, err := filter.Parse(tc.text)
 		if err != nil {
-			t.Fatal(err)
+			t.Errorf("%s did not parse: %v", tc.text, err)
+			continue
 		}
-		var n int64
-		if err := conn.QueryRow(ctx, c.SQL, c.Args...).Scan(&n); err != nil || n != tc.want {
-			t.Errorf("Count(%q, %d) = %d, %v; want %d", tc.text, tc.upTo, n, err, tc.want)
+		rows := c.aggregation(tc.text)(q.Aggregate(c.window))
+		if tc.want == nil {
+			continue
 		}
+		var got []string
+		for _, r := range rows {
+			got = append(got, fmt.Sprint(cell(r[0]), " ", cell(r[1])))
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+	c.checkTableIntact()
+}
+
+func TestEveryZoneGoAcceptsIsAZonePostgresKnows(t *testing.T) {
+	c := newChecker(t)
+	for _, zone := range []string{"Europe/Berlin", "US/Pacific", "EST5EDT", "Etc/GMT+12", "Asia/Kathmandu", "America/Indiana/Indianapolis", "GMT0", "Zulu", "Etc/UTC"} {
+		if _, err := filter.NamedZone(zone); err != nil {
+			continue
+		}
+		q, err := filter.Parse(`{"aggs":{"d":{"date_histogram":{"field":"occurred_at","fixed_interval":"1d","time_zone":"` + zone + `"}}}}`)
+		if err != nil {
+			t.Errorf("%s: %v", zone, err)
+			continue
+		}
+		c.aggregation(zone)(q.Aggregate(c.window))
 	}
 }
 
-func TestDateHistogramBucketsStartAtLocalMidnight(t *testing.T) {
-	ctx, conn := connect(t)
-	rows := aggregate(ctx, t, conn, `{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1d","time_zone":"Asia/Kolkata"}}}}`)
-	want := time.Date(2026, 10, 31, 18, 30, 0, 0, time.UTC)
-	if len(rows) != 1 || !rows[0].keys[0].(time.Time).Equal(want) || rows[0].count != 5 {
-		t.Fatalf("rows = %+v, want one bucket at %s holding all five events", rows, want)
+func TestAdversarialInputIsRefusedBeforeAnySQLIsBuilt(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		`{"query":{"term":{"actor_name; DROP TABLE canary":"x"}}}`,
+		`{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1h","time_zone":"UTC'; DROP TABLE canary; --"}}}}`,
+		`{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1h","time_zone":"../../etc/passwd"}}}}`,
+		`{"aggs":{"t":{"date_histogram":{"field":"occurred_at; DROP TABLE canary","fixed_interval":"1h"}}}}`,
+		`{"aggs":{"t":{"date_histogram":{"field":"occurred_at","fixed_interval":"1h; DROP TABLE canary"}}}}`,
+		`{"aggs":{"t":{"terms":{"field":"actor_name","order":{"_key":"asc; DROP TABLE canary"}}}}}`,
+		`{"aggs":{"t":{"terms":{"field":"actor_name","size":"1; DROP TABLE canary"}}}}`,
+		`{"aggs":{"p":{"percentiles":{"field":"duration_ms","percents":["50); DROP TABLE canary; --"]}}}}`,
+		`{"query":{"exists":{"field":"*; DROP TABLE canary"}}}`,
+		`{"query":{"range":{"status":{"gte":"1; DROP TABLE canary"}}}}`,
+		`{"query":{"term":{"id":"x'::uuid; DROP TABLE canary; --"}}}`,
+		`{"query":{"term":{"client_ip":"10.0.0.1'; DROP TABLE canary; --"}}}`,
+		`{"query":{"query_string":{"query":"a' OR '1'='1"}}}`,
+		`status:"1 OR 1=1"`,
+		`occurred_at > "now(); DROP TABLE canary"`,
+		`run:"'; DROP TABLE canary; --"`,
+		`category:"content' OR 'x'='x"`,
+		`lucene:status:[1 TO "2; DROP TABLE canary"]`,
+		strings.Repeat("a", 64*1024+1),
+	} {
+		var parse *filter.Error
+		if _, err := filter.Parse(text); !errors.As(err, &parse) {
+			t.Errorf("%.80s = %v, want a parse error", text, err)
+		}
 	}
 }

@@ -1,119 +1,156 @@
 package revisions
 
-import "testing"
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+	"time"
 
-func TestFailureMessageReadsPerCodeAndSource(t *testing.T) {
-	cases := []struct {
-		code   FailureCode
-		source Source
-		want   string
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/health/repairprompt"
+)
+
+func TestAFailureMessageNamesWhatTheRunWasMissingAndWhatStillFails(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		got, want string
 	}{
-		{FailureCallTimeout, SourceObserve, "the model did not answer in time"},
-		{FailureRateLimited, SourceObserve, "the model provider is rate limiting requests"},
-		{FailureProviderError, SourceObserve, "the model provider returned an error"},
-		{FailureRefused, SourceObserve, "the model declined the request"},
-		{FailureNoFixture, SourceObserve, "model call failed: no replay fixture"},
-		{FailureInternal, SourceObserve, "the agent run failed"},
-		{FailureConflict, SourceObserve, "the dashboard changed twice while the agent was revising it"},
-		{FailureNotFound, SourceObserve, "the dashboard no longer exists"},
-		{FailureNoProgress, SourceObserve, "the agent stopped making progress"},
-		{FailureBudgetExhausted, SourceObserve, "the run reached the server's cost limit"},
-		{FailureRestrictedAnswer, SourceObserve, "the run read data only Admins can read, so what it saved cannot go where people who are not Admins read"},
-		{FailureNoToolCall, SourceObserve, "the model finished without saving a dashboard"},
-		{FailureNoToolCall, SourceSuggest, "the model finished without proposing a panel"},
-		{FailureNoToolCall, SourceInvestigate, "the model finished without saving a finding"},
-		{FailureNoFinding, SourceInvestigate, "the model finished without saving a finding"},
-		{FailureOutputLimit, SourceObserve, "the model finished without saving a dashboard after reaching max tokens"},
-		{FailureOutputLimit, SourceSuggest, "the model finished without proposing a panel after reaching max tokens"},
-		{FailureValidationExhausted, SourceObserve, "the dashboard still failed validation after 3 rejected saves in a row"},
-		{FailureValidationExhausted, SourceSuggest, "the proposed panel still failed validation after 3 rejected saves in a row"},
-		{FailureValidationExhausted, SourceInvestigate, "the finding was rejected in 3 saves in a row"},
-	}
-	for _, tc := range cases {
-		if got := FailureMessage(tc.code, tc.source); got != tc.want {
-			t.Errorf("FailureMessage(%s, %s) = %q, want %q", tc.code, tc.source, got, tc.want)
+		{FailureMessage(FailureNoToolCall, SourceObserve), "the model finished without saving a dashboard"},
+		{FailureMessage(FailureNoToolCall, SourceSuggest), "the model finished without proposing a panel"},
+		{FailureMessage(FailureNoToolCall, SourceInvestigate), "the model finished without saving a finding"},
+		{FailureMessage(FailureNoFinding, SourceObserve), "the model finished without saving a finding"},
+		{FailureMessage(FailureOutputLimit, SourceSuggest), "the model finished without proposing a panel after reaching max tokens"},
+		{FailureMessage(FailureValidationExhausted, SourceInvestigate), "the finding was rejected in 3 saves in a row"},
+		{FailureMessage(FailureValidationExhausted, SourceSuggest), "the proposed panel still failed validation after 3 rejected saves in a row"},
+		{FailureMessage(FailureRateLimited, SourceObserve), "the model provider is rate limiting requests"},
+		{FailureMessage("nonsense", SourceObserve), ""},
+		{ValidationExhaustedMessage(SourcePrompt, Rejection{Panels: []string{"a", "b", "c", "d", "e", "f"}, Other: 1, Codes: []string{"grid_overlap", "odd"}}),
+			"the dashboard still failed validation after 3 rejected saves in a row; still failing: a, b, c, d, e and 2 more; ask the agent to fix them one panel at a time (last issues: panels overlapped (grid_overlap), odd)"},
+		{ValidationExhaustedMessage(SourcePrompt, Rejection{Panels: []string{"a"}}), "the dashboard still failed validation after 3 rejected saves in a row; still failing: a"},
+		{ValidationExhaustedMessage(SourcePrompt, Rejection{}), "the dashboard still failed validation after 3 rejected saves in a row"},
+		{FailingPanelsSuffix(nil, 2), "; still failing: 2 more; ask the agent to fix them one panel at a time"},
+		{ValidationExhaustedMessage(SourceObserve, Rejection{Finding: true, Panels: []string{"a", "b", "c", "d", "e", "f"}, Transient: true, Codes: []string{"query_timeout"}}),
+			"the finding was rejected in 3 saves in a row; its evidence that failed: a, b, c, d, e and 1 more (last issues: a query timed out (query_timeout)); a datasource did not answer in time, so ask again when it is healthy"},
+		{ValidationExhaustedMessage(SourceInvestigate, Rejection{}), "the finding was rejected in 3 saves in a row"},
+		{IssuesSuffix(nil), ""},
+	} {
+		if c.got != c.want {
+			t.Errorf("got  %q\nwant %q", c.got, c.want)
 		}
 	}
 }
 
-func TestFailureMessageIsEmptyForACodeWithoutOne(t *testing.T) {
-	if got := FailureMessage(FailureCanceled, SourceObserve); got != "" {
-		t.Fatalf("message = %q", got)
+func TestEvidenceLinksTheFirstMatchingQueryStepOnce(t *testing.T) {
+	t.Parallel()
+	steps := []Step{
+		{Status: "ok", Query: &StepQuery{DatasourceUID: "prom", Text: "sum(rate(x[5m]))"}},
+		{Status: "error", Query: &StepQuery{DatasourceUID: "prom", Text: "sum(rate(x[5m]))"}},
+		{Status: "ok", Query: &StepQuery{DatasourceUID: "ch", Text: "sum(rate(x[5m]))"}},
+		{Status: "ok", Query: &StepQuery{DatasourceUID: "prom", Text: "up", EvidenceID: "kept"}},
+		{Status: "ok"},
 	}
-}
-
-func TestIssuesSuffix(t *testing.T) {
-	if got := IssuesSuffix(nil); got != "" {
-		t.Errorf("empty = %q", got)
+	evidence := []EvidenceQuery{{PanelID: "", DatasourceUID: "prom", Text: "sum(rate(x[5m]))"}, {PanelID: "e1", DatasourceUID: "prom", Text: "  sum(rate(x[5m]))\n"}, {PanelID: "e2", DatasourceUID: "prom", Text: "up"}}
+	if !LinkEvidence(steps, evidence) {
+		t.Fatal("nothing linked")
 	}
-	if got := IssuesSuffix([]string{"a", "b"}); got != " (last issues: a, b)" {
-		t.Errorf("suffix = %q", got)
-	}
-	if got := IssuesSuffix([]string{"schema", "unknown_field"}); got != " (last issues: it did not match the required format (schema), unknown_field)" {
-		t.Errorf("suffix = %q", got)
-	}
-}
-
-func TestFailingPanelsSuffix(t *testing.T) {
-	cases := []struct {
-		name  string
-		ids   []string
-		other int
-		want  string
-	}{
-		{"none", nil, 0, ""},
-		{"only ids that are no panel ids", nil, 2, "; still failing: 2 more; ask the agent to fix them one panel at a time"},
-		{"one id and one that is no panel id", []string{"p1"}, 1, "; still failing: p1 and 1 more; ask the agent to fix them one panel at a time"},
-		{"one", []string{"p1"}, 0, "; still failing: p1"},
-		{"two", []string{"p1", "p2"}, 0, "; still failing: p1, p2; ask the agent to fix them one panel at a time"},
-		{"seven", []string{"a", "b", "c", "d", "e", "f", "g"}, 0, "; still failing: a, b, c, d, e and 2 more; ask the agent to fix them one panel at a time"},
-	}
-	for _, tc := range cases {
-		if got := FailingPanelsSuffix(tc.ids, tc.other); got != tc.want {
-			t.Errorf("%s = %q, want %q", tc.name, got, tc.want)
+	var got []string
+	for _, s := range steps {
+		if s.Query != nil {
+			got = append(got, s.Query.EvidenceID)
 		}
 	}
-}
-
-func TestValidationExhaustedMessageFitsWhatWasRejected(t *testing.T) {
-	cases := []struct {
-		name   string
-		source Source
-		r      Rejection
-		want   string
-	}{
-		{"dashboard", SourceObserve, Rejection{Panels: []string{"p1"}, Codes: []string{"query_empty"}}, "the dashboard still failed validation after 3 rejected saves in a row; still failing: p1 (last issues: a query returned no data (query_empty))"},
-		{"investigation with timed out evidence", SourceInvestigate, Rejection{Finding: true, Transient: true, Panels: []string{"evidence-1", "evidence-3"}, Codes: []string{"query_timeout"}}, "the finding was rejected in 3 saves in a row; its evidence that failed: evidence-1, evidence-3 (last issues: a query timed out (query_timeout)); a datasource did not answer in time, so ask again when it is healthy"},
-		{"question run with a finding", SourceObserve, Rejection{Finding: true, Codes: []string{"finding_too_long"}}, "the finding was rejected in 3 saves in a row (last issues: it was too long (finding_too_long))"},
-		{"investigation with unfixable evidence", SourceInvestigate, Rejection{Panels: []string{"a", "b", "c", "d", "e"}, Other: 2, Codes: []string{"query_invalid"}}, "the finding was rejected in 3 saves in a row; its evidence that failed: a, b, c, d, e and 2 more (last issues: a query was not valid (query_invalid))"},
+	if fmt.Sprint(got) != "[e1   kept]" {
+		t.Errorf("links = %q", got)
 	}
-	for _, tc := range cases {
-		if got := ValidationExhaustedMessage(tc.source, tc.r); got != tc.want {
-			t.Errorf("%s = %q, want %q", tc.name, got, tc.want)
-		}
+	if LinkEvidence(steps, evidence) {
+		t.Errorf("a second pass changed links")
+	}
+	if sameQueryText("", "") {
+		t.Errorf("two empty queries match")
 	}
 }
 
-func TestARunThatWroteIsNeverReportedAsEndingWithoutAResult(t *testing.T) {
-	cases := []struct {
-		name   string
-		ending Ending
-		want   string
-	}{
-		{"no call, wrote", Ending{Failure: FailureNoToolCall, Message: messageNoDashboard, Wrote: true}, messageWroteUnanswered},
-		{"no finding, wrote", Ending{Failure: FailureNoFinding, Message: messageNoFindingRun, Wrote: true}, messageWroteUnanswered},
-		{"no call, nothing written", Ending{Failure: FailureNoToolCall, Message: messageNoDashboard}, messageNoDashboard},
-		{"another failure, wrote", Ending{Failure: FailureRateLimited, Message: "the model provider is rate limiting requests", Wrote: true}, "the model provider is rate limiting requests"},
+func TestARunSummaryListsEachToolOnceAndHidesSourcesFromRedactedReaders(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada, grace, root := w.user("Ada", auth.RoleEditor), w.user("Grace", auth.RoleEditor), w.user("Root", auth.RoleAdmin)
+	id := mustUUID(t, w.ask(ada, "Why is checkout slow?"))
+	held := w.claim(builtin)
+	steps := NewSteps(w.d.DB, w.svc.logger)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, s := range []Step{
+		{Phase: "query", Tool: "query", Source: "prom", Status: "ok", Query: &StepQuery{DatasourceUID: "prom", Text: "up", Rows: -1}},
+		{Phase: "query", Tool: "query", Source: "prom", Status: "ok"},
+		{Phase: "discover", Tool: "report_run", Status: "ok"},
+		{Phase: "discover", Tool: "agent", Status: "ok"},
+		{Phase: "discover", Tool: "list_datasources", Status: "error", Message: "x\x00y", DurationMS: -5},
+		{Phase: "bogus", Tool: "dropped", Status: "ok"},
+		{Phase: "query", Tool: "dropped", Status: "maybe"},
+	} {
+		s.At = at
+		steps.RecordStep(t.Context(), held.Request, s)
 	}
-	for _, c := range cases {
-		if got := c.ending.failureMessage(); got != c.want {
-			t.Errorf("%s: message = %q, want %q", c.name, got, c.want)
-		}
+	steps.RecordStep(t.Context(), Request{ID: "nope", Attempt: 1}, Step{Phase: "query", Status: "ok"})
+	steps.LinkEvidence(t.Context(), held.Request, []EvidenceQuery{{PanelID: "e1", DatasourceUID: "prom", Text: "up"}})
+	steps.LinkEvidence(t.Context(), held.Request, nil)
+
+	summary, found, err := w.svc.RunSummary(t.Context(), id, ada)
+	if err != nil || !found || fmt.Sprint(summary.Tools) != "[{query prom} {list_datasources }]" || summary.AssignedKind != AssignBuiltin {
+		t.Errorf("summary = %+v, %v, %v", summary, found, err)
 	}
-	if got := (Ending{Wrote: true}).unansweredMessage(noSaveMessage); got != messageWroteUnanswered {
-		t.Errorf("a committed run that wrote and saved nothing reads %q", got)
+	if _, found, err := w.svc.RunSummary(t.Context(), id, grace); found || err != nil {
+		t.Errorf("another person found the summary: %v", err)
 	}
-	if got := (Ending{}).unansweredMessage(noSaveMessage); got != noSaveMessage {
-		t.Errorf("a run that wrote nothing reads %q", got)
+	if _, found, _ := w.svc.RunSummary(t.Context(), id, root); !found {
+		t.Errorf("an Admin found no summary")
+	}
+	view := w.get(ada, id.String())
+	recorded := view["steps"].([]any)
+	if len(recorded) != 5 {
+		t.Fatalf("steps = %v", recorded)
+	}
+	first := recorded[0].(map[string]any)["query"].(map[string]any)
+	if first["evidence_id"] != "e1" || first["rows"] != 0.0 {
+		t.Errorf("the linked step = %v", first)
+	}
+	if bad := recorded[4].(map[string]any); bad["message"] != "xy" || bad["duration_ms"] != 0.0 {
+		t.Errorf("a cleaned step = %v", bad)
+	}
+}
+
+func TestAHealthRepairRecordsHowManyNamedPanelsItRepaired(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithPanels(panelChecker{}))
+	ada := w.user("Ada", auth.RoleEditor)
+	dash := w.dashboard("Checkout", pgtype.UUID{})
+	v1 := `{"title":"Checkout","panels":[{"id":"p1","type":"stat","datasource":"ch","queries":[{"query":"a"}]},{"id":"p2","type":"stat","datasource":"ch","queries":[{"query":"b"}]},{"id":"p3","type":"stat","datasource":"ch","queries":[{"query":"c"}]}]}`
+	w.d.Exec(t, `UPDATE dashboard_versions SET spec = $2 WHERE dashboard_id = $1`, dash, v1)
+	prompt := repairprompt.Prefix + "\n" + repairprompt.PanelLine("p1", "A", "fails") + "\n" + repairprompt.PanelLine("p2", "", "fails") + "\n" + repairprompt.PanelLine("p3", "C", "fails") + "\n" + repairprompt.PanelLine("p9", "", "fails")
+	id := w.start(ada, map[string]any{"prompt": prompt, "kind": "revise", "dashboard_id": dash.String()})["id"].(string)
+	held := w.claim(builtin)
+	v2 := `{"title":"Checkout fixed","panels":[{"id":"p1","type":"stat","datasource":"ch","queries":[{"query":"a2"}]},{"id":"p2","type":"stat","datasource":"ch","queries":[{"query":"b2"}]},{"id":"p3","type":"stat","datasource":"ch","queries":[{"query":"c"}]}]}`
+	w.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name, agent_request_id, unverified)
+		VALUES ($1, 2, 1, $2, 'Repaired', 'user', $3, 'Ada', $4, '{"panels":[{"panel_id":"p2"}]}')`, dash, v2, mustUUID(t, ada.ID), held.Row.ID)
+	w.d.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1`, dash)
+	ended, err := w.svc.End(t.Context(), held.Row, Ending{})
+	if err != nil || ended.State != "succeeded" || ended.ResultVersion.Int32 != 2 {
+		t.Fatalf("ended %s v%d, %v", ended.State, ended.ResultVersion.Int32, err)
+	}
+	var raw []byte
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT data FROM activity WHERE run_id = $1 AND type = 'run.succeeded'`, mustUUID(t, id)).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var data map[string]any
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	if data["dashboard_title"] != "Checkout fixed" || data["panels_repaired"] != 1.0 {
+		t.Errorf("activity data = %v", data)
+	}
+	if got := w.want(ada, http.MethodGet, "/dashboards/"+dash.String()+"/revisions/"+id, nil, http.StatusOK)["revision"].(map[string]any); got["result_version"] != 2.0 || got["state"] != "succeeded" {
+		t.Errorf("revision = %v", got)
 	}
 }

@@ -1,72 +1,63 @@
 import { describe, expect, it } from "vitest"
 
-import { defined } from "@/panels/must"
+import { frame, num, str } from "@/test/panel-frames"
 
-import type { PreparedFrame } from "./names"
 import { configProps, rowsToFields } from "./rows-to-fields"
 
-const rows: PreparedFrame = {
-  ref: "A",
-  name: "info",
-  labels: { job: "x" },
-  fields: [
-    { name: "Field", type: "string", values: ["cpu", "mem"] },
-    { name: "Value", type: "number", values: [10, 20] },
-    { name: "Unit", type: "string", values: ["percent", "bytes"] },
-    { name: "Max", type: "number", values: [100, 64] },
-  ],
-}
-
-describe("rowsToFields", () => {
-  it("turns each row into a field of its own", () => {
-    const [out] = rowsToFields([rows], { type: "rowsToFields" })
-    defined(out)
-    expect(out.labels).toBeUndefined()
-    expect(out.fields).toEqual([
-      { name: "cpu", type: "number", values: [10] },
-      { name: "mem", type: "number", values: [20] },
-    ])
-  })
-
-  it("reads config from the mapped columns", () => {
-    const [out] = rowsToFields([rows], {
-      type: "rowsToFields",
-      mappings: [
-        { field: "Field", to: "name" },
-        { field: "Value", to: "value" },
-        { field: "Unit", to: "unit" },
-        { field: "Max", to: "max" },
-      ],
-    })
-    defined(out)
-    expect(out.fields.map((field) => field.config)).toEqual([
-      { unit: "percent", max: 100 },
-      { unit: "bytes", max: 64 },
-    ])
-  })
-
-  it("leaves a frame without a name column alone", () => {
-    const numbers: PreparedFrame = {
-      ref: "A",
-      fields: [{ name: "n", type: "number", values: [1] }],
-    }
-    expect(rowsToFields([numbers], { type: "rowsToFields" })).toEqual([numbers])
-  })
-})
-
-describe("configProps", () => {
-  it("keeps valid values and drops the rest", () => {
+describe("rows to fields", () => {
+  it("reads numbers from numbers and text, and units from text", () => {
     expect(
       configProps([
-        ["min", "5"],
-        ["max", "x"],
-        ["decimals", 2.5],
-        ["unit", ""],
-        ["color", "#ff0000"],
-        ["displayName", "CPU"],
+        ["min", 1],
+        ["max", " 9 "],
+        ["unit", "ms"],
       ])
-    ).toEqual({ min: 5, color: "#ff0000", displayName: "CPU" })
-    expect(configProps([["decimals", 3]])).toEqual({ decimals: 3 })
-    expect(configProps([["unit", null]])).toBeUndefined()
+    ).toEqual({ min: 1, max: 9, unit: "ms" })
+  })
+
+  it.each<[unknown]>([[" "], ["x"], [null], [Infinity]])(
+    "ignores a limit of %o",
+    (value) => {
+      expect(configProps([["min", value]])).toBeUndefined()
+    }
+  )
+
+  it.each([[-1], [11], [1.5]])("ignores %d decimals", (value) => {
+    expect(configProps([["decimals", value]])).toBeUndefined()
+  })
+
+  it("keeps whole decimals up to ten and ignores empty text", () => {
+    expect(
+      configProps([
+        ["decimals", 10],
+        ["unit", ""],
+      ])
+    ).toEqual({ decimals: 10 })
+  })
+
+  it("takes the first other field as the value when none is a number", () => {
+    const [out] = rowsToFields(
+      [frame([str("name", ["a", null]), str("state", ["up", "down"])])],
+      { type: "rowsToFields" }
+    )
+    expect(out?.fields).toEqual([
+      { name: "a", type: "string", values: ["up"] },
+      { name: "", type: "string", values: ["down"] },
+    ])
+  })
+
+  it("leaves a frame without a value column as it is", () => {
+    const wire = frame([str("name", ["a"])])
+    expect(rowsToFields([wire], { type: "rowsToFields" })[0]?.fields).toEqual(
+      wire.fields
+    )
+  })
+
+  it("takes the first number as the value after the name column", () => {
+    const [out] = rowsToFields(
+      [frame([num("n", [5]), str("name", ["cpu"]), num("v", [7])])],
+      { type: "rowsToFields" }
+    )
+    expect(out?.fields).toEqual([{ name: "cpu", type: "number", values: [5] }])
   })
 })

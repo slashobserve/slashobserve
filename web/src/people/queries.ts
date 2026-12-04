@@ -17,7 +17,7 @@ export type User =
 const pageSize = 100
 const maxPages = 100
 
-export function byNameThenId(a: User, b: User): number {
+function byNameThenId(a: User, b: User): number {
   return (
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
     a.email.localeCompare(b.email, undefined, { sensitivity: "base" }) ||

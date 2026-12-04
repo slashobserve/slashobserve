@@ -119,7 +119,7 @@ export type BlockTarget = {
   save: (panel: EditablePanel) => Promise<unknown>
 }
 
-export type EditorTarget = DashboardTarget | BlockTarget
+type EditorTarget = DashboardTarget | BlockTarget
 
 const blockIssuePointer = "/panel"
 

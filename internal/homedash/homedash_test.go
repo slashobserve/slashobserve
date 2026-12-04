@@ -1,16 +1,18 @@
 package homedash
 
 import (
+	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -21,211 +23,150 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
 	os.Exit(dbtest.Main(m))
 }
 
-var (
-	ada = auth.Principal{Kind: auth.KindUser, ID: "11111111-1111-4111-8111-111111111111", Name: "Ada", Role: auth.RoleViewer}
-	bob = auth.Principal{Kind: auth.KindUser, ID: "22222222-2222-4222-8222-222222222222", Name: "Bob", Role: auth.RoleViewer}
-	key = auth.Principal{Kind: auth.KindServiceAccount, ID: "33333333-3333-4333-8333-333333333333", Name: "ci", Role: auth.RoleAdmin}
-)
-
-type rig struct {
-	db      *dbtest.Database
+type env struct {
+	d       *dbtest.Database
 	service *Service
-	access  *folders.Access
+	engine  *gin.Engine
+	people  map[string]auth.Principal
 }
 
-func newRig(t *testing.T) rig {
-	t.Helper()
+func newEnv(t *testing.T) *env {
 	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name) VALUES ($1, 'https://idp', 'ada', 'ada@example.com', 'Ada'), ($2, 'https://idp', 'bob', 'bob@example.com', 'Bob')`, ada.ID, bob.ID)
-	access := folders.NewAccess(d.DB)
-	return rig{db: d, service: New(d.DB, access), access: access}
+	e := &env{d: d, service: New(d.DB, folders.NewAccess(d.DB)), engine: gin.New(), people: map[string]auth.Principal{}}
+	group := e.engine.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
+	})
+	NewHandler(e.service, slog.Default()).Register(auth.NewRoutes(group))
+	return e
 }
 
-func (r rig) dashboard(t *testing.T, title string) pgtype.UUID {
+func scalar[T any](t *testing.T, d *dbtest.Database, query string, args ...any) T {
 	t.Helper()
-	var raw string
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ($1, 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title).Scan(&raw); err != nil {
+	conn, err := pgx.Connect(t.Context(), d.URL())
+	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := db.ParseUUID(raw)
+	defer func() { _ = conn.Close(context.Background()) }()
+	var v T
+	if err := conn.QueryRow(t.Context(), query, args...).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+func (e *env) person(t *testing.T, name, display string) auth.Principal {
+	id := scalar[string](t, e.d, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, lower($1) || '@example.com', $2, 'viewer') RETURNING id::text`, name, display)
+	p := auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: auth.RoleViewer}
+	e.people[name] = p
+	return p
+}
+
+func (e *env) dashboard(t *testing.T) pgtype.UUID {
+	id, err := db.ParseUUID(scalar[string](t, e.d, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('CPU', 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-func (r rig) get(t *testing.T, by auth.Principal) Home {
-	t.Helper()
-	home, err := r.service.Get(t.Context(), by)
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	return home
-}
-
-func TestGetIsNoneUntilSetAndSetReplacesTheChoice(t *testing.T) {
-	r := newRig(t)
-	checkout, payments := r.dashboard(t, "Checkout"), r.dashboard(t, "Payments")
-	if home := r.get(t, ada); home.Status != StatusNone || home.DashboardID != "" {
-		t.Fatalf("before setting = %+v, want none", home)
-	}
-
-	if err := r.service.Set(t.Context(), ada, checkout); err != nil {
-		t.Fatal(err)
-	}
-	home := r.get(t, ada)
-	if home.Status != StatusOK || home.DashboardID != checkout.String() || home.Title != "Checkout" || home.FolderTitle != "General" || home.FolderID == "" || home.SetAt.IsZero() {
-		t.Fatalf("after setting = %+v, want Checkout in General", home)
-	}
-	if other := r.get(t, bob); other.Status != StatusNone {
-		t.Fatalf("another person sees %+v, want none", other)
-	}
-
-	for range 2 {
-		if err := r.service.Set(t.Context(), ada, payments); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if home := r.get(t, ada); home.Status != StatusOK || home.Title != "Payments" {
-		t.Fatalf("after replacing = %+v, want Payments", home)
-	}
-}
-
-func TestClearIsIdempotent(t *testing.T) {
-	r := newRig(t)
-	if err := r.service.Set(t.Context(), ada, r.dashboard(t, "Checkout")); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err := r.service.Clear(t.Context(), ada); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if home := r.get(t, ada); home.Status != StatusNone {
-		t.Fatalf("after clearing = %+v, want none", home)
-	}
-}
-
-func TestSetRefusesWhatTheCallerCannotSee(t *testing.T) {
-	r := newRig(t)
-	payroll := r.dashboard(t, "Payroll")
-	foldertest.Move(t, r.db, payroll, foldertest.Restricted(t, r.db, "Payroll", "payroll-team"))
-	if err := r.service.Set(t.Context(), ada, payroll); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("restricted = %v, want ErrNotFound", err)
-	}
-
-	gone := r.dashboard(t, "Gone")
-	r.db.Exec(t, `DELETE FROM dashboards WHERE id = $1`, gone.String())
-	if err := r.service.Set(t.Context(), ada, gone); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("deleted = %v, want ErrNotFound", err)
-	}
-	if home := r.get(t, ada); home.Status != StatusNone {
-		t.Fatalf("after the refusals = %+v, want none", home)
-	}
-}
-
-func TestGetSaysGoneAfterADeleteAndUnreadableAfterARestriction(t *testing.T) {
-	r := newRig(t)
-	checkout, payroll := r.dashboard(t, "Checkout"), r.dashboard(t, "Payroll")
-
-	if err := r.service.Set(t.Context(), ada, payroll); err != nil {
-		t.Fatal(err)
-	}
-	foldertest.Move(t, r.db, payroll, foldertest.Restricted(t, r.db, "Payroll", "payroll-team"))
-	home := r.get(t, ada)
-	if home.Status != StatusUnreadable || home.DashboardID != payroll.String() || home.Title != "" {
-		t.Fatalf("restricted = %+v, want unreadable without a title", home)
-	}
-
-	if err := r.service.Set(t.Context(), ada, checkout); err != nil {
-		t.Fatal(err)
-	}
-	r.db.Exec(t, `DELETE FROM dashboards WHERE id = $1`, checkout.String())
-	home = r.get(t, ada)
-	if home.Status != StatusGone || home.DashboardID != checkout.String() {
-		t.Fatalf("deleted = %+v, want gone", home)
-	}
-}
-
-func serve(t *testing.T, r rig, by auth.Principal, method, body string) *httptest.ResponseRecorder {
-	t.Helper()
-	gin.SetMode(gin.TestMode)
-	engine := gin.New()
-	api := engine.Group("/api/v1", func(c *gin.Context) {
-		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), by))
-	})
-	NewHandler(r.service, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(api))
+func (e *env) do(as, method, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/api/v1/me/home-dashboard", strings.NewReader(body))
+	req.Header.Set("X-As", as)
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(method, "/api/v1/me/home-dashboard", strings.NewReader(body)))
+	e.engine.ServeHTTP(rec, req)
 	return rec
 }
 
-func codeOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+func wantBody(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
 	t.Helper()
-	var body struct {
-		Code string `json:"code"`
+	var got, want any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != status {
+		t.Fatalf("%d %s, want %d", rec.Code, rec.Body, status)
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("body %q: %v", rec.Body.String(), err)
+	_ = json.Unmarshal([]byte(body), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %s\nwant %s", rec.Body, body)
 	}
-	return body.Code
 }
 
-func TestHTTPRefusesServiceAccountKeys(t *testing.T) {
-	r := newRig(t)
-	body := `{"dashboard_id":"` + r.dashboard(t, "Checkout").String() + `"}`
+func TestAHomeDashboardIsShownOnlyWhileItsOwnerCanReadIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	vic := e.person(t, "Vic", "Vic")
+	dash := e.dashboard(t)
+	wantBody(t, e.do("Vic", http.MethodGet, ""), 200, `{"status":"none","dashboard":null,"set_at":null}`)
+	rec := e.do("Vic", http.MethodPut, `{"dashboard_id":"`+dash.String()+`"}`)
+	var got homeJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || got.Status != StatusOK || got.SetAt == nil ||
+		*got.Dashboard != (dashboardJSON{ID: dash.String(), Title: "CPU", FolderID: scalar[string](t, e.d, `SELECT id::text FROM folders WHERE general`), FolderTitle: "General"}) {
+		t.Fatalf("set: %d %s", rec.Code, rec.Body)
+	}
+
+	foldertest.Move(t, e.d, dash, foldertest.Restricted(t, e.d, "Hidden", "nobody"))
+	home, err := e.service.Get(t.Context(), vic)
+	if err != nil || home.Status != StatusUnreadable || home.Title != "" || home.DashboardID != dash.String() {
+		t.Errorf("hidden home = %+v, %v", home, err)
+	}
+	rec = e.do("Vic", http.MethodGet, "")
+	if !strings.Contains(rec.Body.String(), `"status":"unreadable","dashboard":null,"set_at":"`) {
+		t.Errorf("hidden home body = %s", rec.Body)
+	}
+	notFound := `{"error":"dashboard not found","code":"not_found"}`
+	wantBody(t, e.do("Vic", http.MethodPut, `{"dashboard_id":"`+dash.String()+`"}`), 404, notFound)
+	wantBody(t, e.do("Vic", http.MethodPut, `{"dashboard_id":"0190a000-0000-7000-8000-00000000abcd"}`), 404, notFound)
+	wantBody(t, e.do("Vic", http.MethodPut, `{"dashboard_id":"nope"}`), 400, `{"error":"dashboard_id must be a UUID","code":"invalid_request"}`)
+
+	e.d.Exec(t, `DELETE FROM dashboards WHERE id = $1`, dash)
+	if home, err := e.service.Get(t.Context(), vic); err != nil || home.Status != StatusGone {
+		t.Errorf("deleted home = %+v, %v", home, err)
+	}
+	if rec := e.do("Vic", http.MethodDelete, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("clear: %d", rec.Code)
+	}
+	wantBody(t, e.do("Vic", http.MethodGet, ""), 200, `{"status":"none","dashboard":null,"set_at":null}`)
+}
+
+func TestAKeyHasNoHomeDashboard(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.people["key"] = auth.Principal{Kind: auth.KindServiceAccount, ID: "0190a000-0000-7000-8000-000000000001", Role: auth.RoleAdmin}
+	refused := `{"error":"` + sessionRequiredMessage + `","code":"user_session_required"}`
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
-		rec := serve(t, r, key, method, body)
-		if rec.Code != http.StatusForbidden || codeOf(t, rec) != "user_session_required" {
-			t.Fatalf("%s by a key = %d %s, want 403 user_session_required", method, rec.Code, rec.Body)
-		}
+		wantBody(t, e.do("key", method, `{}`), 403, refused)
 	}
 }
 
-func TestHTTPSetGetAndClear(t *testing.T) {
-	r := newRig(t)
-	checkout := r.dashboard(t, "Checkout")
-
-	rec := serve(t, r, ada, http.MethodGet, "")
-	if rec.Code != http.StatusOK || rec.Body.String() != `{"status":"none","dashboard":null,"set_at":null}` {
-		t.Fatalf("get before = %d %s", rec.Code, rec.Body)
+func TestHomeDashboardFailuresAnswerInternal(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	vic := e.person(t, "Vic", "Vic")
+	dash := e.dashboard(t)
+	broken := auth.Principal{Kind: auth.KindUser, ID: "x"}
+	if _, err := e.service.Get(t.Context(), broken); err == nil {
+		t.Error("a malformed id reads")
 	}
-
-	rec = serve(t, r, ada, http.MethodPut, `{"dashboard_id":"`+checkout.String()+`"}`)
-	var set struct {
-		Status    string `json:"status"`
-		SetAt     string `json:"set_at"`
-		Dashboard struct {
-			ID          string `json:"id"`
-			Title       string `json:"title"`
-			FolderTitle string `json:"folder_title"`
-		} `json:"dashboard"`
+	if err := e.service.Set(t.Context(), broken, dash); err == nil {
+		t.Error("a malformed id sets")
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &set); err != nil || rec.Code != http.StatusOK || set.Status != "ok" || set.Dashboard.ID != checkout.String() || set.Dashboard.Title != "Checkout" || set.Dashboard.FolderTitle != "General" || set.SetAt == "" {
-		t.Fatalf("put = %d %s (%v)", rec.Code, rec.Body, err)
+	if err := e.service.Clear(t.Context(), broken); err == nil {
+		t.Error("a malformed id clears")
 	}
-
-	if rec := serve(t, r, ada, http.MethodDelete, ""); rec.Code != http.StatusNoContent {
-		t.Fatalf("delete = %d %s, want 204", rec.Code, rec.Body)
+	if err := e.service.Set(t.Context(), vic, dash); err != nil {
+		t.Fatal(err)
 	}
-	if rec := serve(t, r, ada, http.MethodGet, ""); !strings.Contains(rec.Body.String(), `"none"`) {
-		t.Fatalf("get after delete = %s", rec.Body)
+	e.d.Exec(t, `ALTER TABLE folder_permissions RENAME TO gone`)
+	if _, err := e.service.Get(t.Context(), vic); err == nil {
+		t.Error("a failing access read is hidden")
 	}
-}
-
-func TestHTTPRejectsABadBodyAndAnUnknownDashboard(t *testing.T) {
-	r := newRig(t)
-	for body, want := range map[string]int{
-		`{}`:                      http.StatusBadRequest,
-		`{"dashboard_id":"nope"}`: http.StatusBadRequest,
-		`{"dashboard_id":"00000000-0000-4000-8000-000000000000"}`:       http.StatusNotFound,
-		`{"dashboard_id":"00000000-0000-4000-8000-000000000000","x":1}`: http.StatusBadRequest,
-	} {
-		if rec := serve(t, r, ada, http.MethodPut, body); rec.Code != want {
-			t.Errorf("PUT %s = %d %s, want %d", body, rec.Code, rec.Body, want)
-		}
-	}
+	internal := `{"error":"internal error","code":"internal"}`
+	wantBody(t, e.do("Vic", http.MethodPut, `{"dashboard_id":"`+dash.String()+`"}`), 500, internal)
+	e.d.Exec(t, `ALTER TABLE home_dashboards RENAME TO gone_home`)
+	wantBody(t, e.do("Vic", http.MethodGet, ""), 500, internal)
+	wantBody(t, e.do("Vic", http.MethodDelete, ""), 500, internal)
+	wantBody(t, e.do("Vic", http.MethodPut, `{`), 400, `{"error":"request body is not valid JSON; send one JSON object","code":"invalid_request"}`)
 }

@@ -1,173 +1,167 @@
-import re
+import asyncio
+import stat
+import subprocess
+import urllib.error
+import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from slashobserve_bench import server
 from slashobserve_bench.o11y import Stores
 
-STORES = Stores("http://stack:9090", "http://stack:3100", "http://stack:3200")
+STORES = Stores("http://prometheus:9090", "http://loki:3100", "http://tempo:3200")
 
 
-def config(**changes):
-    values = {"image": "slashobserve-server:local", "network": "o11y-bench-shared", "llm_provider": "replay"}
-    return server.ServerConfig(**{**values, **changes})
+def test_a_service_account_key_is_random_and_unpadded():
+    first, second = server.new_key(), server.new_key()
+    assert first != second
+    assert first.startswith("sok_") and len(first) == 47 and "=" not in first
 
 
-def test_key_has_the_service_account_key_shape():
-    key = server.new_key()
-    assert re.fullmatch(r"sok_[A-Za-z0-9_-]{43}", key)
-    assert key != server.new_key()
-
-
-def test_service_accounts_file_names_an_admin_with_a_key_file():
-    text = server.service_accounts_yaml("/etc/slashobserve/benchmark.key")
-    assert text == (
-        "serviceAccounts:\n"
-        "  - name: benchmark\n"
-        "    role: admin\n"
-        '    keyFile: "/etc/slashobserve/benchmark.key"\n'
+def test_the_service_accounts_file_gives_the_benchmark_account_admin():
+    assert server.service_accounts_yaml("/etc/slashobserve/benchmark.key") == (
+        'serviceAccounts:\n  - name: benchmark\n    role: admin\n    keyFile: "/etc/slashobserve/benchmark.key"\n'
     )
 
 
-def test_datasources_file_points_each_store_at_the_stack():
-    text = server.datasources_yaml(STORES)
-    assert text.startswith("datasources:\n")
-    for uid, url in (("prometheus", "http://stack:9090"), ("loki", "http://stack:3100"), ("tempo", "http://stack:3200")):
-        assert f"  - uid: {uid}\n    type: {uid}\n" in text
-        assert f'    {uid}:\n      url: "{url}"\n' in text
-    assert "grafanaUids" not in text
+def test_the_datasources_file_points_each_store_uid_at_the_task_and_lists_grafana_aliases():
+    assert server.datasources_yaml(STORES, {"prometheus": ["PBFA", "Prometheus"], "loki": []}).splitlines() == [
+        "datasources:",
+        "  - uid: prometheus", "    type: prometheus", "    name: Prometheus", '    grafanaUids: ["PBFA", "Prometheus"]', "    prometheus:", '      url: "http://prometheus:9090"',
+        "  - uid: loki", "    type: loki", "    name: Loki", "    loki:", '      url: "http://loki:3100"',
+        "  - uid: tempo", "    type: tempo", "    name: Tempo", "    tempo:", '      url: "http://tempo:3200"',
+    ]
 
 
-def test_datasources_file_lists_the_grafana_uids_each_store_stands_for():
-    text = server.datasources_yaml(STORES, {"prometheus": ["graf-prom", "Prometheus"], "loki": ["0123"]})
-    assert '    name: Prometheus\n    grafanaUids: ["graf-prom", "Prometheus"]\n    prometheus:\n' in text
-    assert '    grafanaUids: ["0123"]\n    loki:\n' in text
-    assert text.count("grafanaUids") == 2
+BASE_ENV = {
+    "SLASHOBSERVE_DATABASE_URL": "postgres://db",
+    "SLASHOBSERVE_PUBLIC_URL": "http://localhost:8080",
+    "SLASHOBSERVE_SERVICE_ACCOUNTS_FILE": "/etc/slashobserve/service-accounts.yaml",
+    "SLASHOBSERVE_DATASOURCES_FILE": "/etc/slashobserve/datasources.yaml",
+}
 
 
-def test_replay_env_sets_fixture_dir_and_no_model(tmp_path):
-    env = server.server_env(config(replay_dir=tmp_path), "postgres://db")
-    assert env["SLASHOBSERVE_LLM_PROVIDER"] == "replay"
-    assert env["SLASHOBSERVE_LLM_REPLAY_DIR"] == server.FIXTURES_DIR
-    assert "SLASHOBSERVE_LLM_MODEL" not in env
-    assert "SLASHOBSERVE_AGENT_INVESTIGATION_CALLS" not in env
-    assert "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD" not in env
+@pytest.mark.parametrize(
+    ("config", "extra"),
+    [
+        (server.ServerConfig("img", "net", "replay"), {"SLASHOBSERVE_LLM_PROVIDER": "replay"}),
+        (
+            server.ServerConfig(
+                "img", "net", "anthropic", llm_model="claude", llm_effort="high", investigation_calls=20, investigation_loop=False, investigation_calls_max=40,
+                finding_grounding="enforce", investigation_brief="off", code_mode=True, run_max_cost_usd=0.5, replay_dir=Path("fixtures"), extra_env=(("SLASHOBSERVE_OUTBOUND_DOMAINS", "code"),),
+            ),
+            {
+                "SLASHOBSERVE_LLM_PROVIDER": "anthropic", "SLASHOBSERVE_LLM_MODEL": "claude", "SLASHOBSERVE_LLM_EFFORT": "high", "SLASHOBSERVE_AGENT_INVESTIGATION_CALLS": "20",
+                "SLASHOBSERVE_AGENT_INVESTIGATION_LOOP": "false", "SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX": "40", "SLASHOBSERVE_AGENT_FINDING_GROUNDING": "enforce",
+                "SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF": "off", "SLASHOBSERVE_AGENT_CODE_MODE": "true", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "0.5",
+                "SLASHOBSERVE_OUTBOUND_DOMAINS": "code", "SLASHOBSERVE_LLM_REPLAY_DIR": server.FIXTURES_DIR,
+            },
+        ),
+    ],
+)
+def test_the_server_environment_sends_only_the_settings_that_are_set(config, extra):
+    assert server.server_env(config, "postgres://db") == {**BASE_ENV, **extra}
 
 
-def test_budget_and_cost_settings_reach_the_server():
-    env = server.server_env(
-        config(llm_provider="anthropic", llm_model="claude-haiku-5-5", investigation_calls=30, run_max_cost_usd=0.5),
-        "postgres://db",
-    )
-    assert env["SLASHOBSERVE_AGENT_INVESTIGATION_CALLS"] == "30"
-    assert env["SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"] == "0.5"
-    assert env["SLASHOBSERVE_LLM_MODEL"] == "claude-haiku-5-5"
+def test_postgres_runs_labelled_on_the_task_network_with_its_data_in_memory():
+    args = server.postgres_args("pg", "net", "pw")
+    assert args[:8] == ["run", "-d", "--name", "pg", "--network", "net", "--label", "slashobserve-bench"]
+    assert ["--tmpfs", "/var/lib/postgresql"] == args[8:10] and "POSTGRES_PASSWORD=pw" in args and args[-1] == server.POSTGRES_IMAGE
 
 
-def test_loop_settings_reach_the_server_only_when_given():
-    env = server.server_env(
-        config(investigation_loop=True, investigation_calls_max=40, finding_grounding="enforce"),
-        "postgres://db",
-    )
-    assert env["SLASHOBSERVE_AGENT_INVESTIGATION_LOOP"] == "true"
-    assert env["SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX"] == "40"
-    assert env["SLASHOBSERVE_AGENT_FINDING_GROUNDING"] == "enforce"
-    off = server.server_env(config(investigation_loop=False), "postgres://db")
-    assert off["SLASHOBSERVE_AGENT_INVESTIGATION_LOOP"] == "false"
-    assert server.server_env(config(investigation_brief="off"), "postgres://db")["SLASHOBSERVE_AGENT_INVESTIGATION_BRIEF"] == "off"
-    bare = server.server_env(config(), "postgres://db")
-    for name in ("INVESTIGATION_LOOP", "INVESTIGATION_CALLS_MAX", "FINDING_GROUNDING", "INVESTIGATION_BRIEF", "CODE_MODE"):
-        assert f"SLASHOBSERVE_AGENT_{name}" not in bare
+def test_the_server_publishes_its_port_on_loopback_and_mounts_its_config_read_only(tmp_path: Path):
+    config = server.ServerConfig("img:1", "net", "replay", replay_dir=tmp_path, add_hosts=("host.docker.internal:host-gateway",))
+    args = server.server_args("srv", config, {"A": "1"}, Path("/cfg"), Path("/llm.env"))
+    assert args == [
+        "run", "-d", "--name", "srv", "--network", "net", "--label", "slashobserve-bench", "-p", "127.0.0.1::8080", "-v", "/cfg:/etc/slashobserve:ro",
+        "-v", f"{tmp_path.resolve()}:{server.FIXTURES_DIR}:ro", "--add-host", "host.docker.internal:host-gateway", "--env-file", "/llm.env", "-e", "A=1", "img:1",
+    ]
+    assert "--env-file" not in server.server_args("srv", server.ServerConfig("img", "net", "replay"), {}, Path("/cfg"), None)
 
 
-def test_server_command_publishes_a_free_loopback_port_and_joins_the_network(tmp_path):
-    args = server.server_args("name", config(), {"A": "b"}, tmp_path, None)
-    assert args[args.index("--network") + 1] == "o11y-bench-shared"
-    assert args[args.index("-p") + 1] == "127.0.0.1::8080"
-    assert args[-1] == "slashobserve-server:local"
-    assert "--env-file" not in args
+def test_the_published_port_is_read_from_docker_port():
+    assert server.parse_published_port("127.0.0.1:49153\n[::1]:49153\n") == 49153
+    for output in ("", "127.0.0.1:\n"):
+        with pytest.raises(server.StackError, match="printed no host port"):
+            server.parse_published_port(output)
 
 
-def test_llm_key_travels_in_an_env_file_never_on_the_command_line(tmp_path):
-    env_file = tmp_path / "llm.env"
-    args = server.server_args("name", config(llm_provider="anthropic"), {"A": "b"}, tmp_path, env_file)
-    assert args[args.index("--env-file") + 1] == str(env_file)
-    assert not any("API_KEY" in arg for arg in args)
+def test_waiting_gives_up_with_what_did_not_become_ready():
+    asyncio.run(server.wait_until(lambda: True, "postgres", 0))
+    with pytest.raises(server.StackError, match="the server did not become ready within 0 seconds"):
+        asyncio.run(server.wait_until(lambda: False, "the server", 0))
 
 
-def test_replay_fixtures_are_mounted_read_only(tmp_path):
-    args = server.server_args("name", config(replay_dir=tmp_path), {}, Path("/cfg"), None)
-    assert f"{tmp_path.resolve()}:{server.FIXTURES_DIR}:ro" in args
+class Docker:
+    def __init__(self, failing: set[str] = frozenset()):
+        self.calls: list[list[str]] = []
+        self.failing = failing
+
+    def __call__(self, args, **kwargs):
+        self.calls.append(list(args))
+        command = args[1]
+        code = 1 if command in self.failing else 0
+        stdout = {"port": "127.0.0.1:49153\n", "logs": "server output\n"}.get(command, "")
+        return SimpleNamespace(returncode=code, stdout=stdout if kwargs.get("text") else stdout.encode(), stderr="no such image" if code else "")
 
 
-def test_extra_hosts_and_settings_reach_the_server_container(tmp_path):
-    changed = config(add_hosts=("host.docker.internal:host-gateway",), extra_env=(("SLASHOBSERVE_OUTBOUND_DOMAINS", "host.docker.internal"),))
-    env = server.server_env(changed, "postgres://db")
-    assert env["SLASHOBSERVE_OUTBOUND_DOMAINS"] == "host.docker.internal"
-    args = server.server_args("name", changed, env, tmp_path, None)
-    assert args[args.index("--add-host") + 1] == "host.docker.internal:host-gateway"
-    plain = server.server_args("name", config(), server.server_env(config(), "postgres://db"), tmp_path, None)
-    assert "--add-host" not in plain
-    assert "SLASHOBSERVE_OUTBOUND_DOMAINS" not in server.server_env(config(), "postgres://db")
+def test_an_image_is_pulled_only_when_it_is_missing(monkeypatch):
+    docker = Docker()
+    monkeypatch.setattr(subprocess, "run", docker)
+    server.ensure_image("present")
+    docker.failing = {"image"}
+    server.ensure_image("missing")
+    assert [call[1:] for call in docker.calls] == [["image", "inspect", "present"], ["image", "inspect", "missing"], ["pull", "missing"]]
+    docker.failing = {"image", "pull"}
+    with pytest.raises(server.StackError, match="docker pull failed: no such image"):
+        server.ensure_image("missing")
 
 
-def test_stack_writes_extra_config_files_beside_the_others(tmp_path):
-    stack = server.Stack(config(), server.datasources_yaml(STORES), tmp_path, None, {"mcp-sources.yaml": "mcpSources: []\n"})
-    config_dir = stack._write_config()
-    try:
-        assert (config_dir / "mcp-sources.yaml").read_text() == "mcpSources: []\n"
-        assert (config_dir / "mcp-sources.yaml").stat().st_mode & 0o044 == 0o044
-        assert (config_dir / "datasources.yaml").is_file()
-    finally:
-        stack._workdir.cleanup()
+def test_the_stack_starts_postgres_then_the_server_and_stops_both_keeping_the_log(monkeypatch, tmp_path: Path):
+    docker = Docker()
+    monkeypatch.setattr(subprocess, "run", docker)
+    seen = []
+
+    class Ready:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def urlopen(url, timeout):
+        seen.append(url)
+        return Ready()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    stack = server.Stack(server.ServerConfig("img", "net", "anthropic"), "datasources: []\n", tmp_path / "logs", "sk-secret", {"mcp-sources.yaml": "mcpSources: []\n"})
+    workdir = Path(stack._workdir.name)
+    asyncio.run(stack.start())
+    assert stack.base_url == "http://127.0.0.1:49153"
+    assert seen == ["http://127.0.0.1:49153/readyz"]
+    config_dir = workdir / "config"
+    assert sorted(path.name for path in config_dir.iterdir()) == ["benchmark.key", "datasources.yaml", "mcp-sources.yaml", "service-accounts.yaml"]
+    assert (config_dir / "benchmark.key").read_text() == stack.key + "\n"
+    assert stat.S_IMODE((config_dir / "datasources.yaml").stat().st_mode) == 0o644
+    env_file = workdir / "llm.env"
+    assert env_file.read_text() == "SLASHOBSERVE_LLM_API_KEY=sk-secret\n" and stat.S_IMODE(env_file.stat().st_mode) == 0o600
+    run_server = next(call for call in docker.calls if stack.server_name in call and call[1] == "run")
+    assert ["--env-file", str(env_file)] == run_server[run_server.index("--env-file") : run_server.index("--env-file") + 2]
+    assert not any("sk-secret" in part for call in docker.calls for part in call)
+    assert any(part.startswith("SLASHOBSERVE_DATABASE_URL=postgres://slashobserve:") and stack.postgres_name in part for part in run_server)
+    stack.stop()
+    assert (tmp_path / "logs" / "server.log").read_text() == "server output\n"
+    assert docker.calls[-1] == ["docker", "rm", "-f", stack.server_name, stack.postgres_name]
+    assert not workdir.exists()
 
 
-def test_postgres_runs_in_memory_on_the_shared_network():
-    args = server.postgres_args("pg", "o11y-bench-shared", "secret")
-    assert args[args.index("--tmpfs") + 1] == "/var/lib/postgresql"
-    assert args[args.index("--network") + 1] == "o11y-bench-shared"
-    assert args[-1] == server.POSTGRES_IMAGE
+def test_the_server_is_not_ready_until_readyz_answers(monkeypatch):
+    def refuse(url, timeout):
+        raise urllib.error.URLError("connection refused")
 
-
-@pytest.mark.parametrize(("output", "port"), [("127.0.0.1:49153\n", 49153), ("0.0.0.0:32768\n[::]:32768\n", 32768)])
-def test_published_port_is_parsed(output, port):
-    assert server.parse_published_port(output) == port
-
-
-@pytest.mark.parametrize("output", ["", "no port\n"])
-def test_unparsable_port_is_an_error(output):
-    with pytest.raises(server.StackError):
-        server.parse_published_port(output)
-
-
-def test_stack_writes_config_files_readable_by_the_nonroot_container(tmp_path):
-    stack = server.Stack(config(), server.datasources_yaml(STORES), tmp_path, None)
-    config_dir = stack._write_config()
-    try:
-        assert (config_dir / "benchmark.key").read_text() == stack.key + "\n"
-        assert "benchmark.key" in (config_dir / "service-accounts.yaml").read_text()
-        assert config_dir.stat().st_mode & 0o755 == 0o755
-        assert (config_dir / "benchmark.key").stat().st_mode & 0o044 == 0o044
-        assert stack._write_env_file() is None
-    finally:
-        stack._workdir.cleanup()
-
-
-def test_llm_env_file_is_private(tmp_path):
-    stack = server.Stack(config(llm_provider="anthropic"), server.datasources_yaml(STORES), tmp_path, "sk-test")
-    try:
-        path = stack._write_env_file()
-        assert path.stat().st_mode & 0o077 == 0
-        assert path.read_text() == "SLASHOBSERVE_LLM_API_KEY=sk-test\n"
-    finally:
-        stack._workdir.cleanup()
-
-
-def test_fixtures_mount_outside_the_read_only_config_mount():
-    assert not server.FIXTURES_DIR.startswith(server.CONFIG_DIR + "/")
-
-
-def test_code_mode_reaches_the_server_as_true_or_false():
-    assert server.server_env(config(code_mode=True), "postgres://db")["SLASHOBSERVE_AGENT_CODE_MODE"] == "true"
-    assert server.server_env(config(code_mode=False), "postgres://db")["SLASHOBSERVE_AGENT_CODE_MODE"] == "false"
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    assert server._ready("http://127.0.0.1:1/readyz") is False

@@ -15,7 +15,7 @@ function dashboardViewsQuery(id: string) {
   })
 }
 
-export function viewsText(count: number, windowDays: number): string {
+function viewsText(count: number, windowDays: number): string {
   return `${count} ${count === 1 ? "view" : "views"} in ${windowDays} days`
 }
 

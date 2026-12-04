@@ -4,332 +4,212 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 )
 
-func mustBase(t *testing.T, raw string) *url.URL {
-	t.Helper()
-	u, err := url.Parse(raw)
+func str(s string) *string { return &s }
+
+func at(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return &t
+}
+
+func TestAnRSSFeedIsReadIntoPlainItemsWithSafeLinks(t *testing.T) {
+	t.Parallel()
+	body := `<?xml version="1.0"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+<title>Status &amp; &lt;b&gt;News&lt;/b&gt;</title>
+<item><title>Outage</title><link>/incidents/1</link><pubDate>Tue, 10 Mar 2026 14:30:00 EST</pubDate><description>&lt;p&gt;Checkout&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;p&gt;is down&lt;/p&gt;</description></item>
+<item><title>GUID link</title><guid>https://status.example.com/2</guid><dc:date>2026-03-11T08:00:00+02:00</dc:date><content:encoded>Full &lt;br/&gt;text</content:encoded></item>
+<item><title>Not a permalink</title><guid isPermaLink="false">https://status.example.com/3</guid><pubDate>11 Mar 26 09:15 GMT</pubDate></item>
+<item><title>Plain http</title><link>http://status.example.com/4</link></item>
+<item><title>Script link</title><link>javascript:alert(1)</link><link>ignored</link></item>
+<item><title></title><description>Only a summary</description><link>https://someone@status.example.com/</link></item>
+<item><title></title><description></description></item>
+<item><title>Bad date</title><pubDate>yesterday</pubDate><link>  </link><link>mailto:x@example.com</link></item>
+</channel></rss>`
+	feed, err := Parse([]byte(body), "", &url.URL{Scheme: "https", Host: "status.example.com", Path: "/feed.xml"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return u
-}
-
-func mustParse(t *testing.T, body, headerCharset string) Feed {
-	t.Helper()
-	feed, err := Parse([]byte(body), headerCharset, mustBase(t, "https://example.com/feed.xml"))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
+	want := Feed{Title: "Status & News", Items: []Item{
+		{Title: "Outage", Link: str("https://status.example.com/incidents/1"), Published: at("2026-03-10T19:30:00Z"), Summary: "Checkout is down"},
+		{Title: "GUID link", Link: str("https://status.example.com/2"), Published: at("2026-03-11T06:00:00Z"), Summary: "Full text"},
+		{Title: "Not a permalink", Published: at("2026-03-11T09:15:00Z")},
+		{Title: "Plain http", Link: str("http://status.example.com/4")},
+		{Title: "Script link"},
+		{Title: "Untitled", Summary: "Only a summary"},
+		{Title: "Bad date"},
+	}}
+	if !reflect.DeepEqual(feed, want) {
+		t.Errorf("feed =\n%s\nwant\n%s", show(feed), show(want))
 	}
-	return feed
 }
 
-func at(t *testing.T, raw string) time.Time {
-	t.Helper()
-	v, err := time.Parse(time.RFC3339, raw)
+func TestAnAtomFeedPrefersTheAlternateLinkAndPublishedDate(t *testing.T) {
+	t.Parallel()
+	body := `<feed xmlns="http://www.w3.org/2005/Atom"><title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Release <em>notes</em></div></title>
+<entry><title>v2</title><link rel="self" href="https://x.example/self"/><link href=" https://x.example/v2 "/><published>2026-01-02T03:04:05Z</published><updated>2026-02-01T00:00:00Z</updated><summary type="html">&lt;b&gt;Big&lt;/b&gt; release</summary></entry>
+<entry><title>v1</title><link rel="alternate" href="v1"/><updated>2026-01-01T00:00:00-01:00</updated><content>Content only</content></entry>
+</feed>`
+	feed, err := Parse([]byte(body), "utf-8", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return v
-}
-
-func TestParseRSS(t *testing.T) {
-	feed := mustParse(t, `<?xml version="1.0"?>
-<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
-<channel>
-  <title>Example &amp; Co</title>
-  <atom:link href="https://example.com/feed.xml" rel="self"/>
-  <item>
-    <title>First</title>
-    <link>https://example.com/first</link>
-    <pubDate>Tue, 28 Oct 2025 09:30:00 +0200</pubDate>
-    <description><![CDATA[<p>Hi&nbsp;<b>there</b></p><script>x()</script>]]></description>
-  </item>
-  <item>
-    <title>Second</title>
-    <atom:link href="https://example.com/ignored" rel="alternate"/>
-    <guid isPermaLink="true">https://example.com/second</guid>
-    <pubDate>Mon, 6 Oct 2025 08:00:00 GMT</pubDate>
-    <content:encoded><![CDATA[<div>Full body</div>]]></content:encoded>
-  </item>
-  <item>
-    <title>Third</title>
-    <guid isPermaLink="false">https://example.com/not-a-link</guid>
-    <pubDate>Mon, 06 Oct 2025 08:00 EST</pubDate>
-  </item>
-</channel>
-</rss>`, "")
-
-	if feed.Title != "Example & Co" {
-		t.Errorf("title = %q", feed.Title)
-	}
-	if len(feed.Items) != 3 {
-		t.Fatalf("items = %d", len(feed.Items))
-	}
-	first := feed.Items[0]
-	if first.Title != "First" || first.Summary != "Hi there" {
-		t.Errorf("first = %+v", first)
-	}
-	if first.Link == nil || *first.Link != "https://example.com/first" {
-		t.Errorf("first link = %v", first.Link)
-	}
-	if first.Published == nil || !first.Published.Equal(at(t, "2025-10-28T07:30:00Z")) || first.Published.Location() != time.UTC {
-		t.Errorf("first published = %v", first.Published)
-	}
-	second := feed.Items[1]
-	if second.Link == nil || *second.Link != "https://example.com/second" || second.Summary != "Full body" {
-		t.Errorf("second = %+v link %v", second, second.Link)
-	}
-	if second.Published == nil || !second.Published.Equal(at(t, "2025-10-06T08:00:00Z")) {
-		t.Errorf("second published = %v", second.Published)
-	}
-	third := feed.Items[2]
-	if third.Link != nil {
-		t.Errorf("third link = %v, want nil", *third.Link)
-	}
-	if third.Published == nil || !third.Published.Equal(at(t, "2025-10-06T13:00:00Z")) {
-		t.Errorf("third published = %v", third.Published)
+	want := Feed{Title: "Release notes", Items: []Item{
+		{Title: "v2", Link: str("https://x.example/v2"), Published: at("2026-01-02T03:04:05Z"), Summary: "Big release"},
+		{Title: "v1", Published: at("2026-01-01T01:00:00Z"), Summary: "Content only"},
+	}}
+	if !reflect.DeepEqual(feed, want) {
+		t.Errorf("feed =\n%s\nwant\n%s", show(feed), show(want))
 	}
 }
 
-func TestParseRDF(t *testing.T) {
-	feed := mustParse(t, `<?xml version="1.0"?>
-<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">
-  <channel><title>Old school</title></channel>
-  <item>
-    <title>Entry</title>
-    <link>https://example.com/entry</link>
-    <description>Plain description</description>
-    <dc:date>2025-03-01T10:00:00+01:00</dc:date>
-  </item>
-</rdf:RDF>`, "")
-	if feed.Title != "Old school" || len(feed.Items) != 1 {
-		t.Fatalf("feed = %+v", feed)
+func TestAnRDFFeedAndAHeaderCharsetAreRead(t *testing.T) {
+	t.Parallel()
+	body := append([]byte(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><channel><title>Caf`), 0xe9)
+	body = append(body, []byte(`</title></channel><item><title>One</title><link>https://r.example/1</link></item></rdf:RDF>`)...)
+	feed, err := Parse(body, "ISO-8859-1", nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	item := feed.Items[0]
-	if item.Title != "Entry" || item.Summary != "Plain description" || item.Link == nil || *item.Link != "https://example.com/entry" {
-		t.Errorf("item = %+v", item)
+	want := Feed{Title: "Café", Items: []Item{{Title: "One", Link: str("https://r.example/1")}}}
+	if !reflect.DeepEqual(feed, want) {
+		t.Errorf("feed = %s", show(feed))
 	}
-	if item.Published == nil || !item.Published.Equal(at(t, "2025-03-01T09:00:00Z")) {
-		t.Errorf("published = %v", item.Published)
+	declared := `<?xml version="1.0" encoding="windows-1252"?><rss><channel><title>` + "\x93q\x94" + `</title></channel></rss>`
+	if feed, err := Parse([]byte(declared), "", nil); err != nil || feed.Title != "“q”" {
+		t.Errorf("declared charset: %q, %v", feed.Title, err)
 	}
-}
-
-func TestParseAtom(t *testing.T) {
-	feed := mustParse(t, `<?xml version="1.0" encoding="utf-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <title type="html">Atom &lt;b&gt;feed&lt;/b&gt;</title>
-  <entry>
-    <title>With published</title>
-    <link rel="self" href="https://example.com/self"/>
-    <link rel="alternate" href="https://example.com/alt"/>
-    <published>2025-05-01T12:00:00Z</published>
-    <updated>2025-06-01T12:00:00Z</updated>
-    <summary>Short summary</summary>
-    <content type="html">&lt;p&gt;Long content&lt;/p&gt;</content>
-  </entry>
-  <entry>
-    <title>Updated only</title>
-    <link href="/relative"/>
-    <updated>2025-06-01T12:00:00+02:00</updated>
-    <content type="html">&lt;p&gt;Only content&lt;/p&gt;</content>
-  </entry>
-  <entry>
-    <title>Inline markup</title>
-    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Some <b>bold</b> words</div></summary>
-  </entry>
-</feed>`, "")
-	if feed.Title != "Atom feed" || len(feed.Items) != 3 {
-		t.Fatalf("feed = %+v", feed)
-	}
-	a, b, c := feed.Items[0], feed.Items[1], feed.Items[2]
-	if a.Link == nil || *a.Link != "https://example.com/alt" || a.Summary != "Short summary" {
-		t.Errorf("a = %+v link %v", a, a.Link)
-	}
-	if a.Published == nil || !a.Published.Equal(at(t, "2025-05-01T12:00:00Z")) {
-		t.Errorf("a published = %v", a.Published)
-	}
-	if b.Link == nil || *b.Link != "https://example.com/relative" || b.Summary != "Only content" {
-		t.Errorf("b = %+v link %v", b, b.Link)
-	}
-	if b.Published == nil || !b.Published.Equal(at(t, "2025-06-01T10:00:00Z")) {
-		t.Errorf("b published = %v", b.Published)
-	}
-	if c.Summary != "Some bold words" || c.Link != nil || c.Published != nil {
-		t.Errorf("c = %+v", c)
+	both := `<?xml version="1.0" encoding="windows-1251"?><rss><channel><title>Caf` + "\xe9" + `</title></channel></rss>`
+	if feed, err := Parse([]byte(both), "ISO-8859-1", nil); err != nil || feed.Title != "Café" {
+		t.Errorf("header charset over a declared one: %q, %v", feed.Title, err)
 	}
 }
 
-func TestParseCharsets(t *testing.T) {
-	const prolog = "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"
-	const headless = "<?xml version=\"1.0\"?>"
-	body := "<rss><channel><title>Caf\xe9</title><item><title>Cr\xe8me br\xfbl\xe9e</title></item></channel></rss>"
-	cases := []struct {
-		name   string
-		body   string
-		header string
+func TestAFeedIsCappedAtFiftyItemsAndLongTextIsTruncated(t *testing.T) {
+	t.Parallel()
+	var rss, atom strings.Builder
+	for i := range 60 {
+		fmt.Fprintf(&rss, "<item><title>%d</title></item>", i)
+		fmt.Fprintf(&atom, "<entry><title>%d</title></entry>", i)
+	}
+	long := strings.Repeat("word ", 200)
+	for _, body := range []string{
+		"<rss><channel><title>" + long + "</title>" + rss.String() + "</channel></rss>",
+		"<feed><title>" + long + "</title>" + atom.String() + "</feed>",
+	} {
+		feed, err := Parse([]byte(body), "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(feed.Items) != 50 || feed.Items[49].Title != "49" {
+			t.Errorf("items = %d", len(feed.Items))
+		}
+		if n := len([]rune(feed.Title)); n != 200 || !strings.HasSuffix(feed.Title, "word…") {
+			t.Errorf("title has %d runes: %q", n, feed.Title[len(feed.Title)-10:])
+		}
+	}
+	longest := "https://x.example/" + strings.Repeat("a", 2000-len("https://x.example/"))
+	for _, c := range []struct {
+		raw  string
+		kept bool
 	}{
-		{"declared in the prolog", prolog + body, ""},
-		{"declared by the header only", headless + body, "windows-1252"},
-		{"header wins over the prolog", strings.Replace(prolog, "ISO-8859-1", "UTF-8", 1) + body, "iso-8859-1"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			feed := mustParse(t, tc.body, tc.header)
-			if feed.Title != "Café" || len(feed.Items) != 1 || feed.Items[0].Title != "Crème brûlée" {
-				t.Errorf("feed = %+v", feed)
-			}
-		})
+		{longest, true},
+		{longest + "a", false},
+		{"http://[::1", false},
+	} {
+		if got := safeLink(c.raw, nil); (got != nil) != c.kept || got != nil && *got != c.raw {
+			t.Errorf("safeLink(%d bytes) kept %t, want %t", len(c.raw), got != nil, c.kept)
+		}
 	}
 }
 
-func TestParseLinks(t *testing.T) {
+func TestPlainTextBreaksWordsOnlyAtBlockTags(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
-		name string
-		link string
-		want string
+		in    string
+		limit int
+		want  string
 	}{
-		{"absolute https", "https://other.example/post", "https://other.example/post"},
-		{"absolute http", "http://other.example/post", "http://other.example/post"},
-		{"path relative to the feed", "/posts/1", "https://example.com/posts/1"},
-		{"relative to the feed directory", "posts/1", "https://example.com/posts/1"},
-		{"javascript", "javascript:alert(1)", ""},
-		{"mailto", "mailto:someone@example.com", ""},
-		{"data", "data:text/html,hi", ""},
-		{"user info", "https://user:pw@x.example/", ""},
-		{"no host", "https:///path", ""},
-		{"too long", "https://x.example/" + strings.Repeat("a", 2000), ""},
-		{"just under the limit", "https://x.example/" + strings.Repeat("a", 1900), "https://x.example/" + strings.Repeat("a", 1900)},
+		{"a<br>b", 10, "a b"},
+		{"a<br/>b", 10, "a b"},
+		{"a<p>b</p>c", 10, "a b c"},
+		{"a<li>b</li>c", 10, "a b c"},
+		{"a<div>b</div>c", 10, "a b c"},
+		{"Re<b>lea</b><i>se</i>", 10, "Release"},
+		{"</script>shown", 10, "shown"},
+		{"<style>p{}</style>shown", 10, "shown"},
+		{"abcde", 5, "abcde"},
+		{"abcdef", 5, "abcd…"},
+		{"abc defg", 5, "abc…"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			feed := mustParse(t, fmt.Sprintf(`<rss><channel><item><title>T</title><link>%s</link></item></channel></rss>`, tc.link), "")
-			got := feed.Items[0].Link
-			switch {
-			case tc.want == "" && got != nil:
-				t.Errorf("link = %q, want nil", *got)
-			case tc.want != "" && (got == nil || *got != tc.want):
-				t.Errorf("link = %v, want %q", got, tc.want)
-			}
-		})
+	for _, c := range cases {
+		if got := plainText(c.in, c.limit); got != c.want {
+			t.Errorf("plainText(%q, %d) = %q, want %q", c.in, c.limit, got, c.want)
+		}
 	}
 }
 
-func TestParseRSSDates(t *testing.T) {
+func TestAnythingButAFeedIsRefused(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
-		name string
-		date string
-		want string
-	}{
-		{"RFC 1123 with zone name", "Tue, 28 Oct 2025 09:30:00 GMT", "2025-10-28T09:30:00Z"},
-		{"RFC 1123Z", "Tue, 28 Oct 2025 09:30:00 +0530", "2025-10-28T04:00:00Z"},
-		{"single digit day", "Wed, 1 Oct 2025 09:30:00 +0000", "2025-10-01T09:30:00Z"},
-		{"RFC 822 two digit year", "28 Oct 25 09:30 PST", "2025-10-28T17:30:00Z"},
-		{"RFC 822Z without weekday", "28 Oct 25 09:30 +0100", "2025-10-28T08:30:00Z"},
-		{"surrounding space", "  Tue, 28 Oct 2025 09:30:00 UT \n", "2025-10-28T09:30:00Z"},
-		{"unparsable", "yesterday-ish", ""},
-		{"unknown zone name", "Tue, 28 Oct 2025 09:30:00 CEST", ""},
-		{"empty", "", ""},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			feed := mustParse(t, fmt.Sprintf(`<rss><channel><item><title>T</title><pubDate>%s</pubDate></item></channel></rss>`, tc.date), "")
-			got := feed.Items[0].Published
-			switch {
-			case tc.want == "" && got != nil:
-				t.Errorf("published = %v, want nil", got)
-			case tc.want != "" && (got == nil || !got.Equal(at(t, tc.want))):
-				t.Errorf("published = %v, want %s", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestParseItemRules(t *testing.T) {
-	t.Run("caps at 50 items in feed order", func(t *testing.T) {
-		var b strings.Builder
-		b.WriteString("<rss><channel><title>T</title>")
-		for i := range 60 {
-			fmt.Fprintf(&b, "<item><title>Item %d</title></item>", i)
-		}
-		b.WriteString("</channel></rss>")
-		feed := mustParse(t, b.String(), "")
-		if len(feed.Items) != 50 || feed.Items[0].Title != "Item 0" || feed.Items[49].Title != "Item 49" {
-			t.Errorf("items = %d, first %q, last %q", len(feed.Items), feed.Items[0].Title, feed.Items[len(feed.Items)-1].Title)
-		}
-	})
-	t.Run("caps a long title with an ellipsis", func(t *testing.T) {
-		feed := mustParse(t, "<rss><channel><item><title>"+strings.Repeat("é", 400)+"</title></item></channel></rss>", "")
-		title := feed.Items[0].Title
-		if utf8.RuneCountInString(title) != 300 || !strings.HasSuffix(title, "…") {
-			t.Errorf("title has %d runes and ends %q", utf8.RuneCountInString(title), title[len(title)-4:])
-		}
-	})
-	t.Run("an item without title or summary is skipped", func(t *testing.T) {
-		feed := mustParse(t, "<rss><channel><item><link>https://example.com/x</link></item><item><title>Kept</title></item></channel></rss>", "")
-		if len(feed.Items) != 1 || feed.Items[0].Title != "Kept" {
-			t.Errorf("items = %+v", feed.Items)
-		}
-	})
-	t.Run("an item with only a summary is called Untitled", func(t *testing.T) {
-		feed := mustParse(t, "<rss><channel><item><description>Body text</description></item></channel></rss>", "")
-		if len(feed.Items) != 1 || feed.Items[0].Title != "Untitled" || feed.Items[0].Summary != "Body text" {
-			t.Errorf("items = %+v", feed.Items)
-		}
-	})
-	t.Run("a feed without items has an empty list", func(t *testing.T) {
-		feed := mustParse(t, "<rss><channel><title>Empty</title></channel></rss>", "")
-		if feed.Items == nil || len(feed.Items) != 0 {
-			t.Errorf("items = %#v", feed.Items)
-		}
-	})
-	t.Run("a relative link with no base is dropped", func(t *testing.T) {
-		feed, err := Parse([]byte("<rss><channel><item><title>T</title><link>/x</link></item></channel></rss>"), "", nil)
-		if err != nil || feed.Items[0].Link != nil {
-			t.Errorf("feed = %+v, err = %v", feed, err)
-		}
-	})
-}
-
-func TestParseRejectsNonFeeds(t *testing.T) {
-	cases := []struct {
-		name string
 		body string
-		want error
+		want string
 	}{
-		{"html page", "<!DOCTYPE html><html><head><title>Hi</title></head><body></body></html>", ErrNotAFeed},
-		{"plain text", "just some words", ErrNotAFeed},
-		{"empty body", "", ErrNotAFeed},
-		{"other xml", "<?xml version=\"1.0\"?><sitemap><url/></sitemap>", ErrNotAFeed},
+		{`<html><body>hi</body></html>`, ErrNotAFeed.Error()},
+		{``, ErrNotAFeed.Error()},
+		{`<?xml version="1.0" encoding="no-such-charset"?><rss/>`, "read feed: "},
+		{`<rss><channel><title>x</title><item>`, "decode rss: "},
+		{`<rdf:RDF xmlns:rdf="r"><channel>`, "decode rdf: "},
+		{`<feed><entry>`, "decode atom: "},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if _, err := Parse([]byte(tc.body), "", nil); !errors.Is(err, tc.want) {
-				t.Errorf("err = %v, want %v", err, tc.want)
-			}
-		})
-	}
-	t.Run("a truncated feed is an error", func(t *testing.T) {
-		_, err := Parse([]byte("<rss><channel><item><title>Cut off"), "", nil)
-		if err == nil || errors.Is(err, ErrNotAFeed) {
-			t.Errorf("err = %v, want an xml error", err)
+	for _, c := range cases {
+		_, err := Parse([]byte(c.body), "", nil)
+		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
+			t.Errorf("Parse(%q) err = %v, want prefix %q", c.body, err, c.want)
 		}
-	})
+	}
+	if _, err := Parse([]byte("<p>"), "", nil); !errors.Is(err, ErrNotAFeed) {
+		t.Errorf("err = %v", err)
+	}
 }
 
-func TestParseDoesNotResolveExternalEntities(t *testing.T) {
-	feed := mustParse(t, `<?xml version="1.0"?>
-<!DOCTYPE rss [
-  <!ENTITY xxe SYSTEM "file:///etc/passwd">
-  <!ENTITY remote SYSTEM "http://127.0.0.1:1/leak">
-]>
-<rss><channel><title>T</title><item><title>Before &xxe; and &remote; after &copy;</title></item></channel></rss>`, "")
-	got := feed.Items[0].Title
-	if strings.Contains(got, "root:") || !strings.HasPrefix(got, "Before") || !strings.Contains(got, "©") {
-		t.Errorf("title = %q", got)
+func TestRSSDatesAcceptCommonVariants(t *testing.T) {
+	t.Parallel()
+	cases := map[string]*time.Time{
+		"Mon, 02 Jan 2006 15:04:05 +0100": at("2006-01-02T14:04:05Z"),
+		"2 Jan 06 15:04 PDT":              at("2006-01-02T22:04:00Z"),
+		"Mon, 2 Jan 2006 15:04 z":         at("2006-01-02T15:04:00Z"),
+		"":                                nil,
+		"2006-01-02":                      nil,
 	}
+	for in, want := range cases {
+		got := parseRSSDate(in)
+		if (got == nil) != (want == nil) || got != nil && !got.Equal(*want) {
+			t.Errorf("parseRSSDate(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func show(f Feed) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "title %q\n", f.Title)
+	for _, it := range f.Items {
+		link, published := "<nil>", "<nil>"
+		if it.Link != nil {
+			link = *it.Link
+		}
+		if it.Published != nil {
+			published = it.Published.Format(time.RFC3339)
+		}
+		fmt.Fprintf(&b, "  %q %s %s %q\n", it.Title, link, published, it.Summary)
+	}
+	return b.String()
 }

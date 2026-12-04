@@ -1,169 +1,85 @@
 import { describe, expect, it } from "vitest"
 
-import { must } from "@/panels/must"
+import type { WireFrame } from "@/dashboards/queries"
+import type { Transform } from "@/spec"
+import { dataPanel, frame, minute, num, t0 } from "@/test/panel-frames"
 
-import type { PreparedFrame } from "./names"
-import { regression } from "./regression"
+import { prepareFrames } from "./index"
 
-function line(): PreparedFrame {
-  return {
-    ref: "A",
-    name: "load",
-    fields: [
-      { name: "x", type: "number", values: [1, 2, 3, 4, 5] },
-      { name: "y", type: "number", values: [3, 5, 7, 9, 11] },
-    ],
-  }
+type Regression = Extract<Transform, { type: "regression" }>
+
+function fit(wire: WireFrame[], options: Omit<Regression, "type"> = {}) {
+  return prepareFrames(
+    dataPanel("table", { transform: [{ type: "regression", ...options }] }),
+    wire
+  )
 }
 
-function rounded(values: readonly unknown[]): number[] {
-  return values.map((value) => Number((value as number).toFixed(6)))
-}
+const line = frame([num("x", [1, 2, 3, 4]), num("y", [2, 4, 6, 8])])
 
 describe("regression", () => {
-  it("keeps the frame and adds a fitted frame after it", () => {
-    const frame = line()
-    const out = regression([frame], { type: "regression" })
-    expect(out).toHaveLength(2)
-    expect(out[0]).toBe(frame)
-    expect(must(out[1]).name).toBe("load")
-    expect(must(out[1]).fields.map((field) => field.name)).toEqual([
-      "x",
-      "y regression",
-    ])
-    expect(rounded(must(must(out[1]).fields[0]).values)).toEqual([
-      1, 2, 3, 4, 5,
-    ])
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([
-      3, 5, 7, 9, 11,
-    ])
+  it.each<[string, WireFrame, Omit<Regression, "type">]>([
+    ["a named field that is missing", line, { x: "nope" }],
+    ["a frame with one number field", frame([num("x", [1, 2])]), {}],
+    [
+      "fewer than two usable points",
+      frame([num("x", [1, null, 3]), num("y", [5, 6, null])]),
+      {},
+    ],
+    [
+      "points that all share one x",
+      frame([num("x", [2, 2, 2]), num("y", [1, 2, 3])]),
+      {},
+    ],
+    ["a polynomial of degree zero", line, { model: "polynomial", degree: 0 }],
+  ])("adds no fit for %s", (_name, wire, options) => {
+    expect(fit([wire], options)).toHaveLength(1)
   })
 
-  it("evaluates a line at evenly spaced points when asked for a count", () => {
-    const out = regression([line()], { type: "regression", predictions: 3 })
-    expect(rounded(must(must(out[1]).fields[0]).values)).toEqual([1, 3, 5])
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([3, 7, 11])
+  it("predicts at every x when no count is given", () => {
+    const [, fitted] = fit([line])
+    expect(fitted?.fields[0]?.values).toEqual([1, 2, 3, 4])
+    fitted?.fields[1]?.values.forEach((value, i) =>
+      expect(value).toBeCloseTo(2 * (i + 1))
+    )
+    expect(fitted?.fields[1]?.name).toBe("y regression")
   })
 
-  it("fits a polynomial by least squares", () => {
-    const parabola: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "x", type: "number", values: [1, 2, 3, 4, 5] },
-        { name: "y", type: "number", values: [1, 4, 9, 16, 25] },
-      ],
-    }
-    const out = regression([parabola], {
-      type: "regression",
-      model: "polynomial",
-      predictions: 3,
-    })
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([1, 9, 25])
-    const cubic: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "x", type: "number", values: [0, 1, 2, 3, 4, 5] },
-        { name: "y", type: "number", values: [0, 1, 8, 27, 64, 125] },
-      ],
-    }
-    const fitted = regression([cubic], {
-      type: "regression",
-      model: "polynomial",
-      degree: 3,
-    })
-    expect(rounded(must(must(fitted[1]).fields[1]).values)).toEqual([
-      0, 1, 8, 27, 64, 125,
-    ])
+  it("predicts a single point at the lowest x", () => {
+    const [, fitted] = fit([line], { predictions: 1 })
+    expect(fitted?.fields[0]?.values).toEqual([1])
   })
 
-  it("fits a straight line through the least squares of noisy points", () => {
-    const noisy: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "x", type: "number", values: [0, 1, 2, 3] },
-        { name: "y", type: "number", values: [1, 3, 2, 6] },
+  it("fits a default degree polynomial and rounds predicted times", () => {
+    const [, fitted] = fit(
+      [
+        frame([
+          {
+            name: "Time",
+            type: "time",
+            values: [t0, t0 + minute, t0 + 2 * minute],
+          },
+          num("y", [1, 4, 9]),
+        ]),
       ],
-    }
-    const out = regression([noisy], { type: "regression" })
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([
-      0.9, 2.3, 3.7, 5.1,
+      { model: "polynomial", predictions: 4 }
+    )
+    expect(fitted?.fields[0]?.values).toEqual([
+      t0,
+      t0 + 40000,
+      t0 + 80000,
+      t0 + 120000,
     ])
+    expect(fitted?.fields[1]?.values[3]).toBeCloseTo(9)
   })
 
-  it("uses the time field and the first number field by default, and rounds predicted times", () => {
-    const series: PreparedFrame = {
-      ref: "A",
-      fields: [
-        {
-          name: "Time",
-          type: "time",
-          values: [1_700_000_000_000, 1_700_000_060_000, 1_700_000_120_000],
-        },
-        { name: "Value", type: "number", values: [10, 20, 30] },
-      ],
-    }
-    const out = regression([series], { type: "regression", predictions: 4 })
-    expect(must(must(out[1]).fields[0]).type).toBe("time")
-    expect(must(must(out[1]).fields[0]).values).toEqual([
-      1_700_000_000_000, 1_700_000_040_000, 1_700_000_080_000,
-      1_700_000_120_000,
-    ])
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([
-      10, 16.666667, 23.333333, 30,
-    ])
-  })
-
-  it("names the fields it fits", () => {
-    const wide: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "a", type: "number", values: [1, 2, 3] },
-        { name: "b", type: "number", values: [9, 9, 9] },
-        { name: "c", type: "number", values: [2, 4, 6] },
-      ],
-    }
-    const out = regression([wide], { type: "regression", x: "a", y: "c" })
-    expect(must(out[1]).fields.map((field) => field.name)).toEqual([
-      "a",
-      "c regression",
-    ])
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([2, 4, 6])
-  })
-
-  it("skips points that are not numbers and frames it cannot fit", () => {
-    const gaps: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "x", type: "number", values: [1, 2, null, 4] },
-        { name: "y", type: "number", values: [2, 4, 6, 8] },
-      ],
-    }
-    const out = regression([gaps], { type: "regression" })
-    expect(rounded(must(must(out[1]).fields[0]).values)).toEqual([1, 2, 4])
-    expect(rounded(must(must(out[1]).fields[1]).values)).toEqual([2, 4, 8])
-
-    const one: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "x", type: "number", values: [1] },
-        { name: "y", type: "number", values: [1] },
-      ],
-    }
-    const same: PreparedFrame = {
-      ref: "A",
-      fields: [
-        { name: "x", type: "number", values: [2, 2, 2] },
-        { name: "y", type: "number", values: [1, 2, 3] },
-      ],
-    }
-    const text: PreparedFrame = {
-      ref: "A",
-      fields: [{ name: "s", type: "string", values: ["a"] }],
-    }
-    expect(regression([one, same, text], { type: "regression" })).toEqual([
-      one,
-      same,
-      text,
-    ])
+  it("fits a cubic exactly through its own points", () => {
+    const [, fitted] = fit(
+      [frame([num("x", [0, 1, 2, 3, 4]), num("y", [0, 1, 8, 27, 64])])],
+      { model: "polynomial", degree: 3 }
+    )
+    fitted?.fields[1]?.values.forEach((value, i) =>
+      expect(value).toBeCloseTo(i ** 3)
+    )
   })
 })

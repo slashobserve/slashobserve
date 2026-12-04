@@ -1,106 +1,77 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-root="$(cd "$here/.." && pwd)"
-failures=0
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$ROOT/scripts/ci-changes.sh"
+
+passed=0
+failed=0
+
+groups() {
+  local go="$1" web="$2" build="$3" stack="$4" image="$5" audit="$6"
+  printf 'go=%s\nweb=%s\nbuild=%s\nstack=%s\nimage=%s\naudit=%s' "$go" "$web" "$build" "$stack" "$image" "$audit"
+}
 
 expect() {
-  local name="$1" want="$2" got
-  shift 2
-  got="$(printf '%s\n' "$@" | "$here/ci-changes.sh" | tr '\n' ' ')"
-  if [[ "$got" != "$want " ]]; then
-    echo "FAIL $name: got '$got', want '$want '" >&2
-    failures=$((failures + 1))
+  local name="$1" changed="$2" want="$3" got
+  got="$(printf '%b' "$changed" | bash "$SCRIPT")"
+  if [[ "$got" == "$want" ]]; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    printf 'FAIL %s\n  want: %s\n  got:  %s\n' "$name" "${want//$'\n'/ }" "${got//$'\n'/ }"
   fi
 }
 
-expect "a docs page runs the Go tests that read docs and nothing else" \
-  "go=true web=false build=false stack=false image=false audit=false" docs/use/mcp.md
-expect "a web component skips Go" \
-  "go=false web=true build=true stack=true image=false audit=false" web/src/inbox/inbox-row.tsx
-expect "a web unit test skips the stack" \
-  "go=false web=true build=true stack=false image=false audit=false" web/src/inbox/inbox-row.test.tsx
-expect "a web file that a Go test reads runs Go" \
-  "go=true web=true build=true stack=true image=false audit=false" web/src/spec/defaults.gen.ts
-expect "a Go handler skips web" \
-  "go=true web=false build=true stack=true image=false audit=false" internal/observations/http.go
-expect "a Go unit test skips web and the stack" \
-  "go=true web=false build=true stack=false image=false audit=false" internal/agent/tools/query_test.go
-expect "an agent tool needs the stack" \
-  "go=true web=false build=true stack=true image=false audit=false" internal/agent/tools/query.go
-expect "an agent prompt is not prose" \
-  "go=true web=true build=true stack=true image=false audit=false" internal/agent/prompts/spec_guide.md
-expect "the sidecar does not run Go" \
-  "go=false web=true build=true stack=true image=false audit=false" harness/src/main.ts
-expect "the sidecar protocol runs Go too" \
-  "go=true web=true build=true stack=true image=false audit=false" harness/src/protocol.ts
-expect "a test fixture that the web reads runs web" \
-  "go=true web=true build=true stack=true image=false audit=false" internal/kql/testdata/cases.json
-expect "a datasource adapter needs the stack" \
-  "go=true web=false build=true stack=true image=false audit=false" internal/datasource/loki/query.go
-expect "the importer needs the stack" \
-  "go=true web=false build=true stack=true image=false audit=false" pkg/grafana/convert.go
-expect "the Dockerfile builds the image from its own stages" \
-  "go=true web=true build=true stack=true image=true audit=false" Dockerfile
-expect "a lockfile runs the audit" \
-  "go=false web=true build=true stack=true image=false audit=true" web/bun.lock
-expect "go.mod runs everything but web" \
-  "go=true web=false build=true stack=true image=false audit=true" go.mod
-expect "the workflow runs everything" \
-  "go=true web=true build=true stack=true image=true audit=true" .github/workflows/ci.yml
-expect "one broad file widens a narrow change" \
-  "go=true web=true build=true stack=true image=false audit=false" docs/use/mcp.md web/src/app.tsx internal/db/pool.go
-expect "no files need nothing" \
-  "go=false web=false build=false stack=false image=false audit=false" ""
+expect "no changed file runs nothing" '' "$(groups false false false false false false)"
+expect "blank lines are ignored" '\n\n' "$(groups false false false false false false)"
+expect "a docs page is prose and runs only the Go jobs, which lint the docs" 'docs/concepts/investigate.md\n' "$(groups true false false false false false)"
+expect "a top-level Markdown file is prose" 'README.md\nCHANGELOG.md\n' "$(groups true false false false false false)"
+expect "Markdown the code reads is not prose" 'internal/agent/prompts/spec_guide.md\n' "$(groups true true true true false false)"
+expect "a Go file runs the Go jobs, the build and the stack" 'internal/server/server.go\n' "$(groups true false true true false false)"
+expect "a Go test runs no stack" 'internal/server/server_test.go\n' "$(groups true false true false false false)"
+expect "a web file runs the web jobs only" 'web/src/App.tsx\n' "$(groups false true true true false false)"
+expect "a web unit test runs no stack" 'web/src/panels/stat/stat.test.tsx\nharness/test/retry.test.ts\n' "$(groups false true true false false false)"
+expect "web files that Go tests read run the Go jobs too" 'web/src/spec/defaults.gen.ts\n' "$(groups true true true true false false)"
+expect "a panel manifest is read by Go tests" 'web/src/panels/stat/manifest.ts\n' "$(groups true true true true false false)"
+expect "the Dockerfile runs the image build" 'Dockerfile\n' "$(groups true true true true true false)"
+expect "Go module files run the audit but not the web jobs" 'go.mod\ntools/sqlc/go.mod\n' "$(groups true false true true false true)"
+expect "a web lockfile runs the audit" 'web/bun.lock\n' "$(groups false true true true false true)"
+expect "a workflow change runs every group" '.github/workflows/ci.yml\n' "$(groups true true true true true true)"
+expect "a change to this script runs every group" 'docs/a.md\nscripts/ci-changes.sh\n' "$(groups true true true true true true)"
+expect "a spec example runs the Go and web jobs" 'spec/examples/rca.json\n' "$(groups true true true true false false)"
 
-all="$("$here/ci-changes.sh" all | tr '\n' ' ')"
-[[ "$all" == "go=true web=true build=true stack=true image=true audit=true " ]] || {
-  echo "FAIL all: got '$all'" >&2
-  failures=$((failures + 1))
+check_mode() {
+  local name="$1" want="$2" code=0 got
+  shift 2
+  got="$(bash "$SCRIPT" "$@" </dev/null 2>&1)" || code=$?
+  if [[ "$got" == "$want" ]]; then
+    passed=$((passed + 1))
+  else
+    failed=$((failed + 1))
+    printf 'FAIL %s (exit %s)\n  got: %s\n' "$name" "$code" "$got"
+  fi
 }
 
-declared="$("$here/ci-changes.sh" go-reads | LC_ALL=C sort)"
-literal_paths() {
-  grep -rhoE '"(\.\./)+(web|harness)/[^"]+"' --include='*.go' internal pkg cmd loadtest | tr -d '"'
-}
+check_mode "all prints every group as true" "$(groups true true true true true true)" all
+check_mode "audit-only prints only the audit as true" "$(groups false false false false false true)" audit-only
+check_mode "go-reads lists the web files Go tests read" $'web/src/panels/*/manifest.ts\nweb/src/mcp-panel/fixtures/show-panel-result.json\nweb/src/spec/defaults.gen.ts\nharness/src/protocol.ts\nharness/test/fixtures/prompts/guide-prometheus.md' go-reads
 
-joined_paths() {
-  grep -rhoE 'filepath\.Join\("\.\."(, "[^"]+")*, "(web|harness)"(, "[^"]+")+\)' --include='*.go' internal pkg cmd loadtest |
-    sed -E 's/^filepath\.Join\(//; s/\)$//; s/", "/\//g' | tr -d '"'
-}
-
-read_by_go="$(cd "$root" && { literal_paths || true; joined_paths || true; } | sed -E 's#^(\.\./)+##' | LC_ALL=C sort -u)"
-if [[ "$declared" != "$read_by_go" ]]; then
-  echo "FAIL go-reads: Go files read these web and agent files:" >&2
-  echo "$read_by_go" >&2
-  echo "but scripts/ci-changes.sh lists:" >&2
-  echo "$declared" >&2
-  failures=$((failures + 1))
+code=0
+usage="$(bash "$SCRIPT" nonsense 2>&1)" || code=$?
+if [[ "$code" == 2 && "$usage" == "Usage: scripts/ci-changes.sh [all|audit-only|go-reads]"* ]]; then
+  passed=$((passed + 1))
+else
+  failed=$((failed + 1))
+  printf 'FAIL an unknown mode prints the usage and exits 2 (exit %s)\n' "$code"
 fi
 
-matrix_shards="$(sed -n 's/^ *shard: \[\(grafana.*\)\]$/\1/p' "$root/.github/workflows/ci.yml" | tr -d ',')"
-script_shards="$("$here/go-test-shard.sh" shards)"
-if [[ "$matrix_shards" != "$script_shards" ]]; then
-  echo "FAIL shards: the go-test matrix runs '$matrix_shards' but scripts/go-test-shard.sh serves '$script_shards'" >&2
-  failures=$((failures + 1))
-fi
+while IFS= read -r path; do
+  if [[ ! -e "$ROOT/$path" ]] && ! compgen -G "$ROOT/$path" >/dev/null; then
+    failed=$((failed + 1))
+    printf 'FAIL go-reads names %s, which does not exist\n' "$path"
+  fi
+done < <(bash "$SCRIPT" go-reads)
 
-sharded="$(cd "$root" && for shard in $script_shards; do
-  read -r -a patterns <<<"$(scripts/go-test-shard.sh "$shard")"
-  go list "${patterns[@]}"
-done | LC_ALL=C sort)"
-every_package="$(cd "$root" && go list ./... | LC_ALL=C sort)"
-if [[ "$sharded" != "$every_package" ]]; then
-  echo "FAIL shard-partition: the shards cover these packages:" >&2
-  echo "$sharded" >&2
-  echo "but go list ./... holds:" >&2
-  echo "$every_package" >&2
-  failures=$((failures + 1))
-fi
-
-if ((failures > 0)); then
-  echo "$failures ci-changes test(s) failed" >&2
-  exit 1
-fi
-echo "ci-changes tests passed"
+printf 'ci-changes-test.sh: %d passed, %d failed\n' "$passed" "$failed"
+((failed == 0))

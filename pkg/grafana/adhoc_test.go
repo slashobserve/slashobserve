@@ -2,239 +2,68 @@ package grafana
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-const chRef = `{"uid":"ch","type":"grafana-clickhouse-datasource"}`
-
-func adhocWith(ref, filters string) string {
-	return `{"name":"v","type":"adhoc","datasource":` + ref + `,"filters":[` + filters + `]}`
-}
-
-func TestAdhocSavedFilterVariantsConvert(t *testing.T) {
-	tests := []struct {
-		name    string
-		ref     string
-		filters string
-		want    []spec.AdhocFilter
-	}{
-		{"less than on ClickHouse", chRef, `{"key":"n","operator":"<","value":"5"}`, []spec.AdhocFilter{{Key: "n", Operator: "<", Value: "5"}}},
-		{"greater than on ClickHouse", chRef, `{"key":"n","operator":">","value":"5"}`, []spec.AdhocFilter{{Key: "n", Operator: ">", Value: "5"}}},
-		{"OR on ClickHouse", chRef, `{"key":"a","operator":"=","value":"1"},{"key":"b","operator":"=","value":"2","condition":"OR"}`, []spec.AdhocFilter{
-			{Key: "a", Operator: "=", Value: "1"},
-			{Key: "b", Operator: "=", Value: "2", Condition: "or"},
-		}},
-		{"or in any case on ClickHouse", chRef, `{"key":"a","operator":"=","value":"1","condition":"or"},{"key":"b","operator":"=","value":"2","condition":"Or"}`, []spec.AdhocFilter{
-			{Key: "a", Operator: "=", Value: "1", Condition: "or"},
-			{Key: "b", Operator: "=", Value: "2", Condition: "or"},
-		}},
-		{"AND writes nothing", chRef, `{"key":"a","operator":"=","value":"1","condition":"AND"},{"key":"b","operator":"=","value":"2","condition":"and"}`, []spec.AdhocFilter{
-			{Key: "a", Operator: "=", Value: "1"},
-			{Key: "b", Operator: "=", Value: "2"},
-		}},
-		{"a key label and the first value label", promRef, `{"key":"job","operator":"=","value":"api","keyLabel":"Job","valueLabels":["API"]}`, []spec.AdhocFilter{{Key: "job", Operator: "=", Value: "api", KeyLabel: "Job", ValueLabel: "API"}}},
-		{"a values list equal to the regular expression", promRef, `{"key":"job","operator":"=~","value":"api|web","values":["api","web"]}`, []spec.AdhocFilter{{Key: "job", Operator: "=~", Value: "api|web"}}},
-		{"a values list equal to the negated regular expression", promRef, `{"key":"job","operator":"!~","value":"api|web","values":["api","web"]}`, []spec.AdhocFilter{{Key: "job", Operator: "!~", Value: "api|web"}}},
-		{"a single value in the list", promRef, `{"key":"job","operator":"=~","value":"api","values":["api"]}`, []spec.AdhocFilter{{Key: "job", Operator: "=~", Value: "api"}}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := convertVariables(t, adhocWith(tt.ref, tt.filters))
-			got := variableNamed(t, res, "v").Default
-			if got == nil || !slices.Equal(got.Filters, tt.want) {
-				t.Fatalf("default = %+v, want %+v", got, tt.want)
-			}
-			if notes := notesFor(res, "variable v"); len(notes) != 0 {
-				t.Fatalf("notes = %+v, want none", notes)
-			}
-		})
-	}
-}
-
-func TestAdhocSavedFilterVariantsThatCannotBeKeptAreReported(t *testing.T) {
-	tests := []struct {
-		name     string
-		ref      string
-		filters  string
-		want     []spec.AdhocFilter
-		reason   string
-		wantPath string
-	}{
-		{
-			"less than on Prometheus is dropped", promRef, `{"key":"n","operator":"<","value":"5"},{"key":"ok","operator":"=","value":"1"}`,
-			[]spec.AdhocFilter{{Key: "ok", Operator: "=", Value: "1"}},
-			"SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use < are not kept.", "templating.list[0].filters[0]",
-		},
-		{
-			"greater than on Prometheus is dropped", promRef, `{"key":"n","operator":">","value":"5"}`,
-			nil,
-			"SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use > are not kept.", "templating.list[0].filters[0]",
-		},
-		{
-			"OR on Prometheus is reported and the filter is kept as AND", promRef, `{"key":"a","operator":"=","value":"1"},{"key":"b","operator":"=","value":"2","condition":"OR"}`,
-			[]spec.AdhocFilter{{Key: "a", Operator: "=", Value: "1"}, {Key: "b", Operator: "=", Value: "2"}},
-			`SlashObserve combines saved filters with AND; "OR" is not kept.`, "templating.list[0].filters[1].condition",
-		},
-		{
-			"another condition on ClickHouse", chRef, `{"key":"a","operator":"=","value":"1","condition":"XOR"}`,
-			[]spec.AdhocFilter{{Key: "a", Operator: "=", Value: "1"}},
-			`SlashObserve combines saved filters with AND; "XOR" is not kept.`, "templating.list[0].filters[0].condition",
-		},
-		{
-			"an unknown operator on ClickHouse names the six it supports", chRef, `{"key":"a","operator":"=|","value":"1"}`,
-			nil,
-			"SlashObserve supports the filter operators =, !=, =~, !~, < and > on ClickHouse; saved filters that use =| are not kept.", "templating.list[0].filters[0]",
-		},
-		{
-			"values that differ from the value", promRef, `{"key":"job","operator":"=~","value":"api|db","values":["api","web"]}`,
-			[]spec.AdhocFilter{{Key: "job", Operator: "=~", Value: "api|db"}},
-			"A saved filter's list of values that is not its regular expression's alternatives joined with | is not kept.", "templating.list[0].filters[0].values",
-		},
-		{
-			"values on an operator that is not a regular expression", promRef, `{"key":"job","operator":"=","value":"api|web","values":["api","web"]}`,
-			[]spec.AdhocFilter{{Key: "job", Operator: "=", Value: "api|web"}},
-			"A saved filter's list of values that is not its regular expression's alternatives joined with | is not kept.", "templating.list[0].filters[0].values",
-		},
-		{
-			"values that are not text", promRef, `{"key":"job","operator":"=~","value":"1","values":[1]}`,
-			[]spec.AdhocFilter{{Key: "job", Operator: "=~", Value: "1"}},
-			"A saved filter's list of values that is not its regular expression's alternatives joined with | is not kept.", "templating.list[0].filters[0].values",
-		},
-		{
-			"a second value label", promRef, `{"key":"job","operator":"=~","value":"api|web","values":["api","web"],"valueLabels":["API","Web"]}`,
-			[]spec.AdhocFilter{{Key: "job", Operator: "=~", Value: "api|web", ValueLabel: "API"}},
-			"Only the first value label of a saved filter is kept.", "templating.list[0].filters[0].valueLabels",
-		},
-		{
-			"a key label over 200 characters", promRef, `{"key":"job","operator":"=","value":"api","keyLabel":"` + strings.Repeat("k", 201) + `"}`,
-			[]spec.AdhocFilter{{Key: "job", Operator: "=", Value: "api"}},
-			"A saved filter's key label that is not text of 1 to 200 characters is not kept.", "templating.list[0].filters[0].keyLabel",
-		},
-		{
-			"a value label over 500 characters", promRef, `{"key":"job","operator":"=","value":"api","valueLabels":["` + strings.Repeat("v", 501) + `"]}`,
-			[]spec.AdhocFilter{{Key: "job", Operator: "=", Value: "api"}},
-			"A saved filter's value label that is not text of 1 to 500 characters is not kept.", "templating.list[0].filters[0].valueLabels",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := convertVariables(t, adhocWith(tt.ref, tt.filters))
-			var got []spec.AdhocFilter
-			if d := variableNamed(t, res, "v").Default; d != nil {
-				got = d.Filters
-			}
-			if !slices.Equal(got, tt.want) {
-				t.Fatalf("default = %+v, want %+v", got, tt.want)
-			}
-			notes := notesFor(res, "variable v")
-			if len(notes) != 1 || notes[0].Reason != tt.reason || !slices.Equal(notes[0].Paths, []string{tt.wantPath}) {
-				t.Fatalf("notes = %+v, want one %q at %s", notes, tt.reason, tt.wantPath)
-			}
-		})
-	}
-}
-
-func TestAdhocBaseFiltersConvertLikeSavedFilters(t *testing.T) {
-	tests := []struct {
-		name     string
-		ref      string
-		base     string
-		want     []spec.AdhocFilter
-		reason   string
-		wantPath string
-	}{
-		{"equals", promRef, `{"key":"env","operator":"=","value":"prod"}`, []spec.AdhocFilter{{Key: "env", Operator: "=", Value: "prod"}}, "", ""},
-		{"labels and OR on ClickHouse", chRef, `{"key":"a","operator":"=","value":"1","keyLabel":"A"},{"key":"b","operator":">","value":"2","condition":"OR","valueLabels":["Two"]}`, []spec.AdhocFilter{
-			{Key: "a", Operator: "=", Value: "1", KeyLabel: "A"},
-			{Key: "b", Operator: ">", Value: "2", Condition: "or", ValueLabel: "Two"},
-		}, "", ""},
-		{"an operator Prometheus cannot keep", promRef, `{"key":"env","operator":"<","value":"5"}`, nil,
-			"SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use < are not kept.", "templating.list[0].baseFilters[0]"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := convertVariables(t, `{"name":"v","type":"adhoc","datasource":`+tt.ref+`,"baseFilters":[`+tt.base+`]}`)
-			v := variableNamed(t, res, "v")
-			if !slices.Equal(v.BaseFilters, tt.want) {
-				t.Fatalf("baseFilters = %+v, want %+v", v.BaseFilters, tt.want)
-			}
-			if v.Default != nil {
-				t.Fatalf("default = %+v, want none", v.Default)
-			}
-			notes := notesFor(res, "variable v")
-			if tt.reason == "" {
-				if len(notes) != 0 {
-					t.Fatalf("notes = %+v, want none", notes)
-				}
-				return
-			}
-			if len(notes) != 1 || notes[0].Reason != tt.reason || !slices.Equal(notes[0].Paths, []string{tt.wantPath}) {
-				t.Fatalf("notes = %+v, want one %q at %s", notes, tt.reason, tt.wantPath)
-			}
-		})
-	}
-}
-
-func TestAdhocDefaultKeysAndAllowCustomValueConvert(t *testing.T) {
-	tests := []struct {
-		name       string
-		ref        string
-		extra      string
-		wantKeys   []string
-		wantListed bool
-		reason     string
-		wantPaths  []string
-	}{
-		{"objects", promRef, `,"defaultKeys":[{"text":"job","value":"job"},{"text":"pod","value":"pod"}]`, []string{"job", "pod"}, false, "", nil},
-		{"strings", promRef, `,"defaultKeys":["job","pod"]`, []string{"job", "pod"}, false, "", nil},
-		{"duplicates go", promRef, `,"defaultKeys":["job","job"]`, []string{"job"}, false, "", nil},
-		{"an empty list writes nothing", promRef, `,"defaultKeys":[]`, nil, false, "", nil},
-		{"a text that differs from the value", promRef, `,"defaultKeys":[{"text":"Job","value":"job"}]`, []string{"job"}, false,
-			"Key labels are shown as the key itself.", []string{"templating.list[0].defaultKeys[0]"}},
-		{"a key that is not a label name", promRef, `,"defaultKeys":[{"value":"job"},{"value":"a-b"}]`, []string{"job"}, false,
-			"A saved key that is not a label or column name of its datasource is not kept.", []string{"templating.list[0].defaultKeys[1]"}},
-		{"keys on ClickHouse", chRef, `,"defaultKeys":[{"value":"ServiceName"}]`, []string{"ServiceName"}, false, "", nil},
-		{"no custom values on Prometheus", promRef, `,"allowCustomValue":false`, nil, true, "", nil},
-		{"custom values allowed", promRef, `,"allowCustomValue":true`, nil, false, "", nil},
-		{"no custom values on ClickHouse", chRef, `,"allowCustomValue":false`, nil, false,
-			"Only Prometheus ad hoc variables can limit values to the listed ones.", []string{"templating.list[0].allowCustomValue"}},
-		{"custom values allowed on ClickHouse", chRef, `,"allowCustomValue":true`, nil, false, "", nil},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			res := convertVariables(t, `{"name":"v","type":"adhoc","datasource":`+tt.ref+tt.extra+`}`)
-			v := variableNamed(t, res, "v")
-			if !slices.Equal(v.Keys, tt.wantKeys) || v.ListedValuesOnly != tt.wantListed {
-				t.Fatalf("keys = %v, listedValuesOnly = %v, want %v and %v", v.Keys, v.ListedValuesOnly, tt.wantKeys, tt.wantListed)
-			}
-			notes := notesFor(res, "variable v")
-			if tt.reason == "" {
-				if len(notes) != 0 {
-					t.Fatalf("notes = %+v, want none", notes)
-				}
-				return
-			}
-			if len(notes) != 1 || notes[0].Reason != tt.reason || !slices.Equal(notes[0].Paths, tt.wantPaths) {
-				t.Fatalf("notes = %+v, want one %q at %v", notes, tt.reason, tt.wantPaths)
-			}
-		})
-	}
-}
-
-func TestAdhocDefaultKeysAreCutAtOneHundred(t *testing.T) {
-	keys := make([]string, 101)
+func keyList(n int) string {
+	keys := make([]string, n)
 	for i := range keys {
 		keys[i] = fmt.Sprintf(`"k%d"`, i)
 	}
-	res := convertVariables(t, `{"name":"v","type":"adhoc","datasource":`+promRef+`,"defaultKeys":[`+strings.Join(keys, ",")+`]}`)
-	if got := variableNamed(t, res, "v").Keys; len(got) != 100 || got[99] != "k99" {
-		t.Fatalf("keys = %d long, want the first 100", len(got))
-	}
-	if !hasPath(notesFor(res, "variable v"), "templating.list[0].defaultKeys") {
-		t.Fatalf("notes = %+v, want one naming the keys", notesFor(res, "variable v"))
-	}
+	return "[" + strings.Join(keys, ",") + "]"
+}
+
+func TestAdhocAndGroupByVariablesKeepWhatIsValid(t *testing.T) {
+	t.Parallel()
+	prom := `"datasource":{"type":"prometheus","uid":"p"}`
+	at := func(i int) string { return fmt.Sprintf("templating.list[0].filters[%d]", i) }
+	runImports(t, []importCase{
+		{name: "saved filters that cannot be kept", raw: varsWith(t, `{"name":"f","type":"adhoc",`+prom+`,"allowCustomValue":false,"filters":[
+			1,{"key":"a","operator":"=","value":"1","condition":"OR","keyLabel":5,"valueLabels":[5],"values":["x"],"odd":1},
+			{"key":"a","operator":">","value":"1"},{"key":"a b","operator":"=","value":"1"},{"key":"a","operator":"=","value":"\u0001"},
+			{"key":"a","operator":"=~","value":"(("},{"key":"a"},{"key":"b","operator":"=~","value":"x|y","values":["x","y"],"keyLabel":"B","valueLabels":["X","Y"]}],
+			"defaultKeys":[{"text":"Job","value":"job"},"job","a b",{"text":"inst"}]}`),
+			notes: []string{
+				"variable f: A saved filter is not an object and is not kept. [" + at(0) + "]",
+				`variable f: SlashObserve combines saved filters with AND; "OR" is not kept. [` + at(1) + ".condition]",
+				"variable f: A saved filter's key label that is not text of 1 to 200 characters is not kept. [" + at(1) + ".keyLabel]",
+				"variable f: Some options of the saved filters are not supported yet. [" + at(1) + ".odd]",
+				"variable f: A saved filter's value label that is not text of 1 to 500 characters is not kept. [" + at(1) + ".valueLabels]",
+				"variable f: A saved filter's list of values that is not its regular expression's alternatives joined with | is not kept. [" + at(1) + ".values]",
+				"variable f: SlashObserve supports the filter operators =, !=, =~ and !~; saved filters that use > are not kept. [" + at(2) + "]",
+				"variable f: A saved filter whose key is not a label or column name of its datasource is not kept. [" + at(3) + "]",
+				"variable f: A saved filter whose value is longer than 500 characters or 1024 bytes, or holds a control character, is not kept. [" + at(4) + "]",
+				"variable f: A saved filter whose regular expression is not valid is not kept. [" + at(5) + "]",
+				"variable f: A saved filter without a key, an operator and a value is not kept. [" + at(6) + "]",
+				"variable f: Only the first value label of a saved filter is kept. [" + at(7) + ".valueLabels]",
+				"variable f: A saved key that is not a label or column name of its datasource is not kept. [templating.list[0].defaultKeys[2]]",
+				"variable f: Key labels are shown as the key itself. [templating.list[0].defaultKeys[0]]",
+			},
+			at: map[string]string{"/variables/0": `{"datasource":"prom","default":[{"key":"a","operator":"=","value":"1"},{"key":"b","keyLabel":"B","operator":"=~","value":"x|y","valueLabel":"X"}],"keys":["job","inst"],"listedValuesOnly":true,"name":"f","type":"adhoc"}`}},
+		{name: "ClickHouse filters take comparisons and OR but not listed values only", raw: varsWith(t, `{"name":"f","type":"adhoc","datasource":{"type":"grafana-clickhouse-datasource","uid":"c"},"allowCustomValue":false,
+			"filters":[{"key":"a","operator":"<","value":"1","condition":"or"},{"key":"a","operator":"like","value":"1"}],"defaultKeys":`+keyList(101)+`}`),
+			notes: []string{
+				"variable f: SlashObserve supports the filter operators =, !=, =~, !~, < and > on ClickHouse; saved filters that use like are not kept. [" + at(1) + "]",
+				"variable f: SlashObserve keeps at most 100 saved keys per variable. [templating.list[0].defaultKeys]",
+				"variable f: Only Prometheus ad hoc variables can limit values to the listed ones. [templating.list[0].allowCustomValue]",
+			}},
+		{name: "saved filters past twenty", raw: varsWith(t, `{"name":"f","type":"adhoc",`+prom+`,"filters":`+repeatJSON(`{"key":"a","operator":"=","value":"1"}`, 21)+`}`),
+			notes: []string{"variable f: SlashObserve keeps at most 20 saved filters per variable. [" + at(20) + "]"}},
+		{name: "group-by variables", raw: varsWith(t,
+			`{"name":"g","type":"groupby",`+prom+`,"multi":false,"current":{"value":["job","a b"]},"defaultValue":{"value":"x"},"options":[{"text":"job","value":"job"},"1bad"]}`,
+			`{"name":"h","type":"groupby","datasource":{"type":"loki","uid":"l"}}`, `{"name":"i","type":"groupby","datasource":{"type":"graphite","uid":"g"}}`,
+			`{"name":"j","type":"groupby",`+prom+`,"defaultValue":{"value":`+keyList(spec.MaxGroupByKeys+1)+`}}`),
+			notes: []string{
+				"variable g: The saved default selection is not kept: the current selection is the default. [templating.list[0].defaultValue]",
+				"variable g: A saved label is not a valid label name, so it is not kept. [templating.list[0].current]",
+				"variable g: A group-by variable here always selects several labels. [templating.list[0].multi]",
+				"variable g: A saved label is not a valid label name, so it is not kept. [templating.list[0].options[1]]",
+				"variable h: Group-by variables on this datasource are not supported. [templating.list[1].datasource]",
+				"variable i: It groups Graphite, which is not supported yet. [templating.list[2].datasource]",
+				fmt.Sprintf("variable j: SlashObserve keeps at most %d saved labels per variable. [templating.list[3].defaultValue]", spec.MaxGroupByKeys),
+			}},
+	})
 }

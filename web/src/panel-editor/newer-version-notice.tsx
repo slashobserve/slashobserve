@@ -8,7 +8,7 @@ type Props = {
   overlaps: Overlap[]
 }
 
-export function newerVersionTitle(version: number, author: string | null) {
+function newerVersionTitle(version: number, author: string | null) {
   return author
     ? `${author} saved version ${version} while you were editing.`
     : `Version ${version} was saved while you were editing.`

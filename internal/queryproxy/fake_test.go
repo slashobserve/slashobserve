@@ -7,219 +7,154 @@ import (
 	"testing"
 	"time"
 
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-var testNow = time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC)
-
-func testRange() datasource.TimeRange {
-	return datasource.TimeRange{From: testNow.Add(-6 * time.Hour), To: testNow}
-}
+var t0 = time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
 
 type call struct {
-	method      string
-	query       datasource.Query
-	rng         datasource.TimeRange
-	step        time.Duration
-	deadline    time.Time
-	hasDeadline bool
+	Text      string
+	Variables []datasource.Variable
+	Filters   []datasource.AdhocFilter
+	GroupBy   []string
+	Limits    datasource.Limits
+	TimeZone  string
+	Min       time.Duration
+	Range     datasource.TimeRange
+	Step      time.Duration
+	Instant   bool
 }
 
-type fakeDatasource struct {
-	typ     string
-	minStep time.Duration
+type fakeDS struct {
+	typ      string
+	frames   func(q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error)
+	values   func(q datasource.Query) ([]string, error)
+	catalog  *datasource.Catalog
+	discover error
+	expanded string
 
-	onRange    func(ctx context.Context, q datasource.Query, r datasource.TimeRange, step time.Duration) ([]datasource.Frame, error)
-	onInstant  func(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error)
-	onExemplar func(ctx context.Context, q datasource.Query, r datasource.TimeRange, step time.Duration) ([]datasource.Frame, error)
-	onVariable func(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]string, error)
-	onDiscover func(ctx context.Context, req datasource.DiscoverRequest) (*datasource.Catalog, error)
-
-	mu       sync.Mutex
-	calls    []call
-	requests []datasource.DiscoverRequest
-	inflight int
-	peak     int
+	mu    sync.Mutex
+	calls []call
+	asked []datasource.DiscoverRequest
 }
 
-func newFake(typ string) *fakeDatasource { return &fakeDatasource{typ: typ} }
+func (f *fakeDS) Type() string                                                  { return f.typ }
+func (f *fakeDS) CheckHealth(context.Context) error                             { return nil }
+func (f *fakeDS) Lint(context.Context, string) ([]datasource.Diagnostic, error) { return nil, nil }
+func (f *fakeDS) Close() error                                                  { return nil }
 
-func (f *fakeDatasource) MinStep() time.Duration { return f.minStep }
-
-func (f *fakeDatasource) enter(ctx context.Context, c call) func() {
-	c.deadline, c.hasDeadline = ctx.Deadline()
+func (f *fakeDS) Discover(_ context.Context, req datasource.DiscoverRequest) (*datasource.Catalog, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, c)
-	f.inflight++
-	f.peak = max(f.peak, f.inflight)
+	f.asked = append(f.asked, req)
 	f.mu.Unlock()
-	return func() {
-		f.mu.Lock()
-		f.inflight--
-		f.mu.Unlock()
+	return f.catalog, f.discover
+}
+
+func (f *fakeDS) VariableValues(_ context.Context, q datasource.Query, r datasource.TimeRange) ([]string, error) {
+	f.note(q, r, 0, true)
+	if f.values == nil {
+		return []string{"a", "b"}, nil
 	}
+	return f.values(q)
 }
 
-func (f *fakeDatasource) callCount() int {
+func (f *fakeDS) QueryRange(_ context.Context, q datasource.Query, r datasource.TimeRange, step time.Duration) ([]datasource.Frame, error) {
+	f.note(q, r, step, false)
+	return f.answer(q, r)
+}
+
+func (f *fakeDS) QueryInstant(_ context.Context, q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+	f.note(q, r, 0, true)
+	return f.answer(q, r)
+}
+
+func (f *fakeDS) answer(q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+	if f.expanded != "" {
+		q.Expanded(f.expanded)
+	}
+	if f.frames == nil {
+		return []datasource.Frame{series(nil, r.From, 1.0)}, nil
+	}
+	return f.frames(q, r)
+}
+
+func (f *fakeDS) note(q datasource.Query, r datasource.TimeRange, step time.Duration, instant bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.calls)
+	f.calls = append(f.calls, call{Text: q.Text, Variables: q.Variables, Filters: q.Filters, GroupBy: q.GroupBy, Limits: q.Limits, TimeZone: q.TimeZone, Min: q.MinInterval, Range: r, Step: step, Instant: instant})
 }
 
-func (f *fakeDatasource) inflightNow() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.inflight
-}
-
-func (f *fakeDatasource) peakInflight() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.peak
-}
-
-func (f *fakeDatasource) recorded() []call {
+func (f *fakeDS) seen() []call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]call(nil), f.calls...)
 }
 
-func (f *fakeDatasource) callsTo(method string) []call {
-	var out []call
-	for _, c := range f.recorded() {
-		if c.method == method {
-			out = append(out, c)
-		}
+type minStepDS struct {
+	*fakeDS
+	min time.Duration
+}
+
+func (m minStepDS) MinStep() time.Duration { return m.min }
+
+type exemplarDS struct {
+	*fakeDS
+	exemplars func() ([]datasource.Frame, error)
+}
+
+func (e exemplarDS) QueryExemplars(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
+	return e.exemplars()
+}
+
+func series(labels map[string]string, at time.Time, values ...any) datasource.Frame {
+	times := make([]any, len(values))
+	for i := range values {
+		times[i] = at.Add(time.Duration(i) * time.Minute)
 	}
-	return out
+	return datasource.Frame{Labels: labels, Fields: []datasource.Field{
+		{Name: "Time", Type: datasource.FieldTime, Values: times},
+		{Name: "Value", Type: datasource.FieldNumber, Values: values},
+	}}
 }
 
-func (f *fakeDatasource) Type() string                      { return f.typ }
-func (f *fakeDatasource) CheckHealth(context.Context) error { return nil }
-func (f *fakeDatasource) Lint(context.Context, string) ([]datasource.Diagnostic, error) {
-	return nil, nil
-}
-func (f *fakeDatasource) Close() error { return nil }
-func (f *fakeDatasource) Discover(ctx context.Context, req datasource.DiscoverRequest) (*datasource.Catalog, error) {
-	f.mu.Lock()
-	f.requests = append(f.requests, req)
-	f.mu.Unlock()
-	if f.onDiscover != nil {
-		return f.onDiscover(ctx, req)
-	}
-	return &datasource.Catalog{}, nil
-}
-
-func (f *fakeDatasource) discoverRequests() []datasource.DiscoverRequest {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]datasource.DiscoverRequest(nil), f.requests...)
-}
-
-func (f *fakeDatasource) VariableValues(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]string, error) {
-	defer f.enter(ctx, call{method: "variable", query: q, rng: r})()
-	if f.onVariable != nil {
-		return f.onVariable(ctx, q, r)
-	}
-	return []string{"v1"}, nil
-}
-
-func (f *fakeDatasource) QueryRange(ctx context.Context, q datasource.Query, r datasource.TimeRange, step time.Duration) ([]datasource.Frame, error) {
-	defer f.enter(ctx, call{method: "range", query: q, rng: r, step: step})()
-	if f.onRange != nil {
-		return f.onRange(ctx, q, r, step)
-	}
-	return dataFrames(), nil
-}
-
-func (f *fakeDatasource) QueryInstant(ctx context.Context, q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
-	defer f.enter(ctx, call{method: "instant", query: q, rng: r})()
-	if f.onInstant != nil {
-		return f.onInstant(ctx, q, r)
-	}
-	return dataFrames(), nil
-}
-
-func (f *fakeDatasource) QueryExemplars(ctx context.Context, q datasource.Query, r datasource.TimeRange, step time.Duration) ([]datasource.Frame, error) {
-	defer f.enter(ctx, call{method: "exemplars", query: q, rng: r, step: step})()
-	if f.onExemplar != nil {
-		return f.onExemplar(ctx, q, r, step)
-	}
-	return nil, nil
-}
-
-type withoutExemplars struct{ datasource.Datasource }
-
-func dataFrames() []datasource.Frame {
-	return []datasource.Frame{{Fields: []datasource.Field{
-		{Name: "time", Type: datasource.FieldTime, Values: []any{1.0}},
-		{Name: "value", Type: datasource.FieldNumber, Values: []any{2.0}},
-	}}}
-}
-
-func failWith(err error) func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-	return func(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
-		return nil, err
-	}
-}
-
-func newTestRunner(t *testing.T, logger *slog.Logger, fakes map[string]*fakeDatasource) *Runner {
-	t.Helper()
-	instances := make([]datasource.Instance, 0, len(fakes))
-	for uid, f := range fakes {
-		instances = append(instances, datasource.Instance{UID: uid, Datasource: f})
-	}
-	return newRunnerOf(t, logger, instances...)
-}
-
-func newRunnerOf(t *testing.T, logger *slog.Logger, instances ...datasource.Instance) *Runner {
+func newRegistry(t *testing.T, instances ...datasource.Instance) *datasource.Registry {
 	t.Helper()
 	reg, err := datasource.NewRegistry(slog.New(slog.DiscardHandler), instances...)
 	if err != nil {
-		t.Fatalf("NewRegistry: %v", err)
+		t.Fatal(err)
 	}
-	return NewRunner(reg, logger)
+	return reg
 }
 
-func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
-
-func panelOf(id string, typ spec.PanelType, uid, query string) spec.Panel {
-	return spec.Panel{ID: id, Type: typ, Title: id, Datasource: uid, Queries: []spec.Query{{Query: query}}}
+func inst(uid string, ds datasource.Datasource) datasource.Instance {
+	return datasource.Instance{UID: uid, Datasource: ds}
 }
 
-func queryVariable(name, uid, query string) spec.Variable {
-	return spec.Variable{Name: name, Type: spec.QueryVariable, Datasource: uid, Query: query}
-}
+func quiet() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
-func customVariable(name string, options ...string) spec.Variable {
-	return spec.Variable{Name: name, Type: spec.CustomVariable, Options: spec.PlainOptions(options...)}
-}
-
-func dashboardOf(panels []spec.Panel, variables ...spec.Variable) *spec.Dashboard {
-	return &spec.Dashboard{
-		SpecVersion: spec.Version,
-		Title:       "test",
-		Time:        spec.TimeRange{From: "now-6h", To: "now"},
-		Variables:   variables,
-		Panels:      panels,
-	}
-}
-
-func waitFor(t *testing.T, what string, cond func() bool) {
+func newRunner(t *testing.T, opts []RunnerOption, instances ...datasource.Instance) *Runner {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(time.Millisecond)
-	}
+	return NewRunner(newRegistry(t, instances...), quiet(), append([]RunnerOption{WithSlots(NewSlots(nil, nil))}, opts...)...)
 }
 
-func valueStrings(options []spec.VariableOption, truncated bool, err error) ([]string, bool, error) {
-	if options == nil {
-		return nil, truncated, err
-	}
-	return spec.OptionValues(options), truncated, err
+func viewer() context.Context {
+	return datasource.WithAccess(context.Background(), datasource.Access{By: auth.Principal{Kind: auth.KindUser, ID: "u1", Role: auth.RoleViewer}})
+}
+
+var hour = datasource.TimeRange{From: t0, To: t0.Add(time.Hour)}
+
+func dash(panels []spec.Panel, variables ...spec.Variable) *spec.Dashboard {
+	return &spec.Dashboard{SpecVersion: spec.Version, Title: "D", Time: spec.TimeRange{From: "now-1h", To: "now"}, Variables: variables, Panels: panels}
+}
+
+func panel(id string, typ spec.PanelType, ds string, queries ...spec.Query) spec.Panel {
+	return spec.Panel{ID: id, Type: typ, Datasource: ds, GridPos: spec.GridPos{W: 12, H: 8}, Queries: queries}
+}
+
+func q(ref, text string) spec.Query { return spec.Query{Ref: ref, Query: text} }
+
+func mathQ(ref, text string) spec.Query {
+	return spec.Query{Ref: ref, Expression: &spec.Expression{Type: spec.ExpressionMath, Math: text}}
 }

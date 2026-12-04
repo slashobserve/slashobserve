@@ -1,263 +1,300 @@
-package drafts
+package drafts_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"slices"
+	"reflect"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/drafts"
 	"github.com/slashobserve/slashobserve/internal/metrics"
 )
 
-type clock struct{ now time.Time }
-
-func (c *clock) Now() time.Time { return c.now }
-
-func newQueue(c *clock) *Queue {
-	return New(Config{
-		Model:   func() *claims.ModelSettings { return &claims.ModelSettings{Provider: "anthropic", Model: "m"} },
-		Timeout: time.Minute,
-		Now:     c.Now,
-	})
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
 }
 
-func listening(t *testing.T, q *Queue) {
-	t.Helper()
-	if job, err := q.Claim(t.Context(), 0); err != nil || job != nil {
-		t.Fatalf("idle claim = %v, %v", job, err)
-	}
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
 }
 
-func claimOne(t *testing.T, q *Queue) *tools.DraftJob {
-	t.Helper()
-	job, err := q.Claim(t.Context(), 5*time.Second)
-	if err != nil || job == nil {
-		t.Fatalf("claim = %v, %v", job, err)
-	}
-	return job
+func (c *clock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
 }
 
-type next struct {
-	turn tools.DraftTurn
-	err  error
-}
-
-func nextAsync(ctx context.Context, s tools.DraftSession, results []tools.DraftResult) chan next {
-	out := make(chan next, 1)
-	go func() {
-		turn, err := s.Next(ctx, results)
-		out <- next{turn, err}
-	}()
-	return out
-}
-
-func TestADraftIsUnavailableUntilTheHarnessListens(t *testing.T) {
-	c := &clock{now: time.Unix(1000, 0)}
-	q := newQueue(c)
-	if q.Available() {
-		t.Fatal("available before any claim_draft")
-	}
-	if _, err := q.Start(t.Context(), tools.DraftRequest{}); !errors.Is(err, tools.ErrDraftUnavailable) {
-		t.Fatalf("start = %v, want ErrDraftUnavailable", err)
-	}
-	listening(t, q)
-	if !q.Available() {
-		t.Fatal("unavailable right after a claim_draft")
-	}
-	c.now = c.now.Add(listenWindow)
-	if q.Available() {
-		t.Fatal("available after the listen window")
-	}
-	if New(Config{}).Available() {
-		t.Fatal("a queue without model settings is available")
-	}
-}
-
-func TestADraftGoesToTheHarnessTurnByTurnAndEndsWhenTheServerCloses(t *testing.T) {
-	q := newQueue(&clock{now: time.Unix(1000, 0)})
-	listening(t, q)
-	req := tools.DraftRequest{System: "sys", Prompt: "errors from checkout", Context: "facts", Tools: []tools.DraftToolSpec{{Name: "submit_query", InputSchema: json.RawMessage(`{}`)}}}
-	s, err := q.Start(t.Context(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := nextAsync(t.Context(), s, nil)
-	job := claimOne(t, q)
-	if job.System != "sys" || job.Prompt != "errors from checkout" || job.Context != "facts" || len(job.Tools) != 1 || job.Model == nil || job.TimeoutSeconds != 60 {
-		t.Fatalf("job = %+v", job)
-	}
-
-	call := tools.DraftCall{ID: "c1", Name: "submit_query", Input: json.RawMessage(`{"query":"x"}`)}
-	replied := make(chan tools.DraftReply, 1)
-	go func() {
-		reply, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Turn: &tools.DraftTurn{Stop: tools.DraftStopToolUse, ToolCalls: []tools.DraftCall{call}}})
-		if err != nil {
-			t.Error(err)
-		}
-		replied <- reply
-	}()
-	got := <-first
-	if got.err != nil || len(got.turn.ToolCalls) != 1 || got.turn.ToolCalls[0].ID != "c1" {
-		t.Fatalf("first turn = %+v", got)
-	}
-
-	second := nextAsync(t.Context(), s, []tools.DraftResult{{CallID: "c1", IsError: true, Content: "fix it"}})
-	if reply := <-replied; reply.Done || len(reply.Results) != 1 || reply.Results[0].Content != "fix it" {
-		t.Fatalf("reply to the first turn = %+v", reply)
-	}
-	go func() {
-		reply, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Turn: &tools.DraftTurn{Stop: tools.DraftStopToolUse, ToolCalls: []tools.DraftCall{call}}})
-		if err != nil {
-			t.Error(err)
-		}
-		replied <- reply
-	}()
-	if got := <-second; got.err != nil || len(got.turn.ToolCalls) != 1 {
-		t.Fatalf("second turn = %+v", got)
-	}
-	s.Close()
-	if reply := <-replied; !reply.Done {
-		t.Fatalf("reply after the server closed = %+v, want done", reply)
-	}
-	if _, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Failure: tools.DraftFailureError}); !errors.Is(err, tools.ErrDraftEnded) {
-		t.Fatalf("finish after the end = %v, want ErrDraftEnded", err)
-	}
-}
-
-func TestAModelFailureReachesTheServerAsADraftModelError(t *testing.T) {
-	q := newQueue(&clock{now: time.Unix(1000, 0)})
-	listening(t, q)
-	s, err := q.Start(t.Context(), tools.DraftRequest{Prompt: "p"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	first := nextAsync(t.Context(), s, nil)
-	job := claimOne(t, q)
-	go func() {
-		_, _ = q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Failure: tools.DraftFailureRateLimited})
-	}()
-	var modelErr *tools.DraftModelError
-	if got := <-first; !errors.As(got.err, &modelErr) || modelErr.Failure != tools.DraftFailureRateLimited {
-		t.Fatalf("next = %+v, want a rate_limited DraftModelError", got)
-	}
-}
-
-func TestLostEndsEveryDraftWithAnError(t *testing.T) {
-	q := newQueue(&clock{now: time.Unix(1000, 0)})
-	listening(t, q)
-	claimed, err := q.Start(t.Context(), tools.DraftRequest{Prompt: "claimed"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	claimedNext := nextAsync(t.Context(), claimed, nil)
-	claimOne(t, q)
-	waiting, err := q.Start(t.Context(), tools.DraftRequest{Prompt: "waiting"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitingNext := nextAsync(t.Context(), waiting, nil)
-	for !queued(q, 1) {
-		time.Sleep(time.Millisecond)
-	}
-	q.Lost()
-	for name, ch := range map[string]chan next{"claimed": claimedNext, "waiting": waitingNext} {
-		if got := <-ch; !errors.Is(got.err, tools.ErrDraftStopped) {
-			t.Errorf("%s draft = %+v, want ErrDraftStopped", name, got)
-		}
-	}
-	if q.Available() {
-		t.Fatal("available after the harness was lost")
-	}
-}
-
-func TestADraftClosedBeforeItsClaimIsNeverOffered(t *testing.T) {
-	q := newQueue(&clock{now: time.Unix(1000, 0)})
-	listening(t, q)
-	ctx, cancel := context.WithCancel(t.Context())
-	s, err := q.Start(ctx, tools.DraftRequest{Prompt: "p"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pending := nextAsync(ctx, s, nil)
-	for !queued(q, 1) {
-		time.Sleep(time.Millisecond)
-	}
-	cancel()
-	if got := <-pending; !errors.Is(got.err, context.Canceled) {
-		t.Fatalf("next = %+v, want canceled", got)
-	}
-	s.Close()
-	if job, err := q.Claim(t.Context(), 0); err != nil || job != nil {
-		t.Fatalf("claim after the close = %v, %v, want none", job, err)
-	}
-}
-
-func queued(q *Queue, n int) bool {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return len(q.waiting) == n
-}
-
-type modelCall struct {
+type call struct {
 	provider, model, outcome string
 	took                     time.Duration
 	usage                    metrics.Tokens
 }
 
-type fakeMetrics struct {
-	mu    sync.Mutex
-	calls []modelCall
+type recorder struct{ calls []call }
+
+func (r *recorder) ModelCall(provider, model, outcome string, took time.Duration, usage metrics.Tokens) {
+	r.calls = append(r.calls, call{provider, model, outcome, took, usage})
 }
 
-func (f *fakeMetrics) ModelCall(provider, model, outcome string, took time.Duration, usage metrics.Tokens) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, modelCall{provider, model, outcome, took, usage})
+var settings = &claims.ModelSettings{Provider: "anthropic", Model: "claude"}
+
+func model() *claims.ModelSettings { return settings }
+
+func canceled(t *testing.T) context.Context {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	return ctx
 }
 
-func TestEachReportedModelCallIsCountedWithItsOutcomeAndTokens(t *testing.T) {
-	m := &fakeMetrics{}
-	q := New(Config{
-		Model:   func() *claims.ModelSettings { return &claims.ModelSettings{Provider: "replay"} },
-		Timeout: time.Minute,
-		Metrics: m,
-	})
-	listening(t, q)
-	reports := []tools.DraftReport{
-		{Turn: &tools.DraftTurn{Stop: tools.DraftStopEndTurn, Usage: tools.DraftUsage{InputTokens: 40, OutputTokens: 4, CacheReadTokens: 2}}, DurationMS: 1500},
-		{Failure: tools.DraftFailureRateLimited, DurationMS: 20},
-		{Failure: tools.DraftFailureNoFixture},
-		{Failure: tools.DraftFailureError},
+func listening(t *testing.T, cfg drafts.Config) *drafts.Queue {
+	t.Helper()
+	q := drafts.New(cfg)
+	if job, err := q.Claim(t.Context(), 0); job != nil || err != nil {
+		t.Fatalf("Claim = %v, %v", job, err)
 	}
-	for _, report := range reports {
-		s, err := q.Start(t.Context(), tools.DraftRequest{Prompt: "p"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		pending := nextAsync(t.Context(), s, nil)
-		report.ID = claimOne(t, q).ID
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			_, _ = q.Finish(t.Context(), report)
-		}()
-		<-pending
+	return q
+}
+
+func claimed(t *testing.T, q *drafts.Queue, req tools.DraftRequest) (tools.DraftSession, *tools.DraftJob) {
+	t.Helper()
+	s, err := q.Start(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Next(canceled(t), nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next = %v", err)
+	}
+	job, err := q.Claim(t.Context(), time.Minute)
+	if err != nil || job == nil {
+		t.Fatalf("Claim = %v, %v", job, err)
+	}
+	return s, job
+}
+
+func TestWithoutAModelNothingIsAvailableOrClaimed(t *testing.T) {
+	t.Parallel()
+	q := drafts.New(drafts.Config{})
+	if q.Available() {
+		t.Error("Available() with no model")
+	}
+	if _, err := q.Start(t.Context(), tools.DraftRequest{}); !errors.Is(err, tools.ErrDraftUnavailable) {
+		t.Errorf("Start = %v", err)
+	}
+	if _, err := q.Claim(t.Context(), time.Minute); err == nil || err.Error() != "no model is configured" {
+		t.Errorf("Claim = %v", err)
+	}
+}
+
+func TestAHarnessListensWhilePollingAndFortySecondsAfter(t *testing.T) {
+	t.Parallel()
+	c := &clock{now: time.Unix(1_700_000_000, 0)}
+	q := drafts.New(drafts.Config{Model: model, Now: c.Now})
+	if q.Available() {
+		t.Fatal("Available() before any poll")
+	}
+	if _, err := q.Start(t.Context(), tools.DraftRequest{}); !errors.Is(err, tools.ErrDraftUnavailable) {
+		t.Errorf("Start = %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error)
+	go func() {
+		_, err := q.Claim(ctx, time.Hour)
+		done <- err
+	}()
+	for !q.Available() {
+		runtime.Gosched()
+	}
+	c.advance(time.Hour)
+	if !q.Available() {
+		t.Error("not Available() while polling")
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("Claim = %v", err)
+	}
+	c.advance(39 * time.Second)
+	if !q.Available() {
+		t.Error("not Available() 39s after a poll")
+	}
+	c.advance(time.Second)
+	if q.Available() {
+		t.Error("Available() 40s after a poll")
+	}
+}
+
+func TestStartHonoursACanceledContext(t *testing.T) {
+	t.Parallel()
+	q := listening(t, drafts.Config{Model: model})
+	if _, err := q.Start(canceled(t), tools.DraftRequest{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("Start = %v", err)
+	}
+}
+
+func TestADraftRunsTurnsThroughClaimAndFinish(t *testing.T) {
+	t.Parallel()
+	rec := &recorder{}
+	unnamed := &claims.ModelSettings{Provider: "openai"}
+	q := listening(t, drafts.Config{Model: func() *claims.ModelSettings { return unnamed }, Timeout: 90 * time.Second, Metrics: rec})
+	req := tools.DraftRequest{System: "sys", Prompt: "q", Context: "facts", Tools: []tools.DraftToolSpec{{Name: "draft_query"}}}
+	s, err := q.Start(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := tools.DraftTurn{Stop: "tool_use", ToolCalls: []tools.DraftCall{{ID: "c1", Name: "draft_query"}}, Usage: tools.DraftUsage{InputTokens: 10, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4}}
+	results := []tools.DraftResult{{CallID: "c1", Content: "lint failed", IsError: true}}
+	type outcome struct {
+		turn tools.DraftTurn
+		err  error
+	}
+	seen := make(chan outcome, 2)
+	go func() {
+		turn, err := s.Next(t.Context(), nil)
+		seen <- outcome{turn, err}
+		turn, err = s.Next(t.Context(), results)
+		seen <- outcome{turn, err}
 		s.Close()
-		<-done
+	}()
+
+	job, err := q.Claim(t.Context(), time.Minute)
+	if err != nil || job == nil || !strings.HasPrefix(job.ID, "draft_") {
+		t.Fatalf("Claim = %+v, %v", job, err)
 	}
-	want := []modelCall{
-		{"replay", "replay", "ok", 1500 * time.Millisecond, metrics.Tokens{InputTokens: 40, OutputTokens: 4, CacheReadTokens: 2}},
-		{"replay", "replay", "rate_limited", 20 * time.Millisecond, metrics.Tokens{}},
-		{"replay", "replay", "error", 0, metrics.Tokens{}},
-		{"replay", "replay", "error", 0, metrics.Tokens{}},
+	want := tools.DraftJob{ID: job.ID, System: "sys", Prompt: "q", Context: "facts", Tools: req.Tools, Model: unnamed, TimeoutSeconds: 90}
+	if !reflect.DeepEqual(*job, want) {
+		t.Errorf("job = %+v", *job)
 	}
-	if !slices.Equal(m.calls, want) {
-		t.Fatalf("model calls = %+v, want %+v", m.calls, want)
+	reply, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Turn: &first, DurationMS: 1500})
+	if err != nil || !reflect.DeepEqual(reply, tools.DraftReply{Results: results}) {
+		t.Errorf("first Finish = %+v, %v", reply, err)
+	}
+	reply, err = q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Failure: tools.DraftFailureRateLimited, DurationMS: 20})
+	if err != nil || !reflect.DeepEqual(reply, tools.DraftReply{Done: true}) {
+		t.Errorf("second Finish = %+v, %v", reply, err)
+	}
+	if got := <-seen; !reflect.DeepEqual(got, outcome{turn: first}) {
+		t.Errorf("first Next = %+v", got)
+	}
+	var modelErr *tools.DraftModelError
+	if got := <-seen; !errors.As(got.err, &modelErr) || modelErr.Failure != tools.DraftFailureRateLimited {
+		t.Errorf("second Next = %+v", got)
+	}
+	if _, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Turn: &first}); !errors.Is(err, tools.ErrDraftEnded) {
+		t.Errorf("Finish after the end = %v", err)
+	}
+	wantCalls := []call{
+		{"openai", "openai", "ok", 1500 * time.Millisecond, metrics.Tokens{InputTokens: 10, OutputTokens: 2, CacheReadTokens: 3, CacheWriteTokens: 4}},
+		{"openai", "openai", "rate_limited", 20 * time.Millisecond, metrics.Tokens{}},
+	}
+	if !reflect.DeepEqual(rec.calls, wantCalls) {
+		t.Errorf("calls = %+v", rec.calls)
+	}
+}
+
+func TestFinishRefusesADraftThatIsNotWaitingForATurn(t *testing.T) {
+	t.Parallel()
+	q := listening(t, drafts.Config{Model: model})
+	if _, err := q.Finish(t.Context(), tools.DraftReport{ID: "draft_unknown"}); !errors.Is(err, tools.ErrDraftEnded) {
+		t.Errorf("unknown id = %v", err)
+	}
+	s, job := claimed(t, q, tools.DraftRequest{})
+	waiting, err := q.Start(t.Context(), tools.DraftRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = waiting.Next(canceled(t), nil)
+	turn := &tools.DraftTurn{Stop: "end"}
+	if _, err := q.Finish(canceled(t), tools.DraftReport{ID: job.ID, Turn: turn}); !errors.Is(err, context.Canceled) {
+		t.Errorf("first Finish = %v", err)
+	}
+	if _, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID, Turn: turn}); err == nil || err.Error() != "this draft is not waiting for a model turn" {
+		t.Errorf("second Finish = %v", err)
+	}
+	if _, err := s.Next(canceled(t), nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("Next = %v", err)
+	}
+	s.Close()
+	if turn, err := s.Next(t.Context(), nil); err != nil || !reflect.DeepEqual(turn, tools.DraftTurn{}) {
+		t.Errorf("Next after Close = %+v, %v", turn, err)
+	}
+	waiting.Close()
+	if job, err := q.Claim(t.Context(), 0); job != nil || err != nil {
+		t.Errorf("a closed draft was claimed: %+v, %v", job, err)
+	}
+}
+
+func TestLostEndsEveryDraftAndStopsListening(t *testing.T) {
+	t.Parallel()
+	q := listening(t, drafts.Config{Model: model})
+	s, err := q.Start(t.Context(), tools.DraftRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error)
+	go func() {
+		_, err := s.Next(t.Context(), nil)
+		ended <- err
+	}()
+	job, err := q.Claim(t.Context(), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Lost()
+	if err := <-ended; !errors.Is(err, tools.ErrDraftStopped) {
+		t.Errorf("Next = %v", err)
+	}
+	if q.Available() {
+		t.Error("Available() after Lost")
+	}
+	if _, err := q.Finish(t.Context(), tools.DraftReport{ID: job.ID}); !errors.Is(err, tools.ErrDraftEnded) {
+		t.Errorf("Finish = %v", err)
+	}
+}
+
+func TestEachReportedCallIsCountedByItsOutcome(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		failure string
+		want    string
+	}{
+		{tools.DraftFailureCallTimeout, "call_timeout"},
+		{tools.DraftFailureRateLimited, "rate_limited"},
+		{tools.DraftFailureProviderError, "provider_error"},
+		{tools.DraftFailureNoFixture, "error"},
+		{tools.DraftFailureError, "error"},
+	}
+	for _, c := range cases {
+		t.Run(c.failure, func(t *testing.T) {
+			t.Parallel()
+			rec := &recorder{}
+			q := listening(t, drafts.Config{Model: model, Metrics: rec})
+			_, job := claimed(t, q, tools.DraftRequest{})
+			_, _ = q.Finish(canceled(t), tools.DraftReport{ID: job.ID, Failure: c.failure, DurationMS: 5})
+			if want := []call{{"anthropic", "claude", c.want, 5 * time.Millisecond, metrics.Tokens{}}}; !reflect.DeepEqual(rec.calls, want) {
+				t.Errorf("calls = %+v", rec.calls)
+			}
+		})
+	}
+}
+
+func TestACallIsNotCountedWithoutModelSettings(t *testing.T) {
+	t.Parallel()
+	rec := &recorder{}
+	q := listening(t, drafts.Config{Model: func() *claims.ModelSettings { return nil }, Metrics: rec})
+	_, job := claimed(t, q, tools.DraftRequest{})
+	if job.Model != nil {
+		t.Errorf("job.Model = %+v", job.Model)
+	}
+	_, _ = q.Finish(canceled(t), tools.DraftReport{ID: job.ID, Failure: tools.DraftFailureError})
+	if rec.calls != nil {
+		t.Errorf("calls = %+v", rec.calls)
 	}
 }

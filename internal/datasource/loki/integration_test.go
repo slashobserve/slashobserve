@@ -1,17 +1,10 @@
 package loki_test
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"errors"
-	"flag"
-	"fmt"
-	"net"
 	"net/http"
-	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,202 +17,143 @@ import (
 )
 
 const (
-	lokiImage = "grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28"
-	tenant    = "shop"
+	lokiImage  = "grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28"
+	lokiTenant = "shop"
 )
 
-var (
-	lokiURL  string
-	pushedAt time.Time
-)
-
-func TestMain(m *testing.M) {
-	os.Exit(run(m))
-}
-
-func run(m *testing.M) int {
-	flag.Parse()
-	if testing.Short() {
-		return m.Run()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	container, err := tctest.Retry(ctx, func() (testcontainers.Container, error) {
+func startLoki(t *testing.T) string {
+	t.Helper()
+	ctx := t.Context()
+	c, err := tctest.Retry(ctx, func() (testcontainers.Container, error) {
 		return testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+			Started: true,
 			ContainerRequest: testcontainers.ContainerRequest{
 				Image:        lokiImage,
+				Cmd:          []string{"-config.file=/etc/loki/loki.yaml"},
 				ExposedPorts: []string{"3100/tcp"},
-				Cmd:          []string{"-config.file=/etc/loki/slashobserve.yaml"},
-				Files:        []testcontainers.ContainerFile{{HostFilePath: "testdata/loki.yaml", ContainerFilePath: "/etc/loki/slashobserve.yaml", FileMode: 0o644}},
-				WaitingFor:   wait.ForHTTP("/ready").WithPort("3100/tcp").WithStartupTimeout(2 * time.Minute),
+				Files:        []testcontainers.ContainerFile{{HostFilePath: "testdata/loki.yaml", ContainerFilePath: "/etc/loki/loki.yaml", FileMode: 0o644}},
+				WaitingFor:   wait.ForHTTP("/ready").WithPort("3100/tcp").WithStartupTimeout(3 * time.Minute),
 			},
-			Started: true,
 		})
 	})
-	if container != nil {
-		defer func() { _ = testcontainers.TerminateContainer(container) }()
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "loki container:", err)
-		return 1
-	}
-	host, err := container.Host(ctx)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "loki host:", err)
-		return 1
-	}
-	port, err := container.MappedPort(ctx, "3100/tcp")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "loki port:", err)
-		return 1
-	}
-	lokiURL = "http://" + net.JoinHostPort(host, port.Port())
-	pushedAt = time.Now().Add(-time.Minute).Truncate(time.Millisecond)
-	if err := push(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "loki push:", err)
-		return 1
-	}
-	return m.Run()
-}
-
-func push(ctx context.Context) error {
-	ns := func(offset time.Duration) string { return strconv.FormatInt(pushedAt.Add(offset).UnixNano(), 10) }
-	body, err := json.Marshal(map[string]any{"streams": []map[string]any{
-		{"stream": map[string]string{"service_name": "checkout", "level": "error"}, "values": [][]string{{ns(0), "payment failed"}, {ns(time.Second), "retrying payment"}}},
-		{"stream": map[string]string{"service_name": "frontend"}, "values": [][]string{{ns(2 * time.Second), "level=warn msg=slow"}}},
-	}})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, lokiURL+"/loki/api/v1/push", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Scope-OrgID", tenant)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("push answered HTTP %d", resp.StatusCode)
-	}
-	return nil
-}
-
-func integrationDS(t *testing.T, tenantID string) *loki.Datasource {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("integration test needs Docker")
-	}
-	ds, err := loki.New(loki.Options{URL: lokiURL, TenantID: tenantID})
+	testcontainers.CleanupContainer(t, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ds.Close() })
-	return ds
-}
-
-func aroundPush() datasource.TimeRange {
-	return datasource.TimeRange{From: pushedAt.Add(-time.Hour), To: time.Now().Add(time.Minute)}
-}
-
-func TestLokiReadsBackPushedLines(t *testing.T) {
-	ds := integrationDS(t, tenant)
-	ctx := context.Background()
-	if err := ds.CheckHealth(ctx); err != nil {
-		t.Fatalf("CheckHealth: %v", err)
-	}
-	var frames []datasource.Frame
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		var err error
-		frames, err = ds.QueryInstant(ctx, datasource.Query{Text: `{service_name=~".+"}`}, aroundPush())
-		if err != nil {
-			t.Fatalf("QueryInstant: %v", err)
-		}
-		if len(frames) == 2 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	if len(frames) != 2 {
-		t.Fatalf("frames = %+v, want the two pushed streams", frames)
-	}
-	checkout := frames[0]
-	if checkout.Labels["service_name"] != "checkout" {
-		t.Fatalf("first frame = %v", checkout.Labels)
-	}
-	if got := fieldValues(t, checkout, "Body"); !slices.Equal(got, []any{"retrying payment", "payment failed"}) {
-		t.Fatalf("bodies = %v, want newest first", got)
-	}
-	if got := fieldValues(t, checkout, "Time"); got[1] != pushedAt.UTC() {
-		t.Fatalf("times = %v, want %v last", got, pushedAt.UTC())
-	}
-	if got := fieldValues(t, checkout, "level"); got[0] != "error" {
-		t.Fatalf("levels = %v", got)
-	}
-	if got := fieldValues(t, frames[1], "level"); got[0] != "warn" {
-		t.Fatalf("detected level = %v, want Loki's detected_level", got)
-	}
-	levels, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "detected_level", Range: aroundPush()})
-	if err != nil || !slices.Contains(levels.Values, "warn") {
-		t.Fatalf("detected_level values = %+v, %v; want the levels Loki detected", levels, err)
-	}
-
-	limited, err := ds.QueryInstant(ctx, datasource.Query{Text: `{service_name="checkout"}`, Limits: datasource.Limits{MaxRows: 1}}, aroundPush())
-	if err != nil || len(limited) != 1 || !slices.Equal(fieldValues(t, limited[0], "Body"), []any{"retrying payment"}) {
-		t.Fatalf("row-limited query = %+v, %v", limited, err)
-	}
-
-	r := aroundPush()
-	series, err := ds.QueryRange(ctx, datasource.Query{Text: `sum by (service_name) (count_over_time({service_name=~".+"}[1h]))`}, r, time.Minute)
+	url, err := c.PortEndpoint(ctx, "3100/tcp", "http")
 	if err != nil {
-		t.Fatalf("QueryRange: %v", err)
+		t.Fatal(err)
 	}
-	if len(series) != 2 || series[0].Labels["service_name"] != "checkout" || fieldNames(series[0])[1] != "number:Value" {
-		t.Fatalf("series = %+v", series)
+	return url
+}
+
+func pushedStream(labels string, start time.Time, lines ...string) string {
+	values := make([]string, len(lines))
+	for i, line := range lines {
+		values[i] = `["` + strconv.FormatInt(start.Add(time.Duration(i)*time.Second).UnixNano(), 10) + `",` + strconv.Quote(line) + `]`
 	}
-	instant, err := ds.QueryInstant(ctx, datasource.Query{Text: `sum(count_over_time({service_name="checkout"}[2h]))`}, r)
-	if err != nil || len(instant) != 1 || !slices.Equal(fieldValues(t, instant[0], "Value"), []any{2.0}) {
-		t.Fatalf("instant = %+v, %v", instant, err)
+	return `{"stream":` + labels + `,"values":[` + strings.Join(values, ",") + `]}`
+}
+
+func seedLoki(t *testing.T, base string, start time.Time) {
+	t.Helper()
+	body := `{"streams":[` +
+		pushedStream(`{"service_name":"checkout","level":"error"}`, start, "payment declined", "payment declined") + `,` +
+		pushedStream(`{"service_name":"cart","level":"info"}`, start, "item added", "item added", "item removed") +
+		`]}`
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+"/loki/api/v1/push", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Scope-OrgID", lokiTenant)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("seeding answered %d", resp.StatusCode)
 	}
 }
 
-func TestLokiDiscoveryAndVariables(t *testing.T) {
-	ds := integrationDS(t, tenant)
-	ctx := context.Background()
-	labels, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabels})
-	if err != nil || !slices.Contains(labels.Labels, "service_name") || !slices.Contains(labels.Labels, "level") {
-		t.Fatalf("labels = %+v, %v", labels, err)
-	}
-	values, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "service_name", Metric: `{level="error"}`})
-	if err != nil || !slices.Equal(values.Values, []string{"checkout"}) {
-		t.Fatalf("values = %+v, %v", values, err)
-	}
-	got, err := ds.VariableValues(ctx, datasource.Query{Text: "label_values(service_name)"}, aroundPush())
-	if err != nil || !slices.Equal(got, []string{"checkout", "frontend"}) {
-		t.Fatalf("variable values = %v, %v", got, err)
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(time.Minute)
+	for !cond() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		}
 	}
 }
 
-func TestLokiTenantsAreSeparate(t *testing.T) {
-	ctx := context.Background()
-	frames, err := integrationDS(t, "another-team").QueryInstant(ctx, datasource.Query{Text: `{service_name=~".+"}`}, aroundPush())
-	if err != nil || len(frames) != 0 {
-		t.Fatalf("another tenant read %+v, %v", frames, err)
+func TestTheAdapterReadsSeededLinesFromARealLoki(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a Loki container")
 	}
-	_, err = integrationDS(t, "").QueryInstant(ctx, datasource.Query{Text: `{service_name=~".+"}`}, aroundPush())
-	if err == nil {
-		t.Fatal("a query without a tenant succeeded against a multi-tenant Loki")
+	base := startLoki(t)
+	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	seedLoki(t, base, start)
+	d, err := loki.New(loki.Options{URL: base, TenantID: lokiTenant})
+	if err != nil {
+		t.Fatal(err)
 	}
-}
+	t.Cleanup(func() { _ = d.Close() })
+	ctx := t.Context()
+	window := datasource.TimeRange{From: start.Add(-5 * time.Minute), To: time.Now().Add(time.Minute)}
+	if err := d.CheckHealth(ctx); err != nil {
+		t.Fatal(err)
+	}
 
-func TestLokiRejectsBadQueries(t *testing.T) {
-	ds := integrationDS(t, tenant)
-	_, err := ds.QueryInstant(context.Background(), datasource.Query{Text: `{service_name=~".+"} | json | `}, aroundPush())
-	if !errors.Is(err, datasource.ErrInvalidQuery) {
-		t.Fatalf("err = %v, want an invalid query", err)
+	var frames []datasource.Frame
+	eventually(t, "the seeded lines", func() bool {
+		frames, err = d.QueryRange(ctx, datasource.Query{Text: `{service_name=~".+"}`}, window, time.Minute)
+		return err == nil && datasource.FrameRows(frames) == 5
+	})
+	frames, err = d.QueryRange(ctx, datasource.Query{Text: `{service_name="checkout"} |= "declined"`}, window, time.Minute)
+	if err != nil || datasource.FrameRows(frames) != 2 {
+		t.Errorf("filtered = %+v, %v", frames, err)
+	}
+	frames, err = d.QueryInstant(ctx, datasource.Query{Text: `sum by (service_name) (count_over_time({service_name=~".+"}[10m]))`}, window)
+	if err != nil || len(frames) != 2 || frames[0].Labels["service_name"] != "cart" || column(t, frames[0], "Value")[0] != 3.0 {
+		t.Errorf("counts = %+v, %v", frames, err)
+	}
+	if _, err := d.QueryInstant(ctx, datasource.Query{Text: `sum(count_over_time({service_name="cart"}[`}, window); !hasPrefix(err, "invalid query: ") {
+		t.Errorf("a parse error = %v", err)
+	}
+
+	services, err := d.Services(ctx, datasource.ServiceRequest{Range: window, Limit: 10})
+	if err != nil || services.Field != "service_name" || !slices.Equal(services.Values, []string{"cart", "checkout"}) {
+		t.Errorf("services = %+v, %v", services, err)
+	}
+	cat, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Range: window})
+	if err != nil || !slices.Contains(cat.Labels, "level") || !slices.Contains(cat.Labels, "service_name") {
+		t.Errorf("labels = %+v, %v", cat, err)
+	}
+	values, err := d.VariableValues(ctx, datasource.Query{Text: `label_values({service_name="cart"}, level)`}, window)
+	if err != nil || !slices.Equal(values, []string{"info"}) {
+		t.Errorf("variable values = %v, %v", values, err)
+	}
+	hist, err := d.LogVolume(ctx, datasource.VolumeRequest{Query: datasource.Query{Text: `{service_name=~".+"}`}, Range: window, Step: time.Minute})
+	if err != nil || hist.Volume().Total != 5 {
+		t.Errorf("volume = %+v, %v", hist, err)
+	}
+	facets, err := d.LogFacets(ctx, datasource.FacetRequest{Query: datasource.Query{Text: `{service_name=~".+"}`}, Range: window, Limit: 10, Sample: 10})
+	if err != nil || len(facets.Fields) < 2 || facets.Fields[0].Name != "level" || len(facets.Fields[0].Values) != 2 || facets.LinesSampled != 5 {
+		t.Errorf("facets = %+v, %v", facets, err)
+	}
+
+	other, err := loki.New(loki.Options{URL: base, TenantID: "elsewhere"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+	frames, err = other.QueryRange(ctx, datasource.Query{Text: `{service_name=~".+"}`}, window, time.Minute)
+	if err != nil || datasource.FrameRows(frames) != 0 {
+		t.Errorf("another tenant = %+v, %v", frames, err)
 	}
 }

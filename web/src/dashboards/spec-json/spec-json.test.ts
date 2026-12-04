@@ -5,7 +5,7 @@ import { validateSpecSchema } from "@/spec/validate"
 
 import { evaluateSpecJson, formatSpec } from "./spec-json"
 
-const saved: Dashboard = {
+const spec: Dashboard = {
   specVersion: "0",
   title: "Shop",
   time: { from: "now-1h", to: "now" },
@@ -13,87 +13,49 @@ const saved: Dashboard = {
     {
       id: "a",
       type: "stat",
-      title: "A",
-      gridPos: { x: 0, y: 0, w: 6, h: 4 },
-      datasource: "prom",
-      queries: [{ query: "up" }],
-    },
-    {
-      id: "r",
-      type: "row",
-      title: "Row",
-      gridPos: { x: 0, y: 4, w: 24, h: 1 },
-      collapsed: true,
-      panels: [
-        {
-          id: "b",
-          type: "stat",
-          title: "B",
-          gridPos: { x: 0, y: 5, w: 6, h: 4 },
-          datasource: "prom",
-          queries: [{ query: "up" }],
-        },
-      ],
+      title: "a",
+      gridPos: { x: 0, y: 0, w: 12, h: 4 },
+      datasource: "ch",
+      queries: [{ query: "q" }],
     },
   ],
 }
 
-function evaluate(edit: (spec: Record<string, unknown>) => void) {
-  const copy = JSON.parse(formatSpec(saved)) as Record<string, unknown>
-  edit(copy)
-  return evaluateSpecJson(JSON.stringify(copy), saved, validateSpecSchema)
-}
-
-function panelsOf(spec: Record<string, unknown>) {
-  return spec.panels as Record<string, unknown>[]
-}
-
-describe("evaluateSpecJson", () => {
-  it("says the Spec is unchanged when only formatting differs", () => {
-    expect(
-      evaluateSpecJson(JSON.stringify(saved), saved, validateSpecSchema)
-    ).toEqual({ kind: "unchanged" })
-  })
-
-  it("accepts a valid edit such as a new variable", () => {
-    const result = evaluate((spec) => {
-      spec.variables = [{ name: "env", type: "custom", options: ["a", "b"] }]
-    })
-    expect(result.kind).toBe("valid")
-  })
-
-  it("reports only the type of a panel whose type is unknown, at the top or in a row", () => {
-    const result = evaluate((spec) => {
-      const panels = panelsOf(spec)
-      panels[0]!.type = "timeseriesx"
-      const row = panels[1]!.panels as Record<string, unknown>[]
-      Reflect.deleteProperty(row[0]!, "type")
-    })
-    expect(result).toEqual({
-      kind: "invalid",
-      lines: [
-        '/panels/0/type: "timeseriesx" is not a panel type.',
-        "/panels/1/panels/0/type: The panel needs a type.",
+describe("editing the Spec as JSON", () => {
+  it.each([
+    ["{", "invalid", /JSON/],
+    ["[]", "invalid", ["The Spec must be a JSON object."]],
+    [formatSpec(spec), "unchanged", undefined],
+    [
+      JSON.stringify({
+        ...spec,
+        panels: [{ ...spec.panels[0], type: "pie" }, { gridPos: {} }],
+      }),
+      "invalid",
+      [
+        '/panels/0/type: "pie" is not a panel type.',
+        "/panels/1/type: The panel needs a type.",
       ],
-    })
+    ],
+    [
+      JSON.stringify({ ...spec, title: 4 }),
+      "invalid",
+      ["/title: must be string"],
+    ],
+  ])("evaluates %s", (text, kind, lines) => {
+    const result = evaluateSpecJson(text, spec, validateSpecSchema)
+    expect(result.kind).toBe(kind)
+    if (result.kind !== "invalid") return
+    if (lines instanceof RegExp) expect(result.lines.join("\n")).toMatch(lines)
+    else expect(result.lines).toEqual(lines)
   })
 
-  it("keeps one line per problem elsewhere", () => {
-    const result = evaluate((spec) => {
-      panelsOf(spec)[0]!.decimals = -3
-    })
-    expect(result).toEqual({
-      kind: "invalid",
-      lines: ["/panels/0/decimals: must be >= 0"],
-    })
-  })
-
-  it("reports a syntax error and a non-object", () => {
-    const broken = evaluateSpecJson("{\n  ,", saved, validateSpecSchema)
-    expect(broken.kind).toBe("invalid")
-    expect(evaluateSpecJson("[]", saved, validateSpecSchema)).toEqual({
-      kind: "invalid",
-      lines: ["The Spec must be a JSON object."],
-    })
+  it("returns the parsed Spec when it is valid", () => {
+    const result = evaluateSpecJson(
+      JSON.stringify({ ...spec, title: "New" }),
+      spec,
+      validateSpecSchema
+    )
+    expect(result).toEqual({ kind: "valid", spec: { ...spec, title: "New" } })
   })
 })

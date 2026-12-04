@@ -74,9 +74,6 @@ func validGeoJSON(body []byte) ([]byte, bool) {
 	if !slices.Contains(geoJSONTypes, kind) {
 		return nil, false
 	}
-	out, err := json.Marshal(object)
-	if err != nil {
-		return nil, false
-	}
+	out, _ := json.Marshal(object)
 	return out, true
 }

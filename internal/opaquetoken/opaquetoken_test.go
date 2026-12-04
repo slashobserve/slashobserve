@@ -2,52 +2,42 @@ package opaquetoken
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"strings"
 	"testing"
 )
 
-func TestNewHasPrefixAndRandomBody(t *testing.T) {
-	plaintext, hash, err := New("soa_")
+func TestANewTokenCarriesItsPrefixAndIsStoredOnlyAsItsSHA256(t *testing.T) {
+	t.Parallel()
+	plain, hash, err := New("sot_")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(plaintext, "soa_") || len(plaintext) != len("soa_")+43 {
-		t.Fatalf("token = %q, want soa_ plus 43 characters", plaintext)
+	if !strings.HasPrefix(plain, "sot_") || len(plain) != len("sot_")+43 {
+		t.Fatalf("token %q has the wrong shape", plain)
 	}
-	if len(hash) != 32 || !bytes.Equal(hash, Hash(plaintext)) {
-		t.Fatalf("hash does not match Hash(plaintext)")
+	sum := sha256.Sum256([]byte(plain))
+	if !bytes.Equal(hash, sum[:]) || !bytes.Equal(Hash(plain), sum[:]) {
+		t.Fatalf("hash is not the SHA-256 of the plaintext")
 	}
-	other, _, err := New("soa_")
-	if err != nil {
-		t.Fatal(err)
+	other, _, err := New("sot_")
+	if err != nil || other == plain {
+		t.Fatalf("two tokens are equal or failed: %v", err)
 	}
-	if other == plaintext {
-		t.Fatal("two tokens are equal")
+	if !Shaped(plain, "sot_") {
+		t.Errorf("Shaped refused a fresh token")
 	}
 }
 
-func TestShaped(t *testing.T) {
-	plaintext, _, err := New("sok_")
+func TestShapedRefusesAWrongPrefixOrLength(t *testing.T) {
+	t.Parallel()
+	plain, _, err := New("so_")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct {
-		name   string
-		token  string
-		prefix string
-		want   bool
-	}{
-		{"new token", plaintext, "sok_", true},
-		{"wrong prefix", plaintext, "soa_", false},
-		{"one short", plaintext[:len(plaintext)-1], "sok_", false},
-		{"one long", plaintext + "a", "sok_", false},
-		{"empty", "", "sok_", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := Shaped(c.token, c.prefix); got != c.want {
-				t.Fatalf("Shaped(%q, %q) = %v, want %v", c.token, c.prefix, got, c.want)
-			}
-		})
+	for _, tok := range []string{plain[:len(plain)-1], plain + "x", "xx_" + plain[3:], ""} {
+		if Shaped(tok, "so_") {
+			t.Errorf("Shaped(%q) = true", tok)
+		}
 	}
 }

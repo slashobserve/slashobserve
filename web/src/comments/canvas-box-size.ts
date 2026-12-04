@@ -13,8 +13,8 @@ const boxDefaultWidth: Record<CanvasBox, number> = {
   ask: 384,
 }
 
-export const boxMinWidth = 280
-export const boxMinHeight = 280
+const boxMinWidth = 280
+const boxMinHeight = 280
 const viewportGap = 16
 const keyStep = 16
 const shiftKeyStep = 64

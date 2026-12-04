@@ -1,0 +1,629 @@
+package tools_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/testcontainers/testcontainers-go"
+	tcclickhouse "github.com/testcontainers/testcontainers-go/modules/clickhouse"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/slashobserve/slashobserve/internal/accessrequests"
+	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/annotations"
+	"github.com/slashobserve/slashobserve/internal/audit/trail"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/dashboards"
+	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/datasource/clickhouse"
+	"github.com/slashobserve/slashobserve/internal/datasource/loki"
+	"github.com/slashobserve/slashobserve/internal/datasource/prometheus"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/draftbudget"
+	"github.com/slashobserve/slashobserve/internal/findings"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/health"
+	"github.com/slashobserve/slashobserve/internal/homedash"
+	"github.com/slashobserve/slashobserve/internal/imports"
+	"github.com/slashobserve/slashobserve/internal/inboundmcp"
+	"github.com/slashobserve/slashobserve/internal/links"
+	"github.com/slashobserve/slashobserve/internal/livetext"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/proposals"
+	"github.com/slashobserve/slashobserve/internal/public"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/queryproxy/proxyhttp"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/runsession"
+	"github.com/slashobserve/slashobserve/internal/savedsearches"
+	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/search"
+	"github.com/slashobserve/slashobserve/internal/stars"
+	"github.com/slashobserve/slashobserve/internal/tctest"
+	"github.com/slashobserve/slashobserve/internal/threads"
+	"github.com/slashobserve/slashobserve/internal/viewers"
+)
+
+const (
+	prometheusImage = "prom/prometheus:v3.15.0@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e"
+	unknownID       = "0190a5c0-0000-7000-8000-00000000abcd"
+)
+
+var publicURL = &url.URL{Scheme: "https", Host: "observe.example.com"}
+
+var (
+	promOnce sync.Once
+	promAddr string
+	promErr  error
+)
+
+func prometheusURL(t *testing.T) string {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	promOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		c, err := tctest.Retry(ctx, func() (testcontainers.Container, error) {
+			return testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+				ContainerRequest: testcontainers.ContainerRequest{
+					Image:        prometheusImage,
+					ExposedPorts: []string{"9090/tcp"},
+					Files:        []testcontainers.ContainerFile{{HostFilePath: "testdata/prometheus_ext.yml", ContainerFilePath: "/etc/prometheus/prometheus.yml", FileMode: 0o644}},
+					WaitingFor:   wait.ForHTTP("/-/ready").WithPort("9090/tcp"),
+				},
+				Started: true,
+			})
+		})
+		if err != nil {
+			promErr = err
+			return
+		}
+		promAddr, promErr = c.PortEndpoint(ctx, "9090/tcp", "http")
+	})
+	if promErr != nil {
+		t.Fatal("start prometheus:", promErr)
+	}
+	return promAddr
+}
+
+const clickhouseImage = "clickhouse/clickhouse-server:26.8.15.10-distroless@sha256:4c918ac7ccad3c9f4b0d53e9abc939ff5f4cc101cb5a53f1832a6bcb884961b4"
+
+var (
+	chOnce sync.Once
+	chAddr string
+	chErr  error
+)
+
+func clickhouseSource(t *testing.T) datasource.Instance {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	chOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		c, err := tctest.Retry(ctx, func() (*tcclickhouse.ClickHouseContainer, error) {
+			return tcclickhouse.Run(ctx, clickhouseImage,
+				tcclickhouse.WithUsername("otel"),
+				tcclickhouse.WithPassword("otel"),
+				tcclickhouse.WithDatabase("otel"),
+				tcclickhouse.WithInitScripts("testdata/clickhouse_ext.sql"),
+				testcontainers.WithEnv(map[string]string{"CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT": "1"}),
+			)
+		})
+		if err != nil {
+			chErr = err
+			return
+		}
+		chAddr, chErr = c.ConnectionHost(ctx)
+	})
+	if chErr != nil {
+		t.Fatal("start clickhouse:", chErr)
+	}
+	ds, err := clickhouse.New(clickhouse.Options{Addr: chAddr, Database: "otel", Username: "slashobserve_ro", Password: datasource.NewSecret("slashobserve")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return datasource.Instance{UID: "ch", Name: "ClickHouse", Datasource: ds}
+}
+
+type world struct {
+	t        *testing.T
+	db       *dbtest.Database
+	reg      *tools.Registry
+	sources  *datasource.Registry
+	access   *folders.Access
+	dash     *dashboards.Service
+	props    *proposals.Service
+	obs      *observations.Service
+	answers  *findings.Service
+	threads  *threads.Service
+	runs     *revisions.Service
+	searches *savedsearches.Service
+	general  pgtype.UUID
+
+	admin, editor, viewer auth.Principal
+}
+
+type worldOption func(*tools.Deps, *datasource.Registry)
+
+func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *world {
+	t.Helper()
+	d := dbtest.New(t)
+	prom := func() datasource.Datasource {
+		p, err := prometheus.New(prometheus.Options{URL: prometheusURL(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	instances := append([]datasource.Instance{
+		{UID: "prom", Name: "Prometheus", Datasource: prom()},
+		{UID: "secret", Name: "Admin metrics", Datasource: prom(), Audience: datasource.AudienceAdmins},
+	}, extra...)
+	logger := slog.New(slog.DiscardHandler)
+	registry, err := datasource.NewRegistry(logger, instances...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = registry.Close() })
+
+	access := folders.NewAccess(d.DB)
+	requests := accessrequests.New(d.DB, access)
+	principals, err := auth.New(auth.Config{PublicURL: publicURL, IssuerURL: "https://idp.example.com"}, d.Queries(), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := queryproxy.NewRunner(registry, logger)
+	dash := dashboards.New(d.DB, runner, access, logger)
+	props := proposals.New(d.DB, access, dash, logger)
+	dash.SetProposer(props.Propose)
+	props.LoadPrincipalsWith(principals.Principal)
+	proxy := proxyhttp.NewHandler(runner, dash, dash, access, registry, logger)
+	imp := imports.New(d.DB, dash, access, registry, logger)
+	notes := annotations.New(d.DB, access, annotations.WithPanels(dash))
+	obs := observations.New(d.DB, access, proxy, publicURL, logger, observations.WithOutputs(dash, notes), observations.WithPlacement(dash.Placement()))
+	answers, err := findings.New(d.DB, access, dash, obs, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	th := threads.NewService(d.DB, access, dash, notes, obs, props)
+	props.OnClosed(th)
+	th.ShowAnswersWith(answers.ShowIn, answers.HideFrom)
+	answers.ReadThreadsWith(func(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
+		_, err := th.ReadMessage(ctx, by, id)
+		return err
+	})
+	answers.NameDatasourcesWith(func(ctx context.Context, by auth.Principal) map[string]string {
+		names := map[string]string{}
+		for _, in := range registry.Visible(datasource.WithAccess(ctx, datasource.Access{By: by})) {
+			names[in.UID] = in.Name
+		}
+		return names
+	})
+	observe := revisions.ObserveOptions{
+		DashboardURL:       func(id, title string) string { return links.Dashboard(publicURL, id, title) },
+		ObservationURL:     func(id string) string { return links.Observation(publicURL, id) },
+		ShareTitle:         obs.RenameFromChat,
+		ObservationVisible: obs.Visible,
+		Provider:           "anthropic",
+		Model:              "claude",
+	}
+	runs := revisions.NewService(d.DB, logger,
+		revisions.WithPanels(dash), revisions.WithSpecs(dash), revisions.WithPrincipals(principals), revisions.WithAccess(access),
+		revisions.WithThreads(threads.NewRuns()), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0),
+		revisions.WithObservations(runObservations{obs}), revisions.WithBuilds(buildStore{dash}),
+		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		}))
+	answers.RecordAnswerReadsWith(runs.RecordAnswerRead)
+	asks := threads.NewAsks(th, runs, true)
+	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: publicURL, InstanceID: "test", Logger: logger})
+	sessions := runsession.New(runsession.Config{
+		DB: d.DB, Runs: runs, Claims: claimService, Builds: dash, Dashboards: dash, Imports: imp, Statuses: registry, Datasources: registry, Steps: claimService, Logger: logger,
+	})
+	deps := tools.Deps{
+		Datasources:    registry,
+		Runner:         runner,
+		Dashboards:     dash,
+		Threads:        th,
+		Asks:           asks,
+		Proposals:      props,
+		Imports:        imp,
+		Folders:        access,
+		Findings:       answers,
+		Observations:   obs,
+		SavedSearches:  savedsearches.New(d.DB, access, registry, publicURL, logger),
+		Health:         health.New(health.Deps{DB: d.DB, Runner: runner, Access: access, PublicURL: publicURL, Logger: logger, Job: "dashboard_health"}),
+		StartHealthRun: func(context.Context) {},
+		Annotations:    notes,
+		Activity:       activity.NewStore(d.DB, access),
+		Audit:          trail.NewReader(d.DB, logger),
+		Runs:           revisions.NewRunDesk(runs, observe),
+		RunControls:    runs,
+		Claims:         claimService,
+		RunSessions:    sessions,
+		LiveText:       livetext.New(d.DB, d.Listen, logger),
+		Search:         search.New(d.DB, access, publicURL),
+		Stars:          stars.New(d.DB, access),
+		AccessRequests: requests,
+		Viewers:        viewers.New(d.DB),
+		Home:           homedash.New(d.DB, access),
+		DraftBudget:    draftbudget.New(d.DB),
+		MCPSources:     inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: sealed.Key(strings.Repeat("k", 32)), Logger: logger}),
+		SharePreview:   previewShare(th, answers),
+		PublicLinks:    public.New(d.DB, access, dash, registry, publicURL, logger, public.WithRCAs(obs), public.WithVariableOptions(proxy)),
+		PublicURL:      publicURL,
+		Logger:         logger,
+	}
+	for _, opt := range opts {
+		opt(&deps, registry)
+	}
+	w := &world{t: t, db: d, reg: tools.New(deps), sources: registry, access: access, dash: dash, props: props, obs: obs, answers: answers, threads: th, runs: runs, searches: deps.SavedSearches}
+	w.general = w.uuid(`SELECT general_folder_id()`)
+	w.admin = w.user("ada", auth.RoleAdmin)
+	w.editor = w.user("eve", auth.RoleEditor)
+	w.viewer = w.user("vic", auth.RoleViewer)
+	return w
+}
+
+type runObservations struct{ service *observations.Service }
+
+func (r runObservations) OpenForRun(ctx context.Context, q *dbsqlc.Queries, in revisions.RunObservationOpen) (pgtype.UUID, error) {
+	id, err := r.service.OpenForRun(ctx, q, observations.RunOpen{Run: in.Run, By: in.By, ObservationID: in.ObservationID, Strict: in.Strict})
+	if errors.Is(err, observations.ErrNotFound) {
+		return id, revisions.ErrObservationNotFound
+	}
+	return id, err
+}
+
+type buildStore struct{ service *dashboards.Service }
+
+func (b buildStore) ViewBuild(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (revisions.BuildView, error) {
+	build, err := b.service.ViewBuild(ctx, by, requestID)
+	switch {
+	case errors.Is(err, dashboards.ErrNoBuild):
+		return revisions.BuildView{}, revisions.ErrNoBuild
+	case errors.Is(err, dashboards.ErrBuildNotFound):
+		return revisions.BuildView{}, revisions.ErrBuildNotFound
+	case err != nil:
+		return revisions.BuildView{}, err
+	}
+	raw, err := json.Marshal(build.Spec)
+	progress := build.Progress()
+	return revisions.BuildView{RequestID: build.RequestID.String(), Saves: build.Saves, PlannedPanels: progress.PlannedPanels, Panels: progress.Panels, Spec: raw, UpdatedAt: build.UpdatedAt.UTC().Format(time.RFC3339)}, err
+}
+
+func (b buildStore) SaveStoppedBuild(ctx context.Context, by auth.Principal, requestID pgtype.UUID) (revisions.SavedBuild, error) {
+	dash, ver, replayed, err := b.service.SaveStoppedBuild(ctx, by, requestID)
+	return revisions.SavedBuild{DashboardID: dash.ID, Version: ver.Number, Replayed: replayed}, err
+}
+
+func (w *world) user(name string, role auth.Role) auth.Principal {
+	w.t.Helper()
+	row, err := w.db.Queries().UpsertUser(w.t.Context(), dbsqlc.UpsertUserParams{OidcIssuer: "https://idp.example.com", OidcSubject: name, Email: name + "@example.com", Name: name})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.exec(`UPDATE users SET role = $2 WHERE id = $1`, row.ID, string(role))
+	return auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Email: row.Email, Name: name, Role: role}
+}
+
+func (w *world) uuid(query string, args ...any) pgtype.UUID {
+	w.t.Helper()
+	return mustID(w.t, w.text(query, args...))
+}
+
+func (w *world) text(query string, args ...any) string {
+	w.t.Helper()
+	var s string
+	if err := w.db.SQLDB(w.t).QueryRowContext(w.t.Context(), query, args...).Scan(&s); err != nil {
+		w.t.Fatalf("%s: %v", query, err)
+	}
+	return s
+}
+
+func (w *world) count(query string, args ...any) int {
+	w.t.Helper()
+	var n int
+	if err := w.db.SQLDB(w.t).QueryRowContext(w.t.Context(), query, args...).Scan(&n); err != nil {
+		w.t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+func (w *world) exec(query string, args ...any) {
+	w.t.Helper()
+	if _, err := w.db.SQLDB(w.t).ExecContext(w.t.Context(), query, args...); err != nil {
+		w.t.Fatalf("%s: %v", query, err)
+	}
+}
+
+func mustID(t *testing.T, raw string) pgtype.UUID {
+	t.Helper()
+	id, err := db.ParseUUID(raw)
+	if err != nil {
+		t.Fatalf("uuid %q: %v", raw, err)
+	}
+	return id
+}
+
+func as(ctx context.Context, p auth.Principal) context.Context {
+	return datasource.WithAccess(auth.WithPrincipal(ctx, p), datasource.Access{By: p})
+}
+
+type out struct {
+	tools.Result
+	body map[string]any
+	raw  string
+}
+
+func (o out) code() string {
+	c, _ := o.body["code"].(string)
+	return c
+}
+
+func (o out) str(key string) string {
+	s, _ := o.body[key].(string)
+	return s
+}
+
+func (o out) list(key string) []any {
+	l, _ := o.body[key].([]any)
+	return l
+}
+
+func (w *world) callCtx(ctx context.Context, name string, input any) out {
+	w.t.Helper()
+	var raw json.RawMessage
+	switch in := input.(type) {
+	case nil:
+		raw = json.RawMessage(`{}`)
+	case string:
+		raw = json.RawMessage(in)
+	default:
+		b, err := json.Marshal(in)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		raw = b
+	}
+	res, err := w.reg.Call(ctx, name, raw)
+	if err != nil {
+		w.t.Fatalf("%s(%s): %v", name, raw, err)
+	}
+	b, err := json.Marshal(res.Content)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	o := out{Result: res, raw: string(b)}
+	_ = json.Unmarshal(b, &o.body)
+	return o
+}
+
+func (w *world) call(p auth.Principal, name string, input any) out {
+	w.t.Helper()
+	return w.callCtx(as(w.t.Context(), p), name, input)
+}
+
+func (w *world) callIn(p auth.Principal, run tools.Run, name string, input any) out {
+	w.t.Helper()
+	return w.callCtx(inRun(w.t.Context(), p, run), name, input)
+}
+
+func inRun(ctx context.Context, p auth.Principal, run tools.Run) context.Context {
+	run.Access = datasource.Access{By: p}
+	return tools.WithRun(auth.WithPrincipal(ctx, p), run)
+}
+
+func (w *world) ok(p auth.Principal, name string, input any) out {
+	w.t.Helper()
+	o := w.call(p, name, input)
+	if o.IsError {
+		w.t.Fatalf("%s: %s", name, o.raw)
+	}
+	return o
+}
+
+func (w *world) okIn(p auth.Principal, run tools.Run, name string, input any) out {
+	w.t.Helper()
+	o := w.callIn(p, run, name, input)
+	if o.IsError {
+		w.t.Fatalf("%s in run: %s", name, o.raw)
+	}
+	return o
+}
+
+func wantCode(t *testing.T, o out, code string) {
+	t.Helper()
+	if !o.IsError || o.code() != code {
+		t.Fatalf("got %v %s, want error %s", o.IsError, o.raw, code)
+	}
+}
+
+func wantIn(t *testing.T, o out, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(o.raw, part) {
+			t.Errorf("%s does not contain %q", o.raw, part)
+		}
+	}
+}
+
+const textSpec = `{"specVersion":"0","title":%q,"time":{"from":"now-1h","to":"now"},"panels":[{"id":"note","type":"text","gridPos":{"x":0,"y":0,"w":12,"h":4},"content":"hello"}]}`
+
+func promSpec(title string) string {
+	return fmt.Sprintf(`{"specVersion":"0","title":%q,"time":{"from":"now-1h","to":"now"},"panels":[{"id":"up","type":"timeseries","title":"Up","gridPos":{"x":0,"y":0,"w":12,"h":8},"datasource":"prom","queries":[{"query":"vector(1)"}]}]}`, title)
+}
+
+func (w *world) dashboard(by auth.Principal, folder pgtype.UUID, title string) string {
+	w.t.Helper()
+	d, _, err := w.dash.Create(as(w.t.Context(), by), by, folder, fmt.Appendf(nil, textSpec, title), "")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return d.ID
+}
+
+func (w *world) folder(by auth.Principal, title string) pgtype.UUID {
+	w.t.Helper()
+	o := w.ok(by, "create_folder", map[string]any{"title": title})
+	return mustID(w.t, o.str("id"))
+}
+
+func (w *world) privateFolder(owner auth.Principal) pgtype.UUID {
+	w.t.Helper()
+	return w.uuid(`SELECT id::text FROM folders WHERE personal AND owner_id = $1`, owner.ID)
+}
+
+func (w *world) request(by auth.Principal, intent string, dashboard any) string {
+	w.t.Helper()
+	return w.text(`INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent, state, status)
+		VALUES ($1, 'why', CASE WHEN $1::uuid IS NULL OR $5 = 'ask' THEN NULL ELSE 1 END, $2, $3, $4, $5, 'running', 'running') RETURNING id::text`,
+		dashboard, string(by.Kind), by.ID, by.Name, intent)
+}
+
+func rawJSON(s string) json.RawMessage { return json.RawMessage(s) }
+
+func eventually(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for !done() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("%s never happened", what)
+		}
+	}
+}
+
+func previewShare(service *threads.Service, answers *findings.Service) revisions.SharePreviewer {
+	return func(ctx context.Context, by auth.Principal, requestID pgtype.UUID, target revisions.ShareTarget) (json.RawMessage, error) {
+		preview, err := service.PreviewShare(ctx, by, threads.ShareInput{RunID: requestID, ThreadID: target.ThreadID, ObservationID: target.ObservationID})
+		var invalid *threads.InvalidInputError
+		switch {
+		case errors.Is(err, threads.ErrAlreadyShared):
+			return nil, revisions.ErrAlreadyShared
+		case errors.Is(err, threads.ErrRunNotFound), errors.Is(err, threads.ErrTargetNotFound):
+			return nil, revisions.ErrRequestNotFound
+		case errors.Is(err, threads.ErrNoAnswer):
+			return nil, revisions.ErrNoAnswerToShare
+		case errors.Is(err, threads.ErrNotShareable):
+			return nil, revisions.ErrNotShareable
+		case errors.Is(err, threads.ErrNotFound), errors.As(err, &invalid) && invalid.Code == threads.CodeWrongThread:
+			return nil, revisions.ErrShareThread
+		case err != nil:
+			return nil, err
+		}
+		f, err := answers.Get(ctx, by, preview.FindingID)
+		if errors.Is(err, findings.ErrNotFound) {
+			return nil, revisions.ErrNoAnswerToShare
+		}
+		if err != nil {
+			return nil, err
+		}
+		shown := findings.ShareTargetJSON{Kind: string(preview.Target.Kind), ID: preview.Target.ID.String(), NewThread: !preview.ThreadID.Valid, OnThePage: preview.OnThePage}
+		return json.Marshal(findings.SharePreviewJSONOf(f, findings.SharePreview{RunID: requestID.String(), Question: preview.Question, Datasources: map[string][]string{}, Target: shown}))
+	}
+}
+
+const lokiImage = "grafana/loki:3.7.9@sha256:0db216b630ae1f348a1584c67f3cead8b4c1fc839169a39501db664744158e28"
+
+var (
+	lokiOnce sync.Once
+	lokiAddr string
+	lokiErr  error
+)
+
+func lokiSource(t *testing.T) datasource.Instance {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("needs Docker")
+	}
+	lokiOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		c, err := tctest.Retry(ctx, func() (testcontainers.Container, error) {
+			return testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+				ContainerRequest: testcontainers.ContainerRequest{
+					Image:        lokiImage,
+					Cmd:          []string{"-config.file=/etc/loki/loki.yaml"},
+					ExposedPorts: []string{"3100/tcp"},
+					Files:        []testcontainers.ContainerFile{{HostFilePath: "testdata/loki_ext.yaml", ContainerFilePath: "/etc/loki/loki.yaml", FileMode: 0o644}},
+					WaitingFor:   wait.ForHTTP("/ready").WithPort("3100/tcp").WithStartupTimeout(3 * time.Minute),
+				},
+				Started: true,
+			})
+		})
+		if err != nil {
+			lokiErr = err
+			return
+		}
+		if lokiAddr, lokiErr = c.PortEndpoint(ctx, "3100/tcp", "http"); lokiErr == nil {
+			lokiErr = seedLoki(ctx, lokiAddr, time.Now().Add(-5*time.Minute))
+		}
+	})
+	if lokiErr != nil {
+		t.Fatal("start loki:", lokiErr)
+	}
+	ds, err := loki.New(loki.Options{URL: lokiAddr, TenantID: "shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return datasource.Instance{UID: "loki", Name: "Loki", Datasource: ds}
+}
+
+func seedLoki(ctx context.Context, base string, start time.Time) error {
+	stream := func(labels string, lines ...string) string {
+		values := make([]string, len(lines))
+		for i, line := range lines {
+			values[i] = fmt.Sprintf(`["%d",%q]`, start.Add(time.Duration(i)*time.Minute).UnixNano(), line)
+		}
+		return `{"stream":` + labels + `,"values":[` + strings.Join(values, ",") + `]}`
+	}
+	body := `{"streams":[` +
+		stream(`{"service_name":"checkout","level":"error"}`,
+			`{"msg":"payment declined for order 1","duration_ms":120,"trace_id":"5b8efff798038103d269b633813fc60c"}`,
+			`{"msg":"payment declined for order 2","duration_ms":340,"trace_id":"5b8efff798038103d269b633813fc60c"}`) + `,` +
+		stream(`{"service_name":"cart","level":"info"}`,
+			`{"msg":"item added","duration_ms":10}`, `{"msg":"item added","duration_ms":12}`, `{"msg":"item removed","duration_ms":8}`) +
+		`]}`
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/loki/api/v1/push", strings.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Scope-OrgID", "shop")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == http.StatusNoContent {
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("seed loki: %w", ctx.Err())
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}

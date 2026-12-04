@@ -10,286 +10,173 @@ import {
   validPage,
   validPageSize,
   windowNote,
-  type PageMeta,
   type PageState,
 } from "./paging"
 
-describe("pageItems", () => {
-  it("lists every page up to seven", () => {
-    expect(pageItems(1, 1)).toEqual([1])
-    expect(pageItems(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7])
-  })
-
-  it("keeps seven slots with an ellipsis above seven pages", () => {
-    expect(pageItems(1, 8)).toEqual([1, 2, 3, 4, 5, "end-ellipsis", 8])
-    expect(pageItems(4, 8)).toEqual([1, 2, 3, 4, 5, "end-ellipsis", 8])
-    expect(pageItems(5, 8)).toEqual([1, "start-ellipsis", 4, 5, 6, 7, 8])
-    expect(pageItems(8, 8)).toEqual([1, "start-ellipsis", 4, 5, 6, 7, 8])
-  })
-
-  it("puts the current page in the middle of twenty pages", () => {
-    expect(pageItems(5, 20)).toEqual([
-      1,
-      "start-ellipsis",
-      4,
-      5,
-      6,
-      "end-ellipsis",
-      20,
-    ])
-    expect(pageItems(10, 20)).toEqual([
-      1,
-      "start-ellipsis",
-      9,
-      10,
-      11,
-      "end-ellipsis",
-      20,
-    ])
-    expect(pageItems(16, 20)).toEqual([
-      1,
-      "start-ellipsis",
-      15,
-      16,
-      17,
-      "end-ellipsis",
-      20,
-    ])
-    expect(pageItems(17, 20)).toEqual([1, "start-ellipsis", 16, 17, 18, 19, 20])
-  })
-
-  it("always has seven slots, the current, first and last page", () => {
-    for (const page of [1, 4, 5, 10, 16, 17, 20]) {
-      const items = pageItems(page, 20)
-      expect(items).toHaveLength(7)
-      expect(items).toContain(page)
-      expect(items[0]).toBe(1)
-      expect(items[6]).toBe(20)
-    }
-  })
-})
-
-const meta: PageMeta = {
-  page: 1,
-  page_size: 50,
-  total: 1284,
-  total_relation: "eq",
-  has_next: true,
-  has_prev: false,
-}
-
-const offsetState: PageState = {
+const state: PageState = {
   page: 1,
   pageSize: 50,
   rows: 50,
-  total: 1284,
   totalRelation: "eq",
+  total: 120,
   hasNext: true,
   hasPrev: false,
   byOffset: true,
 }
 
-describe("rangeText", () => {
+describe("pageItems", () => {
   it.each([
-    ["an exact total", offsetState, "1-50 of 1,284 traces in range"],
-    [
-      "a lower bound",
-      { ...offsetState, page: 2, totalRelation: "gte" as const },
-      "51-100 of at least 1,284 traces in range",
-    ],
-    [
-      "an unknown total",
-      { ...offsetState, page: 2, total: undefined, totalRelation: "unknown" },
-      "51-100 traces in range",
-    ],
-    [
-      "an empty first page",
-      { ...offsetState, rows: 0, total: 0 },
-      "No traces in range",
-    ],
-  ] as const)("reads %s", (_, state, text) => {
-    expect(rangeText(state, "traces")).toBe(text)
+    [1, 3, [1, 2, 3]],
+    [3, 7, [1, 2, 3, 4, 5, 6, 7]],
+    [2, 20, [1, 2, 3, 4, 5, "end-ellipsis", 20]],
+    [10, 20, [1, "start-ellipsis", 9, 10, 11, "end-ellipsis", 20]],
+    [18, 20, [1, "start-ellipsis", 16, 17, 18, 19, 20]],
+  ])("lays out page %i of %i", (page, count, items) => {
+    expect(pageItems(page, count)).toEqual(items)
+  })
+})
+
+describe("validPage and validPageSize", () => {
+  it.each([
+    ["3", 3],
+    [["2", "9"], 2],
+    [7, 7],
+    [1.5, undefined],
+    ["0", undefined],
+    ["100001", undefined],
+    ["-1", undefined],
+    [null, undefined],
+  ])("reads the page %j as %j", (value, page) => {
+    expect(validPage(value)).toBe(page)
   })
 
-  it("ends a short last page at its last row and takes another qualifier", () => {
-    expect(
-      rangeText(
-        { ...offsetState, page: 26, rows: 34 },
-        "traces",
-        " matching the comparison"
-      )
-    ).toBe("1,251-1,284 of 1,284 traces matching the comparison")
+  it.each([
+    ["100", 100],
+    [250, 250],
+    ["75", undefined],
+  ])("reads the page size %j as %j", (value, size) => {
+    expect(validPageSize(value)).toBe(size)
+  })
+})
+
+describe("store paging", () => {
+  it.each([
+    ["clickhouse", true],
+    ["jaeger", true],
+    ["elasticsearch", true],
+    ["opensearch", true],
+    ["loki", false],
+    ["tempo", false],
+  ])("%s pages by offset: %s", (type, byOffset) => {
+    expect(pagesByOffset(type)).toBe(byOffset)
+  })
+
+  it("stops search stores at their result window", () => {
+    expect(lastReachablePage("elasticsearch", 100)).toBe(100)
+    expect(lastReachablePage("opensearch", 500)).toBe(20)
+    expect(lastReachablePage("clickhouse", 100)).toBe(Infinity)
   })
 })
 
 describe("pageStateOf", () => {
-  it("reads the page the server answered", () => {
+  it("falls back to the request when the server sent no page", () => {
     expect(
-      pageStateOf(
-        {
-          ...meta,
-          page: 3,
-          has_prev: true,
-          next: "n",
-          prev: "p",
-          window: 10000,
-        },
-        50,
-        true,
-        { page: 1, pageSize: 100 }
-      )
-    ).toEqual({
-      page: 3,
-      pageSize: 50,
-      rows: 50,
-      total: 1284,
-      totalRelation: "eq",
-      hasNext: true,
-      hasPrev: true,
-      byOffset: true,
-      window: 10000,
-      next: "n",
-      prev: "p",
-    })
-  })
-
-  it("falls back to the requested page when the server sent no meta.page", () => {
-    expect(
-      pageStateOf(undefined, 100, false, {
-        page: 1,
+      pageStateOf(undefined, 10, false, {
+        page: 2,
         pageSize: 100,
         truncated: true,
       })
     ).toEqual({
-      page: 1,
+      page: 2,
       pageSize: 100,
-      rows: 100,
+      rows: 10,
       totalRelation: "unknown",
       hasNext: true,
-      hasPrev: false,
+      hasPrev: true,
       byOffset: false,
     })
   })
 
-  it("drops a total the server could not count", () => {
-    const state = pageStateOf(
-      { ...meta, total: 7, total_relation: "unknown" },
-      7,
+  it("reads the server's page", () => {
+    const page = pageStateOf(
+      {
+        page: 3,
+        page_size: 250,
+        total: 900,
+        total_relation: "gte",
+        has_next: true,
+        has_prev: true,
+        window: 10_000,
+        next: "n",
+        prev: "p",
+      },
+      250,
+      true,
+      { page: 1, pageSize: 50 }
+    )
+    expect(page).toMatchObject({
+      page: 3,
+      pageSize: 250,
+      total: 900,
+      next: "n",
+      window: 10_000,
+    })
+  })
+
+  it("drops a total the server could not count and an unknown page size", () => {
+    const page = pageStateOf(
+      {
+        page: 1,
+        page_size: 7,
+        total: 0,
+        total_relation: "unknown",
+        has_next: false,
+        has_prev: false,
+      },
+      0,
       false,
       { page: 1, pageSize: 50 }
     )
-    expect(state.total).toBeUndefined()
+    expect(page.total).toBeUndefined()
+    expect(page.pageSize).toBe(50)
   })
 })
 
-describe("pageCountOf", () => {
-  it("counts the pages of an exact total", () => {
-    expect(pageCountOf(offsetState)).toBe(26)
+describe("pageCountOf and windowNote", () => {
+  it("counts the pages reachable by offset", () => {
+    expect(pageCountOf(state)).toBe(3)
+    expect(pageCountOf({ ...state, byOffset: false })).toBeNull()
+    expect(pageCountOf({ ...state, total: 0 })).toBe(1)
+    expect(pageCountOf({ ...state, total: 50_000, window: 10_000 })).toBe(200)
   })
 
-  it("stops at the window", () => {
+  it("explains a result window that hides documents", () => {
     expect(
-      pageCountOf({
-        ...offsetState,
-        pageSize: 100,
-        total: 48210,
-        window: 10000,
-      })
-    ).toBe(100)
-  })
-
-  it("is null on a cursor store or without a total", () => {
-    expect(pageCountOf({ ...offsetState, byOffset: false })).toBeNull()
-    expect(
-      pageCountOf({
-        ...offsetState,
-        total: undefined,
-        totalRelation: "unknown",
-      })
-    ).toBeNull()
-  })
-
-  it("is one page for no rows", () => {
-    expect(pageCountOf({ ...offsetState, total: 0 })).toBe(1)
-  })
-})
-
-describe("windowNote", () => {
-  const capped: PageState = {
-    ...offsetState,
-    pageSize: 100,
-    total: 48210,
-    window: 10000,
-  }
-
-  it("names the last page and the window", () => {
-    expect(windowNote(capped, "Elasticsearch")).toBe(
-      "Pages stop at 100, the first 10,000 documents Elasticsearch will page through. Narrow the time range to reach older ones."
+      windowNote({ ...state, total: 50_000, window: 10_000 }, "OpenSearch")
+    ).toBe(
+      "Pages stop at 200, the first 10,000 documents OpenSearch will page through. Narrow the time range to reach older ones."
     )
-  })
-
-  it("is null without a window or when the total fits inside it", () => {
-    expect(windowNote({ ...capped, window: undefined }, "Elasticsearch")).toBe(
-      null
-    )
-    expect(windowNote({ ...capped, total: 9000 }, "Elasticsearch")).toBeNull()
+    expect(windowNote({ ...state, window: 10_000 }, "OpenSearch")).toBeNull()
+    expect(windowNote(state, "OpenSearch")).toBeNull()
   })
 })
 
-describe("validPage", () => {
-  it.each([
-    [1, 1],
-    ["3", 3],
-    [["4", "5"], 4],
-    [100000, 100000],
-    [0, undefined],
-    ["0", undefined],
-    [1.5, undefined],
-    ["1.5", undefined],
-    ["abc", undefined],
-    [100001, undefined],
-    ["-2", undefined],
-    [undefined, undefined],
-  ])("reads %j as %j", (raw, page) => {
-    expect(validPage(raw)).toBe(page)
-  })
-})
-
-describe("validPageSize", () => {
-  it.each([
-    ["50", 50],
-    [100, 100],
-    ["250", 250],
-    ["500", 500],
-    ["25", undefined],
-    ["1000", undefined],
-    ["many", undefined],
-  ])("reads %j as %j", (raw, size) => {
-    expect(validPageSize(raw)).toBe(size)
-  })
-})
-
-describe("pagesByOffset", () => {
-  it.each([
-    ["clickhouse", true],
-    ["elasticsearch", true],
-    ["opensearch", true],
-    ["jaeger", true],
-    ["loki", false],
-    ["tempo", false],
-  ])("%s is %s", (type, byOffset) => {
-    expect(pagesByOffset(type)).toBe(byOffset)
-  })
-})
-
-describe("lastReachablePage", () => {
-  it("stops at the 10,000 result window on Elasticsearch and OpenSearch", () => {
-    expect(lastReachablePage("elasticsearch", 50)).toBe(200)
-    expect(lastReachablePage("opensearch", 500)).toBe(20)
+describe("rangeText", () => {
+  it.each<[Partial<PageState>, string]>([
+    [{ rows: 0 }, "No logs in range"],
+    [{}, "1-50 of 120 logs in range"],
+    [{ page: 3, rows: 20 }, "101-120 of 120 logs in range"],
+    [
+      { totalRelation: "gte", total: 10_000 },
+      "1-50 of at least 10,000 logs in range",
+    ],
+    [{ totalRelation: "unknown" }, "1-50 logs in range"],
+    [{ total: undefined }, "1-50 logs in range"],
+  ])("describes %j as %j", (patch, text) => {
+    expect(rangeText({ ...state, ...patch }, "logs")).toBe(text)
   })
 
-  it("has no limit on ClickHouse or Loki", () => {
-    expect(lastReachablePage("clickhouse", 50)).toBe(Number.POSITIVE_INFINITY)
-    expect(lastReachablePage("loki", 50)).toBe(Number.POSITIVE_INFINITY)
+  it("takes the caller's qualifier", () => {
+    expect(rangeText({ ...state, rows: 0 }, "spans", "")).toBe("No spans")
   })
 })

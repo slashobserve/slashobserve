@@ -2720,7 +2720,8 @@ components:
           type: array
           items:
             type: array
-            items: {}
+            items:
+              nullable: true
         attributes:
           type: array
           items:
@@ -2742,7 +2743,8 @@ components:
           type: array
           items:
             type: array
-            items: {}
+            items:
+              nullable: true
         truncated:
           type: boolean
     Author:
@@ -6202,7 +6204,7 @@ components:
           description: Present only in the answer to a rename of the first request of a chat with no dashboard that has exactly one observation made from it, which the caller can see. `renamed` when that observation now has the chat's title, `kept` when the caller may not edit it and its title was left as it is.
         replayed:
           type: boolean
-          description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued.
+          description: Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent, or whose `applies_finding_id` a request of yours already applies; the request is the one started first and nothing new was queued.
     RunVersion:
       type: object
       additionalProperties: false

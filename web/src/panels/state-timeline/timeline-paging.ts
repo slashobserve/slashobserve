@@ -1,6 +1,6 @@
 export type Page<T> = { items: T[]; start: number; page: number; count: number }
 
-export function pageCount(total: number, perPage: number | undefined): number {
+function pageCount(total: number, perPage: number | undefined): number {
   if (perPage === undefined || perPage < 1) return 1
   return Math.max(1, Math.ceil(total / perPage))
 }

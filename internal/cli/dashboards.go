@@ -102,11 +102,11 @@ type versionList struct {
 func (a *app) dashboardsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dashboards",
-		Short: "List, inspect, delete, export and apply dashboards",
+		Short: "List, inspect, delete, export, apply and share dashboards",
 		Args:  groupArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(a.listCommand(), a.showCommand(), a.versionsCommand(), a.deleteCommand(), a.exportCommand(), a.applyCommand(), a.dashboardMoveCommand(), a.dashboardDuplicateCommand(), a.dashboardRestoreCommand(), a.dashboardDiffCommand(), a.dashboardRevisionsCommand(), a.dashboardTagsCommand(), a.dashboardPanelsCommand(), a.dashboardViewersCommand(), a.schemaCommand(), a.sampleCommand())
+	cmd.AddCommand(a.listCommand(), a.showCommand(), a.versionsCommand(), a.deleteCommand(), a.exportCommand(), a.applyCommand(), a.dashboardMoveCommand(), a.dashboardDuplicateCommand(), a.dashboardRestoreCommand(), a.dashboardDiffCommand(), a.dashboardRevisionsCommand(), a.dashboardTagsCommand(), a.dashboardPanelsCommand(), a.dashboardViewersCommand(), a.publicLinksCommand(), a.schemaCommand(), a.sampleCommand())
 	return cmd
 }
 
@@ -236,6 +236,9 @@ func withViewCount(data []byte, views dashboardViews) ([]byte, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return nil, fmt.Errorf("read the dashboard: %w", err)
+	}
+	if fields == nil {
+		return nil, errors.New("read the dashboard: the reply is not an object")
 	}
 	count, _ := json.Marshal(views.ViewCount)
 	window, _ := json.Marshal(views.WindowDays)

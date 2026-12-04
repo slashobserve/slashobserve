@@ -60,13 +60,9 @@ export function breakingGaps<
   return { ...config, insertNulls: true }
 }
 
-export type Grid = { xs: number[]; columns: Cell[][] }
+type Grid = { xs: number[]; columns: Cell[][] }
 
-export function insertGaps(
-  grid: Grid,
-  target: number,
-  thresholdMs: number
-): Grid {
+function insertGaps(grid: Grid, target: number, thresholdMs: number): Grid {
   const { xs, columns } = grid
   const values = pairedAt(columns, target)
   const nulled = new Set<number>()
@@ -105,7 +101,7 @@ export function insertGaps(
   return { xs: outXs, columns: out }
 }
 
-export function nullsAsZero(
+function nullsAsZero(
   values: readonly Cell[],
   nonFinite: readonly Cell[] = []
 ): Cell[] {

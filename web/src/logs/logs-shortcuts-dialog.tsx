@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/dialog"
 import { modChordLabel } from "@/lib/shortcuts"
 
-export function logsShortcuts(
+function logsShortcuts(
   userAgent: string
 ): { keys: string; description: string }[] {
   return [

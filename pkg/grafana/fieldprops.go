@@ -1047,8 +1047,7 @@ func propStacking(b *panelBuild, p *spec.FieldProps, v any, s propSite) {
 	if !ok {
 		return
 	}
-	switch mode := asString(cfg["mode"]); mode {
-	case "normal", "percent", "none":
+	if mode := b.stackingMode(cfg, s); mode != "" {
 		p.Stack = mode
 	}
 	if plotPanelTypes[b.typ] {
@@ -1062,9 +1061,9 @@ func propHistogramStacking(b *panelBuild, p *spec.FieldProps, v any, s propSite)
 	if !ok {
 		return
 	}
-	mode := asString(cfg["mode"])
-	b.stackGroup(p, cfg["group"], mode, s)
-	if mode != "normal" && mode != "percent" && mode != "none" {
+	mode := b.stackingMode(cfg, s)
+	b.stackGroup(p, cfg["group"], asString(cfg["mode"]), s)
+	if mode == "" {
 		return
 	}
 	if s.whole {
@@ -1083,6 +1082,17 @@ func stackGroupName(v any) (string, bool) {
 	}
 	f, ok := numberValue(v)
 	return strconv.FormatFloat(f, 'f', -1, 64), ok
+}
+
+func (b *panelBuild) stackingMode(cfg map[string]any, s propSite) string {
+	raw, set := cfg["mode"]
+	switch mode := asString(raw); {
+	case mode == "normal" || mode == "percent" || mode == "none":
+		return mode
+	case set && raw != nil:
+		b.partial(s.at(".mode"), "This stacking mode is not supported yet.")
+	}
+	return ""
 }
 
 func (b *panelBuild) stackGroup(p *spec.FieldProps, v any, mode string, s propSite) {

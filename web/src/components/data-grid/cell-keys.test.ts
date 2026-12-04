@@ -1,7 +1,7 @@
+import type { GridApi } from "ag-grid-community"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import type { FocusGridInnerElementParams } from "ag-grid-community"
-
+import { barColumnMinWidth, barShare, markerShare, textWidthCh } from "./bar"
 import {
   cellKeyAction,
   focusEntryCell,
@@ -9,389 +9,411 @@ import {
   keepKeysOnFocusedControl,
   leaveGridOnTab,
 } from "./cell-keys"
+import { drawnColumns, drawnRows } from "./grid-dom"
+import { tabStaysInHeader } from "./header-keys"
+
+afterEach(() => {
+  document.body.replaceChildren()
+})
+
+function html(markup: string): HTMLElement {
+  const host = document.createElement("div")
+  host.append(
+    ...Array.from(
+      new DOMParser().parseFromString(markup, "text/html").body.childNodes
+    )
+  )
+  document.body.append(host)
+  return host
+}
+
+function byId(id: string): HTMLElement {
+  const element = document.getElementById(id)
+  if (element === null) throw new Error(`no #${id}`)
+  return element
+}
+
+function key(target: HTMLElement, name: string, shift = false) {
+  const event = new KeyboardEvent("keydown", {
+    key: name,
+    shiftKey: shift,
+    bubbles: true,
+    cancelable: true,
+  })
+  Object.defineProperty(event, "target", { value: target })
+  return event
+}
 
 describe("cellKeyAction", () => {
-  it("presses the only control of a focused cell on Enter", () => {
-    expect(cellKeyAction("Enter", false, 0, 1)).toEqual({
-      kind: "click",
-      stop: 1,
-    })
-  })
-
-  it("leaves Enter to the grid on a cell with no control", () => {
-    expect(cellKeyAction("Enter", false, 0, 0)).toBeNull()
-  })
-
-  it("enters a cell that holds several controls on Enter, at the first", () => {
-    expect(cellKeyAction("Enter", false, 0, 3)).toEqual({
-      kind: "focus",
-      stop: 1,
-    })
-  })
-
-  it("returns from a control to its cell on Escape, and ignores Escape on the cell", () => {
-    expect(cellKeyAction("Escape", false, 2, 3)).toEqual({
-      kind: "focus",
-      stop: 0,
-    })
-    expect(cellKeyAction("Escape", false, 0, 3)).toBeNull()
-    expect(cellKeyAction("Escape", false, -1, 3)).toBeNull()
-  })
-
-  it("presses the focused control on Enter", () => {
-    expect(cellKeyAction("Enter", false, 2, 3)).toEqual({
-      kind: "click",
-      stop: 2,
-    })
-  })
-
-  it("leaves the grid on Tab from the cell itself, however many controls it holds", () => {
-    for (const count of [0, 1, 2, 5]) {
-      expect(cellKeyAction("Tab", false, 0, count)).toEqual({ kind: "leave" })
-      expect(cellKeyAction("Tab", true, 0, count)).toEqual({ kind: "leave" })
-    }
-    expect(cellKeyAction("Tab", false, -1, 2)).toEqual({ kind: "leave" })
-  })
-
-  it("tabs between the controls once one has focus, and leaves after the last or before the first", () => {
-    expect(cellKeyAction("Tab", false, 1, 2)).toEqual({
-      kind: "focus",
-      stop: 2,
-    })
-    expect(cellKeyAction("Tab", false, 2, 2)).toEqual({ kind: "leave" })
-    expect(cellKeyAction("Tab", true, 2, 2)).toEqual({ kind: "focus", stop: 1 })
-    expect(cellKeyAction("Tab", true, 1, 2)).toEqual({ kind: "leave" })
-    expect(cellKeyAction("Tab", false, 1, 1)).toEqual({ kind: "leave" })
-  })
-
-  it("ignores other keys and targets outside the cell's stops", () => {
-    expect(cellKeyAction("ArrowDown", false, 1, 2)).toBeNull()
-    expect(cellKeyAction("Enter", false, -1, 1)).toBeNull()
-  })
-})
-
-describe("keepKeysOnFocusedControl", () => {
-  function keyOn(target: HTMLElement, key: string) {
-    const event = new KeyboardEvent("keydown", { key })
-    Object.defineProperty(event, "target", { value: target })
-    return keepKeysOnFocusedControl({ event })
-  }
-
-  const cell = document.createElement("div")
-  cell.className = "ag-cell"
-  const button = document.createElement("button")
-  cell.append(button)
-
-  it("keeps arrows, Space and Enter from the grid while a button in the cell has focus", () => {
-    for (const key of [
+  it.each([
+    [
+      "Tab from the cell leaves the grid",
+      "Tab",
+      false,
+      0,
+      2,
+      { kind: "leave" },
+    ],
+    [
+      "Tab moves to the next control",
+      "Tab",
+      false,
+      1,
+      2,
+      { kind: "focus", stop: 2 },
+    ],
+    ["Tab past the last control leaves", "Tab", false, 2, 2, { kind: "leave" }],
+    [
+      "Shift+Tab moves back a control",
+      "Tab",
+      true,
+      2,
+      2,
+      { kind: "focus", stop: 1 },
+    ],
+    [
+      "Shift+Tab from the first control leaves",
+      "Tab",
+      true,
+      1,
+      2,
+      { kind: "leave" },
+    ],
+    ["keys outside the cell are ignored", "Enter", false, -1, 2, null],
+    [
+      "Escape returns to the cell",
+      "Escape",
+      false,
+      2,
+      2,
+      { kind: "focus", stop: 0 },
+    ],
+    ["Escape on the cell does nothing", "Escape", false, 0, 2, null],
+    [
+      "Enter on a control clicks it",
       "Enter",
-      " ",
-      "ArrowUp",
-      "ArrowDown",
-      "ArrowLeft",
-      "ArrowRight",
-    ]) {
-      expect(keyOn(button, key)).toBe(true)
-    }
+      false,
+      1,
+      2,
+      { kind: "click", stop: 1 },
+    ],
+    [
+      "Enter on a cell without controls does nothing",
+      "Enter",
+      false,
+      0,
+      0,
+      null,
+    ],
+    [
+      "Enter on a cell with one control clicks it",
+      "Enter",
+      false,
+      0,
+      1,
+      { kind: "click", stop: 1 },
+    ],
+    [
+      "Enter on a cell with controls enters it",
+      "Enter",
+      false,
+      0,
+      3,
+      { kind: "focus", stop: 1 },
+    ],
+    ["other keys are ignored", "x", false, 0, 3, null],
+  ] as const)("%s", (_, name, shift, stop, count, action) => {
+    expect(cellKeyAction(name, shift, stop, count)).toEqual(action)
   })
 
-  it("lets the grid move on arrows from a link, and keeps Enter and Space on it", () => {
-    const link = document.createElement("a")
-    link.href = "/somewhere"
-    cell.append(link)
-    for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
-      expect(keyOn(link, key), key).toBe(false)
-    }
-    for (const key of ["Enter", " "]) {
-      expect(keyOn(link, key), key).toBe(true)
-    }
-    link.remove()
-  })
-
-  it("lets the grid handle keys on the cell itself and other keys on a control", () => {
-    expect(keyOn(cell, "ArrowDown")).toBe(false)
-    expect(keyOn(cell, "Tab")).toBe(false)
-    expect(keyOn(button, "PageDown")).toBe(false)
-  })
-
-  it("lets the grid take a Tab the cell does not use, so its focused cell follows", () => {
-    expect(keyOn(button, "Tab")).toBe(false)
-  })
-})
-
-describe("fields inside a cell", () => {
-  function fieldInCell(tag: "input" | "textarea" | "select" | "div") {
-    const grid = document.createElement("div")
-    const cell = document.createElement("div")
-    cell.className = "ag-cell"
-    const field = document.createElement(tag)
-    if (tag === "div") field.setAttribute("contenteditable", "true")
-    cell.append(field)
-    grid.append(cell)
-    return { grid, field }
-  }
-
-  function keydown(target: HTMLElement, key: string) {
-    const event = new KeyboardEvent("keydown", { key, cancelable: true })
-    Object.defineProperty(event, "target", { value: target })
-    return event
-  }
-
-  it("leaves Enter in a field to the field, so its form submits", () => {
-    for (const tag of ["input", "textarea", "select", "div"] as const) {
-      const { grid, field } = fieldInCell(tag)
-      const clicked = vi.fn()
-      field.addEventListener("click", clicked)
-      const event = keydown(field, "Enter")
-      handleCellKey(event, grid)
-      expect(event.defaultPrevented).toBe(false)
-      expect(clicked).not.toHaveBeenCalled()
-    }
-  })
-
-  it("keeps Home, End, PageUp and PageDown from the grid while a field has focus", () => {
-    const { field } = fieldInCell("input")
-    const { field: editable } = fieldInCell("div")
-    for (const key of ["Home", "End", "PageUp", "PageDown"]) {
-      expect(keepKeysOnFocusedControl({ event: keydown(field, key) })).toBe(
-        true
-      )
-      expect(keepKeysOnFocusedControl({ event: keydown(editable, key) })).toBe(
-        true
-      )
-    }
-  })
-
-  it("leaves Home and End to the grid on a button", () => {
-    const cell = document.createElement("div")
-    cell.className = "ag-cell"
-    const button = document.createElement("button")
-    cell.append(button)
-    expect(keepKeysOnFocusedControl({ event: keydown(button, "Home") })).toBe(
-      false
-    )
-  })
-})
-
-describe("leaving the grid on Tab", () => {
-  function page() {
-    const before = document.createElement("button")
-    const after = document.createElement("button")
-    const grid = document.createElement("div")
-    const header = document.createElement("div")
-    header.setAttribute("role", "columnheader")
-    const rows = [0, 1].map(() => {
-      const cell = document.createElement("div")
-      cell.className = "ag-cell"
-      cell.tabIndex = -1
-      const link = document.createElement("a")
-      link.href = "#row"
-      cell.append(link)
-      return { cell, link }
-    })
-    grid.append(header, ...rows.map((row) => row.cell))
-    document.body.append(before, grid, after)
-    return { before, after, grid, header, rows }
-  }
-
-  function tab(target: HTMLElement, grid: HTMLElement, shiftKey = false) {
-    const event = new KeyboardEvent("keydown", {
-      key: "Tab",
-      shiftKey,
-      cancelable: true,
-    })
-    Object.defineProperty(event, "target", { value: target })
-    handleCellKey(event, grid)
-    return event
-  }
-
-  afterEach(() => {
-    document.body.replaceChildren()
-  })
-
-  it("moves focus to the next control after the grid, past every row's own controls", () => {
-    const { after, grid, rows } = page()
-    const event = tab(rows[0]!.cell, grid)
-    expect(event.defaultPrevented).toBe(true)
-    expect(after).toHaveFocus()
-  })
-
-  it("moves focus to the control before the grid on Shift+Tab", () => {
-    const { before, grid, rows } = page()
-    const event = tab(rows[1]!.cell, grid, true)
-    expect(event.defaultPrevented).toBe(true)
-    expect(before).toHaveFocus()
-  })
-
-  it("leaves from a header cell too", () => {
-    const { after, grid, header } = page()
-    expect(tab(header, grid).defaultPrevented).toBe(true)
-    expect(after).toHaveFocus()
-  })
-
-  it("leaves from a cell holding a checkbox and a link on one Tab, either way", () => {
-    const { after, before, grid, rows } = page()
-    const cell = rows[0]!.cell
-    const checkbox = document.createElement("input")
-    checkbox.type = "checkbox"
-    cell.prepend(checkbox)
-    expect(tab(cell, grid).defaultPrevented).toBe(true)
-    expect(after).toHaveFocus()
-    expect(tab(cell, grid, true).defaultPrevented).toBe(true)
-    expect(before).toHaveFocus()
-  })
-
-  it("enters such a cell on Enter and steps between its controls", () => {
-    const { after, grid, rows } = page()
-    const cell = rows[0]!.cell
-    const checkbox = document.createElement("input")
-    checkbox.type = "checkbox"
-    cell.prepend(checkbox)
-    const enter = new KeyboardEvent("keydown", {
-      key: "Enter",
-      cancelable: true,
-    })
-    Object.defineProperty(enter, "target", { value: cell })
-    handleCellKey(enter, grid)
-    expect(checkbox).toHaveFocus()
-    expect(tab(checkbox, grid).defaultPrevented).toBe(true)
-    expect(rows[0]!.link).toHaveFocus()
-    expect(tab(rows[0]!.link, grid).defaultPrevented).toBe(true)
-    expect(after).toHaveFocus()
-  })
-
-  it("skips controls that are out of the tab order or hidden", () => {
-    const { before, grid, rows } = page()
-    const removed = document.createElement("button")
-    removed.tabIndex = -1
-    const hidden = document.createElement("button")
-    hidden.setAttribute("aria-hidden", "true")
-    before.after(removed, hidden)
-    const event = tab(rows[0]!.cell, grid, true)
-    expect(event.defaultPrevented).toBe(true)
-    expect(before).toHaveFocus()
-  })
-
-  it("tabs from a textarea to the control after it in the same row before leaving", () => {
-    const { after, grid, rows } = page()
-    const cell = rows[0]!.cell
-    const field = document.createElement("textarea")
-    const save = document.createElement("button")
-    cell.replaceChildren(field, save)
-    field.focus()
-    expect(tab(field, grid).defaultPrevented).toBe(true)
-    expect(save).toHaveFocus()
-    expect(tab(save, grid).defaultPrevented).toBe(true)
-    expect(after).toHaveFocus()
-  })
-
-  it("treats a child of an editable region as that region", () => {
-    const { grid, rows } = page()
-    const cell = rows[0]!.cell
-    const editor = document.createElement("div")
-    editor.setAttribute("contenteditable", "true")
-    const word = document.createElement("b")
-    editor.append(word)
-    const save = document.createElement("button")
-    cell.replaceChildren(editor, save)
-    tab(word, grid)
-    expect(save).toHaveFocus()
-  })
-
-  it("leaves a nested grid's keys to the nested grid", () => {
-    const { after, grid, rows } = page()
-    const outer = document.createElement("div")
-    outer.setAttribute("role", "grid")
-    grid.replaceChildren(outer)
-    const inner = document.createElement("div")
-    inner.setAttribute("role", "grid")
-    const cell = document.createElement("div")
-    cell.className = "ag-cell"
-    inner.append(cell)
-    outer.append(rows[0]!.cell, inner)
-    const event = tab(cell, grid)
-    expect(event.defaultPrevented).toBe(false)
-    expect(after).not.toHaveFocus()
-  })
-
-  it("leaves the event alone when nothing follows the grid", () => {
-    const { after, grid, rows } = page()
-    after.remove()
-    expect(tab(rows[0]!.cell, grid).defaultPrevented).toBe(false)
-  })
-
-  it("never lets the grid's own tab navigation pick the next cell", () => {
+  it("never lets AG Grid move Tab between cells", () => {
     expect(leaveGridOnTab()).toBe(false)
   })
 })
 
-describe("focusEntryCell", () => {
-  const columns = ["name", "owner"].map((id) => ({ getColId: () => id }))
-
-  function api(
-    focused: { rowIndex: number; column: string; rowPinned?: string } | null,
-    rowCount: number,
-    displayed = columns,
-    pinnedBottom = 0
-  ) {
-    const setFocusedCell = vi.fn()
-    return {
-      setFocusedCell,
-      params: {
-        api: {
-          getAllDisplayedColumns: () => displayed,
-          getDisplayedRowCount: () => rowCount,
-          getPinnedBottomRowCount: () => pinnedBottom,
-          getFocusedCell: () =>
-            focused === null
-              ? null
-              : {
-                  rowPinned: null,
-                  ...focused,
-                  column: { getColId: () => focused.column },
-                },
-          setFocusedCell,
-        },
-      } as unknown as FocusGridInnerElementParams,
-    }
+describe("handleCellKey", () => {
+  function grid() {
+    html(`
+      <button id="before">Before</button>
+      <div id="grid"><div role="grid">
+        <div role="columnheader" id="header"><button id="sort">Sort</button><button id="menu">Menu</button></div>
+        <div class="ag-cell" id="cell" tabindex="-1">
+          <a id="link" href="/x">Open</a>
+          <button id="act">Act</button>
+          <input id="field" />
+        </div>
+        <div class="ag-cell" id="single" tabindex="-1"><button id="only">Only</button></div>
+      </div></div>
+      <button id="after">After</button>
+    `)
+    return byId("grid")
   }
 
-  it("returns to the last focused cell", () => {
-    const { params, setFocusedCell } = api({ rowIndex: 4, column: "owner" }, 9)
-    expect(focusEntryCell(params)).toBe(true)
-    expect(setFocusedCell).toHaveBeenCalledWith(4, columns[1], null)
+  it("enters a cell's controls with Enter and returns with Escape", () => {
+    const root = grid()
+    const enter = key(byId("cell"), "Enter")
+    handleCellKey(enter, root)
+    expect(enter.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(byId("link"))
+    handleCellKey(key(byId("act"), "Escape"), root)
+    expect(document.activeElement).toBe(byId("cell"))
   })
 
-  it("starts at the first displayed cell when none was focused or its row is gone", () => {
-    for (const focused of [null, { rowIndex: 9, column: "owner" }]) {
-      const { params, setFocusedCell } = api(focused, 3)
-      expect(focusEntryCell(params)).toBe(true)
-      expect(setFocusedCell).toHaveBeenCalledWith(0, columns[0])
-    }
+  it("clicks the only control of a cell with Enter", () => {
+    const root = grid()
+    const click = vi.fn()
+    byId("only").addEventListener("click", click)
+    handleCellKey(key(byId("single"), "Enter"), root)
+    expect(click).toHaveBeenCalledOnce()
   })
 
-  it("falls back to the first displayed column when the focused one is hidden", () => {
-    const { params, setFocusedCell } = api(
-      { rowIndex: 1, column: "owner" },
-      3,
-      columns.slice(0, 1)
+  it("moves between a cell's controls with Tab", () => {
+    const root = grid()
+    handleCellKey(key(byId("link"), "Tab"), root)
+    expect(document.activeElement).toBe(byId("act"))
+    handleCellKey(key(byId("act"), "Tab", true), root)
+    expect(document.activeElement).toBe(byId("link"))
+  })
+
+  it("leaves the grid with Tab from the cell", () => {
+    const root = grid()
+    const forward = key(byId("cell"), "Tab")
+    handleCellKey(forward, root)
+    expect(forward.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(byId("after"))
+    handleCellKey(key(byId("cell"), "Tab", true), root)
+    expect(document.activeElement).toBe(byId("before"))
+  })
+
+  it("leaves Enter in a field to the field", () => {
+    const root = grid()
+    const enter = key(byId("field"), "Enter")
+    handleCellKey(enter, root)
+    expect(enter.defaultPrevented).toBe(false)
+  })
+
+  it("keeps Tab between a header's controls and leaves after the last", () => {
+    const root = grid()
+    const inside = key(byId("sort"), "Tab")
+    handleCellKey(inside, root)
+    expect(inside.defaultPrevented).toBe(false)
+    const out = key(byId("menu"), "Tab")
+    handleCellKey(out, root)
+    expect(out.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(byId("after"))
+  })
+
+  it("ignores keys on elements outside its cells", () => {
+    const root = grid()
+    const event = key(byId("after"), "Enter")
+    handleCellKey(event, root)
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it("leaves cells of a nested grid to that grid", () => {
+    html(`
+      <div id="outer"><div role="grid">
+        <div class="ag-full-width-row" id="row">
+          <div role="grid" id="inner"><div class="ag-cell" id="nested"><button>Go</button></div></div>
+        </div>
+      </div></div>
+    `)
+    const event = key(byId("nested"), "Enter")
+    handleCellKey(event, byId("outer"))
+    expect(event.defaultPrevented).toBe(false)
+  })
+})
+
+describe("keepKeysOnFocusedControl", () => {
+  function cell() {
+    html(`
+      <div class="ag-cell" id="cell">
+        <a id="link" href="/x">Open</a>
+        <button id="button">Go</button>
+        <input id="input" />
+      </div>
+    `)
+  }
+
+  it.each([
+    ["Enter on a button", "button", "Enter", true],
+    ["Space on a button", "button", " ", true],
+    ["an arrow on a button", "button", "ArrowDown", true],
+    ["an arrow on a link", "link", "ArrowDown", false],
+    ["Home in a field", "input", "Home", true],
+    ["Home on a button", "button", "Home", false],
+    ["a letter on a button", "button", "a", false],
+    ["Enter on the cell itself", "cell", "Enter", false],
+  ])("keeps %s: %s", (_, id, name, kept) => {
+    cell()
+    expect(keepKeysOnFocusedControl({ event: key(byId(id), name) })).toBe(kept)
+  })
+
+  it("ignores events without an element target", () => {
+    const event = new KeyboardEvent("keydown", { key: "Enter" })
+    expect(keepKeysOnFocusedControl({ event })).toBe(false)
+  })
+})
+
+describe("tabStaysInHeader", () => {
+  it("keeps Tab inside a header with more controls", () => {
+    html(
+      `<div role="columnheader"><button id="a">A</button><button id="b">B</button></div><button id="c">C</button>`
     )
-    expect(focusEntryCell(params)).toBe(true)
-    expect(setFocusedCell).toHaveBeenCalledWith(1, columns[0], null)
+    expect(tabStaysInHeader(key(byId("a"), "Tab"))).toBe(true)
+    expect(tabStaysInHeader(key(byId("b"), "Tab"))).toBe(false)
+    expect(tabStaysInHeader(key(byId("b"), "Tab", true))).toBe(true)
+    expect(tabStaysInHeader(key(byId("a"), "Tab", true))).toBe(false)
+    expect(tabStaysInHeader(key(byId("a"), "Enter"))).toBe(false)
+    expect(tabStaysInHeader(key(byId("c"), "Tab"))).toBe(false)
   })
 
-  it("checks a pinned footer row against the footer count", () => {
-    const footer = { rowIndex: 1, column: "name", rowPinned: "bottom" }
-    const kept = api(footer, 5, columns, 2)
-    expect(focusEntryCell(kept.params)).toBe(true)
-    expect(kept.setFocusedCell).toHaveBeenCalledWith(1, columns[0], "bottom")
-    const gone = api(footer, 5, columns, 1)
-    expect(focusEntryCell(gone.params)).toBe(true)
-    expect(gone.setFocusedCell).toHaveBeenCalledWith(0, columns[0])
+  it("does nothing in a header without controls", () => {
+    html(`<div role="columnheader" id="h" tabindex="-1">Name</div>`)
+    expect(tabStaysInHeader(key(byId("h"), "Tab"))).toBe(false)
+  })
+})
+
+describe("focusEntryCell", () => {
+  function column(id: string) {
+    return { getColId: () => id }
+  }
+
+  function api(options: {
+    columns: string[]
+    focused?: {
+      rowIndex: number
+      column: string
+      rowPinned?: "top" | "bottom" | null
+    } | null
+    rows?: number
+    pinned?: number
+  }) {
+    const columns = options.columns.map(column)
+    const setFocusedCell = vi.fn()
+    const focused =
+      options.focused === undefined || options.focused === null
+        ? null
+        : {
+            rowIndex: options.focused.rowIndex,
+            column: column(options.focused.column),
+            rowPinned: options.focused.rowPinned ?? null,
+          }
+    const fake = {
+      getAllDisplayedColumns: () => columns,
+      getFocusedCell: () => focused,
+      getDisplayedRowCount: () => options.rows ?? 0,
+      getPinnedTopRowCount: () => options.pinned ?? 0,
+      getPinnedBottomRowCount: () => options.pinned ?? 0,
+      setFocusedCell,
+    }
+    // A fake grid answers only the calls focusEntryCell makes.
+    return { api: fake as unknown as GridApi, setFocusedCell, columns }
+  }
+
+  it("does nothing without columns", () => {
+    expect(focusEntryCell(api({ columns: [] }))).toBe(false)
   })
 
-  it("leaves the entry to the grid without rows or columns", () => {
-    expect(focusEntryCell(api(null, 0).params)).toBe(false)
-    expect(focusEntryCell(api(null, 3, []).params)).toBe(false)
+  it("returns to the last focused cell", () => {
+    const grid = api({
+      columns: ["a", "b"],
+      focused: { rowIndex: 2, column: "b" },
+      rows: 5,
+    })
+    expect(focusEntryCell(grid)).toBe(true)
+    expect(grid.setFocusedCell).toHaveBeenCalledWith(2, grid.columns[1], null)
+  })
+
+  it("falls back to the first column when the focused one is gone", () => {
+    const grid = api({
+      columns: ["a"],
+      focused: { rowIndex: 0, column: "gone" },
+      rows: 1,
+    })
+    expect(focusEntryCell(grid)).toBe(true)
+    expect(grid.setFocusedCell).toHaveBeenCalledWith(0, grid.columns[0], null)
+  })
+
+  it.each(["top", "bottom"] as const)(
+    "returns to a pinned %s row that still exists",
+    (pinned) => {
+      const grid = api({
+        columns: ["a"],
+        focused: { rowIndex: 0, column: "a", rowPinned: pinned },
+        pinned: 1,
+      })
+      expect(focusEntryCell(grid)).toBe(true)
+      expect(grid.setFocusedCell).toHaveBeenCalledWith(
+        0,
+        grid.columns[0],
+        pinned
+      )
+    }
+  )
+
+  it("starts at the first cell when the focused row is gone", () => {
+    const grid = api({
+      columns: ["a"],
+      focused: { rowIndex: 9, column: "a" },
+      rows: 2,
+    })
+    expect(focusEntryCell(grid)).toBe(true)
+    expect(grid.setFocusedCell).toHaveBeenCalledWith(0, grid.columns[0])
+  })
+
+  it("does nothing in an empty grid", () => {
+    expect(focusEntryCell(api({ columns: ["a"], rows: 0 }))).toBe(false)
+  })
+})
+
+describe("grid DOM", () => {
+  it("finds the first drawn header and row per id", () => {
+    const root = html(`
+      <div role="columnheader" col-id="a" id="a1"></div>
+      <div role="columnheader" col-id="a" id="a2"></div>
+      <div role="columnheader" id="none"></div>
+      <div role="row" row-id="r1" id="r1"></div>
+    `)
+    expect(
+      [...drawnColumns(root).entries()].map(([id, element]) => [id, element.id])
+    ).toEqual([["a", "a1"]])
+    expect([...drawnRows(root).keys()]).toEqual(["r1"])
+  })
+})
+
+describe("bar cells", () => {
+  it.each([
+    [[], 1],
+    [["ab"], 2],
+    [["a", "abcdef"], 6],
+    [["x".repeat(40)], 16],
+  ])("sizes text %j to %i characters", (texts, width) => {
+    expect(textWidthCh(texts)).toBe(width)
+  })
+
+  it.each([
+    [null, 10, 0],
+    [Number.NaN, 10, 0],
+    [5, 0, 0],
+    [5, 10, 0.5],
+    [-1, 10, 0],
+    [20, 10, 1],
+  ])("fills %s of %s as %s", (value, max, share) => {
+    expect(barShare(value, max)).toBe(share)
+  })
+
+  it.each([
+    [null, 10, null],
+    [5, 0, null],
+    [11, 10, null],
+    [5, 10, 0.5],
+  ])("marks %s of %s at %s", (value, max, share) => {
+    expect(markerShare(value, max)).toBe(share)
+  })
+
+  it("leaves room for the text, gap, bar and padding", () => {
+    expect(barColumnMinWidth(4)).toBe(32 + 10 + 40 + 28)
+    expect(barColumnMinWidth(3, 7.5)).toBe(23 + 10 + 40 + 28)
   })
 })

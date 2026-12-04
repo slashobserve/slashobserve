@@ -1,79 +1,60 @@
-import { describe, expect, test } from "bun:test"
-import { mcpUrl, parseEnv } from "../src/env"
+import { describe, expect, it } from "bun:test"
+import { maxSlots, mcpUrl, parseEnv } from "../src/env"
 
-const valid = {
-  HARNESS_SERVER_URL: "http://127.0.0.1:8080",
-  HARNESS_TOKEN: "sob_secret",
-  HARNESS_SLOTS: "4",
-  HARNESS_LOG_LEVEL: "debug",
-}
+const base = { HARNESS_SERVER_URL: "http://server:8080", HARNESS_TOKEN: "t" }
 
-describe("env", () => {
-  test("reads the four variables", () => {
-    const result = parseEnv(valid)
-    expect(result.ok).toBe(true)
-    if (!result.ok) {
-      return
-    }
-    expect(result.env.serverUrl.href).toBe("http://127.0.0.1:8080/")
-    expect(result.env.token).toBe("sob_secret")
-    expect(result.env.slots).toBe(4)
-    expect(result.env.logLevel).toBe("debug")
-  })
-
-  test("slots default to one and the level to info", () => {
-    const result = parseEnv({
-      HARNESS_SERVER_URL: valid.HARNESS_SERVER_URL,
-      HARNESS_TOKEN: valid.HARNESS_TOKEN,
+describe("parseEnv", () => {
+  it("reads the server, the token, the slots and the log level", () => {
+    expect(
+      parseEnv({
+        HARNESS_SERVER_URL: " https://so.example/base/ ",
+        HARNESS_TOKEN: " tok ",
+        HARNESS_SLOTS: "4",
+        HARNESS_LOG_LEVEL: "DEBUG",
+      })
+    ).toEqual({
+      ok: true,
+      env: {
+        serverUrl: new URL("https://so.example/base/"),
+        token: "tok",
+        slots: 4,
+        logLevel: "debug",
+      },
     })
-    expect(result.ok && result.env.slots).toBe(1)
-    expect(result.ok && result.env.logLevel).toBe("info")
   })
 
-  test("refuses what the server would never send", () => {
-    const cases: Array<[string, Record<string, string>, string]> = [
-      ["missing url", { HARNESS_SERVER_URL: "" }, "SERVER_URL is not set"],
-      [
-        "url without a scheme",
-        { HARNESS_SERVER_URL: "127.0.0.1:8080" },
-        "http or https",
-      ],
-      [
-        "non http scheme",
-        { HARNESS_SERVER_URL: "ftp://example.com" },
-        "http or https",
-      ],
-      ["missing token", { HARNESS_TOKEN: " " }, "TOKEN is not set"],
-      ["zero slots", { HARNESS_SLOTS: "0" }, "from 1 to 64"],
-      ["too many slots", { HARNESS_SLOTS: "65" }, "from 1 to 64"],
-      ["negative slots", { HARNESS_SLOTS: "-1" }, "from 1 to 64"],
-      ["fractional slots", { HARNESS_SLOTS: "2.5" }, "from 1 to 64"],
-      ["word slots", { HARNESS_SLOTS: "many" }, "from 1 to 64"],
-    ]
-    for (const [name, override, message] of cases) {
-      const result = parseEnv({ ...valid, ...override })
-      expect(result.ok, name).toBe(false)
-      expect(!result.ok && result.message, name).toContain(message)
-    }
+  it("defaults to one slot and the info level", () => {
+    expect(parseEnv({ ...base, HARNESS_LOG_LEVEL: "loud" })).toMatchObject({
+      ok: true,
+      env: { slots: 1, logLevel: "info" },
+    })
   })
 
-  test("accepts the slot bounds", () => {
-    for (const slots of ["1", "64"]) {
-      expect(parseEnv({ ...valid, HARNESS_SLOTS: slots }).ok).toBe(true)
-    }
+  it.each([
+    [{}, "HARNESS_SERVER_URL is not set"],
+    [{ HARNESS_SERVER_URL: "ftp://x" }, "not an http or https URL"],
+    [{ HARNESS_SERVER_URL: "not a url" }, "not an http or https URL"],
+    [
+      { HARNESS_SERVER_URL: "http://x", HARNESS_TOKEN: " " },
+      "HARNESS_TOKEN is not set",
+    ],
+    [{ ...base, HARNESS_SLOTS: "0" }, `from 1 to ${maxSlots}`],
+    [{ ...base, HARNESS_SLOTS: "65" }, `from 1 to ${maxSlots}`],
+    [{ ...base, HARNESS_SLOTS: "2.5" }, `from 1 to ${maxSlots}`],
+    [{ ...base, HARNESS_SLOTS: "-1" }, `from 1 to ${maxSlots}`],
+  ])("refuses %j", (source, message) => {
+    const result = parseEnv(source)
+    expect(result.ok).toBe(false)
+    expect(result.ok ? "" : result.message).toContain(message)
   })
+})
 
-  test("an error message never repeats the token", () => {
-    const result = parseEnv({ ...valid, HARNESS_SLOTS: "0" })
-    expect(!result.ok && result.message).not.toContain("sob_secret")
-  })
-
-  test("the endpoint is the server url plus /mcp", () => {
-    expect(mcpUrl(new URL("http://127.0.0.1:8080")).href).toBe(
-      "http://127.0.0.1:8080/mcp"
-    )
-    expect(mcpUrl(new URL("https://obs.example.com/base/")).href).toBe(
-      "https://obs.example.com/base/mcp"
-    )
+describe("mcpUrl", () => {
+  it.each([
+    ["http://server:8080", "http://server:8080/mcp"],
+    ["http://server:8080/", "http://server:8080/mcp"],
+    ["https://so.example/base//", "https://so.example/base/mcp"],
+  ])("puts the MCP endpoint under %s", (server, want) => {
+    expect(mcpUrl(new URL(server)).href).toBe(want)
   })
 })

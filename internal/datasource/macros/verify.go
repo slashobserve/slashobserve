@@ -1,6 +1,8 @@
 package macros
 
 import (
+	"errors"
+
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -72,7 +74,12 @@ func expandedUnits(d Dialect, text string) ([]unit, error) {
 func verifyExpansion(d Dialect, query string, orig []unit, exp Expansion) error {
 	units, err := expandedUnits(d, exp.Text)
 	if err != nil {
-		return datasource.Errorf(datasource.ErrInvalidQuery, "expanded query does not tokenize: %s", err)
+		const prefix = "expanded query does not tokenize: "
+		var oe *offsetError
+		if errors.As(err, &oe) {
+			return offsetErrorf(exp.mapOffset(oe.offset, false), prefix+datasource.ErrInvalidQuery.Error()+": "+oe.before, oe.after)
+		}
+		return datasource.Errorf(datasource.ErrInvalidQuery, prefix+"%s", err)
 	}
 	fail := func(offset int) error {
 		return offsetErrorf(offset, "expansion changes how the query around offset ", " is tokenized")
@@ -148,6 +155,10 @@ func unquotedCode(d Dialect, query string, ref spec.Reference, c ctx) bool {
 		return true
 	}
 	return !isQuotingFormat(referenceFormat(d, query, ref, c))
+}
+
+func formattedNamePart(d Dialect, query string, ref spec.Reference, c ctx) bool {
+	return d == ClickHouse && c.kind == ctxCode && ref.Kind == spec.VariableRef && !qualifiesName(d, ref) && touchesDot(query, ref)
 }
 
 func qualifiesName(d Dialect, ref spec.Reference) bool {

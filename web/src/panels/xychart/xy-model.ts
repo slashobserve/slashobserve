@@ -580,7 +580,7 @@ export function xyModel(
   }
 }
 
-export function pointCount(model: XyModel): number {
+function pointCount(model: XyModel): number {
   return model.series.reduce((sum, { points }) => sum + points.length, 0)
 }
 

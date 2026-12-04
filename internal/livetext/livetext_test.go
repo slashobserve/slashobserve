@@ -1,184 +1,186 @@
 package livetext
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/logtest"
 )
 
-func newStore() *Store {
-	return New(nil, nil, slog.New(slog.DiscardHandler))
+func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
+
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for !cond() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
 }
 
-func send(t *testing.T, s *Store, run string, attempt int, text string) {
+func payload(t *testing.T, run string, attempt int, text string) string {
 	t.Helper()
-	payload, err := encode(message{Run: run, Attempt: attempt, Text: text})
+	p, err := encode(message{Run: run, Attempt: attempt, Text: text})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.apply(payload)
+	return p
 }
 
-func mustText(t *testing.T, s *Store, run string, attempt int) string {
-	t.Helper()
-	got, ok := s.Text(run, attempt)
-	if !ok {
-		t.Fatalf("no text for run %s attempt %d", run, attempt)
-	}
-	return got
+func memoryStore() *Store {
+	return New(nil, nil, slog.New(slog.DiscardHandler))
 }
 
-func TestAppendedTextAccumulatesPerRun(t *testing.T) {
-	s := newStore()
-	send(t, s, "a", 1, "Looking at ")
-	send(t, s, "a", 1, "the error rate.")
-	send(t, s, "b", 1, "other run")
-	if got := mustText(t, s, "a", 1); got != "Looking at the error rate." {
-		t.Fatalf("run a = %q", got)
-	}
-	if got := mustText(t, s, "b", 1); got != "other run" {
-		t.Fatalf("run b = %q", got)
-	}
-	if _, ok := s.Text("c", 1); ok {
-		t.Fatal("an unknown run has text")
-	}
-}
+func TestAppendedTextReachesEveryListeningServerCleanedAndInChunks(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	listening := make(chan struct{})
+	var once sync.Once
+	writer := New(d.DB, nil, slog.New(slog.DiscardHandler))
+	reader := New(d.DB, func(ctx context.Context, channel string, onListening func(), handle func(string)) error {
+		return d.Listen(ctx, channel, func() { onListening(); once.Do(func() { close(listening) }) }, handle)
+	}, slog.New(slog.DiscardHandler))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		reader.Run(ctx)
+	}()
+	defer func() { cancel(); <-done }()
+	<-listening
 
-func TestOnlyTheLastTwoThousandRunesAreKeptOnARuneBoundary(t *testing.T) {
-	s := newStore()
-	send(t, s, "a", 1, strings.Repeat("é", MaxRunes))
-	send(t, s, "a", 1, "xyz")
-	got := mustText(t, s, "a", 1)
-	if utf8.RuneCountInString(got) != MaxRunes || !utf8.ValidString(got) {
-		t.Fatalf("kept %d runes, valid %t", utf8.RuneCountInString(got), utf8.ValidString(got))
+	long := strings.Repeat("é", maxChunkBytes)
+	if err := writer.Append(t.Context(), "run-1", 1, "a\x00b\x07\nc\t<d>&\xff"+long); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.HasSuffix(got, "éxyz") || !strings.HasPrefix(got, "é") {
-		t.Fatalf("tail = %q...%q", got[:4], got[len(got)-6:])
+	want := "ab\nc\t<d>&" + long
+	want = want[len(want)-len(tail(want)):]
+	eventually(t, "the text", func() bool {
+		got, ok := reader.Text("run-1", 1)
+		return ok && got == want
+	})
+	if _, ok := reader.Text("run-1", 2); ok {
+		t.Error("another attempt has text")
 	}
-	send(t, s, "b", 1, strings.Repeat("日", MaxRunes+5))
-	if got := mustText(t, s, "b", 1); utf8.RuneCountInString(got) != MaxRunes {
-		t.Fatalf("a single oversized payload kept %d runes", utf8.RuneCountInString(got))
-	}
-}
-
-func TestANewerAttemptReplacesAndAnOlderOneIsIgnored(t *testing.T) {
-	s := newStore()
-	send(t, s, "a", 2, "second attempt")
-	send(t, s, "a", 1, "late first attempt")
-	if got := mustText(t, s, "a", 2); got != "second attempt" {
-		t.Fatalf("text = %q", got)
-	}
-	send(t, s, "a", 3, "third")
-	if got := mustText(t, s, "a", 3); got != "third" {
-		t.Fatalf("text = %q", got)
-	}
-	if _, ok := s.Text("a", 2); ok {
-		t.Fatal("the replaced attempt still has text")
+	if _, ok := writer.Text("run-1", 1); ok {
+		t.Error("a store that does not listen kept text")
 	}
 }
 
-func TestControlCharactersAndInvalidUTF8AreDropped(t *testing.T) {
-	if got, want := clean("a\x00b\x1b[31mc\r\nd\te\xffg"), "ab[31mc\nd\teg"; got != want {
-		t.Fatalf("clean = %q, want %q", got, want)
+func TestAnAppendFailsWhenItCannotNotify(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	d.Close()
+	if err := New(d.DB, nil, nil).Append(t.Context(), "run-1", 1, "text"); err == nil || !strings.HasPrefix(err.Error(), "notify live text: ") {
+		t.Errorf("err = %v", err)
 	}
-	if clean("\x00\x01\xff") != "" {
-		t.Fatal("only control characters left text behind")
-	}
-}
-
-func TestLongTextIsChunkedIntoPayloadsUnderTheNotifyLimit(t *testing.T) {
-	var sb strings.Builder
-	for sb.Len() < 10*1024 {
-		sb.WriteString(`日本語 "quoted" back\slash <b>&</b> ` + "\n\t\u2028")
-	}
-	text := clean(sb.String())
-	parts := chunks(text)
-	if len(parts) < 3 {
-		t.Fatalf("%d chunks for %d bytes", len(parts), len(text))
-	}
-	var rebuilt strings.Builder
-	for _, part := range parts {
-		if !utf8.ValidString(part) {
-			t.Fatalf("a chunk splits a rune: %q", part)
-		}
-		payload, err := encode(message{Run: "0f8fad5b-d9cb-469f-a165-70867728950e", Attempt: 12, Text: part})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(payload) >= 8000 {
-			t.Fatalf("payload is %d bytes", len(payload))
-		}
-		if strings.Contains(payload, "\\u003c") {
-			t.Fatalf("payload escapes HTML: %s", payload)
-		}
-		var back message
-		if err := json.Unmarshal([]byte(payload), &back); err != nil {
-			t.Fatal(err)
-		}
-		rebuilt.WriteString(back.Text)
-	}
-	if rebuilt.String() != text {
-		t.Fatal("the chunks do not reassemble to the cleaned text")
+	if err := New(d.DB, nil, nil).Append(t.Context(), "run-1", 1, "\x00"); err != nil {
+		t.Errorf("empty text after cleaning = %v, want no notify", err)
 	}
 }
 
-func TestChunkingEmptyTextSendsNothing(t *testing.T) {
-	if got := chunks(clean("\x00\x1b")); len(got) != 0 {
-		t.Fatalf("chunks = %q", got)
+func TestAttemptsReplaceOrExtendTheKeptText(t *testing.T) {
+	t.Parallel()
+	s := memoryStore()
+	s.apply(payload(t, "r", 2, "one "))
+	s.apply(payload(t, "r", 2, "two"))
+	s.apply(payload(t, "r", 1, "stale"))
+	if got, _ := s.Text("r", 2); got != "one two" {
+		t.Errorf("same attempt = %q", got)
+	}
+	s.apply(payload(t, "r", 3, "fresh"))
+	if got, ok := s.Text("r", 3); !ok || got != "fresh" {
+		t.Errorf("newer attempt = %q, %v", got, ok)
+	}
+	if _, ok := s.Text("r", 2); ok {
+		t.Error("the replaced attempt still answers")
+	}
+	s.apply(payload(t, "r", 3, strings.Repeat("x", MaxRunes)))
+	if got, _ := s.Text("r", 3); len(got) != MaxRunes || strings.Contains(got, "fresh") {
+		t.Errorf("text over MaxRunes keeps %d runes", len(got))
+	}
+	for _, bad := range []string{"not json", `{"attempt":1,"text":"x"}`} {
+		s.apply(bad)
+	}
+	if len(s.runs) != 1 {
+		t.Errorf("bad payloads were kept: %v", s.runs)
 	}
 }
 
-func TestTheOldestRunIsEvictedAtTheEntryLimit(t *testing.T) {
-	s := newStore()
-	clock := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return clock }
-	for i := 0; i < maxEntries; i++ {
-		clock = clock.Add(time.Millisecond)
-		send(t, s, fmt.Sprintf("run-%d", i), 1, "text")
+func TestKeptTextExpiresAndTheOldestRunMakesRoom(t *testing.T) {
+	t.Parallel()
+	s := memoryStore()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return now }
+	for i := range maxEntries {
+		now = now.Add(time.Millisecond)
+		s.apply(payload(t, fmt.Sprint("run-", i), 1, "x"))
 	}
-	clock = clock.Add(time.Millisecond)
-	send(t, s, "run-new", 1, "text")
+	s.apply(payload(t, "run-new", 1, "x"))
 	if _, ok := s.Text("run-0", 1); ok {
-		t.Fatal("the oldest run was kept")
+		t.Error("the oldest run was not dropped")
 	}
-	if _, ok := s.Text("run-1", 1); !ok {
-		t.Fatal("the second oldest run was evicted")
+	if _, ok := s.Text("run-1", 1); !ok || len(s.runs) != maxEntries {
+		t.Errorf("kept %d runs, want %d with run-1", len(s.runs), maxEntries)
 	}
-	if _, ok := s.Text("run-new", 1); !ok {
-		t.Fatal("the new run is missing")
-	}
-	if len(s.runs) != maxEntries {
-		t.Fatalf("%d entries kept, want %d", len(s.runs), maxEntries)
-	}
-}
-
-func TestEntriesUntouchedForTenMinutesAreDroppedOnTheNextWrite(t *testing.T) {
-	s := newStore()
-	clock := time.Date(2026, 11, 12, 10, 0, 0, 0, time.UTC)
-	s.now = func() time.Time { return clock }
-	send(t, s, "stale", 1, "text")
-	clock = clock.Add(5 * time.Minute)
-	send(t, s, "fresh", 1, "text")
-	clock = clock.Add(5*time.Minute + time.Second)
-	send(t, s, "other", 1, "text")
-	if _, ok := s.Text("stale", 1); ok {
-		t.Fatal("an entry untouched for over ten minutes was kept")
-	}
-	if _, ok := s.Text("fresh", 1); !ok {
-		t.Fatal("an entry touched five minutes ago was dropped")
+	now = now.Add(entryTTL - time.Millisecond)
+	s.apply(payload(t, "run-last", 1, "x"))
+	for id := range s.runs {
+		if id != "run-1023" && id != "run-new" && id != "run-last" {
+			t.Errorf("run %s outlived the TTL", id)
+		}
 	}
 }
 
-func TestMalformedPayloadsAreDropped(t *testing.T) {
-	s := newStore()
-	for _, payload := range []string{"", "not json", `{"run":"","attempt":1,"text":"x"}`, `{"run":"a","attempt":"one"}`} {
-		s.apply(payload)
+func TestAFailingListenerIsRetriedWithBackoff(t *testing.T) {
+	t.Parallel()
+	logger, logs := logtest.New()
+	ctx, cancel := context.WithCancel(t.Context())
+	calls := 0
+	s := New(nil, func(ctx context.Context, _ string, onListening func(), _ func(string)) error {
+		calls++
+		switch calls {
+		case 1:
+			onListening()
+			return errors.New("connection reset")
+		default:
+			cancel()
+			<-ctx.Done()
+			return ctx.Err()
+		}
+	}, logger)
+	s.Run(ctx)
+	if calls != 2 {
+		t.Errorf("listener calls = %d, want 2", calls)
 	}
-	if len(s.runs) != 0 {
-		t.Fatalf("entries = %d, want 0", len(s.runs))
-	}
+	logs.AssertSafeFailure(t, logs.Find(t, "live text listener failed"), "live_text_listener_failed", "connection reset")
+}
+
+func TestRunStopsDuringTheBackoff(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	s := New(nil, func(context.Context, string, func(), func(string)) error {
+		cancel()
+		return errors.New("boom")
+	}, slog.New(slog.DiscardHandler))
+	s.Run(ctx)
+	s = New(nil, func(context.Context, string, func(), func(string)) error { return errors.New("boom") }, slog.New(slog.DiscardHandler))
+	ctx, cancel = context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(ctx) }()
+	cancel()
+	<-done
 }

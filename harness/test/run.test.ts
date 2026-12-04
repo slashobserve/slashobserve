@@ -1,178 +1,257 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js"
-import { MockLanguageModelV4 } from "ai/test"
-import { configureLog } from "../src/log"
-import { ToolError } from "../src/protocol"
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
+import {
+  type BriefAnswer,
+  type BriefInput,
+  type RunBrief,
+  ToolError,
+  runBrief,
+} from "../src/protocol"
 import {
   briefUnavailableMessage,
-  moreToolsTool,
+  failedCallFields,
   runLoop,
-  saveFindingTool,
   toolsUnavailableMessage,
   widened,
 } from "../src/run"
-import { createAnthropicSession } from "../src/session/anthropic"
-import { estimateTokens } from "../src/session/mechanics/tokens"
 import {
   CallError,
+  SessionError,
+  type Compaction,
   type SessionFactory,
-  type ToolSpec,
+  type Start,
+  type ToolResult,
+  type TurnAnswer,
+  type TurnIO,
+  type TurnUsage,
 } from "../src/session/types"
 import {
   FakeClaim,
   claimed,
   factory,
+  fixtureDir,
   meta,
   notYourRun,
   progress,
   reply,
 } from "./harness"
-import { freshEnv, modelTurn, settings } from "./sdk"
 
-configureLog("error")
+const options = {
+  heartbeatMs: 1e9,
+  textFlushMs: 1e9,
+  startRetry: { waitsMs: [0], budgetMs: 60_000 },
+  finishRetry: { waitsMs: [0], budgetMs: 60_000 },
+}
 
-const idle = { heartbeatMs: 60_000, textFlushMs: 60_000 }
+let logs: string[] = []
+let restoreStderr = () => {}
 
-async function drive(
+beforeEach(() => {
+  logs = []
+  const spy = spyOn(process.stderr, "write").mockImplementation((line) => {
+    logs.push(String(line))
+    return true
+  })
+  restoreStderr = () => {
+    spy.mockRestore()
+  }
+})
+
+afterEach(() => {
+  restoreStderr()
+})
+
+type Extra = Parameters<typeof claimed>[1]
+
+async function play(
   claim: FakeClaim,
-  run: ReturnType<typeof claimed>,
-  options: Parameters<typeof runLoop>[4] = idle,
-  signal: AbortSignal = new AbortController().signal
-): Promise<void> {
-  await runLoop(claim, run, factory, signal, options)
+  prompt: string,
+  extra: Extra = {},
+  make: SessionFactory = factory,
+  signal = new AbortController().signal
+): Promise<FakeClaim> {
+  await runLoop(claim, claimed(prompt, extra), make, signal, options)
+  return claim
 }
 
-function savedWith(build = progress(1)) {
-  return () => Promise.resolve(reply({ meta: meta("saved", build) }))
+function saving(...saved: string[]): FakeClaim {
+  const claim = new FakeClaim()
+  claim.tools.handler = (call) =>
+    Promise.resolve(
+      saved.includes(call.name) ? reply({ meta: meta("saved") }) : reply()
+    )
+  return claim
 }
 
-describe("run loop success", () => {
-  test("a saved version finishes the run, reads first, one turn id", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "create_dashboard"
-          ? reply({ meta: meta("saved", progress(1)) })
-          : reply()
+function outcome(claim: FakeClaim) {
+  return claim.finishes.map((finish) =>
+    Object.fromEntries(
+      Object.entries(finish).filter(
+        ([key]) => key !== "usage" && key !== "run_id"
       )
-    await drive(claim, claimed("create happy path"))
+    )
+  )
+}
+
+function reasons(claim: FakeClaim) {
+  return claim.briefs.map((b) => b.reason)
+}
+
+function steps(claim: FakeClaim) {
+  return claim.reports.flatMap((r) => r.steps ?? [])
+}
+
+function lastUsage(claim: FakeClaim) {
+  const usage = claim.finishes.at(-1)?.usage
+  if (usage === undefined) {
+    throw new Error("the run did not finish")
+  }
+  return usage
+}
+
+function brief(name: string, request: Partial<RunBrief["request"]> = {}) {
+  const fixture = JSON.parse(
+    readFileSync(join(fixtureDir, "brief", `${name}.json`), "utf8")
+  ) as { brief: { request: Record<string, unknown> } }
+  return runBrief.parse({
+    ...fixture.brief,
+    request: { ...fixture.brief.request, ...request },
+  })
+}
+
+type Step =
+  | {
+      text?: string
+      calls?: Array<[string, Record<string, unknown>?]>
+      stop?: TurnAnswer["turn"]["stop"]
+      usage?: Partial<TurnUsage>
+      attempts?: number
+    }
+  | Error
+  | ((io: TurnIO) => Promise<TurnAnswer>)
+
+function scripted(steps: Step[]) {
+  const seen = {
+    starts: [] as Start[],
+    compactions: [] as Compaction[],
+    tools: [] as string[][],
+    results: [] as Array<ToolResult[] | undefined>,
+  }
+  let n = 0
+  const make: SessionFactory = (_settings, start) => {
+    seen.starts.push(start)
+    return Promise.resolve({
+      compact: (c) => {
+        seen.compactions.push(c)
+        return Promise.resolve()
+      },
+      next: async (results, io) => {
+        seen.results.push(results)
+        seen.tools.push(io.tools.map((t) => t.name))
+        const step = steps[n++] ?? { text: "out of script" }
+        if (step instanceof Error) {
+          throw step
+        }
+        if (typeof step === "function") {
+          return step(io)
+        }
+        if (step.text !== undefined) {
+          io.onText(step.text)
+        }
+        const toolCalls = (step.calls ?? []).map(([name, input], i) => ({
+          id: `call_${n}_${i}`,
+          name,
+          input: JSON.stringify(input ?? {}),
+        }))
+        return {
+          turn: {
+            text: step.text ?? "",
+            toolCalls,
+            stop: step.stop ?? (toolCalls.length > 0 ? "tool_use" : "end_turn"),
+            usage: {
+              inputTokens: 0,
+              outputTokens: 0,
+              cacheReadTokens: 0,
+              cacheWriteTokens: 0,
+              calls: 1,
+              ...step.usage,
+            },
+          },
+          attempts: step.attempts ?? 1,
+        }
+      },
+    })
+  }
+  return { make, seen }
+}
+
+class FlakyClaim extends FakeClaim {
+  briefFailures: Error[] = []
+
+  override getRunBrief(input: BriefInput): Promise<BriefAnswer> {
+    const failure = this.briefFailures.shift()
+    if (failure !== undefined) {
+      this.briefs.push(input)
+      return Promise.reject(failure)
+    }
+    return super.getRunBrief(input)
+  }
+}
+
+describe("a build run", () => {
+  it("reads in parallel, saves, and finishes when the server settles the save", async () => {
+    const claim = await play(saving("create_dashboard"), "create happy path")
     expect(claim.tools.calls.map((c) => c.name)).toEqual([
       "list_datasources",
       "list_metrics",
       "create_dashboard",
     ])
-    const ids = new Set(claim.tools.calls.map((c) => c.turn?.id))
-    expect(ids.size).toBe(1)
-    expect([...ids][0]).toMatch(/^[0-9a-f-]{36}$/)
-    for (const call of claim.tools.calls) {
-      expect(call.turn?.calls).toBe(3)
-      expect(call.turn?.saves).toBe(1)
-    }
-    expect(claim.tools.calls[1]?.args).toEqual({ datasource: "prom" })
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "succeeded",
-      run_id: "11111111-1111-4111-8111-111111111111",
-      attempt: 1,
+    expect(new Set(claim.tools.calls.map((c) => c.turn?.id)).size).toBe(1)
+    expect(claim.tools.calls[0]?.turn).toMatchObject({ calls: 3, saves: 1 })
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+    expect(lastUsage(claim)).toMatchObject({
+      provider: "replay",
+      model: "replay",
+      model_calls: 1,
+      output_tokens: 12,
+      max_save_output_tokens: 12,
     })
-    expect(claim.finishes[0]?.commit).toBeUndefined()
     expect(claim.tools.closed).toBe(true)
   })
 
-  test("the usage on finish_run carries the counters", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    await drive(claim, claimed("create happy path"))
-    const inputs = ["{}", '{"datasource":"prom"}', '{"title":"t"}']
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      provider: "replay",
-      model: "replay",
-      input_tokens: 0,
-      output_tokens: estimateTokens(inputs),
-      cache_read_tokens: 0,
-      cache_write_tokens: 0,
-      model_calls: 1,
-      retries: 0,
-      compactions: 0,
-      renewals: 0,
-      max_save_output_tokens: estimateTokens(inputs),
-    })
-    expect(claim.finishes[0]?.usage.model_ms).toBeGreaterThanOrEqual(0)
-    expect(claim.finishes[0]?.usage).not.toHaveProperty("cost_usd")
-  })
-
-  test("a finding finishes an investigation", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "save_finding"
-          ? reply({ meta: meta("finding") })
-          : reply()
-      )
-    await drive(
+  it("sends the model's text only as live text, never in agent state, the finish or the logs", async () => {
+    const said = "the model said zq7"
+    const claim = saving("create_dashboard")
+    await play(
       claim,
-      claimed("investigate the spike", { kind: "investigate" })
+      "the secret prompt",
+      { kind: "investigate" },
+      scripted([
+        { text: said, calls: [["list_metrics"]] },
+        { text: said },
+        { text: said },
+      ]).make
     )
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-    expect(
-      claim.tools.calls.find((c) => c.name === "save_finding")?.turn
-    ).toMatchObject({
-      calls: 1,
-      saves: 1,
-    })
+    expect(claim.reports.map((r) => r.text).filter(Boolean)).toEqual([
+      said,
+      `\n\n${said}`,
+      `\n\n${said}`,
+    ])
+    const kept = JSON.stringify([
+      claim.reports.map((r) => r.agent_state),
+      claim.finishes,
+      logs,
+    ])
+    expect(kept).not.toContain("zq7")
+    expect(kept).not.toContain("secret prompt")
   })
 
-  test("a proposal finishes the run like a saved version", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "create_dashboard"
-          ? reply({ meta: meta("proposed", progress(1)) })
-          : reply()
-      )
-    await drive(claim, claimed("create happy path"))
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-  })
-
-  test("a saved version ends the run when only reads and saves are offered", async () => {
-    const claim = new FakeClaim()
+  it("keeps the run open for writes after a save and finishes on the model's plain answer", async () => {
+    const claim = saving("create_dashboard")
     claim.tools.specs = [
-      {
-        name: "list_datasources",
-        description: "",
-        inputSchema: {},
-        readOnly: true,
-      },
-      {
-        name: "create_dashboard",
-        description: "",
-        inputSchema: {},
-        readOnly: false,
-      },
-    ]
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "create_dashboard"
-          ? reply({ meta: meta("saved", progress(1)) })
-          : reply()
-      )
-    await drive(claim, claimed("create then write"))
-    expect(claim.tools.calls.map((c) => c.name)).toEqual(["create_dashboard"])
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-  })
-
-  test("a saved version keeps the run going while a write is offered, then finishes without a commit", async () => {
-    const claim = new FakeClaim()
-    claim.tools.specs = [
-      {
-        name: "create_dashboard",
-        description: "",
-        inputSchema: {},
-        readOnly: false,
-      },
+      { name: "create_dashboard", description: "", inputSchema: {} },
       {
         name: "pin_observation",
         description: "",
@@ -180,972 +259,51 @@ describe("run loop success", () => {
         readOnly: false,
       },
     ]
-    claim.tools.handler = () =>
-      Promise.resolve(reply({ meta: meta("saved", progress(1)) }))
-    await drive(claim, claimed("create then write"))
+    await play(claim, "create then write")
     expect(claim.tools.calls.map((c) => c.name)).toEqual([
       "create_dashboard",
       "pin_observation",
     ])
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-    expect(claim.finishes[0]).not.toHaveProperty("commit")
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
   })
 
-  test("the first brief has no reason and starts the session from it", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    await drive(claim, claimed("create happy path"))
-    expect(claim.briefs).toEqual([
-      { run_id: "11111111-1111-4111-8111-111111111111", attempt: 1 },
-    ])
-  })
-
-  test("report_run carries the cumulative usage before every model call", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    await drive(claim, claimed("create happy path"))
-    expect(claim.reports.filter((r) => r.usage !== undefined)).toHaveLength(1)
-    expect(claim.reports[0]?.usage).toMatchObject({
-      model_calls: 0,
-      provider: "replay",
-    })
-  })
-
-  test("every tool call of a turn carries the usage including that turn's model call", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = () => Promise.resolve(reply({ meta: meta("ended") }))
-    await drive(claim, claimed("create happy path"))
-    const inputs = ["{}", '{"datasource":"prom"}', '{"title":"t"}']
-    expect(claim.tools.calls.length).toBeGreaterThan(0)
-    for (const call of claim.tools.calls) {
-      expect(call.turn?.usage).toMatchObject({
-        model_calls: 1,
-        failed_calls: 0,
-        output_tokens: estimateTokens(inputs),
-      })
-    }
-  })
-})
-
-describe("cut-offs", () => {
-  test("two max_tokens in a row end output_limit", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("max tokens twice"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([
-      undefined,
-      "output_limit",
-    ])
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "output_limit",
-    })
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      model_calls: 2,
-      compactions: 1,
-      renewals: 0,
-    })
-    expect(claim.finishes[0]?.message).toBeUndefined()
-  })
-
-  test("a run at its limit of model calls fails with model_call_limit before the next call", async () => {
-    const claim = new FakeClaim()
-    await drive(
-      claim,
-      claimed("max tokens twice", { agent: { max_model_calls: 1 } })
-    )
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "model_call_limit",
-    })
-    expect(claim.finishes[0]?.usage).toMatchObject({ model_calls: 1 })
-    expect(claim.finishes[0]?.commit).toBeUndefined()
-  })
-
-  test("a failed model call counts toward the limit of model calls", async () => {
-    const claim = new FakeClaim()
-    await drive(
-      claim,
-      claimed("timeout once", { agent: { max_model_calls: 1 } })
-    )
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "model_call_limit",
-    })
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      model_calls: 0,
-      failed_calls: 1,
-    })
-  })
-
-  test("a run whose settings set no limit of model calls has none", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "create_dashboard"
-          ? reply({ meta: meta("saved", progress(1)) })
-          : reply()
-      )
-    await drive(
-      claim,
-      claimed("timeout once", { agent: { max_model_calls: 0 } })
-    )
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      model_calls: 2,
-      failed_calls: 1,
-    })
-  })
-
-  test("a suggest run stops at the first max_tokens", async () => {
-    const claim = new FakeClaim()
-    await drive(
-      claim,
-      claimed("max tokens twice", { intent: "suggest", dashboard_id: "d" })
-    )
-    expect(claim.briefs).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "output_limit",
-    })
-  })
-
-  test("one call timeout compacts with call_timeout and the run goes on", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "create_dashboard"
-          ? reply({ meta: meta("saved", progress(1)) })
-          : reply()
-      )
-    await drive(claim, claimed("timeout once"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([
-      undefined,
-      "call_timeout",
-    ])
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      model_calls: 2,
-      failed_calls: 1,
-      compactions: 1,
-      renewals: 0,
-    })
-  })
-
-  test("two call timeouts in a row end call_timeout", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("timeout twice"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([
-      undefined,
-      "call_timeout",
-    ])
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "call_timeout",
-    })
-  })
-
-  test("a build save in between resets the cut-offs", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = (call) =>
-      Promise.resolve(
-        call.name === "create_dashboard"
-          ? reply({ meta: meta("saved", progress(2)) })
-          : reply({ meta: meta(null, progress(1)) })
-      )
-    await drive(claim, claimed("timeout twice"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([
-      undefined,
-      "call_timeout",
-      "call_timeout",
-    ])
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-  })
-})
-
-describe("renewal", () => {
-  test("compacts with renewed after a build save past the byte threshold", async () => {
-    const claim = new FakeClaim()
-    let calls = 0
-    claim.tools.handler = () => {
-      calls++
-      return Promise.resolve(
-        calls === 1
-          ? reply({
-              meta: meta(null, progress(1, 1, 2)),
-              content: "x".repeat(40),
-            })
-          : reply({ meta: meta("saved", progress(2, 2, 2)) })
-      )
-    }
-    await drive(claim, claimed("renew the session", { renew: 50 }))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "renewed"])
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      compactions: 1,
-      renewals: 1,
-      model_calls: 2,
-    })
-  })
-
-  test("does not compact while the session is under the threshold", async () => {
-    const claim = new FakeClaim()
-    let calls = 0
-    claim.tools.handler = () => {
-      calls++
-      return Promise.resolve(
-        calls === 1
-          ? reply({ meta: meta(null, progress(1, 1, 2)) })
-          : reply({ meta: meta("saved", progress(2, 2, 2)) })
-      )
-    }
-    await drive(claim, claimed("renew the session", { renew: 100_000 }))
-    expect(claim.briefs).toHaveLength(1)
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      compactions: 0,
-      renewals: 0,
-    })
-  })
-
-  test("a turn without a new build save never renews", async () => {
-    const claim = new FakeClaim()
-    let calls = 0
-    claim.tools.handler = () => {
-      calls++
-      return Promise.resolve(
-        calls === 1
-          ? reply({
-              meta: meta(null, progress(0, 0, 2)),
-              content: "x".repeat(400),
-            })
-          : reply({ meta: meta("saved", progress(1, 1, 1)) })
-      )
-    }
-    await drive(claim, claimed("renew the session", { renew: 50 }))
-    expect(claim.briefs).toHaveLength(1)
-  })
-})
-
-describe("seeds when the model ends without a call", () => {
-  test("an investigation seeds no_finding once then fails no_finding", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("model says nothing", { kind: "investigate" }))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "no_finding"])
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "no_finding",
-    })
-  })
-
-  test("a create run without a build seeds no_answer once then fails no_tool_call", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("model says nothing"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "no_answer"])
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "no_tool_call",
-    })
-  })
-
-  test("a revise run behaves like a create run", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("model says nothing", { dashboard_id: "d1" }))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "no_answer"])
-    expect(claim.finishes[0]?.failure_code).toBe("no_tool_call")
-  })
-
-  test("a suggest run fails no_tool_call at once", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("suggest a panel", { intent: "suggest" }))
-    expect(claim.briefs).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "no_tool_call",
-    })
-  })
-
-  test("pending panels seed pending once then the build is committed", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = () =>
-      Promise.resolve(reply({ meta: meta(null, progress(1, 1, 3)) }))
-    claim.brief = (input) =>
-      input.reason === undefined ? {} : { build: progress(1, 1, 3) }
-    await drive(claim, claimed("panels still pending"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "pending"])
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "succeeded",
-      commit: true,
-    })
-  })
-
-  test("a finished build is committed without a seed", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = () =>
-      Promise.resolve(reply({ meta: meta(null, progress(1, 3, 3)) }))
-    await drive(claim, claimed("panels still pending"))
-    expect(claim.briefs).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "succeeded",
-      commit: true,
-    })
-  })
-
-  test("the build from the brief counts as a build", async () => {
-    const claim = new FakeClaim()
-    claim.brief = () => ({ build: progress(1, 2, 2) })
-    await drive(claim, claimed("commit hits a conflict"))
-    expect(claim.briefs).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "succeeded",
-      commit: true,
-    })
-  })
-})
-
-describe("restarts", () => {
-  test("a restarted commit opens a fresh session with reason conflict", async () => {
+  it("commits a finished build and starts again from a fresh brief when the commit restarts it", async () => {
     const claim = new FakeClaim()
     claim.tools.handler = () =>
       Promise.resolve(reply({ meta: meta(null, progress(1)) }))
-    claim.brief = (input) =>
-      input.reason === "conflict" ? { build: progress(1) } : {}
+    claim.brief = (_input, nth) => (nth === 0 ? {} : { build: progress(1) })
     claim.finish = (_input, nth) => ({ restarted: nth === 0 })
-    await drive(claim, claimed("commit hits a conflict"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "conflict"])
-    expect(claim.finishes).toHaveLength(2)
-    expect(claim.finishes.map((f) => f.commit)).toEqual([true, true])
-    expect(claim.finishes[1]?.outcome).toBe("succeeded")
-  })
-
-  test("a restarted tool result opens a fresh session and resets the cut-offs", async () => {
-    const claim = new FakeClaim()
-    let calls = 0
-    claim.tools.handler = () => {
-      calls++
-      return Promise.resolve(
-        calls === 1
-          ? reply({ meta: meta("restarted") })
-          : reply({ meta: meta("saved", progress(1)) })
-      )
-    }
-    await drive(claim, claimed("a save restarts the run"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "conflict"])
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-    expect(claim.finishes[0]?.usage.model_calls).toBe(2)
-  })
-
-  describe("after a saved version opened the write window", () => {
-    type Session = Awaited<ReturnType<SessionFactory>>
-    type Turn = Awaited<ReturnType<Session["next"]>>["turn"]
-    const usage = {
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      calls: 1,
-    }
-    const calling = (name: string): Turn => ({
-      text: "",
-      toolCalls: [{ id: name, name, input: "{}" }],
-      stop: "tool_use",
-      usage,
-    })
-    const answering: Turn = {
-      text: "done",
-      toolCalls: [],
-      stop: "end_turn",
-      usage,
-    }
-
-    function scripted(...sessions: Turn[][]): SessionFactory {
-      return () => {
-        const turns = sessions.shift() ?? []
-        return Promise.resolve({
-          next: () =>
-            Promise.resolve({ turn: turns.shift() ?? answering, attempts: 1 }),
-          compact: async () => {},
-        })
-      }
-    }
-
-    function restartedInTheWriteWindow(): FakeClaim {
-      const claim = new FakeClaim()
-      claim.tools.specs = ["create_dashboard", "pin_observation"].map(
-        (name) => ({ name, description: "", inputSchema: {}, readOnly: false })
-      )
-      claim.tools.handler = (call) =>
-        Promise.resolve(
-          call.name === "create_dashboard"
-            ? reply({ meta: meta("saved", progress(1)) })
-            : reply({ meta: meta("restarted") })
-        )
-      return claim
-    }
-
-    const untilRestart = [calling("create_dashboard"), calling("update_panels")]
-
-    async function restartThenAnswer(claim: FakeClaim): Promise<void> {
-      await runLoop(
-        claim,
-        claimed("save, write, restart"),
-        scripted(untilRestart.slice(), [answering]),
-        new AbortController().signal,
-        idle
-      )
-    }
-
-    test("the restarted build is committed when the model answers without a call", async () => {
-      const claim = restartedInTheWriteWindow()
-      claim.brief = (input) =>
-        input.reason === "conflict" ? { build: progress(1) } : {}
-      await restartThenAnswer(claim)
-      expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "conflict"])
-      expect(claim.finishes).toHaveLength(1)
-      expect(claim.finishes[0]).toMatchObject({
-        outcome: "succeeded",
-        commit: true,
-      })
-    })
-
-    test("a restarted run with no build is nudged, not finished as succeeded", async () => {
-      const claim = restartedInTheWriteWindow()
-      await restartThenAnswer(claim)
-      expect(claim.briefs.map((b) => b.reason)).toEqual([
-        undefined,
-        "conflict",
-        "no_answer",
-      ])
-      expect(claim.finishes).toHaveLength(1)
-      expect(claim.finishes[0]).toMatchObject({
-        outcome: "failed",
-        failure_code: "no_tool_call",
-      })
-    })
-
-    test("what the run made before the restart still answers it", async () => {
-      const claim = new FakeClaim()
-      claim.tools.specs = ["create_observation", "save_finding"].map(
-        (name) => ({ name, description: "", inputSchema: {}, readOnly: false })
-      )
-      claim.tools.handler = (call) => {
-        switch (call.name) {
-          case "create_observation":
-            return Promise.resolve(
-              reply({ content: '{"url":"http://app/o/o1"}' })
-            )
-          case "save_finding":
-            return Promise.resolve(reply({ meta: meta("finding") }))
-          default:
-            return Promise.resolve(reply({ meta: meta("restarted") }))
-        }
-      }
-      await runLoop(
-        claim,
-        claimed("write, restart"),
-        scripted(
-          [calling("create_observation"), calling("update_panels")],
-          [answering, answering]
-        ),
-        new AbortController().signal,
-        idle
-      )
-      expect(claim.tools.calls.at(-1)).toMatchObject({ name: "save_finding" })
-      expect(claim.tools.calls.at(-1)?.args.markdown).toContain(
-        "http://app/o/o1"
-      )
-      expect(claim.finishes[0]?.outcome).toBe("succeeded")
-    })
-  })
-})
-
-describe("model failures", () => {
-  const rows = [
-    { prompt: "rate limited", code: "rate_limited" },
-    { prompt: "model refuses", code: "refused" },
-    { prompt: "no fixture for this prompt", code: "no_fixture" },
-  ] as const
-  for (const row of rows) {
-    test(`${row.prompt} fails ${row.code} without a message`, async () => {
-      const claim = new FakeClaim()
-      await drive(claim, claimed(row.prompt))
-      expect(claim.finishes).toHaveLength(1)
-      expect(claim.finishes[0]).toMatchObject({
-        outcome: "failed",
-        failure_code: row.code,
-      })
-      expect(claim.finishes[0]?.message).toBeUndefined()
-    })
-  }
-
-  test("a failed model call counts in failed_calls and not in model_calls", async () => {
-    const claim = new FakeClaim()
-    await drive(claim, claimed("rate limited"))
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      model_calls: 0,
-      failed_calls: 1,
-    })
-  })
-
-  test("a provider without a session fails internal", async () => {
-    const claim = new FakeClaim()
-    const run = claimed("create happy path")
-    run.model.provider = "gemini"
-    await drive(claim, run)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "internal",
-    })
-  })
-
-  test("a replay mismatch fails internal, not provider_error", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = () =>
-      Promise.resolve(
-        reply({
-          isError: true,
-          content: '{"code":"query_invalid","message":"m"}',
-        })
-      )
-    await drive(claim, claimed("create happy path"))
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "internal",
-    })
-  })
-})
-
-describe("a failed model call is logged", () => {
-  const written: string[] = []
-  beforeEach(() => {
-    written.length = 0
-    configureLog("warn")
-    spyOn(process.stderr, "write").mockImplementation((chunk) => {
-      written.push(String(chunk))
-      return true
-    })
-  })
-  afterEach(() => {
-    spyOn(process.stderr, "write").mockRestore()
-    configureLog("error")
-  })
-
-  const failing =
-    (error: CallError): SessionFactory =>
-    () =>
-      Promise.resolve({
-        next: () => {
-          return Promise.reject(error)
-        },
-        compact: async () => {},
-      })
-
-  async function driveFailing(error: CallError) {
-    const claim = new FakeClaim()
-    await runLoop(
-      claim,
-      claimed("create happy path"),
-      failing(error),
-      new AbortController().signal,
-      idle
-    )
-    const lines = written.map(
-      (line) => JSON.parse(line) as Record<string, unknown>
-    )
-    return { claim, call: lines.find((l) => l.msg === "llm call finished") }
-  }
-
-  test("the tokens a failed model call spent count in the run's usage", async () => {
-    const error = new CallError("anthropic", "provider_error")
-    error.spent = {
-      inputTokens: 1200,
-      outputTokens: 30,
-      cacheReadTokens: 400,
-      cacheWriteTokens: 50,
-    }
-    const { claim } = await driveFailing(error)
-    expect(claim.finishes[0]?.usage).toMatchObject({
-      input_tokens: 1200,
-      output_tokens: 30,
-      cache_read_tokens: 400,
-      cache_write_tokens: 50,
-      model_calls: 0,
-      failed_calls: 1,
-    })
-  })
-
-  test("the provider error fields are logged under the Go names", async () => {
-    const { claim, call } = await driveFailing(
-      new CallError("openai", "rate_limited", 429, false, {
-        type: "rate_limit_error",
-        code: "rate_limited",
-        param: "model",
-        requestId: "req_abc",
-        retryAfterMs: 7_000,
-      })
-    )
-    expect(claim.finishes[0]).toMatchObject({ failure_code: "rate_limited" })
-    expect(call).toMatchObject({
-      level: "warn",
-      run_id: "11111111-1111-4111-8111-111111111111",
-      provider: "openai",
-      status: 429,
-      failure_code: "rate_limited",
-      provider_error_type: "rate_limit_error",
-      provider_error_code: "rate_limited",
-      provider_error_param: "model",
-      request_id: "req_abc",
-      retry_after: "7",
-    })
-    expect(call).not.toHaveProperty("provider_error_message")
-  })
-
-  test("fields the provider did not send are left out", async () => {
-    const { call } = await driveFailing(
-      new CallError("anthropic", "provider_error")
-    )
-    expect(Object.keys(call ?? {}).sort()).toEqual([
-      "failure_code",
-      "level",
-      "msg",
-      "provider",
-      "run_id",
-      "status",
-      "time",
+    await play(claim, "commit hits a conflict")
+    expect(reasons(claim)).toEqual([undefined, "conflict"])
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "succeeded", commit: true },
+      { attempt: 1, outcome: "succeeded", commit: true },
     ])
   })
 
-  test("a status-0 provider error carries its reason", async () => {
-    const { call } = await driveFailing(
-      new CallError("anthropic", "provider_error", 0, false, {
-        reason: "unknown_finish",
-        reasonDetail: "pause_turn",
-      })
-    )
-    expect(call).toMatchObject({
-      status: 0,
-      failure_code: "provider_error",
-      provider_error_reason: "unknown_finish",
-      provider_error_detail: "pause_turn",
-    })
-  })
-
-  test("an idle timeout is marked", async () => {
-    const { call } = await driveFailing(
-      new CallError("openai", "call_timeout", 0, true)
-    )
-    expect(call).toMatchObject({
-      failure_code: "call_timeout",
-      idle_timeout: true,
-    })
-  })
-
-  test("the provider message is logged only when the error carries it", async () => {
-    const { call } = await driveFailing(
-      new CallError("openai", "provider_error", 400, false, {
-        providerMessage: "bad request",
-      })
-    )
-    expect(call).toMatchObject({ provider_error_message: "bad request" })
-  })
-})
-
-describe("lease and live text", () => {
-  test("a heartbeat reports without usage or text while a model call runs", async () => {
+  it("asks once more for panels still pending before it commits", async () => {
     const claim = new FakeClaim()
-    claim.report = (_input, nth) =>
-      nth >= 3 ? { stop: true, state: "canceling" } : {}
-    await drive(claim, claimed("slow model"), {
-      heartbeatMs: 20,
-      textFlushMs: 60_000,
-    })
-    const beats = claim.reports.filter((r) => r.usage === undefined)
-    expect(beats.length).toBeGreaterThanOrEqual(2)
-    for (const beat of beats) {
-      expect(beat.text).toBeUndefined()
-    }
+    claim.tools.handler = () =>
+      Promise.resolve(reply({ meta: meta(null, progress(1, 1, 3)) }))
+    claim.brief = (_input, nth) =>
+      nth === 0 ? {} : { build: progress(1, 1, 3) }
+    await play(claim, "panels still pending")
+    expect(reasons(claim)).toEqual([undefined, "pending"])
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "succeeded", commit: true },
+    ])
+    expect(lastUsage(claim).compactions).toBe(1)
   })
 
-  test("canceling aborts the model call and settles the run with finish_run", async () => {
-    const claim = new FakeClaim()
-    claim.report = (_input, nth) =>
-      nth >= 1 ? { stop: true, state: "canceling" } : {}
-    const started = performance.now()
-    await drive(claim, claimed("slow model"), {
-      heartbeatMs: 20,
-      textFlushMs: 60_000,
-    })
-    expect(performance.now() - started).toBeLessThan(2000)
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      run_id: "11111111-1111-4111-8111-111111111111",
-      attempt: 1,
-    })
-    expect(claim.finishes[0]?.failure_code).toBeUndefined()
-    expect(claim.tools.closed).toBe(true)
+  it("nudges once when the model answers with no save, then fails no_tool_call", async () => {
+    const claim = await play(new FakeClaim(), "model says nothing")
+    expect(reasons(claim)).toEqual([undefined, "no_answer"])
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "no_tool_call" },
+    ])
   })
 
-  test("canceling on the first report settles the run before any model call", async () => {
-    const claim = new FakeClaim()
-    claim.report = () => ({ stop: true, state: "canceling" })
-    await drive(claim, claimed("create happy path"))
-    expect(claim.tools.calls).toHaveLength(0)
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({ outcome: "failed" })
-  })
-
-  test("a failing finish_run after canceling does not fail the loop", async () => {
-    const claim = new FakeClaim()
-    claim.report = () => ({ stop: true, state: "canceling" })
-    claim.finishRun = () => {
-      return Promise.reject(notYourRun())
-    }
-    await drive(claim, claimed("create happy path"))
-    expect(claim.tools.closed).toBe(true)
-  })
-
-  test.each(["failed", "succeeded", "canceled"])(
-    "a %s run on the first report ends without finish_run",
-    async (state) => {
-      const claim = new FakeClaim()
-      claim.report = () => ({ stop: true, state })
-      await drive(claim, claimed("create happy path"))
-      expect(claim.tools.calls).toHaveLength(0)
-      expect(claim.finishes).toHaveLength(0)
-    }
-  )
-
-  test("not_your_run from report_run ends quietly", async () => {
-    const claim = new FakeClaim()
-    claim.reportError = () => notYourRun()
-    await drive(claim, claimed("create happy path"))
-    expect(claim.finishes).toHaveLength(0)
-    expect(claim.tools.calls).toHaveLength(0)
-  })
-
-  test("a lease that lapsed before a model call ends the run without calling the model", async () => {
-    const claim = new FakeClaim()
-    claim.report = () => ({ lease_until: "2000-01-01T00:00:00Z" })
-    await drive(claim, claimed("create happy path"))
-    expect(claim.reports).toHaveLength(1)
-    expect(claim.tools.calls).toHaveLength(0)
-    expect(claim.finishes).toHaveLength(0)
-  })
-
-  test("the turn's text is reported after the flush delay or with the next report", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    await drive(claim, claimed("create happy path"), {
-      heartbeatMs: 60_000,
-      textFlushMs: 5,
-    })
-    const texts = claim.reports
-      .map((r) => r.text)
-      .filter((t) => t !== undefined)
-    expect(texts).toEqual(["building"])
-  })
-
-  test("text still buffered when the run finishes is reported before finish_run", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    await drive(claim, claimed("create happy path"))
-    expect(claim.reports.map((r) => r.text)).toEqual([undefined, "building"])
-  })
-
-  test("a settled ended result ends quietly", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = () => Promise.resolve(reply({ meta: meta("ended") }))
-    await drive(claim, claimed("create happy path"))
-    expect(claim.finishes).toHaveLength(0)
-  })
-
-  test("a not_your_run answer to finish_run ends quietly", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    claim.finishRun = () => {
-      return Promise.reject(notYourRun())
-    }
-    await drive(claim, claimed("create happy path"))
-  })
-
-  test("an aborted signal ends the loop without finish_run", async () => {
-    const claim = new FakeClaim()
-    const controller = new AbortController()
-    setTimeout(() => {
-      controller.abort(new Error("shutdown"))
-    }, 30)
-    await drive(claim, claimed("slow model"), idle, controller.signal)
-    expect(claim.finishes).toHaveLength(0)
-    expect(claim.tools.closed).toBe(true)
-  })
-})
-
-describe("opening a run through a database stall", () => {
-  const quick = { ...idle, startRetry: { waitsMs: [1, 1], budgetMs: 5_000 } }
-  const timeout = () => new McpError(ErrorCode.RequestTimeout, "timed out")
-
-  test("a timed out session open is retried and the run goes on", async () => {
-    const claim = new FakeClaim()
-    claim.tools.listFailures = [timeout(), timeout()]
-    claim.tools.handler = savedWith()
-    await drive(claim, claimed("create happy path"), quick)
-    expect(claim.tools.listCalls).toBe(3)
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-  })
-
-  test("a session open that keeps timing out fails the run saying it could not load the tools", async () => {
-    const claim = new FakeClaim()
-    claim.tools.listFailures = [timeout(), timeout(), timeout(), timeout()]
-    await drive(claim, claimed("create happy path"), quick)
-    expect(claim.tools.listCalls).toBe(3)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      message: toolsUnavailableMessage,
-    })
-  })
-
-  test("a refused session open is not retried and fails the run", async () => {
-    const claim = new FakeClaim()
-    claim.tools.listFailures = [new ToolError("run_ended", "the run ended")]
-    await drive(claim, claimed("create happy path"), quick)
-    expect(claim.tools.listCalls).toBe(1)
-    expect(claim.briefs).toHaveLength(1)
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "internal",
-    })
-  })
-
-  test("a timed out brief is not retried and fails the run saying it could not load the brief", async () => {
-    const claim = new FakeClaim()
-    let calls = 0
-    claim.getRunBrief = () => {
-      calls += 1
-      return Promise.reject(timeout())
-    }
-    await drive(claim, claimed("create happy path"), quick)
-    expect(calls).toBe(1)
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      message: briefUnavailableMessage,
-    })
-    expect(claim.finishes[0]?.failure_code).toBeUndefined()
-  })
-
-  test("a brief the server refuses fails the run internal", async () => {
-    const claim = new FakeClaim()
-    claim.getRunBrief = () => {
-      return Promise.reject(new ToolError("invalid_reason", "bad reason"))
-    }
-    await drive(claim, claimed("create happy path"), quick)
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "internal",
-    })
-  })
-})
-
-describe("finishing a run through a database stall", () => {
-  const quick = {
-    ...idle,
-    finishRetry: { waitsMs: [1, 1, 1], budgetMs: 5_000 },
-  }
-  const timeout = () => new McpError(ErrorCode.RequestTimeout, "timed out")
-
-  function failingFinish(claim: FakeClaim, next: () => Error | undefined) {
-    let calls = 0
-    const settled = claim.finishRun.bind(claim)
-    claim.finishRun = async (input) => {
-      calls += 1
-      const failure = next()
-      if (failure !== undefined) {
-        throw failure
-      }
-      return settled(input)
-    }
-    return () => calls
-  }
-
-  test("a finish_run that times out is retried and the run still succeeds", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    let left = 2
-    const calls = failingFinish(claim, () =>
-      left-- > 0 ? timeout() : undefined
-    )
-    await drive(claim, claimed("create happy path"), quick)
-    expect(calls()).toBe(3)
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-  })
-
-  test("a finish_run that keeps timing out stops after the last wait, and the failed finish after it gets the same", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    const calls = failingFinish(claim, timeout)
-    await drive(claim, claimed("create happy path"), quick)
-    expect(calls()).toBe(8)
-  })
-
-  test("a finish_run the server refuses is not retried", async () => {
-    const claim = new FakeClaim()
-    claim.tools.handler = savedWith()
-    const calls = failingFinish(
-      claim,
-      () => new ToolError("not_your_run", "no longer yours")
-    )
-    await drive(claim, claimed("create happy path"), quick)
-    expect(calls()).toBe(1)
-  })
-
-  test("the finish_run of a failed run is retried too", async () => {
-    const claim = new FakeClaim()
-    claim.getRunBrief = () => {
-      return Promise.reject(new ToolError("invalid_reason", "bad reason"))
-    }
-    let left = 1
-    const calls = failingFinish(claim, () =>
-      left-- > 0 ? timeout() : undefined
-    )
-    await drive(claim, claimed("create happy path"), quick)
-    expect(calls()).toBe(2)
-    expect(claim.finishes[0]).toMatchObject({ outcome: "failed" })
-  })
-})
-
-describe("asking for more tools", () => {
-  const quick = { ...idle, startRetry: { waitsMs: [1, 1], budgetMs: 5_000 } }
-  const timeout = () => new McpError(ErrorCode.RequestTimeout, "timed out")
-
-  test("a relist that times out is retried and the run goes on", async () => {
-    const claim = new FakeClaim()
-    claim.tools.specs = [
-      { name: "create_dashboard", description: "", inputSchema: {} },
-      { name: "list_more_tools", description: "", inputSchema: {} },
-    ]
-    claim.tools.handler = (call) => {
-      if (call.name === "list_more_tools") {
-        claim.tools.listFailures = [timeout()]
-        return Promise.resolve(reply())
-      }
-      return Promise.resolve(reply({ meta: meta("saved", progress(1)) }))
-    }
-    await drive(claim, claimed("widen the tool list"), quick)
-    expect(claim.tools.listCalls).toBe(3)
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-  })
-})
-
-describe("a run that wrote but did not answer", () => {
-  const observationURL = "http://app/o/o1"
-
-  function writer(findingReply = reply({ meta: meta("finding") })) {
+  it("saves a finding listing what the run made when the model stops without one", async () => {
     const claim = new FakeClaim()
     claim.tools.specs = [
       {
@@ -1154,308 +312,746 @@ describe("a run that wrote but did not answer", () => {
         inputSchema: {},
         readOnly: false,
       },
+      { name: "save_finding", description: "", inputSchema: {} },
+    ]
+    claim.tools.handler = (call) =>
+      Promise.resolve(
+        call.name === "save_finding"
+          ? reply({ meta: meta("finding") })
+          : reply({
+              content: '{"url":"/o/1"}\n\n<note>pinned</note>',
+            })
+      )
+    await play(claim, "start an observation")
+    expect(claim.tools.calls.at(-1)?.args).toMatchObject({
+      markdown:
+        "Done. This run made what you asked for:\n\n- Create observation: [Checkout latency](/o/1)",
+    })
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+  })
+
+  it("fails when the finding the harness saved does not settle the run", async () => {
+    const claim = new FakeClaim()
+    claim.tools.specs = [
       {
-        name: "save_finding",
+        name: "create_observation",
         description: "",
         inputSchema: {},
         readOnly: false,
       },
+      { name: "save_finding", description: "", inputSchema: {} },
     ]
+    await play(claim, "start an observation")
+    expect(claim.tools.calls.map((c) => c.name)).toEqual([
+      "create_observation",
+      "save_finding",
+    ])
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "no_tool_call" },
+    ])
+  })
+
+  it("fails without a finding when the write the run made was refused", async () => {
+    const claim = new FakeClaim()
+    claim.tools.specs = [
+      {
+        name: "create_observation",
+        description: "",
+        inputSchema: {},
+        readOnly: false,
+      },
+      { name: "save_finding", description: "", inputSchema: {} },
+    ]
+    claim.tools.handler = () => Promise.resolve(reply({ isError: true }))
+    await play(claim, "start an observation out of scope")
+    expect(claim.tools.calls.map((c) => c.name)).toEqual(["create_observation"])
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "no_tool_call" },
+    ])
+  })
+
+  it("starts the attempt again when a save restarts the run", async () => {
+    const claim = new FakeClaim()
+    claim.tools.handler = (_call, nth) =>
+      Promise.resolve(reply({ meta: meta(nth === 0 ? "restarted" : "saved") }))
+    const { make, seen } = scripted([
+      { calls: [["update_panels"]] },
+      { calls: [["update_panels"]] },
+    ])
+    await play(claim, "a save restarts the run", {}, make)
+    expect(reasons(claim)).toEqual([undefined, "conflict"])
+    expect(seen.starts).toHaveLength(2)
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+  })
+
+  it("lists the tools again after list_more_tools succeeds", async () => {
+    const claim = saving("create_dashboard")
+    await play(claim, "widen the tool list")
+    expect(claim.tools.listCalls).toBe(2)
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+  })
+
+  it("renews the session once a save takes it past the renewal size", async () => {
+    const claim = new FakeClaim()
+    claim.tools.handler = (_call, nth) =>
+      Promise.resolve(reply({ meta: meta(null, progress(nth + 1)) }))
+    claim.brief = (_input, nth) => (nth === 0 ? {} : { build: progress(nth) })
+    await play(claim, "renew the session", { renew: 10 })
+    expect(reasons(claim)).toEqual([undefined, "renewed", "renewed"])
+    expect(lastUsage(claim)).toMatchObject({ renewals: 2, compactions: 2 })
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "succeeded", commit: true },
+    ])
+  })
+
+  it.each([
+    ["max tokens twice", {}, [undefined, "output_limit"], "output_limit"],
+    ["max tokens twice", { intent: "suggest" }, [undefined], "output_limit"],
+    ["timeout twice", {}, [undefined, "call_timeout"], "call_timeout"],
+    ["model refuses", {}, [undefined], "refused"],
+    ["rate limited", {}, [undefined], "rate_limited"],
+    ["suggest a panel", { intent: "suggest" }, [undefined], "no_tool_call"],
+    [
+      "model says nothing",
+      { kind: "investigate" },
+      [undefined, "no_finding"],
+      "no_finding",
+    ],
+    ["a prompt with no fixture", {}, [undefined], "no_fixture"],
+  ] satisfies Array<[string, Extra, unknown[], string]>)(
+    "fails %j %j with briefs %j and %s",
+    async (prompt, extra, briefs, code) => {
+      const claim = await play(new FakeClaim(), prompt, extra)
+      expect<unknown[]>(reasons(claim)).toEqual(briefs)
+      expect<unknown[]>(outcome(claim)).toEqual([
+        { attempt: 1, outcome: "failed", failure_code: code },
+      ])
+    }
+  )
+
+  it("compacts after one call timeout and goes on", async () => {
+    const claim = await play(saving("create_dashboard"), "timeout once")
+    expect(reasons(claim)).toEqual([undefined, "call_timeout"])
+    expect(lastUsage(claim)).toMatchObject({
+      failed_calls: 1,
+      compactions: 1,
+    })
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+    expect(logs.find((l) => l.includes("llm call finished"))).toContain(
+      '"failure_code":"call_timeout"'
+    )
+  })
+
+  it("fails the run with the guard's code when the model keeps reading", async () => {
+    const claim = await play(new FakeClaim(), "harness keeps reading", {
+      agent: { chat_calls: 1 },
+    })
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "no_progress" },
+    ])
+    expect(claim.tools.calls).toEqual([])
+    expect(steps(claim).map((s) => s.message)).toEqual([
+      "Refused list_metrics: 1 model calls passed without a save",
+      "Refused list_metrics: 1 model calls passed without a save",
+      "Stopped: the model kept reading after 1 calls without a save",
+    ])
+  })
+
+  it("fails model_call_limit before a call past the offer's limit, counting failed calls", async () => {
+    const { make } = scripted([
+      new CallError("anthropic", "call_timeout"),
+      { calls: [["list_metrics"]] },
+      { calls: [["create_dashboard"]] },
+    ])
+    const claim = await play(
+      new FakeClaim(),
+      "p",
+      { agent: { max_model_calls: 2 } },
+      make
+    )
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "model_call_limit" },
+    ])
+    expect(lastUsage(claim)).toMatchObject({ model_calls: 1, failed_calls: 1 })
+  })
+})
+
+describe("the run's claim", () => {
+  it("names the claim epoch in every claim call", async () => {
+    const claim = await play(saving("create_dashboard"), "create happy path", {
+      claim_epoch: 3,
+    })
+    expect(
+      [...claim.briefs, ...claim.reports, ...claim.finishes].map(
+        (input) => input.claim_epoch
+      )
+    ).toEqual([3, 3, 3, 3])
+  })
+
+  it("takes the build progress a report answers with", async () => {
+    const claim = new FakeClaim()
+    claim.report = () => ({ build: progress(2) })
+    await play(claim, "p", {}, scripted([{ text: "done" }]).make)
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "succeeded", commit: true },
+    ])
+  })
+
+  it("fails internal when the session cannot compact", async () => {
+    const { make } = scripted([new CallError("anthropic", "call_timeout")])
+    const failing: SessionFactory = async (settings, start, signal) => {
+      const session = await make(settings, start, signal)
+      return {
+        next: (results, io) => session.next(results, io),
+        compact: () => Promise.reject(new SessionError("broken history")),
+      }
+    }
+    const claim = await play(new FakeClaim(), "p", {}, failing)
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "internal" },
+    ])
+  })
+
+  it("stops quietly when the harness shuts down during a tool call", async () => {
+    const controller = new AbortController()
+    const claim = new FakeClaim()
+    claim.tools.handler = () => {
+      controller.abort()
+      return Promise.reject(new Error("aborted"))
+    }
+    await play(
+      claim,
+      "p",
+      {},
+      scripted([{ calls: [["list_metrics"]] }]).make,
+      controller.signal
+    )
+    expect(claim.finishes).toEqual([])
+    expect(claim.tools.closed).toBe(true)
+  })
+})
+
+describe("an investigation", () => {
+  it("reports the task type before it lists the tools", async () => {
+    const claim = new FakeClaim()
+    let listedBeforeReport: number | undefined
+    claim.report = () => {
+      listedBeforeReport ??= claim.tools.listCalls
+      return {}
+    }
+    claim.brief = () => ({ brief: brief("investigate-triage-ledger-facts") })
+    await play(
+      claim,
+      "why did checkout fail",
+      { kind: "investigate" },
+      scripted([{ text: "x" }, { text: "y" }]).make
+    )
+    expect(listedBeforeReport).toBe(0)
+    expect(claim.reports[0]).toMatchObject({
+      task: "incident",
+      steps: [
+        {
+          phase: "discover",
+          status: "ok",
+          message: "Routed the question to the incident task type",
+        },
+      ],
+    })
+    expect(claim.reports.slice(1).map((r) => r.task)).not.toContain("incident")
+  })
+
+  it("finishes on a finding the server settles", async () => {
+    const claim = new FakeClaim()
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "create_observation"
-          ? reply({
-              content: JSON.stringify({
-                observation_id: "o1",
-                url: observationURL,
-              }),
-            })
-          : findingReply
+        call.name === "save_finding"
+          ? reply({ meta: meta("finding") })
+          : reply()
       )
-    return claim
-  }
+    await play(claim, "investigate the spike", { kind: "investigate" })
+    expect(claim.tools.calls.map((c) => c.name)).toEqual([
+      "query_range",
+      "save_finding",
+    ])
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+  })
 
-  function savedMarkdown(claim: FakeClaim): unknown {
-    return claim.tools.calls.find((c) => c.name === "save_finding")?.args
-      .markdown
-  }
-
-  test("a create run is nudged once, then answers with what it made", async () => {
-    const claim = writer()
-    await drive(claim, claimed("start an observation"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "no_answer"])
-    expect(savedMarkdown(claim)).toContain(
-      `- Create observation: [Checkout latency](${observationURL})`
+  it("refuses every read once the server asks to conclude", async () => {
+    const claim = new FakeClaim()
+    claim.report = () => ({ conclude: true })
+    claim.tools.handler = (call) =>
+      Promise.resolve(
+        call.name === "save_finding"
+          ? reply({ meta: meta("finding") })
+          : reply()
+      )
+    const { make, seen } = scripted([
+      { calls: [["query_range", { query: "up" }]] },
+      { calls: [["save_finding", { markdown: "m" }]] },
+    ])
+    await play(claim, "p", { kind: "investigate" }, make)
+    expect(claim.tools.calls.map((c) => c.name)).toEqual(["save_finding"])
+    expect(seen.results[1]?.[0]?.isError).toBe(true)
+    expect(steps(claim).map((s) => s.message)).toContain(
+      "Refused query_range: the requester asked the run to conclude"
     )
-    expect(claim.finishes).toHaveLength(1)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-    expect(claim.finishes[0]?.commit).toBeUndefined()
   })
 
-  test("a build with no saved panel is answered the same way, not committed", async () => {
-    const claim = writer()
-    claim.brief = () => ({ build: progress(0, 0, 0) })
-    await drive(claim, claimed("start an observation"))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "no_answer"])
-    expect(claim.finishes[0]).toMatchObject({ outcome: "succeeded" })
-    expect(claim.finishes[0]?.commit).toBeUndefined()
-  })
-
-  test("an investigation is nudged with no_finding, then answers with what it made", async () => {
-    const claim = writer()
-    await drive(claim, claimed("start an observation", { kind: "investigate" }))
-    expect(claim.briefs.map((b) => b.reason)).toEqual([undefined, "no_finding"])
-    expect(savedMarkdown(claim)).toContain(observationURL)
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
-  })
-
-  test("a refused answer still fails the run", async () => {
-    const claim = writer(
-      reply({ isError: true, content: '{"code":"invalid_input"}' })
+  it("sweeps the shared datasources once before the first model call and never offers the sweep's tool", async () => {
+    const claim = new FakeClaim()
+    claim.tools.specs = [
+      { name: "read_series", description: "", inputSchema: {} },
+      { name: "save_finding", description: "", inputSchema: {} },
+    ]
+    claim.brief = () => ({ brief: brief("investigate-triage-ledger-facts") })
+    const { make, seen } = scripted([{ text: "nothing" }])
+    await play(
+      claim,
+      "why did checkout fail",
+      { kind: "investigate", agent: { brief_sweep: true } },
+      make
     )
-    await drive(claim, claimed("start an observation"))
-    expect(claim.finishes[0]).toMatchObject({
-      outcome: "failed",
-      failure_code: "no_tool_call",
+    const sweep = claim.tools.calls.filter((c) => c.hints?.sweep === true)
+    expect(sweep.length).toBeGreaterThan(0)
+    expect(sweep.every((c) => c.turn === undefined)).toBe(true)
+    expect(seen.tools[0]).toEqual(["save_finding"])
+    expect(steps(claim).map((s) => s.phase)).toContain("query")
+    expect(seen.starts[0]?.system).not.toBe("")
+  })
+
+  it("neither routes nor sweeps again when it resumes from stored agent state", async () => {
+    const first = new FakeClaim()
+    first.brief = () => ({ brief: brief("investigate-triage-ledger-facts") })
+    await play(
+      first,
+      "why did checkout fail",
+      { kind: "investigate", agent: { brief_sweep: true } },
+      scripted([{ text: "nothing" }, { text: "still nothing" }]).make
+    )
+    const stored = first.reports.find((r) => r.agent_state)?.agent_state
+    expect(stored).toBeDefined()
+
+    const second = new FakeClaim()
+    second.brief = () => ({
+      brief: brief("investigate-triage-ledger-facts"),
+      agent_state: { ...stored },
+    })
+    await play(
+      second,
+      "why did checkout fail",
+      { kind: "investigate", agent: { brief_sweep: true } },
+      scripted([{ text: "nothing" }, { text: "still nothing" }]).make
+    )
+    expect(second.tools.calls.filter((c) => c.hints?.sweep)).toEqual([])
+    expect(steps(second)).toEqual([])
+  })
+
+  it("grows the call limit of a continued investigation and records the budget", async () => {
+    const first = new FakeClaim()
+    await play(
+      first,
+      "keep going",
+      { kind: "investigate" },
+      scripted([{ text: "x" }, { text: "y" }]).make
+    )
+    const stored = first.reports.find((r) => r.agent_state)?.agent_state
+    const claim = new FakeClaim()
+    claim.brief = () => ({
+      brief: brief("continue-investigate", { extra_calls: 5 }),
+      agent_state: { ...stored, continued: true },
+    })
+    await play(
+      claim,
+      "keep going",
+      { kind: "investigate" },
+      scripted([{ text: "x" }, { text: "y" }]).make
+    )
+    const [step] = steps(claim)
+    expect(step).toMatchObject({
+      phase: "stage",
+      status: "ok",
+      budget: { to: 5, ceiling: 5 },
     })
   })
 
-  test("a write that failed counts as nothing made", async () => {
-    const claim = writer()
+  it("reports the loop's stage, limits and hypothesis ledger in usage", async () => {
+    const claim = new FakeClaim()
+    claim.brief = () => ({ brief: brief("investigate-triage-ledger-facts") })
+    claim.tools.specs = [
+      { name: "note_hypotheses", description: "", inputSchema: {} },
+      { name: "save_finding", description: "", inputSchema: {} },
+    ]
+    await play(
+      claim,
+      "why did checkout fail",
+      { kind: "investigate", agent: { loop: true } },
+      scripted([
+        {
+          calls: [
+            [
+              "note_hypotheses",
+              {
+                hypotheses: [
+                  { id: "h1", text: "a bad deploy", status: "open" },
+                ],
+              },
+            ],
+          ],
+        },
+        { text: "x" },
+        { text: "y" },
+      ]).make
+    )
+    const usage = lastUsage(claim)
+    expect(usage).toMatchObject({
+      call_limit: 30,
+      call_ceiling: 40,
+      focus: "h1",
+      hypotheses: [{ id: "h1", text: "a bad deploy", status: "open" }],
+    })
+    expect(usage.stage).toBeDefined()
+  })
+
+  it("records a resumed investigation without extra calls as resumed", async () => {
+    const first = new FakeClaim()
+    await play(
+      first,
+      "p",
+      { kind: "investigate" },
+      scripted([{ text: "x" }, { text: "y" }]).make
+    )
+    const stored = first.reports.find((r) => r.agent_state)?.agent_state
+    const claim = new FakeClaim()
+    claim.brief = () => ({ agent_state: { ...stored, continued: true } })
+    await play(
+      claim,
+      "p",
+      { kind: "investigate" },
+      scripted([{ text: "x" }, { text: "y" }]).make
+    )
+    expect(steps(claim)).toMatchObject([{ phase: "stage", status: "ok" }])
+    expect(steps(claim)[0]).not.toHaveProperty("budget")
+  })
+
+  it("records discovered names in the digest it stores", async () => {
+    const claim = new FakeClaim()
     claim.tools.handler = (call) =>
       Promise.resolve(
-        call.name === "create_observation"
-          ? reply({ isError: true, content: '{"code":"out_of_scope"}' })
+        call.name === "list_metrics"
+          ? reply({
+              meta: {
+                settled: null,
+                build: null,
+                call: {
+                  edits: null,
+                  refusal: null,
+                  unchecked: null,
+                  discovered: {
+                    datasource: "prom",
+                    of: "metrics",
+                    names: ["up"],
+                  },
+                  ranges: [],
+                },
+              },
+            })
           : reply({ meta: meta("finding") })
       )
-    await drive(claim, claimed("start an observation out of scope"))
-    expect(savedMarkdown(claim)).toBeUndefined()
-    expect(claim.finishes[0]?.failure_code).toBe("no_tool_call")
-  })
-})
-
-describe("tool list", () => {
-  const result = (isError: boolean) => ({
-    callId: "c",
-    content: "{}",
-    isError,
-    prunable: false,
-  })
-  test("a successful list_more_tools asks for the list again", () => {
-    const calls = [
-      { id: "a", name: "list_metrics", input: "{}" },
-      { id: "b", name: "list_more_tools", input: "{}" },
-    ]
-    expect(widened(calls, [result(false), result(false)])).toBe(true)
-    expect(widened(calls, [result(false), result(true)])).toBe(false)
-    expect(widened(calls.slice(0, 1), [result(false)])).toBe(false)
-  })
-
-  test("the model call after list_more_tools is sent the widened tools", async () => {
-    const spec = (name: string): ToolSpec => ({
-      name,
-      description: "",
-      inputSchema: {},
-    })
-    const narrow = [spec("list_metrics"), spec(moreToolsTool)]
-    const wide = [...narrow, spec(saveFindingTool)]
-    const claim = new FakeClaim()
-    claim.tools.specs = narrow
-    claim.tools.handler = (call) => {
-      if (call.name === moreToolsTool) {
-        claim.tools.specs = wide
-        return Promise.resolve(reply())
-      }
-      return Promise.resolve(reply({ meta: meta("finding") }))
-    }
-    const asked = [moreToolsTool, saveFindingTool]
-    const model = new MockLanguageModelV4({
-      doStream: () =>
-        Promise.resolve(
-          modelTurn({
-            calls: [{ id: "c", name: asked.shift() ?? "", input: "{}" }],
-            raw: "tool_use",
-          })
-        ),
-    })
-    const overModel: SessionFactory = (_settings, start, signal) =>
-      Promise.resolve(
-        createAnthropicSession(settings(), start, signal, {
-          model,
-          env: freshEnv(),
-        })
-      )
-    await runLoop(
+    await play(
       claim,
-      claimed("widen the tools", { kind: "investigate" }),
-      overModel,
-      new AbortController().signal,
-      idle
+      "p",
+      { kind: "investigate" },
+      scripted([
+        { calls: [["list_metrics", { datasource: "prom" }]] },
+        { calls: [["save_finding", { markdown: "m" }]] },
+      ]).make
     )
-    const sent = model.doStreamCalls.map((call) =>
-      call.tools?.map((tool) => (tool.type === "function" ? tool.name : ""))
-    )
-    expect(sent).toEqual([
-      narrow.map((tool) => tool.name),
-      wide.map((tool) => tool.name),
+    const digest = claim.reports
+      .map((r) => r.agent_state?.session)
+      .filter((s) => s !== undefined)
+      .at(-1)
+    expect(digest).toMatchObject({
+      digest: [{ datasource: "prom", of: "metrics", names: ["up"] }],
+    })
+  })
+
+  it("answers a tool call that could not complete and goes on", async () => {
+    const claim = new FakeClaim()
+    claim.tools.handler = (call) =>
+      call.name === "list_metrics"
+        ? Promise.reject(new Error("connection reset"))
+        : Promise.resolve(reply({ meta: meta("finding") }))
+    const { make, seen } = scripted([
+      { calls: [["list_metrics"]] },
+      { calls: [["save_finding", { markdown: "m" }]] },
     ])
-    expect(claim.finishes[0]?.outcome).toBe("succeeded")
+    await play(claim, "p", { kind: "investigate" }, make)
+    expect(seen.results[1]?.[0]?.content).toContain("tool_unavailable")
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+  })
+
+  it("offers run_code in Code Mode and never in a build", async () => {
+    const specs = [
+      { name: "list_metrics", description: "", inputSchema: {} },
+      { name: "save_finding", description: "", inputSchema: {} },
+    ]
+    const investigate = new FakeClaim()
+    investigate.tools.specs = specs
+    const a = scripted([
+      { calls: [["list_metrics"]] },
+      { text: "x" },
+      { text: "y" },
+    ])
+    await play(
+      investigate,
+      "p",
+      { kind: "investigate", agent: { code_mode: true } },
+      a.make
+    )
+    const build = new FakeClaim()
+    build.tools.specs = [
+      ...specs,
+      { name: "run_code", description: "", inputSchema: {} },
+    ]
+    const b = scripted([{ text: "x" }, { text: "y" }])
+    await play(build, "p", { agent: { code_mode: true } }, b.make)
+    expect(a.seen.tools[0]).toEqual([
+      "list_metrics",
+      "save_finding",
+      "run_code",
+    ])
+    expect(b.seen.tools[0]).toEqual(["list_metrics", "save_finding"])
   })
 })
 
-describe("the hypothesis ledger in usage", () => {
-  type Session = Awaited<ReturnType<SessionFactory>>
-  type Turn = Awaited<ReturnType<Session["next"]>>["turn"]
-  const usage = {
-    inputTokens: 0,
-    outputTokens: 0,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    calls: 1,
-  }
-  const ledger = {
-    hypotheses: [
-      {
-        id: "h1",
-        text: "the pool ran out",
-        status: "open" as const,
-        next_check: "read the pool size",
-      },
-    ],
-  }
-  const turns: Turn[] = [
-    {
-      text: "",
-      toolCalls: [
-        { id: "t1", name: "note_hypotheses", input: JSON.stringify(ledger) },
-      ],
-      stop: "tool_use",
-      usage,
-    },
-    {
-      text: "",
-      toolCalls: [
-        { id: "t2", name: "note_hypotheses", input: JSON.stringify(ledger) },
-      ],
-      stop: "tool_use",
-      usage,
-    },
-    { text: "done", toolCalls: [], stop: "end_turn", usage },
-  ]
-  const scripted: SessionFactory = () =>
-    Promise.resolve({
-      next: () =>
-        Promise.resolve({
-          turn: turns.shift() ?? {
-            text: "done",
-            toolCalls: [],
-            stop: "end_turn",
-            usage,
-          },
-          attempts: 1,
-        }),
-      compact: async () => {},
-    })
-
-  test("reaches the server with next_check, as note_hypotheses takes it", async () => {
-    const claim = new FakeClaim()
-    claim.tools.specs = ["note_hypotheses", "save_finding"].map((name) => ({
-      name,
-      description: "",
-      inputSchema: {},
-      readOnly: true,
-    }))
-    await runLoop(
-      claim,
-      claimed("why did checkout fail", {
-        kind: "investigate",
-        agent: { loop: true },
-      }),
-      scripted,
-      new AbortController().signal,
-      idle
-    )
-    const sent = [...claim.reports, ...claim.finishes].flatMap(
-      (body) => body.usage?.hypotheses ?? []
-    )
-    expect(sent.length).toBeGreaterThan(0)
-    expect(sent[0]).toEqual(ledger.hypotheses[0])
-    const turns = claim.tools.calls.flatMap((call) =>
-      call.turn === undefined ? [] : [call.turn]
-    )
-    expect(turns.length).toBeGreaterThan(0)
-    expect(turns.some((turn) => turn.usage !== undefined)).toBe(true)
-    expect(turns.some((turn) => "hypotheses" in (turn.usage ?? {}))).toBe(false)
-    expect(claim.finishes.at(-1)?.failure_code).not.toBe("internal")
-  })
-
-  function investigation(): FakeClaim {
-    const claim = new FakeClaim()
-    claim.tools.specs = ["note_hypotheses", "save_finding"].map((name) => ({
-      name,
-      description: "",
-      inputSchema: {},
-      readOnly: true,
-    }))
-    return claim
-  }
-
-  test("a refused report is logged with the server's code", async () => {
-    const claim = investigation()
-    claim.reportError = () =>
-      new ToolError("invalid_request", 'unknown field "next"')
-    const written: string[] = []
-    configureLog("warn")
-    const spy = spyOn(process.stderr, "write").mockImplementation((chunk) => {
-      written.push(String(chunk))
-      return true
-    })
-    try {
-      await runLoop(
-        claim,
-        claimed("why did checkout fail", {
-          kind: "investigate",
-          agent: { loop: true },
-        }),
-        scripted,
-        new AbortController().signal,
-        idle
-      )
-    } finally {
-      spy.mockRestore()
-      configureLog("error")
+describe("the run's usage", () => {
+  it("adds every turn's tokens, a failed call's spend and its retries", async () => {
+    const spent = new CallError("anthropic", "call_timeout")
+    spent.spent = {
+      inputTokens: 100,
+      outputTokens: 1,
+      cacheReadTokens: 2,
+      cacheWriteTokens: 3,
     }
-    const failed = written
-      .map((line) => JSON.parse(line) as Record<string, unknown>)
-      .find((line) => line["msg"] === "run failed")
-    expect(failed).toMatchObject({
-      error: "ToolError",
-      error_code: "invalid_request",
+    const claim = saving("create_dashboard")
+    const { make, seen } = scripted([
+      {
+        calls: [["list_metrics"]],
+        usage: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 5 },
+        attempts: 3,
+      },
+      spent,
+      {
+        calls: [["create_dashboard"]],
+        usage: { inputTokens: 1, outputTokens: 50, cacheWriteTokens: 7 },
+      },
+    ])
+    await runLoop(
+      claim,
+      {
+        ...claimed("p"),
+        model: { ...claimed("p").model, provider: "anthropic", model: "" },
+      },
+      make,
+      new AbortController().signal,
+      options
+    )
+    expect(lastUsage(claim)).toMatchObject({
+      provider: "anthropic",
+      model: "anthropic",
+      input_tokens: 111,
+      output_tokens: 71,
+      cache_read_tokens: 7,
+      cache_write_tokens: 10,
+      model_calls: 2,
+      failed_calls: 1,
+      retries: 2,
+      compactions: 1,
+      max_save_output_tokens: 50,
     })
-    expect(written.join("")).not.toContain("unknown field")
-    expect(claim.finishes.at(-1)).toMatchObject({
-      outcome: "failed",
-      failure_code: "internal",
+    expect(seen.compactions).toEqual([
+      {
+        message: "",
+        tailTurns: 4,
+        tailBytes: 32 << 10,
+        resultBytes: 2 << 10,
+      },
+    ])
+    expect(seen.results[2]).toHaveLength(1)
+    expect(seen.starts[0]?.pruning).toEqual({
+      keepTurns: 4,
+      stepBytes: 64 << 10,
     })
   })
 
-  test("every brief, report and finish carries the claim epoch", async () => {
-    const claim = investigation()
-    await runLoop(
-      claim,
-      claimed("why did checkout fail", {
-        kind: "investigate",
-        agent: { loop: true },
-        claim_epoch: 7,
-      }),
-      scripted,
-      new AbortController().signal,
-      idle
+  it("reports each model message's text once, dropping text from a retried attempt", async () => {
+    const claim = saving("create_dashboard")
+    const { make } = scripted([
+      (io) => {
+        io.onText("first try")
+        io.onAttempt()
+        io.onText("looking")
+        return Promise.resolve({
+          turn: {
+            text: "looking",
+            toolCalls: [{ id: "a", name: "list_metrics", input: "{}" }],
+            stop: "tool_use",
+            usage: {
+              inputTokens: 0,
+              outputTokens: 0,
+              cacheReadTokens: 0,
+              cacheWriteTokens: 0,
+              calls: 1,
+            },
+          },
+          attempts: 2,
+        })
+      },
+      { text: "saving", calls: [["create_dashboard"]] },
+    ])
+    await play(claim, "p", {}, make)
+    expect(claim.reports.map((r) => r.text).join("")).toBe("looking\n\nsaving")
+  })
+})
+
+describe("a run the server ends", () => {
+  it("finishes failed when the server is canceling it", async () => {
+    const claim = new FakeClaim()
+    claim.report = () => ({ stop: true, state: "canceling" })
+    await play(claim, "p", {}, scripted([{ calls: [["list_metrics"]] }]).make)
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "failed" }])
+    expect(claim.tools.calls).toEqual([])
+  })
+
+  it("stops quietly when the run was canceled or a save ended it", async () => {
+    const canceled = new FakeClaim()
+    canceled.report = () => ({ stop: true, state: "canceled" })
+    await play(canceled, "p", {}, scripted([{ text: "x" }]).make)
+
+    const ended = new FakeClaim()
+    ended.tools.handler = () => Promise.resolve(reply({ meta: meta("ended") }))
+    await play(
+      ended,
+      "p",
+      {},
+      scripted([{ calls: [["create_dashboard"]] }]).make
     )
-    expect(claim.briefs.length).toBeGreaterThan(0)
-    expect(claim.reports.length).toBeGreaterThan(0)
-    expect(claim.finishes.length).toBeGreaterThan(0)
-    const calls = [...claim.briefs, ...claim.reports, ...claim.finishes]
-    expect(calls.map((call) => call.claim_epoch)).toEqual(calls.map(() => 7))
+    expect([...canceled.finishes, ...ended.finishes]).toEqual([])
+  })
+
+  it("stops quietly when the run is no longer ours", async () => {
+    const claim = new FlakyClaim()
+    claim.briefFailures = [notYourRun()]
+    await play(claim, "p")
+    expect(claim.finishes).toEqual([])
+    expect(claim.tools.closed).toBe(true)
+  })
+
+  it("stops quietly when the harness shuts down", async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const claim = await play(
+      new FakeClaim(),
+      "create happy path",
+      {},
+      factory,
+      controller.signal
+    )
+    expect(claim.finishes).toEqual([])
+  })
+
+  it.each([
+    ["brief", briefUnavailableMessage],
+    ["tools", toolsUnavailableMessage],
+  ])(
+    "fails with a message when the %s cannot be loaded",
+    async (what, message) => {
+      const claim = new FlakyClaim()
+      const failure = new StreamableHTTPError(503, "unavailable")
+      if (what === "brief") {
+        claim.briefFailures = [failure]
+      } else {
+        claim.tools.listFailures = [failure, failure]
+      }
+      await play(claim, "create happy path")
+      expect(outcome(claim)).toEqual([
+        { attempt: 1, outcome: "failed", message },
+      ])
+      expect(claim.tools.listCalls).toBe(what === "brief" ? 0 : 2)
+    }
+  )
+
+  it("fails internal on a brief error it cannot retry", async () => {
+    const claim = new FlakyClaim()
+    claim.briefFailures = [new ToolError("invalid_request", "bad")]
+    await play(claim, "p")
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "internal" },
+    ])
+    expect(logs.find((l) => l.includes("run failed"))).toContain(
+      '"error_code":"invalid_request"'
+    )
+  })
+
+  it("logs a finish that fails and does not throw", async () => {
+    const claim = new FakeClaim()
+    claim.finishRun = () => Promise.reject(new ToolError("conflict", "late"))
+    await play(claim, "suggest a panel", { intent: "suggest" })
+    expect(logs.find((l) => l.includes("finish_run failed"))).toContain(
+      '"error_code":"conflict"'
+    )
+  })
+
+  it("sends the steps it holds before finishing, even if that report fails", async () => {
+    const claim = new FakeClaim()
+    claim.reportError = (input) =>
+      input.steps !== undefined &&
+      input.usage !== undefined &&
+      claim.reports.length > 2
+        ? new ToolError("invalid_request", "x")
+        : undefined
+    await play(claim, "harness keeps reading", { agent: { chat_calls: 1 } })
+    expect(outcome(claim)).toEqual([
+      { attempt: 1, outcome: "failed", failure_code: "no_progress" },
+    ])
+    expect(
+      logs.some((l) => l.includes("the agent's steps were not reported"))
+    ).toBe(true)
+  })
+})
+
+describe("run helpers", () => {
+  it("lists a failed call's provider details without empty fields", () => {
+    const error = new CallError("openai", "rate_limited", 429, false, {
+      type: "rate_limit",
+      requestId: "req_1",
+      retryAfterMs: 2500,
+      providerMessage: "slow down",
+    })
+    expect(failedCallFields(error)).toEqual({
+      provider: "openai",
+      status: 429,
+      failure_code: "rate_limited",
+      provider_error_type: "rate_limit",
+      request_id: "req_1",
+      retry_after: "2.5",
+      provider_error_message: "slow down",
+    })
+    expect(
+      failedCallFields(new CallError("anthropic", "call_timeout", 0, true))
+    ).toEqual({
+      provider: "anthropic",
+      status: 0,
+      failure_code: "call_timeout",
+      idle_timeout: true,
+    })
+  })
+
+  it("widens only on a list_more_tools call that succeeded", () => {
+    const calls = [{ id: "a", name: "list_more_tools", input: "{}" }]
+    const ok = [{ callId: "a", content: "", isError: false, prunable: true }]
+    expect(widened(calls, ok)).toBe(true)
+    expect(widened(calls, [{ ...ok[0]!, isError: true }])).toBe(false)
+    expect(widened(calls, [])).toBe(false)
   })
 })

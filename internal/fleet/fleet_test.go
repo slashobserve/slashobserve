@@ -2,8 +2,8 @@ package fleet
 
 import (
 	"context"
+	"log/slog"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,183 +11,154 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logtest"
 )
 
-func TestMain(m *testing.M) {
-	os.Exit(dbtest.Main(m))
-}
+func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
 
-func TestShare(t *testing.T) {
-	tests := []struct {
-		live, total, want int
-	}{
-		{1, 1, 1}, {1, 32, 32}, {1, 120, 120},
-		{2, 1, 1}, {2, 32, 16}, {2, 120, 60},
-		{3, 1, 1}, {3, 32, 11}, {3, 120, 40},
-		{100, 32, 1},
-		{2, 0, 1}, {2, -5, 1},
-	}
-	for _, tc := range tests {
-		m := &Membership{}
-		m.live.Store(int64(tc.live))
-		if got := m.Share(tc.total); got != tc.want {
-			t.Errorf("Share(%d) with %d live = %d, want %d", tc.total, tc.live, got, tc.want)
+func eventually(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for !cond() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
 		}
 	}
 }
 
-func TestLiveIsOneBeforeTheFirstBeat(t *testing.T) {
-	if got := (&Membership{}).Live(); got != 1 {
-		t.Errorf("Live() = %d, want 1", got)
-	}
-}
-
-func newMembership(d *dbtest.Database, id string) *Membership {
-	logger, _ := logtest.New()
-	m := New(d.DB, id, "test", logger)
-	m.beat = 20 * time.Millisecond
-	return m
-}
-
-func start(t *testing.T, m *Membership) (stop func()) {
-	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
+func run(m *Membership) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		m.Run(ctx)
 	}()
-	stopped := false
-	stop = func() {
-		if stopped {
-			return
-		}
-		stopped = true
+	return func() {
 		cancel()
 		<-done
 	}
-	t.Cleanup(stop)
-	return stop
 }
 
-func waitLive(t *testing.T, m *Membership, want int) {
-	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for m.Live() != want {
-		if time.Now().After(deadline) {
-			t.Fatalf("%s sees %d live servers, want %d", m.id, m.Live(), want)
+func TestShareDividesATotalAmongLiveServersRoundingUp(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ live, total, want int }{
+		{0, 10, 10},
+		{1, 10, 10},
+		{3, 10, 4},
+		{4, 2, 1},
+		{2, 0, 1},
+		{2, -5, 1},
+	}
+	for _, tc := range cases {
+		m := New(nil, "a", "v", nil)
+		m.live.Store(int64(tc.live))
+		if got := m.Share(tc.total); got != tc.want {
+			t.Errorf("live %d: Share(%d) = %d, want %d", tc.live, tc.total, got, tc.want)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 
-func instanceIDs(t *testing.T, d *dbtest.Database) map[string]bool {
-	t.Helper()
-	rows, err := d.SQLDB(t).QueryContext(t.Context(), "SELECT id FROM server_instances")
+func TestAServerCountsLivePeersDropsStaleOnesAndLeavesOnStop(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	d.Exec(t, `INSERT INTO server_instances (id, version) VALUES ('peer', 'v1')`)
+	d.Exec(t, `INSERT INTO server_instances (id, version, seen_at) VALUES ('gone', 'v0', now() - interval '1 hour')`)
+	m := New(d.DB, "self", "v2", slog.New(slog.DiscardHandler))
+	stop := run(m)
+	eventually(t, "two live servers", func() bool { return m.Live() == 2 })
+	if got := m.Share(9); got != 5 {
+		t.Errorf("Share(9) = %d, want 5", got)
+	}
+	stop()
+	rows, err := d.SQLDB(t).Query(`SELECT id, version FROM server_instances ORDER BY id`)
 	if err != nil {
-		t.Fatalf("read server_instances: %v", err)
+		t.Fatal(err)
 	}
 	defer func() { _ = rows.Close() }()
-	ids := map[string]bool{}
+	var left []string
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			t.Fatalf("scan: %v", err)
+		var id, version string
+		if err := rows.Scan(&id, &version); err != nil {
+			t.Fatal(err)
 		}
-		ids[id] = true
+		left = append(left, id+"@"+version)
 	}
-	return ids
-}
-
-func TestMembershipsCountEachOtherAndLeave(t *testing.T) {
-	d := dbtest.New(t)
-	a, b := newMembership(d, "server-a"), newMembership(d, "server-b")
-	start(t, a)
-	stopB := start(t, b)
-	waitLive(t, a, 2)
-	waitLive(t, b, 2)
-	if got, want := a.Share(32), 16; got != want {
-		t.Errorf("Share(32) with two servers = %d, want %d", got, want)
-	}
-
-	stopB()
-	waitLive(t, a, 1)
-	if ids := instanceIDs(t, d); len(ids) != 1 || !ids["server-a"] {
-		t.Errorf("rows after server-b left: %v", ids)
+	if len(left) != 1 || left[0] != "peer@v1" {
+		t.Errorf("instances after leaving = %v, want only the live peer", left)
 	}
 }
 
-func TestStaleRowsAreDeletedAndNotCounted(t *testing.T) {
+func TestAFailingHeartbeatWarnsOncePerOutage(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
-	d.Exec(t, "INSERT INTO server_instances (id, version, seen_at) VALUES ('crashed', 'old', now() - interval '31 seconds')")
-	d.Exec(t, "INSERT INTO server_instances (id, version, seen_at) VALUES ('recent', 'old', now() - interval '29 seconds')")
-	m := newMembership(d, "server-a")
-
-	if err := m.heartbeat(t.Context()); err != nil {
-		t.Fatalf("heartbeat: %v", err)
-	}
-	if got := m.Live(); got != 2 {
-		t.Errorf("Live() = %d, want 2 (itself and the row seen 29 s ago)", got)
-	}
-	ids := instanceIDs(t, d)
-	if ids["crashed"] || !ids["recent"] || !ids["server-a"] {
-		t.Errorf("rows after the beat: %v", ids)
-	}
-
-	d.Exec(t, "UPDATE server_instances SET seen_at = now() - interval '31 seconds' WHERE id = 'recent'")
-	if err := m.heartbeat(t.Context()); err != nil {
-		t.Fatalf("heartbeat: %v", err)
-	}
-	if got := m.Live(); got != 1 {
-		t.Errorf("Live() = %d after the other row went stale, want 1", got)
-	}
-	if ids := instanceIDs(t, d); len(ids) != 1 {
-		t.Errorf("rows after the second beat: %v", ids)
-	}
-}
-
-func TestAFailingHeartbeatKeepsTheLastCount(t *testing.T) {
-	d := dbtest.New(t)
-	m := newMembership(d, "server-a")
-	if err := m.heartbeat(t.Context()); err != nil {
-		t.Fatalf("heartbeat: %v", err)
-	}
-	m.live.Store(3)
-	d.Exec(t, "ALTER TABLE server_instances RENAME TO server_instances_away")
-	if err := m.heartbeat(t.Context()); err == nil {
-		t.Fatal("heartbeat succeeded without the table")
-	}
-	if got := m.Live(); got != 3 {
-		t.Errorf("Live() = %d after a failed beat, want the last count 3", got)
-	}
-}
-
-func TestAFailureStreakLogsOnce(t *testing.T) {
-	d := dbtest.New(t)
-	d.Exec(t, "CREATE SEQUENCE heartbeat_attempts")
-	d.Exec(t, "CREATE FUNCTION refuse_heartbeat() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM nextval('heartbeat_attempts'); RAISE EXCEPTION 'refused'; END $$")
-	d.Exec(t, "CREATE TRIGGER refuse_heartbeat BEFORE INSERT OR UPDATE ON server_instances FOR EACH ROW EXECUTE FUNCTION refuse_heartbeat()")
-	sqlDB := d.SQLDB(t)
-	attempts := func() int {
-		var n int
-		row := sqlDB.QueryRowContext(t.Context(), "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM heartbeat_attempts")
-		if err := row.Scan(&n); err != nil {
-			t.Fatalf("count heartbeat attempts: %v", err)
+	logger, logs := logtest.New()
+	m := New(d.DB, "self", "v", logger)
+	m.beat = 5 * time.Millisecond
+	warnings := func() int {
+		n := 0
+		for _, r := range logs.Records(t) {
+			if r["msg"] == "server heartbeat failed" {
+				logs.AssertSafeFailure(t, r, "fleet_heartbeat_failed")
+				n++
+			}
 		}
 		return n
 	}
-	logger, logs := logtest.New()
-	m := New(d.DB, "server-a", "test", logger)
-	m.beat = 10 * time.Millisecond
-	stop := start(t, m)
-
-	deadline := time.Now().Add(30 * time.Second)
-	for attempts() < 5 {
-		if time.Now().After(deadline) {
-			t.Fatal("the heartbeat did not keep failing")
-		}
-		time.Sleep(10 * time.Millisecond)
+	d.Exec(t, `ALTER TABLE server_instances RENAME TO server_instances_away`)
+	stop := run(m)
+	defer stop()
+	eventually(t, "the first warning", func() bool { return warnings() == 1 })
+	d.Exec(t, `ALTER TABLE server_instances_away RENAME TO server_instances`)
+	var seen int
+	eventually(t, "a heartbeat", func() bool {
+		_ = d.SQLDB(t).QueryRow(`SELECT count(*) FROM server_instances WHERE id = 'self'`).Scan(&seen)
+		return seen == 1
+	})
+	if n := warnings(); n != 1 {
+		t.Fatalf("warnings during one outage = %d, want 1", n)
 	}
+	d.Exec(t, `ALTER TABLE server_instances RENAME TO server_instances_away`)
+	eventually(t, "a warning for the second outage", func() bool { return warnings() == 2 })
+}
+
+func TestAServerThatCannotReachTheDatabaseWarnsThatItCouldNotLeave(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	m := New(d.DB, "self", "v", logger)
+	d.Close()
+	stop := run(m)
+	eventually(t, "a heartbeat warning", func() bool {
+		for _, r := range logs.Records(t) {
+			if r["msg"] == "server heartbeat failed" {
+				return true
+			}
+		}
+		return false
+	})
 	stop()
-	if got := strings.Count(logs.String(), "fleet_heartbeat_failed"); got != 1 {
-		t.Errorf("logged the failure %d times, want once per streak", got)
+	logs.AssertSafeFailure(t, logs.Find(t, "server leave failed"), "fleet_leave_failed")
+	if m.Live() != 1 {
+		t.Errorf("Live() = %d, want the floor of 1", m.Live())
+	}
+}
+
+func TestAServerStoppedBeforeItsFirstHeartbeatStopsWithoutAWarning(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	m := New(d.DB, "self", "v", logger)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	m.Run(ctx)
+	for _, r := range logs.Records(t) {
+		if r["msg"] == "server heartbeat failed" {
+			t.Errorf("a stopped server warned: %v", r)
+		}
+	}
+	var seen int
+	if err := d.SQLDB(t).QueryRow(`SELECT count(*) FROM server_instances WHERE id = 'self'`).Scan(&seen); err != nil || seen != 0 {
+		t.Errorf("instances for self = %d, %v; want none", seen, err)
 	}
 }

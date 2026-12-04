@@ -48,10 +48,6 @@ export function chatPath(requestId: string): string {
   return path("c", requestId)
 }
 
-export function buildPath(requestId: string): string {
-  return path("b", requestId)
-}
-
 export function findingPath(findingId: string): string {
   return path("findings", findingId)
 }

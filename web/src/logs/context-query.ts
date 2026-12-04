@@ -40,7 +40,7 @@ export const perLineLokiLabels = new Set([
   "observed_timestamp",
 ])
 
-export function lokiStreamSelector(
+function lokiStreamSelector(
   labels: Labels,
   indexed: readonly string[] | undefined
 ): string | null {

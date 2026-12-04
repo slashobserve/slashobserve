@@ -1,53 +1,56 @@
 import { describe, expect, it } from "vitest"
 
-import { addressProblem } from "./address-problem"
+import { addressProblem, type AddressRules } from "./address-problem"
+
+const example = "https://hooks.example.com/a"
 
 describe("addressProblem", () => {
-  const open = { example: "https://example.com" }
-  const strict = {
-    example: "https://hooks.example.com/in",
-    https: true,
-    empty: "Enter the address.",
-    maxBytes: 20,
-    publicHost: "hooks.example.com",
-  }
-
-  it("accepts http and https unless https is required", () => {
-    expect(addressProblem("http://prom:9090", open)).toBeUndefined()
-    expect(addressProblem("ftp://prom", open)).toBe(
-      "The address must start with http:// or https://."
-    )
-    expect(addressProblem("http://a.example.com", strict)).toBe(
-      "The address must start with https://."
-    )
-  })
-
-  it("names the example when the address does not parse", () => {
-    expect(addressProblem("prom", open)).toBe(
-      "Enter a full http or https URL, such as https://example.com."
-    )
-    expect(addressProblem("hooks", strict)).toBe(
-      "Enter a full https address, such as https://hooks.example.com/in."
-    )
-  })
-
-  it("checks emptiness and length only when asked", () => {
-    expect(addressProblem("", strict)).toBe("Enter the address.")
-    expect(addressProblem("https://a.example.com/long", strict)).toBe(
-      "The address can be at most 20 characters."
-    )
-    expect(
-      addressProblem("x".repeat(30), { ...open, noun: "URL", maxBytes: 20 })
-    ).toBe("The URL can be at most 20 characters.")
-  })
-
-  it("runs the form's own check before the public host rule", () => {
-    const rules = { ...strict, maxBytes: undefined, check: () => "Own rule." }
-    expect(addressProblem("https://localhost", rules)).toBe("Own rule.")
-    expect(
-      addressProblem("https://localhost", { ...rules, check: undefined })
-    ).toBe(
-      "The address must use a public domain name, like hooks.example.com. localhost and IP addresses are refused."
-    )
+  it.each<[string, Partial<AddressRules>, string | undefined]>([
+    ["", { empty: "Enter an address." }, "Enter an address."],
+    ["nope", {}, `Enter a full http or https URL, such as ${example}.`],
+    [
+      "nope",
+      { https: true },
+      `Enter a full https address, such as ${example}.`,
+    ],
+    [
+      "ftp://a.example.com",
+      {},
+      "The address must start with http:// or https://.",
+    ],
+    [
+      "http://a.example.com",
+      { https: true, noun: "URL" },
+      "The URL must start with https://.",
+    ],
+    [
+      "https://a.example.com/x",
+      { maxBytes: 10 },
+      "The address can be at most 10 characters.",
+    ],
+    ["http://localhost:9090", {}, undefined],
+    [
+      "https://localhost",
+      { publicHost: "hooks.example.com" },
+      "The address must use a public domain name, like hooks.example.com. localhost and IP addresses are refused.",
+    ],
+    [
+      "https://10.0.0.1",
+      { publicHost: "x.com" },
+      expect.stringMatching(/^The address must use a public/) as string,
+    ],
+    [
+      "https://[::1]",
+      { publicHost: "x.com" },
+      expect.stringMatching(/^The address must use a public/) as string,
+    ],
+    ["https://hooks.example.com", { publicHost: "x.com" }, undefined],
+    [
+      "https://a.example.com",
+      { check: (url) => (url.pathname === "/" ? "Add a path." : undefined) },
+      "Add a path.",
+    ],
+  ])("checks %j with %j", (url, rules, problem) => {
+    expect(addressProblem(url, { example, ...rules })).toEqual(problem)
   })
 })

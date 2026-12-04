@@ -196,7 +196,7 @@ export function pieModel(
   return { total, slices, percents }
 }
 
-export function percentText(percent: number): string {
+function percentText(percent: number): string {
   return `${percent.toFixed(1)}%`
 }
 

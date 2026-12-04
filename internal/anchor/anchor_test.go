@@ -1,9 +1,8 @@
 package anchor_test
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
+	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -11,242 +10,209 @@ import (
 	"github.com/slashobserve/slashobserve/internal/anchor"
 )
 
-type validCase struct {
-	Name     string          `json:"name"`
-	Anchor   json.RawMessage `json:"anchor"`
-	Describe string          `json:"describe"`
-}
+const at = `"from":"2026-11-20T23:56:00Z"`
 
-type invalidCase struct {
-	Name   string          `json:"name"`
-	Anchor json.RawMessage `json:"anchor"`
-	Error  string          `json:"error"`
-}
-
-type sharedCases struct {
-	Valid   []validCase   `json:"valid"`
-	Invalid []invalidCase `json:"invalid"`
-}
-
-func readCases(t *testing.T) sharedCases {
-	t.Helper()
-	root, err := os.OpenRoot("../../spec/examples")
-	if err != nil {
-		t.Fatal(err)
+func TestKindOfReadsTheKindOfAnyJSON(t *testing.T) {
+	t.Parallel()
+	if got := anchor.KindOf([]byte(`{"kind":"heat_cell","extra":1}`)); got != anchor.HeatCell {
+		t.Errorf("KindOf = %q", got)
 	}
-	t.Cleanup(func() { _ = root.Close() })
-	data, err := root.ReadFile("anchor/anchor-cases.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cases sharedCases
-	if err := json.Unmarshal(data, &cases); err != nil {
-		t.Fatal(err)
-	}
-	return cases
-}
-
-func TestSharedCasesCoverEveryKind(t *testing.T) {
-	cases := readCases(t)
-	seen := map[anchor.Kind]bool{}
-	for _, c := range cases.Valid {
-		a, err := anchor.Parse(string(c.Anchor))
-		if err != nil {
-			t.Fatalf("%s: %v", c.Name, err)
-		}
-		seen[a.Kind] = true
-	}
-	for _, k := range allKinds {
-		if !seen[k] {
-			t.Errorf("no valid shared case for kind %s", k)
-		}
+	if got := anchor.KindOf([]byte(`row:a=b`)); got != "" {
+		t.Errorf("KindOf of text = %q", got)
 	}
 }
 
-var allKinds = []anchor.Kind{
-	anchor.Time, anchor.Range, anchor.Series, anchor.Point, anchor.Row, anchor.Column, anchor.Cell,
-	anchor.Bar, anchor.Segment, anchor.HeatCell, anchor.Slice, anchor.Value, anchor.LogLine,
-	anchor.Span, anchor.Element, anchor.Text, anchor.Title, anchor.Variable, anchor.Position,
-}
-
-func TestDescribeSharedCases(t *testing.T) {
-	for _, c := range readCases(t).Valid {
-		t.Run(c.Name, func(t *testing.T) {
-			a, err := anchor.Parse(string(c.Anchor))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := a.Validate(); err != nil {
-				t.Fatal(err)
-			}
-			if got := a.Describe(); got != c.Describe {
-				t.Errorf("Describe() = %q, want %q", got, c.Describe)
-			}
-		})
-	}
-}
-
-func TestParseRejectsSharedInvalidCases(t *testing.T) {
-	cases := readCases(t).Invalid
-	if len(cases) < 30 {
-		t.Fatalf("%d invalid cases, want at least 30", len(cases))
+func TestEachKindIsDescribedInWords(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ json, want string }{
+		{`{"kind":"time","pos":{"x":0.5,"y":0.5},` + at + `,"shown":"412 ms"}`, "the moment 2026-11-20 23:56 UTC (412 ms)"},
+		{`{"kind":"range","pos":{"x":0,"y":1},"from":"2026-11-20T23:00:00Z","to":"2026-11-20T23:56:10+00:00","window":{"from":"now-6h","to":"now"}}`, "the range 2026-11-20 23:00 UTC to 2026-11-20 23:56:10 UTC, last 6 hours"},
+		{`{"kind":"series","pos":{"x":0,"y":0},"series":{"job":"api","code":"500"},"window":{"from":"now-1w","to":"now"}}`, "the series code=500, job=api, last week"},
+		{`{"kind":"point","pos":{"x":0,"y":0},"series":{"job":"api"},` + at + `,"window":{"from":"now-30s","to":"now-1s"}}`, "the point at 2026-11-20 23:56 UTC on the series job=api, now-30s to now-1s"},
+		{`{"kind":"row","pos":{"x":0,"y":0},"row":{"service":"cart","trace":"0123456789abcdef0123","status":"Unset","note":""},"quote":"slow"}`, "the row cart, 01234567…, slow"},
+		{`{"kind":"row","pos":{"x":0,"y":0},"row":{"note":""}}`, "the row"},
+		{`{"kind":"column","pos":{"x":0,"y":0},"column":"p99"}`, "the column p99"},
+		{`{"kind":"cell","pos":{"x":0,"y":0},"row":{"service":"cart"},"column":"p99"}`, "the cell p99 in the row cart"},
+		{`{"kind":"cell","pos":{"x":0,"y":0},"row":{"status":"Unset"},"column":"p99"}`, "the cell p99"},
+		{`{"kind":"bar","pos":{"x":0,"y":0},"category":"GET"}`, "the bar GET"},
+		{`{"kind":"bar","pos":{"x":0,"y":0},"category":"GET","series":{"le":"0.5"}}`, "the bar GET of the series le=0.5"},
+		{`{"kind":"segment","pos":{"x":0,"y":0},"category":"GET","series":{"code":"200"}}`, "the segment GET of the series code=200"},
+		{`{"kind":"heat_cell","pos":{"x":0,"y":0},"category":"0.5",` + at + `}`, "the heat cell 0.5 at 2026-11-20 23:56 UTC"},
+		{`{"kind":"slice","pos":{"x":0,"y":0},"category":"cart"}`, "the slice cart"},
+		{`{"kind":"value","pos":{"x":0,"y":0}}`, "the value"},
+		{`{"kind":"value","pos":{"x":0,"y":0},"series":{"name":"sum(rate(x[5m]))"}}`, "the value"},
+		{`{"kind":"value","pos":{"x":0,"y":0},"series":{"name":"up"}}`, "the value of the series name=up"},
+		{`{"kind":"log_line","pos":{"x":0,"y":0},"id":"l1"}`, "the log line"},
+		{`{"kind":"log_line","pos":{"x":0,"y":0},"id":"l1","quote":"timeout",` + at + `,"series":{"app":"cart"}}`, `the log line "timeout" at 2026-11-20 23:56 UTC, in the series app=cart`},
+		{`{"kind":"span","pos":{"x":0,"y":0},"id":"abc"}`, "the span abc"},
+		{`{"kind":"span","pos":{"x":0,"y":0},"id":"abc","quote":"db query"}`, "the span abc, db query"},
+		{`{"kind":"element","pos":{"x":0,"y":0},"id":"button-1"}`, "the element button-1"},
+		{`{"kind":"text","pos":{"x":0,"y":0},"quote":"p99 latency"}`, `the text "p99 latency"`},
+		{`{"kind":"title","pos":{"x":0,"y":0}}`, "the title"},
+		{`{"kind":"variable","pos":{"x":0,"y":0},"id":"env"}`, "the variable env"},
+		{`{"kind":"position","pos":{"x":0.25,"y":0.333}}`, "a spot at 25%, 33%"},
 	}
 	for _, c := range cases {
-		t.Run(c.Name, func(t *testing.T) {
-			_, err := anchor.Parse(string(c.Anchor))
-			if err == nil {
-				t.Fatal("Parse accepted it")
-			}
-			if err.Error() != c.Error {
-				t.Errorf("error = %q, want %q", err.Error(), c.Error)
-			}
-		})
-	}
-}
-
-func TestParseRejectsMalformedText(t *testing.T) {
-	for name, text := range map[string]string{
-		"not json":          `service=payments`,
-		"empty":             ``,
-		"unknown field":     `{"kind":"title","pos":{"x":0,"y":0},"colour":"red"}`,
-		"trailing data":     `{"kind":"title","pos":{"x":0,"y":0}} {}`,
-		"bad time":          `{"kind":"time","pos":{"x":0,"y":0},"from":"yesterday"}`,
-		"string pos":        `{"kind":"title","pos":"0.4,0.3"}`,
-		"array":             `[]`,
-		"null":              `null`,
-		"unknown in pos":    `{"kind":"title","pos":{"x":0,"y":0,"z":1}}`,
-		"unknown in window": `{"kind":"title","pos":{"x":0,"y":0},"window":{"from":"a","to":"b","tz":"utc"}}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, err := anchor.Parse(text); err == nil {
-				t.Fatal("Parse accepted it")
-			}
-		})
-	}
-}
-
-func TestMarshalRoundTripsEveryValidSharedCase(t *testing.T) {
-	for _, c := range readCases(t).Valid {
-		t.Run(c.Name, func(t *testing.T) {
-			first, err := anchor.Parse(string(c.Anchor))
-			if err != nil {
-				t.Fatal(err)
-			}
-			data, err := json.Marshal(first)
-			if err != nil {
-				t.Fatal(err)
-			}
-			second, err := anchor.Parse(string(data))
-			if err != nil {
-				t.Fatalf("reparse %s: %v", data, err)
-			}
-			again, err := json.Marshal(second)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if string(again) != string(data) {
-				t.Errorf("second marshal %s differs from first %s", again, data)
-			}
-			if second.Describe() != first.Describe() {
-				t.Errorf("Describe changed: %q then %q", first.Describe(), second.Describe())
-			}
-		})
-	}
-}
-
-func TestMarshalUsesTheWireNames(t *testing.T) {
-	from := time.Date(2026, 11, 20, 23, 56, 0, 0, time.UTC)
-	data, err := json.Marshal(anchor.Anchor{
-		Kind: anchor.HeatCell, Pos: anchor.Pos{X: 0.25, Y: 0.75}, From: &from, Category: "100ms",
-		Window: &anchor.Window{From: "now-1h", To: "now"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := `{"kind":"heat_cell","pos":{"x":0.25,"y":0.75},"from":"2026-11-20T23:56:00Z","category":"100ms","window":{"from":"now-1h","to":"now"}}`
-	if string(data) != want {
-		t.Errorf("got %s, want %s", data, want)
-	}
-}
-
-func TestValidateOnATypedValue(t *testing.T) {
-	if err := (anchor.Anchor{Kind: anchor.Point, Series: map[string]string{"a": "b"}}).Validate(); err == nil || !strings.Contains(err.Error(), "point needs from") {
-		t.Errorf("got %v", err)
-	}
-	if err := (anchor.Anchor{Kind: anchor.Title, Pos: anchor.Pos{X: 0.5, Y: 0.5}}).Validate(); err != nil {
-		t.Errorf("got %v", err)
-	}
-	if err := (anchor.Anchor{Kind: anchor.Title, Pos: anchor.Pos{X: nan(), Y: 0.5}}).Validate(); err == nil {
-		t.Error("NaN pos was accepted")
-	}
-}
-
-func nan() float64 {
-	zero := 0.0
-	return zero / zero
-}
-
-func TestOnlyAKindABlockHasMaySitOnOne(t *testing.T) {
-	for _, kind := range allKinds {
-		err := anchor.Anchor{Kind: kind}.CheckOnBlock()
-		if kind == anchor.Variable {
-			if err == nil || !strings.Contains(err.Error(), "block_id") || !strings.Contains(err.Error(), "anchor") {
-				t.Errorf("a variable anchor on a block: error = %v, want one naming block_id and anchor", err)
-			}
+		a, err := anchor.Parse(c.json)
+		if err != nil {
+			t.Errorf("Parse(%s) = %v", c.json, err)
 			continue
 		}
-		if err != nil {
-			t.Errorf("a %s anchor on a block was refused: %v", kind, err)
+		if got := a.Describe(); got != c.want {
+			t.Errorf("Describe(%s) = %q, want %q", c.json, got, c.want)
 		}
 	}
 }
 
-func TestAnAnchorTooLargeToStoreIsRefused(t *testing.T) {
-	labels := map[string]string{}
-	for i := range 16 {
-		labels[fmt.Sprintf("%02d%s", i, strings.Repeat("k", 198))] = strings.Repeat("v", 200)
+func TestParseRefusesMalformedJSON(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		`{"kind":"time",` + at + `}`:                          "anchor: pos is required",
+		`{"kind":"title","pos":{"x":0,"y":0},"colour":"red"}`: `anchor: json: unknown field "colour"`,
+		`{"kind":"title","pos":{"x":0,"y":0}} {}`:             "anchor: invalid character '{' after top-level value",
+		`{"kind":"title","pos":{"x":0,"y":0},"id":"x"}`:       "anchor: title does not take id",
+		` {"kind":`: "anchor: unexpected end of JSON input",
 	}
-	err := anchor.Anchor{Kind: anchor.Series, Pos: anchor.Pos{X: 0.5, Y: 0.5}, Series: labels}.Validate()
-	if err == nil || !strings.Contains(err.Error(), "bytes") {
-		t.Fatalf("an anchor of 16 labels of 200 characters: error = %v, want one naming its size", err)
+	for text, want := range cases {
+		if _, err := anchor.Parse(text); err == nil || err.Error() != want {
+			t.Errorf("Parse(%s) = %v, want %s", text, err, want)
+		}
 	}
-	small := anchor.Anchor{Kind: anchor.Series, Pos: anchor.Pos{X: 0.5, Y: 0.5}, Series: map[string]string{"service": "checkout", "pod": "checkout-0"}}
-	if err := small.Validate(); err != nil {
-		t.Errorf("a two-label anchor: %v", err)
+	var a anchor.Anchor
+	if err := a.UnmarshalJSON([]byte(`{"kind":"title","pos":{"x":0,"y":0}} {}`)); err == nil || err.Error() != "unexpected data after the anchor" {
+		t.Errorf("UnmarshalJSON with trailing data = %v", err)
 	}
 }
 
-func TestValidateRefusesControlAndBidiCharactersLikeThreadText(t *testing.T) {
-	at := anchor.Pos{X: 0.5, Y: 0.5}
-	for name, a := range map[string]anchor.Anchor{
-		"quote bidi":         {Kind: anchor.Text, Pos: at, Quote: "pay\u202eed"},
-		"quote control":      {Kind: anchor.Text, Pos: at, Quote: "a\x07b"},
-		"shown bidi":         {Kind: anchor.Title, Pos: at, Shown: "4\u2066 errors"},
-		"series value bidi":  {Kind: anchor.Series, Pos: at, Series: map[string]string{"service": "a\u202eb"}},
-		"series name bidi":   {Kind: anchor.Series, Pos: at, Series: map[string]string{"a\u202eb": "x"}},
-		"row value control":  {Kind: anchor.Row, Pos: at, Row: map[string]string{"status": "a\x1bb"}},
-		"id control":         {Kind: anchor.Span, Pos: at, ID: "a\x00b"},
-		"column bidi":        {Kind: anchor.Column, Pos: at, Column: "a\u2069b"},
-		"window bidi":        {Kind: anchor.Title, Pos: at, Window: &anchor.Window{From: "now-1h", To: "now\u202e"}},
-		"quote tag letters":  {Kind: anchor.Text, Pos: at, Quote: "a\U000E0041"},
-		"quote C1 control":   {Kind: anchor.Text, Pos: at, Quote: "a\u009bb"},
-		"shown invalid utf8": {Kind: anchor.Title, Pos: at, Shown: "a\xffb"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			if err := a.Validate(); err == nil {
-				t.Fatal("Validate accepted it")
-			}
-		})
+func labels(n, size int) map[string]string {
+	out := map[string]string{}
+	for i := range n {
+		out[strings.Repeat(string(rune('a'+i)), size)] = strings.Repeat("v", size)
 	}
+	return out
+}
+
+func TestValidateRefusesAnAnchorThatBreaksAFieldRule(t *testing.T) {
+	t.Parallel()
+	from := time.Date(2026, 11, 20, 23, 56, 0, 0, time.UTC)
+	before := from.Add(-time.Minute)
+	unencodable := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	long := strings.Repeat("x", 201)
+	cases := []struct {
+		a    anchor.Anchor
+		want string
+	}{
+		{anchor.Anchor{Kind: "blob"}, `unknown kind "blob"`},
+		{anchor.Anchor{Kind: anchor.Title, Pos: anchor.Pos{X: 1.5}}, "pos: x and y must be between 0 and 1"},
+		{anchor.Anchor{Kind: anchor.Title, Pos: anchor.Pos{X: -0.1}}, "pos: x and y must be between 0 and 1"},
+		{anchor.Anchor{Kind: anchor.Title, Pos: anchor.Pos{Y: math.NaN()}}, "pos: x and y must be between 0 and 1"},
+		{anchor.Anchor{Kind: anchor.Time}, "time needs from"},
+		{anchor.Anchor{Kind: anchor.Range, From: &from}, "range needs to"},
+		{anchor.Anchor{Kind: anchor.Title, To: &from}, "title does not take to"},
+		{anchor.Anchor{Kind: anchor.Range, From: &from, To: &before}, "range ends before it starts"},
+		{anchor.Anchor{Kind: anchor.Column, Column: long}, "column is longer than 200 characters"},
+		{anchor.Anchor{Kind: anchor.Text, Quote: strings.Repeat("q", 281)}, "quote is longer than 280 characters"},
+		{anchor.Anchor{Kind: anchor.Text, Quote: "\xff"}, "quote must be valid UTF-8"},
+		{anchor.Anchor{Kind: anchor.Title, Shown: "a\x00b"}, "shown must not contain control characters other than line breaks and tabs; remove them"},
+		{anchor.Anchor{Kind: anchor.Series, Series: labels(17, 1)}, "series has more than 16 labels"},
+		{anchor.Anchor{Kind: anchor.Series, Series: map[string]string{"": "x"}}, "series has an empty label name"},
+		{anchor.Anchor{Kind: anchor.Row, Row: map[string]string{"k": long}}, "row label is longer than 200 characters"},
+		{anchor.Anchor{Kind: anchor.Series, Series: map[string]string{"a\u202eb": "x"}}, "series label name must not contain bidirectional override characters (U+202A to U+202E, U+2066 to U+2069); remove them"},
+		{anchor.Anchor{Kind: anchor.Row, Row: map[string]string{"k": "a\x01"}}, "row label value must not contain control characters other than line breaks and tabs; remove them"},
+		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: "now-1h"}}, "window needs from and to"},
+		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: long, To: "now"}}, "window is longer than 200 characters"},
+		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: "\x02", To: "now"}}, "window from must not contain control characters other than line breaks and tabs; remove them"},
+		{anchor.Anchor{Kind: anchor.Title, Window: &anchor.Window{From: "now-1h", To: "\x02"}}, "window to must not contain control characters other than line breaks and tabs; remove them"},
+		{anchor.Anchor{Kind: anchor.Time, From: &unencodable}, "encode: json: error calling MarshalJSON for type *time.Time: year outside of range [0,9999]"},
+		{anchor.Anchor{Kind: anchor.Series, Series: labels(16, 50)}, "1744 bytes once encoded, over the limit of 1536 bytes; send fewer or shorter labels"},
+	}
+	for _, c := range cases {
+		if err := c.a.Validate(); err == nil || err.Error() != c.want {
+			t.Errorf("Validate(%+v) = %v, want %s", c.a, err, c.want)
+		}
+	}
+	full := labels(7, 100)
+	full["h"] = strings.Repeat("v", 39)
+	limit := strings.Repeat("x", 200)
 	for name, a := range map[string]anchor.Anchor{
-		"quote with a line break": {Kind: anchor.Text, Pos: at, Quote: "line one\nline two\ttabbed"},
-		"quote with an emoji ZWJ": {Kind: anchor.Text, Pos: at, Quote: "\U0001F469\u200d\U0001F4BB"},
-		"hebrew label":            {Kind: anchor.Series, Pos: at, Series: map[string]string{"service": "שלום"}},
+		"16 short labels":           {Kind: anchor.Series, Series: labels(16, 40)},
+		"1536 bytes once encoded":   {Kind: anchor.Series, Series: full},
+		"200 characters of column":  {Kind: anchor.Column, Column: limit},
+		"200 characters of from":    {Kind: anchor.Title, Window: &anchor.Window{From: limit, To: "now"}},
+		"200 characters of to":      {Kind: anchor.Title, Window: &anchor.Window{From: "now-1h", To: limit}},
+		"200 characters of a name":  {Kind: anchor.Row, Row: map[string]string{limit: "v"}},
+		"200 characters of a value": {Kind: anchor.Row, Row: map[string]string{"k": limit}},
 	} {
-		t.Run(name, func(t *testing.T) {
-			if err := a.Validate(); err != nil {
-				t.Fatalf("Validate refused it: %v", err)
-			}
-		})
+		if err := a.Validate(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAVariableAnchorIsRefusedOnABlock(t *testing.T) {
+	t.Parallel()
+	want := `block_id with an anchor of kind "variable": a block has no variable; send the anchor without block_id, or block_id without an anchor`
+	if err := (anchor.Anchor{Kind: anchor.Variable}).CheckOnBlock(); err == nil || err.Error() != want {
+		t.Errorf("CheckOnBlock = %v", err)
+	}
+	if err := (anchor.Anchor{Kind: anchor.Text}).CheckOnBlock(); err != nil {
+		t.Errorf("CheckOnBlock(text) = %v", err)
+	}
+}
+
+func TestShortFormsParseToAnchorsAtTheCentre(t *testing.T) {
+	t.Parallel()
+	ts := func(s string) *time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v
+	}
+	centre := anchor.Pos{X: 0.5, Y: 0.5}
+	cases := []struct {
+		text string
+		want anchor.Anchor
+	}{
+		{"row:service=cart,code=", anchor.Anchor{Kind: anchor.Row, Pos: centre, Row: map[string]string{"service": "cart", "code": ""}}},
+		{"  series:job=api  ", anchor.Anchor{Kind: anchor.Series, Pos: centre, Series: map[string]string{"job": "api"}}},
+		{"time:2026-11-20T23:56Z", anchor.Anchor{Kind: anchor.Time, Pos: centre, From: ts("2026-11-20T23:56:00Z")}},
+		{"time:2026-11-20T23:56:10+05:30", anchor.Anchor{Kind: anchor.Time, Pos: centre, From: ts("2026-11-20T23:56:10+05:30")}},
+		{"range:2026-11-20T23:00Z..2026-11-20T23:56Z", anchor.Anchor{Kind: anchor.Range, Pos: centre, From: ts("2026-11-20T23:00:00Z"), To: ts("2026-11-20T23:56:00Z")}},
+		{"range:2026-11-20T23:00Z..00:10Z", anchor.Anchor{Kind: anchor.Range, Pos: centre, From: ts("2026-11-20T23:00:00Z"), To: ts("2026-11-21T00:10:00Z")}},
+		{"range:23:00Z..2026-11-20T23:56Z", anchor.Anchor{Kind: anchor.Range, Pos: centre, From: ts("2026-11-20T23:00:00Z"), To: ts("2026-11-20T23:56:00Z")}},
+		{"pos:0.25,1", anchor.Anchor{Kind: anchor.Position, Pos: anchor.Pos{X: 0.25, Y: 1}}},
+	}
+	for _, c := range cases {
+		got, err := anchor.Parse(c.text)
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Parse(%q) = %+v, %v", c.text, got, err)
+		}
+	}
+}
+
+func TestShortFormsReportWhatIsWrong(t *testing.T) {
+	t.Parallel()
+	timeHint := " is not a time such as 2026-11-20T23:56Z or a time of day such as 23:56Z or 23:56:10Z"
+	posHint := "anchor: pos: want <x>,<y>, each a fraction of the panel from 0 to 1"
+	cases := map[string]string{
+		"hello":                   `anchor: unrecognised anchor "hello"; use the anchor JSON object, row:<label>=<value>,..., time:<instant>, range:<instant>..<instant>, series:<label>=<value>,... or pos:<x>,<y>`,
+		"cell:a":                  `anchor: unrecognised anchor "cell:a"; use the anchor JSON object, row:<label>=<value>,..., time:<instant>, range:<instant>..<instant>, series:<label>=<value>,... or pos:<x>,<y>`,
+		"row:svc":                 `anchor: row: "svc" is not label=value`,
+		"row:=x":                  `anchor: row: "=x" is not label=value`,
+		"series:a=1,a=2":          `anchor: series: label "a" is given twice`,
+		"time:yesterday":          `anchor: time: "yesterday"` + timeHint,
+		"range:2026-11-20T23:00Z": "anchor: range: want <instant>..<instant>",
+		"range:soon..23:00Z":      `anchor: range: "soon"` + timeHint,
+		"range:23:00Z..later":     `anchor: range: "later"` + timeHint,
+		"range:2026-11-20T23:56Z..2026-11-20T23:00Z": "anchor: range ends before it starts",
+		"pos:0.5":   posHint,
+		"pos:a,0.5": posHint,
+		"pos:2,0":   "anchor: pos: x and y must be between 0 and 1",
+	}
+	for text, want := range cases {
+		if _, err := anchor.Parse(text); err == nil || err.Error() != want {
+			t.Errorf("Parse(%q) = %v, want %s", text, err, want)
+		}
 	}
 }

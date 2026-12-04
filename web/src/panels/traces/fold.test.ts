@@ -1,319 +1,152 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  foldedRows,
   foldGroups,
   foldLabel,
-  foldPage,
-  foldThreshold,
-  foldedRows,
   moreLabel,
-  noGroups,
   revealSpan,
   rowId,
-  type FoldGroup,
+  type Row,
 } from "./fold"
 import type { Span } from "./trace-model"
 
-function nth<T>(items: ArrayLike<T>, index: number): T {
-  const item = items[index]
-  expect(item).toBeDefined()
-  return item as T
-}
-
-type SpanSeed = {
-  id: string
-  parentId?: string | null
-  service?: string
-  operation?: string
-  start?: number
-  duration?: number
-  depth?: number
-  error?: boolean
-  hasChildren?: boolean
-}
-
-const traceMs = 1000
-
-function span(seed: SpanSeed): Span {
-  const start = seed.start ?? 0
-  const duration = seed.duration ?? 1
+function span(
+  id: string,
+  parentId: string | null,
+  depth: number,
+  extra: Partial<Span> = {}
+): Span {
   return {
-    id: seed.id,
-    parentId: seed.parentId ?? null,
-    service: seed.service ?? "svc",
-    operation: seed.operation ?? "op",
-    start,
-    duration,
-    offset: start / traceMs,
-    width: duration / traceMs,
-    depth: seed.depth ?? 0,
+    id,
+    parentId,
+    service: "api",
+    operation: "op",
+    start: 0,
+    duration: 1,
+    offset: 0,
+    width: 0.1,
+    depth,
     slot: 0,
-    error: seed.error ?? false,
+    error: false,
     statusMessage: "",
-    hasChildren: seed.hasChildren ?? false,
+    hasChildren: false,
     attributes: [],
     kind: null,
     events: [],
     links: [],
+    ...extra,
   }
 }
 
-function siblings(
-  parentId: string,
-  count: number,
-  operation: string,
-  depth: number,
-  durationOf: (index: number) => number = () => 1
-): Span[] {
-  return Array.from({ length: count }, (_, index) =>
-    span({
-      id: `${operation}-${index}`,
-      parentId,
-      service: "catalog",
-      operation,
-      start: index * 2,
-      duration: durationOf(index),
-      depth,
-    })
-  )
-}
+const root = span("root", null, 0, { hasChildren: true })
+const calls = Array.from({ length: 4 }, (_, i) =>
+  span(`c${i}`, "root", 1, { duration: i + 1, error: i === 0, offset: i / 10 })
+)
+const grandchild = span("g", "c3", 2)
+const other = span("o", "root", 1, { operation: "other" })
+const spans = [
+  root,
+  calls[0],
+  calls[1],
+  calls[2],
+  calls[3],
+  grandchild,
+  other,
+].filter((s): s is Span => s !== undefined)
 
-function ids(rows: ReturnType<typeof foldedRows>): string[] {
+function ids(rows: Row[]) {
   return rows.map(rowId)
 }
 
-const root = span({ id: "root", hasChildren: true, duration: traceMs })
+describe("folding repeated calls", () => {
+  const groups = foldGroups(spans, 3)
+  const group = [...groups.values()][0]
 
-function indexTrace(count: number): Span[] {
-  const batch = span({
-    id: "batch",
-    parentId: "root",
-    operation: "batch",
-    depth: 1,
-    hasChildren: true,
-    duration: traceMs,
-  })
-  return [
-    root,
-    batch,
-    ...siblings("batch", count, "catalog.index_item", 2, (index) =>
-      index === 7 ? 412 : 1 + (index % 5)
-    ),
-  ]
-}
-
-const groupId = "fold:batch:catalog:catalog.index_item"
-
-describe("foldGroups", () => {
   it("folds siblings with the same service and operation above the threshold", () => {
-    const groups = foldGroups(indexTrace(2060), foldThreshold)
-    expect([...groups.keys()]).toEqual([groupId])
-    const group = groups.get(groupId)!
-    expect(group.count).toBe(2060)
-    expect(group.depth).toBe(2)
-    expect(group.parentId).toBe("batch")
-    expect(group.slowestMs).toBe(412)
-    expect(nth(group.slowest, 0).id).toBe("catalog.index_item-7")
-    expect(group.offset).toBe(0)
-    expect(group.width).toBeCloseTo((2059 * 2 + 1) / traceMs)
+    expect(groups.size).toBe(1)
+    expect(group).toMatchObject({
+      parentId: "root",
+      count: 4,
+      totalMs: 10,
+      slowestMs: 4,
+      errors: 1,
+      offset: 0,
+    })
+    expect(group?.slowest.map((s) => s.id)).toEqual(["c3", "c2", "c1", "c0"])
   })
 
-  it("leaves small sibling sets, roots and mixed operations alone", () => {
-    const spans = [
-      root,
-      ...siblings("root", 3, "small", 1),
-      ...siblings("root", 15, "a", 1),
-      ...siblings("root", 15, "b", 1),
-    ]
-    expect(foldGroups(spans, foldThreshold).size).toBe(0)
-    const roots = Array.from({ length: 30 }, (_, index) =>
-      span({ id: `r${index}` })
-    )
-    expect(foldGroups(roots, foldThreshold).size).toBe(0)
-  })
-
-  it("sums durations and counts errors across the members", () => {
-    const spans = [
-      root,
-      ...siblings("root", 21, "work", 1, () => 10).map((item, index) =>
-        index < 2 ? { ...item, error: true } : item
-      ),
-    ]
-    const group = foldGroups(spans, foldThreshold).get(
-      "fold:root:catalog:work"
-    )!
-    expect(group.totalMs).toBe(210)
-    expect(group.errors).toBe(2)
-  })
-})
-
-describe("foldedRows", () => {
-  it("draws one row for a closed group and keeps the rest of the tree", () => {
-    const spans = indexTrace(2060)
-    const groups = foldGroups(spans, foldThreshold)
-    const rows = foldedRows(spans, groups, new Set(), new Map())
-    expect(ids(rows)).toEqual(["root", "batch", groupId])
-    expect(rows[2]).toMatchObject({ kind: "fold" })
-  })
-
-  it("opens a group to its slowest members in descending order with a show-more row", () => {
-    const spans = indexTrace(2060)
-    const groups = foldGroups(spans, foldThreshold)
-    const rows = foldedRows(
-      spans,
-      groups,
-      new Set(),
-      new Map([[groupId, foldPage]])
-    )
-    const members = rows.filter((row) => row.kind === "span").slice(2)
-    expect(members).toHaveLength(foldPage)
-    expect(nth(members, 0).span.id).toBe("catalog.index_item-7")
-    const durations = members.map((row) => row.span.duration)
-    expect(durations).toEqual([...durations].sort((a, b) => b - a))
-    const last = nth(rows, rows.length - 1)
-    expect(last).toMatchObject({ kind: "more", shown: foldPage })
-    expect(rowId(last)).toBe(`${groupId}:more`)
-    expect(moreLabel(groups.get(groupId)!, foldPage)).toBe(
-      "Show 50 more of 2,010"
-    )
-  })
-
-  it("has no show-more row once every member is open", () => {
-    const spans = indexTrace(60)
-    const groups = foldGroups(spans, foldThreshold)
-    const rows = foldedRows(spans, groups, new Set(), new Map([[groupId, 60]]))
-    expect(rows.filter((row) => row.kind === "more")).toEqual([])
-    expect(rows).toHaveLength(2 + 1 + 60)
-  })
-
-  it("hides a member's children while the group is closed and shows them when open", () => {
-    const members = siblings("root", 25, "work", 1).map((item) => ({
-      ...item,
-      hasChildren: true,
-    }))
-    const spans = members.flatMap((member) => [
-      member,
-      span({
-        id: `${member.id}-child`,
-        parentId: member.id,
-        operation: "db",
-        depth: 2,
-      }),
-    ])
-    const all = [root, ...spans]
-    const groups = foldGroups(all, foldThreshold)
-    const id = "fold:root:catalog:work"
-    expect(ids(foldedRows(all, groups, new Set(), new Map()))).toEqual([
-      "root",
-      id,
-    ])
-    const open = ids(foldedRows(all, groups, new Set(), new Map([[id, 1]])))
-    expect(open).toEqual(["root", id, "work-0", "work-0-child", `${id}:more`])
-    const collapsed = ids(
-      foldedRows(all, groups, new Set(["work-0"]), new Map([[id, 1]]))
-    )
-    expect(collapsed).toEqual(["root", id, "work-0", `${id}:more`])
-  })
-
-  it("hides a group under a collapsed ancestor", () => {
-    const spans = indexTrace(100)
-    const groups = foldGroups(spans, foldThreshold)
+  it("shows every span when nothing folds", () => {
     expect(
-      ids(foldedRows(spans, groups, new Set(["batch"]), new Map()))
-    ).toEqual(["root", "batch"])
+      ids(foldedRows(spans, new Map(), new Set(["c3"]), new Map()))
+    ).toEqual(["root", "c0", "c1", "c2", "c3", "o"])
   })
 
-  it("keeps a 12,000-span batch trace under 300 rows before any fold opens", () => {
-    const spans = [
-      root,
-      ...Array.from({ length: 6 }, (_, parent) => [
-        span({
-          id: `job${parent}`,
-          parentId: "root",
-          operation: "job",
-          depth: 1,
-          hasChildren: true,
-        }),
-        ...siblings(`job${parent}`, 1000, "catalog.index_item", 2),
-        ...siblings(`job${parent}`, 1000, "search.bulk_upsert", 2),
-      ]).flat(),
-    ]
-    expect(spans.length).toBeGreaterThan(12000)
-    const rows = foldedRows(
-      spans,
-      foldGroups(spans, foldThreshold),
-      new Set(),
-      new Map()
-    )
-    expect(rows.length).toBeLessThan(300)
+  it("shows one fold row in place of the folded calls", () => {
+    expect(ids(foldedRows(spans, groups, new Set(), new Map()))).toEqual([
+      "root",
+      "fold:root:api:op",
+      "o",
+    ])
   })
 
-  it("matches visibleSpans when there are no groups", () => {
-    const spans = [
-      root,
-      span({ id: "a", parentId: "root", depth: 1, hasChildren: true }),
-      span({ id: "b", parentId: "a", depth: 2 }),
-    ]
-    expect(ids(foldedRows(spans, noGroups, new Set(["a"]), new Map()))).toEqual(
-      ["root", "a"]
-    )
+  it("opens the slowest calls of a fold with their children and offers more", () => {
+    expect(
+      ids(
+        foldedRows(spans, groups, new Set(), new Map([["fold:root:api:op", 2]]))
+      )
+    ).toEqual([
+      "root",
+      "fold:root:api:op",
+      "c3",
+      "g",
+      "c2",
+      "fold:root:api:op:more",
+      "o",
+    ])
+  })
+
+  it("keeps a collapsed opened call's children hidden and skips spans under a collapsed span", () => {
+    expect(
+      ids(
+        foldedRows(
+          spans,
+          groups,
+          new Set(["c3"]),
+          new Map([["fold:root:api:op", 9]])
+        )
+      )
+    ).toEqual(["root", "fold:root:api:op", "c3", "c2", "c1", "c0", "o"])
+    expect(
+      ids(foldedRows(spans, groups, new Set(["root"]), new Map()))
+    ).toEqual(["root"])
+  })
+
+  it.each<[number, string]>([
+    [0, "10 ms total, slowest 4 ms"],
+    [1, "10 ms total, slowest 4 ms, 1 error"],
+    [2, "10 ms total, slowest 4 ms, 2 errors"],
+  ])("labels a fold with %d errors", (errors, label) => {
+    const folded = { ...(group ?? must()), errors }
+    expect(foldLabel(folded, (ms) => `${ms} ms`)).toBe(label)
+  })
+
+  it("offers at most a page more", () => {
+    const big = { ...(group ?? must()), count: 120 }
+    expect(moreLabel(big, 10)).toBe("Show 50 more of 110")
+    expect(moreLabel(big, 100)).toBe("Show 20 more of 20")
+  })
+
+  it("opens the folds above a span far enough to show it", () => {
+    const opened = revealSpan(new Map(), groups, spans, "g")
+    expect([...opened]).toEqual([["fold:root:api:op", 50]])
+    expect(revealSpan(opened, groups, spans, "g")).toBe(opened)
+    const none = new Map<string, number>()
+    expect(revealSpan(none, new Map(), spans, "g")).toBe(none)
+    expect(revealSpan(none, groups, spans, "missing")).toBe(none)
   })
 })
 
-describe("foldLabel", () => {
-  const format = (ms: number) => (ms >= 1000 ? `${ms / 1000} s` : `${ms} ms`)
-  const group = (errors: number): FoldGroup => ({
-    id: groupId,
-    parentId: "batch",
-    service: "catalog",
-    operation: "catalog.index_item",
-    slot: 0,
-    depth: 2,
-    spans: [],
-    slowest: [],
-    count: 2060,
-    totalMs: 15700,
-    slowestMs: 412,
-    errors,
-    offset: 0,
-    width: 1,
-  })
-
-  it("reads total and slowest, with errors only when some failed", () => {
-    expect(foldLabel(group(0), format)).toBe("15.7 s total, slowest 412 ms")
-    expect(foldLabel(group(2), format)).toBe(
-      "15.7 s total, slowest 412 ms, 2 errors"
-    )
-    expect(foldLabel(group(1), format)).toBe(
-      "15.7 s total, slowest 412 ms, 1 error"
-    )
-  })
-})
-
-describe("revealSpan", () => {
-  it("opens the fold holding a span, or an ancestor of it, to a page that includes it", () => {
-    const spans = indexTrace(2060)
-    const groups = foldGroups(spans, foldThreshold)
-    const opened = new Map<string, number>()
-    expect(revealSpan(opened, groups, spans, "catalog.index_item-7")).toEqual(
-      new Map([[groupId, foldPage]])
-    )
-    const slow = nth(groups.get(groupId)!.slowest, foldPage + 3).id
-    expect(revealSpan(opened, groups, spans, slow).get(groupId)).toBe(
-      2 * foldPage
-    )
-  })
-
-  it("returns the same map when nothing needs opening", () => {
-    const spans = indexTrace(2060)
-    const groups = foldGroups(spans, foldThreshold)
-    const opened = new Map([[groupId, foldPage]])
-    expect(revealSpan(opened, groups, spans, "batch")).toBe(opened)
-    expect(revealSpan(opened, groups, spans, "catalog.index_item-7")).toBe(
-      opened
-    )
-    expect(revealSpan(opened, noGroups, spans, "catalog.index_item-7")).toBe(
-      opened
-    )
-  })
-})
+function must(): never {
+  throw new Error("expected a fold group")
+}

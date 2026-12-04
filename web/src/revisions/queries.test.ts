@@ -1,34 +1,56 @@
+import { QueryObserver } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { completing } from "@/test/api-fixtures"
 import { testQueryClient } from "@/test/render"
+import { fakeServer } from "@/test/fake-server"
 
-import { revisionsQuery } from "./queries"
+import { isActive, revisionsQuery } from "./queries"
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
-function json(body: unknown) {
-  return new Response(JSON.stringify(body), {
-    status: 200,
-    headers: { "Content-Type": "application/json" },
+describe("revisions", () => {
+  it.each([
+    ["queued", true],
+    ["running", true],
+    ["succeeded", false],
+    ["failed", false],
+  ] as const)("treats a %s revision as active: %s", (status, active) => {
+    expect(isActive(status)).toBe(active)
   })
-}
 
-describe("revisionsQuery", () => {
-  it("follows next_cursor so revisions past the first page are listed", async () => {
-    const fetchMock = vi.fn((request: Request) => {
-      const cursor = new URL(request.url).searchParams.get("cursor")
-      return Promise.resolve(
-        cursor === null
-          ? json({ revisions: [{ id: "r1" }], next_cursor: "page-2" })
-          : json({ revisions: [{ id: "r2" }], next_cursor: null })
-      )
+  it("follows every page and polls only while one is active", async () => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
     })
-    vi.stubGlobal("fetch", completing(fetchMock))
-    const revisions = await testQueryClient().query(revisionsQuery("d1"))
-    expect(revisions.map((revision) => revision.id)).toEqual(["r1", "r2"])
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    let status = "running"
+    const server = fakeServer({
+      "GET /dashboards/{id}/revisions": (request) =>
+        request.search.includes("cursor=next")
+          ? { revisions: [{ id: "r2", status }], next_cursor: null }
+          : {
+              revisions: [{ id: "r1", status: "succeeded" }],
+              next_cursor: "next",
+            },
+    })
+    const pages = () =>
+      server.calls("GET", "/dashboards/dash1/revisions").length
+    const observer = new QueryObserver(
+      testQueryClient(),
+      revisionsQuery("dash1")
+    )
+    const stop = observer.subscribe(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    expect(
+      observer.getCurrentResult().data?.map((revision) => revision.id)
+    ).toEqual(["r1", "r2"])
+    expect(pages()).toBe(2)
+    status = "succeeded"
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(pages()).toBe(4)
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(pages()).toBe(4)
+    stop()
   })
 })

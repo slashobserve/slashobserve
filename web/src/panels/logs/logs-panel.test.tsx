@@ -1,165 +1,375 @@
-import { render, screen, within } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { screen, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 
-import { createFieldResolver } from "@/panels/field-config"
-import type { PreparedFrame } from "@/panels/transforms"
-import { displayWithDefaults, type DataPanel } from "@/spec"
+import { dataPanel, frame, num, str, t0, time } from "@/test/panel-frames"
+import {
+  hitAt,
+  renderPanel,
+  renderRouted,
+  preparePanelEnvironment,
+} from "@/test/panel-render"
 
-import type { LogEntry, LogsDisplay } from "./logs-model"
-import { columnTemplate, LogsView, type LogsViewProps } from "./logs-panel"
+import { createFieldResolver } from "../field-config"
+import { must } from "../must"
+import { prepareFrames } from "../transforms"
+import { keptHeights, logWindow, rowOffsets } from "./log-window"
+import { columnTemplate, LogsView } from "./logs-panel"
+import {
+  dedupKey,
+  formatLogTime,
+  logLevel,
+  logsDisplay,
+  messageTokens,
+  prettifyMessage,
+  type LogEntry,
+} from "./logs-model"
 
-function nth<T>(items: ArrayLike<T>, index: number): T {
-  const item = items[index]
-  expect(item).toBeDefined()
-  return item as T
+preparePanelEnvironment()
+
+const api = frame(
+  [
+    time([t0, t0 + 1000, t0 + 2000]),
+    str("line", [
+      "user=1 status=500 ERROR failed",
+      "user=2 status=200 ok",
+      '{"a":1,"b":"x"}',
+    ]),
+    str("level", ["error", "info", "warn"]),
+  ],
+  { labels: { app: "api", env: "prod" } }
+)
+
+const web = frame(
+  [
+    time([t0 + 3000]),
+    str("body", ["request 42 done"]),
+    num("severityNumber", [17]),
+  ],
+  {
+    labels: { app: "web", env: "prod" },
+  }
+)
+
+const streams = [api, web]
+
+function logs(display: Record<string, unknown> = {}) {
+  return dataPanel("logs", { datasource: "pg", display })
 }
 
-const panel = {
-  id: "p1",
-  title: "Panel",
-  gridPos: { x: 0, y: 0, w: 12, h: 8 },
-  type: "logs",
-  datasource: "ch",
-  queries: [{ query: "SELECT 1", format: "logs" }],
-} as DataPanel
+function lines() {
+  return within(
+    screen.getByRole("list", { name: "Panel log lines" })
+  ).getAllByRole("listitem")
+}
 
-const times = [1_000, 2_000, 3_000, 4_000]
-
-const frames: PreparedFrame[] = [
-  {
-    ref: "A",
-    fields: [
-      { name: "Time", type: "time", values: times },
-      {
-        name: "Body",
-        type: "string",
-        values: ["first", "second", "third", "fourth"],
-      },
-    ],
-  },
-]
-
-function view(extra: Partial<LogsViewProps> = {}) {
-  return render(
-    <LogsView
-      panelTitle="Live tail"
-      frames={frames}
-      fields={createFieldResolver(panel)}
-      zone="UTC"
-      display={
-        displayWithDefaults("logs", {
-          order: "oldest",
-          details: true,
-          detailsMode: "sidebar",
-        }) as LogsDisplay
-      }
-      width={800}
-      height={400}
-      {...extra}
-    />
+function messages() {
+  return lines().map(
+    (line) => line.querySelector("[data-logs-message]")?.textContent
   )
 }
 
-function atTime(...wanted: number[]) {
-  return (entry: LogEntry) => entry.time !== null && wanted.includes(entry.time)
-}
-
-describe("new lines in the log view", () => {
-  it("adds ', new' to the rows that arrived and to no other", () => {
-    view({ isNew: atTime(3_000, 4_000) })
-    const rows = screen.getAllByRole("listitem")
-    expect(rows).toHaveLength(4)
-    expect(rows.map((row) => row.hasAttribute("data-new"))).toEqual([
-      false,
-      false,
-      true,
-      true,
+describe("logs panel", () => {
+  it("lists lines newest first with time, level, labels and the labels they share", async () => {
+    await renderPanel(
+      logs({ showTime: true, showLabels: true, showCommonLabels: true }),
+      streams
+    )
+    expect(messages()).toEqual([
+      "request 42 done",
+      '{"a":1,"b":"x"}',
+      "user=2 status=200 ok",
+      "user=1 status=500 ERROR failed",
     ])
-    expect(within(nth(rows, 2)).getByText(", new")).toBeInTheDocument()
-    expect(within(nth(rows, 0)).queryByText(", new")).not.toBeInTheDocument()
+    const first = must(lines()[0])
+    expect(first).toHaveAttribute("data-level", "error")
+    expect(first).toHaveTextContent("2026-11-21 10:00:03")
+    expect(first.querySelector("[data-logs-labels]")).toHaveTextContent(
+      "app=web"
+    )
+    expect(lines()[1]?.querySelector("[data-logs-level]")).toHaveTextContent(
+      "Warning"
+    )
+    expect(screen.getByText("env=prod")).toBeInTheDocument()
   })
 
-  it("does not call an arrived row selected", () => {
-    view({ isNew: atTime(4_000) })
-    expect(screen.queryByText("Selected line")).not.toBeInTheDocument()
+  it("lists the oldest first and hides the labels when asked", async () => {
+    await renderPanel(
+      logs({ order: "oldest", showLabels: true, showAttributes: false }),
+      streams
+    )
+    expect(messages()[0]).toBe("user=1 status=500 ERROR failed")
+    expect(document.querySelector("[data-logs-labels]")).toBeNull()
   })
 
-  it("draws the divider above the first row it names and nowhere else", () => {
-    view({ newSince: { isFirst: atTime(3_000), label: "New since 14:14" } })
-    const dividers = screen.getAllByRole("separator", {
-      name: "New since 14:14",
-    })
-    expect(dividers).toHaveLength(1)
-    const rows = screen.getAllByRole("listitem")
-    expect(within(nth(rows, 2)).getByRole("separator")).toBe(dividers[0])
-    expect(
-      within(nth(rows, 1)).queryByRole("separator")
-    ).not.toBeInTheDocument()
-  })
-
-  it("moves between rows with j and k across the divider", async () => {
-    const user = userEvent.setup()
-    view({ newSince: { isFirst: atTime(3_000), label: "New since 14:14" } })
-    const buttons = screen.getAllByRole("button")
-    nth(buttons, 1).focus()
-    await user.keyboard("j")
-    expect(buttons[2]).toHaveFocus()
-    await user.keyboard("k")
-    expect(buttons[1]).toHaveFocus()
-  })
-})
-
-describe("row tab stop", () => {
-  it("makes one row the tab stop and follows the focused row", async () => {
-    const user = userEvent.setup()
-    view({})
-    const buttons = screen.getAllByRole("button")
-    expect(buttons.map((button) => button.getAttribute("tabindex"))).toEqual([
-      "0",
-      ...buttons.slice(1).map(() => "-1"),
-    ])
-    nth(buttons, 1).focus()
-    await user.keyboard("j")
-    const stops = screen
-      .getAllByRole("button")
-      .filter((button) => button.getAttribute("tabindex") === "0")
-    expect(stops).toEqual([buttons[2]])
-  })
-})
-
-describe("columnTemplate", () => {
   it.each([
-    [
-      { showTime: true, levelColumn: true, count: 1 },
-      "176px 92px 100px minmax(0,1fr)",
-    ],
-    [
-      { showTime: true, levelColumn: false, count: 2 },
-      "176px 100px 100px minmax(0,1fr)",
-    ],
-    [{ showTime: false, levelColumn: true, count: 0 }, "92px minmax(0,1fr)"],
-    [{ showTime: false, levelColumn: false, count: 0 }, "minmax(0,1fr)"],
-  ])("lays out %j as the board does", (layout, template) => {
-    expect(columnTemplate(layout)).toBe(template)
+    ["exact", ["a 1", "a 1", "a 2"], ["a 2", "a 1"], 2],
+    ["numbers", ["a 1", "a 2", "a 3"], ["a 3"], 3],
+    ["signature", ["a 1", "b 2", "c-3"], ["c-3", "b 2"], 2],
+  ])("folds repeated lines by %s", async (dedup, texts, shown, repeats) => {
+    const wire = frame([time(texts.map((_, i) => t0 + i)), str("line", texts)])
+    await renderPanel(logs({ dedup }), [wire])
+    expect(messages()).toEqual(shown)
+    expect(
+      screen.getByText(`Repeated ${String(repeats)} times`)
+    ).toBeInTheDocument()
+  })
+
+  it("opens a line's details inline, with JSON fields expanded", async () => {
+    const { user } = await renderPanel(logs({ details: true }), streams)
+    const button = must(lines()[1]?.querySelector("button") ?? undefined)
+    await user.click(button)
+    expect(button).toHaveAttribute("aria-expanded", "true")
+    const details = must(lines()[1]?.querySelector("dl") ?? undefined)
+    expect(within(details).getByText("line.b")).toBeInTheDocument()
+    expect(within(details).getByText("prod")).toBeInTheDocument()
+    await user.click(button)
+    expect(lines()[1]?.querySelector("dl")).toBeNull()
+  })
+
+  it("opens a line's details in a sidebar", async () => {
+    const { user } = await renderPanel(
+      logs({ details: true, detailsMode: "sidebar" }),
+      streams
+    )
+    const button = must(lines()[0]?.querySelector("button") ?? undefined)
+    await user.click(button)
+    expect(
+      within(
+        screen.getByRole("complementary", { name: "Log line details" })
+      ).getByText("severityNumber")
+    ).toBeInTheDocument()
+    await user.click(button)
+    expect(screen.queryByRole("complementary")).toBeNull()
+  })
+
+  it("moves between lines with j and k", async () => {
+    const { user } = await renderPanel(logs({ details: true }), streams)
+    const buttons = lines().map((line) => must(line.querySelector("button")))
+    buttons[0]?.focus()
+    await user.keyboard("j")
+    expect(buttons[1]).toHaveFocus()
+    await user.keyboard("k")
+    expect(buttons[0]).toHaveFocus()
+    await user.keyboard("{Control>}j{/Control}x")
+    expect(buttons[0]).toHaveFocus()
+  })
+
+  it("highlights keys, numbers, strings and levels and prettifies JSON", async () => {
+    await renderPanel(logs({ highlight: true, prettify: true }), [
+      frame([
+        time([t0, t0 + 1]),
+        str("line", ['user="ann" n=5 empty= ERROR x', '{"a":1}']),
+      ]),
+    ])
+    expect(messages()).toEqual([
+      '{\n  "a": 1\n}',
+      'user="ann" n=5 empty= ERROR x',
+    ])
+    expect(
+      lines()[1]?.querySelectorAll("[data-logs-message] span").length
+    ).toBeGreaterThan(5)
+  })
+
+  it("lets a reader change order, wrapping, time and deduplication", async () => {
+    const { user } = await renderPanel(
+      logs({ controls: true, showTime: true }),
+      [frame([time([t0, t0 + 1]), str("line", ["a 1", "a 2"])])]
+    )
+    const bar = screen.getByRole("toolbar", { name: "Log controls" })
+    await user.click(within(bar).getByRole("checkbox", { name: "Show time" }))
+    expect(document.querySelector("time")).toBeNull()
+    await user.click(within(bar).getByRole("checkbox", { name: "Wrap lines" }))
+    expect(
+      within(bar).getByRole("checkbox", { name: "Wrap lines" })
+    ).toBeChecked()
+    await user.click(within(bar).getByRole("combobox", { name: "Order" }))
+    await user.click(
+      await screen.findByRole("option", { name: "Oldest first" })
+    )
+    expect(messages()).toEqual(["a 1", "a 2"])
+    await user.click(
+      within(bar).getByRole("combobox", { name: "Deduplication" })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "Ignore numbers" })
+    )
+    expect(messages()).toEqual(["a 1"])
+  })
+
+  it("builds a line from chosen fields and labels", async () => {
+    await renderPanel(logs({ lineFields: ["level", "app", "missing"] }), [api])
+    expect(messages()[0]).toBe("warn api")
+  })
+
+  it("shows nanosecond times in a small font", async () => {
+    await renderPanel(
+      logs({ showTime: true, timePrecision: "ns", fontSize: "small" }),
+      [frame([time([t0 + 0.5]), str("line", ["x"])])]
+    )
+    expect(must(lines()[0])).toHaveTextContent("10:00:00.000500000")
+  })
+
+  it("windows long logs and says how many lines it shows", async () => {
+    const count = 1200
+    await renderPanel(logs({ order: "oldest" }), [
+      frame([
+        time(Array.from({ length: count }, (_, i) => t0 + i)),
+        str(
+          "line",
+          Array.from({ length: count }, (_, i) => `line ${String(i)}`)
+        ),
+      ]),
+    ])
+    expect(
+      screen.getByText("Showing the oldest 1,000 lines.")
+    ).toBeInTheDocument()
+    expect(lines().length).toBeLessThan(100)
+    expect(lines()[0]).toHaveAttribute("aria-setsize", "1000")
+  })
+
+  it("anchors a line by its key, time, text and labels", async () => {
+    const { store } = await renderPanel(logs(), streams)
+    expect(await hitAt("logs", store, { x: 5, y: 5 })).toEqual(
+      expect.objectContaining({
+        kind: "log_line",
+        quote: "request 42 done",
+        series: { app: "web" },
+      })
+    )
   })
 })
 
-describe("log lines in a narrow list", () => {
-  it("stacks the message under the time and level in the default layout", () => {
-    view()
-    const list = screen.getByRole("list", { name: "Live tail log lines" })
-    expect(list).toHaveClass("@container")
-    const message = list.querySelector("[data-logs-message]")
-    expect(message?.parentElement).toHaveClass("@max-xl:basis-full")
-    expect(message?.closest("button")).toHaveClass("@max-xl:flex-wrap")
+describe("logs view", () => {
+  const panel = logs()
+  const frames = prepareFrames(panel, streams)
+  const fields = createFieldResolver(panel)
+  const display = logsDisplay({ details: true, showTime: false })
+
+  it("sorts by a column, hides levels and marks lines for the logs page", async () => {
+    const onSelectedChange = vi.fn()
+    const onModel = vi.fn()
+    const { user } = await renderRouted(
+      <LogsView
+        panelTitle="Explore"
+        frames={frames}
+        fields={fields}
+        zone="UTC"
+        display={display}
+        width={800}
+        height={400}
+        columns={["level"]}
+        columnSort={{ name: "level", direction: "asc" }}
+        hiddenLevels={new Set(["info"])}
+        isMarked={(entry: LogEntry) => entry.message === "request 42 done"}
+        isNew={(entry: LogEntry) => entry.level?.kind === "warning"}
+        newSince={{
+          isFirst: (entry: LogEntry) => entry.level?.kind === "warning",
+          label: "New since you looked",
+        }}
+        selectedKey={null}
+        onSelectedChange={onSelectedChange}
+        detailActions={() => <button type="button">Filter</button>}
+        onModel={onModel}
+      />
+    )
+    const list = within(screen.getByRole("list", { name: "Explore log lines" }))
+    const columns = list
+      .getAllByRole("listitem")
+      .map((line) => line.querySelector("[data-logs-column]")?.textContent)
+    expect(columns).toEqual(["", "error", "warn"])
+    expect(
+      screen.getByRole("separator", { name: "New since you looked" })
+    ).toBeInTheDocument()
+    expect(list.getByText("Selected line")).toBeInTheDocument()
+    expect(list.getByText(", new")).toBeInTheDocument()
+    await user.click(must(list.getAllByRole("button")[1]))
+    expect(onSelectedChange).toHaveBeenCalledWith(
+      expect.objectContaining({ streamLabels: { app: "api", env: "prod" } })
+    )
+    expect(onModel).toHaveBeenCalledWith(
+      expect.objectContaining({ entries: expect.any(Array) as unknown })
+    )
+  })
+})
+
+describe("log helpers", () => {
+  it.each([
+    ["ERR", { word: "Error", kind: "error" }],
+    ["notice", { word: "Info", kind: "info" }],
+    ["fatal", { word: "Critical", kind: "error" }],
+    ["unknown", { word: "Other", kind: "other", raw: "unknown" }],
+    ["custom", { word: "Custom", kind: "other" }],
+    ["  ", null],
+    [null, null],
+  ])("reads the level %s", (value, level) => {
+    expect(logLevel(value)).toEqual(level)
   })
 
-  it("leaves chosen columns on their grid", () => {
-    view({ columns: ["host"] })
-    const message = screen
-      .getByRole("list", { name: "Live tail log lines" })
-      .querySelector("[data-logs-message]")
-    expect(message?.parentElement).not.toHaveClass("@max-xl:basis-full")
+  it.each([
+    ["none", "a1 b2", "a1 b2"],
+    ["numbers", "took 1.5s at 10", "took #s at #"],
+    ["signature", "a=1, b=2", "=, ="],
+  ] as const)("keys %s deduplication", (strategy, message, key) => {
+    expect(dedupKey(strategy, message)).toBe(key)
+  })
+
+  it("splits a message into tokens", () => {
+    expect(messageTokens('k=v n=1.5 s="a b" e= WARN')).toEqual([
+      { kind: "key", text: "k" },
+      { kind: "text", text: "=" },
+      { kind: "text", text: "v" },
+      { kind: "text", text: " " },
+      { kind: "key", text: "n" },
+      { kind: "text", text: "=" },
+      { kind: "number", text: "1.5" },
+      { kind: "text", text: " " },
+      { kind: "key", text: "s" },
+      { kind: "text", text: "=" },
+      { kind: "string", text: '"a b"' },
+      { kind: "text", text: " " },
+      { kind: "key", text: "e" },
+      { kind: "text", text: "=" },
+      { kind: "text", text: " " },
+      { kind: "level", text: "WARN" },
+    ])
+  })
+
+  it("leaves text that is not JSON as it is", () => {
+    expect(prettifyMessage("{broken")).toBe("{broken")
+    expect(prettifyMessage("plain")).toBe("plain")
+  })
+
+  it("formats times to the millisecond or nanosecond", () => {
+    expect(formatLogTime(t0, "ms", "UTC")).toBe("2026-11-21 10:00:00.000")
+    expect(formatLogTime(t0 + 0.25, "ns", "UTC")).toBe(
+      "2026-11-21 10:00:00.000250000"
+    )
+  })
+
+  it("lays out a window of rows from measured heights", () => {
+    const offsets = rowOffsets(["a", "b", "c"], new Map([["b", 100]]))
+    expect(offsets).toEqual([0, 28, 128, 156])
+    expect(
+      logWindow({ offsets, scrollTop: 30, viewport: 50, overscan: 0 })
+    ).toEqual({ start: 1, end: 2, before: 28, after: 28 })
+    expect(
+      logWindow({ offsets: [0], scrollTop: 0, viewport: 50, overscan: 1 })
+    ).toEqual({ start: 0, end: 0, before: 0, after: 0 })
+  })
+
+  it("keeps measured heights only for live rows", () => {
+    const current = new Map([["a", 10]])
+    expect(keptHeights(current, new Map([["a", 10]]), new Set(["a"]))).toBe(
+      current
+    )
+    expect([
+      ...keptHeights(current, new Map([["b", 20]]), new Set(["b"])),
+    ]).toEqual([["b", 20]])
+  })
+
+  it("lays out the line columns", () => {
+    expect(
+      columnTemplate({ showTime: true, levelColumn: false, count: 2 })
+    ).toBe("176px 100px 100px minmax(0,1fr)")
   })
 })

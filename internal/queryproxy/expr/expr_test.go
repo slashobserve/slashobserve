@@ -3,7 +3,7 @@ package expr
 import (
 	"errors"
 	"math"
-	"slices"
+	"reflect"
 	"testing"
 	"time"
 
@@ -11,493 +11,302 @@ import (
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-var origin = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+var t0 = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 
-func at(seconds int) time.Time { return origin.Add(time.Duration(seconds) * time.Second) }
+func at(minutes int) time.Time { return t0.Add(time.Duration(minutes) * time.Minute) }
 
-func timed(labels map[string]string, points ...[2]float64) datasource.Frame {
-	times := make([]any, len(points))
-	values := make([]any, len(points))
-	for i, p := range points {
-		times[i] = at(int(p[0]))
-		if math.IsNaN(p[1]) {
-			values[i] = nil
-		} else {
-			values[i] = p[1]
-		}
+func timed(labels map[string]string, minutes []int, values ...any) datasource.Frame {
+	times := make([]any, len(minutes))
+	for i, m := range minutes {
+		times[i] = at(m)
 	}
-	return datasource.Frame{Labels: labels, Fields: []datasource.Field{
-		{Name: "Time", Type: datasource.FieldTime, Values: times},
-		{Name: "Value", Type: datasource.FieldNumber, Values: values},
+	return datasource.Frame{Name: "s", Labels: labels, Fields: []datasource.Field{
+		{Name: "time", Type: datasource.FieldTime, Values: times},
+		{Name: "label", Type: datasource.FieldString, Values: make([]any, len(values))},
+		{Name: "v", Type: datasource.FieldNumber, Values: values},
 	}}
 }
 
-func number(labels map[string]string, v float64) datasource.Frame {
-	return datasource.Frame{Labels: labels, Fields: []datasource.Field{
-		{Name: "Value", Type: datasource.FieldNumber, Values: []any{v}},
-	}}
+func scalar(v any) datasource.Frame {
+	return datasource.Frame{Fields: []datasource.Field{{Name: "v", Type: datasource.FieldNumber, Values: []any{v}}}}
 }
 
-var null = math.NaN()
+func valuesOf(frames []datasource.Frame) [][]any {
+	out := make([][]any, len(frames))
+	for i, f := range frames {
+		out[i] = f.Fields[len(f.Fields)-1].Values
+	}
+	return out
+}
 
-func valuesOf(t *testing.T, f datasource.Frame) []float64 {
+var window = datasource.TimeRange{From: at(0), To: at(4)}
+
+func eval(t *testing.T, e spec.Expression, inputs map[string][]datasource.Frame, limits datasource.Limits) ([]datasource.Frame, error) {
 	t.Helper()
-	field := f.Fields[len(f.Fields)-1]
-	if field.Type != datasource.FieldNumber {
-		t.Fatalf("last field is %v, want a number field", field.Type)
+	return Eval(e, inputs, window, limits)
+}
+
+func TestMathEvaluatesScalarArithmeticWithPrecedence(t *testing.T) {
+	t.Parallel()
+	inputs := map[string][]datasource.Frame{"A": {scalar(nil)}, "B": {scalar(4.0)}}
+	inf := datasource.NonFinite(math.Inf(1))
+	cases := map[string]any{
+		"1 + 2 * 3":               7.0,
+		"(1 + 2) * 3":             9.0,
+		"-2 ** 2":                 -4.0,
+		"2 ** -1":                 0.5,
+		"+5 - 10 % 3":             4.0,
+		"1e3 + .5 + 2E-1":         1000.7,
+		"1 < 2 && 2 >= 3":         0.0,
+		"0 || 2 > 1":              1.0,
+		"1 == 1":                  1.0,
+		"1 != 1":                  0.0,
+		"1 <= 1":                  1.0,
+		"!0":                      1.0,
+		"!3":                      0.0,
+		"1 / 0":                   inf,
+		"abs(-3) + ceil(1.2)":     5.0,
+		"floor(1.8) + round(2.5)": 4.0,
+		"log(1) + exp(0)":         1.0,
+		"sqrt(${B})":              2.0,
+		"is_null($A)":             1.0,
+		"is_nan($A)":              1.0,
+		"is_number(1 / 0)":        0.0,
+		"is_inf(1 / 0)":           1.0,
+		"$A > 1":                  nil,
+		"!$A":                     nil,
+		"$A + 1":                  nil,
 	}
-	out := make([]float64, len(field.Values))
-	for i, v := range field.Values {
-		if v == nil {
-			out[i] = null
+	for text, want := range cases {
+		got, err := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: text}, inputs, datasource.Limits{})
+		if err != nil {
+			t.Errorf("%s: %v", text, err)
 			continue
 		}
-		n, ok := datasource.Float(v)
-		if !ok {
-			t.Fatalf("value %d is a %T", i, v)
+		if v := valuesOf(got); len(v) != 1 || len(v[0]) != 1 || !reflect.DeepEqual(v[0][0], want) {
+			if f, ok := v[0][0].(float64); !ok || math.Abs(f-want.(float64)) > 1e-9 {
+				t.Errorf("%s = %#v, want %#v", text, v, want)
+			}
 		}
-		out[i] = n
 	}
-	return out
 }
 
-func sameValues(got, want []float64) bool {
-	return slices.EqualFunc(got, want, func(a, b float64) bool {
-		if math.IsNaN(a) || math.IsNaN(b) {
-			return math.IsNaN(a) == math.IsNaN(b)
+func TestMathRefusesMalformedText(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"1 +":       "the expression ends too early",
+		"foo(1)":    `unknown function "foo"`,
+		"abs 1":     `function "abs" needs parentheses`,
+		"abs(1":     `function "abs" takes one argument and needs a closing parenthesis`,
+		"(1":        "missing closing parenthesis",
+		"1 2":       `unexpected "2"`,
+		"1e":        `unexpected "e"`,
+		")":         `unexpected ")"`,
+		"$":         "a $ must be followed by a query ref at position 0",
+		"1 + ${A":   "a $ must be followed by a query ref at position 4",
+		"1 # 2":     `unexpected character "#" at position 2`,
+		"1.2.3":     `"1.2.3" is not a number`,
+		"(1 2)":     "missing closing parenthesis",
+		"-":         "the expression ends too early",
+		"2 ** )":    `unexpected ")"`,
+		"abs(1 +)":  `unexpected ")"`,
+		"(1 +)":     `unexpected ")"`,
+		"1 + (2 +)": `unexpected ")"`,
+	}
+	for text, want := range cases {
+		_, err := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: text}, nil, datasource.Limits{})
+		if err == nil || err.Error() != "expression failed: math: "+want || !errors.Is(err, ErrExpression) {
+			t.Errorf("%s: err = %v, want math: %s", text, err, want)
 		}
-		return math.Abs(a-b) <= 1e-9
-	})
+	}
 }
 
-var window = datasource.TimeRange{From: at(0), To: at(60)}
-
-func eval(t *testing.T, e spec.Expression, inputs map[string][]datasource.Frame) []datasource.Frame {
-	t.Helper()
-	out, err := Eval(e, inputs, window, datasource.Limits{})
+func TestMathJoinsSeriesByRelatedLabelsAndAlignsTimes(t *testing.T) {
+	t.Parallel()
+	a := map[string]string{"job": "a"}
+	b := map[string]string{"job": "b"}
+	ab := map[string]string{"job": "a", "pod": "1"}
+	inputs := map[string][]datasource.Frame{
+		"A": {timed(a, []int{0, 1, 2}, 1.0, 2.0, 3.0), timed(b, []int{0}, 10.0)},
+		"B": {timed(ab, []int{1, 2, 3}, 100.0, 200.0, 300.0)},
+		"C": {scalar(2.0)},
+	}
+	got, err := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A + $B"}, inputs, datasource.Limits{})
 	if err != nil {
-		t.Fatalf("Eval: %v", err)
+		t.Fatal(err)
 	}
-	return out
-}
-
-func TestMath(t *testing.T) {
-	a := []datasource.Frame{timed(map[string]string{"pod": "x"}, [2]float64{0, 10}, [2]float64{30, 20}, [2]float64{60, null})}
-	cases := []struct {
-		name string
-		math string
-		want []float64
-	}{
-		{"scalar times series", "$A * 2", []float64{20, 40, null}},
-		{"series minus scalar", "$A - 1", []float64{9, 19, null}},
-		{"scalar divided by series", "100 / $A", []float64{10, 5, null}},
-		{"modulo", "$A % 7", []float64{3, 6, null}},
-		{"power is right associative", "2 ** 3 ** 2", []float64{512}},
-		{"power binds tighter than unary minus", "-2 ** 2", []float64{-4}},
-		{"precedence", "1 + 2 * 3", []float64{7}},
-		{"parentheses", "(1 + 2) * 3", []float64{9}},
-		{"braced ref", "${A} + 1", []float64{11, 21, null}},
-		{"comparison gives one or zero", "$A > 15", []float64{0, 1, null}},
-		{"equality", "$A == 10", []float64{1, 0, null}},
-		{"inequality", "$A != 10", []float64{0, 1, null}},
-		{"less or equal", "$A <= 10", []float64{1, 0, null}},
-		{"and", "($A > 5) && ($A < 15)", []float64{1, 0, null}},
-		{"or", "($A < 5) || ($A > 15)", []float64{0, 1, null}},
-		{"not", "!($A > 15)", []float64{1, 0, null}},
-		{"abs", "abs(0 - $A)", []float64{10, 20, null}},
-		{"ceil", "ceil(2.1)", []float64{3}},
-		{"floor", "floor(2.9)", []float64{2}},
-		{"round", "round(2.5)", []float64{3}},
-		{"log", "log(exp(2))", []float64{2}},
-		{"sqrt", "sqrt(16)", []float64{4}},
-		{"is_null on a null point", "is_null($A)", []float64{0, 0, 1}},
-		{"is_nan on a null point", "is_nan($A)", []float64{0, 0, 1}},
-		{"is_number", "is_number($A)", []float64{1, 1, 0}},
-		{"is_inf", "is_inf(1 / 0)", []float64{1}},
-		{"division by zero is infinite", "is_inf($A / 0)", []float64{1, 1, 0}},
-		{"exponent literal", "1e2 + 0.5", []float64{100.5}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: tc.math}, map[string][]datasource.Frame{"A": a})
-			if len(out) != 1 {
-				t.Fatalf("got %d frames, want 1", len(out))
-			}
-			if got := valuesOf(t, out[0]); !sameValues(got, tc.want) {
-				t.Errorf("got %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestMathKeepsInfiniteValuesAndWritesNaNAsAGap(t *testing.T) {
-	a := []datasource.Frame{{Fields: []datasource.Field{
-		{Name: "Time", Type: datasource.FieldTime, Values: []any{at(0), at(30), at(60)}},
-		{Name: "Value", Type: datasource.FieldNumber, Values: []any{datasource.Number(math.Inf(1)), datasource.Number(math.NaN()), 4.0}},
+	want := []datasource.Frame{{Labels: ab, Fields: []datasource.Field{
+		{Name: "Time", Type: datasource.FieldTime, Values: []any{at(1), at(2)}},
+		{Name: "Value", Type: datasource.FieldNumber, Values: []any{102.0, 203.0}},
 	}}}
-	out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "0 - $A"}, map[string][]datasource.Frame{"A": a})
-	values := out[0].Fields[1].Values
-	if values[0] != datasource.NonFinite(math.Inf(-1)) || values[1] != nil || values[2] != -4.0 {
-		t.Fatalf("values = %#v", values)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("$A + $B = %+v, want %+v", got, want)
+	}
+	for text, want := range map[string][][]any{
+		"$C - $B": {{-98.0, -198.0, -298.0}},
+		"$B / $C": {{50.0, 100.0, 150.0}},
+		"$C * $C": {{4.0}},
+		"-$A":     {{-1.0, -2.0, -3.0}, {-10.0}},
+	} {
+		got, err := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: text}, inputs, datasource.Limits{})
+		if err != nil || !reflect.DeepEqual(valuesOf(got), want) {
+			t.Errorf("%s = %v, %v; want %v", text, valuesOf(got), err, want)
+		}
 	}
 }
 
-func TestMathOutputShape(t *testing.T) {
-	a := []datasource.Frame{timed(map[string]string{"pod": "x"}, [2]float64{0, 1}, [2]float64{30, 2})}
-	out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A + 1"}, map[string][]datasource.Frame{"A": a})
-	if len(out[0].Fields) != 2 || out[0].Fields[0].Type != datasource.FieldTime || out[0].Fields[1].Name != "Value" {
-		t.Fatalf("fields = %+v, want Time and Value", out[0].Fields)
+func TestMathStopsAtTheSeriesAndPointLimitsWhileJoining(t *testing.T) {
+	t.Parallel()
+	inputs := map[string][]datasource.Frame{
+		"A": {timed(nil, []int{0, 1}, 1.0, 2.0), timed(nil, []int{0, 1}, 1.0, 2.0)},
+		"B": {scalar(1.0)},
 	}
-	if out[0].Labels["pod"] != "x" {
-		t.Errorf("labels = %v, want pod=x kept", out[0].Labels)
-	}
-	if got := out[0].Fields[0].Values[1]; got != at(30) {
-		t.Errorf("second time = %v, want %v", got, at(30))
-	}
-
-	single := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$B * 2"}, map[string][]datasource.Frame{"B": {number(nil, 4)}})
-	if len(single[0].Fields) != 1 || single[0].Fields[0].Type != datasource.FieldNumber {
-		t.Errorf("a number input gives %+v, want one number field", single[0].Fields)
-	}
-}
-
-func TestMathJoinsSeries(t *testing.T) {
-	podX := map[string]string{"pod": "x"}
-	podY := map[string]string{"pod": "y"}
-	both := map[string]string{"pod": "x", "ns": "shop"}
-	t.Run("equal labels pair on timestamps", func(t *testing.T) {
-		inputs := map[string][]datasource.Frame{
-			"A": {timed(podX, [2]float64{0, 10}, [2]float64{30, 20}, [2]float64{60, 30}), timed(podY, [2]float64{0, 1}, [2]float64{30, 2})},
-			"B": {timed(podX, [2]float64{0, 2}, [2]float64{60, 3}), timed(podY, [2]float64{30, 4})},
-		}
-		out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A * $B"}, inputs)
-		if len(out) != 2 {
-			t.Fatalf("got %d series, want 2", len(out))
-		}
-		byPod := map[string][]float64{}
-		for _, f := range out {
-			byPod[f.Labels["pod"]] = valuesOf(t, f)
-		}
-		if !sameValues(byPod["x"], []float64{20, 90}) {
-			t.Errorf("x = %v, want [20 90] (only timestamps both sides have)", byPod["x"])
-		}
-		if !sameValues(byPod["y"], []float64{8}) {
-			t.Errorf("y = %v, want [8]", byPod["y"])
-		}
-	})
-	t.Run("a subset label set pairs with the larger one and the larger labels win", func(t *testing.T) {
-		inputs := map[string][]datasource.Frame{
-			"A": {timed(both, [2]float64{0, 8})},
-			"B": {timed(podX, [2]float64{0, 2})},
-			"C": {timed(nil, [2]float64{0, 4})},
-		}
-		out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A / $B / $C"}, inputs)
-		if len(out) != 1 || out[0].Labels["ns"] != "shop" || !sameValues(valuesOf(t, out[0]), []float64{1}) {
-			t.Fatalf("got %+v, want one series with ns=shop and value 1", out)
-		}
-	})
-	t.Run("unmatched series are dropped", func(t *testing.T) {
-		inputs := map[string][]datasource.Frame{
-			"A": {timed(podX, [2]float64{0, 1}), timed(podY, [2]float64{0, 2})},
-			"B": {timed(podX, [2]float64{0, 10}), timed(map[string]string{"pod": "z"}, [2]float64{0, 5})},
-		}
-		out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A + $B"}, inputs)
-		if len(out) != 1 || out[0].Labels["pod"] != "x" {
-			t.Fatalf("got %+v, want only pod x", out)
-		}
-	})
-	t.Run("a number broadcasts over every series", func(t *testing.T) {
-		inputs := map[string][]datasource.Frame{
-			"A": {timed(podX, [2]float64{0, 1}, [2]float64{30, 2}), timed(podY, [2]float64{0, 3})},
-			"B": {number(nil, 10)},
-		}
-		out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A * $B"}, inputs)
-		if len(out) != 2 {
-			t.Fatalf("got %d series, want 2", len(out))
-		}
-		if !sameValues(valuesOf(t, out[0]), []float64{10, 20}) || !sameValues(valuesOf(t, out[1]), []float64{30}) {
-			t.Errorf("values = %v and %v", valuesOf(t, out[0]), valuesOf(t, out[1]))
-		}
-	})
-	t.Run("two single series pair whatever their labels", func(t *testing.T) {
-		inputs := map[string][]datasource.Frame{
-			"A": {timed(podX, [2]float64{0, 6})},
-			"B": {timed(podY, [2]float64{0, 3})},
-		}
-		out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A / $B"}, inputs)
-		if len(out) != 1 || !sameValues(valuesOf(t, out[0]), []float64{2}) {
-			t.Fatalf("got %+v, want one series [2]", out)
-		}
-	})
-	t.Run("a null point stays null", func(t *testing.T) {
-		inputs := map[string][]datasource.Frame{
-			"A": {timed(podX, [2]float64{0, null}, [2]float64{30, 2})},
-			"B": {timed(podX, [2]float64{0, 1}, [2]float64{30, 1})},
-		}
-		out := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: "$A + $B"}, inputs)
-		if !sameValues(valuesOf(t, out[0]), []float64{null, 3}) {
-			t.Errorf("got %v", valuesOf(t, out[0]))
-		}
-	})
-}
-
-func TestMathErrors(t *testing.T) {
-	a := map[string][]datasource.Frame{"A": {timed(nil, [2]float64{0, 1})}}
 	cases := []struct {
-		name string
-		math string
-		in   map[string][]datasource.Frame
+		limits datasource.Limits
+		want   string
 	}{
-		{"unknown function", "sin($A)", a},
-		{"function without parentheses", "abs $A", a},
-		{"unbalanced parenthesis", "($A + 1", a},
-		{"trailing operator", "$A +", a},
-		{"stray character", "$A @ 1", a},
-		{"lonely dollar", "$ + 1", a},
-		{"bad number", "1.2.3", a},
-		{"missing input", "$B + 1", a},
-		{"two arguments", "abs(1, 2)", a},
+		{datasource.Limits{MaxSeries: 1}, "query limit exceeded: series limit exceeded: expression produced more than 1 series"},
+		{datasource.Limits{MaxPoints: 3}, "query limit exceeded: points limit exceeded: expression produced more than 3 points"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := Eval(spec.Expression{Type: spec.ExpressionMath, Math: tc.math}, tc.in, window, datasource.Limits{})
-			if !errors.Is(err, ErrExpression) {
-				t.Fatalf("err = %v, want ErrExpression", err)
+	for _, text := range []string{"$A + $B", "-($A + $B)", "abs($A + $B)", "($A + $B) * 2", "2 * ($A + $B)", "-$A"} {
+		for _, c := range cases {
+			_, err := eval(t, spec.Expression{Type: spec.ExpressionMath, Math: text}, inputs, c.limits)
+			if err == nil || err.Error() != c.want || !errors.Is(err, datasource.ErrLimitExceeded) {
+				t.Errorf("%s with %+v: err = %v, want %s", text, c.limits, err, c.want)
 			}
-		})
-	}
-}
-
-func TestMathLimits(t *testing.T) {
-	var frames []datasource.Frame
-	for i := 0; i < 5; i++ {
-		frames = append(frames, timed(map[string]string{"n": string(rune('a' + i))}, [2]float64{0, 1}))
-	}
-	inputs := map[string][]datasource.Frame{"A": frames, "B": {number(nil, 1)}}
-	_, err := Eval(spec.Expression{Type: spec.ExpressionMath, Math: "$A + $B"}, inputs, window, datasource.Limits{MaxSeries: 3})
-	if !errors.Is(err, datasource.ErrLimitExceeded) {
-		t.Fatalf("err = %v, want ErrLimitExceeded", err)
-	}
-	_, err = Eval(spec.Expression{Type: spec.ExpressionMath, Math: "$A + $B"}, inputs, window, datasource.Limits{MaxPoints: 2})
-	if !errors.Is(err, datasource.ErrLimitExceeded) {
-		t.Fatalf("points: err = %v, want ErrLimitExceeded", err)
-	}
-}
-
-func TestInputShape(t *testing.T) {
-	table := datasource.Frame{Fields: []datasource.Field{{Name: "v", Type: datasource.FieldNumber, Values: []any{1.0, 2.0}}}}
-	badTime := datasource.Frame{Fields: []datasource.Field{
-		{Name: "Time", Type: datasource.FieldTime, Values: []any{1.0}},
-		{Name: "Value", Type: datasource.FieldNumber, Values: []any{1.0}},
-	}}
-	badNumber := datasource.Frame{Fields: []datasource.Field{{Name: "v", Type: datasource.FieldNumber, Values: []any{"x"}}}}
-	for name, frame := range map[string]datasource.Frame{"table": table, "bad time": badTime, "bad number": badNumber} {
-		t.Run(name, func(t *testing.T) {
-			_, err := Eval(spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "sum"}, map[string][]datasource.Frame{"A": {frame}}, window, datasource.Limits{})
-			if !errors.Is(err, ErrExpression) {
-				t.Fatalf("err = %v, want ErrExpression", err)
-			}
-		})
-	}
-	_, err := Eval(spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "sum"}, nil, window, datasource.Limits{})
-	if !errors.Is(err, ErrExpression) {
-		t.Errorf("missing input: err = %v, want ErrExpression", err)
-	}
-	_, err = Eval(spec.Expression{Type: "sql"}, nil, window, datasource.Limits{})
-	if !errors.Is(err, ErrExpression) {
-		t.Errorf("unknown type: err = %v, want ErrExpression", err)
-	}
-}
-
-func TestReduce(t *testing.T) {
-	frame := timed(map[string]string{"pod": "x"}, [2]float64{0, 4}, [2]float64{10, 1}, [2]float64{20, 3}, [2]float64{30, 2})
-	replace := 0.0
-	cases := []struct {
-		reducer string
-		want    float64
-	}{
-		{"mean", 2.5}, {"min", 1}, {"max", 4}, {"sum", 10}, {"count", 4}, {"last", 2}, {"median", 2.5},
-	}
-	for _, tc := range cases {
-		t.Run(tc.reducer, func(t *testing.T) {
-			out := eval(t, spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: tc.reducer}, map[string][]datasource.Frame{"A": {frame}})
-			if len(out) != 1 || len(out[0].Fields) != 1 {
-				t.Fatalf("got %+v, want one frame with one field", out)
-			}
-			if got := valuesOf(t, out[0]); !sameValues(got, []float64{tc.want}) {
-				t.Errorf("got %v, want %v", got, tc.want)
-			}
-			if out[0].Labels["pod"] != "x" {
-				t.Errorf("labels = %v, want pod=x", out[0].Labels)
-			}
-		})
-	}
-	t.Run("odd median", func(t *testing.T) {
-		f := timed(nil, [2]float64{0, 5}, [2]float64{10, 1}, [2]float64{20, 3})
-		out := eval(t, spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "median"}, map[string][]datasource.Frame{"A": {f}})
-		if got := valuesOf(t, out[0]); !sameValues(got, []float64{3}) {
-			t.Errorf("got %v", got)
 		}
-	})
+	}
+}
 
-	withNull := timed(nil, [2]float64{0, 4}, [2]float64{10, null}, [2]float64{20, 2})
-	modes := []struct {
-		name string
+func TestReduceAppliesTheModeThenTheReducer(t *testing.T) {
+	t.Parallel()
+	seven := 7.0
+	inputs := map[string][]datasource.Frame{
+		"A": {timed(map[string]string{"k": "v"}, []int{0, 1, 2, 3}, 4.0, nil, 1.0, datasource.NonFinite(math.Inf(1)))},
+		"B": {timed(nil, []int{0, 1, 2, 3}, 4.0, 1.0, 3.0, 2.0)},
+		"E": {timed(nil, nil)},
+		"O": {timed(nil, []int{0, 1, 2}, 3.0, 1.0, 2.0)},
+	}
+	cases := []struct {
 		e    spec.Expression
-		want float64
+		want any
 	}{
-		{"default is strict", spec.Expression{Reducer: "sum"}, null},
-		{"strict", spec.Expression{Reducer: "sum", Mode: "strict"}, null},
-		{"strict count", spec.Expression{Reducer: "count", Mode: "strict"}, null},
-		{"drop sum", spec.Expression{Reducer: "sum", Mode: "dropNonNumbers"}, 6},
-		{"drop count", spec.Expression{Reducer: "count", Mode: "dropNonNumbers"}, 2},
-		{"drop mean", spec.Expression{Reducer: "mean", Mode: "dropNonNumbers"}, 3},
-		{"replace sum", spec.Expression{Reducer: "sum", Mode: "replaceNonNumbers", ReplaceWith: &replace}, 6},
-		{"replace count", spec.Expression{Reducer: "count", Mode: "replaceNonNumbers", ReplaceWith: &replace}, 3},
-		{"replace min", spec.Expression{Reducer: "min", Mode: "replaceNonNumbers", ReplaceWith: &replace}, 0},
+		{spec.Expression{Input: "A", Reducer: "mean"}, nil},
+		{spec.Expression{Input: "A", Reducer: "sum", Mode: "dropNonNumbers"}, 5.0},
+		{spec.Expression{Input: "A", Reducer: "count", Mode: "dropNonNumbers"}, 2.0},
+		{spec.Expression{Input: "A", Reducer: "max", Mode: spec.ModeReplaceNonNumbers, ReplaceWith: &seven}, 7.0},
+		{spec.Expression{Input: "B", Reducer: "mean", Mode: "strict"}, 2.5},
+		{spec.Expression{Input: "B", Reducer: "min"}, 1.0},
+		{spec.Expression{Input: "B", Reducer: "last"}, 2.0},
+		{spec.Expression{Input: "B", Reducer: "median"}, 2.5},
+		{spec.Expression{Input: "A", Reducer: "median", Mode: spec.ModeReplaceNonNumbers, ReplaceWith: &seven}, 5.5},
+		{spec.Expression{Input: "O", Reducer: "median"}, 2.0},
+		{spec.Expression{Input: "B", Reducer: "mode"}, nil},
+		{spec.Expression{Input: "E", Reducer: "mean"}, nil},
+		{spec.Expression{Input: "E", Reducer: "sum"}, 0.0},
 	}
-	for _, tc := range modes {
-		t.Run(tc.name, func(t *testing.T) {
-			tc.e.Type, tc.e.Input = spec.ExpressionReduce, "A"
-			out := eval(t, tc.e, map[string][]datasource.Frame{"A": {withNull}})
-			if got := valuesOf(t, out[0]); !sameValues(got, []float64{tc.want}) {
-				t.Errorf("got %v, want %v", got, tc.want)
-			}
-		})
+	for _, c := range cases {
+		c.e.Type = spec.ExpressionReduce
+		got, err := eval(t, c.e, inputs, datasource.Limits{})
+		if err != nil || len(got) != 1 || len(got[0].Fields) != 1 || !reflect.DeepEqual(got[0].Fields[0].Values, []any{c.want}) {
+			t.Errorf("%+v = %+v, %v; want %v", c.e, got, err, c.want)
+		}
 	}
-
-	t.Run("empty series", func(t *testing.T) {
-		empty := timed(nil)
-		for reducer, want := range map[string]float64{"sum": 0, "count": 0, "mean": null, "max": null, "last": null, "median": null} {
-			out := eval(t, spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: reducer}, map[string][]datasource.Frame{"A": {empty}})
-			if got := valuesOf(t, out[0]); !sameValues(got, []float64{want}) {
-				t.Errorf("%s: got %v, want %v", reducer, got, want)
-			}
-		}
-	})
-	t.Run("replace without a value fails", func(t *testing.T) {
-		_, err := Eval(spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "sum", Mode: "replaceNonNumbers"}, map[string][]datasource.Frame{"A": {withNull}}, window, datasource.Limits{})
-		if !errors.Is(err, ErrExpression) {
-			t.Errorf("err = %v, want ErrExpression", err)
-		}
-	})
-	t.Run("one frame per input series", func(t *testing.T) {
-		in := map[string][]datasource.Frame{"A": {timed(map[string]string{"pod": "x"}, [2]float64{0, 1}), timed(map[string]string{"pod": "y"}, [2]float64{0, 2})}}
-		out := eval(t, spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "max"}, in)
-		if len(out) != 2 || out[1].Labels["pod"] != "y" {
-			t.Errorf("got %+v", out)
-		}
-	})
-	t.Run("a number input reduces to itself", func(t *testing.T) {
-		out := eval(t, spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "sum"}, map[string][]datasource.Frame{"A": {number(nil, 7)}})
-		if got := valuesOf(t, out[0]); !sameValues(got, []float64{7}) {
-			t.Errorf("got %v", got)
-		}
-	})
+	got, _ := eval(t, spec.Expression{Type: spec.ExpressionReduce, Input: "A", Reducer: "last", Mode: "dropNonNumbers"}, inputs, datasource.Limits{})
+	if want := []datasource.Frame{{Name: "s", Labels: map[string]string{"k": "v"}, Fields: []datasource.Field{{Name: "Value", Type: datasource.FieldNumber, Values: []any{1.0}}}}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("reduce keeps name and labels: %+v", got)
+	}
 }
 
-func TestResample(t *testing.T) {
-	frame := timed(map[string]string{"pod": "x"},
-		[2]float64{0, 1}, [2]float64{10, 3},
-		[2]float64{40, 8}, [2]float64{50, 4},
-	)
-	cases := []struct {
-		name       string
-		down, up   string
-		wantValues []float64
-	}{
-		{"mean pad", "mean", "pad", []float64{2, 2, 6, 6}},
-		{"min backfill", "min", "backfill", []float64{1, 4, 4, null}},
-		{"max fillNA", "max", "fillNA", []float64{3, null, 8, null}},
-		{"sum pad", "sum", "pad", []float64{4, 4, 12, 12}},
-		{"last fillNA", "last", "fillNA", []float64{3, null, 4, null}},
+func TestResampleBucketsByWindowAndFillsGaps(t *testing.T) {
+	t.Parallel()
+	inputs := map[string][]datasource.Frame{
+		"A": {timed(nil, []int{-1, 0, 0, 2, 2, 5}, 9.0, 1.0, 3.0, 2.0, nil, 9.0)},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			out := eval(t, spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "20s", Downsampler: tc.down, Upsampler: tc.up}, map[string][]datasource.Frame{"A": {frame}})
-			if len(out) != 1 {
-				t.Fatalf("got %d frames", len(out))
-			}
-			times := out[0].Fields[0].Values
-			if len(times) != 4 || times[0] != at(0) || times[3] != at(60) {
-				t.Fatalf("times = %v, want 0s, 20s, 40s, 60s", times)
-			}
-			if got := valuesOf(t, out[0]); !sameValues(got, tc.wantValues) {
-				t.Errorf("got %v, want %v", got, tc.wantValues)
-			}
-		})
+	cases := map[[2]string][]any{
+		{"", ""}:            {2.0, nil, 2.0, nil, nil},
+		{"min", "pad"}:      {1.0, 1.0, 2.0, 2.0, 2.0},
+		{"max", "backfill"}: {3.0, 2.0, 2.0, nil, nil},
+		{"sum", ""}:         {4.0, nil, 2.0, nil, nil},
+		{"last", ""}:        {3.0, nil, 2.0, nil, nil},
 	}
-	t.Run("upsampling into more points", func(t *testing.T) {
-		coarse := timed(nil, [2]float64{0, 10}, [2]float64{60, 20})
-		out := eval(t, spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "30s", Downsampler: "mean", Upsampler: "pad"}, map[string][]datasource.Frame{"A": {coarse}})
-		if got := valuesOf(t, out[0]); !sameValues(got, []float64{10, 10, 20}) {
-			t.Errorf("got %v", got)
+	for mode, want := range cases {
+		e := spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "1m", Downsampler: mode[0], Upsampler: mode[1]}
+		got, err := eval(t, e, inputs, datasource.Limits{})
+		if err != nil || !reflect.DeepEqual(valuesOf(got), [][]any{want}) {
+			t.Errorf("%v = %v, %v; want %v", mode, valuesOf(got), err, want)
 		}
-	})
-	t.Run("points outside the range are ignored", func(t *testing.T) {
-		wide := timed(nil, [2]float64{-30, 100}, [2]float64{0, 1}, [2]float64{90, 100})
-		out := eval(t, spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "1m", Downsampler: "sum", Upsampler: "fillNA"}, map[string][]datasource.Frame{"A": {wide}})
-		if got := valuesOf(t, out[0]); !sameValues(got, []float64{1, null}) {
-			t.Errorf("got %v", got)
+		if err == nil && !reflect.DeepEqual(got[0].Fields[0].Values, []any{at(0), at(1), at(2), at(3), at(4)}) {
+			t.Errorf("%v times = %v", mode, got[0].Fields[0].Values)
 		}
-	})
-	t.Run("null points do not count", func(t *testing.T) {
-		gappy := timed(nil, [2]float64{0, null}, [2]float64{10, 5})
-		out := eval(t, spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "30s", Downsampler: "mean", Upsampler: "fillNA"}, map[string][]datasource.Frame{"A": {gappy}})
-		if got := valuesOf(t, out[0]); !sameValues(got, []float64{5, null, null}) {
-			t.Errorf("got %v", got)
-		}
-	})
-	t.Run("a number cannot be resampled", func(t *testing.T) {
-		_, err := Eval(spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "20s", Downsampler: "mean", Upsampler: "pad"}, map[string][]datasource.Frame{"A": {number(nil, 1)}}, window, datasource.Limits{})
-		if !errors.Is(err, ErrExpression) {
-			t.Errorf("err = %v, want ErrExpression", err)
-		}
-	})
-	t.Run("too many buckets hits the points limit", func(t *testing.T) {
-		_, err := Eval(spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "1ms", Downsampler: "mean", Upsampler: "pad"}, map[string][]datasource.Frame{"A": {frame}}, window, datasource.Limits{MaxPoints: 1000})
-		if !errors.Is(err, datasource.ErrLimitExceeded) {
-			t.Errorf("err = %v, want ErrLimitExceeded", err)
-		}
-	})
-	t.Run("an unusable range fails", func(t *testing.T) {
-		_, err := Eval(spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "20s", Downsampler: "mean", Upsampler: "pad"}, map[string][]datasource.Frame{"A": {frame}}, datasource.TimeRange{}, datasource.Limits{})
-		if !errors.Is(err, ErrExpression) {
-			t.Errorf("err = %v, want ErrExpression", err)
-		}
-	})
+	}
+	odd, err := Eval(spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "2m"}, inputs,
+		datasource.TimeRange{From: at(0), To: at(5)}, datasource.Limits{})
+	if err != nil || !reflect.DeepEqual(valuesOf(odd), [][]any{{2.0, 2.0, 9.0}}) {
+		t.Errorf("2m resample = %v, %v", valuesOf(odd), err)
+	}
 }
 
-func TestThreshold(t *testing.T) {
-	frame := timed(map[string]string{"pod": "x"}, [2]float64{0, 1}, [2]float64{10, 2}, [2]float64{20, 3}, [2]float64{30, 4}, [2]float64{40, null})
-	cases := []struct {
-		evaluator string
-		params    []float64
-		want      []float64
+func TestThresholdComparesEachValue(t *testing.T) {
+	t.Parallel()
+	inputs := map[string][]datasource.Frame{"A": {timed(nil, []int{0, 1, 2, 3, 4}, 1.0, 2.0, 3.0, 4.0, nil)}}
+	cases := map[string]struct {
+		params []float64
+		want   []any
 	}{
-		{"gt", []float64{2}, []float64{0, 0, 1, 1, null}},
-		{"lt", []float64{2}, []float64{1, 0, 0, 0, null}},
-		{"withinRange", []float64{2, 4}, []float64{0, 0, 1, 0, null}},
-		{"outsideRange", []float64{2, 4}, []float64{1, 0, 0, 0, null}},
-		{"withinRangeIncluded", []float64{2, 4}, []float64{0, 1, 1, 1, null}},
-		{"outsideRangeIncluded", []float64{2, 4}, []float64{1, 1, 0, 1, null}},
-		{"withinRange", []float64{4, 2}, []float64{0, 0, 1, 0, null}},
+		"gt":                   {[]float64{2}, []any{0.0, 0.0, 1.0, 1.0, nil}},
+		"lt":                   {[]float64{2}, []any{1.0, 0.0, 0.0, 0.0, nil}},
+		"withinRange":          {[]float64{3, 1}, []any{0.0, 1.0, 0.0, 0.0, nil}},
+		"outsideRange":         {[]float64{2, 3}, []any{1.0, 0.0, 0.0, 1.0, nil}},
+		"withinRangeIncluded":  {[]float64{2, 3}, []any{0.0, 1.0, 1.0, 0.0, nil}},
+		"outsideRangeIncluded": {[]float64{2, 3}, []any{1.0, 1.0, 1.0, 1.0, nil}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.evaluator, func(t *testing.T) {
-			out := eval(t, spec.Expression{Type: spec.ExpressionThreshold, Input: "A", Evaluator: tc.evaluator, Params: tc.params}, map[string][]datasource.Frame{"A": {frame}})
-			if got := valuesOf(t, out[0]); !sameValues(got, tc.want) {
-				t.Errorf("got %v, want %v", got, tc.want)
-			}
-			if len(out[0].Fields) != 2 || out[0].Labels["pod"] != "x" {
-				t.Errorf("shape = %+v labels %v, want time and value with pod=x", out[0].Fields, out[0].Labels)
-			}
-		})
-	}
-	t.Run("wrong parameter count fails", func(t *testing.T) {
-		_, err := Eval(spec.Expression{Type: spec.ExpressionThreshold, Input: "A", Evaluator: "gt", Params: []float64{1, 2}}, map[string][]datasource.Frame{"A": {frame}}, window, datasource.Limits{})
-		if !errors.Is(err, ErrExpression) {
-			t.Errorf("err = %v, want ErrExpression", err)
+	for evaluator, c := range cases {
+		e := spec.Expression{Type: spec.ExpressionThreshold, Input: "A", Evaluator: evaluator, Params: c.params}
+		got, err := eval(t, e, inputs, datasource.Limits{})
+		if err != nil || !reflect.DeepEqual(valuesOf(got), [][]any{c.want}) {
+			t.Errorf("%s = %v, %v; want %v", evaluator, valuesOf(got), err, c.want)
 		}
-	})
+	}
+}
+
+func TestEvalRefusesBadExpressionsAndInputs(t *testing.T) {
+	t.Parallel()
+	inputs := map[string][]datasource.Frame{
+		"A":     {timed(nil, []int{0, 1}, 1.0, 2.0)},
+		"N":     {scalar(1.0)},
+		"Text":  {scalar("x")},
+		"Short": {{Fields: []datasource.Field{{Name: "t", Type: datasource.FieldTime, Values: []any{at(0)}}, {Type: datasource.FieldNumber, Values: []any{1.0, 2.0}}}}},
+		"BadT":  {{Fields: []datasource.Field{{Name: "t", Type: datasource.FieldTime, Values: []any{"x"}}, {Type: datasource.FieldNumber, Values: []any{1.0}}}}},
+		"Table": {{Fields: []datasource.Field{{Type: datasource.FieldNumber, Values: []any{1.0, 2.0}}}}},
+	}
+	cases := []struct {
+		e    spec.Expression
+		want string
+	}{
+		{spec.Expression{Type: "sql"}, `expression failed: unknown expression type "sql"`},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "Z"}, `expression failed: input "Z" is not available`},
+		{spec.Expression{Type: spec.ExpressionMath, Math: "$Z + 1"}, `expression failed: input "Z" is not available`},
+		{spec.Expression{Type: spec.ExpressionMath, Math: "$Text + 1"}, `expression failed: input "Text": a number field holds a string value`},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "Short"}, `expression failed: input "Short": time field "t" has 1 values for 2 numbers`},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "BadT"}, `expression failed: input "BadT": time field "t" holds a string value`},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "Table"}, `expression failed: input "Table" is a table, not a time series or a number`},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "A", Mode: "clamp"}, `expression failed: reduce: unknown mode "clamp"`},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "A", Mode: spec.ModeReplaceNonNumbers}, "expression failed: reduce: mode replaceNonNumbers needs replaceWith"},
+		{spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "soon"}, `expression failed: resample: "soon" is not a valid interval`},
+		{spec.Expression{Type: spec.ExpressionResample, Input: "N", Window: "1m"}, "expression failed: resample: input must be a time series, not a single number"},
+		{spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "1s"}, "query limit exceeded: points limit exceeded: resampling every 1s would produce more than 100 points"},
+		{spec.Expression{Type: spec.ExpressionThreshold, Input: "A", Evaluator: "gt"}, "expression failed: threshold: gt takes 1 parameters"},
+		{spec.Expression{Type: spec.ExpressionThreshold, Input: "A", Evaluator: "near", Params: []float64{1, 2}}, `expression failed: threshold: unknown evaluator "near"`},
+	}
+	for _, c := range cases {
+		_, err := eval(t, c.e, inputs, datasource.Limits{MaxPoints: 100})
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%+v: err = %v, want %s", c.e, err, c.want)
+		}
+	}
+	_, err := Eval(spec.Expression{Type: spec.ExpressionResample, Input: "A", Window: "1m"}, inputs, datasource.TimeRange{}, datasource.Limits{})
+	if err == nil || err.Error() != "expression failed: resample: the time range is not usable" {
+		t.Errorf("zero range: err = %v", err)
+	}
 }

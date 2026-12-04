@@ -15,7 +15,7 @@ function luminance([red, green, blue]: Rgb): number {
   return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
 }
 
-export function contrastRatio(a: Rgb, b: Rgb): number {
+function contrastRatio(a: Rgb, b: Rgb): number {
   const lighter = Math.max(luminance(a), luminance(b))
   const darker = Math.min(luminance(a), luminance(b))
   return (lighter + 0.05) / (darker + 0.05)
@@ -43,7 +43,7 @@ function channels(
   return [read(red), read(green), read(blue)]
 }
 
-export function parseRgb(normalized: string): Rgb | null {
+function parseRgb(normalized: string): Rgb | null {
   const hexMatch = hex.exec(normalized.trim())
   if (hexMatch) return channels(hexMatch, (part) => parseInt(part, 16))
   const match = functional.exec(normalized.trim())

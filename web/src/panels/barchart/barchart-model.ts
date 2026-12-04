@@ -126,11 +126,11 @@ export type BarOptions = {
   valueSize: number
 }
 
-export const maxCategories = 500
+const maxCategories = 500
 const defaultValueSize = 12
-export const noCategoriesReason =
+const noCategoriesReason =
   "A bar chart needs a text or time field for its categories."
-export const truncatedNote = `Showing the first ${maxCategories} categories.`
+const truncatedNote = `Showing the first ${maxCategories} categories.`
 
 function numberOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined
@@ -166,7 +166,7 @@ export function barOptions(display: Record<string, unknown>): BarOptions {
   }
 }
 
-export function orientationOf(
+function orientationOf(
   display: Record<string, unknown>,
   size: { width: number; height: number }
 ): Orientation {
@@ -851,7 +851,7 @@ export function axisTicks(
   return { min: ticks[0] ?? min, max: ticks.at(-1) ?? max, ticks }
 }
 
-export function labelStride(
+function labelStride(
   count: number,
   length: number,
   labelLength: number
@@ -860,7 +860,7 @@ export function labelStride(
   return Math.max(1, Math.ceil(labelLength / (length / count)))
 }
 
-export function labelStep(
+function labelStep(
   count: number,
   length: number,
   autoLabelLength: number,

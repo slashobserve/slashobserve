@@ -1,6 +1,6 @@
 import { staleNoticeOf, type FailingQuery } from "./panel-stale"
 
-export function unappliedNotice(
+function unappliedNotice(
   keys: readonly string[] | undefined
 ): string | undefined {
   if (keys === undefined || keys.length === 0) return undefined

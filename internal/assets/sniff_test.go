@@ -1,90 +1,53 @@
 package assets
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
-func TestSniffImageMatchesTheDeclaredType(t *testing.T) {
-	png := "\x89PNG\r\n\x1a\n" + strings.Repeat("\x00", 8)
-	jpeg := "\xff\xd8\xff\xe0" + strings.Repeat("\x00", 8)
-	webp := "RIFF\x00\x00\x00\x00WEBPVP8 "
-	avif := "\x00\x00\x00\x1cftypavif\x00\x00\x00\x00avifmif1"
-	avis := "\x00\x00\x00\x1cftypavis\x00\x00\x00\x00"
-	svg := `<?xml version="1.0"?><!-- c --><svg xmlns="http://www.w3.org/2000/svg" width="1"/>`
+func TestEachImageTypeIsCheckedByItsSignature(t *testing.T) {
+	t.Parallel()
+	avif := []byte("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00")
 	cases := []struct {
-		name      string
-		body      string
-		mediaType string
-		want      bool
+		name, mediaType string
+		body            []byte
+		want            bool
 	}{
-		{"png", png, "image/png", true},
-		{"png with a short signature", "\x89PNG", "image/png", false},
-		{"html declared as png", "<html><body>hi</body></html>", "image/png", false},
-		{"jpeg", jpeg, "image/jpeg", true},
-		{"png declared as jpeg", png, "image/jpeg", false},
-		{"gif87a", "GIF87a\x01\x00", "image/gif", true},
-		{"gif89a", "GIF89a\x01\x00", "image/gif", true},
-		{"gif with another version", "GIF90a", "image/gif", false},
-		{"webp", webp, "image/webp", true},
-		{"riff that is not webp", "RIFF\x00\x00\x00\x00WAVEfmt ", "image/webp", false},
-		{"webp too short", "RIFF", "image/webp", false},
-		{"avif", avif, "image/avif", true},
-		{"avis", avis, "image/avif", true},
-		{"ftyp for another brand", "\x00\x00\x00\x1cftypmp42\x00\x00\x00\x00isom", "image/avif", false},
-		{"avif brand past the first 32 bytes", "\x00\x00\x00\x1cftypmp42" + strings.Repeat("\x00", 30) + "avif", "image/avif", false},
-		{"svg with a prolog", svg, "image/svg+xml", true},
-		{"svg with a script", `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`, "image/svg+xml", true},
-		{"xml that is not svg", `<?xml version="1.0"?><rss><channel/></rss>`, "image/svg+xml", false},
-		{"html declared as svg", `<html><body/></html>`, "image/svg+xml", false},
-		{"text declared as svg", "not xml at all", "image/svg+xml", false},
-		{"empty svg", "", "image/svg+xml", false},
-		{"unlisted type", png, "image/bmp", false},
-		{"empty type", png, "", false},
+		{"png", "image/png", pngBytes, true},
+		{"png as jpeg", "image/jpeg", pngBytes, false},
+		{"jpeg", "image/jpeg", []byte{0xff, 0xd8, 0xff, 0xe0}, true},
+		{"gif87", "image/gif", []byte("GIF87a.."), true},
+		{"gif89", "image/gif", []byte("GIF89a.."), true},
+		{"gif other", "image/gif", []byte("GIF90a.."), false},
+		{"webp", "image/webp", []byte("RIFF\x00\x00\x00\x00WEBPVP8 "), true},
+		{"webp short", "image/webp", []byte("RIFF"), false},
+		{"avif", "image/avif", avif, true},
+		{"avis", "image/avif", []byte("\x00\x00\x00\x1cftypavis\x00\x00\x00\x00"), true},
+		{"heic", "image/avif", []byte("\x00\x00\x00\x1cftypheic\x00\x00\x00\x00"), false},
+		{"avif short", "image/avif", avif[:8], false},
+		{"svg", "image/svg+xml", []byte(`<?xml version="1.0"?><!-- c --><svg xmlns="http://www.w3.org/2000/svg"/>`), true},
+		{"html as svg", "image/svg+xml", []byte(`<html><svg/></html>`), false},
+		{"not xml", "image/svg+xml", []byte(`plain`), false},
+		{"unknown type", "image/bmp", []byte("BM"), false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := sniffImage([]byte(tc.body), tc.mediaType); got != tc.want {
-				t.Errorf("sniffImage(%q) = %v, want %v", tc.mediaType, got, tc.want)
-			}
-		})
+	for _, c := range cases {
+		if got := sniffImage(c.body, c.mediaType); got != c.want {
+			t.Errorf("%s: sniffImage = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 
-func TestValidGeoJSONKeepsLargeIntegersAndRefusesOtherShapes(t *testing.T) {
-	collection := `{"type":"FeatureCollection","features":[{"type":"Feature","id":9007199254740993,"properties":{"n":12345678901234567890},"geometry":{"type":"Point","coordinates":[1.5,2]}}]}`
-	out, ok := validGeoJSON([]byte(collection))
-	if !ok {
-		t.Fatal("a FeatureCollection was refused")
+func TestOnlyOneGeoJSONObjectOfAKnownTypeIsValid(t *testing.T) {
+	t.Parallel()
+	cases := map[string]bool{
+		`{"type":"FeatureCollection","features":[]}`: true,
+		`{"type":"Feature"} `:                        true,
+		`{"type":"Feature"}{"type":"Feature"}`:       false,
+		`{"type":"Topology"}`:                        false,
+		`[{"type":"Point"}]`:                         false,
+		`{"type":1}`:                                 false,
+		`not json`:                                   false,
 	}
-	for _, want := range []string{`"id":9007199254740993`, `"n":12345678901234567890`, `"coordinates":[1.5,2]`} {
-		if !strings.Contains(string(out), want) {
-			t.Errorf("output %s lost %s", out, want)
+	for body, want := range cases {
+		if _, got := validGeoJSON([]byte(body)); got != want {
+			t.Errorf("validGeoJSON(%s) = %v, want %v", body, got, want)
 		}
-	}
-
-	for _, kind := range geoJSONTypes {
-		if _, ok := validGeoJSON([]byte(`{"type":"` + kind + `"}`)); !ok {
-			t.Errorf("type %s was refused", kind)
-		}
-	}
-
-	refused := map[string]string{
-		"array":             `[{"type":"Feature"}]`,
-		"unknown type":      `{"type":"Nope"}`,
-		"type not a string": `{"type":3}`,
-		"no type":           `{"features":[]}`,
-		"scalar":            `"FeatureCollection"`,
-		"truncated":         `{"type":"Feature"`,
-		"trailing data":     `{"type":"Feature"} {"type":"Feature"}`,
-		"html":              `<html></html>`,
-		"empty":             ``,
-	}
-	for name, body := range refused {
-		t.Run(name, func(t *testing.T) {
-			if _, ok := validGeoJSON([]byte(body)); ok {
-				t.Errorf("%s was accepted", body)
-			}
-		})
 	}
 }

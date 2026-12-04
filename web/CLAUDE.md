@@ -37,7 +37,8 @@ Playwright specs in `web/e2e` follow `e2e/CLAUDE.md`.
 - Every `localStorage` key comes from `scopedKey` (`src/lib/scoped-storage.ts`); recents and prompt history never reach the server.
 - Import JSON never enters a query key, the address, history state or storage; it lives only in the import page's state.
 - HTML reaches the page only through the one sanitizing schema in `src/panels/text/html.tsx`; no LLM-written HTML or JS is ever rendered.
-- A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); agent text renders backtick code spans as code and everything else literally, so links, images and headings never render.
+- A person's comment renders Markdown through `commentRehypePlugins` (no raw HTML); an agent's comment text renders backtick code spans as code and everything else literally, so links, images and headings never render.
+- A finding's Markdown renders through `FindingMarkdown`; an agent's uses `commentRehypePlugins` and turns every image into a link to its source, so no image an agent chose ever loads.
 - Who made a change is the server's `actor.label` and `actor.client`; `src/lib/origin.ts` adds only the words Web, CLI and API.
 - `src/observe/request-actions.tsx` is the only place Cancel, Stop and Continue render, from `allowed_actions`, `can_cancel`, `state` and `result_kind`; the browser never derives them from other fields.
 - Every build read goes through `readBuild` (`src/observe/build.ts`), which treats a 404 `not_found` as a finished run when `buildBecameVersion` says the build is becoming a version or a proposal.

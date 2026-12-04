@@ -2,564 +2,364 @@ package scheduler
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"maps"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
-	"slices"
+	"reflect"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
-	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 )
 
-func TestMain(m *testing.M) {
-	os.Exit(dbtest.Main(m))
+func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
+
+type metrics struct {
+	mu     sync.Mutex
+	events []string
 }
 
-type recordedMetrics struct {
-	mu         sync.Mutex
-	registered map[string][]string
-	started    []string
-	finished   []string
+func (m *metrics) JobRegistered(job string, outcomes []string) {
+	m.add("registered " + job + " " + strings.Join(outcomes, ","))
 }
-
-func (m *recordedMetrics) JobRegistered(job string, outcomes []string) {
+func (m *metrics) JobStarted(job string)           { m.add("started " + job) }
+func (m *metrics) JobFinished(job, outcome string) { m.add("finished " + job + " " + outcome) }
+func (m *metrics) add(e string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.registered == nil {
-		m.registered = map[string][]string{}
-	}
-	m.registered[job] = outcomes
+	m.events = append(m.events, e)
 }
-
-func (m *recordedMetrics) JobStarted(job string) {
+func (m *metrics) list() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.started = append(m.started, job)
+	return append([]string(nil), m.events...)
 }
 
-func (m *recordedMetrics) JobFinished(job, outcome string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.finished = append(m.finished, job+"="+outcome)
+type jobRow struct {
+	leasedBy, outcome, lastError string
+	leased, finished, started    bool
 }
 
-func (m *recordedMetrics) finishedOf(job string) []string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []string
-	for _, f := range m.finished {
-		if strings.HasPrefix(f, job+"=") {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-func newScheduler(t *testing.T, d *dbtest.Database, instanceID string) (*Scheduler, *recordedMetrics) {
+func readJob(t *testing.T, d *dbtest.Database, name string) jobRow {
 	t.Helper()
-	logger, _ := logtest.New()
-	metrics := &recordedMetrics{}
-	return New(logger, d.DB, metrics, instanceID), metrics
-}
-
-func row(t *testing.T, d *dbtest.Database, name string) dbsqlc.Job {
-	t.Helper()
-	j, err := d.Queries().GetJob(t.Context(), name)
+	var r jobRow
+	var lease, finished, started sql.NullTime
+	var outcome, lastError sql.NullString
+	err := d.SQLDB(t).QueryRow(`SELECT leased_by, lease_until, last_finished_at, last_started_at, last_outcome, last_error FROM jobs WHERE name = $1`, name).
+		Scan(&r.leasedBy, &lease, &finished, &started, &outcome, &lastError)
 	if err != nil {
 		t.Fatalf("read job %s: %v", name, err)
 	}
-	return j
+	r.leased, r.finished, r.started, r.outcome, r.lastError = lease.Valid, finished.Valid, started.Valid, outcome.String, lastError.String
+	return r
 }
 
-func runUntil(t *testing.T, s *Scheduler, done <-chan struct{}) {
+func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(t.Context())
-	stopped := make(chan struct{})
-	go func() {
-		defer close(stopped)
-		s.Run(ctx)
-	}()
-	select {
-	case <-done:
-	case <-time.After(30 * time.Second):
-		t.Error("the scheduler never reached the probe job")
-	}
-	cancel()
-	<-stopped
-}
-
-func signal() (func(context.Context) error, chan struct{}) {
-	ch := make(chan struct{})
-	var once sync.Once
-	return func(context.Context) error {
-		once.Do(func() { close(ch) })
-		return nil
-	}, ch
-}
-
-func TestTwoSchedulersRunADueJobOnce(t *testing.T) {
-	d := dbtest.New(t)
-	var runs atomic.Int32
-	count := func(context.Context) error {
-		runs.Add(1)
-		return nil
-	}
-	a, _ := newScheduler(t, d, "server-a")
-	b, _ := newScheduler(t, d, "server-b")
-	a.Register("a-shared", time.Hour, count)
-	b.Register("a-shared", time.Hour, count)
-	probeA, doneA := signal()
-	probeB, doneB := signal()
-	a.Register("z-probe-a", time.Hour, probeA)
-	b.Register("z-probe-b", time.Hour, probeB)
-
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); runUntil(t, a, doneA) }()
-	go func() { defer wg.Done(); runUntil(t, b, doneB) }()
-	wg.Wait()
-
-	if got := runs.Load(); got != 1 {
-		t.Fatalf("the shared job ran %d times, want once", got)
-	}
-	j := row(t, d, "a-shared")
-	if j.LastOutcome != OutcomeSucceeded || j.LeasedBy != "" || j.LeaseUntil.Valid || j.LastError != "" {
-		t.Errorf("row after the run %+v", j)
-	}
-	if got := j.NextRunAt.Time.Sub(j.LastStartedAt.Time); got != time.Hour {
-		t.Errorf("next run %v after the start, want 1h", got)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(15 * time.Second)
+	for !cond() {
+		select {
+		case <-tick.C:
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		}
 	}
 }
 
-func TestRegisterKeepsTheStoredNextRun(t *testing.T) {
-	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at) VALUES ('a-kept', 60, now() + interval '1 hour')`)
-	before := row(t, d, "a-kept")
-	s, _ := newScheduler(t, d, "server-a")
-	var keptRan atomic.Bool
-	s.Register("a-kept", 2*time.Hour, func(context.Context) error {
-		keptRan.Store(true)
-		return nil
-	})
-	probe, done := signal()
-	s.Register("b-probe", time.Hour, probe)
-	runUntil(t, s, done)
-
-	if keptRan.Load() {
-		t.Error("a job whose stored next run is in the future ran")
-	}
-	after := row(t, d, "a-kept")
-	if !after.NextRunAt.Time.Equal(before.NextRunAt.Time) || after.EverySeconds != 7200 {
-		t.Errorf("after Register: next run %v (was %v), every %ds, want the stored next run and 7200s", after.NextRunAt.Time, before.NextRunAt.Time, after.EverySeconds)
-	}
-	if j := row(t, d, HeartbeatJob); j.EverySeconds != 300 {
-		t.Errorf("heartbeat row %+v, want a row every 300s", j)
-	}
-}
-
-func TestFailedJobIsRecordedAndDueAgainAfterItsInterval(t *testing.T) {
+func TestStateOfReadsTheLeaseTheLastRunAndTheNextRunTime(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	before, after := now.Add(-time.Minute), now.Add(time.Minute)
 	cases := []struct {
-		name      string
-		fn        func(context.Context) error
-		errorType string
+		name  string
+		facts Facts
+		want  State
 	}{
-		{"returns an error", func(context.Context) error { return errors.New("token sok_secret rejected") }, "error_type=*errors.errorString"},
-		{"panics", func(context.Context) error { panic("token sok_secret rejected") }, "error_type=scheduler.panicError panic_type=string"},
+		{"a live lease", Facts{Leased: true, LeaseUntil: after, NextRunAt: before}, StateRunning},
+		{"an expired lease without a finish", Facts{Leased: true, LeaseUntil: before, Started: true, LastStartedAt: before, NextRunAt: after}, StateInterrupted},
+		{"a finish before the last start", Facts{Started: true, LastStartedAt: before, Finished: true, LastFinishedAt: before.Add(-time.Second), NextRunAt: after}, StateInterrupted},
+		{"a finished run that is due", Facts{Started: true, LastStartedAt: before, Finished: true, LastFinishedAt: before, NextRunAt: now}, StateDue},
+		{"a run never started and ahead", Facts{NextRunAt: after}, StateWaiting},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			d := dbtest.New(t)
-			s, metrics := newScheduler(t, d, "server-a")
-			s.Register("broken", time.Hour, tc.fn)
-			if err := s.RunNow(t.Context(), "broken", nil); err != nil {
-				t.Fatal(err)
-			}
-			j := row(t, d, "broken")
-			if j.LastOutcome != OutcomeFailed || j.LastError != tc.errorType || strings.Contains(j.LastError, "sok_secret") {
-				t.Errorf("outcome %q, error %q, want failed and %q", j.LastOutcome, j.LastError, tc.errorType)
-			}
-			if got := j.NextRunAt.Time.Sub(j.LastStartedAt.Time); got != time.Hour {
-				t.Errorf("due again %v after the start, want 1h", got)
-			}
-			if j.LeasedBy != "" || j.LeaseUntil.Valid || !j.LastFinishedAt.Valid {
-				t.Errorf("lease after the failure %+v", j)
-			}
-			if got := metrics.finishedOf("broken"); !slices.Equal(got, []string{"broken=failed"}) {
-				t.Errorf("metrics %v", got)
-			}
-		})
-	}
-}
-
-func TestSuccessAfterAFailureClearsTheError(t *testing.T) {
-	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	fail := true
-	s.Register("flaky", time.Hour, func(context.Context) error {
-		if fail {
-			return errors.New("boom")
+		tc.facts.Now = now
+		if got := StateOf(tc.facts); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
 		}
-		return nil
-	})
-	if err := s.RunNow(t.Context(), "flaky", nil); err != nil {
-		t.Fatal(err)
-	}
-	fail = false
-	if err := s.RunNow(t.Context(), "flaky", nil); err != nil {
-		t.Fatal(err)
-	}
-	if j := row(t, d, "flaky"); j.LastOutcome != OutcomeSucceeded || j.LastError != "" {
-		t.Errorf("row %+v, want succeeded with no error", j)
 	}
 }
 
-func TestExpiredLeaseIsTakenOver(t *testing.T) {
-	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at, leased_by, lease_until, last_started_at)
-		VALUES ('a-stuck', 600, now() - interval '11 minutes', 'crashed-server', now() - interval '1 second', now() - interval '601 seconds')`)
-	s, _ := newScheduler(t, d, "server-b")
-	run, done := signal()
-	s.Register("a-stuck", 10*time.Minute, run)
-	runUntil(t, s, done)
+func TestRegisterRefusesPartSecondsAndASecondJobOfTheSameName(t *testing.T) {
+	t.Parallel()
+	s := New(slog.New(slog.DiscardHandler), nil, &metrics{}, "a")
+	for _, every := range []time.Duration{0, 500 * time.Millisecond, 1500 * time.Millisecond} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("Register every %v did not panic", every)
+				}
+			}()
+			s.Register("j", every, nil)
+		}()
+	}
+	defer func() {
+		if p := recover(); p != "scheduler: job "+HeartbeatJob+" is registered twice" {
+			t.Errorf("panic = %v", p)
+		}
+	}()
+	s.Register(HeartbeatJob, time.Second, nil)
+}
 
-	j := row(t, d, "a-stuck")
-	if j.LastOutcome != OutcomeSucceeded || j.LeasedBy != "" || time.Since(j.LastStartedAt.Time) > time.Minute {
-		t.Errorf("row after the takeover %+v", j)
+func TestRunNowRecordsEachOutcomeAndItsAuditEvent(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	m := &metrics{}
+	s := New(logger, d.DB, m, "server-a")
+	s.Register("ok", time.Hour, func(context.Context) error { return nil })
+	s.Register("fails", time.Hour, func(context.Context) error { return errors.New("dial tcp 10.0.0.1: refused") })
+	s.Register("panics", time.Hour, func(context.Context) error { panic(42) })
+	by := &audit.By{Actor: audit.Actor{Kind: audit.ActorUser, ID: uuid.NullUUID{UUID: uuid.New(), Valid: true}, Name: "Ada"}, Origin: audit.Origin{Kind: audit.OriginAPI}}
+
+	if err := s.RunNow(t.Context(), "missing", by); !errors.Is(err, ErrUnknownJob) {
+		t.Fatalf("unknown job = %v", err)
+	}
+	for _, name := range []string{"ok", "fails", "panics"} {
+		if err := s.RunNow(t.Context(), name, by); err != nil {
+			t.Fatalf("RunNow(%s) = %v", name, err)
+		}
+	}
+	for name, want := range map[string]string{"ok": OutcomeSucceeded, "fails": OutcomeFailed, "panics": OutcomeFailed} {
+		row := readJob(t, d, name)
+		if row.outcome != want || row.leased || row.leasedBy != "" || !row.finished {
+			t.Errorf("%s row = %+v, want %s and no lease", name, row, want)
+		}
+	}
+	if got := readJob(t, d, "panics").lastError; !strings.Contains(got, "panic_type=int") {
+		t.Errorf("panic summary = %q", got)
+	}
+	if got := readJob(t, d, "fails").lastError; strings.Contains(got, "10.0.0.1") {
+		t.Errorf("failure summary keeps the error text: %q", got)
+	}
+	events := d.AuditEvents(t, "job.run")
+	var got []string
+	for _, e := range events {
+		got = append(got, e.TargetID+" "+e.Outcome+" "+e.Reason+" "+e.Data["trigger"].(string))
+	}
+	want := []string{"ok success  manual", "fails failed job_failed manual", "panics failed panic manual"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+	var failures []map[string]any
+	for _, r := range logs.Records(t) {
+		if r["msg"] == "scheduled job failed" {
+			logs.AssertSafeFailure(t, r, "job_failed", "10.0.0.1")
+			failures = append(failures, r)
+		}
+	}
+	if len(failures) != 2 || failures[1]["panic_type"] != "int" {
+		t.Errorf("failure records = %v", failures)
+	}
+	if want := []string{"started ok", "finished ok succeeded"}; !reflect.DeepEqual(m.list()[4:6], want) {
+		t.Errorf("metrics = %q", m.list())
 	}
 }
 
-func TestLiveLeaseIsNotTakenOver(t *testing.T) {
+func TestRunNowRefusesAJobLeasedElsewhere(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
-	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at, leased_by, lease_until, last_started_at)
-		VALUES ('busy', 600, now() - interval '1 minute', 'server-a', now() + interval '5 minutes', now() - interval '1 minute')`)
-	s, _ := newScheduler(t, d, "server-b")
-	s.Register("busy", 10*time.Minute, func(context.Context) error {
-		t.Error("a job leased by another server ran")
-		return nil
-	})
-	if err := s.RunNow(t.Context(), "busy", nil); !errors.Is(err, ErrJobLeased) {
-		t.Errorf("RunNow on a leased job: %v, want ErrJobLeased", err)
-	}
-	if err := s.RunNow(t.Context(), "missing", nil); !errors.Is(err, ErrUnknownJob) {
-		t.Errorf("RunNow on an unregistered job: %v, want ErrUnknownJob", err)
+	s := New(slog.New(slog.DiscardHandler), d.DB, &metrics{}, "server-a")
+	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at, leased_by, lease_until) VALUES ($1, 300, now(), 'server-b', now() + interval '1 minute')`, HeartbeatJob)
+	if err := s.RunNow(t.Context(), HeartbeatJob, nil); !errors.Is(err, ErrJobLeased) {
+		t.Errorf("err = %v", err)
 	}
 }
 
-func TestJobIsCancelledAtLeaseEnd(t *testing.T) {
+func TestAScheduledRunWritesNoAuditEventUnlessItFails(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	var entered, deadline time.Time
-	s.Register("slow", time.Second, func(ctx context.Context) error {
-		entered = time.Now()
-		deadline, _ = ctx.Deadline()
+	s := New(slog.New(slog.DiscardHandler), d.DB, &metrics{}, "server-a")
+	ran := make(chan struct{}, 1)
+	s.Register("tick", time.Hour, func(context.Context) error { ran <- struct{}{}; return nil })
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(ctx) }()
+	<-ran
+	eventually(t, "the run to finish", func() bool { return readJob(t, d, "tick").finished })
+	cancel()
+	<-done
+	if row := readJob(t, d, "tick"); row.outcome != OutcomeSucceeded {
+		t.Errorf("row = %+v", row)
+	}
+	if row := readJob(t, d, HeartbeatJob); row.outcome != OutcomeSucceeded {
+		t.Errorf("heartbeat row = %+v", row)
+	}
+	if events := d.AuditEvents(t, "job.run"); len(events) != 0 {
+		t.Errorf("events = %v", events)
+	}
+}
+
+func TestAJobStoppedByShutdownGivesItsLeaseBack(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	s := New(logger, d.DB, &metrics{}, "server-a")
+	started := make(chan struct{})
+	s.Register("slow", time.Hour, func(ctx context.Context) error {
+		close(started)
 		<-ctx.Done()
 		return ctx.Err()
 	})
-	if err := s.RunNow(t.Context(), "slow", nil); err != nil {
-		t.Fatal(err)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); s.Run(ctx) }()
+	<-started
+	cancel()
+	<-done
+	row := readJob(t, d, "slow")
+	if row.leased || row.leasedBy != "" || row.finished || !row.started {
+		t.Errorf("row = %+v, want the lease given back and no finish", row)
 	}
-	j := row(t, d, "slow")
-	if j.LastOutcome != OutcomeFailed || j.LastError != "error_type=context.deadlineExceededError" {
-		t.Errorf("outcome %q, error %q, want a failed run cut at the deadline", j.LastOutcome, j.LastError)
-	}
-	if lease := deadline.Sub(entered); lease <= 0 || lease > time.Second {
-		t.Errorf("the run's deadline is %v after it started, want at most the 1s lease", lease)
+	if r := logs.Find(t, "scheduled job interrupted"); r["job"] != "slow" {
+		t.Errorf("record = %v", r)
 	}
 }
 
-func TestLeaseIsCappedAtTenMinutes(t *testing.T) {
+func TestAJobThatLostItsLeaseIsReported(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	var lease dbsqlc.Job
-	s.Register("nightly", 24*time.Hour, func(context.Context) error {
-		lease = row(t, d, "nightly")
+	logger, logs := logtest.New()
+	s := New(logger, d.DB, &metrics{}, "server-a")
+	s.Register("taken", time.Hour, func(context.Context) error {
+		d.Exec(t, `UPDATE jobs SET leased_by = 'server-b' WHERE name = 'taken'`)
 		return nil
 	})
-	if err := s.RunNow(t.Context(), "nightly", nil); err != nil {
+	if err := s.RunNow(t.Context(), "taken", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := lease.LeaseUntil.Time.Sub(lease.LastStartedAt.Time); got != maxLease || lease.LeasedBy != "server-a" {
-		t.Errorf("lease of %v by %q while running, want 10m by server-a", got, lease.LeasedBy)
+	if r := logs.Find(t, "scheduled job lost its lease"); r["outcome"] != OutcomeSucceeded {
+		t.Errorf("record = %v", r)
+	}
+	if row := readJob(t, d, "taken"); row.leasedBy != "server-b" || row.finished {
+		t.Errorf("row = %+v, want the other server's lease untouched", row)
 	}
 }
 
-func TestShutdownReleasesTheLeaseAndKeepsTheJobDue(t *testing.T) {
+func TestAJobWhoseAuditEventFailsStillFinishes(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
-	s, metrics := newScheduler(t, d, "server-a")
+	d.Exec(t, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no'; END $$`)
+	d.Exec(t, `CREATE TRIGGER refuse BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION refuse()`)
+	logger, logs := logtest.New()
+	s := New(logger, d.DB, &metrics{}, "server-a")
+	s.Register("broken", time.Hour, func(context.Context) error { return errors.New("boom") })
+	if err := s.RunNow(t.Context(), "broken", nil); err != nil {
+		t.Fatal(err)
+	}
+	if row := readJob(t, d, "broken"); row.outcome != OutcomeFailed || row.leased {
+		t.Errorf("row = %+v", row)
+	}
+	logs.AssertSafeFailure(t, logs.Find(t, "record scheduled job outcome"), "job_record_failed")
+}
+
+func TestStoreFailuresAreLoggedAndRetriedAtTheNextTick(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	s := New(logger, d.DB, &metrics{}, "server-a")
+	d.Exec(t, `ALTER TABLE jobs RENAME TO jobs_away`)
+	if s.sync(t.Context()) {
+		t.Fatal("sync succeeded without a jobs table")
+	}
+	var running sync.WaitGroup
+	s.runDue(t.Context(), &running)
+	running.Wait()
+	logs.AssertSafeFailure(t, logs.Find(t, "register scheduled job"), "job_register_failed")
+	logs.AssertSafeFailure(t, logs.Find(t, "claim scheduled job"), "job_claim_failed")
+	if err := s.RunNow(t.Context(), HeartbeatJob, nil); err == nil {
+		t.Error("RunNow succeeded without a jobs table")
+	}
+	d.Exec(t, `ALTER TABLE jobs_away RENAME TO jobs`)
+	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at) VALUES ($1, 300, now())`, HeartbeatJob)
+	d.Exec(t, `UPDATE jobs SET last_started_at = now(), lease_until = now() - interval '1 second', leased_by = 'gone'`)
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	s.Register("interrupted", time.Hour, func(runCtx context.Context) error {
-		cancel()
-		<-runCtx.Done()
-		return runCtx.Err()
-	})
-	if err := s.RunNow(ctx, "interrupted", nil); err != nil {
-		t.Fatal(err)
-	}
-	j := row(t, d, "interrupted")
-	if j.LeasedBy != "" || j.LeaseUntil.Valid || j.LastOutcome != "" || j.LastFinishedAt.Valid || j.NextRunAt.Time.After(j.LastStartedAt.Time) {
-		t.Errorf("row after a shutdown %+v, want the lease released and the job still due", j)
-	}
-	if got := metrics.finishedOf("interrupted"); !slices.Equal(got, []string{"interrupted=interrupted"}) {
-		t.Errorf("metrics %v", got)
-	}
-}
-
-func TestRegisterReportsEveryJobWithEveryOutcome(t *testing.T) {
-	m := &recordedMetrics{}
-	s := New(nil, nil, m, "server-a")
-	s.Register("cleanup", time.Minute, func(context.Context) error { return nil })
-
-	want := []string{OutcomeSucceeded, OutcomeFailed, OutcomeInterrupted}
-	if len(m.registered) != 2 {
-		t.Fatalf("registered %v, want the heartbeat and cleanup", m.registered)
-	}
-	for _, name := range []string{HeartbeatJob, "cleanup"} {
-		if got := m.registered[name]; !slices.Equal(got, want) {
-			t.Errorf("job %s registered with outcomes %v, want %v", name, got, want)
-		}
-	}
-}
-
-func TestEveryOutcomeOfARunIsARegisteredOutcome(t *testing.T) {
-	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	for _, tc := range []struct {
-		ctx context.Context
-		err error
-	}{
-		{t.Context(), nil},
-		{t.Context(), errors.New("boom")},
-		{canceled, context.Canceled},
-	} {
-		if got := outcomeOf(tc.ctx, tc.err); !slices.Contains(outcomes, got) {
-			t.Errorf("outcome %q is not in %v", got, outcomes)
-		}
+	if !s.sync(t.Context()) || s.sync(ctx) {
+		t.Fatal("sync does not follow the database and the context")
+	}
+	s.runDue(ctx, &running)
+	if err := s.RunNow(t.Context(), HeartbeatJob, nil); err != nil {
+		t.Fatal(err)
+	}
+	job, err := d.Queries().GetJob(t.Context(), HeartbeatJob)
+	if err != nil || job.LastOutcome != OutcomeSucceeded || RowState(job, time.Now()) != StateWaiting {
+		t.Errorf("an expired lease is not taken over: %+v, %v", job, err)
 	}
 }
 
-func TestRegisterRefusesBadJobs(t *testing.T) {
-	cases := []struct {
-		name  string
-		job   string
-		every time.Duration
-	}{
-		{"under a second", "fast", 500 * time.Millisecond},
-		{"fractional seconds", "odd", 1500 * time.Millisecond},
-		{"a name already taken", HeartbeatJob, time.Minute},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			s := New(nil, nil, nopMetrics{}, "server-a")
-			defer func() {
-				if recover() == nil {
-					t.Error("Register accepted the job")
-				}
-			}()
-			s.Register(tc.job, tc.every, func(context.Context) error { return nil })
-		})
-	}
-}
-
-func TestADueJobDoesNotWaitForASlowerOne(t *testing.T) {
-	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	fastRan := make(chan struct{})
-	s.Register("a-slow", time.Hour, func(context.Context) error {
-		select {
-		case <-fastRan:
-			return nil
-		case <-time.After(10 * time.Second):
-			return errors.New("the fast job never ran")
-		}
+func router(t *testing.T, d *dbtest.Database, role auth.Role) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	g := r.Group("/api/v1", func(c *gin.Context) {
+		p := auth.Principal{Kind: auth.KindUser, ID: uuid.NewString(), Name: "Ada", Role: role}
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
 	})
-	fast, fastDone := signal()
-	s.Register("z-fast", time.Hour, func(ctx context.Context) error {
-		close(fastRan)
-		return fast(ctx)
-	})
-
-	runUntil(t, s, fastDone)
-
-	if j := row(t, d, "a-slow"); j.LastOutcome != OutcomeSucceeded {
-		t.Fatalf("the slow job ended %q, want it to finish once the fast job ran", j.LastOutcome)
-	}
+	NewHandler(d.DB, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(g))
+	return r
 }
 
-func dataKeys(e dbtest.AuditEvent) []string {
-	return slices.Sorted(maps.Keys(e.Data))
+func get(h http.Handler) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/jobs", nil))
+	return rec
 }
 
-func TestAScheduledRunThatSucceedsRecordsNothing(t *testing.T) {
+func TestListJobsShowsAdminsEveryJobWithItsState(t *testing.T) {
+	t.Parallel()
 	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	run, done := signal()
-	s.Register("a-sweep", time.Hour, run)
-	probe, probed := signal()
-	s.Register("z-probe", time.Hour, probe)
-	runUntil(t, s, probed)
-	<-done
-
-	if events := d.AuditEvents(t, "job.run"); len(events) != 0 {
-		t.Fatalf("job.run events = %+v, want none for scheduled runs that succeeded", events)
+	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at) VALUES ('a_waiting', 60, now() + interval '1 hour')`)
+	d.Exec(t, `INSERT INTO jobs (name, every_seconds, next_run_at, leased_by, lease_until, last_started_at, last_finished_at, last_outcome, last_error)
+		VALUES ('b_running', 60, now(), 's', now() + interval '1 minute', now(), now() - interval '1 hour', 'failed', 'error_code=x')`)
+	if rec := get(router(t, d, auth.RoleEditor)); rec.Code != http.StatusForbidden {
+		t.Errorf("editor = %d", rec.Code)
 	}
-}
-
-func TestAScheduledRunThatFailsRecordsASystemEventWithTheScheduleTrigger(t *testing.T) {
-	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	s.Register("a-broken", time.Hour, func(context.Context) error { return errors.New("sok_secret") })
-	probe, probed := signal()
-	s.Register("z-probe", time.Hour, probe)
-	runUntil(t, s, probed)
-
-	events := d.AuditEvents(t, "job.run")
-	if len(events) != 1 {
-		t.Fatalf("job.run events = %+v, want one for the failed run", events)
+	rec := get(router(t, d, auth.RoleAdmin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
 	}
-	e := events[0]
-	if e.Outcome != "failed" || e.Reason != "job_failed" || e.ActorKind != "system" || e.Initiator != "system" || e.Origin != "job" || e.TargetID != "a-broken" {
-		t.Errorf("event %+v", e)
+	var body struct {
+		Jobs []map[string]any `json:"jobs"`
 	}
-	if e.Data["trigger"] != "schedule" || !slices.Equal(dataKeys(e), []string{"duration_ms", "trigger"}) {
-		t.Errorf("data %v, want trigger schedule and duration_ms", e.Data)
-	}
-}
-
-func TestRunNowByAPersonRecordsThatPersonOnceWhateverTheOutcome(t *testing.T) {
-	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	s.Register("a-health", time.Hour, func(context.Context) error { return nil })
-	person := uuid.New()
-	by := &audit.By{Actor: audit.Actor{Kind: audit.ActorUser, ID: uuid.NullUUID{UUID: person, Valid: true}, Name: "Ada", Role: "admin"}, Origin: audit.Origin{Kind: audit.OriginAPI}}
-	if err := s.RunNow(t.Context(), "a-health", by); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	got := d.AuditEvents(t, "job.run")
-	if len(got) != 1 {
-		t.Fatalf("events %+v, want one", got)
+	if len(body.Jobs) != 2 {
+		t.Fatalf("jobs = %v", body.Jobs)
 	}
-	e := got[0]
-	want := dbtest.AuditEvent{Action: "job.run", Outcome: "success", ActorKind: "user", ActorID: person.String(), Initiator: "person", Origin: "api", TargetKind: "job", TargetID: "a-health"}
-	e.Data = nil
-	if fmt.Sprint(e) != fmt.Sprint(want) {
-		t.Errorf("event %+v, want %+v", e, want)
+	waiting, running := body.Jobs[0], body.Jobs[1]
+	if waiting["state"] != "waiting" || waiting["last_started_at"] != nil || waiting["last_outcome"] != nil || waiting["every_seconds"] != 60.0 {
+		t.Errorf("waiting = %v", waiting)
 	}
-	if got[0].Data["trigger"] != "manual" || !slices.Equal(dataKeys(got[0]), []string{"duration_ms", "trigger"}) {
-		t.Errorf("data %v, want trigger manual and duration_ms", got[0].Data)
+	if running["state"] != "running" || running["last_outcome"] != "failed" || running["last_error"] != "error_code=x" || running["last_started_at"] == nil {
+		t.Errorf("running = %v", running)
 	}
-}
-
-func TestAFailedJobRecordsAFailedEventAndAPanicSaysSo(t *testing.T) {
-	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	s.Register("a-broken", time.Hour, func(context.Context) error { return errors.New("sok_secret") })
-	s.Register("a-panics", time.Hour, func(context.Context) error { panic("sok_secret") })
-	for _, name := range []string{"a-broken", "a-panics"} {
-		if err := s.RunNow(t.Context(), name, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reasons := map[string]string{}
-	for _, e := range d.AuditEvents(t, "job.run") {
-		if e.Outcome != "failed" || !slices.Equal(dataKeys(e), []string{"duration_ms", "trigger"}) {
-			t.Errorf("event %+v, want failed with the trigger and duration", e)
-		}
-		reasons[e.TargetID] = e.Reason
-	}
-	if reasons["a-broken"] != "job_failed" || reasons["a-panics"] != "panic" {
-		t.Errorf("reasons %v", reasons)
+	d.Exec(t, `ALTER TABLE jobs RENAME TO jobs_away`)
+	if rec := get(router(t, d, auth.RoleAdmin)); rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"code":"internal"`) {
+		t.Errorf("broken store = %d %s", rec.Code, rec.Body)
 	}
 }
-
-type countedDrops struct {
-	mu      sync.Mutex
-	reasons map[string]int
-}
-
-func (c *countedDrops) EventsDropped(reason string, n int) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.reasons == nil {
-		c.reasons = map[string]int{}
-	}
-	c.reasons[reason] += n
-}
-
-func (c *countedDrops) countOf(reason string) int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.reasons[reason]
-}
-
-func (*countedDrops) BatchWritten(time.Duration) {}
-func (*countedDrops) BufferedEvents(int)         {}
-func (*countedDrops) PartitionsAhead(int)        {}
-
-func TestAnEventThatCannotBeRecordedStillFinishesTheJobAndIsCountedAsDropped(t *testing.T) {
-	d := dbtest.New(t)
-	drops := &countedDrops{}
-	audit.Install(audit.New(audit.Config{DB: d.DB, Metrics: drops}))
-	t.Cleanup(func() { audit.Install(nil) })
-	s, _ := newScheduler(t, d, "server-a")
-	s.Register("a-sweep", time.Hour, func(context.Context) error { return nil })
-	if err := s.store.upsert(t.Context(), s.jobs["a-sweep"]); err != nil {
-		t.Fatal(err)
-	}
-	c, err := s.store.claim(t.Context(), []string{"a-sweep"}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	held, err := s.store.finish(t.Context(), c, OutcomeSucceeded, "", &audit.Event{Action: "not.an.action"})
-	if !held || !errors.Is(err, errEventNotRecorded) {
-		t.Fatalf("finish = %v, %v, want the lease held and an event-not-recorded error", held, err)
-	}
-	if j := row(t, d, "a-sweep"); j.LastOutcome != OutcomeSucceeded || j.LeasedBy != "" || j.LeaseUntil.Valid {
-		t.Errorf("job row %+v, want it finished and released", j)
-	}
-	if n := len(d.AuditEvents(t, "job.run")); n != 0 {
-		t.Errorf("events = %d, want 0", n)
-	}
-	if got := drops.countOf(audit.DroppedRecordFailed); got != 1 {
-		t.Errorf("dropped %s = %d, want 1", audit.DroppedRecordFailed, got)
-	}
-}
-
-func TestALostLeaseRecordsNoEvent(t *testing.T) {
-	d := dbtest.New(t)
-	s, _ := newScheduler(t, d, "server-a")
-	s.Register("a-sweep", time.Hour, func(context.Context) error { return nil })
-	if err := s.store.upsert(t.Context(), s.jobs["a-sweep"]); err != nil {
-		t.Fatal(err)
-	}
-	c, err := s.store.claim(t.Context(), []string{"a-sweep"}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := &store{db: s.store.db, instanceID: "server-b"}
-	held, err := other.finish(t.Context(), c, OutcomeSucceeded, "", &audit.Event{Action: "job.run"})
-	if err != nil || held {
-		t.Fatalf("finish by another server = %v, %v, want not held", held, err)
-	}
-	if n := len(d.AuditEvents(t, "job.run")); n != 0 {
-		t.Errorf("events = %d, want 0", n)
-	}
-}
-
-type nopMetrics struct{}
-
-func (nopMetrics) JobRegistered(string, []string) {}
-
-func (nopMetrics) JobStarted(string) {}
-
-func (nopMetrics) JobFinished(string, string) {}

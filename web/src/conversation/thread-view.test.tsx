@@ -1,89 +1,50 @@
-import { screen, waitFor } from "@testing-library/react"
-import { useState } from "react"
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { screen, waitFor, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { observeKeys, threadKeys } from "@/api/keys"
-import type {
-  Message,
-  Thread,
-  ThreadWithMessages,
-} from "@/comments/thread-queries"
-import type { Finding } from "@/findings/queries"
-import type { ObserveRequest } from "@/observe/queries"
 import { componentSchemas } from "@/api/schema.zod.gen"
-import { completing, fixture } from "@/test/api-fixtures"
-import { renderWithProviders, testQueryClient } from "@/test/render"
+import type { Message, ThreadWithMessages } from "@/comments/thread-queries"
+import type { Finding } from "@/findings/queries"
+import showPanelResult from "@/mcp-panel/fixtures/show-panel-result.json"
+import type { ObserveRequest } from "@/observe/queries"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import { created, fakeApi, problem, renderSignedIn } from "@/test/signed-in"
 
-import { noModelReviseText, pinnedText, type AgentGate } from "./delivery"
+import type { AgentGate } from "./delivery"
+import { useRevisionsAsked } from "./revisions-asked"
+import { ThreadAnswer } from "./thread-answer"
 import { ThreadView } from "./thread-view"
-import { must } from "@/test/must"
 
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  useRouteContext: () => ({ principal: { id: "u1", role: "editor" } }),
-}))
-
-vi.mock("@/findings/evidence-panel", () => ({
-  EvidencePanel: ({ panel }: { panel: { title: string } }) => (
-    <article aria-label={panel.title} />
-  ),
-}))
-
-const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
-vi.mock("sonner", () => ({ toast: toasts }))
-
+const at = "2026-11-25T14:00:00Z"
 const target = "dashboard:d1"
-const runId = "7a1d2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
+const allowed: AgentGate = { kind: "allowed" }
 
-const ada: Message["actor"] = {
-  kind: "user",
-  id: "u1",
-  name: "Ada",
-  origin: "web",
-  client: null,
-  run_id: null,
-  label: "Ada",
+const evidence = {
+  ...showPanelResult.structuredContent.panel,
+  id: "E1",
+  title: "Checkout errors",
 }
 
-const agent: Message["actor"] = {
-  ...ada,
-  run_id: runId,
-  label: "Observe Agent",
-}
-
-function thread(patch: Partial<Thread> = {}): Thread {
-  return {
-    id: "t1",
-    target: { kind: "dashboard", id: "d1" },
-    dashboard_id: "d1",
-    version: 1,
-    panel_id: null,
-    panel_present: true,
-    status: "open",
-    allowed_actions: ["reply", "resolve"],
-    unread: false,
-    created_at: "2026-11-06T09:00:00Z",
-    updated_at: "2026-11-06T09:00:00Z",
-    resolved_at: null,
-    resolved_actor: null,
-    resolved_by_version: null,
-    revision: null,
-    anchor: null,
-    block_id: null,
-    agent: { kind: "builtin", id: null },
-    agent_off: false,
+function actor(patch: Partially<Message["actor"]> = {}) {
+  return fixture(componentSchemas.Actor, {
+    kind: "user",
+    id: "u1",
+    name: "Ada",
+    origin: "web",
+    client: null,
+    run_id: null,
+    label: "Ada",
     ...patch,
-  } as Thread
+  })
 }
 
-function message(id: string, patch: Partial<Message> = {}): Message {
-  return {
-    id,
+function message(patch: Partially<Message> = {}): Message {
+  return fixture(componentSchemas.Message, {
+    id: "m1",
     thread_id: "t1",
-    body: id,
-    actor: ada,
-    created_at: "2026-11-06T09:00:00Z",
-    updated_at: "2026-11-06T09:00:00Z",
+    body: "Why is checkout slow?",
+    actor: actor(),
+    created_at: at,
+    updated_at: at,
     edited_at: null,
     mentions: [],
     can_edit: false,
@@ -91,719 +52,560 @@ function message(id: string, patch: Partial<Message> = {}): Message {
     block_id: null,
     reply_to: null,
     ...patch,
-  }
-}
-
-const question = message("t1", {
-  body: "Why did checkout errors rise?",
-  run: { id: runId, status: "running", assigned_kind: "builtin" },
-})
-
-const reply = message("m2", {
-  body: "Answered.",
-  actor: agent,
-  created_at: "2026-11-06T09:02:00Z",
-})
-
-function finding(patch: Partial<Finding> = {}): Finding {
-  return {
-    id: "f1",
-    observation_id: null,
-    agent_request_id: runId,
-    dashboard_id: "d1",
-    folder_id: null,
-    ask_on: null,
-    restricted: false,
-    title: "Checkout errors rose",
-    markdown: "Errors **doubled** after the deploy.",
-    evidence: [{ id: "e1", type: "timeseries", title: "Error rate" }],
-    from: "2026-11-06T08:00:00Z",
-    to: "2026-11-06T09:00:00Z",
-    as_of: null,
-    annotation_id: null,
-    created_by: { kind: "user", id: "u1", name: "Ada" },
-    actor: agent,
-    created_at: "2026-11-06T09:02:00Z",
-    url: null,
-    suggested_change: "Add a p99 latency panel",
-    observe_worthy: false,
-    ...patch,
-  }
-}
-
-function answered(
-  patch: Partial<Finding> = {},
-  canSave = true,
-  actor: Message["actor"] = agent
-): Message {
-  return {
-    ...reply,
-    actor,
-    answer: { finding: finding(patch), can_save: canSave, run: null },
-  }
-}
-
-function request(patch: Partial<ObserveRequest>): ObserveRequest {
-  return {
-    id: runId,
-    status: "succeeded",
-    state: "succeeded",
-    requested_by: { kind: "user", id: "u1", name: "Ada" },
-    finding: null,
-    ...patch,
-  } as Partial<ObserveRequest> as ObserveRequest
-}
-
-type Route = { status: number; body: unknown }
-
-function stubFetch(routes: Record<string, Route>) {
-  const fetch = vi.fn<(request: Request) => Promise<Response>>((input) => {
-    const key = `${input.method} ${new URL(input.url).pathname}`
-    const route = routes[key] ?? {
-      status: 404,
-      body: { error: { code: "not_found", message: "not found" } },
-    }
-    return Promise.resolve(
-      new Response(JSON.stringify(route.body), {
-        status: route.status,
-        headers: { "Content-Type": "application/json" },
-      })
-    )
   })
-  vi.stubGlobal("fetch", completing(fetch))
-  return fetch
 }
 
-function Harness({
-  initial,
-  later,
-  gate = { kind: "allowed" },
-  on = target,
-}: {
-  initial: ThreadWithMessages
-  later?: Message | undefined
-  gate?: AgentGate | undefined
-  on?: string | undefined
-}) {
-  const [entry, setEntry] = useState(initial)
-  return (
-    <ol>
-      {later === undefined ? null : (
-        <button
-          type="button"
-          onClick={() =>
-            setEntry({ ...entry, messages: [...entry.messages, later] })
-          }
-        >
-          Deliver the later message
-        </button>
-      )}
-      <ThreadView
-        entry={entry}
-        target={on}
-        panelTitle={null}
-        gate={gate}
-        clientName="Claude Code"
-        onReplyHere={() => {}}
-      />
-    </ol>
+function finding(patch: Partially<Finding> = {}): Finding {
+  return fixture(componentSchemas.Finding, {
+    id: "f1",
+    agent_request_id: "r1",
+    observation_id: null,
+    title: "Checkout errors",
+    markdown: "Checkout fails since the deploy.",
+    from: "2026-11-25T14:00:00Z",
+    to: "2026-11-25T15:00:00Z",
+    suggested_change: null,
+    ...patch,
+  })
+}
+
+function entry(
+  messages: Message[],
+  patch: Partially<ThreadWithMessages["thread"]> = {}
+): ThreadWithMessages {
+  return {
+    thread: fixture(componentSchemas.Thread, {
+      id: "t1",
+      target: { kind: "dashboard", id: "d1" },
+      dashboard_id: "d1",
+      panel_id: null,
+      status: "open",
+      allowed_actions: ["reply", "resolve"],
+      unread: false,
+      resolved_actor: null,
+      resolved_by_version: null,
+      agent: { kind: "builtin", state: "following", id: null },
+      agent_off: false,
+      ...patch,
+    }),
+    messages,
+  }
+}
+
+function request(patch: Partially<ObserveRequest> = {}) {
+  return {
+    request: fixture(componentSchemas.AgentRequest, {
+      id: "r2",
+      title: "Looking at checkout",
+      status: "running",
+      state: "running",
+      can_cancel: true,
+      steps: [],
+      usage: null,
+      shared_thread_id: null,
+      trigger: "person",
+      ...patch,
+    }),
+  }
+}
+
+const reply = message({
+  id: "m2",
+  body: "It is the deploy.",
+  actor: actor({ id: "u2", name: "Grace", label: "Grace" }),
+})
+
+function view(
+  thread: ThreadWithMessages,
+  props: {
+    gate?: AgentGate
+    onReplyHere?: () => void
+    panelTitle?: string
+  } = {}
+) {
+  return renderSignedIn(
+    <ThreadView
+      entry={thread}
+      target={target}
+      panelTitle={props.panelTitle ?? null}
+      gate={props.gate ?? allowed}
+      clientName="Claude"
+      onReplyHere={props.onReplyHere ?? (() => undefined)}
+    />
   )
 }
 
-function show(
-  entry: ThreadWithMessages,
-  seed?: (client: ReturnType<typeof testQueryClient>) => void,
-  later?: Message,
-  gate?: AgentGate,
-  on?: string
-) {
-  const queryClient = testQueryClient()
-  seed?.(queryClient)
-  const harness = <Harness initial={entry} later={later} gate={gate} on={on} />
-  const view = renderWithProviders(harness, {
-    queryClient,
-    route: { path: "/", url: "/" },
-  })
-  return { ...view, queryClient }
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-  toasts.success.mockReset()
-  toasts.error.mockReset()
+beforeEach(() => {
+  useRevisionsAsked.setState({ findingIds: new Set() })
 })
 
 describe("ThreadView", () => {
-  beforeAll(() => import("@/findings/finding-markdown"))
+  it("shows the question and replies and resolves the thread", async () => {
+    const resolved = entry([message(), reply], { status: "resolved" }).thread
+    const api = fakeApi({ "POST /threads/t1/resolve": { thread: resolved } })
+    const onReplyHere = vi.fn()
+    const { user } = await view(entry([message(), reply]), { onReplyHere })
 
-  it("writes no verb beside the person's name", async () => {
-    stubFetch({})
-    show({ thread: thread(), messages: [message("t1"), message("m2")] })
-    expect(await screen.findAllByText("Ada")).not.toHaveLength(0)
-    expect(screen.queryByText(/commented|replied/)).toBeNull()
+    expect(screen.getByText("Why is checkout slow?")).toBeVisible()
+    expect(screen.getByText("It is the deploy.")).toBeInTheDocument()
+    expect(screen.getByText("Open")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "Reply" }))
+    expect(onReplyHere).toHaveBeenCalledOnce()
+
+    await user.click(screen.getByRole("button", { name: "Resolve" }))
+    await waitFor(() =>
+      expect(api.sent("POST", "/threads/t1/resolve")).toHaveLength(1)
+    )
   })
 
-  it("shows one working line with a link to the run while the agent works", async () => {
-    stubFetch({})
-    show({ thread: thread(), messages: [question] }, (client) =>
-      client.setQueryData(
-        observeKeys.request(runId),
-        request({ status: "running", state: "running" })
-      )
+  it("folds a resolved thread to its reply count until it is shown", async () => {
+    const reopened = entry([message(), reply]).thread
+    const api = fakeApi({ "POST /threads/t1/reopen": { thread: reopened } })
+    const onReplyHere = vi.fn()
+    const { user } = await view(
+      entry([message(), reply], {
+        status: "resolved",
+        allowed_actions: ["reply", "reopen"],
+        resolved_by_version: 4,
+      }),
+      { onReplyHere }
     )
-    const line = await screen.findByRole("status")
-    expect(line).toHaveTextContent(
-      "Observe Agent is working on it · View the run"
+
+    expect(screen.getByText("Resolved by version 4")).toBeVisible()
+    expect(screen.getByText("1 reply")).toBeVisible()
+    expect(screen.queryByText("It is the deploy.")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Show thread" }))
+    expect(screen.getByText("It is the deploy.")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Hide thread" }))
+    expect(screen.getByRole("button", { name: "Show thread" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
     )
-    expect(screen.getByRole("link", { name: "View the run" })).toHaveAttribute(
-      "href",
-      `/c/${runId}`
+
+    await user.click(screen.getByRole("button", { name: "Reply" }))
+    expect(onReplyHere).toHaveBeenCalledOnce()
+    expect(screen.getByRole("button", { name: "Hide thread" })).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "Reopen" }))
+    await waitFor(() =>
+      expect(api.sent("POST", "/threads/t1/reopen")).toHaveLength(1)
     )
-    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
   })
 
-  it("answers in the agent's voice and unfolds the evidence from its chip", async () => {
-    stubFetch({})
-    const { user } = show({
-      thread: thread(),
-      messages: [question, answered()],
-    })
-    expect(await screen.findByText("Observe Agent")).toBeVisible()
-    expect(screen.queryByText(/is working on it/)).toBeNull()
-    expect(screen.queryByText("Answered.")).toBeNull()
-    expect(screen.getByRole("link", { name: "Open chat" })).toHaveAttribute(
-      "href",
-      `/c/${runId}`
+  it("marks an unread thread read once when it is touched", async () => {
+    const api = fakeApi({ "POST /threads/t1/read": undefined })
+    const { user } = await view(entry([message()], { unread: true }))
+    await user.click(screen.getByText("Why is checkout slow?"))
+    await waitFor(() =>
+      expect(api.sent("POST", "/threads/t1/read")).toHaveLength(1)
     )
-    const chip = await screen.findByRole("button", {
-      name: "1 evidence panel",
-    })
-    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
-    await user.click(chip)
-    expect(screen.getByRole("article", { name: "Error rate" })).toBeVisible()
   })
 
-  it("heads the answer with its run's kind and steps, and one link to the run", async () => {
-    stubFetch({})
-    show({ thread: thread(), messages: [question, answered()] }, (client) =>
-      client.setQueryData(
-        observeKeys.request(runId),
-        fixture(componentSchemas.AgentRequest, {
-          id: runId,
-          kind: "investigate",
-          status: "succeeded",
-          state: "succeeded",
-          result_kind: "observation",
-          steps: [],
-          started_at: null,
-          finished_at: null,
-          usage: null,
-        })
-      )
-    )
-    expect(await screen.findByText("Investigate")).toBeVisible()
-    expect(screen.getByText("0 steps")).toBeVisible()
-    expect(screen.getAllByRole("link", { name: "Open chat" })).toHaveLength(1)
-    expect(screen.queryByRole("link", { name: "View the run" })).toBeNull()
+  it("names the panel a thread sits on", async () => {
+    fakeApi({})
+    await view(entry([message()], { panel_id: "p1" }), { panelTitle: "Errors" })
+    expect(screen.getByText("Errors")).toBeInTheDocument()
   })
 
-  it("lists the claims with numbered evidence chips that show their panel", async () => {
-    stubFetch({})
-    const { user } = show({
-      thread: thread(),
-      messages: [
-        question,
-        answered({
-          evidence: [
-            { id: "evidence-1", type: "timeseries", title: "Error rate" },
-            { id: "evidence-2", type: "timeseries", title: "Deadlocks" },
-          ],
-          claims: [
-            {
-              text: "Deadlocks are flat",
-              figures: [],
-              evidence: ["evidence-2"],
-              inferred: false,
-            },
-          ],
-          checked: ["p1"],
-          checked_datasources: [{ uid: "p1", name: "prom" }],
-          not_checked: [
-            {
-              name: "l1",
-              datasource: "l1",
-              datasource_name: "loki",
-              reason: "no_match",
-              note: null,
-            },
-          ],
-        }),
-      ],
-    })
-    const claims = await screen.findByRole("list", { name: "Claims" })
-    expect(claims).toHaveTextContent("Deadlocks are flat2")
-    expect(screen.getByText(/Checked prom · Not checked loki$/)).toBeVisible()
-    expect(
-      screen.queryByRole("button", { name: /evidence panels?$/ })
-    ).toBeNull()
-    expect(screen.queryByRole("article", { name: "Deadlocks" })).toBeNull()
-    await user.click(
-      screen.getByRole("button", { name: "Evidence 2: Deadlocks" })
-    )
-    expect(screen.getByRole("article", { name: "Deadlocks" })).toBeVisible()
-    expect(screen.queryByRole("article", { name: "Error rate" })).toBeNull()
+  it("says the thread waits for a client without a model", async () => {
+    fakeApi({})
+    await view(entry([message()]), { gate: { kind: "no-model" } })
+    expect(screen.getByText("Open, waiting for Claude")).toBeVisible()
   })
 
-  it("marks an answer shared from a private ask and leaves its conversation out", async () => {
-    stubFetch({})
-    const shared = fixture(componentSchemas.AgentRequest, {
-      id: runId,
-      kind: "build",
-      trigger: "person",
-      status: "succeeded",
-      state: "succeeded",
-      result_kind: "answer",
-      shared_thread_id: "t1",
-      chat_id: "c1",
-      steps: [],
-      started_at: null,
-      finished_at: null,
-      usage: null,
-    })
-    show(
-      {
-        thread: thread(),
-        messages: [
-          {
-            ...question,
-            run: { id: runId, status: "succeeded", assigned_kind: "builtin" },
-          },
-          answered(),
+  it("follows the built-in agent's unanswered run and can stop it", async () => {
+    const api = fakeApi({
+      "GET /observe/r2": request({
+        usage: fixture(componentSchemas.AgentUsage, { stage: "test" }),
+        steps: [
+          fixture(componentSchemas.AgentStep, { status: "ok" }),
+          fixture(componentSchemas.AgentStep, { status: "error" }),
         ],
-      },
-      (client) => client.setQueryData(observeKeys.request(runId), shared)
-    )
-    expect(await screen.findByText("Shared from a private ask:")).toBeVisible()
-    expect(screen.getByText("Shared ask")).toBeVisible()
-    expect(
-      screen.getByText("answer and evidence only, not the conversation")
-    ).toBeVisible()
-    expect(screen.queryByRole("link", { name: "Open chat" })).toBeNull()
-    expect(screen.queryByText("0 steps")).toBeNull()
-  })
-
-  it("shows a running investigation's stages and steps, never its ledger", async () => {
-    stubFetch({})
-    show({ thread: thread(), messages: [question] }, (client) =>
-      client.setQueryData(
-        observeKeys.request(runId),
-        fixture(componentSchemas.AgentRequest, {
-          id: runId,
-          kind: "investigate",
-          title: "Did the processor fail elsewhere?",
-          status: "running",
-          state: "running",
-          result_kind: "none",
-          started_at: "2026-11-06T09:00:00Z",
-          finished_at: null,
-          steps: [
-            {
-              at: "2026-11-06T09:00:05Z",
-              attempt: 1,
-              phase: "query",
-              tool: "query_range",
-              status: "ok",
-              message: "Read checkout 5xx",
-              duration_ms: 120,
-            },
-          ],
-          usage: fixture(componentSchemas.AgentUsage, {
-            stage: "test",
-            hypotheses: [
-              { id: "h1", text: "The gateway is failing", status: "open" },
-            ],
-          }),
-        })
-      )
-    )
-    const stages = await screen.findByRole("list", {
-      name: "Investigation stages",
+      }),
+      "POST /observe/r2/cancel": request({ state: "canceling" }),
     })
-    expect(stages).toHaveTextContent(/Orient.*Hypothesize.*Test.*Conclude/)
-    expect(screen.getByText("Testing")).toBeVisible()
-    expect(screen.getByText("Did the processor fail elsewhere?")).toBeVisible()
+    const { user } = await view(
+      entry([
+        message({
+          run: { id: "r2", status: "running", assigned_kind: "builtin" },
+        }),
+      ])
+    )
+
+    expect(await screen.findByText("Looking at checkout")).toBeInTheDocument()
     expect(
-      screen.getByRole("img", { name: "Steps: 1 step, working on the next" })
-    ).toBeVisible()
+      screen.getByRole("img", { name: "Steps: 2 steps, working on the next" })
+    ).toBeInTheDocument()
     expect(screen.getByRole("status")).toHaveTextContent(
       "Observe Agent is working on it · View the run"
     )
-    expect(screen.queryByText("The gateway is failing")).toBeNull()
-    expect(screen.queryByText(/Ledger/)).toBeNull()
-  })
-
-  it("keeps a reply body that is not the stub text beside the answer card", async () => {
-    stubFetch({})
-    show({
-      thread: thread(),
-      messages: [
-        question,
-        { ...answered(), body: "The run failed: it did not finish." },
-      ],
-    })
-    expect(
-      await screen.findByText("The run failed: it did not finish.")
-    ).toBeVisible()
-    expect(
-      await screen.findByRole("button", { name: "1 evidence panel" })
-    ).toBeVisible()
-  })
-
-  it("keeps the stub reply body when the reader cannot see the answer", async () => {
-    stubFetch({})
-    show({
-      thread: thread(),
-      messages: [question, { ...answered(), answer: null }],
-    })
-    expect(await screen.findByText("Answered.")).toBeVisible()
-    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
-  })
-
-  it("links a built-in reply with no answer to its run without fetching the run", async () => {
-    const fetch = stubFetch({})
-    const failed = { ...reply, body: "The run failed: the run did not finish." }
-    show({ thread: thread(), messages: [question, failed] })
-    expect(await screen.findByText(failed.body)).toBeVisible()
     expect(screen.getByRole("link", { name: "View the run" })).toHaveAttribute(
       "href",
-      `/c/${runId}`
+      "/c/r2"
     )
-    expect(screen.queryByRole("button", { name: /evidence panel/ })).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Revise the dashboard" })
-    ).toBeNull()
-    expect(
-      fetch.mock.calls.some(([input]) =>
-        new URL(input.url).pathname.endsWith(`/observe/${runId}`)
-      )
-    ).toBe(false)
+    await user.click(screen.getByRole("button", { name: "Stop" }))
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe/r2/cancel")).toHaveLength(1)
+    )
   })
 
-  it("shows a connected agent's answer without a link to its run", async () => {
-    stubFetch({})
-    show({
-      thread: thread(),
-      messages: [
-        {
-          ...question,
-          run: { id: runId, status: "succeeded", assigned_kind: "grant" },
-        },
-        answered({}, false, { ...ada, label: "Ada (via Claude Code)" }),
-      ],
-    })
-    expect(
-      await screen.findByRole("button", { name: "1 evidence panel" })
-    ).toBeVisible()
-    expect(screen.queryByRole("link", { name: "View the run" })).toBeNull()
+  it("says a connected agent was asked without reading its run", async () => {
+    const api = fakeApi({})
+    await view(
+      entry([
+        message({
+          run: { id: "r2", status: "running", assigned_kind: "grant" },
+          mentions: [
+            fixture(componentSchemas.Mention, {
+              kind: "grant",
+              id: "g1",
+              name: "Claude",
+            }),
+          ],
+        }),
+      ])
+    )
+    expect(screen.getByRole("status")).toHaveTextContent("Claude was asked")
+    expect(api.requests).toEqual([])
   })
 
-  it("heads a connected agent's answer with its calls, who worked it and what it read", async () => {
-    stubFetch({})
-    const answer = answered({}, false, {
-      ...ada,
-      label: "Ada (via Claude Code)",
+  it("captions a question shared from a private ask", async () => {
+    fakeApi({
+      "GET /observe/r2": request({
+        status: "succeeded",
+        state: "succeeded",
+        shared_thread_id: "t1",
+        can_cancel: false,
+      }),
     })
-    show({
-      thread: thread(),
-      messages: [
-        {
-          ...question,
-          run: { id: runId, status: "succeeded", assigned_kind: "grant" },
-        },
-        {
-          ...answer,
+    await view(
+      entry([
+        message({
+          run: { id: "r2", status: "succeeded", assigned_kind: "builtin" },
+        }),
+        message({
+          id: "m3",
+          body: "Answered.",
+          actor: actor({ run_id: "r2", label: "Observe Agent" }),
+        }),
+      ])
+    )
+    expect(
+      await screen.findByText("Shared from a private ask:")
+    ).toBeInTheDocument()
+  })
+
+  it("renders an agent reply as its answer, with the run behind it", async () => {
+    const api = fakeApi({
+      "GET /observe/r1": request({
+        id: "r1",
+        status: "succeeded",
+        state: "succeeded",
+        can_cancel: false,
+        steps: [fixture(componentSchemas.AgentStep, {})],
+        started_at: "2026-11-25T14:00:00Z",
+        finished_at: "2026-11-25T14:00:04Z",
+      }),
+      "GET /datasources": { datasources: [] },
+      "GET /findings/f1/panels/E1/data": showPanelResult.structuredContent.data,
+    })
+    const { user } = await view(
+      entry([
+        message(),
+        message({
+          id: "m2",
+          body: "Answered.",
+          actor: actor({ run_id: "r1", label: "Observe Agent" }),
           answer: {
-            finding: finding(),
-            can_save: false,
-            run: {
-              calls: 14,
-              assigned_kind: "grant",
-              tools: [
-                { name: "query_traces", source: null },
-                { name: "call_mcp_tool", source: "source code" },
+            finding: finding({
+              evidence: [evidence],
+              claims: [
+                {
+                  text: "Errors rose after the deploy.",
+                  figures: [],
+                  evidence: ["E1"],
+                  inferred: false,
+                },
+                {
+                  text: "It may be the cache.",
+                  figures: [],
+                  evidence: [],
+                  inferred: true,
+                },
               ],
-            },
+            }),
+            can_save: true,
+            run: null,
           },
-        },
-      ],
-    })
-    expect(
-      await screen.findByText("14 MCP calls · connected agent")
-    ).toBeVisible()
-    expect(
-      screen.getByText(
-        "Read through MCP: query_traces, call_mcp_tool (source code)"
-      )
-    ).toBeVisible()
-  })
+        }),
+      ])
+    )
 
-  it("offers Create observation only to the person who asked", async () => {
-    stubFetch({})
-    show({
-      thread: thread(),
-      messages: [question, answered({ observe_worthy: true }, false)],
-    })
+    expect(screen.queryByText("Answered.")).toBeNull()
+    expect(screen.getByText("Errors rose after the deploy.")).toBeVisible()
+    expect(screen.getByText("Inferred")).toBeVisible()
+    expect(await screen.findByText("1 step · 4s")).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Open chat" })).toHaveAttribute(
+      "href",
+      "/c/r1"
+    )
     expect(
-      await screen.findByRole("button", { name: "1 evidence panel" })
+      screen.getByRole("button", { name: "Create observation" })
     ).toBeVisible()
-    expect(
-      screen.queryByRole("button", { name: "Create observation" })
-    ).toBeNull()
+
+    const chip = screen.getByRole("button", { name: /^Evidence 1/ })
+    await user.click(chip)
+    expect(chip).toHaveAttribute("aria-pressed", "true")
+    await waitFor(() =>
+      expect(api.sent("GET", "/findings/f1/panels/E1/data")).toHaveLength(1)
+    )
+    await user.click(chip)
+    expect(chip).toHaveAttribute("aria-pressed", "false")
   })
 
   it.each([
     [
-      "an older version",
-      { kind: "blocked", reason: pinnedText } as const,
-      pinnedText,
+      created(
+        fixture(componentSchemas.ThreadSent, {
+          thread: entry([]).thread,
+          message: message({ id: "m9" }),
+          to: "agent",
+          replayed: false,
+        })
+      ),
+      null,
     ],
-    ["no model", { kind: "no-model" } as const, noModelReviseText],
+    [problem(409, "already_applied"), null],
+    [problem(429, "too_many_runs", "too many runs"), "Too many runs."],
   ])(
-    "holds Revise the dashboard on %s with the composer's reason",
-    async (_name, gate, reason) => {
-      const fetch = stubFetch({})
-      show(
-        { thread: thread(), messages: [question, answered()] },
-        undefined,
-        undefined,
-        gate
-      )
-      const button = await screen.findByRole("button", {
-        name: "Revise the dashboard",
+    "asks the thread's agent to apply a suggested change %#",
+    async (answer, refusal) => {
+      const api = fakeApi({
+        "GET /dashboards/d1": fixture(componentSchemas.DashboardWithVersion, {
+          dashboard: {
+            id: "d1",
+            provisioned: false,
+            permissions: {
+              comment: true,
+              edit: true,
+              manage: false,
+              create: false,
+            },
+          },
+        }),
+        "POST /threads/t1/apply": answer,
       })
-      expect(button).toHaveAttribute("aria-disabled", "true")
-      expect(button).toHaveAccessibleDescription(reason)
-      expect(screen.getByText(reason)).toBeVisible()
-      expect(fetch.mock.calls.some(([input]) => input.method === "POST")).toBe(
-        false
+      const { user } = await view(
+        entry([
+          message(),
+          message({
+            id: "m2",
+            actor: actor({
+              kind: "service_account",
+              run_id: null,
+              label: "Claude",
+            }),
+            answer: {
+              finding: finding({ suggested_change: "Add a latency panel" }),
+              can_save: false,
+              run: { calls: 2, assigned_kind: "grant", tools: [] },
+            },
+          }),
+        ])
       )
+
+      expect(
+        screen.getByText("Suggested change: Add a latency panel")
+      ).toBeVisible()
+      expect(screen.getByText("2 MCP calls · connected agent")).toBeVisible()
+      expect(screen.queryByRole("link", { name: "Open chat" })).toBeNull()
+      await user.click(
+        await screen.findByRole("button", { name: "Revise the dashboard" })
+      )
+      if (refusal === null) {
+        expect(
+          await screen.findByRole("button", { name: "Revision asked for" })
+        ).toHaveAttribute("aria-disabled", "true")
+      } else {
+        expect(await screen.findByRole("alert")).toHaveTextContent(refusal)
+      }
+      expect(api.sent("POST", "/threads/t1/apply")[0]?.body).toEqual({
+        finding_id: "f1",
+      })
+    }
+  )
+})
+
+describe("ThreadAnswer", () => {
+  const revise = (onRevise: () => Promise<boolean | string>) => ({
+    onRevise,
+    pending: false,
+    blocked: null,
+    dashboardId: "d1",
+  })
+
+  function dashboard(provisioned: boolean, edit: boolean) {
+    return fixture(componentSchemas.DashboardWithVersion, {
+      dashboard: {
+        id: "d1",
+        provisioned,
+        permissions: { comment: edit, edit, manage: false, create: false },
+      },
+    })
+  }
+
+  it("shows only the answer and evidence of a shared ask", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <ThreadAnswer
+        finding={finding({ evidence: [evidence] })}
+        requestId="r1"
+        run={request({ id: "r1", shared_thread_id: "t1" }).request}
+        summary={{ calls: 1, assigned_kind: "builtin", tools: [] }}
+        openable
+        canSave={false}
+      />
+    )
+    expect(screen.getByText("Shared ask")).toBeVisible()
+    expect(screen.queryByText("Checkout errors")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Open chat" })).toBeNull()
+    expect(
+      screen.getByRole("button", { name: "1 evidence panel" })
+    ).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("lists the MCP tools the run read through and what it checked", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <ThreadAnswer
+        finding={finding({
+          checked: ["prom"],
+          checked_datasources: [{ uid: "prom", name: "Prometheus" }],
+          not_checked: [],
+        })}
+        requestId="r1"
+        run={undefined}
+        summary={{
+          calls: 3,
+          assigned_kind: "service_account",
+          tools: [{ name: "search", source: "github" }],
+        }}
+        openable={false}
+        canSave={false}
+      />
+    )
+    expect(screen.getByText("3 MCP calls · service account")).toBeVisible()
+    expect(screen.getByText("Read through MCP: search (github)")).toBeVisible()
+    expect(screen.getByText(/Checked Prometheus/)).toBeVisible()
+  })
+
+  it("shows the refusal when a revision cannot be asked for", async () => {
+    fakeApi({ "GET /dashboards/d1": dashboard(false, true) })
+    const { user } = await renderSignedIn(
+      <ThreadAnswer
+        finding={finding({ suggested_change: "Add a panel" })}
+        requestId="r1"
+        run={undefined}
+        openable={false}
+        canSave={false}
+        revise={revise(() => Promise.resolve("The agent is busy."))}
+      />
+    )
+    await user.click(
+      screen.getByRole("button", { name: "Revise the dashboard" })
+    )
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The agent is busy."
+    )
+    expect(
+      screen.getByRole("button", { name: "Revise the dashboard" })
+    ).toBeEnabled()
+  })
+
+  it("explains why a blocked revision waits", async () => {
+    fakeApi({ "GET /dashboards/d1": dashboard(false, true) })
+    await renderSignedIn(
+      <ThreadAnswer
+        finding={finding({ suggested_change: "Add a panel" })}
+        requestId="r1"
+        run={undefined}
+        openable={false}
+        canSave={false}
+        revise={{
+          ...revise(() => Promise.resolve(true)),
+          blocked: "Agent off",
+        }}
+      />
+    )
+    expect(screen.getByText("Agent off")).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Revise the dashboard" })
+    ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])(
+    "offers a copy instead of a revision on a dashboard nobody can change (starter %s)",
+    async (provisioned, offersCopy) => {
+      fakeApi({ "GET /dashboards/d1": dashboard(provisioned, false) })
+      await renderSignedIn(
+        <ThreadAnswer
+          finding={finding({ suggested_change: "Add a panel" })}
+          requestId="r1"
+          run={undefined}
+          openable={false}
+          canSave={false}
+          revise={revise(() => Promise.resolve(true))}
+        />
+      )
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Revise the dashboard" })
+        ).toBeNull()
+      )
+      expect(screen.queryByText(/starter dashboard/) !== null).toBe(offersCopy)
     }
   )
 
-  it("offers to file a new observation for an answer saved from a dashboard thread", async () => {
-    const fetch = stubFetch({
-      [`POST /api/v1/observe/${runId}/observation`]: {
-        status: 201,
-        body: { observation_id: "o-new" },
-      },
-    })
-    const { user } = show({
-      thread: thread(),
-      messages: [question, answered({ observe_worthy: true })],
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Create observation" })
+  it("renders agent markdown as text, never as HTML", async () => {
+    fakeApi({})
+    await renderSignedIn(
+      <ThreadAnswer
+        finding={finding({
+          markdown: 'Look <img src="x" onerror="alert(1)"> `rate()`',
+        })}
+        requestId="r1"
+        run={undefined}
+        openable={false}
+        canSave={false}
+      />
     )
+    const card = await screen.findByText("rate()")
+    expect(card.tagName).toBe("CODE")
+    expect(document.querySelector("img")).toBeNull()
+    expect(within(card.parentElement ?? card).queryByRole("img")).toBeNull()
+  })
+
+  it("reports a refused observation", async () => {
+    fakeApi({ "POST /observe/r1/observation": problem(403, "forbidden") })
+    const { user } = await renderSignedIn(
+      <ThreadAnswer
+        finding={finding()}
+        requestId="r1"
+        run={undefined}
+        openable={false}
+        canSave
+      />
+    )
+    await user.click(screen.getByRole("button", { name: "Create observation" }))
     await waitFor(() =>
       expect(
-        fetch.mock.calls.map(
-          ([sent]) => `${sent.method} ${new URL(sent.url).pathname}`
-        )
-      ).toContain(`POST /api/v1/observe/${runId}/observation`)
+        screen.getByRole("button", { name: "Create observation" })
+      ).toBeEnabled()
     )
-  })
-
-  it("does not offer a new observation for an answer on an observation", async () => {
-    show(
-      {
-        thread: thread({
-          target: { kind: "observation", id: "o1" },
-          dashboard_id: null,
-          version: null,
-        }),
-        messages: [
-          question,
-          answered({ dashboard_id: null, observe_worthy: true }),
-        ],
-      },
-      undefined,
-      undefined,
-      undefined,
-      "observation:o1"
-    )
-    expect(await screen.findByText(/Errors/)).toBeInTheDocument()
-    expect(
-      screen.queryByRole("button", { name: "Create observation" })
-    ).toBeNull()
-    expect(
-      screen.queryByRole("button", { name: "Revise the dashboard" })
-    ).toBeNull()
-  })
-
-  it("applies the suggested change in the thread with Revise the dashboard", async () => {
-    const fetch = stubFetch({
-      "POST /api/v1/threads/t1/apply": {
-        status: 201,
-        body: { thread: thread(), message: message("m3"), replayed: false },
-      },
-    })
-    const { user } = show({
-      thread: thread(),
-      messages: [question, answered()],
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Revise the dashboard" })
-    )
-    await waitFor(() =>
-      expect(fetch.mock.calls.some(([input]) => input.method === "POST")).toBe(
-        true
-      )
-    )
-    const posts = fetch.mock.calls.filter(([input]) => input.method === "POST")
-    expect(posts.map(([input]) => new URL(input.url).pathname)).toEqual([
-      "/api/v1/threads/t1/apply",
-    ])
-    expect(await must(posts[0])[0].clone().json()).toEqual({ finding_id: "f1" })
-  })
-
-  it.each([
-    [
-      "a new revision",
-      {
-        status: 201,
-        body: { thread: thread(), message: message("m3"), replayed: false },
-      },
-    ],
-    [
-      "a replay of the first one",
-      {
-        status: 200,
-        body: { thread: thread(), message: message("m3"), replayed: true },
-      },
-    ],
-    [
-      "a change already applied",
-      {
-        status: 409,
-        body: { error: "already applied", code: "already_applied" },
-      },
-    ],
-  ])("says the revision was asked for after %s", async (_name, answer) => {
-    stubFetch({ "POST /api/v1/threads/t1/apply": answer })
-    const { user } = show({
-      thread: thread(),
-      messages: [question, answered()],
-    })
-    await user.click(
-      await screen.findByRole("button", { name: "Revise the dashboard" })
-    )
-    expect(
-      await screen.findByRole("button", { name: "Revision asked for" })
-    ).toHaveAttribute("aria-disabled", "true")
-    expect(
-      screen.queryByRole("button", { name: "Revise the dashboard" })
-    ).toBeNull()
-  })
-
-  it("keeps Revise the dashboard after a refusal", async () => {
-    stubFetch({
-      "POST /api/v1/threads/t1/apply": {
-        status: 429,
-        body: { error: "too many revisions", code: "too_many_revisions" },
-      },
-    })
-    const { user } = show({
-      thread: thread(),
-      messages: [question, answered()],
-    })
-    const button = await screen.findByRole("button", {
-      name: "Revise the dashboard",
-    })
-    await user.click(button)
-    await waitFor(() =>
-      expect(button).not.toHaveAttribute("aria-disabled", "true")
-    )
-    expect(
-      screen.queryByRole("button", { name: "Revision asked for" })
-    ).toBeNull()
-  })
-
-  it("slides in a message that arrives after the thread was drawn, not the ones already there", async () => {
-    stubFetch({})
-    const first = { thread: thread(), messages: [message("t1"), message("m2")] }
-    const { user } = show(
-      first,
-      undefined,
-      message("m3", { body: "Later reply" })
-    )
-    await screen.findByText("m2")
-    await user.click(
-      screen.getByRole("button", { name: "Deliver the later message" })
-    )
-    const arrived = (await screen.findByText("Later reply")).closest("li")
-    expect(arrived?.className).toContain("motion-safe:animate-in")
-    const earlier = screen.getByText("m2").closest("li")
-    expect(earlier?.className).not.toContain("motion-safe:animate-in")
-  })
-
-  it("folds a resolved thread to its first line and unfolds it on Show thread", async () => {
-    stubFetch({})
-    const { user } = show({
-      thread: thread({
-        status: "resolved",
-        allowed_actions: ["reopen"],
-        resolved_by_version: 3,
-      }),
-      messages: [message("t1"), message("m2")],
-    })
-    expect(await screen.findByText("Resolved by version 3")).toBeVisible()
-    expect(screen.getByText("1 reply")).toBeVisible()
-    expect(screen.queryByText("m2")).toBeNull()
-    await user.click(screen.getByRole("button", { name: "Show thread" }))
-    expect(await screen.findByText("m2")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Hide thread" })).toHaveAttribute(
-      "aria-expanded",
-      "true"
-    )
-  })
-
-  it("resolves through the thread and keeps the list in step", async () => {
-    const fetch = stubFetch({
-      "POST /api/v1/threads/t1/resolve": {
-        status: 200,
-        body: {
-          thread: thread({ status: "resolved", allowed_actions: ["reopen"] }),
-        },
-      },
-    })
-    const { user, queryClient } = show(
-      { thread: thread(), messages: [message("t1")] },
-      (client) =>
-        client.setQueryData(threadKeys.list(target), {
-          pages: [
-            {
-              threads: [thread()],
-              messages: [message("t1")],
-              next_cursor: null,
-              can_comment: true,
-            },
-          ],
-          pageParams: [undefined],
-        })
-    )
-    await user.click(await screen.findByRole("button", { name: "Resolve" }))
-    await waitFor(() =>
-      expect(
-        fetch.mock.calls.some(([input]) =>
-          new URL(input.url).pathname.endsWith("/threads/t1/resolve")
-        )
-      ).toBe(true)
-    )
-    await waitFor(() => {
-      const data = queryClient.getQueryData<{
-        pages: { threads: Thread[] }[]
-      }>(threadKeys.list(target))
-      expect(data?.pages[0]?.threads[0]?.status).toBe("resolved")
-    })
   })
 })

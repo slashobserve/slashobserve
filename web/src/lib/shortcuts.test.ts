@@ -5,94 +5,87 @@ import {
   isModChord,
   isModEnter,
   modChordLabel,
+  sendsOnEnter,
 } from "./shortcuts"
 
-function keyEvent(overrides: Partial<Parameters<typeof isModChord>[0]>) {
-  return {
-    key: "k",
-    metaKey: false,
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    ...overrides,
-  }
+const chord = {
+  key: "k",
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  shiftKey: false,
 }
 
 describe("isEditableTarget", () => {
-  it("is true for inputs, textareas, selects and contenteditable", () => {
-    expect(
-      isEditableTarget({ tagName: "INPUT" } as unknown as EventTarget)
-    ).toBe(true)
-    expect(
-      isEditableTarget({ tagName: "TEXTAREA" } as unknown as EventTarget)
-    ).toBe(true)
-    expect(
-      isEditableTarget({ tagName: "SELECT" } as unknown as EventTarget)
-    ).toBe(true)
+  it.each([
+    ["input", true],
+    ["textarea", true],
+    ["select", true],
+    ["button", false],
+  ])("treats a %s as editable: %s", (tag, editable) => {
+    expect(isEditableTarget(document.createElement(tag))).toBe(editable)
+  })
+
+  it("treats content-editable elements as editable and nothing else", () => {
     expect(
       isEditableTarget({
         tagName: "DIV",
         isContentEditable: true,
       } as unknown as EventTarget)
     ).toBe(true)
-  })
-
-  it("is false for other elements, the document and null", () => {
-    expect(
-      isEditableTarget({ tagName: "BODY" } as unknown as EventTarget)
-    ).toBe(false)
-    expect(isEditableTarget(new EventTarget())).toBe(false)
     expect(isEditableTarget(null)).toBe(false)
+    expect(isEditableTarget(window)).toBe(false)
   })
 })
 
 describe("isModChord", () => {
-  it("accepts Meta+k and Ctrl+K", () => {
-    expect(isModChord(keyEvent({ metaKey: true }), "k")).toBe(true)
-    expect(isModChord(keyEvent({ ctrlKey: true, key: "K" }), "k")).toBe(true)
-  })
-
-  it("matches the key argument case-insensitively", () => {
-    expect(isModChord(keyEvent({ metaKey: true }), "K")).toBe(true)
-    expect(isModChord(keyEvent({ metaKey: true, key: "o" }), "O")).toBe(true)
-  })
-
-  it("rejects Ctrl+Shift+K, Alt chords, a plain k and another key", () => {
-    expect(
-      isModChord(keyEvent({ ctrlKey: true, shiftKey: true, key: "K" }), "k")
-    ).toBe(false)
-    expect(isModChord(keyEvent({ ctrlKey: true, altKey: true }), "k")).toBe(
-      false
-    )
-    expect(isModChord(keyEvent({}), "k")).toBe(false)
-    expect(isModChord(keyEvent({ metaKey: true, key: "j" }), "k")).toBe(false)
+  it.each([
+    [{ ...chord, metaKey: true }, true],
+    [{ ...chord, ctrlKey: true, key: "K" }, true],
+    [{ ...chord, ctrlKey: true, shiftKey: true }, false],
+    [{ ...chord, metaKey: true, altKey: true }, false],
+    [chord, false],
+    [{ ...chord, metaKey: true, key: "j" }, false],
+  ])("isModChord(%j, k) is %s", (event, expected) => {
+    expect(isModChord(event, "k")).toBe(expected)
   })
 })
 
 describe("isModEnter", () => {
-  it("accepts Enter with Meta or Ctrl", () => {
-    expect(isModEnter(keyEvent({ key: "Enter", metaKey: true }))).toBe(true)
-    expect(isModEnter(keyEvent({ key: "Enter", ctrlKey: true }))).toBe(true)
+  it.each([
+    [{ key: "Enter", metaKey: true, ctrlKey: false }, true],
+    [{ key: "Enter", metaKey: false, ctrlKey: true }, true],
+    [{ key: "Enter", metaKey: false, ctrlKey: false }, false],
+    [{ key: "a", metaKey: true, ctrlKey: false }, false],
+  ])("isModEnter(%j) is %s", (event, expected) => {
+    expect(isModEnter(event)).toBe(expected)
   })
+})
 
-  it("rejects a plain Enter and a modified other key", () => {
-    expect(isModEnter(keyEvent({ key: "Enter" }))).toBe(false)
-    expect(isModEnter(keyEvent({ key: "k", metaKey: true }))).toBe(false)
+describe("sendsOnEnter", () => {
+  const enter = {
+    key: "Enter",
+    shiftKey: false,
+    nativeEvent: { isComposing: false },
+  }
+
+  it.each([
+    [enter, false, true],
+    [enter, true, false],
+    [{ ...enter, shiftKey: true }, false, false],
+    [{ ...enter, nativeEvent: { isComposing: true } }, false, false],
+    [{ ...enter, key: "a" }, false, false],
+  ])("sendsOnEnter(%j, coarse %s) is %s", (event, coarse, expected) => {
+    expect(sendsOnEnter(event, coarse)).toBe(expected)
   })
 })
 
 describe("modChordLabel", () => {
-  const mac =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"
-  const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0"
-
-  it("uses the command symbol on Apple devices", () => {
-    expect(modChordLabel(mac, "K")).toBe("⌘K")
-    expect(modChordLabel(mac, "o")).toBe("⌘O")
-  })
-
-  it("spells out Ctrl elsewhere", () => {
-    expect(modChordLabel(windows, "K")).toBe("Ctrl K")
-    expect(modChordLabel(windows, "o")).toBe("Ctrl O")
+  it.each([
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", "⌘K"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)", "⌘K"],
+    ["Mozilla/5.0 (X11; Linux x86_64)", "Ctrl K"],
+  ])("labels the chord on %s as %s", (agent, label) => {
+    expect(modChordLabel(agent, "k")).toBe(label)
   })
 })

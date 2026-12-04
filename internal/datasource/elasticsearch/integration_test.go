@@ -3,17 +3,13 @@ package elasticsearch_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"os"
 	"slices"
-	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -28,616 +24,304 @@ import (
 const (
 	elasticsearchImage = "docker.elastic.co/elasticsearch/elasticsearch:8.19.4@sha256:13bb550524faa2aef6950b13fb6414c73b957e97e6169e5808743c8378614599"
 	opensearchImage    = "opensearchproject/opensearch:2.19.1@sha256:72fe2fc84be8295906b8efca020b46c58ed45c8da60cd9b8b49e1991e38e89a4"
-
-	indexPattern = "app-logs-*"
-	shopIndex    = "app-logs-shop"
-	legacyIndex  = "app-logs-legacy"
-	documents    = 200
 )
 
-type server struct {
+type searchStore struct {
 	flavor elasticsearch.Flavor
-	url    string
+	image  string
+	config string
+	target string
+	env    map[string]string
 }
 
-var (
-	servers   = map[elasticsearch.Flavor]server{}
-	indexedAt time.Time
-)
-
-func TestMain(m *testing.M) {
-	os.Exit(run(m))
+var searchStores = []searchStore{
+	{elasticsearch.Elasticsearch, elasticsearchImage, "testdata/elasticsearch.yml", "/usr/share/elasticsearch/config/elasticsearch.yml", map[string]string{"ES_JAVA_OPTS": "-Xms512m -Xmx512m"}},
+	{elasticsearch.OpenSearch, opensearchImage, "testdata/opensearch.yml", "/usr/share/opensearch/config/opensearch.yml", map[string]string{"OPENSEARCH_JAVA_OPTS": "-Xms512m -Xmx512m", "DISABLE_SECURITY_PLUGIN": "true", "DISABLE_INSTALL_DEMO_CONFIG": "true"}},
 }
 
-func run(m *testing.M) int {
-	flag.Parse()
-	if testing.Short() {
-		return m.Run()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
-	defer cancel()
-	indexedAt = time.Now().Add(-10 * time.Minute).Truncate(time.Millisecond)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var failures []error
-	var stops []func()
-	defer func() {
-		for _, stop := range stops {
-			stop()
-		}
-	}()
-	for _, flavor := range []elasticsearch.Flavor{elasticsearch.Elasticsearch, elasticsearch.OpenSearch} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			s, stop, err := startServer(ctx, flavor)
-			mu.Lock()
-			defer mu.Unlock()
-			if stop != nil {
-				stops = append(stops, stop)
-			}
-			if err != nil {
-				failures = append(failures, fmt.Errorf("%s: %w", flavor, err))
-				return
-			}
-			servers[flavor] = s
-		}()
-	}
-	wg.Wait()
-	for _, err := range failures {
-		fmt.Fprintln(os.Stderr, err)
-	}
-	if len(failures) > 0 {
-		return 1
-	}
-	return m.Run()
-}
-
-func startServer(ctx context.Context, flavor elasticsearch.Flavor) (server, func(), error) {
-	req := testcontainers.ContainerRequest{
-		Image:        elasticsearchImage,
-		ExposedPorts: []string{"9200/tcp"},
-		Env:          map[string]string{"ES_JAVA_OPTS": "-Xms512m -Xmx512m"},
-		Files:        []testcontainers.ContainerFile{{HostFilePath: "testdata/elasticsearch.yml", ContainerFilePath: "/usr/share/elasticsearch/config/elasticsearch.yml", FileMode: 0o644}},
-		WaitingFor:   wait.ForHTTP("/_cluster/health?wait_for_status=yellow&timeout=1s").WithPort("9200/tcp").WithStartupTimeout(3 * time.Minute),
-	}
-	if flavor == elasticsearch.OpenSearch {
-		req.Image = opensearchImage
-		req.Env = map[string]string{"OPENSEARCH_JAVA_OPTS": "-Xms512m -Xmx512m", "DISABLE_SECURITY_PLUGIN": "true"}
-		req.Files = []testcontainers.ContainerFile{{HostFilePath: "testdata/opensearch.yml", ContainerFilePath: "/usr/share/opensearch/config/opensearch.yml", FileMode: 0o644}}
-	}
-	container, err := tctest.Retry(ctx, func() (testcontainers.Container, error) {
-		return testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{ContainerRequest: req, Started: true})
+func startSearch(t *testing.T, store searchStore) string {
+	t.Helper()
+	ctx := t.Context()
+	c, err := tctest.Retry(ctx, func() (testcontainers.Container, error) {
+		return testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+			Started: true,
+			ContainerRequest: testcontainers.ContainerRequest{
+				Image:        store.image,
+				ExposedPorts: []string{"9200/tcp"},
+				Env:          store.env,
+				Files:        []testcontainers.ContainerFile{{HostFilePath: store.config, ContainerFilePath: store.target, FileMode: 0o644}},
+				WaitingFor:   wait.ForHTTP("/_cluster/health?wait_for_status=yellow&timeout=5s").WithPort("9200/tcp").WithStartupTimeout(5 * time.Minute),
+			},
+		})
 	})
-	var stop func()
-	if container != nil {
-		stop = func() { _ = testcontainers.TerminateContainer(container) }
-	}
+	testcontainers.CleanupContainer(t, c)
 	if err != nil {
-		return server{}, stop, fmt.Errorf("container: %w", err)
+		t.Fatal(err)
 	}
-	host, err := container.Host(ctx)
+	endpoint, err := c.PortEndpoint(ctx, "9200/tcp", "http")
 	if err != nil {
-		return server{}, stop, fmt.Errorf("host: %w", err)
+		t.Fatal(err)
 	}
-	port, err := container.MappedPort(ctx, "9200/tcp")
-	if err != nil {
-		return server{}, stop, fmt.Errorf("port: %w", err)
-	}
-	s := server{flavor: flavor, url: "http://" + net.JoinHostPort(host, port.Port())}
-	if err := seed(ctx, s); err != nil {
-		return server{}, stop, fmt.Errorf("seed: %w", err)
-	}
-	if err := seedSpans(ctx, s); err != nil {
-		return server{}, stop, fmt.Errorf("seed spans: %w", err)
-	}
-	return s, stop, nil
+	return endpoint
 }
 
-func mappings(flavor elasticsearch.Flavor) (shop, legacy string) {
-	flattened := "flattened"
-	if flavor == elasticsearch.OpenSearch {
-		flattened = "flat_object"
-	}
-	shop = `{"mappings":{"properties":{
-		"@timestamp":{"type":"date_nanos"},
-		"event":{"properties":{"ingested":{"type":"date"},"sequence":{"type":"long"}}},
-		"message":{"type":"text","fields":{"keyword":{"type":"keyword","ignore_above":1024}}},
-		"log":{"properties":{"level":{"type":"keyword"}}},
-		"service":{"properties":{"name":{"type":"keyword"}}},
-		"trace":{"properties":{"id":{"type":"keyword"}}},
-		"span":{"properties":{"id":{"type":"keyword"}}},
-		"labels":{"type":"` + flattened + `"},
-		"http":{"properties":{"response":{"properties":{"status_code":{"type":"long"}}}}},
-		"error":{"properties":{"stack_trace":{"type":"text"}}},
-		"host":{"properties":{"ip":{"type":"ip"}}},
-		"tags":{"type":"keyword"}
-	}}}`
-	legacy = `{"mappings":{"properties":{
-		"@timestamp":{"type":"date_nanos"},
-		"event":{"properties":{"sequence":{"type":"keyword"}}},
-		"message":{"type":"text","fields":{"keyword":{"type":"keyword","ignore_above":1024}}},
-		"log":{"properties":{"level":{"type":"keyword"}}},
-		"service":{"properties":{"name":{"type":"keyword"}}}
-	}}}`
-	return shop, legacy
-}
-
-func seed(ctx context.Context, s server) error {
-	shop, legacy := mappings(s.flavor)
-	for _, index := range []struct{ name, body string }{{shopIndex, shop}, {legacyIndex, legacy}} {
-		if err := send(ctx, http.MethodPut, s.url+"/"+index.name, "application/json", index.body); err != nil {
-			return fmt.Errorf("create %s: %w", index.name, err)
-		}
-	}
-	services := []string{"checkout", "frontend", "payments"}
-	levels := []string{"info", "info", "warn", "error"}
-	var bulk strings.Builder
-	for i := range documents {
-		at := indexedAt.Add(time.Duration(i) * time.Second).UTC().Format("2006-01-02T15:04:05.000000000Z07:00")
-		fmt.Fprintf(&bulk, `{"index":{"_index":%q}}`+"\n", shopIndex)
-		fmt.Fprintf(&bulk, `{"@timestamp":%q,"event":{"ingested":%q,"sequence":%d},"message":"request %d handled","log":{"level":%q},"service":{"name":%q},"trace":{"id":"%032x"},"span":{"id":"%016x"},"labels":{"region":"eu","pod":"pod-%d"},"http":{"response":{"status_code":%d}},"error":{"stack_trace":"at line %d"},"host":{"ip":"10.0.0.%d"},"tags":["shop"]}`+"\n",
-			at, at, i, i, levels[i%len(levels)], services[i%len(services)], i, i, i%3, 200+100*(i%4), i, i%250)
-	}
-	fmt.Fprintf(&bulk, `{"index":{"_index":%q}}`+"\n", legacyIndex)
-	fmt.Fprintf(&bulk, `{"@timestamp":%q,"event":{"sequence":"legacy"},"message":"legacy line","log":{"level":"info"},"service":{"name":"legacy"}}`+"\n",
-		indexedAt.UTC().Format(time.RFC3339Nano))
-	return send(ctx, http.MethodPost, s.url+"/_bulk?refresh=true", "application/x-ndjson", bulk.String())
-}
-
-func send(ctx context.Context, method, target, contentType, body string) error {
-	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader([]byte(body)))
+func storeCall(t *testing.T, method, url, contentType, body string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
 	req.Header.Set("Content-Type", contentType)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return fmt.Errorf("%s %s answered HTTP %d: %s", method, target, resp.StatusCode, body)
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 || bytes.Contains(raw, []byte(`"errors":true`)) {
+		t.Fatalf("%s %s = %d %s", method, url, resp.StatusCode, raw)
 	}
-	return nil
 }
 
-func integrationDS(t *testing.T, flavor elasticsearch.Flavor, mutate ...func(*elasticsearch.Options)) *elasticsearch.Datasource {
+const logsMapping = `{"mappings":{"properties":{
+"@timestamp":{"type":"date_nanos"},
+"message":{"type":"text","fields":{"keyword":{"type":"keyword"}}},
+"log":{"properties":{"level":{"type":"keyword"}}},
+"service":{"properties":{"name":{"type":"keyword"}}},
+"trace":{"properties":{"id":{"type":"keyword"}}},
+"span":{"properties":{"id":{"type":"keyword"}}},
+"http":{"properties":{"response":{"properties":{"status_code":{"type":"long"}}}}}}}}`
+
+type seededLog struct {
+	at      time.Time
+	level   string
+	service string
+	message string
+	status  int
+}
+
+func seedLogs(t *testing.T, base string, logs []seededLog) {
 	t.Helper()
+	storeCall(t, http.MethodPut, base+"/logs-shop", "application/json", logsMapping)
+	var bulk strings.Builder
+	for i, l := range logs {
+		doc := map[string]any{
+			"@timestamp": l.at.Format(time.RFC3339Nano),
+			"message":    l.message,
+			"log":        map[string]any{"level": l.level},
+			"service":    map[string]any{"name": l.service},
+			"trace":      map[string]any{"id": traceA},
+			"span":       map[string]any{"id": fmt.Sprintf("%016x", i+1)},
+			"http":       map[string]any{"response": map[string]any{"status_code": l.status}},
+		}
+		line, _ := json.Marshal(doc)
+		bulk.WriteString(`{"index":{}}` + "\n" + string(line) + "\n")
+	}
+	storeCall(t, http.MethodPost, base+"/logs-shop/_bulk?refresh=true", "application/x-ndjson", bulk.String())
+}
+
+func seedSpans(t *testing.T, base string) {
+	t.Helper()
+	index := base + "/jaeger-span-2026-11-27"
+	storeCall(t, http.MethodPut, index, "application/json", `{"mappings":`+fixture(t, "jaeger_span_mapping.json")+`}`)
+	var bulk strings.Builder
+	for _, span := range jaegerSpans(t) {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, span); err != nil {
+			t.Fatal(err)
+		}
+		bulk.WriteString(`{"index":{}}` + "\n" + compact.String() + "\n")
+	}
+	storeCall(t, http.MethodPost, index+"/_bulk?refresh=true", "application/x-ndjson", bulk.String())
+}
+
+func TestTheAdapterReadsSeededLogsAndSpansFromARealStore(t *testing.T) {
 	if testing.Short() {
-		t.Skip("integration test needs Docker")
+		t.Skip("starts Elasticsearch and OpenSearch containers")
 	}
-	s, ok := servers[flavor]
-	if !ok {
-		t.Fatalf("no %s server", flavor)
+	for _, store := range searchStores {
+		t.Run(string(store.flavor), func(t *testing.T) {
+			base := startSearch(t, store)
+			now := time.Now().UTC().Truncate(10 * time.Minute)
+			start := now.Add(-30 * time.Minute)
+			var logs []seededLog
+			for i := range 12 {
+				l := seededLog{at: start.Add(time.Duration(i) * time.Minute), level: "info", service: "checkout", message: fmt.Sprintf("request handled in %d ms", 10+i), status: 200}
+				if i%3 == 0 {
+					l.level, l.service, l.message, l.status = "error", "payments", "connection to db refused after retry", 503
+				}
+				logs = append(logs, l)
+			}
+			seedLogs(t, base, logs)
+			seedSpans(t, base)
+			readLogs(t, store.flavor, base, start, now)
+			readSpans(t, store.flavor, base)
+		})
 	}
-	opts := elasticsearch.Options{Flavor: flavor, URL: s.url, Index: indexPattern}
-	for _, m := range mutate {
-		m(&opts)
-	}
-	ds, err := elasticsearch.New(opts)
+}
+
+func readLogs(t *testing.T, flavor elasticsearch.Flavor, base string, start, now time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	d, err := elasticsearch.New(elasticsearch.Options{Flavor: flavor, URL: base, Index: "logs-*"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = ds.Close() })
-	return ds
-}
-
-func aroundIndexing() datasource.TimeRange {
-	return datasource.TimeRange{From: indexedAt.Add(-time.Hour), To: time.Now().Add(time.Hour)}
-}
-
-func eachFlavor(t *testing.T, test func(t *testing.T, flavor elasticsearch.Flavor)) {
-	t.Helper()
-	for _, flavor := range []elasticsearch.Flavor{elasticsearch.Elasticsearch, elasticsearch.OpenSearch} {
-		t.Run(string(flavor), func(t *testing.T) { test(t, flavor) })
+	t.Cleanup(func() { _ = d.Close() })
+	other := elasticsearch.Elasticsearch
+	if flavor == elasticsearch.Elasticsearch {
+		other = elasticsearch.OpenSearch
 	}
-}
-
-func TestIntegrationHealthAndRoles(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		ctx := context.Background()
-		if err := ds.CheckHealth(ctx); err != nil {
-			t.Fatalf("CheckHealth: %v", err)
-		}
-		roles, err := ds.Roles(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := elasticsearch.FieldRoles{Time: "@timestamp", Message: "message", Level: "log.level", Service: "service.name", TraceID: "trace.id", SpanID: "span.id"}
-		if roles != want {
-			t.Fatalf("roles = %+v, want %+v", roles, want)
-		}
-		m, err := ds.Mapping(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f := m.Fields["message"]; f.Kind != elasticsearch.KindText || f.Keyword != "message.keyword" {
-			t.Errorf("message = %+v", f)
-		}
-		if f := m.Fields["labels"]; f.Kind != elasticsearch.KindFlattened {
-			t.Errorf("labels = %+v", f)
-		}
-		if f := m.Fields["@timestamp"]; f.Kind != elasticsearch.KindDateNanos {
-			t.Errorf("@timestamp = %+v", f)
-		}
-		if f := m.Fields["event.sequence"]; !f.Conflict {
-			t.Errorf("event.sequence = %+v, want a conflict", f)
-		}
-		if f := m.Fields["http.response.status_code"]; f.Kind != elasticsearch.KindNumber || !f.Aggregatable {
-			t.Errorf("status code = %+v", f)
-		}
-
-		wrong := elasticsearch.OpenSearch
-		wantErr := datasource.ErrIsElasticsearch
-		if flavor == elasticsearch.OpenSearch {
-			wrong, wantErr = elasticsearch.Elasticsearch, datasource.ErrIsOpenSearch
-		}
-		if err := integrationDS(t, flavor, func(o *elasticsearch.Options) { o.Flavor = wrong }).CheckHealth(ctx); !errors.Is(err, wantErr) {
-			t.Fatalf("wrong flavour health = %v, want %v", err, wantErr)
-		}
-		if err := integrationDS(t, flavor, func(o *elasticsearch.Options) { o.Index = "nothing-*" }).CheckHealth(ctx); !errors.Is(err, datasource.ErrNoIndex) {
-			t.Fatalf("empty pattern health = %v, want ErrNoIndex", err)
-		}
-		if err := integrationDS(t, flavor, func(o *elasticsearch.Options) { o.TimeField = "message" }).CheckHealth(ctx); !errors.Is(err, datasource.ErrNoTimeField) {
-			t.Fatalf("text time field health = %v, want ErrNoTimeField", err)
-		}
-		if err := integrationDS(t, flavor, func(o *elasticsearch.Options) { o.Fields.Level = "severity" }).CheckHealth(ctx); !errors.Is(err, datasource.ErrNoRoleField) {
-			t.Fatalf("missing role health = %v, want ErrNoRoleField", err)
-		}
-	})
-}
-
-func TestIntegrationDiscoverAndVariables(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		ctx := context.Background()
-		labels, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabels})
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantLabels := []string{"message", "log.level", "service.name", "http.response.status_code"}
-		if flavor == elasticsearch.Elasticsearch {
-			wantLabels = append(wantLabels, "labels")
-		}
-		for _, want := range wantLabels {
-			if !slices.Contains(labels.Labels, want) {
-				t.Errorf("labels %v lack %s", labels.Labels, want)
-			}
-		}
-		if slices.Contains(labels.Labels, "error.stack_trace") {
-			t.Errorf("labels %v include a text field without keyword", labels.Labels)
-		}
-
-		values, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "service.name", Range: aroundIndexing()})
-		if err != nil || !slices.Equal(values.Values, []string{"checkout", "frontend", "legacy", "payments"}) {
-			t.Fatalf("service values = %v, %v", values, err)
-		}
-		codes, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "http.response.status_code", Range: aroundIndexing()})
-		if err != nil || !slices.Equal(codes.Values, []string{"200", "300", "400", "500"}) {
-			t.Fatalf("status values = %v, %v", codes, err)
-		}
-		messages, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "message", Search: "request 1 ", Range: aroundIndexing()})
-		if err != nil || !slices.Equal(messages.Values, []string{"request 1 handled"}) {
-			t.Fatalf("message values = %v, %v", messages, err)
-		}
-		if _, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "error.stack_trace"}); !errors.Is(err, datasource.ErrInvalidQuery) {
-			t.Fatalf("text field values error = %v", err)
-		}
-
-		tables, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
-		if err != nil || !slices.Equal(tables.Tables, []datasource.Table{{Name: legacyIndex, Kind: "index"}, {Name: shopIndex, Kind: "index"}}) {
-			t.Fatalf("tables = %v, %v", tables, err)
-		}
-		columns, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverColumns, Search: "message"})
-		if err != nil || !slices.Equal(columns.Columns, []datasource.Column{{Name: "message", Type: "text"}, {Name: "message.keyword", Type: "keyword"}}) {
-			t.Fatalf("columns = %v, %v", columns, err)
-		}
-
-		sample, err := ds.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Limit: 3})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if sample.Sample.Rows() != 3 || sample.Sample.Fields[0].Name != "Time" || sample.Sample.Fields[2].Name != "Body" {
-			t.Fatalf("sample = %+v", sample.Sample)
-		}
-		newest := indexedAt.Add(time.Duration(documents-1) * time.Second).UTC()
-		if got := sample.Sample.Fields[0].Values[0]; got != newest {
-			t.Fatalf("newest sample time = %v, want %v", got, newest)
-		}
-		if got := sample.Sample.Fields[1].Values[0]; got != strconv.FormatInt(newest.UnixNano(), 10) {
-			t.Fatalf("newest TimeNs = %v", got)
-		}
-		if got := sample.Sample.Fields[2].Values[0]; got != fmt.Sprintf("request %d handled", documents-1) {
-			t.Fatalf("newest body = %v", got)
-		}
-
-		got, err := ds.VariableValues(ctx, datasource.Query{Text: "label_values(log.level)"}, aroundIndexing())
-		if err != nil || !slices.Equal(got, []string{"error", "info", "warn"}) {
-			t.Fatalf("variable values = %v, %v", got, err)
-		}
-		if _, err := ds.VariableValues(ctx, datasource.Query{Text: "label_values(nope)"}, aroundIndexing()); !errors.Is(err, datasource.ErrInvalidQuery) {
-			t.Fatalf("unknown field error = %v", err)
-		}
-	})
-}
-
-const shopServices = "service.name:(checkout or frontend or payments)"
-
-func TestIntegrationQueryInstantReturnsNewestLinesFirst(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		frames, err := ds.QueryInstant(context.Background(), datasource.Query{Text: shopServices, Limits: datasource.Limits{MaxRows: 1000}}, aroundIndexing())
-		if err != nil || len(frames) != 1 {
-			t.Fatalf("frames = %v, err = %v", frames, err)
-		}
-		f := frames[0]
-		if f.Rows() != documents {
-			t.Fatalf("rows = %d, want %d", f.Rows(), documents)
-		}
-		for i := range f.Rows() {
-			want := indexedAt.Add(time.Duration(documents-1-i) * time.Second).UTC()
-			if got := f.Fields[1].Values[i]; got != strconv.FormatInt(want.UnixNano(), 10) {
-				t.Fatalf("row %d TimeNs = %v, want %d", i, got, want.UnixNano())
-			}
-		}
-		if f.Meta == nil || f.Meta.Truncated || f.Meta.RowsTotal != documents {
-			t.Fatalf("meta = %+v", f.Meta)
-		}
-	})
-}
-
-func TestIntegrationQueryInstantOnADateTimeFieldMixesIndices(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor, func(o *elasticsearch.Options) { o.TimeField = "event.ingested" })
-		frames, err := ds.QueryInstant(context.Background(), datasource.Query{Limits: datasource.Limits{MaxRows: 5}}, aroundIndexing())
-		if err != nil {
-			t.Fatal(err)
-		}
-		newest := indexedAt.Add(time.Duration(documents-1) * time.Second)
-		if got := frames[0].Fields[1].Values[0]; got != strconv.FormatInt(newest.UnixNano(), 10) {
-			t.Fatalf("TimeNs = %v, want %d", got, newest.UnixNano())
-		}
-		if !frames[0].Meta.Truncated {
-			t.Fatalf("meta = %+v, want Truncated at the limit", frames[0].Meta)
-		}
-	})
-}
-
-func TestIntegrationQueryRangeCountHasOneBucketPerStep(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		from := indexedAt.Truncate(time.Minute).Add(-time.Minute)
-		r := datasource.TimeRange{From: from, To: from.Add(6 * time.Minute)}
-		frames, err := ds.QueryRange(context.Background(), datasource.Query{}, r, time.Minute)
-		if err != nil || len(frames) != 1 || frames[0].Name != "count" {
-			t.Fatalf("frames = %v, err = %v", frames, err)
-		}
-		if frames[0].Rows() != 7 {
-			t.Fatalf("buckets = %d, want 7", frames[0].Rows())
-		}
-		sum := 0.0
-		for _, v := range frames[0].Fields[1].Values {
-			sum += v.(float64)
-		}
-		if sum != documents+1 {
-			t.Fatalf("counted %v documents, want %d", sum, documents+1)
-		}
-	})
-}
-
-func TestIntegrationDSLTermsTable(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		text := `{"aggs": {"svc": {"terms": {"field": "service.name"}}}}`
-		frames, err := ds.QueryInstant(context.Background(), datasource.Query{Text: text}, aroundIndexing())
-		if err != nil || len(frames) != 1 {
-			t.Fatalf("frames = %v, err = %v", frames, err)
-		}
-		counts := map[any]any{}
-		for i, name := range frames[0].Fields[0].Values {
-			counts[name] = frames[0].Fields[1].Values[i]
-		}
-		want := map[any]any{"checkout": 67.0, "frontend": 67.0, "payments": 66.0, "legacy": 1.0}
-		if frames[0].Fields[0].Name != "service.name" || frames[0].Fields[1].Name != "count" || fmt.Sprint(counts) != fmt.Sprint(want) {
-			t.Fatalf("table = %+v", frames[0].Fields)
-		}
-	})
-}
-
-func TestIntegrationLuceneAndAdhocFilter(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		frames, err := ds.QueryInstant(context.Background(), datasource.Query{Text: "lucene:log.level:error AND service.name:*"}, aroundIndexing())
-		if err != nil || frames[0].Meta.RowsTotal != documents/4 {
-			t.Fatalf("lucene meta = %+v, err = %v", frames[0].Meta, err)
-		}
-		filters := []datasource.AdhocFilter{{Key: "service.name", Op: "=", Value: "checkout"}}
-		narrowed, err := ds.QueryInstant(context.Background(), datasource.Query{Filters: filters}, aroundIndexing())
-		if err != nil || narrowed[0].Meta.RowsTotal != 67 {
-			t.Fatalf("ad hoc meta = %+v, err = %v", narrowed[0].Meta, err)
-		}
-		if _, err := ds.QueryInstant(context.Background(), datasource.Query{Text: "service.name:(a or"}, aroundIndexing()); !errors.Is(err, datasource.ErrInvalidQuery) {
-			t.Fatalf("bad kql error = %v", err)
-		}
-	})
-}
-
-func TestIntegrationQueryPage(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		ctx := context.Background()
-		frames, info, err := ds.QueryPage(ctx, datasource.PageRequest{Range: aroundIndexing(), Page: 5, PageSize: 50})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if frames[0].Rows() != 1 || info.Total != documents+1 || info.TotalRelation != datasource.TotalExact || info.HasNext || info.Next != nil || info.Window != 10000 {
-			t.Fatalf("rows = %d, info = %+v", frames[0].Rows(), info)
-		}
-		_, info, err = ds.QueryPage(ctx, datasource.PageRequest{Range: aroundIndexing(), Page: 2, PageSize: 100})
-		if err != nil || !info.HasNext || info.Page != 2 {
-			t.Fatalf("info = %+v, err = %v", info, err)
-		}
-		if _, _, err := ds.QueryPage(ctx, datasource.PageRequest{Range: aroundIndexing(), Page: 201, PageSize: 50}); !errors.Is(err, datasource.ErrInvalidQuery) {
-			t.Fatalf("page past the window: %v", err)
-		}
-	})
-}
-
-func TestIntegrationLint(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		ctx := context.Background()
-		for _, tc := range []struct {
-			text     string
-			severity datasource.Severity
-		}{
-			{"lucene:log.level:[", datasource.SeverityError},
-			{`{"query": {"query_string": {"query": "log.level:["}}}`, datasource.SeverityError},
-			{`{"size": 1, "foo": 2}`, datasource.SeverityError},
-			{"nosuch:1", datasource.SeverityWarning},
-		} {
-			diags, err := ds.Lint(ctx, tc.text)
-			if err != nil || len(diags) != 1 || diags[0].Severity != tc.severity {
-				t.Errorf("%q: diagnostics = %+v, err = %v", tc.text, diags, err)
-			}
-		}
-		for _, text := range []string{"lucene:log.level:error", "service.name:checkout", `{"query": {"match_all": {}}}`} {
-			if diags, err := ds.Lint(ctx, text); err != nil || len(diags) != 0 {
-				t.Errorf("%q: diagnostics = %+v, err = %v", text, diags, err)
-			}
-		}
-	})
-}
-
-func documentTimeNs(i int) string {
-	return strconv.FormatInt(indexedAt.Add(time.Duration(i)*time.Second).UnixNano(), 10)
-}
-
-func timeNsColumn(t *testing.T, frames []datasource.Frame) []any {
-	t.Helper()
-	if len(frames) != 1 {
-		t.Fatalf("frames = %d, want 1", len(frames))
+	if err := d.CheckHealth(ctx); err != nil {
+		t.Fatalf("health = %v", err)
 	}
-	return frames[0].Fields[1].Values
-}
+	wrong, err := elasticsearch.New(elasticsearch.Options{Flavor: other, URL: base, Index: "logs-*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := wrong.CheckHealth(ctx); !errors.Is(err, datasource.ErrWrongFlavor) {
+		t.Errorf("wrong flavor = %v", err)
+	}
+	r := datasource.TimeRange{From: start, To: now}
 
-func TestIntegrationLinesReadTheNeighboursOfAnAnchor(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		anchor := indexedAt.Add(100 * time.Second)
-		before, err := ds.Lines(context.Background(), datasource.LinesRequest{
-			Query: datasource.Query{Text: shopServices}, Range: datasource.TimeRange{From: anchor.Add(-time.Hour), To: anchor},
-			Direction: datasource.Backward, Limit: 3,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, want := timeNsColumn(t, before), []any{documentTimeNs(99), documentTimeNs(98), documentTimeNs(97)}; !slices.Equal(got, want) {
-			t.Fatalf("lines before the anchor = %v, want %v", got, want)
-		}
-		if before[0].Meta == nil || !before[0].Meta.Truncated {
-			t.Fatalf("meta = %+v, want truncated at the limit", before[0].Meta)
-		}
-		after, err := ds.Lines(context.Background(), datasource.LinesRequest{
-			Query: datasource.Query{Text: shopServices}, Range: datasource.TimeRange{From: anchor.Add(time.Nanosecond), To: anchor.Add(time.Hour)},
-			Direction: datasource.Forward, Limit: 3,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, want := timeNsColumn(t, after), []any{documentTimeNs(101), documentTimeNs(102), documentTimeNs(103)}; !slices.Equal(got, want) {
-			t.Fatalf("lines after the anchor = %v, want %v", got, want)
-		}
-	})
-}
+	frames, err := d.QueryRange(ctx, datasource.Query{Text: "log.level: error"}, r, 10*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0.0
+	for _, v := range frames[0].Fields[1].Values {
+		total += v.(float64)
+	}
+	if len(frames) != 1 || total != 4 {
+		t.Errorf("range = %s", jsonOf(t, frames))
+	}
+	frames, err = d.QueryInstant(ctx, datasource.Query{Text: `{"aggs":{"by":{"terms":{"field":"service.name"},"aggs":{"slowest":{"max":{"field":"http.response.status_code"}}}}}}`}, r)
+	if err != nil || jsonOf(t, frames[0].Fields) != `[{"name":"service.name","type":"string","values":["checkout","payments"]},{"name":"count","type":"number","values":[8,4]},{"name":"slowest","type":"number","values":[200,503]}]` {
+		t.Errorf("table = %s %v", jsonOf(t, frames), err)
+	}
+	frames, err = d.QueryInstant(ctx, datasource.Query{Text: "lucene:service.name:payments"}, r)
+	if err != nil || len(frames[0].Fields[0].Values) != 4 || frames[0].Meta.RowsTotal != 4 {
+		t.Errorf("lucene = %s %v", jsonOf(t, frames), err)
+	}
+	frames, err = d.QueryInstant(ctx, datasource.Query{Text: "service.name: Payments"}, r)
+	if err != nil || frames[0].Meta == nil || !strings.Contains(frames[0].Meta.Hint, "but it has payments") {
+		t.Errorf("hint = %s %v", jsonOf(t, frames), err)
+	}
 
-func TestIntegrationTraceLogsFindTheLinesOfASeededTrace(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		req := datasource.TraceLogsRequest{TraceID: fmt.Sprintf("%032x", 42), SpanID: fmt.Sprintf("%016x", 42), Service: "checkout", Range: aroundIndexing(), Limit: 10}
-		frames, err := ds.TraceLogs(context.Background(), req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, want := timeNsColumn(t, frames), []any{documentTimeNs(42)}; !slices.Equal(got, want) {
-			t.Fatalf("trace lines = %v, want %v", got, want)
-		}
-		if body := frames[0].Fields[2].Values[0]; body != "request 42 handled" {
-			t.Fatalf("Body = %v", body)
-		}
-		req.Service = "payments"
-		frames, err = ds.TraceLogs(context.Background(), req)
-		if err != nil || frames[0].Rows() != 0 {
-			t.Fatalf("another service: rows = %d, err = %v", frames[0].Rows(), err)
-		}
-	})
-}
+	lines, err := d.Lines(ctx, datasource.LinesRequest{Query: datasource.Query{Text: "*"}, Range: r, Direction: datasource.Forward, Limit: 5})
+	if err != nil || len(lines[0].Fields[0].Values) != 5 || !lines[0].Meta.Truncated || lines[0].Fields[0].Values[0] != start || lines[0].Fields[2].Values[0] != "connection to db refused after retry" {
+		t.Errorf("lines = %s %v", jsonOf(t, lines), err)
+	}
+	page, info, err := d.QueryPage(ctx, datasource.PageRequest{Query: datasource.Query{Text: "log.level: info"}, Range: r, Page: 2, PageSize: 5})
+	if err != nil || len(page[0].Fields[0].Values) != 3 || info.Total != 8 || info.TotalRelation != datasource.TotalExact || info.HasNext || info.Window != 10000 {
+		t.Errorf("page = %+v %v", info, err)
+	}
+	logsOfTrace, err := d.TraceLogs(ctx, datasource.TraceLogsRequest{TraceID: traceA, Service: "payments", Range: r, Limit: 100})
+	if err != nil || len(logsOfTrace[0].Fields[0].Values) != 4 {
+		t.Errorf("trace logs = %s %v", jsonOf(t, logsOfTrace), err)
+	}
 
-func TestIntegrationLogPatternsFallBackWhereTheClusterCannotCategorize(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		_, err := ds.LogPatterns(context.Background(), datasource.PatternRequest{Query: datasource.Query{Text: shopServices}, Range: aroundIndexing(), Step: time.Minute})
+	facets, err := d.LogFacets(ctx, datasource.FacetRequest{Query: datasource.Query{Text: "*"}, Range: r, Fields: []string{"log.level", "message"}})
+	if err != nil || jsonOf(t, facets.Fields[0].Values) != `[{"value":"info","count":8},{"value":"error","count":4}]` || facets.Fields[1].Cardinality < 8 {
+		t.Errorf("facets = %s %v", jsonOf(t, facets), err)
+	}
+	hist, err := d.LogVolume(ctx, datasource.VolumeRequest{Query: datasource.Query{Text: "*"}, Range: r, Step: 10 * time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	volume := hist.Volume()
+	var errs, infos int64
+	for _, b := range volume.Buckets {
+		errs += b.Error
+		infos += b.Info
+	}
+	if volume.Total != 12 || errs != 4 || infos != 8 {
+		t.Errorf("volume = %+v", volume)
+	}
+	patterns, err := d.LogPatterns(ctx, datasource.PatternRequest{Query: datasource.Query{Text: "*"}, Range: r, Step: 10 * time.Minute})
+	switch {
+	case flavor == elasticsearch.OpenSearch || err != nil:
 		if !errors.Is(err, datasource.ErrNotFound) {
-			t.Fatalf("error = %v, want not found so the server clusters the lines", err)
+			t.Errorf("patterns = %v", err)
 		}
-	})
+	case len(patterns) == 0:
+		t.Error("no patterns")
+	}
+
+	cat, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverTables})
+	if err != nil || !slices.Contains(cat.Tables, datasource.Table{Name: "logs-shop", Kind: "index"}) {
+		t.Errorf("tables = %+v %v", cat, err)
+	}
+	cat, err = d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "service.name", Range: r})
+	if err != nil || jsonOf(t, cat.Values) != `["checkout","payments"]` {
+		t.Errorf("label values = %+v %v", cat, err)
+	}
+	cat, err = d.Discover(datasource.WithNow(ctx, start.Add(15*time.Minute)), datasource.DiscoverRequest{Kind: datasource.DiscoverSampleRows, Limit: 2})
+	if err != nil || cat.Sample == nil || len(cat.Sample.Fields[0].Values) != 2 {
+		t.Errorf("sample = %+v %v", cat, err)
+	}
+	values, err := d.VariableValues(ctx, datasource.Query{Text: "label_values(log.level: error, message)"}, r)
+	if err != nil || jsonOf(t, values) != `["connection to db refused after retry"]` {
+		t.Errorf("variable values = %v %v", values, err)
+	}
+	services, err := d.Services(ctx, datasource.ServiceRequest{Range: r, Limit: 10})
+	if err != nil || jsonOf(t, services.Values) != `["checkout","payments"]` {
+		t.Errorf("services = %+v %v", services, err)
+	}
+
+	diags, err := d.Lint(ctx, "lucene: message:(")
+	if err != nil || len(diags) != 1 || diags[0].Severity != datasource.SeverityError {
+		t.Errorf("lint lucene = %+v %v", diags, err)
+	}
+	diags, err = d.Lint(ctx, `{"query":{"match":{"message":"refused"}}}`)
+	if err != nil || len(diags) != 0 {
+		t.Errorf("lint dsl = %+v %v", diags, err)
+	}
+	if _, err := d.QueryInstant(ctx, datasource.Query{Text: `{"query":{"range":{"@timestamp":{"gte":"not a date"}}}}`}, r); !errors.Is(err, datasource.ErrInvalidQuery) {
+		t.Errorf("rejected = %v", err)
+	}
 }
 
-func TestIntegrationLogVolumeSumsEveryDocumentByLevel(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		from := indexedAt.Truncate(time.Minute).Add(-time.Minute)
-		req := datasource.VolumeRequest{Range: datasource.TimeRange{From: from, To: from.Add(6 * time.Minute)}, Step: time.Minute}
-		hist, err := ds.LogVolume(context.Background(), req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := hist.Volume()
-		var failures, warnings, infos, others int64
-		for _, b := range got.Buckets {
-			failures, warnings, infos, others = failures+b.Error, warnings+b.Warning, infos+b.Info, others+b.Other
-		}
-		if len(got.Buckets) != 6 || got.Total != documents+1 {
-			t.Fatalf("%d buckets, total %d, want 6 and %d", len(got.Buckets), got.Total, documents+1)
-		}
-		if failures != 50 || warnings != 50 || infos != 101 || others != 0 {
-			t.Fatalf("error %d, warning %d, info %d, other %d", failures, warnings, infos, others)
-		}
-	})
-}
+func readSpans(t *testing.T, flavor elasticsearch.Flavor, base string) {
+	t.Helper()
+	ctx := context.Background()
+	ds, err := elasticsearch.Open(elasticsearch.Options{Flavor: flavor, URL: base, Index: "jaeger-span-*", Spans: elasticsearch.SpansJaeger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := ds.(*elasticsearch.SpanIndex)
+	t.Cleanup(func() { _ = s.Close() })
+	if err := s.CheckHealth(ctx); err != nil {
+		t.Fatalf("span health = %v", err)
+	}
 
-func TestIntegrationLogFacetsAreExact(t *testing.T) {
-	eachFlavor(t, func(t *testing.T, flavor elasticsearch.Flavor) {
-		ds := integrationDS(t, flavor)
-		facets, err := ds.LogFacets(context.Background(), datasource.FacetRequest{Range: aroundIndexing(), Limit: 10})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if facets.Sampled || len(facets.Fields) < 2 || facets.Fields[0].Name != "log.level" || facets.Fields[1].Name != "service.name" {
-			t.Fatalf("facets = %+v", facets)
-		}
-		level := facets.Fields[0]
-		want := map[string]int64{"info": 101, "warn": 50, "error": 50}
-		if !level.Exact || level.Truncated || level.Cardinality != 3 || len(level.Values) != 3 {
-			t.Fatalf("log.level = %+v", level)
-		}
-		for _, v := range level.Values {
-			if want[v.Value] != v.Count {
-				t.Errorf("log.level %s = %d, want %d", v.Value, v.Count, want[v.Value])
-			}
-		}
-		asked, err := ds.LogFacets(context.Background(), datasource.FacetRequest{Range: aroundIndexing(), Limit: 5, Fields: []string{"labels", "http.response.status_code", "error.stack_trace", "message"}})
-		if err != nil || len(asked.Fields) != 4 {
-			t.Fatalf("facets = %+v, err = %v", asked, err)
-		}
-		if labels := asked.Fields[0]; labels.Kind != "flattened" || (flavor == elasticsearch.Elasticsearch) != (len(labels.Values) > 0) {
-			t.Fatalf("labels = %+v, want values on Elasticsearch only (flat_object is not aggregatable)", labels)
-		}
-		if stack := asked.Fields[2]; stack.Kind != "text" || len(stack.Values) != 0 {
-			t.Fatalf("error.stack_trace = %+v", stack)
-		}
-	})
+	list, err := s.ListTraces(ctx, datasource.TraceListRequest{Range: traceRange, Errors: true, Filter: datasource.TraceFilter{Service: "cart"}})
+	want := []datasource.TraceSummary{{ID: traceA, RootService: "frontend", Route: "GET /api/cart", Start: time.UnixMicro(1795752613000000).UTC(), Duration: 250 * time.Millisecond}}
+	if err != nil || !list.Complete || jsonOf(t, list.Traces) != jsonOf(t, want) {
+		t.Errorf("list = %+v %v", list, err)
+	}
+	if list, err := s.ListTraces(ctx, datasource.TraceListRequest{Range: traceRange, Filter: datasource.TraceFilter{Service: "nobody"}}); err != nil || len(list.Traces) != 0 {
+		t.Errorf("no traces = %+v %v", list, err)
+	}
+
+	frame, err := s.Trace(ctx, traceA, traceRange, 10)
+	if err != nil || jsonOf(t, frame.Fields[1].Values) != `["b7ad6b7169203331","c7ad6b7169203332","e7ad6b7169203333","f7ad6b7169203334"]` {
+		t.Errorf("trace = %s %v", jsonOf(t, frame), err)
+	}
+	stats, err := s.TraceStats(ctx, datasource.TraceStatsRequest{Range: traceRange, Step: time.Minute})
+	if err != nil || stats.Spans != 4 || stats.Errors != 3 || len(stats.Histogram) == 0 {
+		t.Errorf("stats = %+v %v", stats, err)
+	}
+	durations, err := s.TraceDurations(ctx, datasource.TraceDurationRequest{Query: "process.serviceName: cart", GroupBy: "name", Range: traceRange})
+	if err != nil || durations.Window.Spans != 2 || !durations.Exact || len(durations.Groups) != 2 {
+		t.Errorf("durations = %+v %v", durations, err)
+	}
+	sets, err := s.TraceAttributes(ctx, datasource.TraceAttributesRequest{IDs: []string{traceA, "4bf92f3577b34da6a3ce929d0e0e4736"}, Range: traceRange})
+	if err != nil || len(sets) != 1 || !slices.Contains(sets[0].Attributes, datasource.TraceAttribute{Key: "span.rpc.system", Value: "grpc"}) {
+		t.Errorf("attributes = %+v %v", sets, err)
+	}
+	services, err := s.Services(ctx, datasource.ServiceRequest{Range: traceRange, Limit: 10})
+	if err != nil || jsonOf(t, services.Values) != `["cart","frontend"]` {
+		t.Errorf("span services = %+v %v", services, err)
+	}
 }

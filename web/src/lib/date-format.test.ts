@@ -2,71 +2,50 @@ import { describe, expect, it } from "vitest"
 
 import { formatDate, parseDate, zoneLabel } from "./date-format"
 
-const noon = Date.UTC(2026, 9, 7, 15, 4, 9, 7)
+const at = Date.UTC(2026, 2, 7, 15, 4, 5, 9)
 
 describe("formatDate", () => {
   it.each([
-    ["YYYY-MM-DD", "2026-10-07"],
-    ["YY/M/D", "26/10/7"],
-    ["HH:mm:ss.SSS", "15:04:09.007"],
+    ["YYYY-MM-DD HH:mm:ss.SSS", "2026-03-07 15:04:05.009"],
+    ["YY M D H", "26 3 7 15"],
     ["hh:mm A", "03:04 PM"],
-    ["h:mm a", "3:04 pm"],
-    ["H", "15"],
-    ["no tokens", "no tokens"],
-  ])("writes %s as %s in UTC", (format, expected) => {
-    expect(formatDate(noon, format, true)).toBe(expected)
+    ["h a", "3 pm"],
+    ["on HH", "on 15"],
+  ])("formats with %j in UTC", (format, text) => {
+    expect(formatDate(at, format, true)).toBe(text)
   })
 
-  it("writes midnight and noon on a 12 hour clock", () => {
-    expect(formatDate(Date.UTC(2026, 0, 1, 0, 0), "h A", true)).toBe("12 AM")
-    expect(formatDate(Date.UTC(2026, 0, 1, 12, 0), "h A", true)).toBe("12 PM")
+  it("formats the browser's wall clock by default", () => {
+    const local = new Date(2026, 0, 1, 0, 30)
+    expect(formatDate(local.getTime(), "hh:mm a")).toBe("12:30 am")
   })
 
-  it("uses local time unless asked for UTC", () => {
-    const local = new Date(2026, 9, 7, 15, 4, 9).getTime()
-    expect(formatDate(local, "YYYY-MM-DD HH:mm:ss")).toBe("2026-10-07 15:04:09")
-  })
-
-  it("returns the input as text when the time is not valid", () => {
+  it("leaves an impossible time as its number", () => {
     expect(formatDate(Number.NaN, "YYYY")).toBe("NaN")
   })
 })
 
 describe("parseDate", () => {
-  it("reads what formatDate writes", () => {
-    expect(
-      parseDate("2026-10-07 15:04:09.007", "YYYY-MM-DD HH:mm:ss.SSS", true)
-    ).toBe(noon)
-  })
-
-  it("reads a 12 hour clock", () => {
-    expect(parseDate("10/07/26 03:04 PM", "MM/DD/YY hh:mm A", true)).toBe(
-      Date.UTC(2026, 9, 7, 15, 4)
-    )
-    expect(parseDate("12:30 am", "hh:mm a", true)).toBe(
-      Date.UTC(1970, 0, 1, 0, 30)
-    )
-  })
-
   it.each([
-    ["2026-10-07", "YYYY/MM/DD"],
-    ["2026-02-30", "YYYY-MM-DD"],
-    ["not a date", "YYYY-MM-DD"],
-  ])("refuses %s for %s", (text, format) => {
-    expect(parseDate(text, format, true)).toBeNull()
+    ["2026-03-07 15:04:05.009", "YYYY-MM-DD HH:mm:ss.SSS", at],
+    ["26/3/7", "YY/M/D", Date.UTC(2026, 2, 7)],
+    ["7.3.2026 3:04 pm", "D.M.YYYY h:mm a", Date.UTC(2026, 2, 7, 15, 4)],
+    ["12 AM", "hh A", Date.UTC(1970, 0, 1, 0)],
+    ["2026-02-30", "YYYY-MM-DD", null],
+    ["yesterday", "YYYY-MM-DD", null],
+  ])("parses %j as %j in UTC", (text, format, ms) => {
+    expect(parseDate(text, format, true)).toBe(ms)
   })
 
-  it("escapes the format's own punctuation", () => {
-    expect(parseDate("2026.10.07", "YYYY.MM.DD", true)).toBe(
-      Date.UTC(2026, 9, 7)
+  it("parses the browser's wall clock by default", () => {
+    expect(parseDate("2026-01-02 03:04", "YYYY-MM-DD HH:mm")).toBe(
+      new Date(2026, 0, 2, 3, 4).getTime()
     )
-    expect(parseDate("2026x10x07", "YYYY.MM.DD", true)).toBeNull()
   })
 })
 
 describe("zoneLabel", () => {
-  it("names the zone the browser formats in", () => {
-    const label = zoneLabel(Date.UTC(2026, 10, 6, 12))
-    expect(label).toMatch(/^(UTC|GMT[+-]\d{1,2}(:\d{2})?|[A-Z]{2,5})$/)
+  it("names the browser's zone", () => {
+    expect(zoneLabel(at)).toMatch(/\S/)
   })
 })

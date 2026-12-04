@@ -15,6 +15,7 @@ The brief at `../.claude/specs/BRIEF.md` is background only; this file and the a
 | `make ci` | `lint`, `test`, `tidy-check`, `build`: the CI `check` job; `make audit` runs `govulncheck` and `bun audit`. |
 | `make generate` | sqlc, `docs/reference/states.md`, web Spec and API types, after editing migrations, queries, the schema, `api/` or a state machine. |
 | `make golden` | Rewrite the `pkg/grafana` goldens and `optionmap.json`. |
+| `make mutate` | Mutation testing (gremlins) for `MUTATE_PKGS`; not in CI. |
 | `make demo` | Astronomy Shop demo on :58080; `demo-build` uses this checkout, `demo-search` adds Elasticsearch and OpenSearch, `demo-code` the shop's source as an MCP source; also `demo-check`, `demo-fault`, `demo-down`, `demo-reset`. |
 | `make e2e` | API suite on the `slashobserve-e2e` stack (:18080); also `e2e-browser`, `e2e-all`, `e2e-warm`, `e2e-up`, `scripts/e2e.sh down`. |
 | `make replicas-up` | Two-server stack on :48080; also `replicas-down`, `replicas-check` and `loadtest`, never in CI. |
@@ -36,7 +37,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 ## Layout
 
 - `cmd/`: the server (its `healthcheck` subcommand backs the Docker health check) and the `observe` CLI, whose client is `internal/cli/`.
-- `pkg/spec/`: ObserveSpec types, `Parse`, `Upgrade`, `Diff`, query macros; `pkg/grafana/`: the importer, its corpus and conformance catalogs; `pkg/extension/`: planned.
+- `pkg/spec/`: ObserveSpec types, `Parse`, `Diff`, query macros; `pkg/grafana/`: the importer, its corpus and conformance catalogs; `pkg/extension/`: planned.
 - `spec/`: the schema, `defaults.json` and `examples/` (with `invalid/` fixtures), shared by Go, TS and e2e tests.
 - `api/`: OpenAPI for `/api/v1`; a feature adds `paths/<feature>.yaml` and one `$ref` in `openapi.yaml`.
 - `benchmarks/`: Harbor adapters for external benchmarks; see `benchmarks/README.md`.
@@ -99,7 +100,9 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - The agent and MCP never create or edit a placeholder panel, write HTML into a text panel, or change `actions` (`internal/agent/tools/importonly.go`).
 - Datasource credentials never reach the browser.
 - Panel data runs only queries from a saved Spec, except the eight paths in `internal/CLAUDE.md` (draft preview, build read, explore, finding evidence, public link, trace logs, proposal preview, `show_panel`).
-- No agent, MCP tool or key creates, lists or revokes a public link, touches a webhook, approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions.
+- Whoever has Manage on the folder creates, lists and revokes its public links: a signed-in person, a service-account key, or a connected MCP client acting for its person; an agent in a run never does.
+- No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions.
+- Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one.
 - Only five routes register on `/api/v1/public` (dashboard view, panel data, variable values, RCA view, RCA frames); an RCA link serves one stored revision and runs no query.
 - Single writers: `internal/observations` (observations, blocks, snapshots, RCAs), `internal/proposals` (proposals and revisions), `internal/public` (public links).
 - A saved finding takes its text, evidence, placement and access from its observation (`/o/<id>`), so it has no folder.
@@ -129,6 +132,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Make atomic commits that build and pass alone; messages describe the change only, with no task numbers or co-author trailers.
 - A user-visible change updates its `docs/` page in the same commit; pages have `title` and `description` front matter, no `#` heading, and relative `.md` links.
 - Add no e2e check unless the owner asks for one; unit-test pure logic; fixing a failing check is allowed.
+- Coverage floors (`scripts/coverage-floors.tsv`, `coverage.thresholds` in `web/vitest.config.ts`, `harness/bunfig.toml`) only go up, a package at 100% keeps a floor of 100, and a new Go package adds its tests and its floor.
 - Never commit ADRs, decision records, the brief or implementation plans; decisions live in the `CLAUDE.md` files.
 - Create repositories, push and open PRs only after Ishan says go.
 - `main` merges only through the merge queue; the required `check` job waits for every job that ran.

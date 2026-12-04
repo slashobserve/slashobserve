@@ -2,6 +2,7 @@ package spec
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -262,9 +263,34 @@ func validateAgainst(compiled *jsonschema.Schema, data []byte, shape reflect.Typ
 	if !errors.As(err, &ve) {
 		return nil, fmt.Errorf("spec: validate against schema: %w", err)
 	}
+	orderCauses(ve)
 	c := &issueCollector{printer: message.NewPrinter(language.English)}
 	c.collect(ve)
 	return c.finish(), nil
+}
+
+func orderCauses(ve *jsonschema.ValidationError) {
+	slices.SortStableFunc(ve.Causes, func(a, b *jsonschema.ValidationError) int {
+		return compareLocations(a.InstanceLocation, b.InstanceLocation)
+	})
+	for _, cause := range ve.Causes {
+		orderCauses(cause)
+	}
+}
+
+func compareLocations(a, b []string) int {
+	for i := range min(len(a), len(b)) {
+		if a[i] == b[i] {
+			continue
+		}
+		x, errX := strconv.Atoi(a[i])
+		y, errY := strconv.Atoi(b[i])
+		if errX == nil && errY == nil {
+			return cmp.Compare(x, y)
+		}
+		return strings.Compare(a[i], b[i])
+	}
+	return cmp.Compare(len(a), len(b))
 }
 
 type issueCollector struct {
@@ -296,6 +322,7 @@ func (c *issueCollector) finish() []Issue {
 	}
 	issues := c.issues
 	for _, parent := range parents {
+		slices.Sort(byParent[parent])
 		issues = append(issues, Issue{
 			Path:    parent,
 			Code:    CodeSchema,

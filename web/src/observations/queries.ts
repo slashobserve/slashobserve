@@ -33,7 +33,7 @@ export type ObservationEnvelope = components["schemas"]["ObservationEnvelope"]
 type BlockBody = { [key: string]: unknown }
 type BlockWidth = components["schemas"]["ObservationBlockWidth"]
 
-export function replaceBlock(
+function replaceBlock(
   envelope: ObservationEnvelope,
   block: Block
 ): ObservationEnvelope {
@@ -80,7 +80,7 @@ function replaceBlocks(
   }
 }
 
-export function withoutBlock(
+function withoutBlock(
   envelope: ObservationEnvelope,
   blockId: string
 ): ObservationEnvelope {
@@ -95,7 +95,7 @@ export function withoutBlock(
   }
 }
 
-export function keepKnownBlocks(
+function keepKnownBlocks(
   previous: ObservationEnvelope | undefined,
   next: ObservationEnvelope
 ): ObservationEnvelope {

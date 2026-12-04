@@ -176,6 +176,9 @@ observations-id-rcas-revision-public-links:
   get:
     operationId: listRcaPublicLinks
     x-audit: { none: "list read; lists are not recorded", target: { kind: observation, id: path.id } }
+    x-surfaces:
+      mcp: [list_public_links]
+      cli: [observe o rca-links list]
     summary: List the public links of one revision of an RCA.
     description: >-
       Lists the links newest first, without their tokens.
@@ -207,6 +210,9 @@ observations-id-rcas-revision-public-links:
   post:
     operationId: createRcaPublicLink
     x-audit: { action: public_link.create, target: { kind: observation, id: path.id } }
+    x-surfaces:
+      mcp: [create_public_link]
+      cli: [observe o rca-links create]
     summary: Create a public link that shows one revision of an RCA without sign-in.
     description: >-
       Needs Manage on the observation's folder, because the link widens access beyond the folder's permission list, and an observation in My Dashboards has none (403).
@@ -274,6 +280,8 @@ observations-id-public-links-link-id:
   delete:
     operationId: deleteRcaPublicLink
     x-audit: { action: public_link.revoke, target: { kind: public_link, id: path.link_id } }
+    x-surfaces:
+      cli: [observe o rca-links revoke]
     summary: Revoke a public link of an RCA.
     description: Deletes the link, so its URL stops working at once. Needs Manage on the observation's folder, like creating it.
     responses:

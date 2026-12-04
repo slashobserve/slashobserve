@@ -77,7 +77,7 @@ export type DraftAction =
 
 export const maxQueries = 26
 
-export function displayKeysFor(type: DataPanelType): readonly string[] {
+function displayKeysFor(type: DataPanelType): readonly string[] {
   return displayKeysByType[type] ?? []
 }
 

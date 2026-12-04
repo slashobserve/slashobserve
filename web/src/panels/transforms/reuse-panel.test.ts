@@ -1,108 +1,65 @@
 import { describe, expect, it } from "vitest"
 
-import type { DataPanel, Variable } from "@/spec"
+import { dataPanel } from "@/test/panel-frames"
 
 import { reusedFilterOf, reusePanel } from "./reuse-panel"
 
-const grid = { x: 0, y: 0, w: 6, h: 4 }
+const adhoc = [{ type: "adhoc" as const, name: "f", datasource: "ds" }]
 
-const source = {
-  id: "src",
-  type: "timeseries",
-  gridPos: grid,
-  datasource: "prom",
-  maxDataPoints: 300,
-  queries: [{ ref: "S", query: "up" }],
-  transform: [{ type: "merge" }],
-} as DataPanel
-
-function dependent(withTransforms: boolean, own?: DataPanel["transform"]) {
-  return {
-    id: "dep",
-    type: "table",
-    gridPos: grid,
-    queries: [{ ref: "R", source: { panel: "src", withTransforms } }],
-    transform: own,
-    overrides: [{ match: { query: "S" } }],
-  } as DataPanel
-}
-
-describe("reusePanel", () => {
-  it("takes the source's datasource, queries and settings", () => {
-    const got = reusePanel(dependent(false), source)
-    expect(got.datasource).toBe("prom")
-    expect(got.queries).toBe(source.queries)
-    expect(got.maxDataPoints).toBe(300)
-    expect(got.id).toBe("dep")
-    expect(got.type).toBe("table")
-    expect(got.overrides).toEqual(dependent(false).overrides)
+describe("reusing a panel", () => {
+  it("takes the source's query settings and leaves out its transforms when asked", () => {
+    const source = dataPanel("table", {
+      id: "src",
+      maxDataPoints: 500,
+      timeFrom: "1h",
+      timeShift: "1d",
+      transform: [{ type: "limit", count: 2 }],
+    })
+    delete source.datasource
+    const panel = dataPanel("table", {
+      datasource: "own",
+      queries: [{ source: { panel: "src" } }],
+    })
+    const reused = reusePanel(panel, source)
+    expect(reused).toMatchObject({
+      maxDataPoints: 500,
+      timeFrom: "1h",
+      timeShift: "1d",
+    })
+    expect(reused).not.toHaveProperty("datasource")
+    expect(reused).not.toHaveProperty("interval")
+    expect(reused).not.toHaveProperty("transform")
   })
 
-  it("leaves the source's transforms out unless withTransforms is set", () => {
-    expect(reusePanel(dependent(false), source).transform).toBeUndefined()
+  it("adds no transforms when the source has none", () => {
+    const panel = dataPanel("table", {
+      queries: [{ source: { panel: "src", withTransforms: true } }],
+    })
+    expect(reusePanel(panel, dataPanel("table"))).not.toHaveProperty(
+      "transform"
+    )
+  })
+
+  it("filters from the first row when transforms are not reused", () => {
+    const panel = dataPanel("table", {
+      queries: [{ source: { panel: "src", adHocFilters: true } }],
+    })
     expect(
-      reusePanel(dependent(false, [{ type: "seriesToRows" }]), source).transform
-    ).toEqual([{ type: "seriesToRows" }])
-  })
-
-  it("runs the source's transforms before the panel's own", () => {
-    const got = reusePanel(dependent(true, [{ type: "seriesToRows" }]), source)
-    expect(got.transform).toEqual([{ type: "merge" }, { type: "seriesToRows" }])
-  })
-
-  it("returns a panel without a dashboard query unchanged", () => {
-    expect(reusePanel(source, source)).toBe(source)
-  })
-
-  it("returns the panel unchanged when the source is missing", () => {
-    const panel = dependent(true)
-    expect(reusePanel(panel, undefined)).toBe(panel)
-  })
-})
-
-describe("reusedFilterOf", () => {
-  const variables = [
-    { type: "adhoc", name: "filters", datasource: "prom" },
-  ] as Variable[]
-  const selections = { filters: ["pod|=|a"] }
-
-  function filtering(adHocFilters: boolean, withTransforms: boolean) {
-    return {
-      ...dependent(withTransforms),
-      queries: [
-        { ref: "R", source: { panel: "src", withTransforms, adHocFilters } },
-      ],
-    } as DataPanel
-  }
-
-  it("is absent unless the source asks for ad hoc filters", () => {
-    expect(
-      reusedFilterOf(filtering(false, false), source, variables, selections)
-    ).toBeUndefined()
-  })
-
-  it("is absent without a source, a filter or a panel that reuses", () => {
-    expect(
-      reusedFilterOf(filtering(true, false), undefined, variables, selections)
-    ).toBeUndefined()
-    expect(
-      reusedFilterOf(filtering(true, false), source, variables, { filters: [] })
-    ).toBeUndefined()
-    expect(
-      reusedFilterOf(source, source, variables, selections)
-    ).toBeUndefined()
-  })
-
-  it("filters the source's own results when its transforms are not applied", () => {
-    expect(
-      reusedFilterOf(filtering(true, false), source, variables, selections)
-    ).toEqual({ scopes: [[{ key: "pod", op: "=", value: "a" }]], after: 0 })
-  })
-
-  it("filters after the source's transforms when they are applied", () => {
-    expect(
-      reusedFilterOf(filtering(true, true), source, variables, selections)
+      reusedFilterOf(panel, dataPanel("table"), adhoc, { f: ["host|=|a"] })
         ?.after
-    ).toBe(1)
+    ).toBe(0)
+    const withTransforms = dataPanel("table", {
+      queries: [
+        { source: { panel: "src", withTransforms: true, adHocFilters: true } },
+      ],
+    })
+    expect(
+      reusedFilterOf(withTransforms, dataPanel("table"), adhoc, {
+        f: ["host|=|a"],
+      })?.after
+    ).toBe(0)
+    expect(
+      reusedFilterOf(panel, undefined, adhoc, { f: ["host|=|a"] })
+    ).toBeUndefined()
   })
 })

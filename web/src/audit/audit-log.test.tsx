@@ -1,617 +1,618 @@
-import { act, screen, waitFor, within } from "@testing-library/react"
-import { useEffect, useState } from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { EditorView } from "@codemirror/view"
+import { toast } from "sonner"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
-import type { components } from "@/api/schema.gen"
-import { completing, fixture, type Partially } from "@/test/api-fixtures"
-import { renderWithProviders } from "@/test/render"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import {
+  appAdmin,
+  appEditor,
+  appProblem,
+  renderApp,
+  type AppRequest,
+  type AppRoutes,
+} from "@/test/app-router"
 
-import { AuditLog } from "./audit-log"
-import type { AuditView } from "./search"
-import { type AuditEvent, liveRowLimit } from "./stream"
 import { FakeStream, refusedStream } from "./stream-fake"
-import { must } from "@/test/must"
+import type { AuditEvent } from "./stream"
+import { must } from "@/panels/must"
 
-const fetchMock = vi.hoisted(() =>
-  vi.fn<(request: Request | string, init?: RequestInit) => Promise<Response>>()
-)
-const toastSuccess = vi.hoisted(() => vi.fn())
+const ids = {
+  first: "0b6a2f4e-7c8d-4e9f-a0b1-c2d3e4f5a601",
+  second: "0b6a2f4e-7c8d-4e9f-a0b1-c2d3e4f5a602",
+  third: "0b6a2f4e-7c8d-4e9f-a0b1-c2d3e4f5a603",
+  live: "0b6a2f4e-7c8d-4e9f-a0b1-c2d3e4f5a604",
+}
 
-vi.mock("sonner", () => ({ toast: { success: toastSuccess } }))
-
-let liveStream: FakeStream | null = null
-let streamRequests: { url: string; init?: RequestInit | undefined }[] = []
-
-function auditEvent(id: string, fields: Partial<AuditEvent> = {}): AuditEvent {
+function event(id: string, patch: Partially<AuditEvent> = {}): AuditEvent {
   return fixture(componentSchemas.AuditEvent, {
     id,
-    seq: 1,
-    occurred_at: "2026-11-21T06:00:00Z",
-    category: "content",
+    occurred_at: "2026-12-01T10:00:00Z",
     action: "dashboard.update",
     outcome: "success",
-    reason: null,
     actor_kind: "user",
+    actor_id: "u1",
     actor_name: "Ada",
-    initiator: "person",
     origin: "web",
-    origin_client: null,
-    target_name: "Checkout",
-    target_id: null,
-    data: {},
-    ...fields,
+    ...patch,
   })
 }
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "content-type": "application/json" },
-  })
-}
-
-function eventsJson(
-  body: Partially<components["schemas"]["AuditEventList"]>,
-  status = 200
-): Response {
-  return json(fixture(componentSchemas.AuditEventList, body), status)
-}
-
-type Routes = {
-  total?: number
-  events?: (url: URL) => Response
-  stream?: () => Response
-}
-
-function serve(routes: Routes = {}) {
-  fetchMock.mockImplementation(
-    (request: Request | string, init?: RequestInit) => {
-      const url = new URL(
-        typeof request === "string" ? request : request.url,
-        "http://localhost"
-      )
-      switch (url.pathname) {
-        case "/api/v1/audit/stream": {
-          streamRequests.push({
-            url: typeof request === "string" ? request : request.url,
-            init,
-          })
-          if (routes.stream) return Promise.resolve(routes.stream())
-          liveStream = new FakeStream()
-          return Promise.resolve(liveStream.response)
-        }
-        case "/api/v1/audit/events":
-          return Promise.resolve(
-            routes.events?.(url) ??
-              json(
-                fixture(componentSchemas.AuditEventList, {
-                  events: [],
-                  next_cursor: null,
-                  form: "kql",
-                })
-              )
-          )
-        case "/api/v1/audit/facets":
-          return Promise.resolve(
-            json(
-              fixture(componentSchemas.AuditFacets, {
-                field: url.searchParams.get("field") ?? "",
-                values:
-                  url.searchParams.get("field") === "outcome"
-                    ? [
-                        { value: "success", count: 40 },
-                        { value: "denied", count: 2 },
-                      ]
-                    : [],
-                form: "kql",
-              })
-            )
-          )
-        case "/api/v1/audit/histogram":
-          return Promise.resolve(
-            json(
-              fixture(componentSchemas.AuditHistogram, {
-                step_ms: 1_800_000,
-                total: routes.total ?? 42,
-                buckets: [
-                  { time: "2026-11-21T05:00:00Z", count: 40 },
-                  { time: "2026-11-21T05:30:00Z", count: 2 },
-                ],
-                form: "kql",
-              })
-            )
-          )
-        case "/api/v1/audit/fields":
-          return Promise.resolve(
-            json({
-              fields: [
-                {
-                  name: "outcome",
-                  aliases: [],
-                  type: "enum",
-                  description: "",
-                  values: [],
-                },
-              ],
-            })
-          )
-        default:
-          return Promise.resolve(json({ error: "no", code: "not_found" }, 404))
-      }
-    }
-  )
-}
-
-function eventRows(grid: HTMLElement) {
-  return within(grid)
-    .getAllByRole("row")
-    .filter((row) => row.hasAttribute("row-id"))
-    .sort(
-      (a, b) =>
-        Number(a.getAttribute("row-index")) -
-        Number(b.getAttribute("row-index"))
-    )
-}
-
-const defaults: AuditView = { q: "", from: "now-24h", to: "now", event: null }
-
-const outside: { setView: (view: AuditView) => void } = { setView: () => {} }
-
-function MovingView({ initial }: { initial: AuditView }) {
-  const [view, setView] = useState(initial)
-  useEffect(() => {
-    outside.setView = setView
-  }, [])
-  return <AuditLog view={view} onView={vi.fn()} />
-}
-
-function renderPage(view: Partial<AuditView> = {}) {
-  const onView = vi.fn()
-  const { user } = renderWithProviders(
-    <AuditLog view={{ ...defaults, ...view }} onView={onView} />,
-    { route: { path: "/", url: "/" } }
-  )
-  return { onView, user }
-}
-
-const hour = 3_600_000
-
-function shiftClock(): (by: number) => void {
-  const real = Date.now.bind(Date)
-  let shift = 0
-  vi.spyOn(Date, "now").mockImplementation(() => real() + shift)
-  return (by) => {
-    shift += by
-  }
-}
-
-function listRequests(): URL[] {
-  return fetchMock.mock.calls
-    .map(([request]) => {
-      const raw = typeof request === "string" ? request : request.url
-      return new URL(raw, "http://localhost")
-    })
-    .filter((url) => url.pathname === "/api/v1/audit/events")
-}
-
-function untilOf(url: URL): number {
-  return Date.parse(url.searchParams.get("until") ?? "")
-}
-
-beforeEach(() => {
-  fetchMock.mockReset()
-  toastSuccess.mockReset()
-  liveStream = null
-  streamRequests = []
-  vi.stubGlobal("fetch", completing(fetchMock))
-  return () => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-  }
+const first = event(ids.first, {
+  action: "dashboard.update",
+  target_kind: "dashboard",
+  target_id: "d1",
+  target_name: "API",
+  request_id: "req1",
+  run_id: "run1",
+  data: { panels: 2 },
+})
+const second = event(ids.second, {
+  action: "auth.sign_in",
+  outcome: "denied",
+  actor_name: "Bob",
+  actor_id: "u2",
+  reason: "bad password",
+})
+const third = event(ids.third, {
+  action: "datasource.query",
+  outcome: "failed",
+  origin: "mcp",
+  origin_client: "Claude",
 })
 
-describe("AuditLog", () => {
-  it("opens Logs on the audit datasource with the applied query and range", async () => {
-    serve()
-    renderPage({ q: "origin:mcp", from: "now-7d" })
-    const link = await screen.findByRole("link", { name: "Open in Logs" })
-    expect(link).toHaveAttribute(
-      "title",
-      "Open the same events in the log explorer"
-    )
-    const href = new URL(link.getAttribute("href") ?? "", "http://localhost")
-    expect(href.pathname).toBe("/logs/slashobserve-audit")
-    expect(Object.fromEntries(href.searchParams)).toEqual({
-      q: "origin:mcp",
-      from: "now-7d",
-      to: "now",
+function eventsPage(events: AuditEvent[], next: string | null = null) {
+  return {
+    events,
+    next_cursor: next,
+    form: "kql",
+    since: "",
+    until: "",
+    warnings: [],
+  }
+}
+
+function auditRoutes(extra: AppRoutes = {}): AppRoutes {
+  return {
+    "GET /audit/events": ({ search }: AppRequest) =>
+      search.get("cursor") === "c2"
+        ? eventsPage([third])
+        : eventsPage([first, second], "c2"),
+    "GET /audit/histogram": {
+      step_ms: 3_600_000,
+      total: 3,
+      buckets: [
+        { time: "2026-12-01T08:00:00Z", count: 1 },
+        { time: "2026-12-01T09:00:00Z", count: 0 },
+        { time: "2026-12-01T10:00:00Z", count: 2 },
+      ],
+      form: "kql",
+      since: "",
+      until: "",
+      warnings: [],
+    },
+    "GET /audit/facets": ({ search }: AppRequest) => ({
+      field: search.get("field"),
+      values:
+        search.get("field") === "actor_name"
+          ? [
+              { value: "Ada", count: 2 },
+              { value: "Bob", count: 1 },
+            ]
+          : search.get("field") === "outcome"
+            ? []
+            : [{ value: "web", count: 3 }],
+      form: "kql",
+      since: "",
+      until: "",
+      warnings: [],
+    }),
+    "GET /audit/fields": {
+      fields: [
+        {
+          name: "actor_name",
+          aliases: ["actor"],
+          type: "text",
+          description: "",
+          values: [],
+        },
+      ],
+    },
+    [`GET /audit/events/${ids.first}`]: {
+      event: first,
+      same_request: [first, second],
+      same_run: [first],
+    },
+    [`GET /audit/events/${ids.second}`]: {
+      event: second,
+      same_request: [],
+      same_run: [],
+    },
+    ...extra,
+  }
+}
+
+function open(url = "/audit", extra: AppRoutes = {}) {
+  return renderApp(url, { principal: appAdmin, routes: auditRoutes(extra) })
+}
+
+function search(app: { router: { state: { location: { search: unknown } } } }) {
+  return app.router.state.location.search as Record<string, string | undefined>
+}
+
+async function typeQuery(text: string) {
+  const editor = await screen.findByLabelText(/^Audit query/)
+  const view = EditorView.findFromDOM(editor)
+  if (view === null) throw new Error("no editor")
+  act(() => {
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: text },
     })
   })
+}
 
-  it("lists events newest first and loads older ones with the cursor", async () => {
-    serve({
-      events: (url) =>
-        url.searchParams.get("cursor") === "next"
-          ? eventsJson({
-              events: [auditEvent("e3", { action: "auth.login" })],
-              next_cursor: null,
-              form: "kql",
-            })
-          : eventsJson({
-              events: [
-                auditEvent("e1", { action: "dashboard.delete" }),
-                auditEvent("e2", { outcome: "denied", actor_name: "Zoë" }),
-              ],
-              next_cursor: "next",
-              form: "kql",
-            }),
-    })
-    const { user } = renderPage()
-    const table = await screen.findByRole("grid", { name: "Audit events" })
-    const rows = eventRows(table)
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("dashboard.delete"),
-      expect.stringContaining("Zoë"),
-    ])
-    expect(within(must(rows[1])).getByText("Denied")).toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Load older events" }))
-    expect(await within(table).findByText("auth.login")).toBeInTheDocument()
-    const first = fetchMock.mock.calls
-      .map(([request]) => new URL((request as Request).url))
-      .find((url) => url.pathname === "/api/v1/audit/events")
-    expect(first?.searchParams.get("since")).toMatch(/Z$/)
-    expect(first?.searchParams.get("until")).toMatch(/Z$/)
-  })
+async function rows() {
+  const grid = await screen.findByRole("grid", { name: "Audit events" })
+  return within(grid)
+}
 
-  it("marks the part of the query the server could not read", async () => {
-    serve({
-      events: () =>
-        json(
-          {
-            error: 'unexpected ")"',
-            code: "query_invalid",
-            start: 13,
-            end: 14,
-          },
-          422
-        ),
-    })
-    renderPage({ q: 'actor:"Zoë" )' })
-    expect(await screen.findByText('unexpected ")"')).toBeInTheDocument()
-    expect(screen.getByRole("alert").querySelector("mark")).toHaveTextContent(
-      ")"
-    )
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe("audit log", () => {
+  it("is only for Admins", async () => {
+    renderApp("/audit", { principal: appEditor, routes: auditRoutes() })
     expect(
-      screen.queryByRole("grid", { name: "Audit events" })
-    ).not.toBeInTheDocument()
-  })
-
-  it("adds a facet value to the query", async () => {
-    serve()
-    const { onView, user } = renderPage({ q: "origin:mcp" })
-    const outcomes = await screen.findByRole("group", {
-      name: "Outcome values",
-    })
-    await user.click(
-      await within(outcomes).findByRole("button", { name: "denied 2" })
-    )
-    await waitFor(() =>
-      expect(onView).toHaveBeenCalledWith({
-        ...defaults,
-        q: 'origin:mcp and outcome:"denied"',
-      })
-    )
-    expect(listRequests()).toHaveLength(2)
-  })
-
-  it("never sends or writes a trailing newline of the query", async () => {
-    serve()
-    const { onView, user } = renderPage({ q: "origin:mcp\n" })
-    await screen.findByText("No audit events match these filters.")
-    await user.click(screen.getByRole("button", { name: /^Search/ }))
-    await waitFor(() =>
-      expect(onView).toHaveBeenCalledWith({ ...defaults, q: "origin:mcp" })
-    )
-    expect(listRequests().at(-1)?.searchParams.get("q")).toBe("origin:mcp")
-  })
-
-  it("stops dimming the results when the address moves on", async () => {
-    serve({
-      events: (url) =>
-        (url.searchParams.get("q") ?? "").includes("denied")
-          ? json(
-              { error: "cannot read this query", code: "query_invalid" },
-              422
-            )
-          : eventsJson({
-              events: [auditEvent("e1", { action: "dashboard.delete" })],
-              next_cursor: null,
-              form: "kql",
-            }),
-    })
-    const { user } = renderWithProviders(
-      <MovingView initial={{ ...defaults, q: "origin:mcp" }} />,
-      { route: { path: "/", url: "/" } }
-    )
-    const outcomes = await screen.findByRole("group", {
-      name: "Outcome values",
-    })
-    await user.click(
-      await within(outcomes).findByRole("button", { name: "denied 2" })
-    )
-    await screen.findByText("cannot read this query")
-    const grid = await screen.findByRole("grid", { name: "Audit events" })
-    const dimmed = () => grid.closest(".opacity-60")
-    expect(dimmed()).not.toBeNull()
-    act(() => outside.setView({ ...defaults, q: "origin:cli" }))
-    await waitFor(() => expect(dimmed()).toBeNull())
-    expect(screen.queryByText("cannot read this query")).toBeNull()
-  })
-
-  it("keeps the last good results and the address when the server rejects a query", async () => {
-    serve({
-      events: (url) =>
-        (url.searchParams.get("q") ?? "").includes("denied")
-          ? json(
-              { error: "cannot read this query", code: "query_invalid" },
-              422
-            )
-          : eventsJson({
-              events: [auditEvent("e1", { action: "dashboard.delete" })],
-              next_cursor: null,
-              form: "kql",
-            }),
-    })
-    const { onView, user } = renderPage({ q: "origin:mcp" })
-    const outcomes = await screen.findByRole("group", {
-      name: "Outcome values",
-    })
-    await user.click(
-      await within(outcomes).findByRole("button", { name: "denied 2" })
-    )
-    expect(
-      await screen.findByText("cannot read this query")
+      await screen.findByText("Only Admins can open this page.")
     ).toBeInTheDocument()
-    expect(
-      await screen.findByRole("grid", { name: "Audit events" })
-    ).toHaveTextContent("dashboard.delete")
-    expect(screen.getByText(/42 events/)).toBeInTheDocument()
-    expect(onView).not.toHaveBeenCalled()
   })
 
-  it("offers to clear filters when nothing matches", async () => {
-    serve()
-    const { onView, user } = renderPage({
-      q: "outcome:failed",
-      from: "now-7d",
-    })
-    const clear = await screen.findByRole("button", { name: "Clear filters" })
+  it("lists the last day's events with their histogram and facets", async () => {
+    const app = open()
+    const table = await rows()
+    expect(await table.findByText("dashboard.update")).toBeInTheDocument()
+    expect(table.getByText("auth.sign_in")).toBeInTheDocument()
+    expect(table.getByText("Denied")).toHaveAttribute("title", "bad password")
+    expect(screen.getByText("3 events, per hour")).toBeInTheDocument()
     expect(
-      screen.getByText("No audit events match these filters.")
-    ).toBeInTheDocument()
-    await user.click(clear)
-    expect(onView).toHaveBeenCalledWith(defaults)
-  })
-
-  it("refuses a time range longer than 366 days without asking the server", async () => {
-    serve()
-    renderPage({ from: "now-400d" })
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The audit log searches at most 366 days at a time."
-    )
-    expect(
-      fetchMock.mock.calls.some(([request]) =>
-        (request as Request).url.includes("/audit/events")
+      within(screen.getByRole("group", { name: "Actor values" })).getByRole(
+        "button",
+        { name: "Ada 2" }
       )
-    ).toBe(false)
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole("group", { name: "Outcome values" })).getByText(
+        "None"
+      )
+    ).toBeInTheDocument()
+    const [request] = app.sent("GET", "/audit/events")
+    expect(request?.search.get("limit")).toBe("100")
+    expect(
+      Date.parse(request?.search.get("until") ?? "") -
+        Date.parse(request?.search.get("since") ?? "")
+    ).toBe(86_400_000)
+    expect(screen.getByRole("link", { name: "Open in Logs" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/logs\/slashobserve-audit\?from=now-24h&to=now/)
+    )
   })
 
-  it("keeps Live off for a range that does not end now", async () => {
-    serve()
-    renderPage({ from: "now-2d", to: "now-1d" })
-    expect(await screen.findByRole("switch")).toHaveAttribute(
+  it("loads older events on request", async () => {
+    const app = open()
+    const table = await rows()
+    await table.findByText("dashboard.update")
+    await app.user.click(
+      screen.getByRole("button", { name: "Load older events" })
+    )
+    expect(await table.findByText("datasource.query")).toBeInTheDocument()
+    expect(app.sent("GET", "/audit/events")[1]?.search.get("cursor")).toBe("c2")
+    expect(
+      screen.queryByRole("button", { name: "Load older events" })
+    ).toBeNull()
+  })
+
+  it("shows an event's fields and related events beside the table", async () => {
+    const app = open()
+    const table = await rows()
+    await app.user.click(await table.findByText("dashboard.update"))
+    await waitFor(() => expect(search(app).event).toBe(ids.first))
+    const panel = await screen.findByRole("complementary", {
+      name: "dashboard.update",
+    })
+    expect(
+      await within(panel).findByRole("link", { name: "API" })
+    ).toHaveAttribute("href", "/d/d1/api")
+    expect(within(panel).getByText(/"panels": 2/)).toBeInTheDocument()
+    const request = within(panel).getByRole("region", {
+      name: "Other events in this request",
+    })
+    expect(within(request).getByText("auth.sign_in")).toBeInTheDocument()
+    expect(
+      within(panel).getByText("This run recorded nothing else.")
+    ).toBeInTheDocument()
+
+    await app.user.click(
+      within(request).getByRole("button", { name: "Show in the table" })
+    )
+    await waitFor(() => expect(search(app).q).toBe('request_id:"req1"'))
+  })
+
+  it("filters to the actor or target of an event", async () => {
+    const app = open(`/audit?event=${ids.first}`)
+    const panel = await screen.findByRole("complementary", {
+      name: "dashboard.update",
+    })
+    await app.user.click(
+      await within(panel).findByRole("button", { name: "Filter to actor Ada" })
+    )
+    await waitFor(() => expect(search(app).q).toBe('actor_id:"u1"'))
+    await app.user.click(
+      await within(panel).findByRole("button", { name: "Filter to target API" })
+    )
+    await waitFor(() => expect(search(app).q).toBe('target:"dashboard/d1"'))
+  })
+
+  it("steps between events with the arrow keys and closes the panel", async () => {
+    const app = open(`/audit?event=${ids.first}`)
+    const panel = await screen.findByRole("complementary", {
+      name: "dashboard.update",
+    })
+    await (await rows()).findByText("auth.sign_in")
+    fireEvent.keyDown(
+      within(panel).getByRole("heading", { name: "dashboard.update" }),
+      { key: "ArrowDown" }
+    )
+    await waitFor(() => expect(search(app).event).toBe(ids.second))
+    expect(
+      await screen.findByRole("complementary", { name: "auth.sign_in" })
+    ).toBeInTheDocument()
+    await app.user.click(screen.getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(search(app).event).toBeUndefined())
+  })
+
+  it("reports an event that could not load", async () => {
+    open(`/audit?event=${ids.third}`, {
+      [`GET /audit/events/${ids.third}`]: appProblem(
+        500,
+        "internal",
+        "storage down"
+      ),
+    })
+    expect(
+      await screen.findByText("Could not load this event")
+    ).toBeInTheDocument()
+  })
+
+  it("adds and removes facet terms in the query", async () => {
+    const app = open()
+    const actors = within(
+      await screen.findByRole("group", { name: "Actor values" })
+    )
+    await app.user.click(await actors.findByRole("button", { name: "Ada 2" }))
+    await waitFor(() => expect(search(app).q).toBe('actor_name:"Ada"'))
+    expect(
+      await actors.findByRole("button", { name: "Ada 2", pressed: true })
+    ).toBeInTheDocument()
+    await app.user.click(
+      actors.getByRole("button", { name: "Leave out actor Ada" })
+    )
+    await waitFor(() => expect(search(app).q).toBe('not actor_name:"Ada"'))
+  })
+
+  it("leaves facets read-only for a Lucene query", async () => {
+    open("/audit?q=lucene%3Aaction%3Aauth*")
+    expect(
+      await screen.findByText(/Filter chips edit KQL only/)
+    ).toBeInTheDocument()
+    const actors = within(
+      await screen.findByRole("group", { name: "Actor values" })
+    )
+    expect(await actors.findByRole("button", { name: "Ada 2" })).toBeDisabled()
+  })
+
+  it("searches a typed query after checking it, and marks the part the server rejected", async () => {
+    const app = open("/audit", {
+      "GET /audit/events": ({ search: params }: AppRequest) =>
+        params.get("q") === "action:"
+          ? appProblem(422, "query_invalid", "expected a value")
+          : eventsPage([first]),
+    })
+    await (await rows()).findByText("dashboard.update")
+    await typeQuery("action:")
+    await app.user.click(screen.getByRole("button", { name: "Search" }))
+    const alert = await screen.findByText("expected a value")
+    expect(alert.closest("[role=alert]")).toBeInTheDocument()
+    expect(search(app).q).toBeUndefined()
+
+    await typeQuery("action:dashboard.update")
+    fireEvent.keyDown(screen.getByLabelText(/^Audit query/), {
+      key: "Enter",
+      ctrlKey: true,
+    })
+    await waitFor(() => expect(search(app).q).toBe("action:dashboard.update"))
+    expect(screen.queryByText("expected a value")).toBeNull()
+  })
+
+  it("marks the rejected part of a query from the address and blocks export", async () => {
+    open("/audit?q=action%3A%3A", {
+      "GET /audit/events": Response.json(
+        { code: "query_invalid", error: "unexpected colon", start: 7, end: 8 },
+        { status: 422 }
+      ),
+    })
+    const alert = (await screen.findByText("unexpected colon")).closest(
+      "[role=alert]"
+    ) as HTMLElement
+    expect(
+      within(alert).getByText(":", { selector: "mark" })
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Export" })).toHaveAttribute(
       "aria-disabled",
       "true"
     )
+    expect(screen.queryByRole("grid")).toBeNull()
+  })
+
+  it("explains an empty last day and a filtered empty", async () => {
+    const empty = open("/audit", { "GET /audit/events": eventsPage([]) })
+    expect(
+      await screen.findByText("No audit events in the last 24 hours.")
+    ).toBeInTheDocument()
+    empty.unmount()
+
+    const app = open("/audit?q=outcome%3Afailed&from=now-7d", {
+      "GET /audit/events": eventsPage([]),
+    })
+    expect(
+      await screen.findByText("No audit events match these filters.")
+    ).toBeInTheDocument()
+    await app.user.click(screen.getByRole("button", { name: "Clear filters" }))
+    await waitFor(() => expect(search(app)).toEqual({}))
+  })
+
+  it("reports a time range it cannot search", async () => {
+    open("/audit?from=now&to=now-1h")
+    expect(
+      await screen.findByText("The time range ends before it starts.")
+    ).toBeInTheDocument()
+    expect(screen.getByRole("switch")).toHaveAttribute("aria-disabled", "true")
     expect(
       screen.getByText("Live follows a time range that ends now.")
     ).toBeInTheDocument()
   })
 
-  it("puts live events on top and turns Live off when the stream refuses", async () => {
-    serve({
-      events: () =>
-        eventsJson({
-          events: [auditEvent("e1", { action: "dashboard.delete" })],
-          next_cursor: null,
-          form: "kql",
-        }),
+  it("reports a list that could not load and retries", async () => {
+    let fail = true
+    const app = open("/audit", {
+      "GET /audit/events": () =>
+        fail
+          ? appProblem(500, "internal", "storage down")
+          : eventsPage([first]),
     })
-    const { user } = renderPage({ q: "origin:mcp" })
-    const table = await screen.findByRole("grid", { name: "Audit events" })
-    await user.click(screen.getByRole("switch"))
-    await waitFor(() => expect(liveStream).not.toBe(null))
-    const stream = liveStream as unknown as FakeStream
-    expect(must(streamRequests[0]).url).toBe(
-      "/api/v1/audit/stream?q=origin%3Amcp"
+    expect(
+      await screen.findByText("Could not load the audit log")
+    ).toBeInTheDocument()
+    fail = false
+    await app.user.click(screen.getByRole("button", { name: "Retry" }))
+    expect(
+      await (await rows()).findByText("dashboard.update")
+    ).toBeInTheDocument()
+  })
+
+  const dayOfBuckets = `/audit?from=${Date.parse("2026-12-01T00:00:00Z")}&to=${Date.parse("2026-12-01T12:00:00Z")}`
+
+  it("narrows the range to a histogram bar chosen from the keyboard", async () => {
+    const app = open(dayOfBuckets)
+    const group = await screen.findByRole("group", {
+      name: /Audit events per hour/,
+    })
+    const bars = within(group).getAllByRole("button")
+    expect(bars[2]).toHaveAccessibleName(/2 events$/)
+    act(() => must(bars[2]).focus())
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("2 events")
+    await app.user.keyboard("{Shift>}{ArrowLeft}{/Shift}")
+    await app.user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(search(app).from).toBe("2026-12-01T09:00:00.000Z")
     )
-    act(() => {
-      stream.frame("ready", {})
-      stream.frame("audit", auditEvent("e9", { action: "auth.login" }), "x-1")
+    expect(search(app).to).toBe("2026-12-01T11:00:00.000Z")
+  })
+
+  it("narrows the range to a clicked bar", async () => {
+    const app = open(dayOfBuckets)
+    const group = await screen.findByRole("group", {
+      name: /Audit events per hour/,
+    })
+    vi.spyOn(group, "getBoundingClientRect").mockReturnValue({
+      left: 0,
+      width: 300,
+    } as DOMRect)
+    Object.assign(group, {
+      setPointerCapture: () => {},
+      hasPointerCapture: () => true,
+      releasePointerCapture: () => {},
+    })
+    fireEvent.pointerDown(group, { button: 0, clientX: 10, pointerId: 1 })
+    fireEvent.pointerMove(group, { clientX: 10, pointerId: 1 })
+    fireEvent.pointerUp(group, { clientX: 10, pointerId: 1 })
+    await waitFor(() =>
+      expect(search(app).from).toBe("2026-12-01T08:00:00.000Z")
+    )
+    fireEvent.pointerDown(group, { button: 2, clientX: 10 })
+    fireEvent.pointerCancel(group)
+    fireEvent.pointerLeave(group)
+  })
+
+  it("exports the window and warns when it is past the row limit", async () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {})
+    const success = vi.spyOn(toast, "success")
+    const app = open("/audit", {
+      "GET /audit/histogram": {
+        step_ms: 60_000,
+        total: 2_000_000,
+        buckets: [],
+        form: "kql",
+        since: "",
+        until: "",
+        warnings: [],
+      },
+    })
+    await (await rows()).findByText("dashboard.update")
+    await app.user.click(screen.getByRole("button", { name: "Export" }))
+    await app.user.click(
+      await screen.findByRole("menuitem", {
+        name: "CSV, with data as JSON text",
+      })
+    )
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        "Download started: the audit log as CSV."
+      )
+    )
+    expect(click.mock.contexts[0]).toHaveProperty(
+      "href",
+      expect.stringMatching(/\/api\/v1\/audit\/export\?since=.*&format=csv$/)
+    )
+    expect(
+      screen.getByText("2,000,000 events match; the export stops at 1,000,000.")
+    ).toBeInTheDocument()
+    await app.user.click(screen.getByRole("button", { name: "Dismiss" }))
+    expect(screen.queryByText(/the export stops at/)).toBeNull()
+  })
+
+  it("follows new events live until the stream stops it", async () => {
+    const stream = new FakeStream()
+    const app = open("/audit", { "GET /audit/stream": () => stream.response })
+    const table = await rows()
+    await table.findByText("dashboard.update")
+    expect(screen.getByText(/Turn on to add new events/)).toBeInTheDocument()
+    await app.user.click(screen.getByRole("switch"))
+    expect(await screen.findByText("Connecting...")).toBeInTheDocument()
+
+    act(() => stream.frame("ready", {}))
+    expect(
+      await screen.findByText(/New events appear at the top/)
+    ).toBeInTheDocument()
+    act(() =>
       stream.frame(
         "audit",
-        auditEvent("e1", { action: "dashboard.delete" }),
-        "x-2"
+        event(ids.live, { action: "run.started", actor_name: "Cy" }),
+        "9"
       )
-    })
-    await within(table).findByText("auth.login")
-    expect(await screen.findByText(/43 events/)).toBeInTheDocument()
+    )
+    expect(await table.findByText("run.started")).toBeInTheDocument()
+    expect(await screen.findByText("4 events, per hour")).toBeInTheDocument()
     expect(
-      within(screen.getByRole("group", { name: "Outcome values" })).getByRole(
+      within(screen.getByRole("group", { name: "Actor values" })).getByRole(
         "button",
-        { name: "success 41" }
+        { name: "Cy 1" }
       )
     ).toBeInTheDocument()
-    const rows = eventRows(table)
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining("auth.login"),
-      expect.stringContaining("dashboard.delete"),
-    ])
-    act(() => stream.frame("forbidden", { code: "forbidden_role" }))
+
+    act(() => stream.frame("forbidden", {}))
     expect(
       await screen.findByText(
         "Live stopped: only Admins can follow the audit log."
       )
     ).toBeInTheDocument()
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false")
-    expect(must(streamRequests[0]).init?.signal?.aborted).toBe(true)
+    expect(screen.getByRole("switch")).not.toBeChecked()
   })
 
-  it("reloads the list up to now when Live turns on", async () => {
-    serve()
-    const advance = shiftClock()
-    const { user } = renderPage()
-    await screen.findByText("No audit events in the last 24 hours.")
-    const opened = untilOf(must(listRequests()[0]))
-    advance(hour)
-    await user.click(screen.getByRole("switch"))
-    await waitFor(() => expect(listRequests()).toHaveLength(2))
-    expect(untilOf(must(listRequests()[1])) - opened).toBeGreaterThanOrEqual(
-      hour
-    )
-  })
-
-  it("reloads the list up to now when the view changes from outside", async () => {
-    serve()
-    const advance = shiftClock()
-    renderWithProviders(<MovingView initial={defaults} />, {
-      route: { path: "/", url: "/" },
+  it("stops following when the server refuses the stream", async () => {
+    const app = open("/audit?q=x", {
+      "GET /audit/stream": () => refusedStream(429, "too_many_streams"),
     })
-    await screen.findByText("No audit events in the last 24 hours.")
-    const opened = untilOf(must(listRequests()[0]))
-    advance(hour)
-    act(() => outside.setView({ ...defaults, q: "origin:mcp" }))
-    await waitFor(() => expect(listRequests()).toHaveLength(2))
-    const back = must(listRequests()[1])
-    expect(back.searchParams.get("q")).toBe("origin:mcp")
-    expect(untilOf(back) - opened).toBeGreaterThanOrEqual(hour)
-  })
-
-  it("folds the live rows into the list once they pass the live row limit", async () => {
-    let lists = 0
-    serve({
-      events: () => {
-        lists++
-        return eventsJson({
-          events: lists < 3 ? [] : [auditEvent("reloaded")],
-          next_cursor: null,
-          form: "kql",
-        })
-      },
-    })
-    const { user } = renderPage()
-    await screen.findByText("No audit events in the last 24 hours.")
-    await user.click(screen.getByRole("switch"))
-    await waitFor(() => expect(liveStream).not.toBe(null))
-    const stream = liveStream as unknown as FakeStream
-    act(() => {
-      stream.frame("ready", {})
-      for (let index = 0; index <= liveRowLimit; index++) {
-        stream.frame(
-          "audit",
-          auditEvent(`live-${index}`, { occurred_at: "2026-01-01T00:00:00Z" }),
-          `x-${index}`
-        )
-      }
-    })
-    await waitFor(() => expect(lists).toBe(3))
-    const table = await screen.findByRole("grid", { name: "Audit events" })
-    await waitFor(() => expect(eventRows(table)).toHaveLength(1))
-  })
-
-  it.each([
-    [1_000_001, "1,000,001 events match; the export stops at 1,000,000."],
-    [1_000_000, null],
-  ])(
-    "exports %i matching events as a browser download",
-    async (total, warning) => {
-      serve({ total })
-      const clicked: string[] = []
-      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
-        function (this: HTMLAnchorElement) {
-          clicked.push(this.href)
-        }
-      )
-      const { user } = renderPage({ q: "origin:mcp" })
-      await screen.findByText("No audit events match these filters.")
-      await user.click(screen.getByRole("button", { name: "Export" }))
-      expect(await screen.findByRole("menu")).toHaveClass("w-max")
-      await user.click(await screen.findByRole("menuitem", { name: /^CSV/ }))
-      await waitFor(() => expect(clicked).toHaveLength(1))
-      expect(toastSuccess).toHaveBeenCalledWith(
-        "Download started: the audit log as CSV."
-      )
-      const url = new URL(must(clicked[0]))
-      expect(url.pathname).toBe("/api/v1/audit/export")
-      expect(url.searchParams.get("q")).toBe("origin:mcp")
-      expect(url.searchParams.get("format")).toBe("csv")
-      expect(
-        fetchMock.mock.calls.some(([request]) =>
-          (typeof request === "string" ? request : request.url).includes(
-            "/audit/export"
-          )
-        )
-      ).toBe(false)
-      if (warning === null) {
-        expect(screen.queryByText(/the export stops at/)).toBe(null)
-      } else {
-        expect(await screen.findByText(warning)).toBeInTheDocument()
-      }
-    }
-  )
-
-  it("says Live is off when the caller already holds five streams", async () => {
-    serve({ stream: () => refusedStream(429, "too_many_streams") })
-    const { user } = renderPage()
-    await screen.findByText("No audit events in the last 24 hours.")
-    await user.click(screen.getByRole("switch"))
+    await (await rows()).findByText("dashboard.update")
+    await app.user.click(screen.getByRole("switch"))
     expect(
       await screen.findByText(/already follow 5 audit streams/)
     ).toBeInTheDocument()
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "false")
+    expect(app.sent("GET", "/audit/stream")[0]?.search.get("q")).toBe("x")
   })
 
-  it("restarts Live with a note and reloads the list when a resume is refused", async () => {
-    const first = new FakeStream()
-    const fresh = new FakeStream()
-    const answers = [
-      first.response,
-      refusedStream(400, "invalid_request"),
-      fresh.response,
-    ]
-    let lists = 0
-    serve({
-      stream: () => answers.shift() as Response,
-      events: () => {
-        lists++
-        return eventsJson({ events: [], next_cursor: null, form: "kql" })
+  it("stops following when the answer is not an event stream", async () => {
+    const app = open("/audit", {
+      "GET /audit/stream": () =>
+        new Response("<html>", { headers: { "content-type": "text/html" } }),
+    })
+    await (await rows()).findByText("dashboard.update")
+    await app.user.click(screen.getByRole("switch"))
+    expect(
+      await screen.findByText(/answered with text\/html instead/)
+    ).toBeInTheDocument()
+  })
+
+  it("reloads the list when the stream cannot resume", async () => {
+    const streams = [new FakeStream()]
+    let calls = 0
+    const app = open("/audit", {
+      "GET /audit/stream": () => {
+        calls += 1
+        if (calls === 2) return refusedStream(400, "cursor_expired")
+        const next = new FakeStream()
+        streams.push(next)
+        return calls === 1 ? must(streams[0]).response : next.response
       },
     })
-    vi.spyOn(Math, "random").mockReturnValue(0)
-    const { user } = renderPage()
-    await screen.findByText("No audit events in the last 24 hours.")
-    await user.click(screen.getByRole("switch"))
-    await waitFor(() => expect(streamRequests).toHaveLength(1))
-    act(() => first.frame("audit", auditEvent("e9"), "x-9"))
-    await screen.findAllByText("dashboard.update")
-    act(() => first.drop())
-    await waitFor(() => expect(streamRequests).toHaveLength(3), {
-      timeout: 3000,
+    await (await rows()).findByText("dashboard.update")
+    await app.user.click(screen.getByRole("switch"))
+    await waitFor(() => expect(calls).toBe(1))
+    act(() => {
+      must(streams[0]).frame("ready", {}, "5")
+      must(streams[0]).end()
     })
-    act(() => fresh.frame("ready", {}))
+    await waitFor(() => expect(calls).toBe(3), { timeout: 5000 })
+    act(() => must(streams.at(-1)).frame("ready", {}))
     expect(await screen.findByText(/Live follow restarted/)).toBeInTheDocument()
-    await waitFor(() => expect(lists).toBe(3))
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true")
+  })
+})
+
+describe("audit folder pages", () => {
+  const folders = [{ id: "f9", title: "Audit", audit: true }]
+
+  it("lists the audit folder's observations", async () => {
+    renderApp("/audit/observations", {
+      principal: appAdmin,
+      routes: { "GET /folders": { folders } },
+    })
+    expect(await screen.findByText("In the Audit folder.")).toBeInTheDocument()
+  })
+
+  it("lists the audit folder's dashboards", async () => {
+    renderApp("/audit/dashboards", {
+      principal: appAdmin,
+      routes: { "GET /folders": { folders } },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Dashboards" })
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(document.title).toBe("Audit dashboards - SlashObserve")
+    )
+  })
+
+  it("explains a deleted audit folder", async () => {
+    renderApp("/audit/observations", {
+      principal: appAdmin,
+      routes: { "GET /folders": { folders: [] } },
+    })
+    expect(
+      await screen.findByText("The Audit folder was deleted.")
+    ).toBeInTheDocument()
+  })
+
+  it("reports folders that could not load", async () => {
+    renderApp("/audit/dashboards", {
+      principal: appAdmin,
+      routes: { "GET /folders": appProblem(500, "internal", "down") },
+    })
+    expect(
+      await screen.findByText("Could not load the Audit folder")
+    ).toBeInTheDocument()
   })
 })

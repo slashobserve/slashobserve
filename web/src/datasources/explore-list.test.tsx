@@ -1,180 +1,223 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
-import { datasourceKeys } from "@/api/keys"
-import { renderWithProviders, testQueryClient } from "@/test/render"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import {
+  appAdmin,
+  appProblem,
+  appViewer,
+  renderApp,
+  type AppRoutes,
+} from "@/test/app-router"
 
-import { ExploreList } from "./explore-list"
+import { useSourceMemory } from "./datasource-memory"
 import type { DatasourceStatus } from "./queries"
 
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  useRouteContext: () => ({ principal: { id: "u1", role: "viewer" } }),
-}))
-
-vi.mock("@/saved-searches/saved-search-table", () => ({
-  SavedSearchTable: () => null,
-}))
-
-function source(uid: string, name: string, type = "loki"): DatasourceStatus {
-  return {
-    uid,
-    type,
-    name,
+function status(patch: Partially<DatasourceStatus>): DatasourceStatus {
+  return fixture(componentSchemas.DatasourceStatus, {
     source: "file",
     healthy: true,
     health_state: "healthy",
-    checked_at: "2026-11-19T00:00:00Z",
-    dashboard_count: 0,
+    audience: "everyone",
+    ...patch,
+  })
+}
+
+const loki = status({ uid: "loki", type: "loki", name: "Loki" })
+const search = status({
+  uid: "es",
+  type: "elasticsearch",
+  name: "Search",
+  audience: "admins",
+  healthy: false,
+  health_state: "failing",
+  message: "refused",
+})
+const audit = status({
+  uid: "slashobserve-audit",
+  type: "opensearch",
+  name: "Audit trail",
+  source: "builtin",
+})
+const tempo = status({
+  uid: "tempo",
+  type: "tempo",
+  name: "Tempo",
+  trace_search: true,
+})
+const jaeger = status({
+  uid: "jaeger",
+  type: "jaeger",
+  name: "Jaeger",
+  trace_search: true,
+})
+const prom = status({ uid: "prom", type: "prometheus", name: "Prom" })
+const all = [loki, search, audit, tempo, jaeger, prom]
+
+function services(names: Record<string, string[]>) {
+  return ({ path }: { path: string }) => {
+    const uid = path.split("/")[2] ?? ""
+    const listed = names[uid]
+    if (listed === undefined) return appProblem(502, "upstream")
+    return {
+      datasource: uid,
+      signal: "logs",
+      field: "service.name",
+      window_seconds: 3600,
+      services: listed,
+      truncated: listed.length > 4,
+    }
   }
 }
 
-function servicesReply(uid: string, services: string[]) {
-  return {
-    datasource: uid,
-    signal: "logs",
-    field: "service_name",
-    window_seconds: 3600,
-    services,
-    truncated: false,
-  }
+function explore(url: string, routes: AppRoutes = {}, principal = appAdmin) {
+  return renderApp(url, {
+    principal,
+    routes: {
+      "GET /datasources": { datasources: all },
+      "GET /datasources/loki/services": services({
+        loki: ["checkout", "cart", "ads", "email", "quote"],
+      }),
+      "GET /datasources/es/services": services({}),
+      "GET /datasources/tempo/services": services({ tempo: [] }),
+      "GET /datasources/jaeger/services": services({ jaeger: ["frontend"] }),
+      "GET /saved-searches": { saved_searches: [], next_cursor: null },
+      ...routes,
+    },
+  })
 }
 
-const replies: Record<string, { status: number; body: unknown }> = {
-  fast: {
-    status: 200,
-    body: servicesReply("fast", ["checkout", "shop", "cart", "search", "pay"]),
-  },
-  few: { status: 200, body: servicesReply("few", ["billing"]) },
-  slow: {
-    status: 504,
-    body: { error: "the query timed out", code: "query_timeout" },
-  },
-}
+afterEach(() => {
+  localStorage.clear()
+  useSourceMemory.setState({ logs: [], traces: [], metrics: [] })
+})
 
-function stubServices() {
-  const fetch = vi.fn((request: Request) => {
-    const uid = new URL(request.url).pathname.split("/")[4] ?? ""
-    const reply = replies[uid]
-    return Promise.resolve(
-      new Response(JSON.stringify(reply?.body ?? {}), {
-        status: reply?.status ?? 404,
-        headers: { "Content-Type": "application/json" },
-      })
+describe("explore source lists", () => {
+  it("lists log sources with their language, health and services, and filters them", async () => {
+    const { user } = explore("/logs")
+    const grid = within(await screen.findByRole("grid", { name: "Sources" }))
+    expect(await grid.findByRole("link", { name: "Loki" })).toHaveAttribute(
+      "href",
+      "/logs/loki"
     )
-  })
-  vi.stubGlobal("fetch", fetch)
-  return fetch
-}
+    expect(grid.getByText("LogQL")).toBeInTheDocument()
+    expect(grid.queryByText("Audit trail")).not.toBeInTheDocument()
+    expect(await grid.findByText("Services unavailable")).toBeInTheDocument()
 
-function renderList() {
-  const queryClient = testQueryClient()
-  queryClient.setQueryData(datasourceKeys.list(), {
-    datasources: [
-      source("fast", "Fast"),
-      source("few", "Few"),
-      source("slow", "Slow"),
-    ],
-  })
-  return renderWithProviders(<ExploreList kind="logs" />, {
-    queryClient,
-    route: { path: "/", url: "/" },
-  })
-}
-
-afterEach(() => vi.unstubAllGlobals())
-
-describe("ExploreList services", () => {
-  it("shows the first three services and expands the rest", async () => {
-    stubServices()
-    const { user } = renderList()
-    const row = (await screen.findByRole("link", { name: "Fast" })).closest(
-      "[role=row]"
+    const lokiServices = within(
+      await grid.findByRole("list", { name: "Services" })
     )
-    expect(row).not.toBeNull()
-    const cell = within(row as HTMLElement)
-    expect(await cell.findByRole("link", { name: "checkout" })).toBeVisible()
-    expect(cell.queryByRole("link", { name: "search" })).toBeNull()
-    await user.click(cell.getByRole("button", { name: "+2 more" }))
-    expect(cell.getByRole("link", { name: "pay" })).toBeVisible()
-    await user.click(cell.getByRole("button", { name: "Show fewer" }))
-    expect(cell.queryByRole("link", { name: "pay" })).toBeNull()
-  })
+    expect(
+      lokiServices.getAllByRole("link").map((link) => link.textContent)
+    ).toEqual(["checkout", "cart", "ads"])
+    await user.click(lokiServices.getByRole("button", { name: "+2 more" }))
+    expect(lokiServices.getByText("quote")).toBeInTheDocument()
+    expect(
+      lokiServices.getByText("More exist than are listed")
+    ).toBeInTheDocument()
+    await user.click(lokiServices.getByRole("button", { name: "Show fewer" }))
 
-  it("links a service to its source with the service filter", async () => {
-    stubServices()
-    renderList()
-    const link = await screen.findByRole("link", { name: "billing" })
-    expect(link.getAttribute("href")).toMatch(/^\/logs\/few\?f=/)
-  })
-
-  it("says a source's services are unavailable without hiding the others", async () => {
-    stubServices()
-    renderList()
-    expect(await screen.findByText("Services unavailable")).toBeVisible()
-    expect(await screen.findByRole("link", { name: "billing" })).toBeVisible()
-  })
-
-  it("filters sources by service name", async () => {
-    stubServices()
-    const { user } = renderList()
-    await screen.findByRole("link", { name: "billing" })
     await user.type(
       screen.getByRole("searchbox", { name: "Filter sources and services" }),
-      "BILL"
+      "quote"
     )
     await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Fast" })).toBeNull()
+      expect(
+        grid.queryByRole("link", { name: "Search" })
+      ).not.toBeInTheDocument()
     )
-    expect(screen.getByRole("link", { name: "Few" })).toBeVisible()
-  })
-
-  it("filters sources by source name and says when nothing matches", async () => {
-    stubServices()
-    const { user } = renderList()
-    await screen.findByRole("link", { name: "billing" })
-    const box = screen.getByRole("searchbox", {
-      name: "Filter sources and services",
-    })
-    await user.type(box, "slo")
-    expect(screen.getByRole("link", { name: "Slow" })).toBeVisible()
-    await waitFor(() =>
-      expect(screen.queryByRole("link", { name: "Few" })).toBeNull()
+    await user.clear(
+      screen.getByRole("searchbox", { name: "Filter sources and services" })
     )
-    await user.clear(box)
-    await user.type(box, "nothing")
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filter sources and services" }),
+      "nothing"
+    )
     expect(
-      screen.getByText("No source or service matches the filter.")
-    ).toBeVisible()
+      await screen.findByText("No source or service matches the filter.")
+    ).toBeInTheDocument()
   })
 
-  it("shows the source list before any service has loaded", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<Response>(() => {}))
+  it("lists trace sources and says which have seen no services", async () => {
+    explore("/traces")
+    const grid = within(await screen.findByRole("grid", { name: "Sources" }))
+    expect(await grid.findByRole("link", { name: "Tempo" })).toHaveAttribute(
+      "href",
+      "/traces/tempo"
     )
-    renderList()
-    expect(await screen.findByRole("link", { name: "Fast" })).toBeVisible()
-    expect(screen.getAllByText("Loading services")).toHaveLength(3)
+    expect(await grid.findByText("No services seen")).toBeInTheDocument()
+    expect(await grid.findByRole("link", { name: "frontend" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("service=frontend")
+    )
+  })
+
+  it("lists metric sources without a services column", async () => {
+    explore("/explore/metrics")
+    const grid = within(await screen.findByRole("grid", { name: "Sources" }))
+    expect(await grid.findByRole("link", { name: "Prom" })).toHaveAttribute(
+      "href",
+      "/explore/metrics/prom"
+    )
+    expect(grid.queryByText("Services")).not.toBeInTheDocument()
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [appAdmin, true],
+    [appViewer, false],
+  ])(
+    "points an Admin, and only an Admin, to add a missing source (%#)",
+    async (principal, link) => {
+      explore(
+        "/explore/metrics",
+        { "GET /datasources": { datasources: [loki] } },
+        principal
+      )
+      expect(await screen.findByText("No metric sources")).toBeInTheDocument()
+      expect(
+        screen.queryByRole("link", { name: "Open datasources" }) !== null
+      ).toBe(link)
+    }
+  )
+
+  it("offers a retry when the sources cannot load", async () => {
+    explore("/traces", {
+      "GET /datasources": appProblem(500, "internal", "down"),
+    })
+    expect(
+      await screen.findByText("Could not load the datasources")
+    ).toBeInTheDocument()
   })
 })
 
-describe("ExploreList browsing", () => {
-  it("leaves the audit datasource out of the log sources", async () => {
-    stubServices()
-    const queryClient = testQueryClient()
-    queryClient.setQueryData(datasourceKeys.list(), {
-      datasources: [
-        source("few", "Few"),
-        source("slashobserve-audit", "Audit trail", "opensearch"),
-      ],
-    })
-    renderWithProviders(<ExploreList kind="logs" />, {
-      queryClient,
-      route: { path: "/", url: "/" },
-    })
+describe("explore entry addresses", () => {
+  it.each([
+    ["/logs?ds=es&q=error", "/logs/es", "error"],
+    ["/traces?ds=jaeger", "/traces/jaeger", undefined],
+    ["/logs?q=error", "/logs/loki", "error"],
+    ["/traces?q=%7B%7D", "/traces/tempo", "{}"],
+  ])("opens %s at %s", async (url, path, query) => {
+    const { router } = explore(url)
+    await screen.findByRole("main")
+    await expect.poll(() => router.state.location.pathname).toBe(path)
+    expect((router.state.location.search as { q?: string }).q).toBe(query)
+  })
 
-    expect(await screen.findByRole("link", { name: "Few" })).toBeVisible()
-    expect(screen.queryByRole("link", { name: "Audit trail" })).toBeNull()
+  it("opens the recently used source when the address carries a search", async () => {
+    useSourceMemory.getState().remember("traces", "jaeger")
+    const { router } = explore("/traces?q=x")
+    await expect
+      .poll(() => router.state.location.pathname)
+      .toBe("/traces/jaeger")
+  })
+
+  it("stays on the list when no source fits", async () => {
+    const { router } = explore("/explore/metrics?q=up", {
+      "GET /datasources": { datasources: [loki] },
+    })
+    expect(await screen.findByText("No metric sources")).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe("/explore/metrics")
   })
 })

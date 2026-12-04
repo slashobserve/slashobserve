@@ -41,6 +41,7 @@ const (
 
 const (
 	forbiddenRoleHint   = "This key's service account role does not allow it; an admin can change the role on the API keys page."
+	forbiddenManageHint = "It needs Manage on the folder, which a key has only as an Admin service account or on a folder its service account created."
 	forbiddenAccessHint = "This key cannot see that dashboard or its folder. A folder Admin or an instance Admin decides who sees a folder, but access lists name people and groups, which a key never matches, so use a key of an Admin service account or of the service account that created the folder."
 )
 
@@ -91,6 +92,8 @@ func issueLine(issue apiIssue) string {
 
 func (e *apiError) hint() string {
 	switch {
+	case e.code == forbidden.Code && e.message == forbidden.RoleMessage && e.neededAccess() == "manage":
+		return forbiddenManageHint
 	case e.code == forbidden.Code && e.message == forbidden.RoleMessage:
 		return forbiddenRoleHint
 	case e.code == forbidden.Code && e.message == forbidden.AccessMessage:
@@ -105,6 +108,14 @@ func (e *apiError) hint() string {
 		return badCursorHint
 	}
 	return ""
+}
+
+func (e *apiError) neededAccess() string {
+	var body struct {
+		NeededAccess string `json:"needed_access"`
+	}
+	_ = json.Unmarshal(e.raw, &body)
+	return body.NeededAccess
 }
 
 func (e *apiError) threadExistsHint() string {

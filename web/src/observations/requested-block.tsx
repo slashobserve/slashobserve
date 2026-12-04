@@ -20,7 +20,7 @@ type Props = {
 
 type Pressed = "keep" | "discard"
 
-export function requestedCaption(
+function requestedCaption(
   createdBy: Pick<Block["created_by"], "label" | "run_id">,
   runAt: string | null
 ): string {

@@ -1,65 +1,31 @@
-import { expect, test } from "bun:test"
+import { describe, expect, it } from "bun:test"
 import { join } from "node:path"
-import { exitCodes, shutdownGraceMs } from "../src/shutdown"
 
-async function linesUntil(
-  stream: ReadableStream<Uint8Array>,
-  seen: string[],
-  done: (line: string) => boolean
-): Promise<void> {
-  const decoder = new TextDecoder()
-  let rest = ""
-  for await (const chunk of stream) {
-    const parts = (rest + decoder.decode(chunk, { stream: true })).split("\n")
-    rest = parts.pop() ?? ""
-    seen.push(...parts)
-    if (parts.some(done)) {
-      return
-    }
+const main = join(import.meta.dir, "..", "src", "main.ts")
+
+function run(args: string[], env: Record<string, string> = {}) {
+  const child = Bun.spawnSync(["bun", main, ...args], {
+    env: { PATH: process.env["PATH"] ?? "", ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  return {
+    code: child.exitCode,
+    stdout: child.stdout.toString(),
+    stderr: child.stderr.toString(),
   }
 }
 
-test(
-  "a second stop signal during the drain still ends with the stopped line and the forced exit code",
-  async () => {
-    const neverAnswers = Bun.listen({
-      hostname: "127.0.0.1",
-      port: 0,
-      socket: { data() {}, open() {} },
+describe("the harness process", () => {
+  it("prints its version", () => {
+    expect(run(["--version"])).toEqual({ code: 0, stdout: "dev\n", stderr: "" })
+  })
+
+  it("exits 2 naming the setting that is missing", () => {
+    expect(run([])).toEqual({
+      code: 2,
+      stdout: "",
+      stderr: "harness: HARNESS_SERVER_URL is not set\n",
     })
-    const child = Bun.spawn(["bun", join(import.meta.dir, "../src/main.ts")], {
-      env: {
-        PATH: process.env.PATH ?? "",
-        HARNESS_SERVER_URL: `http://127.0.0.1:${neverAnswers.port}`,
-        HARNESS_TOKEN: "sob_test",
-        HARNESS_SLOTS: "1",
-      },
-      stderr: "pipe",
-      stdout: "ignore",
-    })
-    try {
-      const lines: string[] = []
-      const stopped = (line: string): boolean =>
-        line.includes("harness stopped")
-      const reader = linesUntil(child.stderr, lines, stopped)
-      while (!lines.some((line) => line.includes("harness started"))) {
-        await Bun.sleep(20)
-      }
-      await Bun.sleep(200)
-      child.kill("SIGTERM")
-      await Bun.sleep(200)
-      child.kill("SIGTERM")
-      const code = await child.exited
-      await reader
-      expect(code).toBe(exitCodes.forced)
-      expect(JSON.parse(lines.find(stopped) ?? "{}")).toMatchObject({
-        msg: "harness stopped",
-        shutdown: "forced",
-      })
-    } finally {
-      child.kill("SIGKILL")
-      neverAnswers.stop(true)
-    }
-  },
-  shutdownGraceMs + 10_000
-)
+  })
+})

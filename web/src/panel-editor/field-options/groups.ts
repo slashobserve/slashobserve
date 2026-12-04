@@ -4,29 +4,27 @@ import {
   type DataPanelType,
 } from "@/spec"
 
-export const optionSchemas = { ...fieldOptionSchemas, ...panelOptionSchemas }
+const optionSchemas = { ...fieldOptionSchemas, ...panelOptionSchemas }
 
-export type OptionKey = keyof typeof optionSchemas
+type OptionKey = keyof typeof optionSchemas
 
-export const ownEditorKeys = [
-  "unit",
-  "thresholds",
-] as const satisfies readonly OptionKey[]
+type OptionKeys<K extends readonly OptionKey[]> = K[number]
 
-export const editInJsonKeys = [
-  "mappings",
-  "links",
-  "actions",
-  "cell",
-  "lineDash",
-  "spanNulls",
-  "insertNulls",
-] as const satisfies readonly OptionKey[]
+type OwnEditorKey = OptionKeys<["unit", "thresholds"]>
 
-export type FormKey = Exclude<
-  OptionKey,
-  (typeof ownEditorKeys)[number] | (typeof editInJsonKeys)[number]
+type EditInJsonKey = OptionKeys<
+  [
+    "mappings",
+    "links",
+    "actions",
+    "cell",
+    "lineDash",
+    "spanNulls",
+    "insertNulls",
+  ]
 >
+
+export type FormKey = Exclude<OptionKey, OwnEditorKey | EditInJsonKey>
 
 export type OptionGroup = {
   id: GroupId

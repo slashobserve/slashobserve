@@ -1,56 +1,43 @@
 package forbidden
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
 )
 
-func TestBodyCarriesOnlyTheFieldsItNames(t *testing.T) {
-	tests := []struct {
-		name string
+func TestTheMessageNamesWhatIsNeeded(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
 		body Body
 		want string
 	}{
-		{"role", NeedsRole("editor"), `{"error":"your role does not allow this","code":"forbidden_role","needed_role":"editor"}`},
-		{"folder level", NeedsAccess("edit", "QA"), `{"error":"your role does not allow this","code":"forbidden_role","needed_access":"edit","folder_title":"QA"}`},
-	}
-	for _, tt := range tests {
-		got, err := json.Marshal(tt.body)
-		if err != nil || string(got) != tt.want {
-			t.Errorf("%s: %s, %v, want %s", tt.name, got, err, tt.want)
-		}
-	}
-}
-
-func TestNeedKeepsTheSentinelAndCarriesItsBody(t *testing.T) {
-	sentinel := errors.New("refused")
-	err := fmt.Errorf("pin: %w", Need(sentinel, NeedsAccess("edit", "QA")))
-	if !errors.Is(err, sentinel) {
-		t.Fatal("the wrapped error no longer matches its sentinel")
-	}
-	if got := BodyOf(err); got != NeedsAccess("edit", "QA") {
-		t.Fatalf("body = %+v", got)
-	}
-	if got := BodyOf(sentinel); got != (Body{Error: RoleMessage, Code: Code}) {
-		t.Fatalf("an error with no need answered %+v", got)
-	}
-}
-
-func TestMessageSaysWhatWouldLetTheCallThrough(t *testing.T) {
-	tests := []struct {
-		body Body
-		want string
-	}{
+		{NeedsRole("admin"), "your role does not allow this; it needs the Admin role"},
 		{NeedsAccess("edit", "Payments"), "your role does not allow this; it needs Edit on Payments"},
 		{NeedsAccess("manage", ""), "your role does not allow this; it needs Manage on the folder"},
-		{NeedsRole("editor"), "your role does not allow this; it needs the Editor role"},
-		{BodyOf(errors.New("x")), "your role does not allow this"},
+		{Body{Error: AccessMessage, Code: Code}, AccessMessage},
 	}
-	for _, tt := range tests {
-		if got := tt.body.Message(); got != tt.want {
-			t.Errorf("%+v: %q, want %q", tt.body, got, tt.want)
+	for _, c := range cases {
+		if got := c.body.Message(); got != c.want {
+			t.Errorf("Message() = %q, want %q", got, c.want)
 		}
+		if c.body.Code != Code {
+			t.Errorf("Code = %q", c.body.Code)
+		}
+	}
+}
+
+func TestBodyOfFindsTheWrappedBodyOrFallsBackToTheRoleMessage(t *testing.T) {
+	t.Parallel()
+	base := errors.New("no")
+	err := fmt.Errorf("wrapped: %w", Need(base, NeedsRole("editor")))
+	if got, want := BodyOf(err), NeedsRole("editor"); got != want {
+		t.Errorf("BodyOf = %+v, want %+v", got, want)
+	}
+	if !errors.Is(err, base) || err.Error() != "wrapped: no" {
+		t.Errorf("Need hides its error: %v", err)
+	}
+	if got, want := BodyOf(base), (Body{Error: RoleMessage, Code: Code}); got != want {
+		t.Errorf("BodyOf(plain) = %+v, want %+v", got, want)
 	}
 }

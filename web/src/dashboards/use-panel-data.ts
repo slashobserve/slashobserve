@@ -51,7 +51,7 @@ export function panelRetry(count: number, error: unknown): boolean {
   return count < 3 && isRetryable(error)
 }
 
-export function missedRefresh(
+function missedRefresh(
   dataUpdatedAt: number,
   now: number,
   refreshMs: number | null

@@ -6,9 +6,9 @@ import { rowCount } from "../transforms/names"
 import { isRecord } from "@/lib/parse"
 import { wireText } from "../display-read"
 
-export const maxSpans = 5000
+const maxSpans = 5000
 
-export const missingColumnsReason =
+const missingColumnsReason =
   "A traces panel needs one row per span with traceID, spanID, parentSpanID, startTime and duration columns."
 
 type AttributeSource = "span" | "resource"
@@ -417,7 +417,7 @@ export function traceModel(
   }
 }
 
-export const maxEventTicks = 20
+const maxEventTicks = 20
 
 export function eventTicks(
   events: readonly SpanEvent[],

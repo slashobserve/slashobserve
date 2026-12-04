@@ -20,7 +20,7 @@ export type LookupState =
   | { state: "pending" }
   | { state: "unavailable"; note: string }
 
-export const airportsUnavailable = "Airport lookup is not available."
+const airportsUnavailable = "Airport lookup is not available."
 
 export function gazetteerName(value: unknown): GazetteerName {
   return value === "usa-states" || value === "airports" ? value : "countries"
@@ -72,7 +72,7 @@ function polygons(geometry: Geometry): (readonly Position[])[] {
   return []
 }
 
-export function centroidOf(geometry: Geometry): LonLat | null {
+function centroidOf(geometry: Geometry): LonLat | null {
   let largest: Ring | null = null
   for (const ring of polygons(geometry)) {
     const found = ringCentroid(ring)

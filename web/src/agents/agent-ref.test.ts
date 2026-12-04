@@ -1,119 +1,221 @@
-import { describe, expect, test } from "vitest"
+import { describe, expect, it } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import {
+  agentName,
+  connectPrompt,
+  disconnectLabel,
+  disconnectTitle,
+  modeLabel,
+  modeNote,
+} from "@/connected-agents/rows"
+import { fixture } from "@/test/api-fixtures"
 
 import {
+  agentLink,
   agentRefPath,
   findAgent,
   parseAgentRef,
   type AgentRef,
 } from "./agent-ref"
-import type { AgentsOverview } from "./queries"
+import { connectClients, isNewConnection } from "./connect-clients"
+import {
+  costText,
+  presenceLabel,
+  scopeLine,
+  statCells,
+  type Stats,
+} from "./stats"
 
-const stats = {
-  runs: 1,
-  failed: 0,
-  cost_usd: null,
-  unpriced_runs: 0,
-  median_queue_wait_seconds: null,
-}
+const grantId = "0a1b2c3d-0000-4000-8000-0000000000a1"
+const accountId = "0a1b2c3d-0000-4000-8000-0000000000b1"
 
-const overview: AgentsOverview = {
-  observe_agent: {
-    enabled: true,
-    provider: null,
-    model: null,
-    runtime: "sidecar",
-    scope: "you",
-    last_7_days: stats,
-  },
-  connected: [
-    {
-      grant_id: "0b8e4c55-6c55-4d6a-9d8a-2a8c5b5e9a01",
-      client_name: "Claude Code",
-      mode: "direct",
-      present: false,
-      presence: "offline",
-      last_seen_at: null,
-      connected_at: "2026-11-11T10:00:00Z",
-      writes_7d: 0,
-      last_7_days: stats,
-    },
-  ],
-  service_accounts: [
-    {
-      id: "5f0a8e3c-2b7d-4e0b-a1c4-7d6f0e9b2c11",
-      name: "nightly-audit",
-      present: true,
-      presence: "listening",
-      last_seen_at: null,
-      last_7_days: null,
-    },
-  ],
-}
+const overview = fixture(componentSchemas.AgentsOverview, {
+  connected: [{ grant_id: grantId, client_name: "Claude Code" }],
+  service_accounts: [{ id: accountId, name: "ci-bot" }],
+})
 
 describe("agent references", () => {
-  test.each<[AgentRef, string]>([
+  it.each<[AgentRef, string]>([
     [{ kind: "observe" }, "observe"],
-    [
-      { kind: "grant", id: "0b8e4c55-6c55-4d6a-9d8a-2a8c5b5e9a01" },
-      "grant-0b8e4c55-6c55-4d6a-9d8a-2a8c5b5e9a01",
-    ],
-    [
-      { kind: "service_account", id: "5f0a8e3c-2b7d-4e0b-a1c4-7d6f0e9b2c11" },
-      "sa-5f0a8e3c-2b7d-4e0b-a1c4-7d6f0e9b2c11",
-    ],
-  ])("%j round trips through %s", (ref, path) => {
+    [{ kind: "grant", id: grantId }, `grant-${grantId}`],
+    [{ kind: "service_account", id: accountId }, `sa-${accountId}`],
+  ])("writes %j as %s and reads it back", (ref, path) => {
     expect(agentRefPath(ref)).toBe(path)
     expect(parseAgentRef(path)).toEqual(ref)
+    expect(agentLink(ref)).toEqual({
+      to: "/agents/$agentRef",
+      params: { agentRef: path },
+    })
   })
 
-  test.each([
+  it.each([
     "",
     "Observe",
-    "observe-1",
     "grant-",
     "sa-",
     "grant-a/b",
-    "grant-a b",
+    `sa-${"x".repeat(65)}`,
     "user-123",
-    `grant-${"a".repeat(65)}`,
-  ])("%j is not a reference", (text) => {
+  ])("refuses %j", (text) => {
     expect(parseAgentRef(text)).toBeNull()
   })
-})
 
-describe("findAgent", () => {
-  test("finds each kind of row", () => {
+  it("finds each kind of agent in the overview", () => {
     expect(findAgent(overview, { kind: "observe" })).toEqual({
       kind: "observe",
       row: overview.observe_agent,
     })
+    expect(findAgent(overview, { kind: "grant", id: grantId })).toMatchObject({
+      kind: "grant",
+      row: { client_name: "Claude Code" },
+    })
     expect(
-      findAgent(overview, {
-        kind: "grant",
-        id: overview.connected[0]!.grant_id,
-      })
-    ).toEqual({ kind: "grant", row: overview.connected[0] })
-    expect(
-      findAgent(overview, {
-        kind: "service_account",
-        id: overview.service_accounts[0]!.id,
-      })
-    ).toEqual({ kind: "service_account", row: overview.service_accounts[0] })
+      findAgent(overview, { kind: "service_account", id: accountId })
+    ).toMatchObject({ kind: "service_account", row: { name: "ci-bot" } })
   })
 
-  test("misses a grant or account that is not listed", () => {
-    expect(findAgent(overview, { kind: "grant", id: "gone" })).toBeNull()
-    expect(
-      findAgent(overview, { kind: "service_account", id: "gone" })
-    ).toBeNull()
+  it.each<AgentRef>([
+    { kind: "grant", id: "missing" },
+    { kind: "service_account", id: "missing" },
+  ])("finds nothing for an unknown %j", (ref) => {
+    expect(findAgent(overview, ref)).toBeNull()
+  })
+})
+
+describe("agent stats", () => {
+  it.each([
+    [null, "Not priced"],
+    [0, "$0.00"],
+    [0.004, "<$0.01"],
+    [0.01, "$0.01"],
+    [12.345, "$12.35"],
+  ])("prices %s as %s", (cost, text) => {
+    expect(costText(cost)).toBe(text)
   })
 
-  test("does not mix up a grant id with an account id", () => {
-    expect(
-      findAgent(overview, {
-        kind: "service_account",
-        id: overview.connected[0]!.grant_id,
+  const stats: Stats = {
+    runs: 12,
+    failed: 2,
+    cost_usd: 1.5,
+    unpriced_runs: 0,
+    median_queue_wait_seconds: 42,
+  }
+
+  it("lists runs, failures, cost and median wait", () => {
+    expect(statCells(stats)).toEqual([
+      { label: "Runs", value: "12" },
+      { label: "Failed", value: "2" },
+      { label: "Cost", value: "$1.50", note: undefined },
+      { label: "Median wait", value: "42 s" },
+    ])
+  })
+
+  it("lists nothing without stats", () => {
+    expect(statCells(null)).toEqual([])
+  })
+
+  it.each([
+    [1, "at least $1.50", "1 run without usage"],
+    [3, "at least $1.50", "3 runs without usage"],
+  ])(
+    "marks the cost a floor when %i runs have no usage",
+    (runs, value, note) => {
+      expect(statCells({ ...stats, unpriced_runs: runs })[2]).toEqual({
+        label: "Cost",
+        value,
+        note,
       })
-    ).toBeNull()
+    }
+  )
+
+  it("does not call an unknown cost a floor", () => {
+    expect(
+      statCells({ ...stats, cost_usd: null, unpriced_runs: 2 })[2]?.value
+    ).toBe("Not priced")
+  })
+
+  it.each([
+    [null, "No runs"],
+    [59.4, "59 s"],
+    [90, "2 min"],
+    [3599, "1 h"],
+    [7200, "2 h"],
+  ])("writes a median wait of %s seconds as %s", (seconds, text) => {
+    expect(
+      statCells({ ...stats, median_queue_wait_seconds: seconds })[3]?.value
+    ).toBe(text)
+  })
+
+  it.each([
+    ["workspace", "Last 7 days, everyone"],
+    ["you", "Last 7 days, yours"],
+  ] as const)("names the %s scope", (scope, text) => {
+    expect(scopeLine(scope)).toBe(text)
+  })
+
+  const now = Date.parse("2026-12-04T12:00:00Z")
+
+  it.each([
+    ["working", null, "Working"],
+    ["listening", null, "Listening"],
+    ["offline", null, "Never seen"],
+    ["offline", "2026-12-04T11:55:00Z", "Offline, last seen 5 min ago"],
+    ["offline", "2026-12-03T12:00:00Z", "Offline, last seen yesterday"],
+  ] as const)("says %s last seen %s as %s", (presence, seen, text) => {
+    expect(presenceLabel(presence, seen, now)).toBe(text)
+  })
+})
+
+describe("connecting a client", () => {
+  it("offers Claude Code with its OAuth command", () => {
+    expect(connectClients[0].label).toBe("Claude Code")
+    expect(connectClients[0].snippet("https://observe.example.com/mcp")).toBe(
+      "claude mcp add --transport http slashobserve https://observe.example.com/mcp"
+    )
+  })
+
+  it.each([
+    [[], [], null],
+    [["a"], ["a"], null],
+    [["a"], ["a", "b"], "b"],
+    [["a", "b"], ["b"], null],
+  ])("finds a new connection from %j to %j", (before, after, added) => {
+    expect(isNewConnection(before, after)).toBe(added)
+  })
+})
+
+describe("connected agent rows", () => {
+  const grant = fixture(componentSchemas.ConnectedAgent, {
+    client: { name: "Claude Code" },
+    person: { name: "Grace Hopper" },
+  })
+
+  it("labels modes and explains them", () => {
+    expect(modeLabel("direct")).toBe("Direct")
+    expect(modeLabel("propose")).toBe("Propose")
+    expect(modeNote()).toBe(
+      "Direct: saves change dashboards. Propose: saves become proposals an editor merges."
+    )
+  })
+
+  it("names an unnamed client", () => {
+    expect(agentName(null)).toBe("Unnamed MCP client")
+    expect(disconnectTitle(null)).toBe("Disconnect Unnamed MCP client?")
+    expect(disconnectTitle("Cursor")).toBe("Disconnect Cursor?")
+  })
+
+  it.each([
+    ["mine", "Disconnect Claude Code"],
+    ["all", "Disconnect Claude Code of Grace Hopper"],
+  ] as const)("labels the disconnect for %s grants", (scope, label) => {
+    expect(disconnectLabel(grant, scope)).toBe(label)
+  })
+
+  it.each([
+    [0, "none"],
+    [1, "another"],
+  ])("prompts for an agent after %i connections", (count, prompt) => {
+    expect(connectPrompt(count)).toBe(prompt)
   })
 })

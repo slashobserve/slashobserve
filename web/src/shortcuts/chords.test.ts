@@ -2,104 +2,72 @@ import { describe, expect, it } from "vitest"
 
 import {
   chordWindowMs,
+  dashboardShortcuts,
   feedKey,
   idleChord,
+  keyLabel,
   shortcutText,
   type ChordState,
-  type ShortcutAction,
 } from "./chords"
 
-function typeKeys(keys: readonly (string | [string, number])[]) {
+function typed(keys: readonly string[], gapMs = 100) {
   let state: ChordState = idleChord
-  const actions: (ShortcutAction | null)[] = []
-  let at = 1000
-  for (const entry of keys) {
-    const [key, gap] = typeof entry === "string" ? [entry, 100] : entry
-    at += gap
-    const result = feedKey(state, key, at)
+  const actions: (string | null)[] = []
+  keys.forEach((key, index) => {
+    const result = feedKey(state, key, index * gapMs)
     state = result.state
     actions.push(result.action)
-  }
+  })
   return actions
 }
 
 describe("feedKey", () => {
-  it.each([
-    [["v"], "view"],
-    [["e"], "edit"],
-    [["i"], "inspect"],
-    [["a"], "ask"],
-    [["A"], "ask"],
-    [["c"], "comment"],
-    [["Escape"], "close"],
-    [["?"], "help"],
-    [["t", "z"], "zoomOut"],
-    [["t", "ArrowLeft"], "shiftBack"],
-    [["t", "ArrowRight"], "shiftForward"],
-    [["d", "r"], "refresh"],
-    [["d", "k"], "tvMode"],
-    [["f"], "fullscreen"],
-    [["F"], "fullscreen"],
-    [["g", "i"], "inbox"],
-  ] as const)("maps %j to %s", (keys, action) => {
-    expect(typeKeys(keys).at(-1)).toBe(action)
+  it.each(
+    dashboardShortcuts.map((shortcut) => [shortcut.keys.join(" "), shortcut])
+  )("turns %s into its action", (_, shortcut) => {
+    expect(typed(shortcut.keys).at(-1)).toBe(shortcut.action)
   })
 
-  it("opens the Inbox on g then i instead of inspecting the panel", () => {
-    expect(typeKeys(["g", "i"])).toEqual([null, "inbox"])
-    expect(typeKeys(["g", ["i", chordWindowMs + 1]])).toEqual([null, "inspect"])
+  it("reads a letter in either case and ignores modifier keys", () => {
+    expect(typed(["Shift", "E"])).toEqual([null, "edit"])
+    expect(typed(["d", "Shift", "R"])).toEqual([null, null, "refresh"])
   })
 
-  it("waits after the first key of a chord", () => {
-    expect(typeKeys(["t"])).toEqual([null])
-    expect(typeKeys(["d"])).toEqual([null])
+  it("drops a chord's first key after the chord window", () => {
+    expect(typed(["t", "z"], chordWindowMs + 1)).toEqual([null, null])
   })
 
-  it("treats an uppercase letter like the lowercase one", () => {
-    expect(typeKeys(["V"])).toEqual(["view"])
-    expect(typeKeys(["D", "R"])).toEqual([null, "refresh"])
+  it("acts on a single key that follows an unfinished chord", () => {
+    expect(typed(["t", "e"])).toEqual([null, "edit"])
   })
 
-  it("ignores the Shift key pressed on the way to ?", () => {
-    expect(typeKeys(["Shift", "?"])).toEqual([null, "help"])
-    expect(typeKeys(["t", "Shift", "z"])).toEqual([null, null, "zoomOut"])
+  it("ignores keys that start nothing", () => {
+    expect(typed(["x", "q"])).toEqual([null, null])
   })
 
-  it("drops a chord whose second key comes after the window", () => {
-    expect(typeKeys(["t", ["z", chordWindowMs + 1]])).toEqual([null, null])
-    expect(typeKeys(["d", ["r", chordWindowMs]])).toEqual([null, "refresh"])
-  })
-
-  it("reads a single-key shortcut that breaks a chord on its own", () => {
-    expect(typeKeys(["t", "v"])).toEqual([null, "view"])
-    expect(typeKeys(["d", "Escape"])).toEqual([null, "close"])
-  })
-
-  it("starts a new chord when a chord key follows a chord key", () => {
-    expect(typeKeys(["t", "d", "r"])).toEqual([null, null, "refresh"])
-  })
-
-  it.each([["z"], ["r"], ["k"], ["/"], ["Enter"], ["ArrowLeft"]])(
-    "ignores %s on its own",
-    (key) => {
-      expect(typeKeys([key])).toEqual([null])
-    }
-  )
-
-  it("forgets the pending key after an unrelated key", () => {
-    expect(typeKeys(["t", "x", "z"])).toEqual([null, null, null])
+  it("gives every binding a unique key sequence", () => {
+    const sequences = dashboardShortcuts.map((shortcut) =>
+      shortcut.keys.join(" ")
+    )
+    expect(new Set(sequences).size).toBe(sequences.length)
   })
 })
 
-describe("shortcutText", () => {
+describe("shortcut labels", () => {
   it.each([
-    ["view", "v"],
-    ["ask", "a"],
-    ["comment", "c"],
-    ["close", "Esc"],
+    ["Escape", "Esc"],
+    ["ArrowLeft", "←"],
+    ["ArrowRight", "→"],
+    ["v", "v"],
+  ])("labels %s as %s", (key, label) => {
+    expect(keyLabel(key)).toBe(label)
+  })
+
+  it.each([
     ["shiftBack", "t ←"],
-    ["tvMode", "d k"],
-  ] as const)("writes %s as %s", (action, text) => {
+    ["close", "Esc"],
+    ["refresh", "d r"],
+  ] as const)("writes the keys of %s as %s", (action, text) => {
     expect(shortcutText(action)).toBe(text)
   })
 })

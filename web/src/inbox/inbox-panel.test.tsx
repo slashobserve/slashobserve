@@ -1,632 +1,484 @@
-import type { QueryClient } from "@tanstack/react-query"
-import { act, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { InboxBell } from "@/shell/inbox-bell"
-import { PanelHostContext, SidePanel } from "@/shell/side-panel"
-import { inboxKeys } from "@/api/keys"
-import { renderWithProviders, testQueryClient } from "@/test/render"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import { problem, serveApi } from "@/test/api-routes"
+import { renderAuthed } from "@/test/authed-render"
 
+import {
+  DatasourceAccessDecision,
+  decidedText,
+  decisionText,
+} from "./datasource-access"
 import type { InboxItem } from "./inbox-item"
 import { InboxPanel } from "./inbox-panel"
-import { useInboxPanelStore } from "./inbox-panel-store"
-import { must } from "@/test/must"
-import { matching } from "@/test/matchers"
+import {
+  closeInboxIfOpen,
+  inboxAfterNavigation,
+  returnFocusFromInbox,
+  toggleInboxFromKeys,
+  useInboxPanelOpen,
+  useInboxPanelStore,
+} from "./inbox-panel-store"
+import { useInboxCount, useInboxLive } from "./queries"
+import { resetLiveToasts, useLiveInboxToasts } from "./use-live-toasts"
+import { ApiError } from "@/api/errors"
 
-const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
-vi.mock("sonner", () => ({ toast: toasts }))
-
-const dashboardId = "a1b2c3d4-0b5a-4c7d-9e11-2a6b8c4d5e71"
-const threadId = "3f2c8d1e-0b5a-4c7d-9e11-2a6b8c4d5e70"
+vi.mock("sonner", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("sonner")>()
+  return {
+    ...actual,
+    toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
+  }
+})
 
 const ada = {
   kind: "user" as const,
-  id: "5f0a8e3c-2b7d-4e0b-a1c4-7d6f0e9b2c11",
+  id: "u2",
   name: "Ada",
-  origin: "web" as const,
-  client: null,
-  run_id: null,
   label: "Ada",
+  run_id: null,
 }
 
-function withData(data: Record<string, unknown>): InboxItem["data"] {
-  return data
-}
-
-function item(over: Partial<InboxItem>): InboxItem {
-  return {
-    seq: 1,
-    type: "dashboard.version_created",
-    target: { kind: "dashboard", id: dashboardId },
-    dashboard_id: dashboardId,
-    folder_id: null,
+function inboxItem(partial: Partially<InboxItem>): InboxItem {
+  return fixture(componentSchemas.InboxItem, {
+    type: "thread.mentioned",
+    target: { kind: "thread", id: "t1" },
     actor: ada,
-    data: withData({ title: "Checkout" }),
-    created_at: new Date().toISOString(),
+    data: {},
     reason: null,
     unread: false,
     state: "read",
     target_title: null,
     excerpt: null,
     question: null,
-    ...over,
-  }
-}
-
-const mention = item({
-  seq: 12,
-  type: "thread.mentioned",
-  target: { kind: "thread", id: threadId },
-  data: withData({ object: { kind: "dashboard", id: dashboardId } }),
-  reason: "mention",
-  unread: true,
-  state: "unread",
-})
-const activity = item({ seq: 9 })
-const longNote =
-  "The deploy at 14:02 moved the checkout pool to the new region. ".repeat(6)
-const note = item({
-  seq: 7,
-  type: "annotation.created",
-  target: { kind: "annotation", id: "8d1e3f2c-0b5a-4c7d-9e11-2a6b8c4d5e72" },
-  dashboard_id: null,
-  data: withData({ text: longNote }),
-  excerpt: longNote,
-  unread: true,
-  state: "unread",
-})
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
+    dashboard_id: null,
+    folder_id: null,
+    created_at: "2026-12-01T10:00:00Z",
+    ...partial,
   })
 }
 
-function mockServer({
-  items = [mention, activity],
-  unread = 1,
-  nextPage,
-}: {
-  items?: InboxItem[]
-  unread?: number
-  nextPage?: () => Response
-} = {}) {
-  const reads: unknown[] = []
-  const states: { path: string; body: unknown }[] = []
-  const views: (string | null)[] = []
-  const filters: (string | null)[] = []
-  const cursors: string[] = []
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (request: Request) => {
-      const url = new URL(request.url)
-      if (url.pathname === "/api/v1/inbox/read") {
-        reads.push(await request.clone().json())
-        return new Response(null, { status: 204 })
-      }
-      if (url.pathname.startsWith("/api/v1/inbox/items/")) {
-        states.push({ path: url.pathname, body: await request.clone().json() })
-        return new Response(null, { status: 204 })
-      }
-      const cursor = url.searchParams.get("cursor")
-      if (url.pathname === "/api/v1/inbox" && cursor !== null && nextPage) {
-        cursors.push(cursor)
-        return nextPage()
-      }
-      if (url.pathname === "/api/v1/inbox") {
-        views.push(url.searchParams.get("view"))
-        filters.push(url.searchParams.get("filter"))
-        return json({
-          items,
-          next_cursor: nextPage ? "page-2" : null,
-          unread_count: unread,
-        })
-      }
-      return json({ error: "unexpected", code: "unexpected" }, 500)
-    })
-  )
-  return { reads, states, views, filters, cursors }
-}
-
-function Harness({ pagePanel = false }: { pagePanel?: boolean }) {
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => useInboxPanelStore.getState().show()}
-      >
-        Open from Home
-      </button>
-      <InboxBell className="" badgeClassName="" />
-      <PanelHostContext.Provider value={document.getElementById("host")}>
-        {pagePanel ? (
-          <SidePanel title="History" onClose={() => {}}>
-            <p>Version 3</p>
-          </SidePanel>
-        ) : null}
-        <InboxPanel />
-      </PanelHostContext.Provider>
-    </>
-  )
-}
-
-function renderPanel(pagePanel = false, queryClient?: QueryClient) {
-  const host = document.createElement("div")
-  host.id = "host"
-  document.body.append(host)
-  return renderWithProviders(<Harness pagePanel={pagePanel} />, {
-    route: { path: "/", url: "/" },
-    queryClient,
-  })
-}
-
-function findRow(seq: number): Promise<HTMLElement> {
-  return waitFor(() => {
-    const row = document.querySelector<HTMLElement>(`[data-inbox-row="${seq}"]`)
-    if (row === null) throw new Error(`no row ${seq}`)
-    return row
-  })
-}
-
-function openPanel() {
-  act(() => useInboxPanelStore.getState().show())
-}
-
-const intersecting = { now: false }
+const initial = useInboxPanelStore.getState()
 
 beforeEach(() => {
-  intersecting.now = false
-  useInboxPanelStore.setState({ open: false, view: "for_you", filter: "open" })
-  toasts.success.mockReset()
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      readonly callback: IntersectionObserverCallback
-      constructor(callback: IntersectionObserverCallback) {
-        this.callback = callback
-      }
-      observe() {
-        if (intersecting.now)
-          this.callback(
-            [{ isIntersecting: true } as IntersectionObserverEntry],
-            this as unknown as IntersectionObserver
-          )
-      }
-      disconnect() {}
-    }
-  )
+  useInboxPanelStore.setState(initial, true)
+  resetLiveToasts()
+  vi.mocked(toast).mockClear()
+  vi.mocked(toast.success).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  document.getElementById("host")?.remove()
 })
 
-describe("InboxPanel", () => {
-  it("opens from the bell, lists items by group and closes back to the bell on Escape", async () => {
-    mockServer()
-    const { user } = renderPanel()
-
-    const bell = await screen.findByRole("button", { name: "Inbox, 1 unread" })
-    expect(bell).toHaveAttribute("aria-expanded", "false")
-    expect(screen.queryByRole("complementary")).toBeNull()
-
-    await user.click(bell)
-    const panel = await screen.findByRole("complementary", { name: "Inbox" })
-    expect(bell).toHaveAttribute("aria-expanded", "true")
-    expect(within(panel).getByRole("heading", { name: "Inbox" })).toHaveFocus()
-    const needs = await within(panel).findByRole("heading", {
-      name: "Needs you",
+describe("inbox panel store", () => {
+  it("opens with a choice, toggles and closes", () => {
+    const { show, toggle } = useInboxPanelStore.getState()
+    show({ view: "mentions", item: 4 })
+    expect(useInboxPanelStore.getState()).toMatchObject({
+      open: true,
+      view: "mentions",
+      item: 4,
+      openings: 1,
     })
-    const rest = within(panel).getByRole("heading", {
-      name: "Workspace activity",
+    toggle()
+    expect(useInboxPanelStore.getState()).toMatchObject({
+      open: false,
+      item: null,
     })
-    expect(
-      within(needs.nextElementSibling as HTMLElement).getByText("Mention")
-    ).toBeTruthy()
-    expect(
-      within(rest.nextElementSibling as HTMLElement).getByText(
-        "Ada version created"
-      )
-    ).toBeTruthy()
-
-    await user.keyboard("{Escape}")
-    expect(screen.queryByRole("complementary")).toBeNull()
-    expect(bell).toHaveFocus()
+    toggle()
+    expect(useInboxPanelStore.getState()).toMatchObject({
+      open: true,
+      view: "mentions",
+      openings: 2,
+    })
+    expect(closeInboxIfOpen()).toBe(true)
+    expect(closeInboxIfOpen()).toBe(false)
   })
 
-  it("asks for the view picked in the view menu", async () => {
-    const server = mockServer()
-    const { user } = renderPanel()
-    openPanel()
-    await screen.findByRole("heading", { name: "Needs you" })
-
-    await user.click(screen.getByRole("combobox", { name: "Inbox view" }))
-    const options = await screen.findAllByRole("option")
-    expect(options.map((option) => option.textContent)).toEqual([
-      "For you",
-      "Proposals",
-      "Mentions",
-      "Everything",
-    ])
-    await user.click(screen.getByRole("option", { name: "Mentions" }))
-
-    await waitFor(() => expect(server.views).toEqual(["for_you", "mentions"]))
-    expect(useInboxPanelStore.getState().view).toBe("mentions")
-  })
-
-  it("opens on the view and filter it was shown with", async () => {
-    const server = mockServer({ items: [], unread: 0 })
-    renderPanel()
-    act(() =>
-      useInboxPanelStore.getState().show({ view: "mentions", filter: "done" })
-    )
-
-    expect(await screen.findByText("Nothing marked done.")).toBeTruthy()
-    expect(server.views).toEqual(["for_you", "mentions"])
-    expect(server.filters).toEqual(["open", "done"])
-  })
-
-  it("marks an item read and closes when the person opens it", async () => {
-    const server = mockServer()
-    const { user } = renderPanel()
-    openPanel()
-    const needs = await screen.findByRole("heading", { name: "Needs you" })
-    const row = within(needs.nextElementSibling as HTMLElement).getByRole(
-      "link"
-    )
-
-    await user.click(row)
-
+  it("opens a pending choice after navigating and closes on other moves", () => {
+    useInboxPanelStore.getState().showAfterNavigation({ view: "proposals" })
+    inboxAfterNavigation("/inbox", true)
     expect(useInboxPanelStore.getState().open).toBe(false)
-    await waitFor(() =>
-      expect(server.states).toEqual([
-        { path: "/api/v1/inbox/items/12", body: { unread: false } },
-      ])
-    )
-  })
-
-  it("opens a reply on an observation on its thread and closes", async () => {
-    const observationId = "c4d5e6f7-0b5a-4c7d-9e11-2a6b8c4d5e73"
-    const reply = item({
-      seq: 14,
-      type: "thread.replied",
-      target: { kind: "thread", id: threadId },
-      data: withData({ object: { kind: "observation", id: observationId } }),
-      reason: "reply",
-      unread: true,
+    inboxAfterNavigation("/d/x", true)
+    expect(useInboxPanelStore.getState()).toMatchObject({
+      open: true,
+      view: "proposals",
+      pending: null,
     })
-    mockServer({ items: [reply] })
-    const { user } = renderPanel()
-    openPanel()
-    const row = await findRow(14)
-
-    expect(row.getAttribute("href")).toBe(
-      `/o/${observationId}?thread=${threadId}`
-    )
-    await user.click(row)
-
-    expect(useInboxPanelStore.getState().open).toBe(false)
-  })
-
-  it("opens on g then i and closes on it again, returning focus to the bell", async () => {
-    mockServer()
-    const { user } = renderPanel()
-    const bell = await screen.findByRole("button", { name: /^Inbox/ })
-
-    await user.keyboard("gi")
-    await findRow(12)
+    inboxAfterNavigation("/d/x", false)
     expect(useInboxPanelStore.getState().open).toBe(true)
+    inboxAfterNavigation("/d/y", true)
+    expect(useInboxPanelStore.getState().open).toBe(false)
+  })
 
-    await user.keyboard("gi")
+  it("toggles from the keyboard and returns focus to the bell", () => {
+    const bell = document.createElement("button")
+    bell.dataset.inboxBell = ""
+    document.body.append(bell)
+    toggleInboxFromKeys()
+    expect(useInboxPanelStore.getState().open).toBe(true)
+    toggleInboxFromKeys()
     expect(useInboxPanelStore.getState().open).toBe(false)
     expect(document.activeElement).toBe(bell)
+    bell.remove()
+    expect(() => returnFocusFromInbox()).not.toThrow()
   })
 
-  it("does not mark anything read when it opens", async () => {
-    const server = mockServer()
-    renderPanel()
-    openPanel()
-    await screen.findByRole("heading", { name: "Needs you" })
+  it("reports whether the panel is open", () => {
+    const { result } = renderHook(() => useInboxPanelOpen())
+    expect(result.current).toBe(false)
+    act(() => useInboxPanelStore.getState().show())
+    expect(result.current).toBe(true)
+  })
+})
 
-    expect(server.reads).toEqual([])
-    expect(server.states).toEqual([])
+describe("DatasourceAccessDecision", () => {
+  it.each([
+    ["grant", "Everyone can read CH now."],
+    ["decline", "Declined. CH stays readable by Admins only."],
+  ] as const)("words a %s decision", (decision, text) => {
+    expect(decisionText(decision, "CH")).toBe(text)
   })
 
-  it("posts the newest seq when marking all read", async () => {
-    const server = mockServer({ unread: 2 })
-    const { user } = renderPanel()
-    openPanel()
-
-    await user.click(
-      await screen.findByRole("button", { name: "Mark all read" })
-    )
-
-    await waitFor(() => expect(server.reads).toEqual([{ seq: 12 }]))
+  it.each([
+    [
+      new ApiError(409, "request_decided", "x"),
+      "Someone already decided this request.",
+    ],
+    [new ApiError(500, "internal", "Boom."), "Boom."],
+    [new Error("x"), "The decision was not saved."],
+  ])("explains a decision that did not save", (error, text) => {
+    expect(decidedText(error)).toBe(text)
   })
 
-  it("marks an item done from its row and offers to undo it", async () => {
-    const server = mockServer()
-    const { user } = renderPanel()
-    openPanel()
-    await screen.findByRole("heading", { name: "Needs you" })
-
-    await user.click(
-      must(screen.getAllByRole("button", { name: "Mark done" })[0])
+  it("grants only after confirming and reports the outcome", async () => {
+    const api = serveApi({ "POST /datasource-access-requests/r1/grant": {} })
+    const onDecided = vi.fn()
+    const { user } = renderAuthed(
+      <DatasourceAccessDecision
+        requestId="r1"
+        name="CH"
+        onDecided={onDecided}
+      />
     )
-
-    await waitFor(() =>
-      expect(server.states).toEqual([
-        { path: "/api/v1/inbox/items/12", body: { done: true } },
-      ])
-    )
-    await waitFor(() =>
-      expect(toasts.success).toHaveBeenCalledWith(
-        "Marked done",
-        expect.objectContaining({
-          action: matching({ label: "Undo" }),
-        })
-      )
-    )
-  })
-
-  it("brings back an item the server says is done, whatever list shows it", async () => {
-    const server = mockServer({
-      items: [{ ...mention, unread: false, state: "done" }, activity],
-      unread: 0,
-    })
-    const { user } = renderPanel()
-    openPanel()
-    await screen.findByRole("heading", { name: "Needs you" })
-
-    await user.click(
-      screen.getByRole("button", { name: "Move back to the inbox" })
-    )
-
-    await waitFor(() =>
-      expect(server.states).toEqual([
-        { path: "/api/v1/inbox/items/12", body: { done: false } },
-      ])
-    )
-    expect(toasts.success).not.toHaveBeenCalled()
-  })
-
-  it("hides the page's side panel while open and shows it again on close", async () => {
-    mockServer()
-    const { user } = renderPanel(true)
-    const history = await screen.findByRole("complementary", {
-      name: "History",
-    })
-    expect(history).toBeVisible()
-
-    openPanel()
-    await screen.findByRole("complementary", { name: "Inbox" })
-    expect(history).not.toBeVisible()
-    expect(history).toBeInTheDocument()
-
-    await user.click(screen.getByRole("button", { name: "Close Inbox" }))
-    expect(screen.queryByRole("complementary", { name: "Inbox" })).toBeNull()
-    expect(history).toBeVisible()
-    expect(within(history).getByText("Version 3")).toBeTruthy()
-  })
-
-  it("stops loading more after a failed page and retries from a button below the list", async () => {
-    intersecting.now = true
-    let failures = 1
-    const server = mockServer({
-      nextPage: () =>
-        failures-- > 0
-          ? json({ error: "The inbox is busy.", code: "unavailable" }, 503)
-          : json({ items: [], next_cursor: null, unread_count: 1 }),
-    })
-    const { user } = renderPanel()
-    openPanel()
-
-    const problem = await screen.findByText("Could not load more of the inbox")
-    expect(server.cursors).toEqual(["page-2"])
-    expect(screen.getByRole("heading", { name: "Needs you" })).toBeTruthy()
-
-    await user.click(
-      within(problem.parentElement as HTMLElement).getByRole("button", {
-        name: "Retry",
-      })
-    )
-    await waitFor(() =>
-      expect(screen.queryByText("Could not load more of the inbox")).toBeNull()
-    )
-    expect(server.cursors).toEqual(["page-2", "page-2"])
-  })
-
-  it("expands an item with no page to open in place, marking it read", async () => {
-    const server = mockServer({ items: [mention, note] })
-    const { user } = renderPanel()
-    openPanel()
-    const row = await findRow(7)
-    expect(row).toHaveAttribute("aria-expanded", "false")
-    expect(within(row).getByText(longNote.trim())).toHaveClass("line-clamp-2")
-
-    await user.click(row)
-
-    expect(row).toHaveAttribute("aria-expanded", "true")
-    expect(within(row).getByText(longNote.trim())).not.toHaveClass(
-      "line-clamp-2"
-    )
-    expect(useInboxPanelStore.getState().open).toBe(true)
-    await waitFor(() =>
-      expect(server.states).toEqual([
-        { path: "/api/v1/inbox/items/7", body: { unread: false } },
-      ])
-    )
-
-    await user.click(row)
-    expect(row).toHaveAttribute("aria-expanded", "false")
-  })
-
-  it("focuses, highlights and expands the item it was opened on", async () => {
-    mockServer({ items: [mention, note] })
-    renderPanel()
-    act(() => useInboxPanelStore.getState().show({ item: 7 }))
-
-    const row = await findRow(7)
-    expect(row).toHaveAttribute("aria-expanded", "true")
-    expect(row).toHaveAttribute("aria-current", "true")
-    await waitFor(() => expect(row).toHaveFocus())
-    expect(row).toHaveAttribute("tabindex", "0")
-  })
-
-  it("focuses and highlights a linked item it was opened on without expanding it", async () => {
-    mockServer()
-    renderPanel()
-    act(() => useInboxPanelStore.getState().show({ item: 12 }))
-
-    const needs = await screen.findByRole("heading", { name: "Needs you" })
-    const row = within(needs.nextElementSibling as HTMLElement).getByRole(
-      "link"
-    )
-    expect(row).toHaveAttribute("aria-current", "true")
-    expect(row).not.toHaveAttribute("aria-expanded")
-    await waitFor(() => expect(row).toHaveFocus())
-  })
-
-  it.each(["proposals", "mentions"] as const)(
-    "offers no Mark all read in %s",
-    async (view) => {
-      mockServer({ unread: 2 })
-      renderPanel()
-      act(() => useInboxPanelStore.getState().show({ view }))
-      await screen.findByRole("heading", { name: "Needs you" })
-
-      expect(screen.queryByRole("button", { name: "Mark all read" })).toBeNull()
-    }
-  )
-
-  it("offers Mark all read in Everything", async () => {
-    mockServer({ unread: 2 })
-    renderPanel()
-    act(() => useInboxPanelStore.getState().show({ view: "everything" }))
-
+    await user.click(await screen.findByRole("button", { name: "Grant" }))
     expect(
-      await screen.findByRole("button", { name: "Mark all read" })
-    ).toBeTruthy()
-  })
-
-  it("returns focus on close to the bell, whatever opened the panel", async () => {
-    mockServer()
-    const { user } = renderPanel()
-    const other = await screen.findByRole("button", { name: "Open from Home" })
-    const bell = screen.getByRole("button", { name: /^Inbox/ })
-
-    await user.click(other)
-    await user.click(await screen.findByRole("button", { name: "Close Inbox" }))
-    expect(bell).toHaveFocus()
-
-    other.focus()
-    await user.keyboard("gi")
-    await screen.findByRole("complementary", { name: "Inbox" })
-    await user.keyboard("{Escape}")
-    expect(screen.queryByRole("complementary")).toBeNull()
-    expect(bell).toHaveFocus()
-
-    await user.click(bell)
-    await screen.findByRole("complementary", { name: "Inbox" })
-    await user.keyboard("{Escape}")
-    expect(bell).toHaveFocus()
-  })
-
-  it("opens on the first page only, however far the list was scrolled before", async () => {
-    const server = mockServer({
-      items: [mention],
-      nextPage: () => json({ items: [], next_cursor: null, unread_count: 1 }),
-    })
-    const queryClient = testQueryClient()
-    queryClient.setQueryData(inboxKeys.list("for_you", "open"), {
-      pages: [
-        { items: [mention], next_cursor: "page-2", unread_count: 1 },
-        { items: [activity], next_cursor: null, unread_count: 1 },
-      ],
-      pageParams: [undefined, "page-2"],
-    })
-    renderPanel(false, queryClient)
-    openPanel()
-
-    await screen.findByRole("heading", { name: "Needs you" })
-    expect(screen.queryByText("Ada version created")).toBeNull()
-    expect(server.cursors).toEqual([])
-  })
-
-  it("trims For you to its first page when it closes, so its refresh stays one request", async () => {
-    mockServer({ items: [mention] })
-    const queryClient = testQueryClient()
-    const { user } = renderPanel(false, queryClient)
-    openPanel()
-    await screen.findByRole("heading", { name: "Needs you" })
-    queryClient.setQueryData(inboxKeys.list("for_you", "open"), {
-      pages: [
-        { items: [mention], next_cursor: "page-2", unread_count: 1 },
-        { items: [activity], next_cursor: null, unread_count: 1 },
-      ],
-      pageParams: [undefined, "page-2"],
-    })
-
-    await user.click(screen.getByRole("button", { name: "Close Inbox" }))
-
+      screen.getByText(/Granting makes CH readable by everyone/)
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    await user.click(screen.getByRole("button", { name: "Grant" }))
+    await user.click(screen.getByRole("button", { name: "Open to everyone" }))
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Everyone can read CH now."
+    )
+    expect(onDecided).toHaveBeenCalledWith("grant")
     expect(
-      queryClient.getQueryData<{ pages: unknown[] }>(
-        inboxKeys.list("for_you", "open")
-      )?.pages
+      api.calls("POST", "/datasource-access-requests/r1/grant")
     ).toHaveLength(1)
   })
 
-  it("loads further pages until it finds the item it was opened on", async () => {
-    const server = mockServer({
-      nextPage: () =>
-        json({ items: [note], next_cursor: null, unread_count: 1 }),
+  it("says when someone else already decided", async () => {
+    serveApi({
+      "POST /datasource-access-requests/r1/decline": problem(
+        409,
+        "request_decided"
+      ),
     })
-    renderPanel()
-    act(() => useInboxPanelStore.getState().show({ item: 7 }))
+    const { user } = renderAuthed(
+      <DatasourceAccessDecision requestId="r1" name="CH" />
+    )
+    await user.click(await screen.findByRole("button", { name: "Decline" }))
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Someone already decided this request."
+    )
+  })
+})
 
-    const row = await findRow(7)
-    await waitFor(() => expect(row).toHaveFocus())
-    expect(row).toHaveAttribute("aria-expanded", "true")
-    expect(server.cursors).toEqual(["page-2"])
+describe("InboxPanel", () => {
+  function serveInbox(
+    items: InboxItem[],
+    unread = 1,
+    more: string | null = null
+  ) {
+    return serveApi({
+      "GET /inbox": (request: Request) => {
+        const search = new URL(request.url).searchParams
+        if (search.get("cursor") === "next") {
+          return {
+            items: [
+              inboxItem({ seq: 1, target: { kind: "proposal", id: "old" } }),
+            ],
+            next_cursor: null,
+            unread_count: unread,
+          }
+        }
+        return { items, next_cursor: more, unread_count: unread }
+      },
+      "POST /inbox/read": null,
+      "PUT /inbox/items/5": null,
+      "PUT /inbox/items/4": null,
+      "POST /datasource-access-requests/ds1/grant": {},
+    })
+  }
+
+  const mention = inboxItem({
+    seq: 5,
+    reason: "mention",
+    unread: true,
+    state: "unread",
+    target: { kind: "thread", id: "t1" },
+    data: { object: { kind: "observation", id: "o1" } },
+    target_title: "Outage",
+    excerpt: "Can you look?",
+  })
+  const general = inboxItem({
+    seq: 4,
+    type: "access_request.opened",
+    reason: null,
+    target: { kind: "webhook", id: "w1" },
+    excerpt: "A long note",
   })
 
-  it("says so when the item it was opened on is in no page", async () => {
-    const server = mockServer({
-      nextPage: () => json({ items: [], next_cursor: null, unread_count: 1 }),
-    })
-    renderPanel()
-    act(() => useInboxPanelStore.getState().show({ item: 99 }))
+  it("lists what needs the reader and lets them read, finish and mark all read", async () => {
+    const api = serveInbox([mention, general])
+    act(() => useInboxPanelStore.getState().show())
+    const { user } = renderAuthed(<InboxPanel />)
+    const heading = await screen.findByRole("heading", { name: "Inbox" })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(await screen.findByText("Needs you")).toBeInTheDocument()
+    expect(screen.getByText("Workspace activity")).toBeInTheDocument()
+    expect(screen.getByText("Mention")).toBeInTheDocument()
+    expect(screen.getByText("Can you look?")).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: /mentioned you on Outage/ })
+    ).toHaveAttribute("href", "/o/o1?thread=t1")
 
+    await user.click(screen.getByRole("button", { name: "Mark as read" }))
+    await waitFor(() =>
+      expect(api.calls("PUT", "/inbox/items/5")[0]?.body).toEqual({
+        unread: false,
+      })
+    )
+
+    await user.click(
+      screen.getAllByRole("button", { name: "Mark done" })[0] ?? heading
+    )
+    await waitFor(() =>
+      expect(api.calls("PUT", "/inbox/items/5")[1]?.body).toEqual({
+        done: true,
+      })
+    )
+    expect(toast.success).toHaveBeenCalledWith("Marked done", expect.anything())
+
+    await user.click(screen.getByRole("button", { name: "Mark all read" }))
+    await waitFor(() =>
+      expect(api.calls("POST", "/inbox/read")[0]?.body).toEqual({ seq: 5 })
+    )
+
+    const row = screen.getByRole("button", { name: /asked for comment access/ })
+    expect(row).toHaveAttribute("aria-expanded", "false")
+    await user.click(row)
+    expect(row).toHaveAttribute("aria-expanded", "true")
+
+    await user.click(screen.getByRole("button", { name: "Close Inbox" }))
+    expect(useInboxPanelStore.getState().open).toBe(false)
+  })
+
+  it("moves between rows with the arrow keys and closes on Escape", async () => {
+    serveInbox([mention, general])
+    act(() => useInboxPanelStore.getState().show())
+    const { user } = renderAuthed(<InboxPanel />)
+    const link = await screen.findByRole("link", {
+      name: /mentioned you on Outage/,
+    })
+    link.focus()
+    await user.keyboard("{ArrowDown}")
+    expect(
+      screen.getByRole("button", { name: /asked for comment access/ })
+    ).toHaveFocus()
+    await user.keyboard("{ArrowUp}")
+    expect(link).toHaveFocus()
+    await user.keyboard("{Escape}")
+    expect(useInboxPanelStore.getState().open).toBe(false)
+  })
+
+  it("reveals the item a link points to, loading more pages to find it", async () => {
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const api = serveInbox([mention], 1, "next")
+    act(() => useInboxPanelStore.getState().show({ item: 1 }))
+    renderAuthed(<InboxPanel />)
+    const target = await screen.findByRole("link", { name: /proposal/ })
+    await waitFor(() => expect(target).toHaveFocus())
+    expect(target).toHaveAttribute("aria-current", "true")
+    expect(
+      api
+        .calls("GET", "/inbox")
+        .some((call) => call.search.includes("cursor=next"))
+    ).toBe(true)
+  })
+
+  it("says when the linked item is gone", async () => {
+    serveInbox([mention])
+    act(() => useInboxPanelStore.getState().show({ item: 99 }))
+    renderAuthed(<InboxPanel />)
     expect(
       await screen.findByText(
         "The item this link points to is not in this list any more."
       )
-    ).toBeTruthy()
-    expect(server.cursors).toEqual(["page-2"])
+    ).toBeInTheDocument()
   })
 
-  it.each(["{Control>}", "{Meta>}", "{Shift>}"])(
-    "stays open when an item opens in another tab or window (%s)",
-    async (hold) => {
-      const server = mockServer()
-      const { user } = renderPanel()
-      openPanel()
-      const needs = await screen.findByRole("heading", { name: "Needs you" })
-      const row = within(needs.nextElementSibling as HTMLElement).getByRole(
-        "link"
-      )
+  it("switches views and filters and explains empty lists", async () => {
+    const api = serveInbox([], 0)
+    act(() => useInboxPanelStore.getState().show())
+    const { user } = renderAuthed(<InboxPanel />)
+    expect(
+      await screen.findByText("Nothing needs you right now.")
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Mark all read" })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("combobox", { name: "Inbox view" }))
+    await user.click(await screen.findByRole("option", { name: "Mentions" }))
+    expect(
+      await screen.findByText("No mentions or replies.")
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("combobox", { name: "Show" }))
+    await user.click(await screen.findByRole("option", { name: "Done" }))
+    expect(await screen.findByText("Nothing marked done.")).toBeInTheDocument()
+    expect(api.calls("GET", "/inbox").at(-1)?.search).toContain("view=mentions")
+    expect(api.calls("GET", "/inbox").at(-1)?.search).toContain("filter=done")
+  })
 
-      await user.keyboard(hold)
-      await user.click(row)
+  it("decides a datasource access request from its row", async () => {
+    const api = serveInbox([
+      inboxItem({
+        seq: 6,
+        type: "datasource_access.requested",
+        reason: "datasource_access",
+        target: { kind: "datasource_access", id: "ds1" },
+        target_title: "CH",
+      }),
+    ])
+    act(() => useInboxPanelStore.getState().show())
+    const { user } = renderAuthed(<InboxPanel />)
+    await user.click(await screen.findByRole("button", { name: "Grant" }))
+    await user.click(screen.getByRole("button", { name: "Open to everyone" }))
+    await waitFor(() =>
+      expect(
+        api.calls("POST", "/datasource-access-requests/ds1/grant")
+      ).toHaveLength(1)
+    )
+  })
 
-      expect(useInboxPanelStore.getState().open).toBe(true)
-      await waitFor(() =>
-        expect(server.states).toEqual([
-          { path: "/api/v1/inbox/items/12", body: { unread: false } },
-        ])
-      )
-    }
-  )
+  it.each([
+    [
+      problem(403, "user_session_required"),
+      "The inbox is for signed-in people.",
+    ],
+    [problem(500, "internal"), "Could not load the inbox"],
+  ])("explains an inbox that cannot load", async (reply, text) => {
+    serveApi({ "GET /inbox": reply })
+    act(() => useInboxPanelStore.getState().show())
+    renderAuthed(<InboxPanel />)
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it("toasts a failed change", async () => {
+    serveApi({
+      "GET /inbox": { items: [mention], next_cursor: null, unread_count: 1 },
+      "PUT /inbox/items/5": problem(500, "internal", "Boom."),
+    })
+    act(() => useInboxPanelStore.getState().show())
+    const { user } = renderAuthed(<InboxPanel />)
+    await user.click(
+      await screen.findByRole("button", { name: "Mark as read" })
+    )
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Boom."))
+    await user.click(screen.getByRole("button", { name: "Mark done" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe("live inbox toasts", () => {
+  function Harness() {
+    useLiveInboxToasts()
+    useInboxLive()
+    const count = useInboxCount()
+    return <p>{count === null ? "loading" : `${count} unread`}</p>
+  }
+
+  it("toasts only items that arrive after the first load", async () => {
+    let items = [inboxItem({ seq: 1, reason: "mention" })]
+    serveApi({
+      "GET /inbox": () => ({
+        items,
+        next_cursor: null,
+        unread_count: items.length,
+      }),
+    })
+    const { queryClient } = renderAuthed(<Harness />)
+    expect(await screen.findByText("1 unread")).toBeInTheDocument()
+    expect(toast).not.toHaveBeenCalled()
+
+    items = [
+      inboxItem({
+        seq: 2,
+        reason: "reply",
+        type: "thread.replied",
+        target_title: "Latency",
+        data: { object: { kind: "dashboard", id: "d1" } },
+      }),
+      inboxItem({
+        seq: 3,
+        reason: "proposal",
+        type: "proposal.opened",
+        target_title: "Notes",
+        target: { kind: "proposal", id: "p" },
+      }),
+      ...items,
+    ]
+    await act(() => queryClient.invalidateQueries())
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(toast).mock.calls.map(([title]) => title)).toEqual([
+      "Ada replied on Latency",
+      "Ada proposed Notes",
+    ])
+  })
+
+  it("sums up a burst of new items", async () => {
+    let items = [inboxItem({ seq: 1, reason: "mention" })]
+    serveApi({
+      "GET /inbox": () => ({
+        items,
+        next_cursor: null,
+        unread_count: items.length,
+      }),
+    })
+    const { queryClient } = renderAuthed(<Harness />)
+    expect(await screen.findByText("1 unread")).toBeInTheDocument()
+    items = [2, 3, 4, 5].map((seq) => inboxItem({ seq, reason: "mention" }))
+    await act(() => queryClient.invalidateQueries())
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith("4 new in Inbox", expect.anything())
+    )
+    expect(within(document.body).getByText("4 unread")).toBeInTheDocument()
+  })
 })

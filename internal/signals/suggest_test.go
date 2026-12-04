@@ -1,192 +1,106 @@
 package signals
 
 import (
-	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/dashboards"
-	"github.com/slashobserve/slashobserve/internal/folders"
 )
 
-func kolkata(t *testing.T) *time.Location {
-	t.Helper()
-	loc, err := time.LoadLocation("Asia/Kolkata")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return loc
-}
-
 func texts(list []Suggestion) []string {
-	out := make([]string, len(list))
-	for i, s := range list {
-		out[i] = string(s.Kind) + ": " + s.Text
+	out := []string{}
+	for _, s := range list {
+		out = append(out, string(s.Kind)+"/"+string(s.Basis)+": "+s.Text)
 	}
 	return out
 }
 
-func TestSuggestBuildsQuestionsFromTheMovesFirst(t *testing.T) {
-	since := time.Date(2026, 12, 3, 15, 11, 0, 0, time.UTC)
-	moves := []Move{
-		{Service: "payments", Measure: MeasureErrors, Direction: DirectionUp, Factor: 6, Since: &since},
-		{Service: "checkout", Measure: MeasureLatency, Direction: DirectionUp, Factor: 1.8},
-		{Service: "frontend", Measure: MeasureRequests, Direction: DirectionDown, Factor: 0.7},
+func TestSuggestBuildsQuestionsFromMovesThenDashboardsThenServices(t *testing.T) {
+	t.Parallel()
+	since := t0.Add(-25 * time.Minute)
+	rollout := Rollout{Service: "cart", Version: "v2.1", At: t0.Add(-26 * time.Hour)}
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
 	}
-	got := Suggest(SuggestInput{
-		Window:     time.Hour,
-		Now:        since.Add(38 * time.Minute),
-		Location:   kolkata(t),
-		Moves:      moves,
-		Services:   []string{"checkout", "payments", "frontend"},
+	in := SuggestInput{
+		Window:   time.Hour,
+		Now:      t0,
+		Location: berlin,
+		Moves: []Move{
+			{Service: "cart", Measure: MeasureRequests, New: true},
+			{Service: "checkout", Measure: MeasureErrors, Direction: DirectionUp, Since: &since},
+			{Service: "checkout", Measure: MeasureLatency, Direction: DirectionUp},
+			{Service: "search", Measure: MeasureRequests, Direction: DirectionDown, Factor: 0.5},
+		},
+		Rollouts:   []Rollout{rollout},
+		Services:   []string{"frontend", "checkout"},
 		Dashboards: map[string]DashboardRef{"checkout": {ID: "d1", Title: "Checkout overview"}},
 		Readable:   true,
-		Limit:      8,
-	})
+		Limit:      MaxSuggestions,
+	}
 	want := []string{
-		"investigate: Why did payments errors rise at 20:41?",
-		"ask: Which checkout routes are slowest right now?",
-		"revise: Add a p95 latency panel to Checkout overview",
-		"ask: Why are frontend requests per second down 30% against the hour before?",
-		"ask: What is going on with checkout in the last hour?",
-		"ask: Which services had the most errors in the last hour?",
-		"ask: Which services are reporting right now?",
+		"investigate/changed: Why did checkout errors rise at 12:35?",
+		"ask/changed: What changed in cart after version v2.1 rolled out at 28 Feb 11:00?",
+		"ask/changed: Which checkout routes are slowest right now?",
+		"revise/changed: Add an errors per minute panel to Checkout overview",
+		"ask/changed: Why are search requests per second down 50% against the hour before?",
+		"ask/services: What is going on with frontend in the last hour?",
+		"ask/services: Which services had the most errors in the last hour?",
+		"ask/services: Which frontend routes are slowest right now?",
 	}
-	if got := texts(got); !reflect.DeepEqual(got, want) {
-		t.Fatalf("suggestions =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	got := Suggest(in)
+	if !reflect.DeepEqual(texts(got), want) {
+		t.Errorf("Suggest =\n%q", texts(got))
 	}
-	if got[0].At == nil || !got[0].At.Equal(since) || got[0].Basis != BasisChanged || got[0].Service != "payments" {
-		t.Errorf("investigate = %+v", got[0])
+	if got[3].Dashboard == nil || got[3].Dashboard.ID != "d1" || got[0].At != &since || *got[1].At != rollout.At {
+		t.Errorf("suggestion details = %+v", got)
 	}
-	if got[2].Dashboard == nil || got[2].Dashboard.ID != "d1" || got[2].Service != "checkout" {
-		t.Errorf("revise = %+v", got[2])
+
+	plain := Suggest(SuggestInput{Window: 6 * time.Hour, Now: t0, Moves: []Move{{Service: "a", Measure: MeasureErrors, Direction: DirectionUp}}, Readable: true})
+	if want := []string{"investigate/changed: Why did a errors rise in the last 6 hours?", "ask/start: Which services are reporting right now?"}; !reflect.DeepEqual(texts(plain), want) {
+		t.Errorf("plain = %q", texts(plain))
 	}
-	if four := Suggest(SuggestInput{Window: time.Hour, Now: readTo, Moves: moves, Readable: true}); len(four) != DefaultSuggestions {
-		t.Errorf("default limit gave %d", len(four))
+	scoped := Suggest(SuggestInput{Window: 15 * time.Minute, Services: []string{"api"}, Dashboards: map[string]DashboardRef{"api": {Title: "API"}}, Limit: 2,
+		Moves: []Move{{Service: "api", Measure: MeasureRequests, Direction: DirectionUp, Factor: 2}}})
+	if want := []string{"revise/changed: Add a requests per second panel to API", "ask/changed: Why are api requests per second up 2x against the 15 minutes before?"}; !reflect.DeepEqual(texts(scoped), want) {
+		t.Errorf("scoped = %q", texts(scoped))
+	}
+	byService := Suggest(SuggestInput{Window: 2 * time.Hour, Services: []string{"api"}, Dashboards: map[string]DashboardRef{"api": {Title: "API"}}})
+	if want := "revise/services: Add a p95 latency panel to API"; texts(byService)[0] != want {
+		t.Errorf("byService = %q", texts(byService))
 	}
 }
 
-func TestSuggestFallsBackToTheServicesAndThenToAStarter(t *testing.T) {
-	got := Suggest(SuggestInput{Window: 6 * time.Hour, Now: readTo, Services: []string{"cart"}, Readable: true, Limit: 8})
-	want := []string{
-		"ask: What is going on with cart in the last 6 hours?",
-		"ask: Which services had the most errors in the last 6 hours?",
-		"ask: Which cart routes are slowest right now?",
-		"ask: Which services are reporting right now?",
+func TestSuggestionTextIsDedupedClippedAndSaysItsWindow(t *testing.T) {
+	t.Parallel()
+	s := suggestions{limit: 3}
+	s.add(Suggestion{Text: "Same"})
+	s.add(Suggestion{Text: "same"})
+	if len(s.list) != 1 {
+		t.Errorf("a duplicate was added")
 	}
-	if got := texts(got); !reflect.DeepEqual(got, want) {
-		t.Fatalf("suggestions = %q", got)
+	long := strings.Repeat("\u00e9", 70)
+	if got := clip(long); got != strings.Repeat("\u00e9", 60)+"..." {
+		t.Errorf("clip = %q", got)
 	}
-	if got := Suggest(SuggestInput{Window: time.Hour, Now: readTo}); len(got) != 0 {
-		t.Errorf("no readable datasource still suggested %q", texts(got))
+	windows := map[time.Duration][2]string{
+		time.Hour:        {"the last hour", "hour before"},
+		3 * time.Hour:    {"the last 3 hours", "3 hours before"},
+		90 * time.Minute: {"the last 90 minutes", "90 minutes before"},
 	}
-}
-
-func TestSuggestSaysTheRiseWithoutATimeAndTheDayWhenItIsNotToday(t *testing.T) {
-	rise := Move{Service: "cart", Measure: MeasureErrors, Direction: DirectionUp, New: true}
-	if got := Suggest(SuggestInput{Window: 15 * time.Minute, Now: readTo, Moves: []Move{rise}, Limit: 1}); texts(got)[0] != "investigate: Why did cart errors rise in the last 15 minutes?" {
-		t.Errorf("no onset = %q", texts(got))
-	}
-	yesterday := readTo.Add(-22 * time.Hour)
-	rise.Since = &yesterday
-	if got := Suggest(SuggestInput{Window: 24 * time.Hour, Now: readTo, Moves: []Move{rise}, Limit: 1}); texts(got)[0] != "investigate: Why did cart errors rise at 2 Dec 23:19?" {
-		t.Errorf("another day = %q", texts(got))
-	}
-}
-
-func TestSuggestReviseFollowsTheMoveMeasureAndClipsLongNames(t *testing.T) {
-	long := strings.Repeat("x", 70)
-	got := Suggest(SuggestInput{
-		Window:     time.Hour,
-		Now:        readTo,
-		Moves:      []Move{{Service: "cart", Measure: MeasureErrors, Direction: DirectionDown, Factor: 0.2}},
-		Dashboards: map[string]DashboardRef{"cart": {ID: "d2", Title: long}},
-		Limit:      1,
-	})
-	if want := "revise: Add an errors per minute panel to " + strings.Repeat("x", 60) + "..."; len(got) != 1 || texts(got)[0] != want {
-		t.Errorf("revise = %q", texts(got))
-	}
-}
-
-func TestWindowText(t *testing.T) {
-	for d, want := range map[time.Duration]string{time.Hour: "the last hour", 6 * time.Hour: "the last 6 hours", 24 * time.Hour: "the last 24 hours", 15 * time.Minute: "the last 15 minutes", 90 * time.Minute: "the last 90 minutes"} {
-		if got := windowText(d); got != want {
-			t.Errorf("windowText(%s) = %q, want %q", d, got, want)
+	for d, want := range windows {
+		if windowText(d) != want[0] || previousText(d) != want[1] {
+			t.Errorf("%v: %q %q", d, windowText(d), previousText(d))
 		}
 	}
-}
-
-type fakeLister struct {
-	items []dashboards.ListItem
-	asked []string
-}
-
-func (f *fakeLister) List(_ context.Context, _ auth.Principal, p dashboards.ListParams) (dashboards.ListPage, error) {
-	f.asked = append(f.asked, p.Query)
-	return dashboards.ListPage{Items: f.items}, nil
-}
-
-func item(id, title string, comment, edit bool) dashboards.ListItem {
-	return dashboards.ListItem{Dashboard: dashboards.Dashboard{ID: id, Title: title, Abilities: folders.Abilities{Comment: comment, Edit: edit}}}
-}
-
-func TestListedDashboardsPrefersOneTheCallerCanEditAndNeedsComment(t *testing.T) {
-	lister := &fakeLister{items: []dashboards.ListItem{
-		item("a", "Checkout overview", false, false),
-		item("b", "Checkout SLOs", true, false),
-		item("c", "Checkout deep dive", true, true),
-		item("d", "Payments", true, true),
-	}}
-	got, ok, err := ListedDashboards{Lister: lister}.Covering(t.Context(), auth.Principal{}, "checkout")
-	if err != nil || !ok || got.ID != "c" {
-		t.Errorf("covering = %+v %v %v", got, ok, err)
+	if got := windowText(time.Minute); got != "the last minute" {
+		t.Errorf("one minute: %q", got)
 	}
-	lister.items = lister.items[:2]
-	if got, ok, _ := (ListedDashboards{Lister: lister}).Covering(t.Context(), auth.Principal{}, "checkout"); !ok || got.ID != "b" {
-		t.Errorf("comment only = %+v %v", got, ok)
+	if got := clock(t0.Add(-time.Hour), t0, time.UTC); got != "11:00" {
+		t.Errorf("clock today = %q", got)
 	}
-	lister.items = []dashboards.ListItem{item("d", "Payments", true, true)}
-	if _, ok, _ := (ListedDashboards{Lister: lister}).Covering(t.Context(), auth.Principal{}, "checkout"); ok {
-		t.Error("a dashboard matched only by description covers the service")
-	}
-}
-
-type fakeDashboards map[string]DashboardRef
-
-func (f fakeDashboards) Covering(_ context.Context, _ auth.Principal, service string) (DashboardRef, bool, error) {
-	d, ok := f[service]
-	return d, ok, nil
-}
-
-func TestSuggestionsReadTheScopeAndAnswerTemplateText(t *testing.T) {
-	runner := &fakeRunner{services: map[string][]string{"prom/metrics": {"checkout", "payment"}}}
-	s := New(Deps{
-		Datasources: fakeSources{{UID: "prom", Datasource: shopPrometheus()}},
-		Runner:      runner,
-		Dashboards:  fakeDashboards{"checkout": {ID: "d1", Title: "Checkout overview"}},
-		Now:         func() time.Time { return readTo },
-	})
-	rec := serve(t, s, "/api/v1/signals/suggestions?window=1h&tz=Asia/Kolkata&limit=3")
-	if rec.Code != 200 {
-		t.Fatalf("status %d %s", rec.Code, rec.Body)
-	}
-	want := `{"window_seconds":3600,"suggestions":[` +
-		`{"kind":"investigate","text":"Why did payment errors rise at 01:53?","basis":"changed","service":"payment","at":"2026-12-03T20:23:00Z"},` +
-		`{"kind":"ask","text":"Which checkout routes are slowest right now?","basis":"changed","service":"checkout"},` +
-		`{"kind":"revise","text":"Add a p95 latency panel to Checkout overview","basis":"changed","service":"checkout","dashboard":{"id":"d1","title":"Checkout overview"}}]}`
-	if got := rec.Body.String(); got != want {
-		t.Errorf("body =\n%s\nwant\n%s", got, want)
-	}
-	for _, target := range []string{"/api/v1/signals/suggestions?tz=../../etc/passwd", "/api/v1/signals/suggestions?tz=Mars/Base", "/api/v1/signals/suggestions?limit=9", "/api/v1/signals/suggestions?window=25h"} {
-		if rec := serve(t, s, target); rec.Code != 400 {
-			t.Errorf("%s: status %d", target, rec.Code)
-		}
-	}
-	if _, err := s.Suggestions(t.Context(), auth.Principal{}, SuggestRequest{Limit: 9}); !errors.Is(err, ErrInvalid) {
-		t.Errorf("limit 9: %v", err)
+	if got := clock(t0.AddDate(-1, 0, 0), t0, time.UTC); got != "1 Mar 12:00" {
+		t.Errorf("clock last year = %q", got)
 	}
 }

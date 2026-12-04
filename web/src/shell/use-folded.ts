@@ -3,10 +3,6 @@ import { useSyncExternalStore } from "react"
 const foldBelow = 1200
 const query = `(max-width: ${foldBelow - 1}px)`
 
-export function foldedFor(width: number): boolean {
-  return width < foldBelow
-}
-
 function subscribe(onChange: () => void) {
   const list = window.matchMedia(query)
   list.addEventListener("change", onChange)

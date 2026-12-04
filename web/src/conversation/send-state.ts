@@ -1,6 +1,6 @@
 import type { ComposerModel, Failure } from "./use-composer"
 
-export type Started = NonNullable<ComposerModel["started"]>
+type Started = NonNullable<ComposerModel["started"]>
 
 export type SendState =
   | { status: "idle" }

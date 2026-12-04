@@ -1,497 +1,186 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
 
-const (
-	testObservation  = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-	testBlock        = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
-	testPanelBlock   = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
-	testRangedBlock  = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-	testFolderTarget = "eeeeeeee-1111-4111-8111-eeeeeeeeeeee"
-	testObservedURL  = "https://observe.example.com/o/" + testObservation
-)
-
-func observationJSON(blocks string) string {
-	return fmt.Sprintf(`{"id":%q,"title":"Checkout 5xx","state":"open","summary":null,"url":%q,"updated_at":"2026-01-02T03:04:05Z","blocks":[%s]}`, testObservation, testObservedURL, blocks)
-}
-
-func blockJSON(id, kind, state string, position int, body string) string {
-	return fmt.Sprintf(`{"id":%q,"kind":%q,"state":%q,"position":%d,"width":"full","version":3,"body":%s}`, id, kind, state, position, body)
-}
-
-func writeTemp(t *testing.T, name, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
+func TestObservations(t *testing.T) {
+	t.Parallel()
+	obs := func(fields string) string {
+		return `{"observation":{"id":"` + id1 + `","title":"Disk"` + fields + `}}`
 	}
-	return path
-}
-
-func TestObservationCommands(t *testing.T) {
-	envelope := `{"observation":` + observationJSON("") + `}`
-	shown := `{"observation":` + observationJSON(strings.Join([]string{
-		blockJSON(testBlock, "text", "requested", 0, `{"markdown":"Errors started at 09:12\nthen a second line"}`),
-		blockJSON(testPanelBlock, "panel", "live", 1, `{"panel":{"title":"Error rate","type":"timeseries"}}`),
-		blockJSON(testRangedBlock, "panel", "live", 2, `{"panel":{"title":"Latency","type":"timeseries"},"from":"2026-01-02T03:00:00Z","to":"2026-01-02T04:30:00Z"}`),
-	}, ",")) + `}`
-	listed := `{"observations":[` + observationJSON("") + `],"next_cursor":"more"}`
-	added := `{"block":` + blockJSON(testBlock, "text", "live", 0, `{"markdown":"x"}`) + `}`
-	requested := `{"block":` + blockJSON(testBlock, "text", "requested", 0, `{"markdown":"x"}`) + `}`
-	published := `{"rca":{"id":"dddddddd-dddd-4ddd-8ddd-dddddddddddd","observation_id":"` + testObservation + `","revision":2,"title":"Checkout 5xx","summary":null,"observation_state":"open","from":null,"to":null,"blocks":[],"created_by":{},"created_at":"2026-01-02T03:04:05Z"}}`
-	textFile := writeTemp(t, "note.md", "From a file")
-	panelFile := writeTemp(t, "panel.json", `{"type":"timeseries","title":"Errors"}`)
-	notAnObject := writeTemp(t, "panel.json", `[1]`)
-
-	cases := []struct {
-		name       string
-		args       []string
-		response   string
-		wantCode   int
-		wantMethod string
-		wantPath   string
-		wantQuery  string
-		wantBody   string
-		wantOut    []string
-		wantExact  *string
-		wantErr    string
-	}{
-		{
-			name:       "new posts the title and prints the address",
-			args:       []string{"o", "new", "Checkout", "5xx"},
-			response:   envelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations",
-			wantBody:   `{"title":"Checkout 5xx"}`,
-			wantOut:    []string{"Created Checkout 5xx " + testObservedURL},
-		},
-		{
-			name:       "new with a folder, a range and text sends a first block",
-			args:       []string{"o", "new", "Checkout", "--folder", testFolderTarget, "--from", "2026-01-01T00:00:00Z", "--to", "2026-01-01T01:00:00Z", "--text", "Look at checkout"},
-			response:   envelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations",
-			wantBody:   `{"first_block":{"body":{"markdown":"Look at checkout"},"kind":"text"},"folder_id":"` + testFolderTarget + `","from":"2026-01-01T00:00:00Z","title":"Checkout","to":"2026-01-01T01:00:00Z"}`,
-			wantOut:    []string{"Created Checkout"},
-		},
-		{
-			name:       "new reads the first block from a file",
-			args:       []string{"o", "new", "Checkout", "--text-file", textFile},
-			response:   envelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations",
-			wantBody:   `{"first_block":{"body":{"markdown":"From a file"},"kind":"text"},"title":"Checkout"}`,
-			wantOut:    []string{"Created Checkout"},
-		},
-		{
-			name:       "new still prints the address with --quiet",
-			args:       []string{"-q", "o", "new", "Checkout"},
-			response:   envelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations",
-			wantBody:   `{"title":"Checkout"}`,
-			wantOut:    []string{testObservedURL},
-		},
-		{
-			name:     "new refuses --text with --text-file",
-			args:     []string{"o", "new", "Checkout", "--text", "a", "--text-file", textFile},
-			wantCode: 2,
-			wantErr:  "--text and --text-file cannot be used together",
-		},
-		{
-			name:     "new refuses a range with one end",
-			args:     []string{"o", "new", "Checkout", "--from", "2026-01-01T00:00:00Z"},
-			wantCode: 2,
-			wantErr:  "--from and --to are given together",
-		},
-		{
-			name:     "new refuses a missing text file",
-			args:     []string{"o", "new", "Checkout", "--text-file", filepath.Join(t.TempDir(), "missing.md")},
-			wantCode: 2,
-			wantErr:  "cannot read",
-		},
-		{
-			name:     "new needs a title",
-			args:     []string{"o", "new"},
-			wantCode: 2,
-			wantErr:  "o new takes a title",
-		},
-		{
-			name:       "show prints the observation and marks a requested block",
-			args:       []string{"o", "show", testObservation},
-			response:   shown,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations/" + testObservation,
-			wantOut: []string{
-				"Title Checkout 5xx",
-				"State open",
-				"Summary -",
-				"URL " + testObservedURL,
-				"POS ID KIND STATE VERSION WIDTH HEIGHT RANGE CONTENT",
-				"0 " + testBlock + " text requested 3 full auto - Errors started at 09:12",
-				"1 " + testPanelBlock + " panel live 3 full auto page Error rate",
-				"2 " + testRangedBlock + " panel live 3 full auto 2026-01-02T03:00Z..2026-01-02T04:30Z Latency",
-			},
-		},
-		{
-			name:       "show labels the summary of a reopened observation as the last one",
-			args:       []string{"o", "show", testObservation},
-			response:   strings.Replace(shown, `"summary":null`, `"summary":"Steady."`, 1),
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations/" + testObservation,
-			wantOut:    []string{"State open", "Last summary Steady."},
-		},
-		{
-			name:       "show with --json prints the body",
-			args:       []string{"o", "show", "--json", testObservation},
-			response:   shown,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations/" + testObservation,
-			wantExact:  new(shown + "\n"),
-		},
-		{
-			name:     "show refuses an id that is not one",
-			args:     []string{"o", "show", "nope"},
-			wantCode: 2,
-			wantErr:  `"nope" is not a valid id`,
-		},
-		{
-			name:       "add text posts a text block",
-			args:       []string{"o", "add", testObservation, "--text", "Hello"},
-			response:   added,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/blocks",
-			wantBody:   `{"body":{"markdown":"Hello"},"kind":"text"}`,
-			wantOut:    []string{"Added text block " + testBlock + " (live)"},
-		},
-		{
-			name:       "add says when the block is requested",
-			args:       []string{"o", "add", testObservation, "--text-file", textFile, "--half", "--position", "0"},
-			response:   requested,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/blocks",
-			wantBody:   `{"body":{"markdown":"From a file"},"kind":"text","position":0,"width":"half"}`,
-			wantOut:    []string{"Added text block " + testBlock + " (requested)"},
-		},
-		{
-			name:       "add a panel sends the file and its range",
-			args:       []string{"o", "add", testObservation, "--panel-file", panelFile, "--from", "2026-01-01T00:00:00Z", "--to", "2026-01-01T01:00:00Z"},
-			response:   strings.Replace(added, `"text"`, `"panel"`, 1),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/blocks",
-			wantBody:   `{"body":{"from":"2026-01-01T00:00:00Z","panel":{"type":"timeseries","title":"Errors"},"to":"2026-01-01T01:00:00Z"},"kind":"panel"}`,
-			wantOut:    []string{"Added panel block " + testBlock + " (live)"},
-		},
-		{
-			name:       "add a panel sends the values of its variables",
-			args:       []string{"o", "add", testObservation, "--panel-file", panelFile, "--var", "service=checkout", "--var", "service=cart", "--var", "env=prod"},
-			response:   strings.Replace(added, `"text"`, `"panel"`, 1),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/blocks",
-			wantBody:   `{"body":{"panel":{"type":"timeseries","title":"Errors"},"variable_values":{"env":["prod"],"service":["checkout","cart"]}},"kind":"panel"}`,
-			wantOut:    []string{"Added panel block " + testBlock + " (live)"},
-		},
-		{
-			name:     "a variable needs a name and a value",
-			args:     []string{"o", "add", testObservation, "--panel-file", panelFile, "--var", "service"},
-			wantErr:  "--var takes name=value",
-			wantCode: 2,
-		},
-		{
-			name:       "add a snapshot names the panel block",
-			args:       []string{"o", "add", testObservation, "--snapshot-of", testPanelBlock},
-			response:   strings.Replace(added, `"text"`, `"snapshot"`, 1),
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/blocks",
-			wantBody:   `{"from_block_id":"` + testPanelBlock + `","kind":"snapshot"}`,
-			wantOut:    []string{"Added snapshot block " + testBlock + " (live)"},
-		},
-		{
-			name:       "add with --json prints the body",
-			args:       []string{"o", "add", testObservation, "--text", "Hello", "--json"},
-			response:   added,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/blocks",
-			wantBody:   `{"body":{"markdown":"Hello"},"kind":"text"}`,
-			wantExact:  new(added + "\n"),
-		},
-		{
-			name:     "add needs exactly one source",
-			args:     []string{"o", "add", testObservation},
-			wantCode: 2,
-			wantErr:  "give exactly one of --text, --text-file, --panel-file and --snapshot-of",
-		},
-		{
-			name:     "add refuses two sources",
-			args:     []string{"o", "add", testObservation, "--text", "a", "--snapshot-of", testPanelBlock},
-			wantCode: 2,
-			wantErr:  "give exactly one of",
-		},
-		{
-			name:     "add refuses --text with --text-file",
-			args:     []string{"o", "add", testObservation, "--text", "a", "--text-file", textFile},
-			wantCode: 2,
-			wantErr:  "--text and --text-file cannot be used together",
-		},
-		{
-			name:     "add refuses a range on a text block",
-			args:     []string{"o", "add", testObservation, "--text", "a", "--from", "2026-01-01T00:00:00Z"},
-			wantCode: 2,
-			wantErr:  "--from and --to go with --panel-file",
-		},
-		{
-			name:     "add refuses a panel file that is not an object",
-			args:     []string{"o", "add", testObservation, "--panel-file", notAnObject},
-			wantCode: 2,
-			wantErr:  "must hold one JSON object",
-		},
-		{
-			name:       "resolve posts the summary",
-			args:       []string{"o", "resolve", testObservation, "--summary", "A bad deploy"},
-			response:   envelope,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/resolve",
-			wantBody:   `{"summary":"A bad deploy"}`,
-			wantOut:    []string{"Resolved Checkout 5xx"},
-		},
-		{
-			name:     "resolve needs a summary",
-			args:     []string{"o", "resolve", testObservation},
-			wantCode: 2,
-			wantErr:  "--summary <line> is required",
-		},
-		{
-			name:       "list prints one row per observation",
-			args:       []string{"o", "list"},
-			response:   listed,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations",
-			wantQuery:  "limit=50",
-			wantOut:    []string{"ID TITLE STATE UPDATED", testObservation + " Checkout 5xx open 2026-01-02T03:04Z"},
-			wantErr:    "More: --cursor more",
-		},
-		{
-			name:       "list filters by folder and state",
-			args:       []string{"o", "list", "--folder", testFolderTarget, "--state", "resolved", "--limit", "5"},
-			response:   `{"observations":[],"next_cursor":null}`,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations",
-			wantQuery:  "folder_id=" + testFolderTarget + "&limit=5&state=resolved",
-		},
-		{
-			name:       "list searches the title",
-			args:       []string{"o", "list", "--title", "checkout"},
-			response:   `{"observations":[],"next_cursor":null}`,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations",
-			wantQuery:  "limit=50&q=checkout",
-		},
-		{
-			name:       "delete with --yes removes the observation",
-			args:       []string{"o", "delete", testObservation, "--yes"},
-			wantMethod: http.MethodDelete,
-			wantPath:   "/api/v1/observations/" + testObservation,
-			wantOut:    []string{"Deleted observation " + testObservation},
-		},
-		{
-			name:       "withdraw with --yes deletes the revision",
-			args:       []string{"o", "withdraw", testObservation, "2", "--yes"},
-			wantMethod: http.MethodDelete,
-			wantPath:   "/api/v1/observations/" + testObservation + "/rcas/2",
-			wantOut:    []string{"Withdrew revision 2 of " + testObservation},
-		},
-		{
-			name:     "withdraw asks for --yes",
-			args:     []string{"o", "withdraw", testObservation, "2"},
-			wantCode: 2,
-			wantErr:  "rerun with --yes",
-		},
-		{
-			name:     "withdraw needs a revision number",
-			args:     []string{"o", "withdraw", testObservation, "latest", "--yes"},
-			wantCode: 2,
-			wantErr:  "is not a revision",
-		},
-		{
-			name:     "delete asks for --yes",
-			args:     []string{"o", "delete", testObservation},
-			wantCode: 2,
-			wantErr:  "rerun with --yes",
-		},
-		{
-			name:       "list with --json prints the body",
-			args:       []string{"o", "list", "--json"},
-			response:   listed,
-			wantMethod: http.MethodGet,
-			wantPath:   "/api/v1/observations",
-			wantQuery:  "limit=50",
-			wantExact:  new(listed + "\n"),
-			wantErr:    "",
-		},
-		{
-			name:     "list refuses a state that is neither",
-			args:     []string{"o", "list", "--state", "closed"},
-			wantCode: 2,
-			wantErr:  "--state must be open or resolved",
-		},
-		{
-			name:       "keep posts the version",
-			args:       []string{"o", "keep", testBlock, "--version", "3"},
-			response:   added,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/blocks/" + testBlock + "/keep",
-			wantBody:   `{"version":3}`,
-			wantOut:    []string{"Kept text block " + testBlock},
-		},
-		{
-			name:     "keep needs a version",
-			args:     []string{"o", "keep", testBlock},
-			wantCode: 2,
-			wantErr:  "--version <n> is required",
-		},
-		{
-			name:       "discard posts to the block",
-			args:       []string{"o", "discard", testBlock},
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/blocks/" + testBlock + "/discard",
-			wantOut:    []string{"Discarded block " + testBlock},
-		},
-		{
-			name:       "discard with --json prints the empty response",
-			args:       []string{"o", "discard", testBlock, "--json"},
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/blocks/" + testBlock + "/discard",
-			wantExact:  new("\n"),
-		},
-		{
-			name:       "publish posts to the RCAs of the observation and names the revision",
-			args:       []string{"o", "publish", testObservation},
-			response:   published,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/rcas",
-			wantOut:    []string{"Published revision 2 of Checkout 5xx"},
-		},
-		{
-			name:       "publish with --json prints the response unchanged",
-			args:       []string{"o", "publish", testObservation, "--json"},
-			response:   published,
-			wantMethod: http.MethodPost,
-			wantPath:   "/api/v1/observations/" + testObservation + "/rcas",
-			wantExact:  new(published + "\n"),
-		},
-		{
-			name:     "publish needs one observation id",
-			args:     []string{"o", "publish"},
-			wantCode: 2,
-			wantErr:  "o publish takes one observation id",
-		},
-		{
-			name:     "publish refuses an id that is not a UUID",
-			args:     []string{"o", "publish", "checkout"},
-			wantCode: 2,
-			wantErr:  `"checkout" is not a valid id`,
-		},
-		{
-			name:     "an unknown subcommand is a usage error",
-			args:     []string{"o", "frobnicate"},
-			wantCode: 2,
-			wantErr:  `unknown command "frobnicate" for observe o`,
-		},
+	block := func(kind, state string) string {
+		return `{"block":{"id":"` + id2 + `","kind":"` + kind + `","state":"` + state + `","version":2}}`
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var got []recordedRequest
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, _ := io.ReadAll(r.Body)
-				got = append(got, recordedRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(body)})
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = fmt.Fprint(w, tc.response)
-			}))
-			t.Cleanup(server.Close)
-
-			var stdout, stderr bytes.Buffer
-			args := append([]string{"--server", server.URL, "--token", "k"}, tc.args...)
-			code := Main(args, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-			if code != tc.wantCode {
-				t.Fatalf("exit %d, want %d (stdout %q, stderr %q)", code, tc.wantCode, stdout.String(), stderr.String())
-			}
-			if tc.wantMethod == "" {
-				if len(got) != 0 {
-					t.Fatalf("expected no request, got %v", got)
-				}
-			} else {
-				want := recordedRequest{tc.wantMethod, tc.wantPath, tc.wantQuery, tc.wantBody}
-				if len(got) != 1 || got[0].method != want.method || got[0].path != want.path || got[0].query != want.query || !sameJSON(got[0].body, want.body) {
-					t.Fatalf("requests %+v, want one %+v", got, want)
-				}
-			}
-			squeezed := spaces.ReplaceAllString(stdout.String(), " ")
-			for _, want := range tc.wantOut {
-				if !strings.Contains(squeezed, want) {
-					t.Fatalf("stdout lacks %q:\n%s", want, stdout.String())
-				}
-			}
-			if tc.wantExact != nil && stdout.String() != *tc.wantExact {
-				t.Fatalf("stdout %q, want %q", stdout.String(), *tc.wantExact)
-			}
-			if tc.wantErr == "" && stderr.Len() > 0 {
-				t.Fatalf("unexpected stderr %q", stderr.String())
-			}
-			if tc.wantErr != "" && !strings.Contains(stderr.String(), tc.wantErr) {
-				t.Fatalf("stderr %q lacks %q", stderr.String(), tc.wantErr)
-			}
-		})
-	}
-}
-
-func sameJSON(got, want string) bool {
-	if got == want {
-		return true
-	}
-	var a, b any
-	return json.Unmarshal([]byte(got), &a) == nil && json.Unmarshal([]byte(want), &b) == nil && reflect.DeepEqual(a, b)
-}
-
-func TestObservationErrorsPrintTheServersMessage(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		_, _ = fmt.Fprint(w, `{"error":"the block changed since you read it","code":"version_conflict"}`)
-	}))
-	t.Cleanup(server.Close)
-	var stdout, stderr bytes.Buffer
-	code := Main([]string{"--server", server.URL, "--token", "k", "o", "keep", testBlock, "--version", "2"}, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-	if code != 1 || !strings.Contains(stderr.String(), "the block changed since you read it") || stdout.Len() != 0 {
-		t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
-	}
-}
-
-func TestPrintObservationShowsTheFindingFieldsAheadOfTheBlocks(t *testing.T) {
-	var stdout bytes.Buffer
-	printObservation(&output{out: &stdout, err: io.Discard}, observationRow{
-		Title: "Checkout 5xx", State: "open", URL: testObservedURL,
-		Findings: []findingSummary{
-			{RunID: "run-1", RootCause: &findingRootCause{Component: "checkout", Kind: "deploy", Summary: "Version 42 added a retry."}, Confidence: "high"},
-			{Markdown: "ignored"},
+	panelFile := map[string]string{"p.json": `{"id":"p1","type":"stat"}`}
+	long := strings.Repeat("w", 90)
+	runCases(t, []cliCase{
+		{
+			name:  "new starts an observation with a first text block",
+			args:  []string{"o", "new", "Disk", "full", "--folder", id2, "--from", at1, "--to", at1, "--text-file", "{dir}/t.md"},
+			files: map[string]string{"t.md": "# Notes"},
+			calls: []call{{req: "POST observations", body: `{"title":"Disk full","folder_id":"` + id2 + `","from":"` + at1 + `","to":"` + at1 + `","first_block":{"kind":"text","body":{"markdown":"# Notes"}}}`, status: 201, reply: obs(`,"url":"{server}/o/` + id1 + `"`)}},
+			out:   "Created Disk {server}/o/" + id1 + "\n",
 		},
+		{name: "new --json prints the body", args: []string{"observations", "new", "Disk", "--text", "hi", "--json"}, calls: []call{{req: "POST observations", body: `{"title":"Disk","first_block":{"kind":"text","body":{"markdown":"hi"}}}`, status: 201, reply: obs("")}}, out: "{reply:0}\n"},
+		{name: "new refuses half a range", args: []string{"o", "new", "D", "--from", at1}, code: 2, err: "--from and --to are given together\n"},
+		{name: "new refuses both text sources", args: []string{"o", "new", "D", "--text", "a", "--text-file", "b"}, code: 2, err: "--text and --text-file cannot be used together\n"},
+		{name: "new refuses a missing text file", args: []string{"o", "new", "D", "--text-file", "{dir}/none"}, code: 2, err: "cannot read {dir}/none: open {dir}/none: no such file or directory\n"},
+		{name: "new refuses a bad folder", args: []string{"o", "new", "D", "--folder", "f"}, code: 2, err: "\"f\" is not a valid id\n"},
+		{name: "new reports an unreadable reply", args: []string{"o", "new", "D"}, calls: []call{{req: "POST observations", body: `{"title":"D"}`, status: 201, reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{
+			name: "show prints the fields, answers and blocks",
+			args: []string{"o", "show", id1},
+			calls: []call{{req: "GET observations/" + id1, reply: obs(`,"state":"open","summary":"was full","url":"u","findings":[{"run_id":"` + id3 + `","no_incident":true},{"run_id":"` + id4 + `"}],"blocks":[` +
+				`{"id":"` + id2 + `","kind":"text","state":"live","position":0,"width":"full","version":1,"body":{"markdown":"` + long + `\nmore"}},` +
+				`{"id":"` + id3 + `","kind":"panel","state":"requested","position":1,"width":"half","height":240,"version":3,"body":{"panel":{"title":"CPU"},"from":"` + at1 + `","to":"` + at1 + `"}},` +
+				`{"id":"` + id4 + `","kind":"panel","state":"live","position":2,"width":"half","version":1,"body":{"panel":{"title":""}}},` +
+				`{"id":"` + id4 + `","kind":"snapshot","state":"live","position":3,"width":"half","version":1,"body":{}}]`)}},
+			out: tab("Title\tDisk", "State\topen", "Last summary\twas full", "URL\tu") + "\nAnswer of run " + id3 + "\nNo incident found.\n\n" +
+				tab("POS\tID\tKIND\tSTATE\tVERSION\tWIDTH\tHEIGHT\tRANGE\tCONTENT",
+					"0\t"+id2+"\ttext\tlive\t1\tfull\tauto\t-\t"+strings.Repeat("w", 77)+"...",
+					"1\t"+id3+"\tpanel\trequested\t3\thalf\t240\t2026-01-02T03:04Z..2026-01-02T03:04Z\tCPU",
+					"2\t"+id4+"\tpanel\tlive\t1\thalf\tauto\tpage\t-",
+					"3\t"+id4+"\tsnapshot\tlive\t1\thalf\tauto\t-\t-"),
+		},
+		{name: "show of a resolved observation calls it the summary", args: []string{"o", "show", id1}, calls: []call{{req: "GET observations/" + id1, reply: obs(`,"state":"resolved","summary":"done","url":"u","blocks":[]`)}}, out: tab("Title\tDisk", "State\tresolved", "Summary\tdone", "URL\tu")},
+		{name: "show without a summary prints a dash", args: []string{"o", "show", id1}, calls: []call{{req: "GET observations/" + id1, reply: obs(`,"state":"open","summary":null,"url":"u"`)}}, out: tab("Title\tDisk", "State\topen", "Summary\t-", "URL\tu")},
+		{name: "show refuses a bad id", args: []string{"o", "show", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "show reports a failing read", args: []string{"o", "show", id1}, calls: []call{{req: "GET observations/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{
+			name:  "add adds a half width text block at a position",
+			args:  []string{"o", "add", id1, "--text", "hello", "--half", "--position", "0"},
+			calls: []call{{req: "POST observations/" + id1 + "/blocks", body: `{"kind":"text","body":{"markdown":"hello"},"width":"half","position":0}`, status: 201, reply: block("text", "live")}},
+			out:   "Added text block " + id2 + " (live)\n",
+		},
+		{
+			name:  "add adds a panel with its range, variables, width and height",
+			args:  []string{"o", "add", id1, "--panel-file", "{dir}/p.json", "--from", at1, "--to", at1, "--var", "svc=a", "--var", "svc=b", "--width", "third", "--height", "240"},
+			files: panelFile,
+			calls: []call{{req: "POST observations/" + id1 + "/blocks", body: `{"kind":"panel","body":{"panel":{"id":"p1","type":"stat"},"from":"` + at1 + `","to":"` + at1 + `","variable_values":{"svc":["a","b"]}},"width":"third","height":240}`, status: 201, reply: block("panel", "requested")}},
+			out:   "Added panel block " + id2 + " (requested)\n",
+		},
+		{name: "add freezes a snapshot", args: []string{"o", "add", id1, "--snapshot-of", id3}, calls: []call{{req: "POST observations/" + id1 + "/blocks", body: `{"kind":"snapshot","from_block_id":"` + id3 + `"}`, status: 201, reply: block("snapshot", "live")}}, out: "Added snapshot block " + id2 + " (live)\n"},
+		{name: "add needs exactly one source", args: []string{"o", "add", id1, "--text", "a", "--snapshot-of", id3}, code: 2, err: "give exactly one of --text, --text-file, --panel-file and --snapshot-of\n"},
+		{name: "add needs a source", args: []string{"o", "add", id1}, code: 2, err: "give exactly one of --text, --text-file, --panel-file and --snapshot-of\n"},
+		{name: "add --from goes with a panel", args: []string{"o", "add", id1, "--text", "a", "--from", at1}, code: 2, err: "--from and --to go with --panel-file\n"},
+		{name: "add --var goes with a panel", args: []string{"o", "add", id1, "--text", "a", "--var", "a=b"}, code: 2, err: "--var goes with --panel-file\n"},
+		{name: "add refuses a bad variable", args: []string{"o", "add", id1, "--panel-file", "{dir}/p.json", "--var", "a="}, files: panelFile, code: 2, err: "--var takes name=value, such as --var service=checkout; repeat it for more values\n"},
+		{name: "add refuses half a panel range", args: []string{"o", "add", id1, "--panel-file", "{dir}/p.json", "--to", at1}, files: panelFile, code: 2, err: "--from and --to are given together\n"},
+		{name: "add refuses a panel that is not an object", args: []string{"o", "add", id1, "--panel-file", "{dir}/p.json"}, files: map[string]string{"p.json": `[1]`}, code: 2, err: "{dir}/p.json must hold one JSON object, the panel\n"},
+		{name: "add refuses a missing panel file", args: []string{"o", "add", id1, "--panel-file", "{dir}/none"}, code: 2, err: "cannot read {dir}/none: open {dir}/none: no such file or directory\n"},
+		{name: "add refuses a bad snapshot id", args: []string{"o", "add", id1, "--snapshot-of", "s"}, code: 2, err: "\"s\" is not a valid id\n"},
+		{name: "add refuses two widths", args: []string{"o", "add", id1, "--text", "a", "--half", "--width", "full"}, code: 2, err: "give one of --width, --half and --full\n"},
+		{name: "add refuses a zero height", args: []string{"o", "add", id1, "--text", "a", "--height", "0"}, code: 2, err: "--height takes a number of pixels, 120 to 960\n"},
+		{name: "add refuses both text sources", args: []string{"o", "add", id1, "--text", "a", "--text-file", "b"}, code: 2, err: "--text and --text-file cannot be used together\n"},
+		{name: "add refuses a bad id", args: []string{"o", "add", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "resolve closes it", args: []string{"o", "resolve", id1, "--summary", "fixed"}, calls: []call{{req: "POST observations/" + id1 + "/resolve", body: `{"summary":"fixed"}`, reply: obs("")}}, out: "Resolved Disk\n"},
+		{name: "resolve needs a summary", args: []string{"o", "resolve", id1}, code: 2, err: "--summary <line> is required\n"},
+		{name: "resolve refuses extra words", args: []string{"o", "resolve", id1, "fixed", "it"}, code: 2, err: "observe o resolve takes one observation id; a summary of several words goes in quotes after --summary\n"},
+		{name: "delete needs --yes", args: []string{"o", "delete", id1}, code: 2, err: "deleting " + id1 + " removes it with its blocks, RCA revisions and discussion for everyone and cannot be undone; rerun with --yes\n"},
+		{name: "delete deletes it", args: []string{"o", "delete", id1, "--yes"}, calls: []call{{req: "DELETE observations/" + id1, status: 204}}, out: "Deleted observation " + id1 + "\n"},
+		{
+			name:  "list filters by folder, state and title",
+			args:  []string{"o", "list", "--folder", id2, "--state", "open", "--title", "disk"},
+			calls: []call{{req: "GET observations?folder_id=" + id2 + "&limit=50&q=disk&state=open", reply: `{"observations":[{"id":"` + id1 + `","title":"Disk","state":"open","updated_at":"` + at1 + `"}],"next_cursor":"n"}`}},
+			out:   tab("ID\tTITLE\tSTATE\tUPDATED", id1+"\tDisk\topen\t2026-01-02T03:04Z"),
+			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+		},
+		{name: "list refuses an unknown state", args: []string{"o", "list", "--state", "x"}, code: 2, err: "--state must be open or resolved\n"},
+		{name: "list refuses a bad folder", args: []string{"o", "list", "--folder", "f"}, code: 2, err: "\"f\" is not a valid id\n"},
+		{name: "list refuses a bad limit", args: []string{"o", "list", "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},
+		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "o", "list"}, code: 1, err: msgSignIn + "\n"},
+		{name: "list reports a failing read", args: []string{"o", "list"}, calls: []call{{req: "GET observations?limit=50", status: 400, reply: `{"error":"bad","code":"invalid_request"}`}}, code: 1, err: "bad (invalid_request)\n"},
+		{name: "keep keeps a block", args: []string{"o", "keep", id2, "--version", "2"}, calls: []call{{req: "POST blocks/" + id2 + "/keep", body: `{"version":2}`, reply: block("text", "live")}}, out: "Kept text block " + id2 + "\n"},
+		{name: "keep needs a version", args: []string{"o", "keep", id2}, code: 2, err: "--version <n> is required, the block's version from observe o show\n"},
+		{name: "discard discards a block", args: []string{"o", "discard", id2}, calls: []call{{req: "POST blocks/" + id2 + "/discard", status: 204}}, out: "Discarded block " + id2 + "\n"},
+		{name: "publish prints the revision", args: []string{"o", "publish", id1}, calls: []call{{req: "POST observations/" + id1 + "/rcas", status: 201, reply: `{"rca":{"revision":2,"title":"Disk"}}`}}, out: "Published revision 2 of Disk\n"},
+		{
+			name:  "edit-block changes the text, width, height and position",
+			args:  []string{"o", "edit-block", id2, "--version", "2", "--text", "new", "--full", "--height", "0", "--position", "1"},
+			calls: []call{{req: "PATCH blocks/" + id2, body: `{"version":2,"body":{"markdown":"new"},"width":"full","height":null,"position":1}`, reply: block("text", "live")}},
+			out:   "Changed text block " + id2 + "\n",
+		},
+		{
+			name:  "edit-block changes a panel and its range",
+			args:  []string{"o", "edit-block", id2, "--version", "2", "--panel-file", "{dir}/p.json", "--from", at1, "--to", at1, "--half", "--height", "300"},
+			files: panelFile,
+			calls: []call{{req: "PATCH blocks/" + id2, body: `{"version":2,"body":{"panel":{"id":"p1","type":"stat"},"from":"` + at1 + `","to":"` + at1 + `"},"width":"half","height":300}`, reply: block("panel", "live")}},
+			out:   "Changed panel block " + id2 + "\n",
+		},
+		{name: "edit-block follows the page", args: []string{"o", "edit-block", id2, "--version", "2", "--follow-page", "--width", "third"}, calls: []call{{req: "PATCH blocks/" + id2, body: `{"version":2,"follow_page":true,"width":"third"}`, reply: block("panel", "live")}}, out: "Changed panel block " + id2 + "\n"},
+		{name: "edit-block needs a version", args: []string{"o", "edit-block", id2, "--text", "a"}, code: 2, err: "--version <n> is required, the block's version from observe o show\n"},
+		{name: "edit-block refuses two widths", args: []string{"o", "edit-block", id2, "--version", "1", "--half", "--full"}, code: 2, err: "give one of --width, --half and --full\n"},
+		{name: "edit-block needs a change", args: []string{"o", "edit-block", id2, "--version", "1"}, code: 2, err: "give something to change: --text, --text-file, --panel-file, --width, --height, --position or --follow-page\n"},
+		{name: "edit-block refuses a negative position", args: []string{"o", "edit-block", id2, "--version", "1", "--position", "-1"}, code: 2, err: "--position must be 0 or more\n"},
+		{name: "edit-block refuses text with a panel", args: []string{"o", "edit-block", id2, "--version", "1", "--text", "a", "--panel-file", "p"}, code: 2, err: "give --text or --text-file, or --panel-file, not both\n"},
+		{name: "edit-block refuses --follow-page with text", args: []string{"o", "edit-block", id2, "--version", "1", "--text", "a", "--follow-page"}, code: 2, err: "--follow-page goes without --text, --text-file or --panel-file\n"},
+		{name: "edit-block refuses a range without a panel", args: []string{"o", "edit-block", id2, "--version", "1", "--from", at1}, code: 2, err: "--from and --to go with --panel-file\n"},
+		{name: "edit-block refuses both text sources", args: []string{"o", "edit-block", id2, "--version", "1", "--text", "a", "--text-file", "b"}, code: 2, err: "--text and --text-file cannot be used together\n"},
+		{name: "edit-block refuses a bad id", args: []string{"o", "edit-block", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "remove-block removes it", args: []string{"o", "remove-block", id2, "--version", "3"}, calls: []call{{req: "DELETE blocks/" + id2 + "?version=3", status: 204}}, out: "Removed block " + id2 + "\n"},
+		{name: "remove-block --json prints the body", args: []string{"o", "remove-block", id2, "--version", "3", "--json"}, calls: []call{{req: "DELETE blocks/" + id2 + "?version=3", status: 204}}, out: "\n"},
+		{name: "remove-block needs a version", args: []string{"o", "remove-block", id2}, code: 2, err: "--version <n> is required, the block's version from observe o show\n"},
+		{name: "remove-block reports a conflict", args: []string{"o", "remove-block", id2, "--version", "3"}, calls: []call{{req: "DELETE blocks/" + id2 + "?version=3", status: 409, reply: `{"error":"changed","code":"version_conflict"}`}}, code: 1, err: "changed (version_conflict)\n"},
+		{name: "remove-block refuses a bad id", args: []string{"o", "remove-block", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "remove-block needs a key", bare: true, args: []string{"--server", "{server}", "o", "remove-block", id2, "--version", "1"}, code: 1, err: msgSignIn + "\n"},
+		{
+			name:  "arrange sends the order, widths and heights",
+			args:  []string{"o", "arrange", id1, id2, id3 + ":half", id4 + "::auto", id2 + ":full:300"},
+			calls: []call{{req: "PUT observations/" + id1 + "/layout", body: `{"blocks":[{"id":"` + id2 + `"},{"id":"` + id3 + `","width":"half"},{"id":"` + id4 + `","height":null},{"id":"` + id2 + `","width":"full","height":300}]}`, reply: `{"blocks":[]}`}},
+			out:   "Arranged 4 blocks\n",
+		},
+		{name: "arrange refuses too many parts", args: []string{"o", "arrange", id1, id2 + ":a:b:c"}, code: 2, err: "\"" + id2 + ":a:b:c\" is not <block-id>[:<width>[:<height>]]\n"},
+		{name: "arrange refuses a bad height", args: []string{"o", "arrange", id1, id2 + ":half:tall"}, code: 2, err: "the height in \"" + id2 + ":half:tall\" is a number of pixels or auto\n"},
+		{name: "arrange refuses a bad block id", args: []string{"o", "arrange", id1, "b"}, code: 2, err: "\"b\" is not a valid id\n"},
+		{name: "arrange needs a block", args: []string{"o", "arrange", id1}, code: 2, err: "observe o arrange takes an observation id and the block ids in the order you want them\n"},
+		{name: "edit renames and sets the range", args: []string{"o", "edit", id1, "--title", "New", "--from", at1, "--to", at1}, calls: []call{{req: "PATCH observations/" + id1, body: `{"title":"New","from":"` + at1 + `","to":"` + at1 + `"}`, reply: obs(`,"chat_rename":"renamed"`)}}, out: "Updated Disk, and renamed the chat it was made from\n"},
+		{name: "edit clears the range", args: []string{"o", "edit", id1, "--clear-range"}, calls: []call{{req: "PATCH observations/" + id1, body: `{"from":null,"to":null}`, reply: obs(`,"chat_rename":"kept"`)}}, out: "Updated Disk; the chat it was made from keeps its title because only the person who started it may rename it\n"},
+		{name: "edit refuses half a range", args: []string{"o", "edit", id1, "--to", at1}, code: 2, err: "--from and --to are given together\n"},
+		{name: "edit refuses a range with --clear-range", args: []string{"o", "edit", id1, "--from", at1, "--to", at1, "--clear-range"}, code: 2, err: "--clear-range cannot be used with --from and --to\n"},
+		{name: "edit needs a change", args: []string{"o", "edit", id1}, code: 2, err: "give --title, --from with --to, or --clear-range\n"},
+		{name: "move moves it", args: []string{"o", "move", id1, "--folder", id2}, calls: []call{{req: "POST observations/" + id1 + "/move", body: `{"folder_id":"` + id2 + `"}`, reply: obs("")}}, out: "Moved Disk to folder " + id2 + "\n"},
+		{name: "move needs a folder", args: []string{"o", "move", id1}, code: 2, err: "--folder <folder-id> is required\n"},
+		{name: "move refuses a bad folder", args: []string{"o", "move", id1, "--folder", "f"}, code: 2, err: "\"f\" is not a valid id\n"},
+		{name: "reopen reopens it", args: []string{"o", "reopen", id1}, calls: []call{{req: "POST observations/" + id1 + "/reopen", reply: obs("")}}, out: "Reopened Disk\n"},
+		{
+			name:  "rcas lists the revisions",
+			args:  []string{"o", "rcas", id1},
+			calls: []call{{req: "GET observations/" + id1 + "/rcas", reply: `{"rcas":[{"revision":2,"title":"Disk","observation_state":"resolved","created_by":{"label":"Ada"},"created_at":"` + at1 + `"}]}`}},
+			out:   tab("REVISION\tTITLE\tSTATE\tPUBLISHED BY\tPUBLISHED", "2\tDisk\tresolved\tAda\t2026-01-02T03:04Z"),
+		},
+		{
+			name:  "rcas prints one revision",
+			args:  []string{"o", "rcas", id1, "2"},
+			calls: []call{{req: "GET observations/" + id1 + "/rcas/2", reply: `{"rca":{"revision":2,"title":"Disk","summary":"full","blocks":[{"kind":"text","markdown":"a\nb"},{"kind":"snapshot","snapshot_id":"` + id3 + `"}]}}`}},
+			out:   "Disk (revision 2)\nfull\n\na\nb\n\nsnapshot " + id3 + "\n",
+		},
+		{name: "rcas refuses a bad revision", args: []string{"o", "rcas", id1, "0"}, code: 2, err: "\"0\" is not a revision; a revision is a positive number\n"},
+		{name: "rcas reports an unreadable list", args: []string{"o", "rcas", id1}, calls: []call{{req: "GET observations/" + id1 + "/rcas", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "rcas reports an unreadable revision", args: []string{"o", "rcas", id1, "1"}, calls: []call{{req: "GET observations/" + id1 + "/rcas/1", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "withdraw needs --yes", args: []string{"o", "withdraw", id1, "2"}, code: 2, err: "withdrawing revision 2 deletes it for everyone and cannot be undone; rerun with --yes\n"},
+		{name: "withdraw refuses a bad revision", args: []string{"o", "withdraw", id1, "x"}, code: 2, err: "\"x\" is not a revision; a revision is a positive number\n"},
+		{name: "withdraw deletes the revision", args: []string{"o", "withdraw", id1, "2", "--yes"}, calls: []call{{req: "DELETE observations/" + id1 + "/rcas/2", status: 204}}, out: "Withdrew revision 2 of " + id1 + "\n"},
+		{name: "pin pins it", args: []string{"o", "pin", id1, "--dashboard", id2}, calls: []call{{req: "POST observations/" + id1 + "/pin", body: `{"dashboard_id":"` + id2 + `"}`, status: 201, reply: `{"dashboard_id":"` + id2 + `","annotation_id":"` + id3 + `"}`}}, out: "Pinned to dashboard " + id2 + " as annotation " + id3 + "\n"},
+		{name: "pin refuses a bad dashboard", args: []string{"o", "pin", id1, "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},
+		{name: "dashboard makes one from the observation", args: []string{"o", "dashboard", id1, "--new"}, calls: []call{{req: "POST observations/" + id1 + "/dashboard", body: `{"new":true}`, status: 201, reply: `{"dashboard":{"id":"` + id2 + `","title":"Disk"},"version":{"version":1}}`}}, out: "Dashboard " + id2 + ": Disk\n"},
+		{name: "dashboard makes one from a block", args: []string{"o", "dashboard", id1, "--block", id3}, calls: []call{{req: "POST blocks/" + id3 + "/dashboard", body: `{"new":false}`, reply: `{"dashboard":{"id":"` + id2 + `","title":"Disk"},"version":{"version":1}}`}}, out: "Dashboard " + id2 + ": Disk\n"},
+		{name: "dashboard refuses a bad block", args: []string{"o", "dashboard", id1, "--block", "b"}, code: 2, err: "\"b\" is not a valid id\n"},
 	})
-	got := stdout.String()
-	if !strings.Contains(got, "\nAnswer of run run-1\nRoot cause: checkout (deploy) - Version 42 added a retry.\nConfidence: high\n") {
-		t.Errorf("printed %q", got)
+	var badIDs []cliCase
+	for _, args := range [][]string{{"o", "resolve", "x"}, {"o", "delete", "x"}, {"o", "keep", "x"}, {"o", "discard", "x"}, {"o", "publish", "x"}, {"o", "edit", "x"}, {"o", "move", "x"}, {"o", "reopen", "x"}, {"o", "rcas", "x"}, {"o", "withdraw", "x", "1"}, {"o", "pin", "x"}, {"o", "dashboard", "x"}, {"o", "arrange", "x", id1}} {
+		badIDs = append(badIDs, cliCase{name: strings.Join(args, " ") + " refuses a bad id", args: args, code: 2, err: "\"x\" is not a valid id\n"})
 	}
-	if strings.Count(got, "Root cause") != 1 {
-		t.Errorf("a finding without fields printed a header: %q", got)
+	runCases(t, badIDs)
+	var unreadable []cliCase
+	for _, c := range []struct{ args []string }{
+		{[]string{"o", "resolve", id1, "--summary", "s"}}, {[]string{"o", "add", id1, "--text", "a"}}, {[]string{"o", "keep", id2, "--version", "1"}}, {[]string{"o", "publish", id1}},
+		{[]string{"o", "edit-block", id2, "--version", "1", "--text", "a"}}, {[]string{"o", "edit", id1, "--title", "t"}}, {[]string{"o", "move", id1, "--folder", id2}}, {[]string{"o", "reopen", id1}},
+		{[]string{"o", "pin", id1}}, {[]string{"o", "dashboard", id1}}, {[]string{"dashboards", "move", id1, "--folder", id2}}, {[]string{"dashboards", "duplicate", id1, "--title", "t"}},
+		{[]string{"dashboards", "restore", id1, "--version", "1", "--parent", "1"}}, {[]string{"dashboards", "panels", id1, "--summary", "s", "--remove", "p", "--parent", "1"}}, {[]string{"folders", "create", "t"}}, {[]string{"folders", "rename", id1, "t"}},
+	} {
+		unreadable = append(unreadable, cliCase{name: strings.Join(c.args, " ") + " reports an unreadable reply", args: c.args, calls: []call{{req: "*", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON})
 	}
+	runCases(t, unreadable)
 }

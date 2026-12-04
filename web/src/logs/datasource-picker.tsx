@@ -37,7 +37,7 @@ export function distinctName(type: string, name: string): string | undefined {
   return name.toLowerCase() === typeName(type).toLowerCase() ? undefined : name
 }
 
-export function optionText(datasource: DatasourceStatus): string {
+function optionText(datasource: DatasourceStatus): string {
   const type = typeName(datasource.type)
   const name = distinctName(datasource.type, datasource.name)
   const text = name === undefined ? type : `${name} (${type})`

@@ -1,0 +1,553 @@
+import {
+  act,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import { QueryClientProvider } from "@tanstack/react-query"
+import type { ReactNode } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { useActivityStore } from "@/activity/activity-store"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+import { problem, serveApi, type Routes } from "@/test/api-routes"
+import { renderAuthed } from "@/test/authed-render"
+import { testQueryClient } from "@/test/render"
+
+import { CommentMarkdown, markerFor } from "./comment-markdown"
+import { MessageBody } from "./message-body"
+import { MessageText } from "./message-text"
+import { PanelCommentBadge } from "./panel-comment-badge"
+import { RunStarted } from "./run-started"
+import {
+  useApplySuggestedChange,
+  useMarkThreadRead,
+  useOpenThread,
+  useReplyToThread,
+  useSetThreadStatus,
+  useThreads,
+} from "./thread-queries"
+import { useMentionableAgents } from "./use-mentionable-agents"
+
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
+vi.mock("sonner", () => ({ toast }))
+
+const grace = "0a1b2c3d-0000-4000-8000-000000000002"
+const lin = "0a1b2c3d-0000-4000-8000-000000000003"
+const run = "0a1b2c3d-0000-4000-8000-0000000000aa"
+
+const person = {
+  kind: "user" as const,
+  id: "u1",
+  name: "Ada",
+  label: "Ada",
+  origin: null,
+  client: null,
+  run_id: null,
+}
+
+type MessageProps = Parameters<typeof MessageText>[0]
+
+function message(partial: Partial<MessageProps["message"]> = {}) {
+  return {
+    id: "m1",
+    body: "Looks **high**",
+    actor: person,
+    mentions: [],
+    can_edit: true,
+    can_delete: true,
+    ...partial,
+  }
+}
+
+function renderMessage(props: Partial<MessageProps> = {}) {
+  return renderAuthed(
+    <MessageText
+      message={message()}
+      people={[{ id: grace, name: "Grace" }]}
+      target="dashboard:d1"
+      queryKey={["threads", "dashboard:d1"]}
+      {...props}
+    />
+  )
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  toast.error.mockReset()
+})
+
+describe("message bodies", () => {
+  it("renders a person's Markdown with mention chips and no images or raw HTML", () => {
+    renderAuthed(
+      <MessageBody
+        body={`# Title\n\nSee @[Grace](user:${grace}) and @[Gone](user:${lin}) ![pic](http://x/a.png) <b>bold</b> \`@[Grace](user:${grace})\` [x](javascript:alert(1))`}
+        mentions={[{ kind: "user", id: grace, name: "Grace H" }]}
+        markdown
+      />
+    )
+    return screen.findByText("Title").then((title) => {
+      expect(title.tagName).toBe("H3")
+      const chips = document.querySelectorAll("[data-mention]")
+      expect(chips).toHaveLength(1)
+      expect(chips[0]).toHaveTextContent("@Grace H")
+      expect(screen.getByText(/@\[Gone\]/)).toBeInTheDocument()
+      expect(document.querySelector("img")).toBeNull()
+      expect(screen.getByText(/pic/)).toBeInTheDocument()
+      expect(document.querySelector("b")).toBeNull()
+      expect(document.querySelector("code")).toHaveTextContent("@Grace H")
+      expect(screen.getByText("x").getAttribute("href") ?? "").not.toContain(
+        "javascript"
+      )
+    })
+  })
+
+  it("renders agent text literally with code spans", async () => {
+    renderAuthed(
+      <MessageBody
+        body={`Use \`rate()\` for **this** @observe @[Bot](grant:${grace})`}
+        mentions={[{ kind: "agent", id: "observe", name: "observe" }]}
+        codeSpans
+      />
+    )
+    expect((await screen.findByText("rate()")).tagName).toBe("CODE")
+    expect(screen.getByText(/\*\*this\*\*/)).toBeInTheDocument()
+    expect(screen.getByText("@observe")).toHaveAttribute(
+      "data-mention",
+      "agent"
+    )
+    expect(screen.getByText(/@\[Bot\]/)).toBeInTheDocument()
+  })
+
+  it("renders plain text without code spans when asked", async () => {
+    renderAuthed(<MessageBody body="a `b` c" mentions={[]} />)
+    expect(await screen.findByText("a `b` c")).toBeInTheDocument()
+  })
+
+  it("keeps a chip inside code as text and ignores unknown markers", async () => {
+    renderAuthed(
+      <CommentMarkdown
+        markdown={`\`${markerFor(0)}\` ${markerFor(0)}${markerFor(5)} tail`}
+        chips={[{ label: "Lin", kind: null }]}
+      />
+    )
+    expect(
+      (await screen.findByText("@Lin", { selector: "code" })).tagName
+    ).toBe("CODE")
+    const chip = screen.getByText("@Lin", { selector: "span" })
+    expect(chip).not.toHaveAttribute("data-mention")
+    expect(screen.getByText(/tail/)).toBeInTheDocument()
+  })
+})
+
+describe("MessageText", () => {
+  it("links a chat answer to its run", async () => {
+    renderMessage({
+      message: message({
+        body: `Here is what I found [Open the chat](/c/${run})`,
+        actor: { ...person, run_id: run },
+        can_edit: false,
+        can_delete: false,
+      }),
+    })
+    expect(
+      await screen.findByRole("link", { name: "Open the chat" })
+    ).toHaveAttribute("href", `/c/${run}`)
+    expect(screen.queryByRole("button", { name: "Comment actions" })).toBeNull()
+  })
+
+  it("shows nothing for a hidden body without actions and a clamped line when folded", async () => {
+    const { container, unmount } = renderMessage({
+      message: message({ can_edit: false, can_delete: false }),
+      bodyHidden: true,
+    })
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    unmount()
+    renderMessage({ folded: true, root: true })
+    expect(await screen.findByText("Looks **high**")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull()
+  })
+
+  it("edits a comment, keeping mentions as tokens", async () => {
+    const { sent } = serveApi({
+      "PATCH /messages/m1": fixture(componentSchemas.ThreadMessageEnvelope, {}),
+      "GET /threads/mentionable": { more: false, people: [] },
+    })
+    const { user } = renderMessage({
+      message: message({ body: `Ask @[Grace](user:${grace})` }),
+    })
+    await user.click(
+      await screen.findByRole("button", { name: "Comment actions" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    const field = screen.getByRole("textbox", { name: "Edit comment" })
+    expect(field).toHaveValue("Ask @Grace")
+    expect(field).toHaveFocus()
+    expect(
+      screen.getByText("Enter to save, Shift+Enter for a new line.")
+    ).toBeInTheDocument()
+    await user.type(field, " now{Enter}")
+    await waitFor(() =>
+      expect(sent.at(-1)).toMatchObject({
+        method: "PATCH",
+        body: { body: `Ask @[Grace](user:${grace}) now` },
+      })
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Comment actions" })
+      ).toHaveFocus()
+    )
+  })
+
+  it("closes an unchanged edit without saving and on Escape", async () => {
+    const { sent } = serveApi({})
+    const { user } = renderMessage()
+    await user.click(
+      await screen.findByRole("button", { name: "Comment actions" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    expect(screen.queryByRole("form")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Comment actions" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("form", { name: "Edit this comment" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Comment actions" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(sent.filter((request) => request.method === "PATCH")).toEqual([])
+  })
+
+  it("reports an edit the server refuses", async () => {
+    serveApi({
+      "PATCH /messages/m1": problem(422, "invalid", "Too long"),
+    })
+    const { user } = renderMessage()
+    await user.click(
+      await screen.findByRole("button", { name: "Comment actions" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    const field = screen.getByRole("textbox", { name: "Edit comment" })
+    await user.clear(field)
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
+    await user.type(field, "New text")
+    await user.keyboard("{Control>}{Enter}{/Control}")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too long")
+  })
+
+  it.each([
+    [false, "Delete this comment?", "The comment is deleted for everyone."],
+    [true, "Delete this thread?", "the thread it started are deleted"],
+  ])(
+    "deletes a comment (whole thread %s) after confirming",
+    async (root, title, text) => {
+      const { calls } = serveApi({ "DELETE /messages/m1": null })
+      const { user } = renderMessage({ root })
+      await user.click(
+        await screen.findByRole("button", {
+          name: root ? "Thread actions" : "Comment actions",
+        })
+      )
+      await user.click(await screen.findByRole("menuitem", { name: "Delete" }))
+      const dialog = await screen.findByRole("alertdialog", { name: title })
+      expect(dialog).toHaveTextContent(text)
+      await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      expect(calls("DELETE", "/messages/m1")).toHaveLength(1)
+    }
+  )
+
+  it("keeps the delete dialog open with the problem when deleting fails", async () => {
+    serveApi({ "DELETE /messages/m1": problem(403, "forbidden", "Not yours") })
+    const { user } = renderMessage()
+    await user.click(
+      await screen.findByRole("button", { name: "Comment actions" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+    expect(await within(dialog).findByText("Not yours.")).toBeInTheDocument()
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  })
+})
+
+describe("mentions while editing", () => {
+  const routes: Routes = {
+    "GET /threads/mentionable": ({ url }: Request) => {
+      const q = new URL(url).searchParams.get("q") ?? ""
+      return {
+        more: false,
+        people: q.startsWith("L")
+          ? [{ id: lin, name: "Lin", email: "lin@example.com" }]
+          : [],
+      }
+    },
+    "PATCH /messages/m1": fixture(componentSchemas.ThreadMessageEnvelope, {}),
+  }
+
+  async function startEditing() {
+    const view = renderMessage({ message: message({ body: "Hi" }) })
+    await view.user.click(
+      await screen.findByRole("button", { name: "Comment actions" })
+    )
+    await view.user.click(await screen.findByRole("menuitem", { name: "Edit" }))
+    return {
+      ...view,
+      field: screen.getByRole("textbox", { name: "Edit comment" }),
+    }
+  }
+
+  it("picks a person typed after @ with the keyboard", async () => {
+    const { sent } = serveApi(routes)
+    const { user, field } = await startEditing()
+    await user.type(field, " @Gr")
+    expect(
+      await screen.findByRole("option", { name: /Grace/ })
+    ).toBeInTheDocument()
+    await user.keyboard("{ArrowDown}{ArrowUp}{Enter}")
+    await waitFor(() => expect(field).toHaveValue("Hi @Grace "))
+    await user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(sent.at(-1)?.body).toEqual({ body: `Hi @[Grace](user:${grace})` })
+    )
+  })
+
+  it("finds people on the server and closes on Escape", async () => {
+    serveApi(routes)
+    const { user, field } = await startEditing()
+    await user.type(field, " @L")
+    expect(
+      await screen.findByRole("option", { name: /Lin/ })
+    ).toHaveTextContent("lin@example.com")
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull())
+    expect(
+      screen.getByRole("form", { name: "Edit this comment" })
+    ).toBeInTheDocument()
+    await user.type(field, " @zzz ")
+    await waitFor(() => expect(screen.queryByRole("option")).toBeNull())
+  })
+
+  it("picks a person from the mention button's search", async () => {
+    serveApi(routes)
+    const { user, field } = await startEditing()
+    await user.click(
+      screen.getByRole("combobox", { name: "Mention a person or an agent" })
+    )
+    const search = await screen.findByRole("combobox", {
+      name: "Search people and agents",
+    })
+    await user.type(search, "Li")
+    await user.click(await screen.findByRole("option", { name: /Lin/ }))
+    await waitFor(() => expect(field).toHaveValue("Hi @Lin "))
+    await waitFor(() => expect(field).toHaveFocus())
+  })
+})
+
+describe("small comment pieces", () => {
+  it("says what a mention started", async () => {
+    serveApi({})
+    const { rerender } = renderAuthed(
+      <RunStarted
+        run={null}
+        refusal={{
+          code: "agent_unavailable",
+          message: "no model is connected",
+        }}
+        agentName="Agent"
+      />
+    )
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "No model is connected."
+    )
+    rerender(<RunStarted run={null} refusal={null} agentName="Agent" />)
+  })
+
+  it("renders nothing when nothing started", async () => {
+    const { container } = renderAuthed(
+      <RunStarted run={null} refusal={null} agentName="Agent" />
+    )
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it("opens the activity on a panel from its comment badge", async () => {
+    const { user, router } = renderAuthed(
+      <>
+        <PanelCommentBadge panelId="p1" title="CPU" count={2} />
+        <PanelCommentBadge panelId="p2" title="RAM" count={0} />
+      </>,
+      { path: "/d/$dashboardId/{-$slug}", url: "/d/d1?edit=query&panel=p9" }
+    )
+    await user.click(
+      await screen.findByRole("button", { name: "2 open comments on CPU" })
+    )
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ panel: "p1" })
+    )
+    expect(useActivityStore.getState().open).toBe(true)
+    expect(screen.queryByRole("button", { name: /RAM/ })).toBeNull()
+  })
+})
+
+describe("thread requests", () => {
+  const target = "dashboard:d1"
+  const sentBody = fixture(componentSchemas.ThreadSent, {
+    thread: { id: "t1" },
+    message: {
+      id: "m1",
+      thread_id: "t1",
+      run: { id: run, status: "queued", assigned_kind: "builtin" },
+    },
+    to: "agent",
+    replayed: false,
+  })
+
+  function hooks(routes: Routes) {
+    const api = serveApi(routes)
+    const queryClient = testQueryClient()
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+    const view = renderHook(
+      () => ({
+        threads: useThreads(target),
+        open: useOpenThread(target),
+        reply: useReplyToThread("observation:o1"),
+        apply: useApplySuggestedChange(target),
+        status: useSetThreadStatus(target),
+        read: useMarkThreadRead(target),
+        agents: useMentionableAgents(),
+      }),
+      { wrapper }
+    )
+    return { ...api, ...view, queryClient }
+  }
+
+  const page = (cursor: string | null, id: string) => ({
+    threads: [
+      fixture(componentSchemas.Thread, { id, status: "open", unread: true }),
+    ],
+    messages: [],
+    next_cursor: cursor,
+    can_comment: true,
+  })
+
+  it("loads every page of threads and sends what a person writes", async () => {
+    const { result, sent, calls } = hooks({
+      "GET /threads": ({ url }: Request) =>
+        new URL(url).searchParams.get("cursor") === null
+          ? page("c2", "t1")
+          : page(null, "t2"),
+      "POST /threads": sentBody,
+      "POST /threads/t1/messages": sentBody,
+      "POST /threads/t1/apply": sentBody,
+      "POST /threads/t1/resolve": {
+        thread: { ...page(null, "t1").threads[0], status: "resolved" },
+      },
+      "POST /threads/t1/reopen": problem(500, "internal"),
+      "POST /threads/t1/read": null,
+      "GET /agent": fixture(componentSchemas.AgentInfo, { available: true }),
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {
+        connected: [{ grant_id: "g1", client_name: "Cursor" }],
+        service_accounts: [],
+      }),
+    })
+    await waitFor(() => expect(result.current.threads.threads).toHaveLength(2))
+    expect(result.current.threads.canComment).toBe(true)
+    await waitFor(() =>
+      expect(result.current.agents.map((agent) => agent.name)).toEqual([
+        "Observe Agent",
+        "Cursor",
+      ])
+    )
+
+    await act(() =>
+      result.current.open.mutateAsync({
+        body: "Hi",
+        to: "agent",
+        clientId: "c1",
+        version: 4,
+        panelId: "p1",
+        blockId: "b1",
+        anchor: { kind: "position", pos: { x: 0, y: 0 } },
+        timeZone: "UTC",
+        model: "m",
+      })
+    )
+    await act(() => result.current.open.mutateAsync({ body: "Bare" }))
+    await act(() =>
+      result.current.reply.mutateAsync({
+        threadId: "t1",
+        body: "Re",
+        to: "everyone",
+        clientId: "c2",
+        blockId: "b1",
+        replyToId: "m0",
+        timeZone: "UTC",
+        model: "m",
+      })
+    )
+    await act(() =>
+      result.current.reply.mutateAsync({ threadId: "t1", body: "Bare" })
+    )
+    await act(() =>
+      result.current.apply.mutateAsync({ threadId: "t1", findingId: "f1" })
+    )
+    expect(calls("POST", "/threads").map((request) => request.body)).toEqual([
+      {
+        target,
+        body: "Hi",
+        to: "agent",
+        client_id: "c1",
+        version: 4,
+        panel_id: "p1",
+        block_id: "b1",
+        anchor: { kind: "position", pos: { x: 0, y: 0 } },
+        time_zone: "UTC",
+        model: "m",
+      },
+      { target, body: "Bare" },
+    ])
+    expect(
+      calls("POST", "/threads/t1/messages").map((request) => request.body)
+    ).toEqual([
+      {
+        body: "Re",
+        to: "everyone",
+        client_id: "c2",
+        block_id: "b1",
+        reply_to_id: "m0",
+        time_zone: "UTC",
+        model: "m",
+      },
+      { body: "Bare" },
+    ])
+    expect(calls("POST", "/threads/t1/apply")[0]?.body).toEqual({
+      finding_id: "f1",
+    })
+
+    await act(() => result.current.read.mutateAsync("t1"))
+    await waitFor(() =>
+      expect(
+        result.current.threads.threads.find((each) => each.thread.id === "t1")
+          ?.thread.unread
+      ).toBe(false)
+    )
+    await act(() =>
+      result.current.status.mutateAsync({ threadId: "t1", status: "resolved" })
+    )
+    await act(async () => {
+      await result.current.status
+        .mutateAsync({ threadId: "t1", status: "open" })
+        .catch(() => undefined)
+    })
+    expect(toast.error).toHaveBeenCalledWith("Could not update the thread")
+    expect(sent.some((request) => request.path === "/threads/t1/reopen")).toBe(
+      true
+    )
+  })
+})

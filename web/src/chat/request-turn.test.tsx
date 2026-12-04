@@ -1,416 +1,543 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { componentSchemas } from "@/api/schema.zod.gen"
-import { completing, fixture } from "@/test/api-fixtures"
-import { redactedRun } from "@/test/agent-request"
-import { renderWithProviders } from "@/test/render"
+import { Toaster } from "@/components/ui/sonner"
+import type { Finding } from "@/findings/queries"
+import type { ObserveRequest } from "@/observe/queries"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import {
+  editor,
+  fakeApi,
+  problem,
+  renderSignedIn,
+  respond,
+} from "@/test/signed-in"
 
-import { RequestTurn, workingText, type TurnSummary } from "./request-turn"
+import { RequestTurn, workingText } from "./request-turn"
 
-const fetchMock = vi.hoisted(() => vi.fn())
+const started = "2026-11-25T14:00:00Z"
+const finished = "2026-11-25T14:01:05Z"
 
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  useRouteContext: () => ({ principal: { id: "viewer-1" } }),
-}))
-
-const failed: TurnSummary = {
-  id: "a77cc709-1b2c-4d3e-8f4a-5b6c7d8e9f01",
-  intent: "apply",
-  investigation: false,
-  redacted: false,
-  base_version: 1,
-  comment_id: null,
-  prompt: "Add a latency panel",
-  status: "failed",
-  state: "failed",
-  result_kind: "none",
-  allowed_actions: ["retry"],
-  dashboard_id: null,
-  result_version: null,
-  error: "the agent stopped",
-  panel_id: null,
-  requested_by: { id: "someone-else", name: "Grace" },
-  created_at: "2026-11-06T10:00:00Z",
-  started_at: "2026-11-06T10:00:01Z",
-  finished_at: "2026-11-06T10:01:00Z",
-  failure_code: "no_progress",
-  build: null,
-  build_saved_at: null,
-  continues_id: null,
-  continued_by: null,
-  retried_by: null,
-  continue_note: null,
+function run(patch: Partially<ObserveRequest> = {}): ObserveRequest {
+  return fixture(componentSchemas.AgentRequest, {
+    id: "r1",
+    kind: "build",
+    title: "Checkout health",
+    prompt: "Build a checkout dashboard",
+    intent: "ask",
+    investigation: false,
+    base_version: null,
+    comment_id: null,
+    panel_id: null,
+    dashboard_id: null,
+    chat_id: "c1",
+    status: "succeeded",
+    state: "succeeded",
+    result_kind: "none",
+    result_version: null,
+    allowed_actions: [],
+    build: null,
+    build_saved_at: null,
+    steps: [],
+    live_text: null,
+    usage: null,
+    error: null,
+    failure_code: null,
+    continues_id: null,
+    continued_by: null,
+    retried_by: null,
+    continue_note: null,
+    proposal_id: null,
+    queue_position: null,
+    can_cancel: false,
+    read_only: false,
+    redacted: false,
+    finding: null,
+    settled: null,
+    shared_thread_id: null,
+    subject_observation_id: null,
+    conclude_requested_at: null,
+    requested_by: { kind: "user", id: editor.id, name: editor.name },
+    created_at: started,
+    started_at: started,
+    finished_at: finished,
+    from: "2026-11-25T13:00:00Z",
+    to: "2026-11-25T14:00:00Z",
+    as_of: null,
+    scope: null,
+    ...patch,
+  })
 }
 
-function renderTurn(summary: TurnSummary) {
-  return renderWithProviders(
-    <RequestTurn summary={summary} loadSteps={false} onRetried={vi.fn()} />,
-    { route: { path: "/", url: "/" } }
+function step(patch: Partially<ObserveRequest["steps"][number]> = {}) {
+  return fixture(componentSchemas.AgentStep, {
+    at: started,
+    phase: "query",
+    tool: "query",
+    status: "ok",
+    message: "Queried the error rate",
+    duration_ms: 1200,
+    ...patch,
+  })
+}
+
+function finding(patch: Partially<Finding> = {}): Finding {
+  return fixture(componentSchemas.Finding, {
+    id: "f1",
+    agent_request_id: "r1",
+    observation_id: null,
+    title: "Checkout errors",
+    markdown: "Checkout fails since the deploy.",
+    from: "2026-11-25T13:00:00Z",
+    to: "2026-11-25T14:00:00Z",
+    suggested_change: null,
+    ask_on: null,
+    claims: [
+      {
+        text: "Errors rose after the 14:02 deploy.",
+        figures: [],
+        evidence: [],
+        inferred: true,
+      },
+    ],
+    ...patch,
+  })
+}
+
+const spec = {
+  specVersion: "0",
+  title: "Checkout",
+  time: { from: "now-1h", to: "now" },
+  panels: [
+    {
+      id: "a",
+      type: "timeseries",
+      title: "Error rate",
+      gridPos: { x: 0, y: 0, w: 12, h: 8 },
+      datasource: { uid: "prom" },
+      queries: [{ refId: "A", expr: "up" }],
+    },
+  ],
+}
+
+function turn(
+  request: ObserveRequest,
+  props: Partial<Parameters<typeof RequestTurn>[0]> = {}
+) {
+  return (
+    <>
+      <Toaster />
+      <RequestTurn
+        summary={request}
+        loadSteps
+        onRetried={() => undefined}
+        {...props}
+      />
+    </>
   )
 }
 
-beforeEach(() => {
-  fetchMock.mockReset()
-  vi.stubGlobal("fetch", completing(fetchMock))
-  return () => vi.unstubAllGlobals()
-})
-
 describe("RequestTurn", () => {
-  it("offers Try again to a failed turn from its summary without loading the request", async () => {
-    renderTurn(failed)
-    expect(
-      await screen.findByRole("button", { name: "Try again" })
-    ).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-
-  it("offers no Try again when the summary allows none", async () => {
-    renderTurn({ ...failed, allowed_actions: [] })
-    expect(await screen.findByRole("alert")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
-    expect(fetchMock).not.toHaveBeenCalled()
-  })
-})
-
-describe("RequestTurn with a build saved before the run finished", () => {
-  const saved: TurnSummary = {
-    ...failed,
-    requested_by: { id: "viewer-1", name: "Ada" },
-    dashboard_id: "d1",
-    result_kind: "partial_version",
-    result_version: 1,
-    allowed_actions: [],
-    build: null,
-  }
-
-  beforeEach(() => {
-    fetchMock.mockImplementation(() =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify({
-            dashboard: { id: "d1" },
-            version: {
-              version: 1,
-              summary: "5 of 8 panels",
-              spec: {
-                specVersion: "0",
-                title: "Shop",
-                time: { from: "now-1h", to: "now" },
-                panels: [],
-              },
-            },
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-      )
-    )
-  })
-
-  it("offers Add the missing panels while it is the latest turn", async () => {
-    renderWithProviders(
-      <RequestTurn summary={saved} loadSteps onRetried={vi.fn()} latest />,
-      { route: { path: "/", url: "/" } }
-    )
-    expect(
-      await screen.findByRole("button", { name: "Add the missing panels" })
-    ).toBeInTheDocument()
-  })
-
-  it("drops the button once a later turn exists", async () => {
-    renderWithProviders(
-      <RequestTurn
-        summary={saved}
-        loadSteps
-        onRetried={vi.fn()}
-        latest={false}
-      />,
-      { route: { path: "/", url: "/" } }
-    )
-    expect(
-      await screen.findByText(/saved before the run finished/)
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole("button", { name: "Add the missing panels" })
-    ).toBeNull()
-  })
-})
-
-describe("RequestTurn while a run settles", () => {
-  const answered: TurnSummary = {
-    ...failed,
-    intent: "apply",
-    base_version: null,
-    comment_id: null,
-    status: "succeeded",
-    state: "succeeded",
-    result_kind: "observation",
-    allowed_actions: [],
-    failure_code: null,
-    error: null,
-  }
-
-  function serve(detail: object) {
-    fetchMock.mockImplementation(() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ request: detail }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
-    )
-  }
-
-  it("does not describe a stale running read as a run with no steps", async () => {
-    serve({
-      ...answered,
+  it("shows a running build with its panels so far and the agent's words as plain text", async () => {
+    const live = run({
       status: "running",
       state: "running",
-      steps: [],
-      finding: null,
+      finished_at: null,
+      build: { saves: 1, panels: 1, planned_panels: 3, title: "Checkout" },
+      steps: [step(), step({ status: "error", message: "Query failed" })],
+      live_text: 'Looking at <b>errors</b> <img src=x onerror="alert(1)">',
     })
-    renderTurn(answered)
+    fakeApi({
+      "GET /observe/r1": { request: live },
+      "GET /observe/r1/build": {
+        build: fixture(componentSchemas.AgentBuild, {
+          request_id: "r1",
+          saves: 1,
+          panels: 1,
+          planned_panels: 3,
+          spec,
+        }),
+      },
+    })
+    await renderSignedIn(turn(live))
+
+    const section = screen.getByRole("region", { name: /^Request / })
+    expect(section).toHaveAttribute("aria-busy", "true")
     expect(
-      await screen.findByRole("button", { name: "Steps" })
+      await screen.findByRole("link", { name: "Open build" })
+    ).toHaveAttribute("href", "/b/r1")
+    expect(
+      await screen.findByText(
+        'Looking at <b>errors</b> <img src=x onerror="alert(1)">'
+      )
     ).toBeInTheDocument()
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(screen.queryByText("No steps recorded")).toBeNull()
-    expect(screen.queryByText(/finished without a dashboard/)).toBeNull()
+    expect(section.querySelector("b, img")).toBeNull()
+    expect(
+      within(section).getByRole("list", { name: "Progress" })
+    ).toBeInTheDocument()
   })
 
-  it("offers Re-run once, on the answer card", async () => {
-    const detail = redactedRun({
-      id: "c4d5e6f7-1b2c-4d3e-8f4a-5b6c7d8e9f09",
-      kind: "build",
-      redacted: false,
+  it("links a finished build to the version it saved", async () => {
+    const done = run({
+      dashboard_id: "d1",
+      result_kind: "version",
+      result_version: 2,
+      steps: [step()],
+    })
+    fakeApi({
+      "GET /observe/r1": { request: done },
+      "GET /dashboards/d1/versions/2": fixture(
+        componentSchemas.DashboardWithVersion,
+        {
+          dashboard: { id: "d1", title: "Checkout" },
+          version: { version: 2, spec },
+        }
+      ),
+    })
+    const { user } = await renderSignedIn(turn(done))
+
+    expect(await screen.findByText(/Saved as version 2/)).toBeInTheDocument()
+    expect(screen.getByText(/^1 panel/)).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Open dashboard" })
+    ).toHaveAttribute("href", expect.stringContaining("/d/d1"))
+    const details = screen.getByRole("group")
+    await user.click(
+      within(details).getByText(/1 step/, { selector: "summary" })
+    )
+    expect(
+      await screen.findByText(/Queried the error rate/)
+    ).toBeInTheDocument()
+  })
+
+  it("offers to add the panels a saved part of a build is missing", async () => {
+    const partial = run({
+      status: "failed",
+      state: "failed",
+      dashboard_id: "d1",
+      result_kind: "partial_version",
+      result_version: 3,
+      build_saved_at: finished,
+      failure_code: "run_timeout",
+    })
+    const api = fakeApi({
+      "GET /observe/r1": { request: partial },
+      "GET /dashboards/d1/versions/3": fixture(
+        componentSchemas.DashboardWithVersion,
+        {
+          dashboard: { id: "d1", title: "Checkout" },
+          version: { version: 3, spec, summary: "Saved 1 of 4 panels" },
+        }
+      ),
+      "POST /observe": { request: run({ id: "r2" }) },
+    })
+    const { user, router } = await renderSignedIn(turn(partial))
+    expect(
+      screen.getByText("You saved what was built as version 3.")
+    ).toBeVisible()
+    expect(
+      await screen.findByText(
+        /^1 of 4 panels.*, saved before the run finished$/
+      )
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "Add the missing panels" })
+    )
+    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r2"))
+    expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+      kind: "revise",
+      dashboard_id: "d1",
+      prompt: expect.stringMatching(
+        /^Add the panels that are still missing/
+      ) as string,
+    })
+  })
+
+  it("explains a failed build and tries it again in a new run", async () => {
+    const failed = run({
+      status: "failed",
+      state: "failed",
       dashboard_id: null,
-      status: "succeeded",
-      state: "succeeded",
+      build: { saves: 1, panels: 1, planned_panels: 3, title: "Checkout" },
+      failure_code: "run_timeout",
+      error: "context deadline exceeded",
+      allowed_actions: ["retry", "keep_build"],
+      steps: [step(), step()],
+    })
+    const api = fakeApi({
+      "GET /observe/r1": { request: failed },
+      "GET /observe/r1/build": {
+        build: fixture(componentSchemas.AgentBuild, {
+          request_id: "r1",
+          saves: 1,
+          spec,
+        }),
+      },
+      "POST /observe/r1/retry": respond(202, { request: run({ id: "r2" }) }),
+      "POST /observe/r1/build/save": problem(409, "version_conflict"),
+    })
+    const { user, router } = await renderSignedIn(turn(failed))
+
+    const alert = await screen.findByText(
+      /The run reached the server's time limit after step 2/
+    )
+    expect(alert).toBeVisible()
+    expect(screen.getByText("The dashboard could not be built.")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Details" }))
+    expect(screen.getByText("Context deadline exceeded.")).toBeVisible()
+    expect(screen.getByText("Code run_timeout")).toBeVisible()
+
+    await user.click(
+      screen.getByRole("button", { name: "Save what was built" })
+    )
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe/r1/build/save")).toHaveLength(1)
+    )
+    expect(screen.getByText("Saves to your My Dashboards.")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/c/r2"))
+  })
+
+  it("links a failed run to the run that continued it", async () => {
+    const failed = run({
+      status: "failed",
+      state: "failed",
+      failure_code: "budget_exhausted",
+      continued_by: "r7",
+      retried_by: "r8",
+    })
+    fakeApi({ "GET /observe/r1": { request: failed } })
+    await renderSignedIn(turn(failed))
+    expect(
+      await screen.findByRole("link", { name: "Continued in a new run" })
+    ).toHaveAttribute("href", "/c/r7")
+    expect(
+      screen.getByRole("link", { name: "Tried again in a new run" })
+    ).toHaveAttribute("href", "/c/r8")
+  })
+
+  it("says the requester stopped the run", async () => {
+    const stopped = run({
+      status: "failed",
+      state: "canceled",
+      failure_code: "canceled",
+    })
+    fakeApi({ "GET /observe/r1": { request: stopped } })
+    await renderSignedIn(turn(stopped))
+    expect(await screen.findByText("You stopped this run.")).toBeVisible()
+  })
+
+  it("links an admin to the spend limit that stopped a run", async () => {
+    const limited = run({
+      status: "failed",
+      state: "failed",
+      failure_code: "daily_spend_limit",
+      daily_spend_limit_usd: 10,
+    })
+    fakeApi({ "GET /observe/r1": { request: limited } })
+    await renderSignedIn(turn(limited), {
+      principal: { ...editor, role: "admin" },
+    })
+    expect(
+      await screen.findByText(/daily agent spend limit \(\$10\.00\)/)
+    ).toBeVisible()
+    expect(screen.getByRole("link", { name: "Open settings" })).toHaveAttribute(
+      "href",
+      "/settings#server"
+    )
+  })
+
+  it("renders a chat-only answer from the run, not from an observation", async () => {
+    const answered = run({
+      kind: "build",
       result_kind: "answer",
-      allowed_actions: ["rerun"],
-      requested_by: { kind: "user", id: "viewer-1", name: "Ada" },
-      finished_at: "2026-11-21T10:01:00Z",
-      finding: fixture(componentSchemas.Finding, {
-        id: "f1",
-        title: "Checkout",
-        markdown: "Checkout is fine.",
-        from: "2026-11-21T09:00:00Z",
-        to: "2026-11-21T10:00:00Z",
+      finding: finding(),
+      steps: [step()],
+    })
+    const api = fakeApi({ "GET /observe/r1": { request: answered } })
+    await renderSignedIn(turn(answered))
+    expect(
+      await screen.findByText("Errors rose after the 14:02 deploy.")
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Create observation" })
+    ).toBeVisible()
+    expect(api.requests.map((request) => request.path)).not.toContain(
+      "/observations/"
+    )
+    expect(
+      api.requests.every((request) => !request.path.startsWith("/observations"))
+    ).toBe(true)
+  })
+
+  it("says a finished ask found nothing it can show", async () => {
+    const none = run({
+      kind: "investigate",
+      result_kind: "none",
+      investigation: true,
+      steps: [step()],
+    })
+    fakeApi({ "GET /observe/r1": { request: none } })
+    await renderSignedIn(turn(none))
+    expect(
+      await screen.findByText("The run finished without a finding.")
+    ).toBeVisible()
+  })
+
+  it("follows a running investigation step by step", async () => {
+    const investigating = run({
+      kind: "investigate",
+      investigation: true,
+      status: "running",
+      state: "running",
+      finished_at: null,
+      can_cancel: true,
+      allowed_actions: ["cancel", "conclude"],
+      live_text: "First line\n\nChecking the <script>deploy</script> log\n",
+      steps: [
+        step(),
+        step({ phase: "ledger", tool: "ledger", message: "H1 opened" }),
+      ],
+      usage: fixture(componentSchemas.AgentUsage, {
+        stage: "test",
+        hypotheses: [],
+        cost_usd: 0.42,
       }),
     })
-    serve(detail)
-    renderTurn({ ...answered, ...detail })
+    fakeApi({ "GET /observe/r1": { request: investigating } })
+    await renderSignedIn(turn(investigating))
     expect(
-      await screen.findByRole("button", { name: "Re-run" })
-    ).toBeInTheDocument()
-    expect(screen.getAllByRole("button", { name: "Re-run" })).toHaveLength(1)
+      await screen.findByText("Checking the <script>deploy</script> log")
+    ).toBeVisible()
+    expect(document.querySelector("section script")).toBeNull()
+    expect(screen.getByRole("button", { name: /Conclude/ })).toBeVisible()
+    expect(screen.getByText("Last steps")).toBeVisible()
   })
 
-  it("puts the versions in the newest card's header, folds the older run and swaps the answer for Compare", async () => {
-    const older = "c4d5e6f7-1b2c-4d3e-8f4a-5b6c7d8e9f10"
-    const newer = "c4d5e6f7-1b2c-4d3e-8f4a-5b6c7d8e9f11"
-    const versions = [
-      {
-        id: older,
-        state: "succeeded" as const,
-        from: "2026-11-20T09:00:00Z",
-        to: "2026-11-20T10:00:00Z",
-        as_of: null,
-        created_at: "2026-11-21T09:00:00Z",
-      },
-      {
-        id: newer,
-        state: "succeeded" as const,
-        from: "2026-11-21T09:00:00Z",
-        to: "2026-11-21T10:00:00Z",
-        as_of: null,
-        created_at: "2026-11-21T10:00:00Z",
-      },
-    ]
-    const run = (id: string) =>
-      redactedRun({
-        id,
-        kind: "build",
-        redacted: false,
-        dashboard_id: null,
-        status: "succeeded",
-        state: "succeeded",
-        result_kind: "answer",
-        requested_by: { kind: "user", id: "viewer-1", name: "Ada" },
-        finished_at: "2026-11-21T10:01:00Z",
-        allowed_actions: ["rerun"],
-        versions,
-        finding: fixture(componentSchemas.Finding, {
-          id: `f-${id}`,
-          title: "Checkout",
-          markdown: "Checkout is fine.",
-          from: "2026-11-21T09:00:00Z",
-          to: "2026-11-21T10:00:00Z",
-        }),
-      })
-    fetchMock.mockImplementation((input: Request | string) => {
-      const path = new URL(
-        input instanceof Request ? input.url : input,
-        "http://localhost"
-      ).pathname
-      const body = { request: run(path.endsWith(older) ? older : newer) }
-      return Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
+  it("opens the steps of a finished investigation and copies its id", async () => {
+    const done = run({
+      kind: "investigate",
+      investigation: true,
+      result_kind: "observation",
+      finding: finding({ observation_id: "o1" }),
+      steps: [step()],
     })
-    const { container } = renderTurn({ ...answered, ...run(older) })
-    await waitFor(() => expect(container).toBeEmptyDOMElement())
-    const { user } = renderTurn({ ...answered, ...run(newer) })
-    const tabs = await screen.findByRole("tablist", { name: "Versions" })
-    expect(within(tabs).getAllByRole("tab")).toHaveLength(3)
-    expect(screen.getByText("2 runs of this question")).toBeInTheDocument()
-    expect(await screen.findByText("Checkout is fine.")).toBeInTheDocument()
-
-    await user.click(within(tabs).getByRole("tab", { name: "Compare" }))
-    expect(screen.queryByText("Checkout is fine.")).toBeNull()
-    expect(screen.getByRole("button", { name: "Re-run" })).toBeInTheDocument()
-  })
-
-  it("waits for the answer instead of saying nothing was produced", async () => {
-    serve({ ...answered, steps: [{ id: "s1" }], finding: null })
-    renderTurn(answered)
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(screen.queryByText(/finished without a dashboard/)).toBeNull()
-  })
-})
-
-const build: TurnSummary["build"] = {
-  saves: 1,
-  panels: 1,
-  planned_panels: 4,
-  title: "Checkout",
-  updated_at: "2026-11-06T10:00:30Z",
-}
-
-describe("RequestTurn moving the chat page with its run", () => {
-  const requestId = "b1c2d3e4-1b2c-4d3e-8f4a-5b6c7d8e9f02"
-  const dashboardId = "d1c2d3e4-1b2c-4d3e-8f4a-5b6c7d8e9f03"
-  const chatId = "c1c2d3e4-1b2c-4d3e-8f4a-5b6c7d8e9f04"
-  const queued: TurnSummary = {
-    ...failed,
-    id: requestId,
-    intent: "ask",
-    base_version: null,
-    requested_by: { id: "viewer-1", name: "Ada" },
-    status: "queued",
-    state: "queued",
-    allowed_actions: [],
-    error: null,
-    failure_code: null,
-    finished_at: null,
-  }
-
-  function serveRun(run: object) {
-    fetchMock.mockImplementation((input: Request | string) => {
-      const path = new URL(
-        input instanceof Request ? input.url : input,
-        "http://localhost"
-      ).pathname
-      const body = path.startsWith("/api/v1/chats/")
-        ? { chat: { id: chatId, dashboard_id: dashboardId }, turns: [] }
-        : { request: { ...queued, steps: [], chat_id: chatId, ...run } }
-      return Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        })
-      )
+    fakeApi({
+      "GET /observe/r1": { request: done },
+      "GET /observations/o1": fixture(componentSchemas.ObservationEnvelope, {
+        observation: { id: "o1", pinned: false, can_pin: true },
+      }),
     })
-  }
+    const { user } = await renderSignedIn(turn(done))
+    const steps = await screen.findByRole("button", { name: "Steps" })
+    await user.click(steps)
+    expect(steps).toHaveAttribute("aria-expanded", "true")
 
-  function renderOnChatPage(summary: TurnSummary) {
-    return renderWithProviders(
-      <RequestTurn summary={summary} loadSteps={false} onRetried={vi.fn()} />,
-      {
-        route: {
-          path: "/c/$requestId",
-          url: `/c/${requestId}`,
-        },
-      }
+    const writeText = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    })
+    await user.click(screen.getByRole("button", { name: "Run actions" }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copy request ID" })
     )
-  }
-
-  it("opens the build page when the run it watched saves a first panel", async () => {
-    serveRun({ status: "running", state: "running", build })
-    const { router } = renderOnChatPage(queued)
-    await waitFor(() =>
-      expect(router?.state.location.pathname).toBe(`/b/${requestId}`)
-    )
+    expect(writeText).toHaveBeenCalledWith("r1")
+    expect(await screen.findByText("Request ID copied.")).toBeInTheDocument()
   })
 
-  it("opens the saved dashboard with its chat when the run it watched finished a build", async () => {
-    serveRun({
-      status: "succeeded",
-      state: "succeeded",
-      intent: "apply",
+  it("edits the request of a finished ask", async () => {
+    const done = run({
+      kind: "build",
       result_kind: "answer",
-      result_version: 1,
-      dashboard_id: dashboardId,
+      finding: finding(),
+      steps: [step()],
     })
-    const { router } = renderOnChatPage(queued)
-    await waitFor(() =>
-      expect(router?.state.location.pathname).toMatch(
-        new RegExp(`^/d/${dashboardId}`)
-      )
+    fakeApi({ "GET /observe/r1": { request: done } })
+    const { user } = await renderSignedIn(
+      turn(done, {
+        edit: {
+          chatId: "c1",
+          subject: null,
+          disabled: false,
+          onSent: () => undefined,
+        },
+      })
     )
-    expect(router?.state.location.search).toEqual({
-      tab: "chat",
-      chat: chatId,
-    })
+    await user.click(await screen.findByRole("button", { name: "Run actions" }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Edit the request" })
+    )
+    expect(screen.getByRole("textbox")).toHaveValue(
+      "Build a checkout dashboard"
+    )
   })
 
-  it("stays on a chat page the person opened while the build runs", async () => {
-    serveRun({ status: "running", state: "running", build })
-    const { router } = renderOnChatPage({
-      ...queued,
+  it("says progress stopped when the run can no longer be read", async () => {
+    const running = run({
       status: "running",
       state: "running",
-      build,
+      finished_at: null,
     })
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise((settle) => setTimeout(settle, 20))
-    expect(router?.state.location.pathname).toBe(`/c/${requestId}`)
+    fakeApi({ "GET /observe/r1": problem(403, "forbidden", "not allowed") })
+    await renderSignedIn(turn(running))
+    expect(
+      await screen.findByText(/Progress stopped updating\. Not allowed\./)
+    ).toBeVisible()
   })
 
-  it("keeps an answer on the chat page", async () => {
-    serveRun({
-      status: "succeeded",
-      state: "succeeded",
-      result_kind: "answer",
-      finding: null,
+  it("shows a queued build's place in line", async () => {
+    const queued = run({
+      status: "queued",
+      state: "queued",
+      started_at: null,
+      finished_at: null,
+      queue_position: 2,
     })
-    const { router } = renderOnChatPage(queued)
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    await new Promise((settle) => setTimeout(settle, 20))
-    expect(router?.state.location.pathname).toBe(`/c/${requestId}`)
+    fakeApi({ "GET /observe/r1": { request: queued } })
+    await renderSignedIn(turn(queued))
+    expect(await screen.findByText("Queued, position 2")).toBeInTheDocument()
+  })
+
+  it("marks a request sent from the dashboard and one that continues another", async () => {
+    const continued = run({
+      intent: "apply",
+      base_version: 3,
+      comment_id: "m1",
+      dashboard_id: "d1",
+      continues_id: "r0",
+      continue_note: "More panels please",
+      result_kind: "proposal",
+      proposal_id: "p1",
+      status: "succeeded",
+    })
+    fakeApi({
+      "GET /observe/r1": { request: continued },
+      "GET /proposals/p1": problem(404, "not_found"),
+    })
+    await renderSignedIn(turn(continued))
+    expect(screen.getByText("Sent from the dashboard")).toBeVisible()
+    expect(screen.getByText("Continues an earlier run")).toBeVisible()
+    expect(screen.getByText("More panels please")).toBeVisible()
   })
 })
 
 describe("workingText", () => {
-  it("does not promise a dashboard before one is being built", () => {
-    expect(workingText({ dashboard_id: null, build: null }, undefined)).toBe(
-      "Working on your request"
-    )
-  })
-
-  it("names the dashboard being built or revised", () => {
-    expect(workingText({ dashboard_id: null, build }, undefined)).toBe(
-      "Building the dashboard"
-    )
-    expect(workingText({ dashboard_id: "d1", build: null }, undefined)).toBe(
-      "Revising the dashboard"
-    )
-    expect(workingText({ dashboard_id: "d1", build: null }, "Checkout")).toBe(
-      "Revising Checkout"
-    )
+  it.each([
+    [{ dashboard_id: null, build: null }, "Checkout", "Revising Checkout"],
+    [{ dashboard_id: "d1", build: null }, undefined, "Revising the dashboard"],
+    [{ dashboard_id: null, build: null }, undefined, "Working on your request"],
+    [
+      {
+        dashboard_id: null,
+        build: { saves: 0, panels: 0, planned_panels: null, title: null },
+      },
+      undefined,
+      "Building the dashboard",
+    ],
+  ])("words %j on %s", (request, title, text) => {
+    expect(workingText(request as never, title)).toBe(text)
   })
 })

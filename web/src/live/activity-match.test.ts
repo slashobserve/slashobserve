@@ -1,135 +1,110 @@
 import { describe, expect, it } from "vitest"
 
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+
 import {
   matchesActivityFilter,
   touchesObservation,
   type ActivityEvent,
 } from "./activity-match"
 
-const observation = {
-  id: "o1",
-  thread_id: "t1",
-  blocks: [{ run_id: null }, { run_id: "r1" }],
-}
-
-function event(
-  kind: ActivityEvent["target"]["kind"],
-  id: string,
-  extra: Partial<Pick<ActivityEvent, "actor" | "data">> = {}
-) {
+function activity(patch: Partial<ActivityEvent> = {}): ActivityEvent {
   return {
-    seq: 1,
-    type: "observation.updated",
-    target: { kind, id },
-    dashboard_id: null,
-    folder_id: null,
-    actor: { run_id: null } as ActivityEvent["actor"],
-    data: {},
-    ...extra,
-    created_at: "2026-11-12T10:00:00Z",
-  } satisfies ActivityEvent
+    ...fixture(componentSchemas.ActivityEvent, {
+      seq: 1,
+      type: "dashboard.created",
+      target: { kind: "dashboard", id: "d1" },
+      folder_id: "f1",
+      actor: { kind: "user", id: "u1", name: "Ada", label: "Ada" },
+    }),
+    ...patch,
+  }
 }
 
-function namesObservation(id: string) {
-  return {
-    object: { kind: "observation", id },
-  } as unknown as ActivityEvent["data"]
-}
-
-describe("touchesObservation", () => {
+describe("matchesActivityFilter", () => {
   it.each([
-    ["the observation itself", event("observation", "o1"), "observation"],
-    ["a run that is a block of the page", event("run", "r1"), "observation"],
-    ["the observation's thread", event("thread", "t1"), "discussion"],
-    ["another observation", event("observation", "o2"), null],
-    ["an unrelated thread", event("thread", "t2"), null],
-    ["a run that is not on the page", event("run", "r2"), null],
-    ["a dashboard with the same id", event("dashboard", "o1"), null],
-  ])("matches %s", (_, activity, expected) => {
-    expect(touchesObservation(activity, observation)).toBe(expected)
-  })
-
-  it("ignores threads while the observation has no discussion yet", () => {
-    expect(
-      touchesObservation(event("thread", "t1"), {
-        id: "o1",
-        thread_id: null,
-        blocks: undefined,
-      })
-    ).toBeNull()
-  })
-
-  it("ignores runs when the blocks are not loaded", () => {
-    expect(
-      touchesObservation(event("run", "r1"), {
-        id: "o1",
-        thread_id: null,
-        blocks: undefined,
-      })
-    ).toBeNull()
-  })
-
-  it("matches a thread event by the observation it names when the page has no thread yet", () => {
-    const named = event("thread", "t9", {
-      data: namesObservation("o1"),
-    })
-    expect(
-      touchesObservation(named, { id: "o1", thread_id: null, blocks: [] })
-    ).toBe("discussion")
-  })
-
-  it("ignores a thread event that names another observation", () => {
-    const named = event("thread", "t9", {
-      data: namesObservation("o2"),
-    })
-    expect(
-      touchesObservation(named, { id: "o1", thread_id: null, blocks: [] })
-    ).toBeNull()
-  })
-
-  it("refreshes the page too when a run replies in the discussion, because the run just finished", () => {
-    const reply = event("thread", "t1", {
-      actor: { run_id: "r9" } as ActivityEvent["actor"],
-    })
-    expect(touchesObservation(reply, observation)).toBe("both")
+    [{}, true],
+    [{ folderId: "f1" }, true],
+    [{ folderId: "f2" }, false],
+    [{ folderId: null }, true],
+    [{ types: [] }, true],
+    [{ types: ["dashboard.created"] }, true],
+    [{ types: ["run.failed"] }, false],
+    [{ folderId: "f1", types: ["run.failed"] }, false],
+  ])("matches %j: %s", (filter, expected) => {
+    expect(matchesActivityFilter(activity(), filter)).toBe(expected)
   })
 })
 
-describe("matchesActivityFilter", () => {
-  const inFolder = { ...event("dashboard", "d1"), folder_id: "f1" }
+describe("touchesObservation", () => {
+  const observation = {
+    id: "o1",
+    thread_id: "t1",
+    blocks: [{ run_id: "r1" }, { run_id: null }],
+  }
+  const person = activity().actor
+  const agent = { ...person, run_id: "r9" }
 
-  it("passes every event with no filter", () => {
-    expect(matchesActivityFilter(inFolder, {})).toBe(true)
-    expect(matchesActivityFilter(inFolder, { folderId: null, types: [] })).toBe(
-      true
-    )
+  it.each([
+    [
+      "the observation itself",
+      { kind: "observation", id: "o1" },
+      {},
+      person,
+      "observation",
+    ],
+    [
+      "another observation",
+      { kind: "observation", id: "o2" },
+      {},
+      person,
+      null,
+    ],
+    [
+      "a run behind one of its blocks",
+      { kind: "run", id: "r1" },
+      {},
+      person,
+      "observation",
+    ],
+    ["an unrelated run", { kind: "run", id: "r2" }, {}, person, null],
+    [
+      "its thread by a person",
+      { kind: "thread", id: "t1" },
+      {},
+      person,
+      "discussion",
+    ],
+    [
+      "its thread by an agent run",
+      { kind: "thread", id: "t1" },
+      {},
+      agent,
+      "both",
+    ],
+    [
+      "another thread that names it",
+      { kind: "thread", id: "t2" },
+      { object: { kind: "observation", id: "o1" } },
+      person,
+      "discussion",
+    ],
+    [
+      "another thread about something else",
+      { kind: "thread", id: "t2" },
+      { object: { kind: "dashboard", id: "o1" } },
+      person,
+      null,
+    ],
+    ["a dashboard", { kind: "dashboard", id: "o1" }, {}, person, null],
+  ] as const)("reports %s as %s", (_name, target, data, actor, expected) => {
+    const event = activity({ target, data, actor })
+    expect(touchesObservation(event, observation)).toBe(expected)
   })
 
-  it("keeps the events of one folder, as the stream's folder_id does", () => {
-    expect(matchesActivityFilter(inFolder, { folderId: "f1" })).toBe(true)
-    expect(matchesActivityFilter(inFolder, { folderId: "f2" })).toBe(false)
-    expect(
-      matchesActivityFilter(event("dashboard", "d1"), { folderId: "f1" })
-    ).toBe(false)
-  })
-
-  it("keeps the events of the listed types, as the stream's type does", () => {
-    expect(
-      matchesActivityFilter(inFolder, {
-        types: ["dashboard.created", "observation.updated"],
-      })
-    ).toBe(true)
-    expect(
-      matchesActivityFilter(inFolder, { types: ["dashboard.created"] })
-    ).toBe(false)
-  })
-
-  it("needs both the folder and the type to match", () => {
-    expect(
-      matchesActivityFilter(inFolder, {
-        folderId: "f2",
-        types: ["observation.updated"],
-      })
-    ).toBe(false)
+  it("treats an observation with no blocks loaded as having no runs", () => {
+    const event = activity({ target: { kind: "run", id: "r1" } })
+    expect(touchesObservation(event, { id: "o1", thread_id: "t1" })).toBeNull()
   })
 })

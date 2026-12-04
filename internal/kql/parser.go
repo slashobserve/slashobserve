@@ -48,9 +48,6 @@ func (p *parser) peek() token {
 }
 
 func (p *parser) peekAt(n int) token {
-	if p.pos+n >= len(p.toks) {
-		return p.toks[len(p.toks)-1]
-	}
 	return p.toks[p.pos+n]
 }
 

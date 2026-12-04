@@ -10,7 +10,7 @@ export type Tile = {
   size: number
 }
 
-export const maxTiles = 64
+const maxTiles = 64
 const maxTileZoom = 18
 
 export type TileOptions = {

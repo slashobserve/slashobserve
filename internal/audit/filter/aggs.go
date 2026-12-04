@@ -283,10 +283,10 @@ func (a *Agg) numericMetric(obj map[string]any, allowed ...string) error {
 }
 
 func (a *Agg) percentiles(obj map[string]any) error {
-	if err := a.numericMetric(withoutKey(obj, "percents", "keyed"), "field"); err != nil {
+	if err := onlyKeys(obj, "percentiles "+a.Name, "field", "percents", "keyed"); err != nil {
 		return err
 	}
-	if err := onlyKeys(obj, "percentiles "+a.Name, "field", "percents", "keyed"); err != nil {
+	if err := a.numericMetric(withoutKey(obj, "percents", "keyed"), "field"); err != nil {
 		return err
 	}
 	a.Percents = defaultPercents

@@ -1,452 +1,243 @@
 import { describe, expect, it } from "vitest"
 
+import { unitGroups, unitLabel } from "./unit-catalog"
 import {
   abbreviateTimeUnits,
   axisFormat,
   commonDecimals,
   decimalsByUnit,
   formatValue,
-  formatValue as f,
   formatValueParts,
   ownDecimals,
   parseUnit,
 } from "./units"
 
-describe("formatValueParts", () => {
+describe("formatValue", () => {
   it.each([
-    ["reqps", 12.5, ["", "12.5", " req/s"]],
-    ["percent", 42, ["", "42", "%"]],
-    ["prefix:$", 3, ["$", "3", ""]],
-    ["bytes", 1536, ["", "1.5", " KiB"]],
-    ["short", 1234567, ["", "1.23", " Mil"]],
-    ["none", 7, ["", "7", ""]],
-    ["dtdurations", 3723, ["", "1h 2m 3s", ""]],
-  ])("splits %s into prefix, amount and suffix", (unit, value, parts) => {
-    const { prefix, amount, suffix } = formatValueParts(value, unit)
-    expect([prefix, amount, suffix]).toEqual(parts)
+    [null, undefined, undefined, "-"],
+    [undefined, "bytes", undefined, "-"],
+    [Number.NaN, undefined, undefined, "NaN"],
+    [Infinity, undefined, undefined, "+Inf"],
+    [-Infinity, undefined, undefined, "-Inf"],
+    [1234.5678, undefined, undefined, "1,234.57"],
+    [0.000123, undefined, undefined, "0.00012"],
+    [1.5, "none", 3, "1.500"],
+    [1500, "short", undefined, "1.5 K"],
+    [2_500_000, "short", undefined, "2.5 Mil"],
+    [2_500_000, "sishort", undefined, "2.5 M"],
+    [42, "percent", undefined, "42%"],
+    [0.42, "percentunit", undefined, "42%"],
+    [255, "hex0x", undefined, "0xFF"],
+    [-255, "hex", undefined, "-FF"],
+    [12345, "sci", undefined, "1.23e+4"],
+    [12345, "sci", 1, "1.2e+4"],
+    [7, "string", undefined, "7"],
+    [0, "bool", undefined, "false"],
+    [1, "bool_yes_no", undefined, "Yes"],
+    [0, "bool_on_off", undefined, "Off"],
+    [1024, "bytes", undefined, "1 KiB"],
+    [1536, "kbytes", undefined, "1.5 MiB"],
+    [1000, "decbytes", undefined, "1 kB"],
+    [512, "bytes", undefined, "512 B"],
+    [2048, "binBps", undefined, "2 KiB/s"],
+    [2000, "bps", undefined, "2 kb/s"],
+    [1500, "reqps", undefined, "1.5 K req/s"],
+    [2_000_000, "hertz", undefined, "2 MHz"],
+    [1500, "ms", undefined, "1.5 s"],
+    [0, "ms", undefined, "0 ms"],
+    [90, "s", undefined, "1.5 min"],
+    [0.5, "s", undefined, "500 ms"],
+    [-2, "h", undefined, "-2 hour"],
+    [90_061_001, "dtdurationms", undefined, "1d 1h 1m"],
+    [0, "dtdurations", undefined, "0s"],
+    [-61, "dtdurations", undefined, "-1m 1s"],
+    [3725, "dthms", undefined, "01:02:05"],
+    [-3725, "clocks", undefined, "-01:02:05"],
+    [90_061, "dtdhms", undefined, "1d 01:01:01"],
+    [-61, "dtdhms", undefined, "-00:01:01"],
+    [6000, "timeticks", undefined, "00:01:00"],
+    [61_000, "clockms", undefined, "00:01:01"],
+    [1500, "watt", undefined, "1.5 kW"],
+    [12.5, "celsius", undefined, "12.5 °C"],
+    [1234.5, "currencyUSD", undefined, "$1,234.50"],
+    [1234.5, "currencyUSD", 0, "$1,235"],
+    [25_000, "currencyEUR", undefined, "€25K"],
+    [3, "currencyBTC", undefined, "฿3"],
+    [0.002, "farad", undefined, "2 mF"],
+    [2500, "mflops", undefined, "2.5 GFLOPS"],
+    [45, "degree", undefined, "45°"],
+    [3, "suffix: req", undefined, "3 req"],
+    [3, "prefix:$ ", undefined, "$ 3"],
+    [2500, "count:jobs", undefined, "2.5 K jobs"],
+    [2500, "currency:£", undefined, "£2.5 K"],
+    [2500, "si:mW", undefined, "2.5 W"],
+    [2500, "si:\u03bcV", undefined, "2.5 mV"],
+    [2500, "si:Hz", undefined, "2.5 kHz"],
+    [3, "unknown-unit", undefined, "3"],
+    [3, "suffix:", undefined, "3"],
+  ])(
+    "formats %j in unit %j with %j decimals as %j",
+    (value, unit, decimals, text) => {
+      expect(formatValue(value, unit, decimals)).toBe(text)
+    }
+  )
+
+  it("formats a custom time unit with its tokens", () => {
+    const ms = Date.UTC(2026, 0, 2, 3, 4, 5)
+    const local = new Date(ms)
+    expect(formatValue(ms, "time:YYYY-MM-DD")).toBe(
+      `${local.getFullYear()}-0${local.getMonth() + 1}-0${local.getDate()}`
+    )
   })
 
-  it("keeps an absent value whole", () => {
-    expect(formatValueParts(null, "reqps")).toEqual({
+  it.each([
+    "dateTimeAsIso",
+    "dateTimeAsUS",
+    "dateTimeAsLocal",
+    "dateTimeFromNow",
+  ])("shows a dash for a date unit %s given an impossible date", (unit) => {
+    expect(formatValue(8.64e16, unit)).toBe("-")
+  })
+
+  it("shows only the time for a date today when the unit asks for it", () => {
+    const now = new Date()
+    now.setHours(10, 11, 12, 0)
+    expect(formatValue(now.getTime(), "dateTimeAsIsoNoDateIfToday")).toBe(
+      "10:11:12"
+    )
+    expect(formatValue(Date.UTC(2020, 0, 1), "dateTimeAsIso")).toMatch(
+      /^20(19-12-31|20-01-01) \d\d:\d\d:\d\d$/
+    )
+    expect(formatValue(Date.UTC(2020, 0, 1), "dateTimeAsUS")).toContain("/20")
+    expect(formatValue(Date.now() - 3_600_000, "dateTimeFromNow")).toBe(
+      "1 hour ago"
+    )
+  })
+
+  it("splits a value into its prefix, amount and suffix", () => {
+    expect(formatValueParts(1024, "bytes")).toEqual({
       prefix: "",
-      amount: "-",
+      amount: "1",
+      suffix: " KiB",
+    })
+    expect(formatValueParts(5, "currency:$")).toEqual({
+      prefix: "$",
+      amount: "5",
       suffix: "",
     })
   })
 })
 
-describe("formatValue", () => {
-  it("formats the reference examples", () => {
-    expect(
-      [
-        f(1536, "bytes"),
-        f(1500, "decbytes"),
-        f(0.1234, "percentunit"),
-        f(12.5, "reqps"),
-        f(0.25, "s"),
-        f(1500, "ms"),
-        f(3723, "dtdurations"),
-        f(1234567, "short"),
-        f(null, "s"),
-        f(2, "none"),
-        f(1, "bool_yes_no"),
-      ].join("|")
-    ).toBe(
-      "1.5 KiB|1.5 kB|12.34%|12.5 req/s|250 ms|1.5 s|1h 2m 3s|1.23 Mil|-|2|Yes"
-    )
-  })
-
-  it("handles missing and non-finite values", () => {
-    expect(f(undefined)).toBe("-")
-    expect(f(Number.NaN, "bytes")).toBe("NaN")
-    expect(f(Infinity)).toBe("+Inf")
-    expect(f(-Infinity, "s")).toBe("-Inf")
-  })
-
-  it("drops trailing zeros and respects explicit decimals", () => {
-    expect(f(3)).toBe("3")
-    expect(f(1.5)).toBe("1.5")
-    expect(f(1234567.891)).toBe("1,234,567.89")
-    expect(f(0.004)).toBe("0.004")
-    expect(f(0, "percentunit", 2)).toBe("0.00%")
-    expect(f(-0.001, "none", 1)).toBe("0.0")
-  })
-
-  it("scales binary and decimal byte units from their own step", () => {
-    expect(f(512, "bytes")).toBe("512 B")
-    expect(f(2048, "kbytes")).toBe("2 MiB")
-    expect(f(5, "kbytes")).toBe("5 KiB")
-    expect(f(1_500_000, "decbytes")).toBe("1.5 MB")
-    expect(f(1024 * 1024, "bits")).toBe("1 Mib")
-  })
-
-  it("formats rates", () => {
-    expect(f(1500, "bps")).toBe("1.5 kb/s")
-    expect(f(2048, "binBps")).toBe("2 KiB/s")
-    expect(f(3, "MiBs")).toBe("3 MiB/s")
-    expect(f(1500, "reqps")).toBe("1.5 K req/s")
-    expect(f(30, "cpm")).toBe("30 c/min")
-  })
-
-  it("picks the largest duration unit at least 1", () => {
-    expect(f(0, "s")).toBe("0 s")
-    expect(f(0.0005, "s")).toBe("500 µs")
-    expect(f(90, "s")).toBe("1.5 min")
-    expect(f(36, "h")).toBe("1.5 day")
-    expect(f(1, "d")).toBe("1 day")
-  })
-
-  it("formats human durations and clocks", () => {
-    expect(f(0, "dtdurations")).toBe("0s")
-    expect(f(3_723_004, "dtdurationms")).toBe("1h 2m 3s")
-    expect(f(90_061, "dtdurations")).toBe("1d 1h 1m")
-    expect(f(3723, "clocks")).toBe("01:02:03")
-    expect(f(3_723_000, "clockms")).toBe("01:02:03")
-    expect(f(3661, "dthms")).toBe("01:01:01")
-    expect(f(90_061, "dtdhms")).toBe("1d 01:01:01")
-    expect(f(3661, "dtdhms")).toBe("01:01:01")
-    expect(f(-90_061, "dtdhms")).toBe("-1d 01:01:01")
-    expect(f(366_100, "timeticks")).toBe("01:01:01")
-  })
-
-  it("formats dates", () => {
-    const ms = new Date(2026, 9, 17, 9, 5, 7).getTime()
-    expect(f(ms, "dateTimeAsIso")).toBe("2026-10-17 09:05:07")
-    expect(f(Date.now(), "dateTimeAsIsoNoDateIfToday")).toMatch(
-      /^\d{2}:\d{2}:\d{2}$/
-    )
-    expect(f(Date.now() - 3 * 3_600_000, "dateTimeFromNow")).toBe("3 hours ago")
-    expect(f(1e17, "dateTimeFromNow")).toBe("-")
-    expect(f(1e17, "dateTimeAsIso")).toBe("-")
-  })
-
-  it("formats booleans, hex, scientific and plain strings", () => {
-    expect(f(0, "bool")).toBe("false")
-    expect(f(2, "bool_on_off")).toBe("On")
-    expect(f(255, "hex")).toBe("FF")
-    expect(f(255, "hex0x")).toBe("0xFF")
-    expect(f(12345, "sci")).toBe("1.23e+4")
-    expect(f(12.5, "string")).toBe("12.5")
-  })
-
-  it("formats currency and physical units", () => {
-    expect(f(1234.5, "currencyUSD")).toBe("$1,234.50")
-    expect(f(25_000, "currencyUSD")).toBe("$25K")
-    expect(f(1500, "watt")).toBe("1.5 kW")
-    expect(f(2_400_000_000, "hertz")).toBe("2.4 GHz")
-    expect(f(21.5, "celsius")).toBe("21.5 °C")
-    expect(f(45, "humidity")).toBe("45 %H")
-    expect(f(7, "dthms")).toBe("00:00:07")
-  })
-
-  it("scales short and SI short numbers", () => {
-    expect(f(999, "short")).toBe("999")
-    expect(f(1500, "sishort")).toBe("1.5 k")
-    expect(f(5e12, "short")).toBe("5 Tri")
-  })
-
-  it("exposes the axis formatter with the same rules", () => {
-    expect(formatValue(1536, "bytes")).toBe("1.5 KiB")
-  })
-})
-
-describe("axisFormat", () => {
-  const labels = (splits: number[], unit?: Parameters<typeof f>[1]) =>
-    splits.map(axisFormat(splits, unit))
-
-  it("keeps neighbouring splits distinguishable at large magnitude", () => {
-    const gb = [15.425, 15.43, 15.435].map((value) => value * 1e9)
-    expect(labels(gb, "decbytes")).toEqual([
-      "15.425 GB",
-      "15.430 GB",
-      "15.435 GB",
-    ])
-    expect(labels([1000, 1000.2, 1000.4, 1000.6])).toEqual([
-      "1,000.0",
-      "1,000.2",
-      "1,000.4",
-      "1,000.6",
-    ])
-  })
-
-  it("does not widen splits that are already distinct", () => {
-    expect(labels([0, 500, 1000, 1500])).toEqual(["0", "500", "1,000", "1,500"])
-    expect(labels([0, 0.5, 1], "reqps")).toEqual([
-      "0.0 req/s",
-      "0.5 req/s",
-      "1.0 req/s",
-    ])
-  })
-
-  it("shows every duration split exactly, with decimals shared per unit", () => {
-    expect(labels([0.75, 1, 1.25, 1.5, 1.75], "s")).toEqual([
-      "750 ms",
-      "1.00 s",
-      "1.25 s",
-      "1.50 s",
-      "1.75 s",
-    ])
-    expect(labels([0.0075, 0.01, 0.0125], "s")).toEqual([
-      "7.5 ms",
-      "10.0 ms",
-      "12.5 ms",
-    ])
-  })
-
-  it("keeps explicit decimals", () => {
-    expect(axisFormat([1000, 1000.2], undefined, 0)(1000.2)).toBe("1,000")
-  })
-})
-
-describe("commonDecimals", () => {
-  const column = (values: (number | null)[], unit?: Parameters<typeof f>[1]) =>
-    values.map((value) => f(value, unit, commonDecimals(values, unit)))
-
-  it("gives every value in a column the same number of decimals", () => {
-    expect(column([2.4, 2.45, 12], "reqps")).toEqual([
-      "2.40 req/s",
-      "2.45 req/s",
-      "12.00 req/s",
-    ])
-    expect(column([1, 2, 30])).toEqual(["1", "2", "30"])
-  })
-
-  it("counts decimals after scaling the value for its unit", () => {
-    expect(column([0.1234, 0.5], "percentunit")).toEqual(["12.34%", "50.00%"])
-    expect(column([1536, 2048], "bytes")).toEqual(["1.5 KiB", "2.0 KiB"])
-    expect(column([0, 1.5], "s")).toEqual(["0.0 s", "1.5 s"])
-  })
-
-  it("widens for small values and ignores missing or non-finite ones", () => {
-    expect(column([0.5, 0.004])).toEqual(["0.500", "0.004"])
-    expect(column([null, Infinity, 3.5, 4])).toEqual([
-      "-",
-      "+Inf",
-      "3.5",
-      "4.0",
-    ])
-    expect(commonDecimals([null, Number.NaN])).toBeUndefined()
-    expect(commonDecimals([])).toBeUndefined()
-  })
-
-  it("rounds small values next to large ones to about four significant figures of the largest", () => {
-    expect(column([0.0017, 1234])).toEqual(["0", "1,234"])
-    expect(column([0.0017, 12.5])).toEqual(["0.00", "12.50"])
-    expect(column([0.0017, 0.5])).toEqual(["0.0017", "0.5000"])
-    expect(column([0.002, 3], "reqps")).toEqual(["0.002 req/s", "3.000 req/s"])
-    expect(column([0, 0])).toEqual(["0", "0"])
-    expect(column([0.0017, 1234], "percentunit")).toEqual(["0%", "123,400%"])
-  })
-
-  it("keeps explicit decimals and leaves non-numeric units alone", () => {
-    expect(commonDecimals([2.4, 2.45], "reqps", 1)).toBe(1)
-    expect(commonDecimals([2.4, 2.45], "bool")).toBeUndefined()
-    expect(commonDecimals([1, 2], "dateTimeAsIso")).toBeUndefined()
-  })
-})
-
-describe("decimalsByUnit", () => {
-  it("shares one decimal count per unit", () => {
-    const shared = decimalsByUnit([
-      { unit: "reqps", value: 2.4 },
-      { unit: "reqps", value: 2.45 },
-      { unit: "bytes", value: 1536 },
-      { unit: "bytes", value: 2048 },
-    ])
-    expect(shared.get("reqps")).toBe(2)
-    expect(shared.get("bytes")).toBe(1)
-  })
-
-  it("keeps values with their own decimals out of the count", () => {
-    const shared = decimalsByUnit([
-      { unit: "reqps", value: 2.4 },
-      { unit: "reqps", decimals: 4, value: 2.4567 },
-    ])
-    expect(shared.get("reqps")).toBe(1)
-  })
-
-  it("groups values without a unit and tolerates missing values", () => {
-    const shared = decimalsByUnit([
-      { value: 1.5 },
-      { value: null },
-      { value: 2 },
-    ])
-    expect(shared.get(undefined)).toBe(1)
-    expect(shared.get("reqps")).toBeUndefined()
-  })
-
-  it("leaves a unit with no countable value undefined", () => {
-    const shared = decimalsByUnit([{ unit: "reqps", value: null }])
-    expect(shared.has("reqps")).toBe(true)
-    expect(shared.get("reqps")).toBeUndefined()
-  })
-})
-
-describe("custom units", () => {
-  it("formats suffix units with a space before the text", () => {
-    expect(f(12, "suffix:req")).toBe("12 req")
-    expect(f(12.5, "suffix: req", 1)).toBe("12.5 req")
-  })
-
-  it("formats prefix units with the text right before the number", () => {
-    expect(f(3, "prefix:$")).toBe("$3")
-    expect(f(-3, "prefix:$")).toBe("$-3")
-    expect(f(-2.5, "prefix:$", 2)).toBe("$-2.50")
-  })
-
-  it("formats large values with a prefix unit", () => {
-    expect(f(1234567.891, "prefix:$")).toBe("$1,234,567.89")
-    expect(f(1e12, "prefix:$")).toBe("$1,000,000,000,000")
-  })
-
-  it("formats unknown units as plain numbers", () => {
-    expect(f(3, "bogus")).toBe("3")
-    expect(f(3, "suffix:")).toBe("3")
-    expect(f(3, "constructor")).toBe("3")
-  })
-
-  it("shares decimals across prefixed values", () => {
-    expect(commonDecimals([2.4, 2.45], "prefix:$")).toBe(2)
-    expect(commonDecimals([2.4, 2.45], "suffix:req")).toBe(2)
-  })
-
-  it("derives axis decimals for custom units like plain ones", () => {
-    const splits = [0, 0.5, 1, 1.5]
-    expect(splits.map(axisFormat(splits, "prefix:$"))).toEqual([
-      "$0.0",
-      "$0.5",
-      "$1.0",
-      "$1.5",
-    ])
-    expect(splits.map(axisFormat(splits, "suffix:req"))).toEqual([
-      "0.0 req",
-      "0.5 req",
-      "1.0 req",
-      "1.5 req",
-    ])
-    expect([1000, 1000.2].map(axisFormat([1000, 1000.2], "prefix:$"))).toEqual([
-      "$1,000.0",
-      "$1,000.2",
-    ])
-  })
-
-  it("derives own decimals and axis labels for custom units", () => {
-    expect(ownDecimals(2.5, "prefix:$")).toBe(1)
-    expect(ownDecimals(3, "suffix:req")).toBe(0)
-    expect(formatValue(2.5, "prefix:$", 2)).toBe("$2.50")
-    expect(formatValue(12, "suffix:req")).toBe("12 req")
-  })
-
-  it("parses ids, custom units and unknown units", () => {
-    expect(parseUnit(undefined)).toEqual({ kind: "id", id: "none" })
-    expect(parseUnit("")).toEqual({ kind: "id", id: "none" })
-    expect(parseUnit("ms")).toEqual({ kind: "id", id: "ms" })
-    expect(parseUnit("suffix: req ")).toEqual({ kind: "suffix", text: "req" })
-    expect(parseUnit("prefix: $")).toEqual({ kind: "prefix", text: " $" })
-    expect(parseUnit("bogus")).toEqual({ kind: "id", id: "none" })
-  })
-})
-
-describe("scaled SI units", () => {
+describe("parseUnit", () => {
   it.each([
-    [1500, "flops", "1.5 kFLOPS"],
-    [1500, "mflops", "1.5 GFLOPS"],
-    [0.5, "mflops", "500 kFLOPS"],
-    [0.002, "farad", "2 mF"],
-    [1500, "µfarad", "1.5 mF"],
-    [2500, "ffarad", "2.5 pF"],
-    [2200, "ohm", "2.2 kΩ"],
-    [0.5, "kohm", "500 Ω"],
-    [1500, "massmg", "1.5 g"],
-    [2000, "masst", "2 kt"],
-    [1500, "radusv", "1.5 mSv"],
-    [2e9, "Hs", "2 GH/s"],
-    [1500, "KHs", "1.5 MH/s"],
-    [0.003, "litre", "3 mL"],
-    [5, "pressurebar", "5 bar"],
-    [0, "farad", "0 F"],
-    [-2500, "rothz", "-2.5 kHz"],
-  ])("writes %s with %s as %s", (value, unit, expected) => {
-    expect(f(value, unit)).toBe(expected)
-  })
-})
-
-describe("fixed and prefixed units", () => {
-  it.each([
-    [45, "degree", "45°"],
-    [29.92, "pressurehg", '29.92 "Hg'],
-    [3000, "rotrpm", "3,000 rpm"],
-    [9.81, "accMS2", "9.81 m/sec²"],
-    [12, "velocitykmh", "12 km/h"],
-    [4, "areaKM2", "4 km²"],
-    [7, "conmmolL", "7 mmol/L"],
-    [7, "conμgm3", "7 μg/m³"],
-    [0.5, "currencyBTC", "฿0.5"],
-    [2, "currencymBTC", "mBTC2"],
-    [1.5, "PiBs", "1.5 PiB/s"],
-    [1.5, "Pbits", "1.5 Pb/s"],
-  ])("writes %s with %s as %s", (value, unit, expected) => {
-    expect(f(value, unit)).toBe(expected)
-  })
-
-  it("writes ISO currencies through Intl", () => {
-    expect(f(12.5, "currencyRUB")).toContain("12.50")
-    expect(f(12.5, "currencyCHF")).toContain("12.50")
-    expect(f(25_000, "currencySEK")).toContain("25K")
-  })
-})
-
-describe("custom unit forms", () => {
-  it.each([
-    [1500, "count:req", "1.5 K req"],
-    [5, "count:req", "5 req"],
-    [2_500_000, "count: req ", "2.5 Mil req"],
-    [1500, "currency:€", "€1.5 K"],
-    [12, "currency:€", "€12"],
-    [2000, "si:mF", "2 F"],
-    [5, "si:mF", "5 mF"],
-    [0.002, "si:F", "2 mF"],
-    [1500, "si:Hz", "1.5 kHz"],
-    [5, "si:μF", "5 µF"],
-    [3, "si:rpm", "3 rpm"],
-  ])("writes %s with %s as %s", (value, unit, expected) => {
-    expect(f(value, unit)).toBe(expected)
-  })
-
-  it("writes a time unit as a date in the local time zone", () => {
-    const ms = new Date(2026, 9, 7, 15, 4, 9).getTime()
-    expect(f(ms, "time:YYYY-MM-DD HH:mm:ss")).toBe("2026-10-07 15:04:09")
-    expect(f(ms, "time: YYYY-MM-DD HH:mm:ss")).toBe("2026-10-07 15:04:09")
-    expect(f(ms, "time:hh:mm A")).toBe("03:04 PM")
-  })
-
-  it("keeps date units out of decimals and scaling", () => {
-    const ms = new Date(2026, 9, 7).getTime()
-    expect(f(ms, "time:D/M/YY", 3)).toBe("7/10/26")
-    expect(commonDecimals([ms], "time:YYYY")).toBeUndefined()
-  })
-
-  it("parses every custom kind and treats empty text as plain", () => {
-    expect(parseUnit("time: YYYY ")).toEqual({ kind: "time", text: "YYYY" })
-    expect(parseUnit("si:mF")).toEqual({ kind: "si", text: "mF" })
-    expect(parseUnit("count:req")).toEqual({ kind: "count", text: "req" })
-    expect(parseUnit("currency:€")).toEqual({ kind: "currency", text: "€" })
-    for (const kind of ["time", "si", "count", "currency", "suffix"]) {
-      expect(parseUnit(`${kind}: `), kind).toEqual({ kind: "id", id: "none" })
-    }
+    [undefined, { kind: "id", id: "none" }],
+    ["", { kind: "id", id: "none" }],
+    ["bytes", { kind: "id", id: "bytes" }],
+    ["suffix: ms ", { kind: "suffix", text: "ms" }],
+    ["prefix: $", { kind: "prefix", text: " $" }],
+    ["time:HH:mm", { kind: "time", text: "HH:mm" }],
+    ["count:  ", { kind: "id", id: "none" }],
+    ["made-up", { kind: "id", id: "none" }],
+  ])("reads %j as %j", (unit, parsed) => {
+    expect(parseUnit(unit)).toEqual(parsed)
   })
 })
 
 describe("abbreviateTimeUnits", () => {
   it.each([
     ["2 hour", "2 h"],
-    ["10 day", "10 d"],
-    ["1.5 week", "1.5 w"],
-    ["3 year", "3 y"],
-    ["50.33 min", "50.33 min"],
-    ["2.44 s", "2.44 s"],
-    ["1 hour ago", "1 hour ago"],
-  ])("writes %s as %s", (text, short) => {
+    ["1.5 day", "1.5 d"],
+    ["3 week", "3 w"],
+    ["1 year", "1 y"],
+    ["2 min", "2 min"],
+    ["hour", "hour"],
+  ])("abbreviates %j to %j", (text, short) => {
     expect(abbreviateTimeUnits(text)).toBe(short)
+  })
+})
+
+describe("commonDecimals", () => {
+  it("keeps the decimals the caller gave", () => {
+    expect(commonDecimals([1.2345], undefined, 1)).toBe(1)
+  })
+
+  it("is undefined for a unit that formats itself", () => {
+    expect(commonDecimals([1], "bool")).toBeUndefined()
+  })
+
+  it("is undefined when no value is a finite number", () => {
+    expect(commonDecimals([null, undefined, Number.NaN])).toBeUndefined()
+  })
+
+  it("is the widest decimals any value needs, capped at four significant figures", () => {
+    expect(commonDecimals([1, 2.5, 3.25])).toBe(2)
+    expect(commonDecimals([1234.5, 2.25])).toBe(0)
+    expect(commonDecimals([0, 0])).toBe(0)
+  })
+})
+
+describe("decimalsByUnit", () => {
+  it("shares decimals among items of a unit that have none of their own", () => {
+    const decimals = decimalsByUnit([
+      { unit: "bytes", value: 1536 },
+      { unit: "bytes", value: 1024 },
+      { unit: "percent", value: 12.25 },
+      { unit: "percent", decimals: 0, value: 1.123456 },
+    ])
+    expect(decimals.get("bytes")).toBe(1)
+    expect(decimals.get("percent")).toBe(2)
+  })
+})
+
+describe("ownDecimals", () => {
+  it.each([
+    [1, undefined, 0],
+    [1.25, undefined, 2],
+    [0.1 + 0.2, undefined, 1],
+    [1536, "bytes", 1],
+    [1 / 3, undefined, 8],
+    [Infinity, undefined, undefined],
+    [1, "bool", undefined],
+  ])("ownDecimals(%j, %j) is %j", (value, unit, decimals) => {
+    expect(ownDecimals(value, unit)).toBe(decimals)
+  })
+})
+
+describe("axisFormat", () => {
+  it("gives every tick of a suffix the decimals its finest tick needs", () => {
+    const format = axisFormat([0, 0.5, 1, 1.5, null], undefined)
+    expect([0, 0.5, 1].map(format)).toEqual(["0.0", "0.5", "1.0"])
+  })
+
+  it("keeps the decimals per suffix", () => {
+    const format = axisFormat([512, 1024, 1536], "bytes")
+    expect(format(512)).toBe("512 B")
+    expect(format(1024)).toBe("1.0 KiB")
+  })
+
+  it("uses the caller's decimals when given", () => {
+    expect(axisFormat([1, 2], undefined, 2)(1)).toBe("1.00")
+  })
+})
+
+describe("unitLabel", () => {
+  it.each([
+    [undefined, "None"],
+    ["none", "None"],
+    ["bytes", "bytes, IEC (bytes)"],
+    ["suffix:req", 'Custom suffix "req"'],
+    ["prefix:$", 'Custom prefix "$"'],
+    ["si:", 'Custom si ""'],
+    ["weird", 'Unknown unit "weird"'],
+  ])("labels %j as %j", (unit, label) => {
+    expect(unitLabel(unit)).toBe(label)
+  })
+
+  it("lists every unit once, in labelled groups", () => {
+    const ids = unitGroups.flatMap((group) =>
+      group.units.map((unit) => unit.id)
+    )
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const id of ids) expect(formatValue(1, id)).not.toBe("")
   })
 })

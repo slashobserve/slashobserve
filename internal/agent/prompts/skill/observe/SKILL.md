@@ -67,7 +67,8 @@ Send a block's version to update_block or keep_block, and a stale one answers ve
 arrange_blocks sets the order, width (a third, half, two thirds or the full page) and height of the blocks in one call without versions, and a person who can only comment cannot use it.
 A person who can only comment gets a requested block, which an editor keeps with keep_block or discards with discard_block; it is not live until kept.
 resolve_observation closes an observation with a one-line summary of what was found.
-publish_rca freezes it as an RCA revision without query text; it never makes a public link, because a person does that in the web app.
+publish_rca freezes it as an RCA revision without query text; it never makes a public link.
+create_public_link shares a dashboard, or an RCA revision with observation_id and revision, with people who have no account, and list_public_links lists the links; both need Manage on the folder, so make a link only when the person asks for one and hand them its url, which is shown once.
 pin_observation pins an observation to a dashboard as an annotation, and make_dashboard turns its panel blocks into a dashboard in My Dashboards; both can be repeated safely.
 
 ## Search logs and traces
@@ -113,7 +114,7 @@ A call with a run that is not yours is refused, and the dashboard saves of a rev
 
 Lists show only what you may see, and not_found can mean you may not see it.
 Every refused tool call answers with `code`, a stable word to branch on, and `message`, what to change; some add fields such as issues, latest_version or allowed_actions.
-Moves, duplicates and restores of a dashboard have tools, but no tool deletes a dashboard, renames or deletes a saved search, makes a public link, or manages people, keys, who can see a folder, webhooks or connected agents: tell the person to do it in the web app.
+Moves, duplicates and restores of a dashboard have tools, but no tool deletes a dashboard, renames or deletes a saved search, revokes a public link, or manages people, keys, who can see a folder, webhooks or connected agents: tell the person to do it in the web app.
 create_folder and rename_folder make and rename folders.
 start_run, cancel_run, retry_run and get_run_build hand work to the built-in agent and follow it; use them only when the person asks, because each start spends the server's model and is not safe to repeat without a client_id.
 list_runs finds the person's earlier runs, which the web app calls chats, by state, dashboard or a word of the title or answer; rename_run, pin_run, unpin_run and archive_run tidy them, only for runs the person started.

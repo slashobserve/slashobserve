@@ -10,7 +10,7 @@ const recentKeys = {
 } as const
 
 export type RecentKind = keyof typeof recentKeys
-export const recentLimit = 20
+const recentLimit = 20
 
 export type RecentEntry = { id: string; title: string; viewed_at: string }
 

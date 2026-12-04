@@ -1,39 +1,38 @@
-package presence_test
+package presence
 
 import (
-	"slices"
+	"reflect"
 	"testing"
 	"time"
-
-	"github.com/slashobserve/slashobserve/internal/presence"
 )
 
-func TestOf(t *testing.T) {
-	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
-	cases := []struct {
-		name    string
-		seenAt  time.Time
-		seen    bool
-		working bool
-		want    presence.State
+func TestPresenceIsWorkingThenListeningWithinTheWindowElseOfflineAsDocumented(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	cases := map[string]struct {
+		seenAt        time.Time
+		seen, working bool
+		want          State
 	}{
-		{"never seen and idle", time.Time{}, false, false, presence.Offline},
-		{"asked a moment ago", now.Add(-5 * time.Second), true, false, presence.Listening},
-		{"asked exactly 40 seconds ago", now.Add(-40 * time.Second), true, false, presence.Listening},
-		{"asked 40 seconds and a nanosecond ago", now.Add(-40*time.Second - time.Nanosecond), true, false, presence.Offline},
-		{"holds a run and asked long ago", now.Add(-time.Hour), true, true, presence.Working},
-		{"holds a run and was never seen", time.Time{}, false, true, presence.Working},
-		{"a seen time without the seen flag", now, false, false, presence.Offline},
+		"working while never seen":  {time.Time{}, false, true, Working},
+		"working wins over stale":   {now.Add(-time.Hour), true, true, Working},
+		"seen just now":             {now, true, false, Listening},
+		"seen at the window edge":   {now.Add(-ListenWindow), true, false, Listening},
+		"seen just past the window": {now.Add(-ListenWindow - time.Nanosecond), true, false, Offline},
+		"never seen":                {now, false, false, Offline},
 	}
-	for _, c := range cases {
-		if got := presence.Of(c.seenAt, c.seen, c.working, now); got != c.want {
-			t.Errorf("%s: Of = %s, want %s", c.name, got, c.want)
+	for name, c := range cases {
+		if got := Of(c.seenAt, c.seen, c.working, now); got != c.want {
+			t.Errorf("%s: Of = %q, want %q", name, got, c.want)
 		}
 	}
-}
-
-func TestStatesListTheThreePresences(t *testing.T) {
-	if got := presence.States.Names(); !slices.Equal(got, []string{"working", "listening", "offline"}) {
-		t.Errorf("States.Names() = %v", got)
+	var got []State
+	for _, s := range States.States {
+		if got = append(got, State(s.Name)); s.When == "" {
+			t.Errorf("state %s has no description", s.Name)
+		}
+	}
+	if want := []State{Working, Listening, Offline}; !reflect.DeepEqual(got, want) {
+		t.Errorf("States = %q, want %q", got, want)
 	}
 }

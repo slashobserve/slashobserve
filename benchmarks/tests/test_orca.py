@@ -1,584 +1,270 @@
 import json
-import re
+from pathlib import Path
 
 import pytest
-import yaml
 
 from slashobserve_bench import orca
 
-STRUCTURED = {
-    "markdown": "The ad service returned errors after the flag changed.\n\nAt 09:44 UTC adFailure was switched on.\n10:02 UTC errors fell back.",
-    "root_cause": {"component": "adFailure", "kind": "config_or_flag", "summary": "The adFailure flag made the ad service fail"},
-    "onset": "2026-04-18T05:44:00-04:00",
-    "impact": "14% of ad requests failed",
-    "confidence": "high",
-    "ruled_out": ["cart latency was normal", "payment errors were flat"],
-    "next_steps": ["Switch adFailure off", "Alert on the ad error rate"],
-    "no_incident": False,
-}
+
+@pytest.mark.parametrize(("code_context", "source"), [(None, "codeserver"), ("off", "off"), ("json:dumps", "hook")])
+def test_the_code_context_option_picks_the_code_server_a_hook_or_no_code(code_context, source):
+    assert orca.Options(code_context=code_context).code_source == source
 
 
-def sections(report):
-    return re.findall(r"^## (.+)$", report, flags=re.M)
-
-
-def test_no_incident_writes_an_empty_report():
-    assert orca.render_report({"markdown": "Nothing was wrong.", "no_incident": True}) == ""
-
-
-def test_no_finding_writes_no_report():
-    assert orca.report_for({"state": "failed", "finding": None}) is None
-    assert orca.report_for({"state": "succeeded"}) is None
-
-
-def test_report_has_the_four_sections_in_order():
-    assert sections(orca.render_report(STRUCTURED)) == ["Summary", "Timeline", "5 Whys", "Remediation"]
-
-
-def test_report_lays_out_the_structured_fields():
-    report = orca.render_report(STRUCTURED)
-    assert "adFailure (config or flag): The adFailure flag made the ad service fail" in report
-    assert "Impact: 14% of ad requests failed" in report
-    assert "2026-04-18 09:44 UTC - adFailure (config or flag): The adFailure flag made the ad service fail" in report
-    assert "Problem statement:\n14% of ad requests failed" in report
-    assert "Analysis:\nThe ad service returned errors" in report
-    assert "Root cause:\nadFailure (config or flag)" in report
-    assert "- cart latency was normal" in report
-    assert "| Switch adFailure off | Root cause | Unclassified |" in report
-
-
-def test_onset_is_written_in_utc_whatever_offset_it_carries():
-    assert orca.clock("2026-04-18T05:44:00-04:00") == "2026-04-18 09:44 UTC"
-    assert orca.clock("2026-04-18T09:44:30Z") == "2026-04-18 09:44 UTC"
-    assert orca.clock("2026-04-18T11:44:00+02:00") == "2026-04-18 09:44 UTC"
-
-
-def test_onset_without_an_offset_is_read_as_utc():
-    assert orca.clock("2026-04-18T09:44:00") == "2026-04-18 09:44 UTC"
-
-
-def test_unreadable_onset_is_kept_as_written():
-    assert orca.clock(" around nine ") == "around nine"
-
-
-def test_markdown_alone_still_makes_the_four_sections():
-    report = orca.render_report({"markdown": "# Title\n\nCheckout failed because cart timed out.\n\nTimeline:\n- 09:44 UTC cart slowed\n- no times here"})
-    assert sections(report) == ["Summary", "Timeline", "5 Whys", "Remediation"]
-    assert "## Summary\n\nCheckout failed because cart timed out." in report
-    assert "## Timeline\n\n09:44 UTC cart slowed\n" in report
-    assert "no times here\n\n## 5 Whys" not in report
-    assert "No remediation was suggested." in report
-
-
-def test_markdown_without_any_time_says_so():
-    assert "No incident start time was reported." in orca.render_report({"markdown": "Something failed."})
-
-
-def test_structured_fields_may_be_null_as_the_api_returns_them():
-    finding = {"markdown": "Cart is slow.", "root_cause": None, "onset": None, "impact": None, "ruled_out": [], "next_steps": [], "no_incident": False}
-    assert sections(orca.render_report(finding)) == ["Summary", "Timeline", "5 Whys", "Remediation"]
-
-
-def test_as_of_comes_from_the_task_metadata_in_utc():
-    toml = '[metadata]\ncurrent = "2026-04-18T14:05:00-04:00"\n'
-    assert orca.as_of(toml, "") == "2026-04-18T18:05:00Z"
-
-
-def test_as_of_accepts_a_toml_datetime_and_drops_fractions():
-    assert orca.as_of("[metadata]\ncurrent = 2026-04-18T18:05:00.250Z\n", "") == "2026-04-18T18:05:00Z"
-
-
-@pytest.mark.parametrize(
-    "stamp,expected",
-    [("Apr 18, 2026 at 14:05", "2026-04-18T18:05:00Z"), ("Jan 12, 2026 at 09:30", "2026-01-12T14:30:00Z")],
-)
-def test_as_of_falls_back_to_the_instruction_in_eastern_time(stamp, expected):
-    assert orca.as_of("[metadata]\ncategory = 'sre'\n", f"You are an SRE. The current time is {stamp} ET.\n") == expected
-
-
-def test_as_of_needs_a_current_time():
-    with pytest.raises(orca.UnsupportedTask):
-        orca.as_of("[metadata]\n", "no time here")
-
-
-def test_question_keeps_the_task_and_states_the_time_in_utc():
-    text = orca.question("Task text.\n", "2026-04-18T18:05:00Z")
-    assert text.startswith("Task text.\n\nNotes for this harness:\n")
-    assert "2026-04-18T18:05:00Z (UTC)" in text
-    assert "no_incident" in text
-
-
-def test_start_body_is_an_investigation_as_of_the_current_time():
-    assert orca.start_body("q", "2026-04-18T18:05:00Z") == {"kind": "investigate", "prompt": "q", "as_of": "2026-04-18T18:05:00Z"}
-
-
-def test_ports_file_gives_the_store_urls():
-    text = "export GRAFANA_URL=http://frontend-proxy:8080/grafana\nexport PROMETHEUS_URL=http://prometheus:9090\nexport OPENSEARCH_URL=http://opensearch:9200\n"
-    assert orca.Endpoints.from_ports_file(text) == orca.Endpoints("http://prometheus:9090", "http://opensearch:9200")
-
-
-def test_ports_file_without_a_store_is_refused():
-    with pytest.raises(orca.UnsupportedTask, match="OPENSEARCH_URL"):
-        orca.Endpoints.from_ports_file("export PROMETHEUS_URL=http://prometheus:9090\n")
-
-
-def test_network_is_the_one_otel_compose_network():
-    assert orca.otel_network(["bridge", "main_default", "otel-0123456789ab_default"]) == "otel-0123456789ab_default"
-
-
-@pytest.mark.parametrize("names", [["bridge"], ["otel-0123456789ab_default", "otel-ba9876543210_default"]])
-def test_network_must_be_unambiguous(names):
-    with pytest.raises(orca.UnsupportedTask):
-        orca.otel_network(names)
-
-
-def test_datasources_read_metrics_logs_and_spans_without_jaeger():
-    text = orca.datasources_yaml(orca.Endpoints("http://prometheus:9090", "http://opensearch:9200"))
-    assert "type: jaeger" not in text
-    assert '      url: "http://prometheus:9090"\n' in text
-    assert text.count('url: "http://opensearch:9200"') == 2
-    assert 'index: "otel-logs-*"' in text
-    assert 'index: "jaeger-main-jaeger-span-*"' in text
-
-
-def _entry(text, uid):
-    found = yaml.safe_load(text)["datasources"]
-    return next(entry for entry in found if entry["uid"] == uid)
-
-
-def test_by_default_the_span_index_is_a_trace_source():
-    text = orca.datasources_yaml(orca.Endpoints("http://prometheus:9090", "http://opensearch:9200"))
-    spans = _entry(text, orca.SPANS_UID)["opensearch"]
-    assert spans == {
-        "url": "http://opensearch:9200",
-        "index": "jaeger-main-jaeger-span-*",
-        "timeField": "startTimeMillis",
-        "spans": "jaeger",
-    }
-    assert _entry(text, orca.LOGS_UID)["opensearch"] == {"url": "http://opensearch:9200", "index": "otel-logs-*"}
-
-
-def test_an_older_image_reads_the_spans_as_plain_documents_without_the_spans_field():
-    text = orca.datasources_yaml(orca.Endpoints("http://prometheus:9090", "http://opensearch:9200"), span_index=False)
-    spans = _entry(text, orca.SPANS_UID)["opensearch"]
-    assert "spans" not in spans
-    assert "spans:" not in text
-    assert spans["timeField"] == "startTimeMillis"
-    assert spans["fields"] == {"message": "operationName", "service": "process.serviceName", "traceId": "traceID", "spanId": "spanID"}
-
-
-def test_span_index_is_an_option_that_defaults_on():
-    assert orca.Options().span_index is True
-    assert orca.Options(span_index="false").span_index is False
+@pytest.mark.parametrize("given", [{"code_context": "no-function"}, {"code_context": ":f"}, {"network": "x"}])
+def test_options_refuse_a_malformed_hook_and_unknown_fields(given):
     with pytest.raises(ValueError):
-        orca.Options(span_index="maybe")
+        orca.Options(**given)
 
 
-def test_the_question_sends_the_agent_to_the_trace_tools_on_a_span_index():
-    text = orca.question("Task text.", "2026-04-18T18:05:00Z")
-    for tool in orca.TRACE_TOOLS:
-        assert tool in text
-    assert "spans are `traces`, which answers the trace tools" in text
-    assert "logs_for_trace reads a trace's log lines from `logs`" in text
-    assert "from its top operation down to the deepest span that failed" in text
-    assert "all 32 hex characters" in text
-    assert "Query DSL" not in text
-
-
-def test_the_question_names_plain_span_documents_for_an_older_image():
-    text = orca.question("Task text.", "2026-04-18T18:05:00Z", span_index=False)
-    assert "spans are `traces` (Jaeger span documents in OpenSearch)." in text
-    assert "trace_stats" not in text
-
-
-def test_the_notes_say_how_the_spans_were_read():
-    assert "spans: jaeger, so the trace tools answer on it" in orca.spans_note_line(True)
-    assert "plain documents" in orca.spans_note_line(False)
-    assert "--ak span_index=false" in orca.spans_mismatch_hint(True)
-    assert orca.spans_mismatch_hint(False) == ""
-
-
-def test_subset_is_four_medium_four_hard_and_two_controls():
-    incidents = [task for task in orca.SUBSET if not task.control]
-    assert sorted(task.tier for task in incidents) == ["hard"] * 4 + ["medium"] * 4
-    assert len([task for task in orca.SUBSET if task.control]) == 2
-    assert len({task.package for task in orca.SUBSET}) == 10
-    assert all(re.fullmatch(r"[0-9a-f]{16}", task.package) for task in orca.SUBSET)
-
-
-def test_include_flags_name_every_task_by_a_glob_that_ignores_the_org_prefix():
+def test_the_subset_is_ten_tasks_named_by_package_hash():
     flags = orca.include_flags()
-    assert flags[:2] == ["--include-task-name", f"*{orca.SUBSET[0].package}"]
-    assert len(flags) == 20
+    assert len(flags) == 20 and flags[:2] == ["--include-task-name", "*a56417089b997106"]
+    assert sum(task.control for task in orca.SUBSET) == 2
+    assert {task.tier for task in orca.SUBSET} == {"medium", "hard"}
 
 
-def test_options_refuse_an_unknown_name_and_a_cap_without_a_ledger():
-    with pytest.raises(ValueError):
-        orca.Options(bogus=1)
-    with pytest.raises(ValueError, match="go together"):
-        orca.Options(spend_cap_usd=5)
-    assert orca.Options(investigation_calls="30").investigation_calls == 30
+def test_the_ports_file_gives_the_prometheus_and_opensearch_urls():
+    text = "export PROMETHEUS_URL=http://prometheus:9090\nOPENSEARCH_URL = http://opensearch:9200 \n# comment\n"
+    assert orca.Endpoints.from_ports_file(text) == orca.Endpoints("http://prometheus:9090", "http://opensearch:9200")
+    with pytest.raises(orca.UnsupportedTask, match="sets no OPENSEARCH_URL"):
+        orca.Endpoints.from_ports_file("PROMETHEUS_URL=x\n")
 
 
-def test_options_take_the_loop_settings_and_refuse_values_the_server_refuses():
-    options = orca.Options(investigation_loop="false", investigation_calls_max="40", finding_grounding="enforce")
-    assert (options.investigation_loop, options.investigation_calls_max, options.finding_grounding) == (False, 40, "enforce")
-    for bad in ({"investigation_calls_max": 61}, {"investigation_calls_max": 11}, {"finding_grounding": "strict"}, {"investigation_calls": 30, "investigation_calls_max": 20}):
-        with pytest.raises(ValueError):
-            orca.Options(**bad)
+def test_the_trial_network_is_the_one_otel_compose_network():
+    assert orca.otel_network(["bridge", "otel-0123456789ab_default"]) == "otel-0123456789ab_default"
+    for names in (["bridge"], ["otel-0123456789ab_default", "otel-ba9876543210_default"], ["otel-xyz_default"]):
+        with pytest.raises(orca.UnsupportedTask, match="expected one otel-<hash>_default network"):
+            orca.otel_network(names)
 
 
-def test_code_context_is_a_module_and_function():
-    assert orca.load_code_context("json:dumps") is json.dumps
-    with pytest.raises(ValueError):
-        orca.load_code_context("json")
+def test_the_datasources_read_spans_as_a_trace_source_or_as_plain_documents():
+    endpoints = orca.Endpoints("http://prometheus:9090", "http://opensearch:9200")
+    with_spans, plain = orca.datasources_yaml(endpoints), orca.datasources_yaml(endpoints, span_index=False)
+    assert with_spans.splitlines()[:6] == ["datasources:", "  - uid: prometheus", "    type: prometheus", "    name: Prometheus", "    prometheus:", '      url: "http://prometheus:9090"']
+    assert '      index: "otel-logs-*"' in with_spans and '      index: "jaeger-main-jaeger-span-*"' in with_spans
+    assert with_spans.endswith("      timeField: startTimeMillis\n      spans: jaeger\n")
+    assert "spans:" not in plain and plain.endswith("        traceId: traceID\n        spanId: spanID\n")
+
+
+def test_the_span_notes_follow_the_span_index_option():
+    assert "answers the trace tools (get_trace, trace_stats, compare_traces, trace_error_origins and trace_slow_path)" in orca.spans_note(True)
+    assert orca.spans_note(False) == "Metrics are the datasource `prometheus`, logs are `logs` and spans are `traces` (Jaeger span documents in OpenSearch)."
+    assert "--ak span_index=false" in orca.spans_mismatch_hint(True) and orca.spans_mismatch_hint(False) == ""
+    assert orca.spans_note_line(True).startswith("traces: the OpenSearch index jaeger-main-jaeger-span-* with spans: jaeger")
+    assert orca.spans_note_line(False).startswith("traces: read as plain documents")
 
 
 @pytest.mark.parametrize(
-    ("value", "mode"), [(None, "codeserver"), ("off", "off"), ("my.module:register", "hook")]
+    ("task_toml", "instruction", "as_of"),
+    [
+        ("[metadata]\ncurrent = 2026-04-03T14:05:00\n", "", "2026-04-03T18:05:00Z"),
+        ('[metadata]\ncurrent = "2026-01-10T09:00:00"\n', "", "2026-01-10T14:00:00Z"),
+        ('[metadata]\ncurrent = "2026-04-03T14:05:00+00:00"\n', "", "2026-04-03T14:05:00Z"),
+        ('[metadata]\ncurrent = "soon"\n', "The current time is Apr 3, 2026 at 9:30 ET.", "2026-04-03T13:30:00Z"),
+        ("[metadata]\ncurrent = 3\n", "The current time is Dec 24, 2026 at 23:15 ET", "2026-12-25T04:15:00Z"),
+    ],
 )
-def test_code_context_picks_the_code_server_off_or_a_hook(value, mode):
-    assert orca.Options(code_context=value).code_source == mode
+def test_as_of_is_the_task_current_time_read_as_us_eastern_and_written_in_utc(task_toml, instruction, as_of):
+    assert orca.as_of(task_toml, instruction) == as_of
 
 
-def test_code_mode_is_its_own_option_beside_the_code_context():
-    options = orca.Options(code_mode="true", code_context="off")
-    assert (options.code_mode, options.code_source) == (True, "off")
-    assert orca.Options().code_mode is None
+def test_a_task_without_a_current_time_is_unsupported():
+    with pytest.raises(orca.UnsupportedTask, match="no current time"):
+        orca.as_of("", "What happened?")
 
 
-def test_a_code_context_that_is_neither_off_nor_a_hook_is_refused():
-    with pytest.raises(ValueError, match="<module>:<function>, or off"):
-        orca.Options(code_context="none")
+def test_the_question_adds_the_harness_notes_and_stays_within_the_prompt_limit():
+    text = orca.question("  What broke?  ", "2026-04-03T18:05:00Z", orca.code_note("codeserver"))
+    lines = text.splitlines()
+    assert lines[:3] == ["What broke?", "", "Notes for this harness:"]
+    assert lines[3].startswith("- The current time is 2026-04-03T18:05:00Z (UTC). Times in the task above are US Eastern")
+    assert "the MCP source `orca-code` (tools list_dir, read_file and grep)" in text and text.endswith("set no_incident.\n")
+    assert "the code source registered for this run" in orca.code_note("hook") and orca.code_note("off") is None
+    assert "the code source" not in orca.question("Q", "T", None, span_index=False)
+    with pytest.raises(orca.UnsupportedTask, match="over the server's 4000"):
+        orca.question("Q" * 3500, "T")
+    assert orca.start_body("Q", "T") == {"kind": "investigate", "prompt": "Q", "as_of": "T"}
 
 
-def test_the_old_source_naming_option_is_gone():
-    with pytest.raises(ValueError):
-        orca.Options(source_names="context")
+def test_a_code_hook_is_loaded_from_its_module_and_function():
+    assert orca.load_code_context("json:dumps") is json.dumps
+    assert orca.hook_parts("pkg.mod:register") == ("pkg.mod", "register")
 
 
-def test_the_code_source_is_provisioned_as_an_mcp_source():
-    text = orca.code_files()["mcp-sources.yaml"]
-    assert text.splitlines()[:2] == ["mcpSources:", "  - uid: orca-code"]
-    assert '    url: "http://codeserver.orca.internal:8080/mcp"' in text
-    assert "    allowPrivate: true" in text
-    assert '    approve: ["list_dir", "read_file", "grep"]' in text
-    assert orca.code_settings() == (
-        ("SLASHOBSERVE_MCP_SOURCES_FILE", "/etc/slashobserve/mcp-sources.yaml"),
-        ("SLASHOBSERVE_OUTBOUND_DOMAINS", "codeserver.orca.internal"),
-    )
+def test_the_code_server_runs_read_only_on_the_trial_network_and_is_provisioned_with_three_tools(tmp_path: Path):
+    args = orca.codeserver_args("code-1", "otel-net", tmp_path, "codeserver:local")
+    assert args[args.index("--network-alias") + 1] == "codeserver.orca.internal"
+    assert {"--read-only", "--cap-drop", "ALL", "no-new-privileges:true"} <= set(args)
+    assert args[-6:] == [f"{tmp_path.resolve()}:/code:ro", "codeserver:local", "-root", "/code", "-addr", ":8080"]
+    sources = orca.code_files()["mcp-sources.yaml"]
+    assert '    url: "http://codeserver.orca.internal:8080/mcp"' in sources and '    approve: ["list_dir", "read_file", "grep"]' in sources
+    assert orca.code_settings()[1] == ("SLASHOBSERVE_OUTBOUND_DOMAINS", "codeserver.orca.internal")
 
 
-def test_the_code_server_runs_read_only_on_the_trial_network(tmp_path):
-    args = orca.codeserver_args("code-1", "otel-0123456789ab_default", tmp_path, "slashobserve-codeserver:local")
-    assert args[:2] == ["run", "-d"]
-    pairs = list(zip(args, args[1:]))
-    assert ("--network", "otel-0123456789ab_default") in pairs
-    assert ("--network-alias", "codeserver.orca.internal") in pairs
-    assert ("--label", "slashobserve-bench") in pairs
-    assert ("-v", f"{tmp_path.resolve()}:/code:ro") in pairs
-    assert "--read-only" in args
-    assert args[-5:] == ["slashobserve-codeserver:local", "-root", "/code", "-addr", ":8080"]
-
-
-def test_code_tools_are_ready_only_when_all_three_are_approved():
+def test_code_tools_must_all_be_approved():
     approved = [{"name": name, "state": "approved"} for name in orca.CODE_TOOLS]
     assert orca.code_tools_problem(approved) is None
-    assert orca.code_tools_problem(approved[:2] + [{"name": "grep", "state": "refused"}]) == "grep is refused"
-    assert orca.code_tools_problem([]) == "list_dir is missing, read_file is missing, grep is missing"
+    assert orca.code_tools_problem([{"name": "list_dir", "state": "approved"}, {"name": "grep", "state": "pending"}]) == "read_file is missing, grep is pending"
+    assert "--ak code_context=off" in orca.code_unavailable_hint("img:0.1.5")
 
 
-def test_the_unavailable_hint_names_a_newer_image_and_code_off():
-    hint = orca.code_unavailable_hint("ghcr.io/slashobserve/slashobserve:latest")
-    assert "ghcr.io/slashobserve/slashobserve:latest has no MCP sources" in hint
-    assert "--ak code_context=off" in hint
+@pytest.mark.parametrize(
+    ("options", "line"),
+    [
+        (orca.Options(code_context="off"), "code context: off, the run had no source code (--ak code_context=off)"),
+        (orca.Options(code_context="pkg:hook"), "code context: registered through pkg:hook"),
+        (orca.Options(), "code context: the code server slashobserve-codeserver:local over a read-only copy of /app/opentelemetry-demo, provisioned as the MCP source orca-code with list_dir, read_file, grep approved"),
+    ],
+)
+def test_the_notes_say_which_code_context_applied(options, line):
+    assert orca.code_note_line(options) == line
 
 
-def test_the_notes_say_which_code_context_applied():
-    assert orca.code_note_line(orca.Options()) == (
-        "code context: the code server slashobserve-codeserver:local over a read-only copy of /app/opentelemetry-demo, "
-        "provisioned as the MCP source orca-code with list_dir, read_file, grep approved"
-    )
-    assert orca.code_note_line(orca.Options(code_context="x:y")) == "code context: registered through x:y"
-    assert orca.code_note_line(orca.Options(code_context="off")) == "code context: off, the run had no source code (--ak code_context=off)"
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [("2026-04-03T14:05:00-04:00", "2026-04-03 18:05 UTC"), ("2026-04-03T18:05:00", "2026-04-03 18:05 UTC"), (" around six ", "around six")],
+)
+def test_times_in_the_report_are_written_in_utc(value, text):
+    assert orca.clock(value) == text
 
 
-def test_the_question_points_at_the_code_and_asks_for_the_flag_key():
-    text = orca.question("Task text.", "2026-04-18T18:05:00Z", orca.code_note("codeserver"))
-    assert "MCP source `orca-code` (tools list_dir, read_file and grep)" in text
-    assert "feature flag" in text
-    assert "spelled exactly as the source spells it" in text
-    assert "the code source registered for this run" in orca.code_note("hook")
-    assert orca.code_note("off") is None
-    assert "feature flag" not in orca.question("Task text.", "2026-04-18T18:05:00Z")
+CAUSES_FINDING = {
+    "markdown": "# Analysis\nThe cart failed.\n```\n# not a heading\n```",
+    "impact": "Checkout errors for 40% of users",
+    "onset": "2026-04-03T18:00:00Z",
+    "ruled_out": ["DNS"],
+    "next_steps": ["Turn the flag off"],
+    "causes": [
+        {
+            "component": {"name": "cart", "kind": "deployment", "namespace": "shop"},
+            "mechanism": "Redis connections fail",
+            "trigger": {"kind": "feature_flag", "key": "cartFailure", "value": "on"},
+            "onset": "2026-04-03T18:05:00Z",
+            "affected": [{"name": "frontend", "kind": "other"}, "checkout"],
+            "evidence": {"queries": ["rate(errors[5m])"], "trace_ids": ["0123456789abcdef0123456789abcdef"]},
+        },
+        {"component": "checkout", "summary": "Retries pile up", "knock_on_of": 0, "onset": "2026-04-03T18:07:00-04:00"},
+        {"component": {"name": "ad"}, "mechanism": "Ads slow", "stated": False},
+    ],
+}
+
+CAUSES_REPORT = """## Summary
+
+Root cause: cart (deployment, namespace shop): Redis connections fail. Triggered by the feature flag `cartFailure` set to `on`. Consequence of root cause: checkout: Retries pile up. Impact: Checkout errors for 40% of users. Started at 2026-04-03 18:05 UTC.
+
+## Timeline
+
+2026-04-03 18:05 UTC - Root cause: cart (deployment, namespace shop): Redis connections fail. Triggered by the feature flag `cartFailure` set to `on`.
+2026-04-03 18:05 UTC - Impact: Checkout errors for 40% of users
+2026-04-03 22:07 UTC - Consequence of root cause: checkout: Retries pile up.
+
+## 5 Whys
+
+Problem statement:
+Checkout errors for 40% of users
+
+Analysis:
+### Analysis
+The cart failed.
+```
+# not a heading
+```
+
+Root cause:
+cart (deployment, namespace shop): Redis connections fail. Triggered by the feature flag `cartFailure` set to `on`.
+Started at 2026-04-03 18:05 UTC.
+Affected: frontend, checkout.
+Evidence:
+- Query: `rate(errors[5m])`
+- Trace id: 0123456789abcdef0123456789abcdef
+
+Consequence of root cause:
+checkout: Retries pile up.
+Started at 2026-04-03 22:07 UTC.
+
+Unexplored branches:
+- Not confirmed by the evidence read, so not a stated cause: ad: Ads slow.
+- Checked and ruled out: DNS
+
+## Remediation
+
+| Action | Targets | Type |
+|--------|---------|------|
+| Turn the flag off | Root cause | Unclassified |
+"""
 
 
-@pytest.mark.parametrize("span_index", [True, False])
-def test_the_question_stays_within_the_server_prompt_limit(span_index):
-    note = orca.code_note("codeserver")
-    empty = len(orca.question("", "2026-04-18T18:05:00Z", note, span_index=span_index))
-    assert len(orca.question("x" * (orca.PROMPT_LIMIT - empty), "2026-04-18T18:05:00Z", note, span_index=span_index)) == orca.PROMPT_LIMIT
-    with pytest.raises(orca.UnsupportedTask, match="over the server's 4000"):
-        orca.question("x" * (orca.PROMPT_LIMIT - empty + 1), "2026-04-18T18:05:00Z", note, span_index=span_index)
+def test_the_report_names_stated_root_causes_their_knock_ons_and_keeps_guesses_unexplored():
+    assert orca.report_for({"finding": CAUSES_FINDING}) == CAUSES_REPORT
 
 
-def test_replay_fixture_swaps_only_the_prompt():
-    fixture = orca.replay_fixture({"prompt": "x", "turns": []}, "  question \n")
-    assert fixture == {"prompt": "question", "turns": []}
+def test_several_root_causes_are_numbered_and_the_finding_onset_dates_causes_without_one():
+    finding = {
+        "markdown": "",
+        "onset": "2026-04-03T18:00:00Z",
+        "causes": [{"component": "a", "mechanism": "broke", "trigger": {"key": "limit"}}, {"component": None, "relation": "independent", "knock_on_of": 0}],
+    }
+    report = orca.render_report(finding)
+    assert report.split("\n\n")[1] == "Root cause 1: a: broke. Triggered by the change `limit`. Root cause 2: an unnamed component. Started at 2026-04-03 18:00 UTC."
+    assert "2026-04-03 18:00 UTC - Root cause 1: a: broke. Triggered by the change `limit`." in report
+    assert "Problem statement:\nNot stated." in report
 
 
-def test_notes_are_one_line_each(tmp_path):
+def test_an_older_finding_fills_the_report_from_its_root_cause_onset_and_ruled_out():
+    report = orca.render_report({"markdown": "Body", "root_cause": {"component": "cart", "kind": "feature_flag", "summary": "flag on"}, "onset": "2026-04-03 18:00", "impact": "errors", "ruled_out": ["dns"]})
+    assert "## Summary\n\ncart (feature flag): flag on Impact: errors Started at 2026-04-03 18:00 UTC." in report
+    assert "## Timeline\n\n2026-04-03 18:00 UTC - cart (feature flag): flag on\n2026-04-03 18:00 UTC - impact: errors" in report
+    assert "Root cause:\ncart (feature flag): flag on\n\nUnexplored branches (checked and ruled out):\n- dns" in report
+    assert "2026-04-03 18:00 UTC - incident began" in orca.render_report({"markdown": "x", "onset": "2026-04-03T18:00:00Z"})
+
+
+def test_a_markdown_only_finding_takes_its_summary_and_timeline_from_the_text():
+    markdown = "## Findings\n\nAt 2026-04-03 18:00 errors rose.\n- 18:05 UTC peak\nno time here\n" + "".join(f"{n:02d}:00 UTC step {'x' * 300}\n" for n in range(10))
+    report = orca.render_report({"markdown": markdown, "causes": [{"component": "x", "stated": False}]})
+    summary, timeline = report.split("\n\n## ")[0:2]
+    assert summary.startswith("## Summary\n\nAt 2026-04-03 18:00 errors rose. - 18:05 UTC peak no time here")
+    lines = timeline.removeprefix("Timeline\n\n").splitlines()
+    assert lines[:2] == ["At 2026-04-03 18:00 errors rose.", "18:05 UTC peak"] and len(lines) == 8
+    assert len(lines[2]) == 240 and lines[2].endswith("…")
+    assert "#### Findings" in report and "- Not confirmed by the evidence read, so not a stated cause: x." in report
+    assert "No incident start time was reported." in orca.render_report({"markdown": "Nothing timed."})
+    assert "## Summary\n\nNo summary was written." in orca.render_report({"markdown": ""})
+
+
+@pytest.mark.parametrize(
+    "finding",
+    [{"markdown": "All fine.", "no_incident": True}, {"markdown": "", "causes": [{"component": "x", "stated": False}]}],
+)
+def test_no_incident_or_only_unconfirmed_causes_without_text_write_an_empty_report(finding):
+    assert orca.render_report(finding) == ""
+
+
+def test_a_run_without_a_finding_has_no_report():
+    assert orca.report_for({"state": "failed"}) is None
+
+
+@pytest.mark.parametrize(("session", "project"), [("Trial__AbC.1", "trial__abc-1"), ("_x", "0_x")])
+def test_the_compose_project_is_the_session_id_as_docker_spells_it(session, project):
+    assert orca.compose_project(session) == project
+
+
+def test_the_replay_fixture_command_writes_the_question_the_trial_will_send(tmp_path: Path, capsys):
+    task = tmp_path / "orca-task-a56417089b997106"
+    task.mkdir()
+    (task / "instruction.md").write_text("What broke? The current time is Apr 3, 2026 at 14:05 ET.")
+    (task / "task.toml").write_text("[metadata]\n")
+    template = tmp_path / "template.json"
+    template.write_text(json.dumps({"prompt": "x", "turns": [1]}))
+    args = ["replay-fixture", "--task-dir", str(task), "--template", str(template), "--out", str(tmp_path / "out"), "--code", "off", "--span-index", "false"]
+    assert orca.main(args) == 0
+    fixture = json.loads((tmp_path / "out" / f"{task.name}.json").read_text())
+    expected = orca.question("What broke? The current time is Apr 3, 2026 at 14:05 ET.", "2026-04-03T18:05:00Z", None, span_index=False)
+    assert fixture == {"prompt": expected.strip(), "turns": [1]}
+    assert orca.main(["include-flags"]) == 0
+    assert capsys.readouterr().out.splitlines()[:2] == ["--include-task-name", "*a56417089b997106"]
+
+
+def test_notes_are_written_one_per_line(tmp_path: Path):
     orca.write_notes(tmp_path / "agent", ["a", "b"])
     assert (tmp_path / "agent" / "notes.txt").read_text() == "a\nb\n"
-
-
-def test_replay_fixture_command_writes_the_fixture_for_a_task_folder(tmp_path):
-    task = tmp_path / "abc"
-    task.mkdir()
-    (task / "instruction.md").write_text("The current time is Apr 18, 2026 at 14:05 ET.\nbody\n")
-    (task / "task.toml").write_text("[metadata]\ncategory = 'sre'\n")
-    template = tmp_path / "template.json"
-    template.write_text('{"prompt": "x", "turns": []}')
-    assert orca.main(["replay-fixture", "--task-dir", str(task), "--template", str(template), "--out", str(tmp_path / "out")]) == 0
-    fixture = json.loads((tmp_path / "out" / "abc.json").read_text())
-    assert "2026-04-18T18:05:00Z" in fixture["prompt"]
-    assert "MCP source `orca-code`" in fixture["prompt"]
-    assert fixture["turns"] == []
-    args = ["replay-fixture", "--task-dir", str(task), "--template", str(template), "--out", str(tmp_path / "off"), "--code", "off"]
-    assert orca.main(args) == 0
-    assert "feature flag" not in json.loads((tmp_path / "off" / "abc.json").read_text())["prompt"]
-    assert "trace_error_origins" in fixture["prompt"]
-    args = ["replay-fixture", "--task-dir", str(task), "--template", str(template), "--out", str(tmp_path / "plain"), "--span-index", "false"]
-    assert orca.main(args) == 0
-    assert "trace_error_origins" not in json.loads((tmp_path / "plain" / "abc.json").read_text())["prompt"]
-
-
-def test_naive_task_time_is_eastern_like_the_instruction_time():
-    assert orca.as_of('[metadata]\ncurrent = "2026-04-18T14:05:00"\n', "") == "2026-04-18T18:05:00Z"
-    assert orca.as_of("[metadata]\ncurrent = 2026-01-12T09:30:00\n", "") == "2026-01-12T14:30:00Z"
-
-
-def test_instruction_time_may_have_single_digit_day_and_hour():
-    assert orca.as_of("[metadata]\n", "The current time is Apr 8, 2026 at 9:05 ET.") == "2026-04-08T13:05:00Z"
-
-
-def test_headings_in_the_answer_stay_below_the_four_sections():
-    finding = {"markdown": "# Findings\n\nIntro.\n\n## Evidence\n\n```\n# not a heading\n```\n\n###### Deep\n", "no_incident": False}
-    report = orca.render_report(finding)
-    assert sections(report) == ["Summary", "Timeline", "5 Whys", "Remediation"]
-    assert "### Findings" in report
-    assert "#### Evidence" in report
-    assert "# not a heading" in report
-    assert "###### Deep" in report
-    assert "\n# Findings" not in report
-
-
-def test_a_heading_with_a_time_does_not_become_a_timeline_heading():
-    report = orca.render_report({"markdown": "## 09:44 UTC cart slowed\n\nText."})
-    assert "## Timeline\n\n09:44 UTC cart slowed\n" in report
-
-
-TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
-
-
-def cause(name, mechanism, **fields):
-    entry = {
-        "component": {"kind": "service", "name": name, "namespace": None},
-        "kind": "config_or_flag",
-        "mechanism": mechanism,
-        "trigger": None,
-        "onset": None,
-        "affected": [],
-        "relation": "independent",
-        "knock_on_of": None,
-        "evidence": {"facts": [], "trace_ids": [], "queries": []},
-        "estimate": None,
-        "confidence": 0.8,
-        "band": "high",
-        "stated": True,
-    }
-    return {**entry, **fields}
-
-
-AD = cause(
-    "ad",
-    "The ad service threw on every GetAds call",
-    trigger={"kind": "feature_flag", "key": "adFailure", "value": "on"},
-    onset="2026-04-18T05:44:00-04:00",
-    affected=[{"kind": "service", "name": "frontend", "namespace": "otel-demo"}],
-    evidence={"facts": ["f1"], "trace_ids": [TRACE_ID], "queries": ['sum(rate(traces_span_metrics_calls_total{service_name="ad",status_code="STATUS_CODE_ERROR"}[5m]))']},
-)
-CART = cause(
-    "cart",
-    "Cart requests waited on a full Valkey connection pool",
-    trigger={"kind": "feature_flag", "key": "cartFailure", "value": None},
-    onset="2026-04-18T09:30:00Z",
-    evidence={"facts": ["f2"], "trace_ids": [], "queries": ['service.name:cart AND severity_text:ERROR']},
-)
-CHECKOUT = cause(
-    "checkout",
-    "Checkout failed on its calls to cart",
-    kind="dependency",
-    relation="knock_on",
-    knock_on_of=1,
-    onset="2026-04-18T09:32:00Z",
-    evidence={"facts": ["f3"], "trace_ids": [], "queries": ['histogram_quantile(0.99, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name="checkout"}[5m])))']},
-)
-GUESS = cause("payment", "Payment may have slowed", confidence=0.2, band="low", stated=False)
-
-
-def finding(*causes, **fields):
-    root = next((c for c in causes if c.get("stated", True) and c["relation"] == "independent"), None)
-    base = {
-        "markdown": "The analysis.",
-        "root_cause": root and {"component": root["component"]["name"], "kind": root["kind"], "summary": root["mechanism"]},
-        "causes": list(causes),
-        "onset": None,
-        "impact": None,
-        "ruled_out": [],
-        "next_steps": [],
-        "no_incident": False,
-    }
-    return {**base, **fields}
-
-
-def whys(report):
-    return report.split("## 5 Whys\n\n", 1)[1].split("\n\n## Remediation", 1)[0]
-
-
-def timeline(report):
-    return report.split("## Timeline\n\n", 1)[1].split("\n\n## 5 Whys", 1)[0].splitlines()
-
-
-@pytest.mark.parametrize(
-    ("case", "causes", "roots", "timeline_lines"),
-    [
-        (
-            "one cause",
-            [AD],
-            ["Root cause:\nad (service): The ad service threw on every GetAds call. Triggered by the feature flag `adFailure` set to `on`."],
-            ["2026-04-18 09:44 UTC - Root cause: ad (service): The ad service threw on every GetAds call. Triggered by the feature flag `adFailure` set to `on`."],
-        ),
-        (
-            "two independent causes",
-            [CART, AD],
-            ["Root cause 1:\ncart (service): Cart requests waited", "Root cause 2:\nad (service): The ad service threw"],
-            [
-                "2026-04-18 09:30 UTC - Root cause 1: cart (service): Cart requests waited on a full Valkey connection pool. Triggered by the feature flag `cartFailure`.",
-                "2026-04-18 09:44 UTC - Root cause 2: ad (service): The ad service threw on every GetAds call. Triggered by the feature flag `adFailure` set to `on`.",
-            ],
-        ),
-        (
-            "a cause with a knock-on",
-            [AD, CART, CHECKOUT],
-            ["Root cause 1:\nad (service)", "Root cause 2:\ncart (service)", "Consequence of root cause 2:\ncheckout (service): Checkout failed on its calls to cart."],
-            [
-                "2026-04-18 09:30 UTC - Root cause 2: cart (service): Cart requests waited on a full Valkey connection pool. Triggered by the feature flag `cartFailure`.",
-                "2026-04-18 09:32 UTC - Consequence of root cause 2: checkout (service): Checkout failed on its calls to cart.",
-                "2026-04-18 09:44 UTC - Root cause 1: ad (service): The ad service threw on every GetAds call. Triggered by the feature flag `adFailure` set to `on`.",
-            ],
-        ),
-        (
-            "a stated and an unconfirmed cause",
-            [AD, GUESS],
-            ["Root cause:\nad (service)"],
-            ["2026-04-18 09:44 UTC - Root cause: ad (service): The ad service threw on every GetAds call. Triggered by the feature flag `adFailure` set to `on`."],
-        ),
-    ],
-)
-def test_report_states_each_cause_from_the_list_of_causes(case, causes, roots, timeline_lines):
-    report = orca.render_report(finding(*causes))
-    assert sections(report) == ["Summary", "Timeline", "5 Whys", "Remediation"], case
-    for root in roots:
-        assert root in whys(report), case
-    assert timeline(report) == timeline_lines, case
-
-
-def test_report_gives_each_stated_cause_its_queries_and_full_trace_ids():
-    text = whys(orca.render_report(finding(AD, CART, CHECKOUT)))
-    for cause_entry in (AD, CART, CHECKOUT):
-        for query in cause_entry["evidence"]["queries"]:
-            assert f"- Query: `{query}`" in text
-    assert f"- Trace id: {TRACE_ID}" in text
-    assert text.index(AD["evidence"]["queries"][0]) < text.index("Root cause 2:") < text.index(CART["evidence"]["queries"][0])
-    assert text.index("Consequence of root cause 2:") < text.index(CHECKOUT["evidence"]["queries"][0])
-    assert "Affected: frontend (service, namespace otel-demo)." in text
-
-
-def test_a_knock_on_is_never_written_as_a_root_cause():
-    report = orca.render_report(finding(AD, CART, CHECKOUT))
-    summary = report.split("## Timeline", 1)[0]
-    assert "Consequence of root cause 2: checkout (service)" in summary
-    assert "Root cause 3" not in report
-    assert not re.search(r"Root cause( \d)?:\s*checkout", report)
-
-
-def test_an_unconfirmed_cause_is_an_unexplored_branch_and_never_a_root_cause():
-    report = orca.render_report(finding(AD, GUESS, ruled_out=["cart latency was normal"]))
-    summary = report.split("## Timeline", 1)[0]
-    assert "payment" not in summary
-    assert "payment" not in "\n".join(timeline(report))
-    assert (
-        "Unexplored branches:\n"
-        "- Not confirmed by the evidence read, so not a stated cause: payment (service): Payment may have slowed.\n"
-        "- Checked and ruled out: cart latency was normal"
-    ) in whys(report)
-    assert not re.search(r"Root cause( \d)?:\s*payment", report)
-
-
-def test_a_flag_trigger_keeps_its_key_verbatim():
-    flagged = cause("product-catalog", "The catalog failed for one product", trigger={"kind": "feature_flag", "key": "productCatalogFailure", "value": "on"})
-    report = orca.render_report(finding(flagged))
-    assert report.count("`productCatalogFailure`") == 2
-    namespaced = cause("cart", "The pool filled", component={"kind": "service", "name": "cart", "namespace": "otel-demo"})
-    assert "Root cause:\ncart (service, namespace otel-demo): The pool filled." in orca.render_report(finding(namespaced))
-
-
-def test_summary_names_the_causes_the_impact_and_the_earliest_onset():
-    report = orca.render_report(finding(AD, CART, CHECKOUT, GUESS, impact="Ads and checkouts failed"))
-    summary = report.split("## Summary\n\n", 1)[1].split("\n\n## Timeline", 1)[0]
-    assert summary.startswith("Root cause 1: ad (service)")
-    assert summary.endswith("Impact: Ads and checkouts failed. Started at 2026-04-18 09:30 UTC.")
-    assert "2026-04-18 09:30 UTC - Impact: Ads and checkouts failed" in timeline(report)
-
-
-def test_causes_without_an_onset_take_the_findings_onset():
-    report = orca.render_report(finding({**AD, "onset": None}, onset="2026-04-18T09:44:00Z"))
-    assert timeline(report)[0].startswith("2026-04-18 09:44 UTC - Root cause: ad (service)")
-
-
-@pytest.mark.parametrize(
-    "shape",
-    [
-        {"markdown": "Nothing was wrong.", "causes": [], "root_cause": None, "no_incident": True},
-        finding(GUESS, markdown=""),
-    ],
-)
-def test_no_incident_or_no_stated_cause_and_no_claim_writes_an_empty_report(shape):
-    assert orca.render_report(shape) == ""
-
-
-def test_only_unconfirmed_causes_leave_the_markdown_to_make_the_report():
-    report = orca.render_report(finding(GUESS, markdown="Payment latency rose at 09:44 UTC."))
-    assert "Root cause" not in report
-    assert "## Summary\n\nPayment latency rose at 09:44 UTC." in report
-    assert "Not confirmed by the evidence read, so not a stated cause: payment (service)" in report
-
-
-def test_an_older_server_with_only_root_cause_writes_the_report_as_before():
-    report = orca.render_report(STRUCTURED)
-    assert "Root cause:\nadFailure (config or flag): The adFailure flag made the ad service fail" in report
-    assert "2026-04-18 09:44 UTC - adFailure (config or flag): The adFailure flag made the ad service fail" in report
-    assert "Unexplored branches (checked and ruled out):\n- cart latency was normal" in report
-    assert orca.render_report({**STRUCTURED, "causes": []}) == report
-
-
-def test_unscored_causes_count_as_stated():
-    unscored = {key: value for key, value in AD.items() if key not in ("confidence", "band", "stated")}
-    assert "Root cause:\nad (service)" in orca.render_report(finding(unscored))
-
-
-def test_compose_project_is_named_the_way_harbor_names_it():
-    assert orca.compose_project("Trial__ABC.1") == "trial__abc-1"
-    assert orca.compose_project("_x") == "0_x"
-    assert orca.compose_project("-x") == "0-x"

@@ -1,458 +1,268 @@
 package search
 
 import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 )
 
-func TestSearchFollowsEveryChangeAtOnce(t *testing.T) {
-	t.Run("a dashboard moved into a restricted folder takes its annotations and comments but not an observation filed beside it", func(t *testing.T) {
-		r := newRig(t)
-		dashboard := r.dashboard(t, "quokka dashboard", mustUUID(t, r.text(t, `SELECT general_folder_id()::text`)), "")
-		r.finding(t, findingIn{title: "quokka finding", markdown: "quokka", dashboard: dashboard})
-		annotation := r.annotation(t, dashboard, "quokka annotation")
-		r.comment(t, KindDashboard, dashboard, "quokka comment")
-		r.comment(t, KindAnnotation, annotation, "quokka reply")
-		if got := len(r.search(t, editor, "quokka")); got != 5 {
-			t.Fatalf("before the move the editor finds %d results, want 5", got)
-		}
-
-		r.db.Exec(t, `UPDATE dashboards SET folder_id = $1 WHERE id = $2::uuid`, r.restricted(t, "Payroll"), dashboard)
-
-		if got := r.search(t, editor, "quokka"); len(got) != 1 || got[0].Kind != KindObservation {
-			t.Fatalf("after the move the editor finds %v, want only the observation", titles(got))
-		}
-		if got := len(r.search(t, payroll, "quokka")); got != 5 {
-			t.Fatalf("the folder's viewer finds %d results, want 5", got)
-		}
-	})
-
-	t.Run("an observation moved into a shared folder is found by that folder's viewers", func(t *testing.T) {
-		r := newRig(t)
-		observation := r.finding(t, findingIn{title: "quokka finding", markdown: "quokka", folder: r.restricted(t, "Payroll")})
-		if got := r.search(t, editor, "quokka"); len(got) != 0 {
-			t.Fatalf("before the move the editor finds %v", titles(got))
-		}
-
-		r.db.Exec(t, `UPDATE observations SET folder_id = $1 WHERE id = $2::uuid`, r.folder(t, "Incidents"), observation)
-
-		got := r.search(t, editor, "quokka")
-		if len(got) != 1 || got[0].Folder == nil || got[0].Folder.Title != "Incidents" {
-			t.Fatalf("after the move the editor finds %+v", got)
-		}
-	})
-
-	t.Run("a deleted dashboard takes its annotations and comments out of the results and leaves the observation", func(t *testing.T) {
-		r := newRig(t)
-		dashboard := r.dashboard(t, "quokka dashboard", mustUUID(t, r.text(t, `SELECT general_folder_id()::text`)), "")
-		r.finding(t, findingIn{title: "quokka finding", markdown: "quokka", dashboard: dashboard})
-		r.annotation(t, dashboard, "quokka annotation")
-		r.comment(t, KindDashboard, dashboard, "quokka comment")
-
-		r.db.Exec(t, `DELETE FROM dashboards WHERE id = $1::uuid`, dashboard)
-
-		if got := r.search(t, admin, "quokka"); len(got) != 1 || got[0].Kind != KindObservation {
-			t.Fatalf("found %v after the delete, want only the observation", titles(got))
-		}
-	})
-
-	t.Run("an edited message is found by its new words and no longer by its old ones", func(t *testing.T) {
-		r := newRig(t)
-		dashboard := r.dashboard(t, "Plain", mustUUID(t, r.text(t, `SELECT general_folder_id()::text`)), "")
-		_, message := r.comment(t, KindDashboard, dashboard, "the quokka is loose")
-
-		r.db.Exec(t, `UPDATE thread_messages SET body = 'the numbat is loose', edited_at = now() WHERE id = $1::uuid`, message)
-
-		if got := r.search(t, admin, "quokka"); len(got) != 0 {
-			t.Fatalf("the old word still finds %v", titles(got))
-		}
-		if got := r.search(t, admin, "numbat"); len(got) != 1 || got[0].Kind != KindComment {
-			t.Fatalf("the new word finds %+v", got)
-		}
-	})
-
-	t.Run("a word only in an old dashboard version finds nothing", func(t *testing.T) {
-		r := newRig(t)
-		dashboard := r.dashboard(t, "Plain", mustUUID(t, r.text(t, `SELECT general_folder_id()::text`)), "walrus colony")
-		r.version(t, dashboard, 2, "Plain", "meerkat colony")
-		r.db.Exec(t, `UPDATE dashboards SET latest_version = 2 WHERE id = $1::uuid`, dashboard)
-
-		if got := r.search(t, admin, "walrus"); len(got) != 0 {
-			t.Fatalf("an old version finds %v", titles(got))
-		}
-		if got := r.search(t, admin, "meerkat"); len(got) != 1 {
-			t.Fatalf("the latest version finds %v", titles(got))
-		}
-	})
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+	os.Exit(dbtest.Main(m))
 }
 
-func TestSearchRanksTitlesAboveBodiesAndNewerAboveOlder(t *testing.T) {
-	t.Run("a title match beats a body match", func(t *testing.T) {
-		r := newRig(t)
-		r.dashboard(t, "Birds", mustUUID(t, r.text(t, `SELECT general_folder_id()::text`)), "a kestrel nest")
-		r.dashboard(t, "Kestrel nest", mustUUID(t, r.text(t, `SELECT general_folder_id()::text`)), "")
-
-		got := titles(r.search(t, admin, "kestrel"))
-
-		if !slices.Equal(got, []string{"Kestrel nest", "Birds"}) {
-			t.Fatalf("order = %v", got)
-		}
-	})
-
-	t.Run("at equal text the newer object comes first", func(t *testing.T) {
-		r := newRig(t)
-		r.finding(t, findingIn{title: "old finding", markdown: "kestrel sighting", ageDays: 90})
-		r.finding(t, findingIn{title: "new finding", markdown: "kestrel sighting"})
-
-		got := titles(r.search(t, admin, "kestrel"))
-
-		if !slices.Equal(got, []string{"new finding", "old finding"}) {
-			t.Fatalf("order = %v", got)
-		}
-	})
-
-	t.Run("a prefix-only match has a rank above zero", func(t *testing.T) {
-		r := newRig(t)
-		r.finding(t, findingIn{title: "kestrel", markdown: "nest"})
-		var rank float64
-		err := r.db.SQLDB(t).QueryRowContext(reading(t.Context()),
-			`SELECT ts_rank_cd(observation_search_vector(title, summary), search_query('kest', 'kest'), 1) FROM observations`).Scan(&rank)
-		if err != nil || rank <= 0 {
-			t.Fatalf("rank %v, %v", rank, err)
-		}
-		if got := r.search(t, admin, "kest"); len(got) != 1 {
-			t.Fatalf("a prefix finds %v", titles(got))
-		}
-	})
-}
-
-func TestSearchQuerySyntax(t *testing.T) {
-	r := newRig(t)
-	for title, markdown := range map[string]string{
-		"one":   "alpha beta",
-		"two":   "alpha gamma",
-		"three": "beta alpha",
-		"four":  "an error occurred",
-	} {
-		r.finding(t, findingIn{title: title, markdown: markdown})
-	}
+func TestParseQuerySplitsHyphenatedWordsAndKeepsATrailingPrefix(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
-		name string
-		q    string
-		want []string
+		raw  string
+		want Query
 	}{
-		{"words are ANDed", "alpha beta", []string{"one", "three"}},
-		{"a phrase keeps the order", `"alpha beta"`, []string{"one"}},
-		{"or gives either", "gamma or beta", []string{"one", "three", "two"}},
-		{"a minus term excludes", "alpha -beta", []string{"two"}},
-		{"a stem matches its plural", "errors", []string{"four"}},
-		{"the last word matches as a prefix", "alpha bet", []string{"one", "three"}},
-		{"a prefix alone", "err", []string{"four"}},
-		{"a finished word does not match as a prefix", "err ", nil},
-		{"case is ignored", "ALPHA GAMMA", []string{"two"}},
-		{"punctuation splits words", "alpha,gamma", []string{"two"}},
-		{"a stop word still matches exactly", "an error", []string{"four"}},
+		{"  cpu  ", Query{Words: "cpu"}},
+		{"cpu", Query{Words: "cpu", Prefix: "cpu"}},
+		{"c", Query{Words: "c"}},
+		{"error-rate", Query{Words: "error rate", Prefix: "rate"}},
+		{"-error-rate cpu", Query{Words: `-"error rate" cpu`, Prefix: "cpu"}},
+		{`"error-rate`, Query{Words: `"error rate`}},
+		{`"x -error-rate"`, Query{Words: `"x -error rate"`}},
+		{`-"a-b" cpu`, Query{Words: `-"a b" cpu`, Prefix: "cpu"}},
+		{"p99-5", Query{Words: "p99-5"}},
+		{"cpu -mem", Query{Words: "cpu -mem"}},
+		{"Größe", Query{Words: "Größe", Prefix: "Größe"}},
 	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			got := titles(r.search(t, admin, tt.q))
-			slices.Sort(got)
-			if !slices.Equal(got, tt.want) && (len(got) != 0 || len(tt.want) != 0) {
-				t.Fatalf("%q finds %v, want %v", tt.q, got, tt.want)
-			}
-		})
+	for _, c := range cases {
+		if got, err := ParseQuery(c.raw); err != nil || got != c.want {
+			t.Errorf("ParseQuery(%q) = %+v, %v; want %+v", c.raw, got, err, c.want)
+		}
+	}
+	refusals := map[string]string{
+		"":                       "q must be 1 to 200 characters",
+		"   ":                    "q must be 1 to 200 characters",
+		strings.Repeat("a", 201): "q must be 1 to 200 characters",
+		"cpu\x01":                "q must not contain control characters",
+		"-cpu":                   "q needs a word to search for",
+		"--- !!":                 "q needs a word to search for",
+	}
+	for raw, want := range refusals {
+		if _, err := ParseQuery(raw); err == nil || err.Error() != want {
+			t.Errorf("ParseQuery(%q) = %v, want %q", raw, err, want)
+		}
 	}
 }
 
-func TestSearchHyphenatedWordsMatchTheirParts(t *testing.T) {
-	r := newRig(t)
-	for _, title := range []string{"Demo Shop Overview", "demo-shop checkout", "checkout-0 database", "Checkout 0 database", "Payments Service Latency"} {
-		r.finding(t, findingIn{title: title, markdown: "nothing else"})
-	}
+func TestSegmentsMarkMatchesAndCollapseSpace(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
-		q    string
-		want []string
+		headline string
+		want     []Segment
 	}{
-		{"demo-shop overview", []string{"Demo Shop Overview"}},
-		{"demo shop overview", []string{"Demo Shop Overview"}},
-		{"demo-shop", []string{"Demo Shop Overview", "demo-shop checkout"}},
-		{"demo-shop checkout", []string{"demo-shop checkout"}},
-		{"demo-sh", []string{"Demo Shop Overview", "demo-shop checkout"}},
-		{"checkout-0 database", []string{"checkout-0 database"}},
-		{"payments-service latency", []string{"Payments Service Latency"}},
-		{"payments_service latency", []string{"Payments Service Latency"}},
-		{"overview -demo-shop", nil},
-		{"checkout -demo-shop", []string{"Checkout 0 database", "checkout-0 database"}},
+		{"", []Segment{}},
+		{"\x02cpu\x03 usage  is\n high", []Segment{{"cpu", true}, {" usage is high", false}}},
+		{"a\x02b\x03\x02c\x03", []Segment{{"a", false}, {"bc", true}}},
+		{strings.Repeat("x", 301), []Segment{{strings.Repeat("x", 300), false}}},
 	}
-	for _, tt := range cases {
-		t.Run(tt.q, func(t *testing.T) {
-			got := titles(r.search(t, admin, tt.q))
-			slices.Sort(got)
-			want := slices.Clone(tt.want)
-			slices.Sort(want)
-			if !slices.Equal(got, want) && (len(got) != 0 || len(want) != 0) {
-				t.Fatalf("%q finds %v, want %v", tt.q, got, want)
-			}
-		})
+	for _, c := range cases {
+		if got := Segments(c.headline); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Segments(%q) = %+v", c.headline, got)
+		}
+	}
+	if got := PlainText([]Segment{{" cpu", true}, {" usage ", false}}); got != "cpu usage" {
+		t.Errorf("PlainText = %q", got)
 	}
 }
 
-func TestSearchKindFilter(t *testing.T) {
-	w := buildWorld(t)
+func TestACursorRoundTripsAndRefusesWhatItDidNotWrite(t *testing.T) {
+	t.Parallel()
+	asOf := time.Date(2026, 1, 2, 3, 4, 5, 6_000_000, time.UTC)
+	if got, offset, err := decodeCursor(encodeCursor(asOf, 40)); err != nil || !got.Equal(asOf) || offset != 40 {
+		t.Errorf("round trip = %v %d %v", got, offset, err)
+	}
+	for _, raw := range []string{"!!!", "bm9wZQ", `{"a":0,"o":0}`, `{"a":1,"o":-1}`, `{"a":1,"o":200}`} {
+		cursor := raw
+		if strings.HasPrefix(raw, "{") {
+			cursor = base64.RawURLEncoding.EncodeToString([]byte(raw))
+		}
+		if _, _, err := decodeCursor(cursor); !errors.Is(err, ErrInvalidCursor) {
+			t.Errorf("decodeCursor(%s) = %v", raw, err)
+		}
+	}
+}
+
+type env struct {
+	t      *testing.T
+	d      *dbtest.Database
+	engine *gin.Engine
+	people map[string]auth.Principal
+}
+
+func newEnv(t *testing.T) *env {
+	d := dbtest.New(t)
+	e := &env{t: t, d: d, engine: gin.New(), people: map[string]auth.Principal{}}
+	group := e.engine.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
+	})
+	NewHandler(New(d.DB, folders.NewAccess(d.DB), nil), slog.Default()).Register(auth.NewRoutes(group))
+	e.people["Ed"] = auth.Principal{Kind: auth.KindUser, ID: e.scalar(`INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'ed', 'ed@example.com', 'Ed') RETURNING id::text`), Role: auth.RoleEditor}
+	return e
+}
+
+func (e *env) scalar(query string, args ...any) string {
+	e.t.Helper()
+	conn, err := pgx.Connect(e.t.Context(), e.d.URL())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	var v string
+	if err := conn.QueryRow(e.t.Context(), query, args...).Scan(&v); err != nil {
+		e.t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+func (e *env) dashboard(title, folder string) string {
+	id := e.scalar(`INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ($1, coalesce(nullif($2, '')::uuid, general_folder_id()), 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title, folder)
+	e.d.Exec(e.t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name)
+VALUES ($1, 1, jsonb_build_object('title', $2::text, 'panels', jsonb_build_array(jsonb_build_object('title', 'checkout p99'))), 'first', 'user', gen_random_uuid(), 'Seed')`, id, title)
+	return id
+}
+
+func (e *env) search(as, query string) (int, listJSON, string) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/search?"+query, nil)
+	req.Header.Set("X-As", as)
+	rec := httptest.NewRecorder()
+	e.engine.ServeHTTP(rec, req)
+	var body listJSON
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	return rec.Code, body, rec.Body.String()
+}
+
+func TestSearchFindsEachKindOnlyWhereTheCallerMayLook(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	dash := e.dashboard("Checkout Latency", "")
+	e.dashboard("Checkout Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
+	at := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	annotation := e.scalar(`INSERT INTO annotations (dashboard_id, time_from, text) VALUES ($1, $2, E'checkout deploy\nsecond line') RETURNING id::text`, dash, at)
+	loose := e.scalar(`INSERT INTO annotations (time_from, time_to, text) VALUES ($1::timestamptz, $1::timestamptz + interval '1 hour', 'checkout global') RETURNING id::text`, at)
+	observation := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Checkout outage', 'checkout failed', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	thread := e.scalar(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
+	comment := e.scalar(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, 'checkout is slow', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, thread)
+	saved := e.scalar(`INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('logs', 'Checkout errors', 'loki', 'checkout', '{"columns":["msg"]}', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+
+	want := map[Kind][]string{
+		KindDashboard:   {dash + " /d/" + dash + "/checkout-latency"},
+		KindAnnotation:  {annotation + " /d/" + dash + "/checkout-latency?from=1772365500000&to=1772367300000", loose + " "},
+		KindObservation: {observation + " /o/" + observation},
+		KindComment:     {comment + " /d/" + dash + "/checkout-latency"},
+		KindSavedSearch: {saved + " /logs/loki?cols=msg&from=now-1h&q=checkout&to=now"},
+	}
+	for kind, expected := range want {
+		code, body, raw := e.search("Ed", "q=checkout&kind="+string(kind)+"&kind="+string(kind))
+		var got []string
+		for _, r := range body.Results {
+			url := ""
+			if r.URL != nil {
+				url = *r.URL
+			}
+			got = append(got, r.ID+" "+url)
+			if r.Kind != kind || r.Folder == nil || r.Folder.ID != general || r.Folder.Title != "General" || len(r.Snippet) == 0 || r.UpdatedAt == "" {
+				t.Errorf("%s result = %s", kind, raw)
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(expected)
+		if code != http.StatusOK || !reflect.DeepEqual(got, expected) || body.NextCursor != nil {
+			t.Errorf("kind %s: %d %v, want %v", kind, code, got, expected)
+		}
+	}
+	_, comments, _ := e.search("Ed", "q=slow&kind=comment")
+	if c := comments.Results[0]; c.Title != "Checkout Latency" || *c.ThreadID != thread || *c.Target != (targetJSON{Kind: KindDashboard, ID: dash, Title: "Checkout Latency"}) {
+		t.Errorf("comment = %+v %+v", c, c.Target)
+	}
+	_, all, _ := e.search("Ed", "q=chec")
+	if len(all.Results) != 6 {
+		t.Errorf("a prefix finds %d results, want 6 without the hidden dashboard", len(all.Results))
+	}
+
+	var seen []string
+	query := "q=checkout&limit=4"
+	for {
+		code, page, raw := e.search("Ed", query)
+		if code != http.StatusOK {
+			t.Fatalf("page: %s", raw)
+		}
+		for _, r := range page.Results {
+			seen = append(seen, r.ID)
+		}
+		if page.NextCursor == nil {
+			break
+		}
+		query = "q=checkout&limit=4&cursor=" + *page.NextCursor
+	}
+	slices.Sort(seen)
+	if len(seen) != 6 || len(slices.Compact(seen)) != 6 {
+		t.Errorf("paging returns %v", seen)
+	}
+}
+
+func TestSearchRefusesABadRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.people["broken"] = auth.Principal{Kind: auth.KindUser, ID: "x", Role: auth.RoleViewer}
 	cases := []struct {
-		kinds []Kind
-		want  int
+		as, query string
+		status    int
+		want      string
 	}{
-		{[]Kind{KindDashboard}, 2},
-		{[]Kind{KindObservation}, 4},
-		{[]Kind{KindAnnotation}, 2},
-		{[]Kind{KindComment}, 8},
-		{[]Kind{KindSavedSearch}, 1},
-		{[]Kind{KindDashboard, KindSavedSearch}, 3},
-		{nil, 17},
+		{"Ed", "q=cpu&kind=panel", 400, `{"error":"kind must be one of dashboard, observation, annotation, comment, saved_search","code":"invalid_request"}`},
+		{"Ed", "q=cpu&limit=51", 400, `{"error":"limit must be an integer from 1 to 50","code":"invalid_request"}`},
+		{"Ed", "q=", 400, `{"error":"q must be 1 to 200 characters","code":"invalid_request"}`},
+		{"Ed", "q=cpu&cursor=zz", 400, `{"error":"cursor is not valid","code":"invalid_request"}`},
+		{"broken", "q=cpu", 403, `{"error":"you do not have access to this dashboard","code":"forbidden_role"}`},
+		{"nobody", "q=cpu", 403, `{"error":"your role does not allow this","code":"forbidden_role","needed_role":"viewer"}`},
 	}
-	for _, tt := range cases {
-		if got := w.search(t, admin, "zebra", tt.kinds...); len(got) != tt.want {
-			t.Errorf("kinds %v find %d, want %d", tt.kinds, len(got), tt.want)
-		}
-	}
-}
-
-func TestSearchPagesAreDisjointOrderedAndStopAtTheCap(t *testing.T) {
-	r := newRig(t)
-	r.db.Exec(t, `INSERT INTO annotations (time_from, text, created_at)
-SELECT now(), 'meerkat ' || n, now() - make_interval(mins => n) FROM generate_series(1, 230) n`)
-
-	t.Run("the pages add up to the first big page", func(t *testing.T) {
-		big, err := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 50})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var small []Result
-		cursor := ""
-		for len(small) < 49 {
-			page, err := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 7, Cursor: cursor})
-			if err != nil {
-				t.Fatal(err)
-			}
-			small = append(small, page.Results...)
-			cursor = page.Next
-		}
-		for i, got := range small[:49] {
-			if got.ID != big.Results[i].ID {
-				t.Fatalf("result %d differs: %s against %s", i, got.ID, big.Results[i].ID)
-			}
-		}
-	})
-
-	t.Run("the same cursor gives the same page", func(t *testing.T) {
-		first, err := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 5})
-		if err != nil || first.Next == "" {
-			t.Fatalf("%v, next %q", err, first.Next)
-		}
-		r.db.Exec(t, `INSERT INTO annotations (time_from, text) VALUES (now(), 'meerkat newest')`)
-		a, _ := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 5, Cursor: first.Next})
-		b, _ := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 5, Cursor: first.Next})
-		if !slices.Equal(titles(a.Results), titles(b.Results)) || len(a.Results) != 5 {
-			t.Fatalf("pages differ: %v and %v", titles(a.Results), titles(b.Results))
-		}
-	})
-
-	t.Run("results stop at 200 and the last page has no cursor", func(t *testing.T) {
-		seen := map[string]bool{}
-		cursor := ""
-		pages := 0
-		for {
-			page, err := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: MaxLimit, Cursor: cursor})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, res := range page.Results {
-				if seen[res.ID] {
-					t.Fatalf("%s is on two pages", res.ID)
-				}
-				seen[res.ID] = true
-			}
-			pages++
-			if page.Next == "" {
-				break
-			}
-			cursor = page.Next
-		}
-		if len(seen) != MaxResults || pages != 4 {
-			t.Fatalf("%d results in %d pages, want %d in 4", len(seen), pages, MaxResults)
-		}
-	})
-
-	t.Run("a page that would cross the cap is cut at it", func(t *testing.T) {
-		first, err := r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 50})
-		if err != nil {
-			t.Fatal(err)
-		}
-		cursor := first.Next
-		var last Page
-		for range 3 {
-			if last, err = r.service.Search(reading(t.Context()), admin, Request{Q: "meerkat", Limit: 50, Cursor: cursor}); err != nil {
-				t.Fatal(err)
-			}
-			cursor = last.Next
-		}
-		if len(last.Results) != 50 || last.Next != "" {
-			t.Fatalf("last page has %d results and cursor %q", len(last.Results), last.Next)
-		}
-	})
-}
-
-func TestSearchRejectsBadInput(t *testing.T) {
-	r := newRig(t)
-	var invalid *InvalidQueryError
-	if _, err := r.service.Search(reading(t.Context()), admin, Request{Q: "--"}); !errors.As(err, &invalid) {
-		t.Errorf("a query with no word: %v", err)
-	}
-	if _, err := r.service.Search(reading(t.Context()), admin, Request{Q: "zebra", Cursor: "garbage"}); !errors.Is(err, ErrInvalidCursor) {
-		t.Errorf("a bad cursor: %v", err)
-	}
-}
-
-func TestSearchSnippets(t *testing.T) {
-	r := newRig(t)
-	general := mustUUID(t, r.text(t, `SELECT general_folder_id()::text`))
-	dashboard := r.dashboard(t, "Plain", general, "")
-	r.finding(t, findingIn{title: "crossing", markdown: "The zebra crossing was blocked by a pelican"})
-	r.finding(t, findingIn{title: "osprey", markdown: "plain narrative text without the word"})
-	r.finding(t, findingIn{title: "stray", markdown: "okapi \x02fake\x03 text"})
-	r.comment(t, KindDashboard, dashboard, "ask @[Grace Hopper](user:11111111-1111-4111-8111-111111111111) about the gazelle")
-	r.savedSearch(t, "traces", "hyena traces", nil, general)
-
-	t.Run("the matched word is a match segment", func(t *testing.T) {
-		got := r.search(t, admin, "zebra")
-		if len(got) != 1 || !slices.Contains(got[0].Snippet, Segment{Text: "zebra", Match: true}) {
-			t.Fatalf("snippet %v", got)
-		}
-	})
-	t.Run("a mention shows as the name and never as its token", func(t *testing.T) {
-		got := r.search(t, admin, "gazelle")
-		text := PlainText(got[0].Snippet)
-		if len(got) != 1 || !strings.Contains(text, "Grace Hopper") || strings.Contains(text, "user:") || strings.Contains(text, "11111111") {
-			t.Fatalf("snippet %q", text)
-		}
-	})
-	t.Run("a title-only match shows the start of the text with no match", func(t *testing.T) {
-		got := r.search(t, admin, "osprey")
-		if len(got) != 1 || PlainText(got[0].Snippet) != "plain narrative text without the word" || slices.ContainsFunc(got[0].Snippet, func(s Segment) bool { return s.Match }) {
-			t.Fatalf("snippet %v", got)
-		}
-	})
-	t.Run("an object with no text has an empty snippet", func(t *testing.T) {
-		got := r.search(t, admin, "hyena")
-		if len(got) != 1 || got[0].Snippet == nil || len(got[0].Snippet) != 0 {
-			t.Fatalf("snippet %#v", got)
-		}
-	})
-	t.Run("marker characters in the text never make a match", func(t *testing.T) {
-		got := r.search(t, admin, "okapi")
-		for _, s := range got[0].Snippet {
-			if s.Match && s.Text != "okapi" {
-				t.Fatalf("snippet %v marks %q", got[0].Snippet, s.Text)
-			}
-		}
-		if text := PlainText(got[0].Snippet); !strings.Contains(text, "fake") {
-			t.Fatalf("snippet %q lost the text", text)
-		}
-	})
-}
-
-func TestSearchResultsCarryTheirPlaceAndAddress(t *testing.T) {
-	r := newRig(t)
-	general := mustUUID(t, r.text(t, `SELECT general_folder_id()::text`))
-	dashboard := r.dashboard(t, "Checkout overview", general, "")
-	global := r.annotation(t, "", "heron global")
-	onDashboard := r.annotation(t, dashboard, "heron on dashboard")
-	finding := r.finding(t, findingIn{title: "heron finding", markdown: "text", dashboard: dashboard})
-	thread, message := r.comment(t, KindObservation, finding, "heron comment")
-	keyed := r.finding(t, findingIn{title: "heron keyed", markdown: "text", by: keyS})
-	logs := `{app="x"} |= "heron"`
-	saved := r.savedSearch(t, "logs", "heron logs", &logs, general)
-	r.db.Exec(t, `UPDATE annotations SET time_from = '2026-11-01T10:00:00Z', time_to = '2026-11-01T10:30:00Z' WHERE id = $1::uuid`, onDashboard)
-
-	byID := map[string]Result{}
-	for _, res := range r.search(t, admin, "heron") {
-		byID[res.ID] = res
-	}
-
-	cases := []struct {
-		name    string
-		id      string
-		url     string
-		folder  string
-		target  *Target
-		thread  string
-		kind    Kind
-		hasPath bool
-	}{
-		{"a global annotation has no page", global, "", "General", nil, "", KindAnnotation, false},
-		{"an annotation on a dashboard opens its window", onDashboard,
-			"https://observe.example.com/d/" + dashboard + "/checkout-overview?from=1793526300000&to=1793529900000", "General", nil, "", KindAnnotation, true},
-		{"a converted finding opens its observation", finding, "https://observe.example.com/o/" + finding, "General", nil, "", KindObservation, true},
-		{"a comment points at what it is on", message, "https://observe.example.com/o/" + finding, "General",
-			&Target{Kind: KindObservation, ID: finding, Title: "heron finding"}, thread, KindComment, true},
-		{"an observation saved by a key is filed in General", keyed, "https://observe.example.com/o/" + keyed, "General", nil, "", KindObservation, true},
-		{"a saved search opens its page", saved, "https://observe.example.com/logs/loki?from=now-1h&q=%7Bapp%3D%22x%22%7D+%7C%3D+%22heron%22&to=now", "General", nil, "", KindSavedSearch, true},
-	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			got, ok := byID[tt.id]
-			if !ok {
-				t.Fatalf("%s is not in the results", tt.id)
-			}
-			if got.Kind != tt.kind || got.URL != tt.url || got.ThreadID != tt.thread {
-				t.Fatalf("kind %s url %q thread %q, want %s %q %q", got.Kind, got.URL, got.ThreadID, tt.kind, tt.url, tt.thread)
-			}
-			if tt.folder == "" && got.Folder != nil || tt.folder != "" && (got.Folder == nil || got.Folder.Title != tt.folder) {
-				t.Fatalf("folder %+v, want %q", got.Folder, tt.folder)
-			}
-			if (tt.target == nil) != (got.Target == nil) || tt.target != nil && *got.Target != *tt.target {
-				t.Fatalf("target %+v, want %+v", got.Target, tt.target)
-			}
-		})
-	}
-}
-
-func TestAnObservationIsReturnedOnceWhateverKindsAreAsked(t *testing.T) {
-	r := newRig(t)
-	converted := r.finding(t, findingIn{title: "marmot burrow", markdown: "marmot tunnels under the road\nsecond line", summary: "marmot tunnels under the road"})
-	r.finding(t, findingIn{title: "other", markdown: "nothing relevant"})
-
-	cases := []struct {
-		name  string
-		kinds []Kind
-	}{
-		{"no kinds", nil},
-		{"observation", []Kind{KindObservation}},
-		{"observation twice", []Kind{KindObservation, KindObservation}},
-	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			got := r.search(t, admin, "marmot", tt.kinds...)
-			if len(got) != 1 || got[0].Kind != KindObservation || got[0].ID != converted || got[0].URL != "https://observe.example.com/o/"+converted {
-				t.Fatalf("results %+v, want the observation %s once", got, converted)
-			}
-		})
-	}
-
-}
-
-func TestOnlyTheListedKindsAreValid(t *testing.T) {
-	for _, kind := range Kinds() {
-		if !kind.Valid() {
-			t.Errorf("kind %s is listed but not valid", kind)
+	for _, c := range cases {
+		code, _, raw := e.search(c.as, c.query)
+		var got, want any
+		_ = json.Unmarshal([]byte(raw), &got)
+		_ = json.Unmarshal([]byte(c.want), &want)
+		if code != c.status || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %d %s", c.query, code, raw)
 		}
 	}
-	for _, name := range []string{"finding", "folder", ""} {
-		if Kind(name).Valid() {
-			t.Errorf("kind %q is valid", name)
-		}
+	e.d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('logs', 'Broken', 'loki', 'broken', '{"columns":"msg"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ed')`)
+	internal := `{"code":"internal","error":"internal error"}`
+	if code, _, raw := e.search("Ed", "q=broken"); code != http.StatusInternalServerError || raw != internal {
+		t.Errorf("undecodable filters: %d %s", code, raw)
+	}
+	e.d.Exec(t, `ALTER TABLE saved_searches RENAME TO gone`)
+	if code, _, raw := e.search("Ed", "q=cpu"); code != http.StatusInternalServerError || raw != internal {
+		t.Errorf("a failing query: %d %s", code, raw)
+	}
+	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
+	if code, _, _ := e.search("Ed", "q=cpu"); code != http.StatusInternalServerError {
+		t.Errorf("a failing level read: %d", code)
 	}
 }

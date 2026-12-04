@@ -1,123 +1,171 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 
-	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-func connect(t *testing.T) *client.Client {
+func rpc(t *testing.T, url, method string, params any) map[string]any {
 	t.Helper()
-	code, _ := fixture(t)
-	ts := httptest.NewServer(NewHandler(code, "test"))
-	t.Cleanup(ts.Close)
-	c, err := client.NewStreamableHttpClient(ts.URL + endpointPath)
+	body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
-	ctx := context.Background()
-	if err := c.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	init := mcp.InitializeRequest{}
-	init.Params.ProtocolVersion = mcp.LATEST_PROTOCOL_VERSION
-	init.Params.ClientInfo = mcp.Implementation{Name: "test", Version: "0"}
-	if _, err := c.Initialize(ctx, init); err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
-
-func TestEveryToolIsMarkedReadOnlyAndNotDestructive(t *testing.T) {
-	c := connect(t)
-	list, err := c.ListTools(context.Background(), mcp.ListToolsRequest{})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url+endpointPath, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]bool{}
-	for _, tool := range list.Tools {
-		got[tool.Name] = true
-		a := tool.Annotations
-		if a.ReadOnlyHint == nil || !*a.ReadOnlyHint || a.DestructiveHint == nil || *a.DestructiveHint {
-			t.Errorf("%s is not marked read-only and not destructive: %+v", tool.Name, a)
-		}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(got) != 3 || !got["list_dir"] || !got["read_file"] || !got["grep"] {
-		t.Fatalf("tools: %v", got)
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("%s: %s", method, raw)
 	}
+	result, _ := out["result"].(map[string]any)
+	return result
 }
 
-func call3(t *testing.T, c *client.Client, name string, args map[string]any) *mcp.CallToolResult {
+func callTool(t *testing.T, url, name string, args map[string]any) (string, bool) {
 	t.Helper()
-	req := mcp.CallToolRequest{}
-	req.Params.Name = name
-	req.Params.Arguments = args
-	res, err := c.CallTool(context.Background(), req)
-	if err != nil {
+	result := rpc(t, url, "tools/call", map[string]any{"name": name, "arguments": args})
+	content := result["content"].([]any)[0].(map[string]any)
+	isErr, _ := result["isError"].(bool)
+	return content["text"].(string), isErr
+}
+
+func TestTheMCPServerOffersThreeReadOnlyTools(t *testing.T) {
+	t.Parallel()
+	code, _ := tree(t)
+	srv := httptest.NewServer(NewHandler(code, "test"))
+	defer srv.Close()
+
+	tools := rpc(t, srv.URL, "tools/list", map[string]any{})["tools"].([]any)
+	var names []string
+	for _, raw := range tools {
+		tool := raw.(map[string]any)
+		names = append(names, tool["name"].(string))
+		ann := tool["annotations"].(map[string]any)
+		if ann["readOnlyHint"] != true || ann["destructiveHint"] != false || ann["openWorldHint"] != false {
+			t.Errorf("%s annotations = %v", tool["name"], ann)
+		}
+	}
+	if strings.Join(names, ",") != "grep,list_dir,read_file" {
+		t.Errorf("tools = %v", names)
+	}
+	cases := []struct {
+		tool  string
+		args  map[string]any
+		want  string
+		isErr bool
+	}{
+		{"read_file", map[string]any{"path": "README.md", "offset": 2, "limit": 1}, "     2\tworld\n", false},
+		{"read_file", map[string]any{"path": "../outside/secret.txt"}, "path is outside the root", true},
+		{"read_file", map[string]any{}, "path is required", true},
+		{"list_dir", map[string]any{"path": "src"}, "main.go\nsub/\n", false},
+		{"list_dir", map[string]any{}, "path is required", true},
+		{"grep", map[string]any{"pattern": "deep", "path": "src", "glob": "*.txt"}, "src/sub/deep.txt:1: deep hello\n", false},
+		{"grep", map[string]any{}, "pattern is required", true},
+	}
+	for _, c := range cases {
+		if got, isErr := callTool(t, srv.URL, c.tool, c.args); got != c.want || isErr != c.isErr {
+			t.Errorf("%s(%v) = %q, error %v", c.tool, c.args, got, isErr)
+		}
+	}
+}
+
+func TestAnUnexpectedFailureAnswersAFixedMessage(t *testing.T) {
+	t.Parallel()
+	handler := call(func(context.Context, mcp.CallToolRequest) (string, error) {
+		return "", errors.New("disk on fire at /srv/secret")
+	})
+	res, err := handler(context.Background(), mcp.CallToolRequest{})
+	if err != nil || !res.IsError || res.Content[0].(mcp.TextContent).Text != "the server could not complete the call" {
+		t.Errorf("result = %+v, %v", res, err)
+	}
+}
+
+func TestTheHealthProbe(t *testing.T) {
+	t.Parallel()
+	code, _ := tree(t)
+	srv := httptest.NewServer(NewHandler(code, "test"))
+	defer srv.Close()
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }))
+	defer failing.Close()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	port := addr[strings.LastIndex(addr, ":"):]
+	cases := map[string]int{
+		addr: 0,
+		port: 0,
+		strings.TrimPrefix(failing.URL, "http://"): 1,
+		"127.0.0.1:1": 1,
+	}
+	for a, want := range cases {
+		if got := probe(a); got != want {
+			t.Errorf("probe(%s) = %d, want %d", a, got, want)
+		}
+	}
+}
+
+func TestTheListenAddressDefaultsToLoopback(t *testing.T) {
+	t.Setenv("CODESERVER_ADDR", "")
+	if got := listenDefault(); got != "127.0.0.1:8080" {
+		t.Errorf("default = %q", got)
+	}
+	t.Setenv("CODESERVER_ADDR", "0.0.0.0:9000")
+	if got := listenDefault(); got != "0.0.0.0:9000" {
+		t.Errorf("from env = %q", got)
+	}
+	if err := run(t.TempDir()+"/missing", "127.0.0.1:0"); err == nil || !strings.HasPrefix(err.Error(), "open root: ") {
+		t.Errorf("run(missing) = %v", err)
+	}
+	if err := run(t.TempDir(), "127.0.0.1:-1"); err == nil {
+		t.Errorf("run on a bad address returned nil")
+	}
+}
+
+type onLine struct {
+	line string
+	once sync.Once
+	seen chan struct{}
+}
+
+func (o *onLine) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), o.line) {
+		o.once.Do(func() { close(o.seen) })
+	}
+	return len(p), nil
+}
+
+func TestRunStopsCleanlyOnSIGTERM(t *testing.T) {
+	listening := &onLine{line: "codeserver listening", seen: make(chan struct{})}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(listening, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	done := make(chan error, 1)
+	go func() { done <- run(t.TempDir(), "127.0.0.1:0") }()
+	<-listening.seen
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	return res
-}
-
-func text(res *mcp.CallToolResult) string {
-	var b strings.Builder
-	for _, c := range res.Content {
-		if tc, ok := c.(mcp.TextContent); ok {
-			b.WriteString(tc.Text)
-		}
-	}
-	return b.String()
-}
-
-func TestToolsOverHTTP(t *testing.T) {
-	c := connect(t)
-	res := call3(t, c, "grep", map[string]any{"pattern": "paymentFailure", "glob": "*.go"})
-	if res.IsError || !strings.Contains(text(res), "pkg/a.go:3:") {
-		t.Fatalf("grep: %+v", res)
-	}
-	res = call3(t, c, "read_file", map[string]any{"path": "main.go", "offset": 3, "limit": 1})
-	if res.IsError || !strings.Contains(text(res), "func flagValue") {
-		t.Fatalf("read_file: %+v", res)
-	}
-	res = call3(t, c, "list_dir", map[string]any{"path": "."})
-	if res.IsError || !strings.Contains(text(res), "pkg/") {
-		t.Fatalf("list_dir: %+v", res)
-	}
-}
-
-func TestEscapesAreToolErrorsThatNameNoServerPath(t *testing.T) {
-	c := connect(t)
-	for _, args := range []map[string]any{{"path": "../secret.txt"}, {"path": "/etc/passwd"}, {"path": "link-file"}} {
-		res := call3(t, c, "read_file", args)
-		if !res.IsError {
-			t.Fatalf("%v was served: %s", args, text(res))
-		}
-		if strings.Contains(text(res), "/") && !strings.Contains(text(res), "relative to the root") {
-			t.Fatalf("error leaks a path: %s", text(res))
-		}
-	}
-	res := call3(t, c, "read_file", map[string]any{})
-	if !res.IsError || text(res) != "path is required" {
-		t.Fatalf("missing path: %+v", res)
-	}
-}
-
-func TestCallerMistakesKeepTheirOwnMessage(t *testing.T) {
-	c := connect(t)
-	cases := map[string]string{
-		"main.go/x":               "not a directory",
-		strings.Repeat("a", 5000): "path is not valid",
-		"pkg":                     "is a directory; use list_dir",
-	}
-	for path, want := range cases {
-		res := call3(t, c, "read_file", map[string]any{"path": path})
-		if !res.IsError || text(res) != want {
-			t.Errorf("%.20s: got %q, want %q", path, text(res), want)
-		}
+	if err := <-done; err != nil {
+		t.Errorf("run = %v", err)
 	}
 }

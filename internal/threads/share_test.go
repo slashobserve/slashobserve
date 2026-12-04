@@ -1,339 +1,267 @@
-package threads
+package threads_test
 
 import (
-	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
-	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-const sharedWord = "wombatledger"
-
-var otherEditor = auth.Principal{Kind: auth.KindUser, ID: "66666666-6666-4666-8666-666666666666", Name: "Eve", Role: auth.RoleEditor}
-
-func newShareRig(t *testing.T) *rig {
+func evidenceOn(t *testing.T, datasource string) []spec.Panel {
 	t.Helper()
-	r := newAgentRig(t, true)
-	r.service.ShowAnswersWith(r.findings.ShowIn, r.findings.HideFrom)
-	r.findings.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-		_, err := r.service.ReadMessage(ctx, by, messageID)
-		return err
-	})
-	r.revisions.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {
-		_, err := r.service.ReadMessage(ctx, by, messageID)
-		return err
-	})
-	return r
+	d, err := findings.EvidenceSpecWith("e", from, to, []json.RawMessage{json.RawMessage(`{"type":"timeseries","title":"Errors","datasource":"` + datasource + `","queries":[{"query":"vector(1)"}]}`)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Panels
 }
 
-func (r *rig) privateAnswer(t *testing.T, req revisions.StartRequest, datasourceUID, panel string) pgtype.UUID {
+func (w *world) chatAsk(t *testing.T, by auth.Principal, dashboard, subject any) pgtype.UUID {
 	t.Helper()
-	return r.privateAnswerOf(t, "ask", req, datasourceUID, panel)
+	chat := w.uuid(t, `INSERT INTO chats (owner_kind, owner_id) VALUES ($1, $2) RETURNING id`, string(by.Kind), by.ID)
+	return w.uuid(t, `INSERT INTO agent_requests (dashboard_id, subject_observation_id, chat_id, prompt, requested_by_kind, requested_by_id, requested_by_name, intent, kind)
+		VALUES ($1, $2, $3, 'Why did checkout fail?', $4, $5, $6, 'ask', 'investigate') RETURNING id`, dashboard, subject, chat, string(by.Kind), by.ID, by.Name)
 }
 
-func (r *rig) privateAnswerOf(t *testing.T, kind string, req revisions.StartRequest, datasourceUID, panel string) pgtype.UUID {
+func (w *world) answered(t *testing.T, by auth.Principal, run pgtype.UUID, dashboard pgtype.UUID, evidence []spec.Panel) findings.Finding {
 	t.Helper()
-	prompt := "why does " + sharedWord + " fail"
-	req.Prompt, req.Kind = &prompt, &kind
-	started, err := r.revisions.Start(reading(t.Context()), testUser, req)
+	w.exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded', result_kind = 'observation' WHERE id = $1`, run)
+	f, _, err := w.answers.Save(ctxAs(t, by), by, findings.SaveInput{AgentRequestID: run, AskDashboardID: dashboard, Title: "Cache", Markdown: "The cache is cold.", From: from, To: to, Evidence: evidence})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !revisions.PrivateAsk(started.AgentRequest) {
-		t.Fatalf("run %+v is not a private ask", started.AgentRequest)
-	}
-	r.db.Exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded', result_kind = 'observation', finished_at = now(), panel_id = nullif($2, '') WHERE id = $1`, started.ID, panel)
-	evidence := spec.Panel{ID: "e1", Type: "stat", Title: "errors", Datasource: datasourceUID, Queries: []spec.Query{{Query: "up"}}}
-	_, _, err = r.findings.Save(reading(t.Context()), testUser, findings.SaveInput{
-		AgentRequestID: started.ID, AskDashboardID: started.DashboardID,
-		Title: "Checkout is slow", Markdown: "the " + sharedWord + " rate rose", Evidence: []spec.Panel{evidence},
-		From: time.Now().Add(-time.Hour), To: time.Now(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return started.ID
+	return f
 }
 
-func (r *rig) blockCount(t *testing.T, observation pgtype.UUID) int {
-	t.Helper()
-	var n int
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM observation_blocks WHERE observation_id = $1`, observation).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	return n
-}
+func TestAChatAnswerAboutADashboardIsSharedIntoANewThreadThereOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	run := w.chatAsk(t, ed, board, nil)
+	f := w.answered(t, ed, run, board, evidenceOn(t, "prom"))
 
-type auditLinks struct {
-	thread, run, finding string
-}
-
-func (r *rig) auditLinksOf(t *testing.T, action string) []auditLinks {
-	t.Helper()
-	rows, err := r.db.SQLDB(t).QueryContext(t.Context(), `SELECT coalesce(thread_id::text, ''),
-		CASE WHEN target_kind = 'run' THEN target_id ELSE coalesce(data->>'run_id', '') END,
-		CASE WHEN target_kind = 'finding' THEN target_id ELSE coalesce(data->>'finding_id', '') END
-		FROM audit_events WHERE action = $1 ORDER BY occurred_at, seq`, action)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
-	var out []auditLinks
-	for rows.Next() {
-		var l auditLinks
-		if err := rows.Scan(&l.thread, &l.run, &l.finding); err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, l)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func (r *rig) findingOfRun(t *testing.T, by auth.Principal, run pgtype.UUID) (findings.Finding, error) {
-	t.Helper()
-	f, found, err := r.findings.ForRequest(reading(t.Context()), by, run)
-	if err == nil && !found {
-		err = findings.ErrNotFound
-	}
-	return f, err
-}
-
-func TestSharingAPrivateDashboardAnswerOpensAThreadThatTheDashboardsReadersRead(t *testing.T) {
-	r := newShareRig(t)
-	dash := r.createDashboard(t, "rps", "errors")
-	id := dash.String()
-	run := r.privateAnswer(t, revisions.StartRequest{DashboardID: &id}, "prom", "errors")
-
-	if _, err := r.findingOfRun(t, otherEditor, run); !errors.Is(err, findings.ErrNotFound) {
-		t.Fatalf("another editor read the private answer before the share: %v", err)
-	}
-	if _, err := r.service.ShareRun(reading(t.Context()), otherEditor, ShareInput{RunID: run}); !errors.Is(err, ErrRunNotFound) {
-		t.Fatalf("someone else shared the run: %v", err)
+	preview, err := w.svc.PreviewShare(ctxAs(t, ed), ed, threads.ShareInput{RunID: run})
+	if err != nil || preview.Target.Kind != threads.KindDashboard || preview.Target.ID != board || preview.OnThePage || preview.ThreadID.Valid ||
+		preview.Question != "Why did checkout fail?" || preview.FindingID.String() != f.ID || preview.Restricted != nil {
+		t.Fatalf("preview = %+v %v", preview, err)
 	}
 
-	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run})
-	if err != nil {
-		t.Fatal(err)
+	shared, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: run, Note: "FYI"})
+
+	if err != nil || shared.Replayed || shared.Message.Body != "FYI\n\nWhy did checkout fail?" || shared.Thread.Target.ID != board {
+		t.Fatalf("shared = %+v %v", shared, err)
 	}
-	if shared.Replayed || shared.Thread.PanelID != "errors" || !strings.Contains(shared.Message.Body, sharedWord) {
-		t.Fatalf("shared = %+v", shared)
+	if got := w.text(t, `SELECT string_agg(body, ' / ' ORDER BY created_at) FROM thread_messages WHERE thread_id = $1`, shared.Thread.ID); got != "FYI\n\nWhy did checkout fail? / Answered." {
+		t.Errorf("thread = %q", got)
 	}
-	replies := r.runReplies(t, shared.Thread.ID)
-	if len(replies) != 1 || replies[0].RunID != run.String() || replies[0].Body != "Answered." {
-		t.Fatalf("replies = %+v", replies)
+	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.share'`); n != 1 {
+		t.Errorf("run.share = %d", n)
+	}
+	again, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: run})
+	if err != nil || !again.Replayed || again.Message.ID != shared.Message.ID || again.Thread.ID != shared.Thread.ID {
+		t.Errorf("again = %+v %v", again, err)
+	}
+	if _, err := w.svc.PreviewShare(ctxAs(t, ed), ed, threads.ShareInput{RunID: run}); !errors.Is(err, threads.ErrAlreadyShared) {
+		t.Errorf("preview after the share = %v", err)
 	}
 
-	f, err := r.findingOfRun(t, otherEditor, run)
-	if err != nil || !strings.Contains(f.Markdown, sharedWord) || f.ObservationID != "" {
-		t.Fatalf("a reader of the thread reads the answer: %+v, %v", f, err)
-	}
-	stored, err := r.db.Queries().GetAgentRequestByID(reading(t.Context()), run)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !revisions.PrivateAsk(stored) || stored.ThreadMessageID.String() != shared.Message.ID {
-		t.Fatalf("the shared run is %+v", stored)
-	}
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/threads/"+shared.Thread.ID+"/share", ""), http.StatusNoContent)
 
-	again, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run})
-	if err != nil || !again.Replayed || again.Thread.ID != shared.Thread.ID {
-		t.Fatalf("again = %+v, %v", again, err)
+	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {
+		t.Errorf("the withdraw left the thread it opened")
 	}
-	if n := r.messageCount(t); n != 2 {
-		t.Fatalf("messages after a repeat = %d, want 2", n)
+	if n := w.count(t, `SELECT count(*) FROM agent_requests WHERE id = $1 AND thread_message_id IS NULL`, run); n != 1 {
+		t.Error("the run still names the withdrawn message")
 	}
-	events := r.db.AuditEvents(t, "run.share")
-	if len(events) != 1 || events[0].TargetKind != "run" || events[0].TargetID != run.String() || events[0].ActorID != testUserID {
-		t.Fatalf("run.share events = %+v, want one for the run by its requester", events)
+	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'run.withdraw'`); n != 1 {
+		t.Errorf("run.withdraw = %d", n)
 	}
-	if links := r.auditLinksOf(t, "run.share"); len(links) != 1 || links[0] != (auditLinks{thread: shared.Thread.ID, run: run.String(), finding: f.ID}) {
-		t.Fatalf("run.share links = %+v, want the thread, the run and the finding %s", links, f.ID)
+	if _, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: run}); err != nil {
+		t.Errorf("sharing again after a withdraw = %v", err)
 	}
 }
 
-func TestAPrivateInvestigationsFindingIsSharedLikeAPrivateAnswer(t *testing.T) {
-	r := newShareRig(t)
-	dash := r.createDashboard(t, "rps", "errors")
-	id := dash.String()
-	run := r.privateAnswerOf(t, "investigate", revisions.StartRequest{DashboardID: &id}, "prom", "errors")
-	if stored := r.runRow(t, run); !stored.Investigation || !revisions.SharedPrivately(stored) {
-		t.Fatalf("run %+v is not a private investigation", stored)
-	}
-	shows := func(when string, want bool) {
-		t.Helper()
-		got, err := r.revisions.ShowsRunAnswer(reading(t.Context()), run, otherEditor)
-		if err != nil || got != want {
-			t.Fatalf("%s: another editor reads the run's answer = %v, %v, want %v", when, got, err, want)
-		}
-	}
-	shows("before the share", false)
-	if _, err := r.findingOfRun(t, otherEditor, run); !errors.Is(err, findings.ErrNotFound) {
-		t.Fatalf("another editor read the private finding before the share: %v", err)
-	}
-	if _, err := r.service.ShareRun(reading(t.Context()), otherEditor, ShareInput{RunID: run}); !errors.Is(err, ErrRunNotFound) {
-		t.Fatalf("someone else shared the investigation: %v", err)
-	}
+func TestAShareIntoAnExistingThreadIsWithdrawnOnlyWhileNobodyElseWroteThere(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "co", auth.RoleCommenter)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"My thread"}`)
+	run := w.chatAsk(t, ed, board, nil)
+	w.answered(t, ed, run, board, nil)
 
-	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run, Note: "see this"})
-	if err != nil {
+	shared, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: run, ThreadID: id(t, th.Thread.ID)})
+	if err != nil || shared.Thread.ID != th.Thread.ID {
+		t.Fatalf("shared = %+v %v", shared, err)
+	}
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/threads/"+th.Thread.ID+"/share", ""), http.StatusNoContent)
+	if got := w.text(t, `SELECT string_agg(body, ' / ') FROM thread_messages WHERE thread_id = $1`, th.Thread.ID); got != "My thread" {
+		t.Errorf("after the withdraw = %q", got)
+	}
+	wantError(t, w.api.do(t, "ed", "DELETE", "/api/v1/threads/"+th.Thread.ID+"/share", ""), http.StatusNotFound, "not_found", "no answer of yours is shared in this thread")
+
+	if _, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: run, ThreadID: id(t, th.Thread.ID)}); err != nil {
 		t.Fatal(err)
 	}
-	if shared.Message.Body != "see this\n\nwhy does "+sharedWord+" fail" {
-		t.Fatalf("the shared message is %q, want the note and the question only", shared.Message.Body)
+	w.reply(t, "co", th.Thread.ID, `{"body":"Thanks"}`)
+	wantError(t, w.api.do(t, "ed", "DELETE", "/api/v1/threads/"+th.Thread.ID+"/share", ""), http.StatusConflict, "others_wrote", "someone else wrote in this thread, so the answer stays shared there")
+	wantError(t, w.api.do(t, "co", "DELETE", "/api/v1/threads/"+th.Thread.ID+"/share", ""), http.StatusNotFound, "not_found", "no answer of yours is shared in this thread")
+}
+
+func TestAShareIsRefusedForTheWrongRunOrTarget(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	other := w.user(t, "other", auth.RoleEditor)
+	ad := w.user(t, "ad", auth.RoleAdmin)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	elsewhere := w.dashboard(t, ed, w.general, "Elsewhere")
+	obs := w.observation(t, ed, w.general, "Outage")
+	hidden := w.observation(t, ad, w.restricted(t, "Payments", "payments"), "Ledger")
+	boardThread := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"here"}`).Thread.ID
+	elsewhereThread := w.open(t, "ed", `{"target":"dashboard:`+elsewhere.String()+`","body":"there"}`).Thread.ID
+
+	onBoard := w.chatAsk(t, ed, board, nil)
+	w.answered(t, ed, onBoard, board, nil)
+	home := w.chatAsk(t, ed, nil, nil)
+	w.answered(t, ed, home, pgtype.UUID{}, nil)
+	queued := w.chatAsk(t, ed, board, nil)
+	unanswered := w.chatAsk(t, ed, board, nil)
+	w.exec(t, `UPDATE agent_requests SET state = 'succeeded', status = 'succeeded' WHERE id = $1`, unanswered)
+	notChat := w.uuid(t, `INSERT INTO agent_requests (dashboard_id, prompt, base_version, requested_by_kind, requested_by_id, requested_by_name, intent)
+		VALUES ($1, 'x', 1, 'user', $2, 'ed', 'apply') RETURNING id`, board, ed.ID)
+	others := w.chatAsk(t, other, board, nil)
+
+	for _, tc := range []struct {
+		name string
+		in   threads.ShareInput
+		want error
+		code string
+	}{
+		{"an unknown run", threads.ShareInput{RunID: id(t, unknownID)}, threads.ErrRunNotFound, ""},
+		{"someone else's run", threads.ShareInput{RunID: others}, threads.ErrRunNotFound, ""},
+		{"a run that is not a chat ask", threads.ShareInput{RunID: notChat}, threads.ErrNotShareable, ""},
+		{"a run still queued", threads.ShareInput{RunID: queued}, threads.ErrNoAnswer, ""},
+		{"a run with no saved answer", threads.ShareInput{RunID: unanswered}, threads.ErrNoAnswer, ""},
+		{"a note too long", threads.ShareInput{RunID: onBoard, Note: strings.Repeat("n", 3990)}, threads.ErrNoteTooLong, ""},
+		{"both targets", threads.ShareInput{RunID: home, ThreadID: id(t, boardThread), ObservationID: obs}, nil, "send thread_id or observation_id, not both"},
+		{"an observation for a dashboard answer", threads.ShareInput{RunID: onBoard, ObservationID: obs}, nil, "observation_id is only for an answer asked on Home; share a question about a dashboard or an observation there, or into one of its threads with thread_id"},
+		{"a thread on another dashboard", threads.ShareInput{RunID: onBoard, ThreadID: id(t, elsewhereThread)}, nil, "thread_id must be a thread on the dashboard or observation the question was about"},
+		{"a Home answer with no target", threads.ShareInput{RunID: home}, nil, "an answer asked on Home is shared into an observation: send observation_id, or thread_id of a thread on an observation you can comment in"},
+		{"a Home answer into a dashboard thread", threads.ShareInput{RunID: home, ThreadID: id(t, boardThread)}, nil, "an answer asked on Home is shared into an observation: thread_id must be a thread on an observation you can comment in"},
+		{"a Home answer into a hidden observation", threads.ShareInput{RunID: home, ObservationID: hidden}, nil, "observation_id must be an observation you can comment in"},
+		{"a Home answer into an unknown thread", threads.ShareInput{RunID: home, ThreadID: id(t, unknownID)}, threads.ErrNotFound, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := w.svc.ShareRun(ctxAs(t, ed), ed, tc.in)
+			_, previewErr := w.svc.PreviewShare(ctxAs(t, ed), ed, tc.in)
+			var invalid *threads.InvalidInputError
+			switch {
+			case tc.want != nil && (!errors.Is(err, tc.want) || !errors.Is(previewErr, tc.want)):
+				t.Errorf("share = %v, preview = %v, want %v", err, previewErr, tc.want)
+			case tc.want == nil && (!errors.As(err, &invalid) || invalid.Code != threads.CodeWrongThread || invalid.Message != tc.code || previewErr == nil || previewErr.Error() != tc.code):
+				t.Errorf("share = %v, preview = %v, want %q", err, previewErr, tc.code)
+			}
+		})
 	}
-	shows("after the share", true)
-	f, err := r.findingOfRun(t, otherEditor, run)
-	if err != nil || !strings.Contains(f.Markdown, sharedWord) {
-		t.Fatalf("a reader of the thread reads the finding: %+v, %v", f, err)
-	}
-	if stored := r.runRow(t, run); !stored.Investigation || stored.ObservationID.Valid {
-		t.Fatalf("sharing changed the investigation: %+v", stored)
+	if n := w.count(t, `SELECT count(*) FROM thread_messages`); n != 2 {
+		t.Errorf("messages = %d", n)
 	}
 }
 
-func TestSharingAPrivateObservationAnswerWritesItOntoThePage(t *testing.T) {
-	r := newShareRig(t)
-	observation := r.filedObservationIn(t, testUser, pgtype.UUID{})
-	id := observation.String()
-	before := r.blockCount(t, observation)
-	run := r.privateAnswer(t, revisions.StartRequest{ObservationID: &id}, "prom", "")
-	blocks := r.blockCount(t, observation)
-	if blocks != before {
-		t.Fatalf("the private ask and its answer changed the page from %d to %d blocks", before, blocks)
+func TestAHomeAnswerIsSharedIntoAnObservationThreadAndAQuestionAboutAnObservationOntoItsPage(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	obs := w.observation(t, ed, w.general, "Outage")
+
+	home := w.chatAsk(t, ed, nil, nil)
+	w.answered(t, ed, home, pgtype.UUID{}, nil)
+	preview, err := w.svc.PreviewShare(ctxAs(t, ed), ed, threads.ShareInput{RunID: home, ObservationID: obs})
+	if err != nil || preview.OnThePage || preview.ThreadID.Valid || preview.Target.ID != obs {
+		t.Fatalf("preview = %+v %v", preview, err)
+	}
+	shared, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: home, ObservationID: obs})
+	if err != nil || shared.Thread.Target.Kind != threads.KindObservation {
+		t.Fatalf("shared = %+v %v", shared, err)
 	}
 
-	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run})
-	if err != nil {
-		t.Fatal(err)
+	about := w.chatAsk(t, ed, nil, obs)
+	w.answered(t, ed, about, pgtype.UUID{}, nil)
+	preview, err = w.svc.PreviewShare(ctxAs(t, ed), ed, threads.ShareInput{RunID: about})
+	if err != nil || !preview.OnThePage || preview.ThreadID.String() != shared.Thread.ID {
+		t.Fatalf("preview = %+v %v, want the page thread", preview, err)
 	}
-	if after := r.blockCount(t, observation); after != blocks+2 {
-		t.Fatalf("blocks %d -> %d, want the text and one evidence block", blocks, after)
+	onPage, err := w.svc.ShareRun(ctxAs(t, ed), ed, threads.ShareInput{RunID: about})
+	if err != nil || onPage.Thread.ID != shared.Thread.ID {
+		t.Fatalf("on the page = %+v %v", onPage, err)
 	}
-	var kinds string
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `SELECT coalesce(string_agg(kind, ',' ORDER BY position), '') FROM observation_blocks WHERE observation_id = $1 AND run_id = $2`, observation, run).Scan(&kinds); err != nil {
-		t.Fatal(err)
+	if n := w.count(t, `SELECT count(*) FROM findings WHERE agent_request_id = $1 AND observation_id = $2`, about, obs); n != 1 {
+		t.Errorf("the answer was not shown on the page")
 	}
-	if kinds != "text,panel" {
-		t.Fatalf("the shown answer wrote blocks %v, want its text and its evidence panel", kinds)
+
+	wantStatus(t, w.api.do(t, "ed", "DELETE", "/api/v1/threads/"+shared.Thread.ID+"/share", ""), http.StatusNoContent)
+
+	if n := w.count(t, `SELECT count(*) FROM findings WHERE agent_request_id = $1 AND observation_id IS NULL`, about); n != 1 {
+		t.Errorf("the withdraw left the answer on the page")
 	}
-	f, err := r.findingOfRun(t, testUser, run)
-	if err != nil || f.ObservationID != id {
-		t.Fatalf("finding = %+v, %v", f, err)
-	}
-	replies := r.runReplies(t, shared.Thread.ID)
-	if len(replies) != 1 || replies[0].Body != "Answered." {
-		t.Fatalf("replies = %+v", replies)
-	}
-	stored, err := r.db.Queries().GetAgentRequestByID(reading(t.Context()), run)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stored.ObservationID.Valid || !revisions.PrivateAsk(stored) {
-		t.Fatalf("the shared run became a run in the observation: %+v", stored)
+	if n := w.count(t, `SELECT count(*) FROM threads`); n != 0 {
+		t.Errorf("threads = %d", n)
 	}
 }
 
-func TestAShareIsRefusedWhenTheEvidenceReadsAnAdminsOnlyDatasourceOutsideAnAdminsOnlyFolder(t *testing.T) {
-	r := newShareRig(t)
-	r.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, audience) VALUES ('audit', 'prometheus', 'Audit', '{}', 'admins')`)
-	dash := r.createDashboard(t)
-	id := dash.String()
-	run := r.privateAnswer(t, revisions.StartRequest{DashboardID: &id}, "audit", "")
+func TestAnAnswerOnlyAdminsMayReadIsNotSharedWhereOthersRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ad := w.user(t, "ad", auth.RoleAdmin)
+	w.user(t, "co", auth.RoleCommenter)
+	board := w.dashboard(t, ad, w.general, "Checkout")
+	th := w.open(t, "co", `{"target":"dashboard:`+board.String()+`","body":"Anyone?"}`)
+	run := w.chatAsk(t, ad, board, nil)
+	w.answered(t, ad, run, board, evidenceOn(t, "audit"))
+	w.exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, run)
 
-	_, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run})
+	preview, err := w.svc.PreviewShare(ctxAs(t, ad), ad, threads.ShareInput{RunID: run, ThreadID: id(t, th.Thread.ID)})
+
+	if err != nil || preview.Restricted == nil {
+		t.Fatalf("preview = %+v %v", preview, err)
+	}
+	r := preview.Restricted
+	if !r.RunRead || !r.Refused || r.ReadersWithoutAccess != 1 || strings.Join(r.Datasources, ",") != "audit" || strings.Join(r.Evidence, ",") != "evidence-1" {
+		t.Errorf("restricted = %+v", r)
+	}
 	var restricted *folders.RestrictedContentError
-	if !errors.As(err, &restricted) || restricted.Datasource != "audit" {
-		t.Fatalf("err = %v, want the restricted content refusal", err)
+	if _, err := w.svc.ShareRun(ctxAs(t, ad), ad, threads.ShareInput{RunID: run, ThreadID: id(t, th.Thread.ID)}); !errors.As(err, &restricted) || restricted.Datasource != "audit" {
+		t.Errorf("share with evidence on audit = %v", err)
 	}
-	if n := r.messageCount(t); n != 0 {
-		t.Fatalf("messages after a refused share = %d, want 0", n)
+	readOnly := w.chatAsk(t, ad, board, nil)
+	w.answered(t, ad, readOnly, board, evidenceOn(t, "prom"))
+	w.exec(t, `UPDATE agent_requests SET read_restricted = true WHERE id = $1`, readOnly)
+	if _, err := w.svc.ShareRun(ctxAs(t, ad), ad, threads.ShareInput{RunID: readOnly, ThreadID: id(t, th.Thread.ID)}); !errors.Is(err, folders.ErrRestrictedAnswer) {
+		t.Errorf("share of a run that read audit = %v, want ErrRestrictedAnswer", err)
 	}
-	stored, err := r.db.Queries().GetAgentRequestByID(reading(t.Context()), run)
-	if err != nil {
-		t.Fatal(err)
+	vault := w.uuid(t, `INSERT INTO folders (title, admins_only) VALUES ('Vault', true) RETURNING id`)
+	secret := w.dashboard(t, ad, vault, "Audit")
+	inVault := w.chatAsk(t, ad, secret, nil)
+	w.answered(t, ad, inVault, secret, evidenceOn(t, "audit"))
+	if preview, err := w.svc.PreviewShare(ctxAs(t, ad), ad, threads.ShareInput{RunID: inVault}); err != nil || preview.Restricted == nil || preview.Restricted.Refused || !preview.Restricted.RunRead {
+		t.Errorf("preview into an Admins-only folder = %+v %v", preview, err)
 	}
-	if stored.ThreadMessageID.Valid {
-		t.Fatal("a refused share marked the run shared")
+	if _, err := w.svc.ShareRun(ctxAs(t, ad), ad, threads.ShareInput{RunID: inVault}); err != nil {
+		t.Errorf("share into an Admins-only folder = %v", err)
 	}
-}
-
-func TestAShareIntoAThreadMustBeOnTheSubjectAndOnlyAFinishedPrivateAskCanBeShared(t *testing.T) {
-	r := newShareRig(t)
-	dash, other := r.createDashboard(t), r.createDashboard(t)
-	id := dash.String()
-	run := r.privateAnswer(t, revisions.StartRequest{DashboardID: &id}, "prom", "")
-	elsewhere, _, err := r.service.Open(reading(t.Context()), testUser, OpenInput{Target: target(KindDashboard, other), Body: "unrelated"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var invalid *InvalidInputError
-	if _, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run, ThreadID: mustParse(t, elsewhere.ID)}); !errors.As(err, &invalid) || invalid.Code != CodeWrongThread {
-		t.Fatalf("share into another dashboard's thread: %v", err)
-	}
-	here, _, err := r.service.Open(reading(t.Context()), testUser, OpenInput{Target: target(KindDashboard, dash), Body: "the latency thread"}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run, ThreadID: mustParse(t, here.ID)})
-	if err != nil || shared.Thread.ID != here.ID {
-		t.Fatalf("shared = %+v, %v", shared, err)
-	}
-
-	prompt, kind := "why", "ask"
-	unfinished, err := r.revisions.Start(reading(t.Context()), testUser, revisions.StartRequest{Prompt: &prompt, Kind: &kind, DashboardID: &id})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: unfinished.ID}); !errors.Is(err, ErrNoAnswer) {
-		t.Fatalf("an unfinished ask: %v", err)
-	}
-	thread, _, started, _ := r.openWithRun(t, testUser, OpenInput{Target: target(KindDashboard, dash), Body: "@observe what changed"})
-	if started == nil {
-		t.Fatalf("no run from thread %s", thread.ID)
-	}
-	if _, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: mustParse(t, started.ID)}); !errors.Is(err, ErrNotShareable) {
-		t.Fatalf("a thread run: %v", err)
-	}
-}
-
-func TestASharedNoteComesBeforeTheQuestionInTheMessage(t *testing.T) {
-	r := newShareRig(t)
-	dash := r.createDashboard(t, "rps", "errors")
-	id := dash.String()
-	run := r.privateAnswer(t, revisions.StartRequest{DashboardID: &id}, "prom", "errors")
-
-	shared, err := r.service.ShareRun(reading(t.Context()), testUser, ShareInput{RunID: run, Note: "This is the cause of the page"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "This is the cause of the page\n\nwhy does " + sharedWord + " fail"; shared.Message.Body != want {
-		t.Fatalf("body = %q, want %q", shared.Message.Body, want)
-	}
-}
-
-func TestSharedBodyKeepsTheQuestionAloneWithoutANoteAndRefusesAnOverlongOne(t *testing.T) {
-	if got, err := sharedBody("why", ""); err != nil || got != "why" {
-		t.Fatalf("no note: %q, %v", got, err)
-	}
-	if got, err := sharedBody("why", "see this"); err != nil || got != "see this\n\nwhy" {
-		t.Fatalf("note: %q, %v", got, err)
-	}
-	if _, err := sharedBody(strings.Repeat("q", maxBodyRunes-3), "ab"); !errors.Is(err, ErrNoteTooLong) {
-		t.Fatalf("overlong: %v, want ErrNoteTooLong", err)
-	}
-	if _, err := sharedBody(strings.Repeat("q", maxBodyRunes-4), "ab"); err != nil {
-		t.Fatalf("exactly the limit: %v", err)
+	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE thread_id = $1`, th.Thread.ID); n != 1 {
+		t.Errorf("messages = %d", n)
 	}
 }

@@ -1,5 +1,5 @@
 const virtualiseAbove = 100
-export const minGridHeight = 384
+const minGridHeight = 384
 const pageBottomGap = 48
 
 export type GridLayout = "autoHeight" | "normal"

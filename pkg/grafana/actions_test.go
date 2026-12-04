@@ -1,174 +1,65 @@
 package grafana
 
 import (
-	"slices"
+	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-const restartFetch = `{"method":"POST","url":"https://example.com/restart"}`
-
-func fieldActionEntry(extra string) string {
-	return `{"type":"fetch","title":"Restart",` + extra + `"fetch":` + restartFetch + `}`
-}
-
-func actionPanel(t *testing.T, typ, defaults, overrides string) (spec.Panel, PanelLine) {
+func actionPanel(t *testing.T, actions ...string) []byte {
 	t.Helper()
-	return convertedPanel(t, panelDoc(typ, upTarget+`,"fieldConfig":{"defaults":{`+defaults+`},"overrides":[`+overrides+`]}`))
+	return fieldPanel(t, "stat", `{"actions":[`+strings.Join(actions, ",")+`]}`, "")
 }
 
-func TestCanvasActionInputsAreKeptOrReported(t *testing.T) {
-	cases := []struct {
-		name      string
-		variables string
-		want      []spec.ActionVariable
-		reported  string
-	}{
-		{"kept", `[{"key":"pod","name":"Pod","type":"string"}]`, []spec.ActionVariable{{Key: "pod", Name: "Pod"}}, ""},
-		{"name defaults to the key", `[{"key":"pod"}]`, []spec.ActionVariable{{Key: "pod", Name: "pod"}}, ""},
-		{"another type", `[{"key":"pod","name":"Pod","type":"number"}]`, nil, "variables[0]"},
-		{"bad key", `[{"key":"9pod","name":"Pod"},{"key":"ok","name":"Ok"}]`, []spec.ActionVariable{{Key: "ok", Name: "Ok"}}, "variables[0]"},
-		{"repeated key", `[{"key":"pod","name":"A"},{"key":"pod","name":"B"}]`, []spec.ActionVariable{{Key: "pod", Name: "A"}}, "variables[1]"},
-		{"name over 100 characters", `[{"key":"pod","name":"` + strings.Repeat("n", 101) + `"}]`, nil, "variables[0]"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			el, line := oneCanvasElement(t, actionElement(`{"type":"fetch","title":"Restart","variables":`+tc.variables+`,"fetch":`+restartFetch+`}`))
-			if len(el.Actions) != 1 || !slices.Equal(el.Actions[0].Variables, tc.want) {
-				t.Fatalf("actions = %+v", el.Actions)
-			}
-			if tc.reported == "" {
-				if line.Status != statusImported {
-					t.Fatalf("paths %v", line.Paths)
-				}
-				return
-			}
-			path := "options.root.elements[0].actions[0]." + tc.reported
-			if !slices.Contains(line.Paths, path) || !slices.Contains(line.Reasons, actionInputReason) {
-				t.Fatalf("paths %v reasons %v, want %s", line.Paths, line.Reasons, path)
-			}
-		})
-	}
+func fetch(fields string) string {
+	return `{"type":"fetch","title":"Go","fetch":{"method":"POST","url":"https://a.example/x"` + fields + `}}`
 }
 
-func TestCanvasActionInputCanBeUsedInTheAddress(t *testing.T) {
-	el, line := oneCanvasElement(t, actionElement(`{"type":"fetch","title":"Restart","variables":[{"key":"pod","name":"Pod"}],"fetch":{"method":"POST","url":"https://example.com/restart/${pod}"}}`))
-	if len(el.Actions) != 1 || el.Actions[0].URL != "https://example.com/restart/${pod}" || line.Status != statusImported {
-		t.Fatalf("actions = %+v paths %v", el.Actions, line.Paths)
+func TestFieldActionsAreConvertedOrLeftOut(t *testing.T) {
+	t.Parallel()
+	inputs := make([]string, 11)
+	for i := range inputs {
+		inputs[i] = fmt.Sprintf(`{"key":"k%d","type":"string"}`, i)
 	}
-}
-
-func TestCanvasActionStyleIsReportedAndFieldActionColorImports(t *testing.T) {
-	el, line := oneCanvasElement(t, actionElement(`{"type":"fetch","title":"Restart","style":{"backgroundColor":"#ff0000"},"fetch":`+restartFetch+`}`))
-	if len(el.Actions) != 1 || el.Actions[0].Color != "" {
-		t.Fatalf("actions = %+v", el.Actions)
-	}
-	if !slices.Contains(line.Paths, "options.root.elements[0].actions[0].style.backgroundColor") {
-		t.Fatalf("paths %v", line.Paths)
-	}
-
-	panel, line := actionPanel(t, "stat", `"actions":[`+fieldActionEntry(`"style":{"backgroundColor":"#ff0000"},`)+`]`, "")
-	if len(panel.Actions) != 1 || panel.Actions[0].Color != "#ff0000" || !clean(line) {
-		t.Fatalf("actions = %+v line = %+v", panel.Actions, line)
-	}
-
-	panel, line = actionPanel(t, "stat", `"actions":[`+fieldActionEntry(`"style":{"backgroundColor":"not a color"},`)+`]`, "")
-	if len(panel.Actions) != 1 || panel.Actions[0].Color != "" || !slices.Contains(line.Paths, "fieldConfig.defaults.actions[0].style.backgroundColor") {
-		t.Fatalf("actions = %+v paths %v", panel.Actions, line.Paths)
-	}
-}
-
-func TestActionKeysTheImporterDoesNotReadAreReported(t *testing.T) {
-	_, line := oneCanvasElement(t, actionElement(`{"type":"fetch","title":"Restart","mystery":true,"fetch":`+restartFetch+`}`))
-	if !slices.Contains(line.Paths, "options.root.elements[0].actions[0].mystery") {
-		t.Errorf("canvas paths %v", line.Paths)
-	}
-	_, line = actionPanel(t, "stat", `"actions":[`+fieldActionEntry(`"mystery":true,`)+`]`, "")
-	if !slices.Contains(line.Paths, "fieldConfig.defaults.actions[0].mystery") {
-		t.Errorf("field paths %v", line.Paths)
-	}
-}
-
-func TestFieldActionsImportOnTheTypesThatDrawThem(t *testing.T) {
-	for _, typ := range []string{"stat", "gauge", "bargauge", "table"} {
-		t.Run(typ, func(t *testing.T) {
-			panel, line := actionPanel(t, typ, `"actions":[`+fieldActionEntry(`"confirmation":"Sure?",`)+`]`, "")
-			if len(panel.Actions) != 1 || panel.Actions[0].Confirm != "Sure?" || panel.Actions[0].URL != "https://example.com/restart" || !clean(line) {
-				t.Fatalf("actions = %+v line = %+v", panel.Actions, line)
-			}
-		})
-	}
-}
-
-func TestFieldActionsInAnOverrideImport(t *testing.T) {
-	override := `{"matcher":{"id":"byName","options":"up"},"properties":[{"id":"actions","value":[` + fieldActionEntry("") + `]}]}`
-	panel, line := actionPanel(t, "stat", "", override)
-	got := onlyOverride(t, panel)
-	if len(got.Actions) != 1 || got.Actions[0].Title != "Restart" || !clean(line) {
-		t.Fatalf("override = %+v line = %+v", got, line)
-	}
-}
-
-func TestFieldActionsAreReportedOnTypesThatDrawNone(t *testing.T) {
-	panel, line := actionPanel(t, "timeseries", `"actions":[`+fieldActionEntry("")+`]`, "")
-	if len(panel.Actions) != 0 || line.Status != statusPartial || !slices.Contains(line.Paths, "fieldConfig.defaults.actions[0].fetch.url") {
-		t.Fatalf("actions = %+v status %s paths %v", panel.Actions, line.Status, line.Paths)
-	}
-}
-
-func TestFieldActionsOtherThanFetchAreReported(t *testing.T) {
-	panel, line := actionPanel(t, "stat", `"actions":[{"type":"infinity","title":"Query","infinity":{"method":"GET","url":"https://example.com/q"}}]`, "")
-	if len(panel.Actions) != 0 || !slices.Contains(line.Reasons, decisionInfinity.reason) {
-		t.Fatalf("actions = %+v reasons %v", panel.Actions, line.Reasons)
-	}
-}
-
-func TestFieldKeepsTenActions(t *testing.T) {
-	entries := strings.TrimSuffix(strings.Repeat(fieldActionEntry("")+",", 11), ",")
-	panel, line := actionPanel(t, "stat", `"actions":[`+entries+`]`, "")
-	if len(panel.Actions) != fieldActionMax || !slices.Contains(line.Reasons, fieldActionLimitReason) {
-		t.Fatalf("actions = %d reasons %v", len(panel.Actions), line.Reasons)
-	}
-}
-
-func TestOneClickActionIsKeptOnlyWhenItIsTheFieldsOnlyTarget(t *testing.T) {
-	link := `{"title":"Runbook","url":"https://example.com/runbook"}`
-	oneClickLink := `{"title":"Runbook","url":"https://example.com/runbook","oneClick":true}`
-	cases := []struct {
-		name         string
-		members      string
-		wantOneClick bool
-		reported     bool
-	}{
-		{"alone", `"actions":[` + fieldActionEntry(`"oneClick":true,`) + `]`, true, false},
-		{"beside a data link", `"links":[` + oneClickLink + `],"actions":[` + fieldActionEntry(`"oneClick":true,`) + `]`, false, true},
-		{"beside another action", `"actions":[` + fieldActionEntry(`"oneClick":true,`) + `,` + fieldActionEntry("") + `]`, false, true},
-		{"beside a header link", `"links":[` + link + `],"actions":[` + fieldActionEntry(`"oneClick":true,`) + `]`, true, false},
-		{"not asked for", `"actions":[` + fieldActionEntry("") + `,` + fieldActionEntry("") + `]`, false, false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			panel, line := actionPanel(t, "stat", tc.members, "")
-			clicked := slices.ContainsFunc(panel.Actions, func(a spec.Action) bool { return a.OneClick })
-			if clicked != tc.wantOneClick || (tc.reported && slices.ContainsFunc(panel.Links, func(l spec.Link) bool { return l.OneClick })) {
-				t.Fatalf("actions = %+v links = %+v", panel.Actions, panel.Links)
-			}
-			if reported := slices.Contains(line.Reasons, oneClickTargetReason); reported != tc.reported {
-				t.Fatalf("reasons %v, want reported = %v", line.Reasons, tc.reported)
-			}
-		})
-	}
-}
-
-func TestOneClickIsSettledWhenAnOverrideListsActionsBeforeLinks(t *testing.T) {
-	override := `{"matcher":{"id":"byName","options":"up"},"properties":[` +
-		`{"id":"actions","value":[` + fieldActionEntry(`"oneClick":true,`) + `]},` +
-		`{"id":"links","value":[{"title":"Open","url":"https://example.com/${__value.raw}","oneClick":true}]}]}`
-	panel, line := actionPanel(t, "stat", "", override)
-	got := onlyOverride(t, panel)
-	if got.Actions[0].OneClick || got.Links[0].OneClick || !slices.Contains(line.Reasons, oneClickTargetReason) {
-		t.Fatalf("override = %+v reasons %v", got, line.Reasons)
-	}
+	runImports(t, []importCase{
+		{name: "a full fetch action", raw: actionPanel(t, `{"type":"fetch","title":" ","confirmation":"Sure?","oneClick":true,"style":{"backgroundColor":"red"},
+			"variables":[{"key":"id","name":"Id"},{"key":"id"},{"key":"1x"},{"key":"n","type":"number"}],
+			"fetch":{"method":"put","url":"https://a.example/${id}","contentType":"text/plain","body":"{}","headers":[["X-Team","a"],["Content-Type","text/plain"]],"queryParams":[{"name":"q","value":"1"}]}}`),
+			lines: []string{"panels[0] stat partial: This action input cannot be kept. [fieldConfig.defaults.actions[0].variables[1] fieldConfig.defaults.actions[0].variables[2] fieldConfig.defaults.actions[0].variables[3]]"},
+			at:    map[string]string{"/panels/0/actions": `[{"body":"{}","color":"#F2495C","confirm":"Sure?","contentType":"text/plain","headers":[{"name":"X-Team","value":"a"}],"method":"PUT","oneClick":true,"query":[{"name":"q","value":"1"}],"title":"Run","url":"https://a.example/${id}","variables":[{"key":"id","name":"Id"}]}]`}},
+		{name: "unsupported kinds, methods, content types and colors", raw: actionPanel(t,
+			`{"type":"custom"}`, `{"fetch":{"method":"TRACE","url":"https://a.example"}}`,
+			`{"style":{"backgroundColor":"nope!"},"fetch":{"url":"https://a.example","contentType":"text/xml"}}`),
+			lines: []string{"panels[0] stat partial: Only HTTP fetch actions are supported. | This HTTP method is not supported yet. | The color \"nope!\" is not supported yet. | This content type is not supported yet, so JSON is used. [fieldConfig.defaults.actions[0] fieldConfig.defaults.actions[1] fieldConfig.defaults.actions[2].style.backgroundColor fieldConfig.defaults.actions[2]]"}},
+		{name: "addresses, bodies and references that cannot be kept", raw: actionPanel(t,
+			fetch(`,"url":"http://a.example"`), fetch(`,"body":"`+strings.Repeat("b", 10001)+`"`), fetch(`,"url":"https://a.example/${nope}"`)),
+			lines: []string{"panels[0] stat partial: Actions run only against https addresses written out in full. | An action body holds at most 10000 characters, so the action was left out. | This action refers to a variable or value SlashObserve cannot fill in, so it was left out. [fieldConfig.defaults.actions[0] fieldConfig.defaults.actions[1] fieldConfig.defaults.actions[2]]"}},
+		{name: "credentials and bad headers are dropped", raw: actionPanel(t,
+			fetch(`,"headers":[["Authorization","Bearer x"],["X-Ok","1"]]`), fetch(`,"headerParams":[["bad name","1"]],"queryParams":[["","x"]]`)),
+			lines: []string{"panels[0] stat partial: A credential was left out of this action; SlashObserve never stores credentials in a dashboard. | A header or query parameter that cannot be kept was left out of this action. [fieldConfig.defaults.actions[0] fieldConfig.defaults.actions[1]]"},
+			at:    map[string]string{"/panels/0/actions/0/headers": `[{"name":"X-Ok","value":"1"}]`, "/panels/0/actions/1/headers": "<missing>"}},
+		{name: "too many inputs and actions", raw: actionPanel(t, append([]string{`{"fetch":{"url":"https://a.example"},"variables":[` + strings.Join(inputs, ",") + `]}`}, strings.Split(strings.Repeat(fetch("")+"\n", 10), "\n")[:10]...)...),
+			lines: []string{"panels[0] stat partial: An action holds at most 10 inputs. | A field holds at most 10 actions. [fieldConfig.defaults.actions[0].variables[10] fieldConfig.defaults.actions[10]]"}},
+		{name: "two one-click targets turn one-click off", raw: fieldPanel(t, "stat", `{"actions":[`+fetch("")+`,{"oneClick":true,"fetch":{"url":"https://a.example"}}],"links":[{"title":"l","url":"https://a/${__value.raw}","oneClick":true}]}`, ""),
+			lines: []string{"panels[0] stat partial: Only one link or action can open on a single click. [fieldConfig.defaults.actions]"}},
+		{name: "one one-click action beside a link that is not a data link keeps one-click", raw: fieldPanel(t, "stat", `{"actions":[{"oneClick":true,"fetch":{"url":"https://a.example"}}],"links":[{"title":"l","url":"https://a/x"}]}`, ""),
+			lines: []string{"panels[0] stat imported"},
+			at:    map[string]string{"/panels/0/actions": `[{"oneClick":true,"title":"Run","url":"https://a.example"}]`}},
+		{name: "actions and data links without one-click stay as they are", raw: fieldPanel(t, "stat", `{"actions":[`+fetch("")+`],"links":[{"title":"l","url":"https://a/${__value.raw}"}]}`, ""),
+			lines: []string{"panels[0] stat imported"},
+			at:    map[string]string{"/panels/0/links": `[{"title":"l","url":"https://a/${__value.raw}"}]`}},
+		{name: "inputs that are not objects or have long names", raw: actionPanel(t, `{"fetch":{"url":"https://a.example"},"variables":[5,{"key":"k","name":"`+strings.Repeat("n", 101)+`"}]}`),
+			lines: []string{"panels[0] stat partial: This action input cannot be kept. [fieldConfig.defaults.actions[0].variables[0] fieldConfig.defaults.actions[0].variables[1]]"},
+			at:    map[string]string{"/panels/0/actions": `[{"title":"Run","url":"https://a.example"}]`}},
+		{name: "too many headers", raw: actionPanel(t, fetch(`,"headers":[`+strings.TrimSuffix(strings.Repeat(`["X-A","1"],`, 11), ",")+`]`)),
+			lines: []string{"panels[0] stat partial: This action cannot be kept as written, so it was left out. [fieldConfig.defaults.actions[0]]"},
+			at:    map[string]string{"/panels/0/actions": "<missing>"}},
+		{name: "headers that fail in two rounds leave the action out", raw: actionPanel(t, fetch(`,"headers":[["bad name","1"],["Authorization","x"],["X-Ok","1"]]`)),
+			lines: []string{"panels[0] stat partial: A header or query parameter that cannot be kept was left out of this action. | A credential was left out of this action; SlashObserve never stores credentials in a dashboard. | This action cannot be kept as written, so it was left out. [fieldConfig.defaults.actions[0]]"},
+			at:    map[string]string{"/panels/0/actions": "<missing>"}},
+		{name: "an action may refer to a dashboard variable", raw: dashboardWith(t, `{"templating":{"list":[{"name":"a","type":"custom","query":"x"}]},"panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},"targets":[{"refId":"A","expr":"up"}],
+			"fieldConfig":{"defaults":{"actions":[`+fetch(`,"url":"https://a.example/${a}"`)+`]},"overrides":[]}}]}`),
+			lines: []string{"panels[0] stat imported"},
+			at:    map[string]string{"/panels/0/actions": `[{"title":"Go","url":"https://a.example/${a}"}]`}},
+	})
 }

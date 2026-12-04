@@ -40,7 +40,7 @@ export type ObserveRequest =
 
 export type RequestSummary = components["schemas"]["RequestSummary"]
 
-export const agentOffMessage =
+const agentOffMessage =
   "No LLM provider is configured on this server, so the agent is off."
 
 const agentBusyMessage =

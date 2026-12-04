@@ -1,564 +1,381 @@
-package annotations
+package annotations_test
 
 import (
-	"context"
+	"encoding/json"
 	"errors"
-	"os"
-	"slices"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/annotations"
 	"github.com/slashobserve/slashobserve/internal/auth"
-	"github.com/slashobserve/slashobserve/internal/dashboards"
-	"github.com/slashobserve/slashobserve/internal/db"
-	"github.com/slashobserve/slashobserve/internal/db/dbtest"
-	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
-	"github.com/slashobserve/slashobserve/internal/forbidden"
-	"github.com/slashobserve/slashobserve/internal/origin"
+	"github.com/slashobserve/slashobserve/internal/logtest"
 )
 
-func TestMain(m *testing.M) {
-	os.Exit(dbtest.Main(m))
+type annotationJSON struct {
+	ID            string   `json:"id"`
+	DashboardID   *string  `json:"dashboard_id"`
+	PanelID       *string  `json:"panel_id"`
+	TimeFrom      string   `json:"time_from"`
+	TimeTo        *string  `json:"time_to"`
+	Text          string   `json:"text"`
+	Tags          []string `json:"tags"`
+	CreatedBy     *string  `json:"created_by"`
+	CreatedByName *string  `json:"created_by_name"`
+	Actor         *struct {
+		Kind  string `json:"kind"`
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	} `json:"actor"`
 }
 
-const payrollGroup = "payroll-team"
+type listJSON struct {
+	Annotations []annotationJSON `json:"annotations"`
+	NextCursor  *string          `json:"next_cursor"`
+}
 
-var (
-	editor      = auth.Principal{Kind: auth.KindUser, ID: "11111111-1111-4111-8111-111111111111", Name: "Eve", Role: auth.RoleEditor}
-	otherEditor = auth.Principal{Kind: auth.KindUser, ID: "22222222-2222-4222-8222-222222222222", Name: "Ed", Role: auth.RoleEditor}
-	viewer      = auth.Principal{Kind: auth.KindUser, ID: "33333333-3333-4333-8333-333333333333", Name: "Vic", Role: auth.RoleViewer}
-	payroll     = auth.Principal{Kind: auth.KindUser, ID: "44444444-4444-4444-8444-444444444444", Name: "Pat", Role: auth.RoleViewer, Groups: []string{payrollGroup}}
-	admin       = auth.Principal{Kind: auth.KindUser, ID: "55555555-5555-4555-8555-555555555555", Name: "Root", Role: auth.RoleAdmin}
-	deployKey   = auth.Principal{Kind: auth.KindServiceAccount, ID: "66666666-6666-4666-8666-666666666666", Name: "ci", Role: auth.RoleEditor}
-)
-
-var base = time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-
-type rig struct {
-	db      *dbtest.Database
-	service *Service
-	open    pgtype.UUID
+type env struct {
+	*world
+	api     *client
+	svc     *annotations.Service
+	logs    *logtest.Capture
+	ada     auth.Principal
+	bo      auth.Principal
+	viewer  auth.Principal
+	admin   auth.Principal
+	board   pgtype.UUID
 	hidden  pgtype.UUID
+	boardID string
 }
 
-func newRig(t *testing.T) rig {
+func newEnv(t *testing.T) *env {
 	t.Helper()
-	d := dbtest.New(t)
-	r := rig{db: d, service: New(d.DB, folders.NewAccess(d.DB))}
-	r.open = r.dashboard(t, "Checkout")
-	r.hidden = r.dashboard(t, "Payroll")
-	foldertest.Move(t, d, r.hidden, foldertest.Restricted(t, d, "Payroll", payrollGroup))
-	return r
+	w := newWorld(t)
+	logger, logs := logtest.New()
+	e := &env{world: w, svc: annotations.New(w.db.DB, w.access, annotations.WithPanels(w.dash)), logs: logs}
+	e.ada = w.user(t, "ada", auth.RoleEditor)
+	e.bo = w.user(t, "bo", auth.RoleEditor)
+	e.viewer = w.user(t, "vi", auth.RoleViewer)
+	e.admin = w.user(t, "root", auth.RoleAdmin)
+	e.board = w.dashboard(t, e.ada, w.general, "Checkout")
+	e.boardID = e.board.String()
+	secret := foldertest.Restricted(t, w.db, "Secret", "sre")
+	e.hidden = w.dashboard(t, e.admin, secret, "Hidden")
+	e.api = newClient(annotations.NewHandler(e.svc, logger).Register)
+	for name, p := range map[string]auth.Principal{"ada": e.ada, "bo": e.bo, "viewer": e.viewer, "admin": e.admin} {
+		e.api.as(name, p)
+	}
+	return e
 }
 
-func (r rig) dashboard(t *testing.T, title string) pgtype.UUID {
+func (e *env) create(t *testing.T, as, body string) annotationJSON {
 	t.Helper()
-	var raw string
-	if err := r.db.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ($1, 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title).Scan(&raw); err != nil {
-		t.Fatal(err)
+	rec := e.api.do(t, as, http.MethodPost, "/api/v1/annotations", body)
+	wantStatus(t, rec, http.StatusCreated)
+	got := decode[annotationJSON](t, rec)
+	if rec.Header().Get("Location") != "/api/v1/annotations/"+got.ID {
+		t.Errorf("location = %q", rec.Header().Get("Location"))
 	}
-	id, err := db.ParseUUID(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
+	return got
 }
 
-func (r rig) create(t *testing.T, by auth.Principal, in CreateInput) Annotation {
-	t.Helper()
-	a, err := r.service.Create(t.Context(), by, in)
-	if err != nil {
-		t.Fatalf("create %q: %v", in.Text, err)
+func TestAnEditorAnnotatesAPanelOfADashboard(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	got := e.create(t, "ada", `{"dashboard_id":"`+e.boardID+`","panel_id":"note","time_from":"2024-03-01T10:00:00+02:00","time_to":"2024-03-01T09:00:00Z","text":"  Deploy\n v2  ","tags":["deploy","deploy","v2"]}`)
+	if got.DashboardID == nil || *got.DashboardID != e.boardID || got.PanelID == nil || *got.PanelID != "note" ||
+		got.TimeFrom != "2024-03-01T08:00:00Z" || got.TimeTo == nil || *got.TimeTo != "2024-03-01T09:00:00Z" ||
+		got.Text != "Deploy\n v2" || strings.Join(got.Tags, ",") != "deploy,v2" ||
+		got.CreatedBy == nil || *got.CreatedBy != e.ada.ID || got.CreatedByName == nil || *got.CreatedByName != "ada" || got.Actor == nil || got.Actor.ID != e.ada.ID {
+		t.Errorf("created = %+v", got)
 	}
-	return a
-}
-
-func (r rig) list(t *testing.T, by auth.Principal, q ListQuery) Page {
-	t.Helper()
-	if q.Limit == 0 {
-		q.Limit = 100
+	if n := e.count(t, `SELECT count(*) FROM activity WHERE type = 'annotation.created' AND target_id = $1 AND dashboard_id = $2 AND data->>'title' = 'Deploy v2' AND data->>'panel_id' = 'note'`, got.ID, e.boardID); n != 1 {
+		t.Errorf("activity rows = %d", n)
 	}
-	page, err := r.service.List(t.Context(), by, q)
-	if err != nil {
-		t.Fatalf("list: %v", err)
-	}
-	return page
-}
-
-func texts(page Page) []string {
-	out := make([]string, 0, len(page.Annotations))
-	for _, a := range page.Annotations {
-		out = append(out, a.Text)
-	}
-	return out
-}
-
-func at(minutes int) time.Time {
-	return base.Add(time.Duration(minutes) * time.Minute)
-}
-
-func TestCreateKeepsWhatWasSent(t *testing.T) {
-	r := newRig(t)
-	to := at(5)
-	a := r.create(t, editor, CreateInput{DashboardID: r.open, PanelID: "latency", From: at(0), To: &to, Text: "  canary at 10%  ", Tags: []string{"deploy", "checkout", "deploy"}})
-	if a.DashboardID != r.open.String() || a.PanelID != "latency" || !a.From.Equal(at(0)) || a.To == nil || !a.To.Equal(to) {
-		t.Errorf("created %+v", a)
-	}
-	if a.Text != "canary at 10%" || !slices.Equal(a.Tags, []string{"deploy", "checkout"}) || a.CreatedBy != editor.ID {
-		t.Errorf("text %q, tags %v, created_by %q", a.Text, a.Tags, a.CreatedBy)
+	record := e.logs.Find(t, "created an annotation")
+	if record["annotation_id"] != got.ID || record["dashboard_id"] != e.boardID {
+		t.Errorf("log = %v", record)
 	}
 }
 
-func TestCreateWithoutTimeUsesNow(t *testing.T) {
-	r := newRig(t)
+func TestAGeneralAnnotationNeedsAnEditorRoleAndDefaultsItsTime(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
 	before := time.Now().Add(-time.Second)
-	a := r.create(t, deployKey, CreateInput{Text: "deploy v1.2.3"})
-	if a.From.Before(before) || a.From.After(time.Now().Add(time.Second)) {
-		t.Errorf("time_from %v, want about now", a.From)
+	got := e.create(t, "ada", `{"text":"maintenance window"}`)
+	from, err := time.Parse(time.RFC3339Nano, got.TimeFrom)
+	if err != nil || from.Before(before) || got.DashboardID != nil || got.PanelID != nil || got.TimeTo != nil || got.Tags == nil {
+		t.Errorf("created = %+v", got)
 	}
-	if a.DashboardID != "" || a.CreatedBy != deployKey.ID {
-		t.Errorf("created %+v, want a global annotation by the key", a)
+	if n := e.count(t, `SELECT count(*) FROM activity WHERE type = 'annotation.created' AND dashboard_id IS NULL`); n != 1 {
+		t.Errorf("activity rows = %d", n)
 	}
-}
-
-func TestListNamesTheUserOrServiceAccountThatAddedIt(t *testing.T) {
-	r := newRig(t)
-	sql := r.db.SQLDB(t)
-	if _, err := sql.ExecContext(t.Context(), `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name) VALUES ($1, 'https://idp', 'eve', 'eve@example.com', 'Eve Adams'), ($2, 'https://idp', 'ed', 'ed@example.com', '')`, editor.ID, otherEditor.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sql.ExecContext(t.Context(), `INSERT INTO service_accounts (id, name) VALUES ($1, 'ci-deploy')`, deployKey.ID); err != nil {
-		t.Fatal(err)
-	}
-	r.create(t, editor, CreateInput{From: at(0), Text: "by a user"})
-	r.create(t, otherEditor, CreateInput{From: at(1), Text: "by a user without a name"})
-	r.create(t, deployKey, CreateInput{From: at(2), Text: "by a key"})
-	r.create(t, admin, CreateInput{From: at(3), Text: "by someone gone"})
-
-	names := map[string]string{}
-	for _, a := range r.list(t, viewer, ListQuery{}).Annotations {
-		names[a.Text] = a.CreatedByName
-	}
-	want := map[string]string{"by a user": "Eve Adams", "by a user without a name": "ed@example.com", "by a key": "ci-deploy", "by someone gone": ""}
-	for text, name := range want {
-		if names[text] != name {
-			t.Errorf("%q created_by_name %q, want %q", text, names[text], name)
-		}
+	rec := e.api.do(t, "viewer", http.MethodPost, "/api/v1/annotations", `{"text":"x"}`)
+	got403 := decode[map[string]any](t, rec)
+	if rec.Code != http.StatusForbidden || got403["code"] != "forbidden_role" || got403["needed_role"] != "editor" {
+		t.Errorf("viewer = %d %s", rec.Code, rec.Body)
 	}
 }
 
-func TestAnnotationRecordsWhoAddedItAndThroughWhat(t *testing.T) {
-	r := newRig(t)
-	sql := r.db.SQLDB(t)
-	if _, err := sql.ExecContext(t.Context(), `INSERT INTO service_accounts (id, name) VALUES ($1, $2)`, deployKey.ID, deployKey.Name); err != nil {
-		t.Fatal(err)
-	}
-	over := origin.With(t.Context(), origin.Origin{Kind: origin.MCP, Client: "claude-code"})
-	created, err := r.service.Create(over, deployKey, CreateInput{From: at(0), Text: "deploy"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var kind, kindOrigin, client string
-	if err := sql.QueryRowContext(t.Context(), `SELECT created_by_kind, origin, origin_client FROM annotations WHERE id = $1::uuid`, created.ID).Scan(&kind, &kindOrigin, &client); err != nil {
-		t.Fatal(err)
-	}
-	if kind != "service_account" || kindOrigin != "mcp" || client != "claude-code" {
-		t.Fatalf("stored kind %q, origin %q, client %q", kind, kindOrigin, client)
-	}
-	for name, a := range map[string]Annotation{"created": created, "listed": r.list(t, viewer, ListQuery{}).Annotations[0]} {
-		who, ok := a.Actor()
-		if !ok || who.Label() != "ci (via Claude Code)" {
-			t.Errorf("%s: actor %+v (present %v), want the label ci (via Claude Code)", name, who, ok)
-		}
+func TestAViewerCannotAnnotateAVisibleDashboard(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	rec := e.api.do(t, "viewer", http.MethodPost, "/api/v1/annotations", `{"dashboard_id":"`+e.boardID+`","text":"x"}`)
+	got := decode[map[string]any](t, rec)
+	if rec.Code != http.StatusForbidden || got["code"] != "forbidden_role" || got["needed_access"] != "edit" || got["folder_title"] != "General" {
+		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
 }
 
-func TestAnnotationOfAGoneAccountHasNoActor(t *testing.T) {
-	r := newRig(t)
-	r.create(t, deployKey, CreateInput{From: at(0), Text: "deploy"})
-	got := r.list(t, viewer, ListQuery{}).Annotations[0]
-	if who, ok := got.Actor(); ok {
-		t.Fatalf("actor %+v for an account that is not in service_accounts, want none", who)
+func TestAHiddenDashboardAnswersLikeAnUnknownOne(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	unknown := "0190a5c0-0000-7000-8000-00000000abcd"
+	for _, id := range []string{e.hidden.String(), unknown} {
+		wantError(t, e.api.do(t, "ada", http.MethodPost, "/api/v1/annotations", `{"dashboard_id":"`+id+`","text":"x"}`), 404, "not_found", "dashboard not found")
+		wantError(t, e.api.do(t, "ada", http.MethodGet, "/api/v1/annotations?dashboard_id="+id, ""), 404, "not_found", "dashboard not found")
+	}
+	note := e.create(t, "admin", `{"dashboard_id":"`+e.hidden.String()+`","text":"secret"}`)
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, "/api/v1/annotations/"+note.ID, `{"text":"y"}`), 404, "not_found", "annotation not found")
+	wantError(t, e.api.do(t, "ada", http.MethodDelete, "/api/v1/annotations/"+note.ID, ""), 404, "not_found", "annotation not found")
+	list := decode[listJSON](t, e.api.do(t, "admin", http.MethodGet, "/api/v1/annotations?dashboard_id="+e.hidden.String(), ""))
+	if len(list.Annotations) != 1 || list.Annotations[0].Text != "secret" {
+		t.Errorf("admin list = %+v", list)
 	}
 }
 
-func TestCreateAnswersTheCallersName(t *testing.T) {
-	r := newRig(t)
-	if a := r.create(t, deployKey, CreateInput{Text: "deploy"}); a.CreatedByName != deployKey.Name {
-		t.Errorf("created_by_name %q, want %q", a.CreatedByName, deployKey.Name)
-	}
-}
-
-func TestViewerSeesGlobalAndDashboardAnnotationsOnTheDashboard(t *testing.T) {
-	r := newRig(t)
-	r.create(t, editor, CreateInput{From: at(0), Text: "global deploy"})
-	r.create(t, editor, CreateInput{DashboardID: r.open, From: at(10), Text: "checkout note"})
-	other := r.dashboard(t, "Search")
-	r.create(t, editor, CreateInput{DashboardID: other, From: at(20), Text: "search note"})
-
-	if got := texts(r.list(t, viewer, ListQuery{DashboardID: r.open})); !slices.Equal(got, []string{"checkout note", "global deploy"}) {
-		t.Errorf("dashboard list %v, want the dashboard's note and the global one, newest first", got)
-	}
-	if got := texts(r.list(t, viewer, ListQuery{})); !slices.Equal(got, []string{"global deploy"}) {
-		t.Errorf("list without a dashboard %v, want only global annotations", got)
-	}
-}
-
-func TestDashboardTheCallerCannotSeeIsNotFound(t *testing.T) {
-	r := newRig(t)
-	r.create(t, admin, CreateInput{DashboardID: r.hidden, From: at(0), Text: "payroll run"})
-
-	for _, by := range []auth.Principal{viewer, editor} {
-		if _, err := r.service.List(t.Context(), by, ListQuery{DashboardID: r.hidden, Limit: 10}); !errors.Is(err, ErrNotFound) {
-			t.Errorf("%s lists the hidden dashboard: error %v, want ErrNotFound", by.Name, err)
-		}
-	}
-	if got := texts(r.list(t, payroll, ListQuery{DashboardID: r.hidden})); !slices.Equal(got, []string{"payroll run"}) {
-		t.Errorf("payroll group sees %v", got)
-	}
-}
-
-func TestCreateRefusals(t *testing.T) {
-	r := newRig(t)
-	missing := pgtype.UUID{Bytes: [16]byte{15: 9}, Valid: true}
+func TestACreateIsRefusedForInvalidInput(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	d := `"dashboard_id":"` + e.boardID + `",`
 	cases := []struct {
-		name string
-		by   auth.Principal
-		in   CreateInput
-		want error
-		body forbidden.Body
+		body   string
+		status int
+		code   string
 	}{
-		{"viewer creates a global annotation", viewer, CreateInput{Text: "x"}, ErrForbidden, forbidden.NeedsRole("editor")},
-		{"viewer annotates a dashboard they only view", viewer, CreateInput{DashboardID: r.open, Text: "x"}, ErrForbidden, forbidden.NeedsAccess("edit", "General")},
-		{"group viewer annotates a dashboard they only view", payroll, CreateInput{DashboardID: r.hidden, Text: "x"}, ErrForbidden, forbidden.Body{}},
-		{"editor annotates a hidden dashboard", editor, CreateInput{DashboardID: r.hidden, Text: "x"}, ErrNotFound, forbidden.Body{}},
-		{"editor annotates a missing dashboard", editor, CreateInput{DashboardID: missing, Text: "x"}, ErrNotFound, forbidden.Body{}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.service.Create(t.Context(), tc.by, tc.in)
-			if !errors.Is(err, tc.want) {
-				t.Fatalf("error %v, want %v", err, tc.want)
-			}
-			if tc.body != (forbidden.Body{}) && forbidden.BodyOf(err) != tc.body {
-				t.Errorf("refusal answers %+v, want %+v", forbidden.BodyOf(err), tc.body)
-			}
-		})
-	}
-}
-
-func TestCreateRejectsInvalidInput(t *testing.T) {
-	r := newRig(t)
-	early := at(-1)
-	beforeEpoch := time.Date(1969, 12, 31, 0, 0, 0, 0, time.UTC)
-	elevenTags := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}
-	cases := []struct {
-		name string
-		in   CreateInput
-		code string
-	}{
-		{"empty text", CreateInput{Text: "   "}, "invalid_text"},
-		{"text over 2000 characters", CreateInput{Text: strings.Repeat("é", MaxTextRunes+1)}, "invalid_text"},
-		{"control character in text", CreateInput{Text: "a\x07b"}, "invalid_text"},
-		{"uppercase tag", CreateInput{Text: "x", Tags: []string{"Deploy"}}, "invalid_tags"},
-		{"tag with a comma", CreateInput{Text: "x", Tags: []string{"a,b"}}, "invalid_tags"},
-		{"eleven tags", CreateInput{Text: "x", Tags: elevenTags}, "invalid_tags"},
-		{"panel without a dashboard", CreateInput{Text: "x", PanelID: "latency"}, "invalid_panel_id"},
-		{"panel id over 64 characters", CreateInput{DashboardID: r.open, Text: "x", PanelID: strings.Repeat("p", 65)}, "invalid_panel_id"},
-		{"end before start", CreateInput{Text: "x", From: at(0), To: &early}, "invalid_time"},
-		{"start before 1970", CreateInput{Text: "x", From: beforeEpoch}, "invalid_time"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.service.Create(t.Context(), editor, tc.in)
-			var invalid *InvalidError
-			if !errors.As(err, &invalid) || invalid.Code != tc.code {
-				t.Errorf("error %v, want %s", err, tc.code)
-			}
-		})
-	}
-	tenTags := elevenTags[:MaxTags]
-	maxText := strings.Repeat("é", MaxTextRunes)
-	r.create(t, editor, CreateInput{Text: maxText, Tags: tenTags})
-}
-
-type fakePanels struct {
-	known     map[string]bool
-	latestErr error
-}
-
-func (f fakePanels) LatestVersion(context.Context, pgtype.UUID) (int, error) {
-	return 3, f.latestErr
-}
-
-func (f fakePanels) HasPanel(_ context.Context, _ pgtype.UUID, version int, panelID string) (bool, error) {
-	return version == 3 && f.known[panelID], nil
-}
-
-func TestCreateChecksThePanelAgainstTheLatestVersion(t *testing.T) {
-	r := newRig(t)
-	r.service = New(r.db.DB, folders.NewAccess(r.db.DB), WithPanels(fakePanels{known: map[string]bool{"latency": true}}))
-	a := r.create(t, editor, CreateInput{DashboardID: r.open, PanelID: "latency", Text: "on a panel"})
-	if a.PanelID != "latency" {
-		t.Errorf("panel %q", a.PanelID)
-	}
-	_, err := r.service.Create(t.Context(), editor, CreateInput{DashboardID: r.open, PanelID: "nope", Text: "x"})
-	var invalid *InvalidError
-	if !errors.As(err, &invalid) || invalid.Code != "unknown_panel" {
-		t.Errorf("error %v, want unknown_panel", err)
-	}
-	if got := r.list(t, editor, ListQuery{DashboardID: r.open}); len(got.Annotations) != 1 {
-		t.Errorf("annotations %v, want only the one on a known panel", texts(got))
-	}
-}
-
-func TestCreateAnswersNotFoundWhenTheDashboardIsGoneBeforeThePanelCheck(t *testing.T) {
-	r := newRig(t)
-	r.service = New(r.db.DB, folders.NewAccess(r.db.DB), WithPanels(fakePanels{latestErr: dashboards.ErrNotFound}))
-	_, err := r.service.Create(t.Context(), editor, CreateInput{DashboardID: r.open, PanelID: "latency", Text: "x"})
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("error %v, want ErrNotFound", err)
-	}
-}
-
-func TestParseCreateRejectsTimesOutsideTheSupportedYears(t *testing.T) {
-	for name, raw := range map[string]string{
-		"year 1":    "0001-01-01T00:00:00Z",
-		"1969":      "1969-12-31T23:59:59Z",
-		"year 2100": "2100-01-01T00:00:00Z",
-		"year 9999": "9999-12-31T23:59:59Z",
-	} {
-		for field, req := range map[string]CreateRequest{"time_from": {TimeFrom: &raw}, "time_to": {TimeTo: &raw}} {
-			_, err := ParseCreate(req)
-			var invalid *InvalidError
-			if !errors.As(err, &invalid) || invalid.Code != "invalid_time" {
-				t.Errorf("%s %s: error %v, want invalid_time", name, field, err)
-			}
-		}
-	}
-	epoch, last := "1970-01-01T00:00:00Z", "2099-12-31T23:59:59Z"
-	if _, err := ParseCreate(CreateRequest{TimeFrom: &epoch, TimeTo: &last}); err != nil {
-		t.Errorf("the supported range: %v", err)
-	}
-}
-
-func TestUpdateChangesTextAndTagsForTheCreatorOrAnAdmin(t *testing.T) {
-	r := newRig(t)
-	mine := r.create(t, editor, CreateInput{DashboardID: r.open, From: at(0), Text: "deploy v1", Tags: []string{"deploy"}})
-	id := mustParse(t, mine.ID)
-	text, tags := "  deploy v2  ", []string{"deploy", "checkout", "deploy"}
-	got, err := r.service.Update(t.Context(), editor, id, UpdateInput{Text: &text, Tags: &tags})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Text != "deploy v2" || !slices.Equal(got.Tags, []string{"deploy", "checkout"}) {
-		t.Errorf("updated %+v", got)
-	}
-	if got.CreatedBy != editor.ID || !got.From.Equal(at(0)) || !got.CreatedAt.Equal(mine.CreatedAt) {
-		t.Errorf("author or time changed: %+v", got)
-	}
-	cleared := []string{}
-	got, err = r.service.Update(t.Context(), admin, id, UpdateInput{Tags: &cleared})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Text != "deploy v2" || len(got.Tags) != 0 || got.CreatedBy != editor.ID {
-		t.Errorf("an admin's update of the tags: %+v", got)
-	}
-}
-
-func TestUpdateRefusals(t *testing.T) {
-	r := newRig(t)
-	mine := r.create(t, editor, CreateInput{DashboardID: r.open, From: at(0), Text: "mine"})
-	hidden := r.create(t, admin, CreateInput{DashboardID: r.hidden, From: at(1), Text: "hidden"})
-	text, empty, upper := "new", "  ", []string{"Deploy"}
-	cases := []struct {
-		name string
-		by   auth.Principal
-		id   string
-		in   UpdateInput
-		code string
-		want error
-	}{
-		{"another editor", otherEditor, mine.ID, UpdateInput{Text: &text}, "", ErrNotCreator},
-		{"a viewer", viewer, mine.ID, UpdateInput{Text: &text}, "", ErrNotCreator},
-		{"someone who cannot see the dashboard", editor, hidden.ID, UpdateInput{Text: &text}, "", ErrNotFound},
-		{"nothing given", editor, mine.ID, UpdateInput{}, "invalid_request", nil},
-		{"empty text", editor, mine.ID, UpdateInput{Text: &empty}, "invalid_text", nil},
-		{"bad tag", editor, mine.ID, UpdateInput{Tags: &upper}, "invalid_tags", nil},
-	}
-	for _, tc := range cases {
-		_, err := r.service.Update(t.Context(), tc.by, mustParse(t, tc.id), tc.in)
-		var invalid *InvalidError
-		switch {
-		case tc.code != "" && (!errors.As(err, &invalid) || invalid.Code != tc.code):
-			t.Errorf("%s: error %v, want %s", tc.name, err, tc.code)
-		case tc.code == "" && !errors.Is(err, tc.want):
-			t.Errorf("%s: error %v, want %v", tc.name, err, tc.want)
-		}
-	}
-	if _, err := r.service.Update(t.Context(), editor, pgtype.UUID{Bytes: [16]byte{15: 9}, Valid: true}, UpdateInput{Text: &text}); !errors.Is(err, ErrNotFound) {
-		t.Errorf("a missing annotation: %v", err)
-	}
-	if got := r.list(t, editor, ListQuery{DashboardID: r.open}); texts(got)[0] != "mine" {
-		t.Errorf("a refused update changed %v", texts(got))
-	}
-}
-
-func TestDeleteIsForTheCreatorOrAnAdmin(t *testing.T) {
-	r := newRig(t)
-	mine := r.create(t, editor, CreateInput{DashboardID: r.open, From: at(0), Text: "mine"})
-	global := r.create(t, editor, CreateInput{From: at(1), Text: "global"})
-	hidden := r.create(t, admin, CreateInput{DashboardID: r.hidden, From: at(2), Text: "hidden"})
-
-	cases := []struct {
-		name string
-		by   auth.Principal
-		id   string
-		want error
-	}{
-		{"another editor", otherEditor, mine.ID, ErrNotCreator},
-		{"a viewer", viewer, global.ID, ErrNotCreator},
-		{"someone who cannot see the dashboard", editor, hidden.ID, ErrNotFound},
-		{"the creator", editor, mine.ID, nil},
-		{"the creator again", editor, mine.ID, ErrNotFound},
-		{"an admin", admin, global.ID, nil},
-		{"an admin on a hidden dashboard", admin, hidden.ID, nil},
-	}
-	for _, tc := range cases {
-		id, err := db.ParseUUID(tc.id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := r.service.Delete(t.Context(), tc.by, id); !errors.Is(err, tc.want) {
-			t.Errorf("%s: error %v, want %v", tc.name, err, tc.want)
-		}
-	}
-	if got := r.list(t, admin, ListQuery{DashboardID: r.open}); len(got.Annotations) != 0 {
-		t.Errorf("annotations left: %v", texts(got))
-	}
-}
-
-func TestTagFilterMatchesAnyTag(t *testing.T) {
-	r := newRig(t)
-	r.create(t, editor, CreateInput{From: at(0), Text: "deploy", Tags: []string{"deploy", "checkout"}})
-	r.create(t, editor, CreateInput{From: at(1), Text: "incident", Tags: []string{"incident"}})
-	r.create(t, editor, CreateInput{From: at(2), Text: "untagged"})
-
-	cases := []struct {
-		tags []string
-		want []string
-	}{
-		{nil, []string{"untagged", "incident", "deploy"}},
-		{[]string{"checkout"}, []string{"deploy"}},
-		{[]string{"incident", "deploy"}, []string{"incident", "deploy"}},
-		{[]string{"nothing"}, []string{}},
-	}
-	for _, tc := range cases {
-		if got := texts(r.list(t, viewer, ListQuery{Tags: tc.tags})); !slices.Equal(got, tc.want) {
-			t.Errorf("tags %v: %v, want %v", tc.tags, got, tc.want)
-		}
-	}
-}
-
-func TestTimeWindowIncludesOverlappingRanges(t *testing.T) {
-	r := newRig(t)
-	rangeEnd := at(30)
-	r.create(t, editor, CreateInput{From: at(0), Text: "before"})
-	r.create(t, editor, CreateInput{From: at(5), To: &rangeEnd, Text: "maintenance"})
-	r.create(t, editor, CreateInput{From: at(20), Text: "inside"})
-	r.create(t, editor, CreateInput{From: at(40), Text: "after"})
-
-	from, to := at(10), at(25)
-	if got := texts(r.list(t, viewer, ListQuery{From: &from, To: &to})); !slices.Equal(got, []string{"inside", "maintenance"}) {
-		t.Errorf("window: %v", got)
-	}
-	edge := at(20)
-	if got := texts(r.list(t, viewer, ListQuery{From: &edge, To: &edge})); !slices.Equal(got, []string{"inside", "maintenance"}) {
-		t.Errorf("a window of one instant: %v", got)
-	}
-}
-
-func TestCursorPagesThroughAnnotationsAtTheSameTime(t *testing.T) {
-	r := newRig(t)
-	for _, text := range []string{"a", "b", "c"} {
-		r.create(t, editor, CreateInput{From: at(0), Text: text})
-	}
-	r.create(t, editor, CreateInput{From: at(-10), Text: "older"})
-
-	var seen []string
-	ended := false
-	q := ListQuery{Limit: 2}
-	for range 4 {
-		page := r.list(t, viewer, q)
-		seen = append(seen, texts(page)...)
-		if page.Next == nil {
-			ended = true
-			break
-		}
-		q.After = page.Next
-	}
-	if !ended {
-		t.Fatal("the pages never ended")
-	}
-	if len(seen) != 4 || seen[3] != "older" {
-		t.Fatalf("pages %v, want 4 annotations ending with the older one", seen)
-	}
-	sorted := slices.Clone(seen[:3])
-	slices.Sort(sorted)
-	if !slices.Equal(sorted, []string{"a", "b", "c"}) {
-		t.Errorf("same-time annotations %v, want each once", seen[:3])
-	}
-}
-
-func TestDeletingTheDashboardDeletesItsAnnotations(t *testing.T) {
-	r := newRig(t)
-	r.create(t, editor, CreateInput{DashboardID: r.open, From: at(0), Text: "gone"})
-	r.create(t, editor, CreateInput{From: at(1), Text: "kept"})
-	r.db.Exec(t, `DELETE FROM dashboards WHERE id = $1`, r.open)
-	if got := texts(r.list(t, viewer, ListQuery{})); !slices.Equal(got, []string{"kept"}) {
-		t.Errorf("after the delete: %v", got)
-	}
-	if _, err := r.service.Create(t.Context(), editor, CreateInput{DashboardID: r.open, Text: "late"}); !errors.Is(err, ErrNotFound) {
-		t.Errorf("create on a deleted dashboard: %v, want ErrNotFound", err)
-	}
-}
-
-func TestAccessNamesTheDashboardAndWhatTheCallerMayDoWithIt(t *testing.T) {
-	r := newRig(t)
-	global := r.create(t, editor, CreateInput{Text: "global deploy"})
-	onOpen := r.create(t, editor, CreateInput{DashboardID: r.open, Text: "checkout note"})
-	onHidden := r.create(t, admin, CreateInput{DashboardID: r.hidden, Text: "payroll run"})
-	cases := []struct {
-		name       string
-		by         auth.Principal
-		annotation Annotation
-		dashboard  pgtype.UUID
-		want       folders.Abilities
-		err        error
-	}{
-		{"a viewer of a global annotation", viewer, global, pgtype.UUID{}, folders.AbilitiesFor(folders.LevelView), nil},
-		{"an editor of a global annotation", editor, global, pgtype.UUID{}, folders.AbilitiesFor(folders.LevelEdit), nil},
-		{"a viewer of a dashboard annotation", viewer, onOpen, r.open, folders.AbilitiesFor(folders.LevelView), nil},
-		{"an editor of a dashboard annotation", otherEditor, onOpen, r.open, folders.AbilitiesFor(folders.LevelEdit), nil},
-		{"a viewer without access to the dashboard", viewer, onHidden, pgtype.UUID{}, folders.Abilities{}, ErrNotFound},
-		{"the payroll group", payroll, onHidden, r.hidden, folders.AbilitiesFor(folders.LevelView), nil},
+		{`{"dashboard_id":"nope","text":"x"}`, 400, "invalid_request"},
+		{`{"text":"x","extra":1}`, 400, "invalid_request"},
+		{`{"text":"   "}`, 422, "invalid_text"},
+		{`{"text":"` + strings.Repeat("a", annotations.MaxTextRunes+1) + `"}`, 422, "invalid_text"},
+		{`{"text":"x","panel_id":"note"}`, 422, "invalid_panel_id"},
+		{`{` + d + `"text":"x","panel_id":"bad\u0000id"}`, 422, "invalid_panel_id"},
+		{`{` + d + `"text":"x","panel_id":"gone"}`, 422, "unknown_panel"},
+		{`{"text":"x","time_from":"yesterday"}`, 422, "invalid_time"},
+		{`{"text":"x","time_to":"2024-13-01T00:00:00Z"}`, 422, "invalid_time"},
+		{`{"text":"x","time_from":"1969-12-31T23:59:59Z"}`, 422, "invalid_time"},
+		{`{"text":"x","time_from":"2024-03-01T00:00:00Z","time_to":"2024-02-01T00:00:00Z"}`, 422, "invalid_time"},
+		{`{"text":"x","time_from":"2024-03-01T00:00:00Z","time_to":"2100-01-01T00:00:00Z"}`, 422, "invalid_time"},
+		{`{"text":"x","tags":["Upper"]}`, 422, "invalid_tags"},
+		{`{"text":"x","tags":["a","b","c","d","e","f","g","h","i","j","k"]}`, 422, "invalid_tags"},
 	}
 	for _, c := range cases {
-		id, err := db.ParseUUID(c.annotation.ID)
-		if err != nil {
+		wantError(t, e.api.do(t, "ada", http.MethodPost, "/api/v1/annotations", c.body), c.status, c.code, "")
+	}
+	if n := e.count(t, `SELECT count(*) FROM annotations`); n != 0 {
+		t.Errorf("%d annotations written", n)
+	}
+}
+
+func TestOnlyTheCreatorOrAnAdminChangesAnAnnotation(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	note := e.create(t, "ada", `{"dashboard_id":"`+e.boardID+`","text":"first","tags":["a"]}`)
+	path := "/api/v1/annotations/" + note.ID
+	wantError(t, e.api.do(t, "bo", http.MethodPatch, path, `{"text":"mine"}`), 403, "not_creator", annotations.ErrNotCreator.Error())
+	wantError(t, e.api.do(t, "bo", http.MethodDelete, path, ""), 403, "not_creator", annotations.ErrNotCreator.Error())
+
+	updated := decode[annotationJSON](t, e.api.do(t, "ada", http.MethodPatch, path, `{"text":"second","tags":["b","c"]}`))
+	if updated.Text != "second" || strings.Join(updated.Tags, ",") != "b,c" || updated.CreatedByName == nil || *updated.CreatedByName != "ada" {
+		t.Errorf("updated = %+v", updated)
+	}
+	same := e.api.do(t, "admin", http.MethodPatch, path, `{"text":"second"}`)
+	if got := decode[annotationJSON](t, same); same.Code != 200 || got.Text != "second" {
+		t.Errorf("unchanged = %d %s", same.Code, same.Body)
+	}
+	if n := e.count(t, `SELECT count(*) FROM activity WHERE type = 'annotation.updated' AND target_id = $1 AND data->'tags' = '["b","c"]'`, note.ID); n != 1 {
+		t.Errorf("one update is recorded, the unchanged one is not: %d", n)
+	}
+	wantStatus(t, e.api.do(t, "admin", http.MethodDelete, path, ""), http.StatusNoContent)
+	if n := e.count(t, `SELECT count(*) FROM activity WHERE type = 'annotation.deleted' AND target_id = $1 AND data->>'title' = 'second'`, note.ID); n != 1 {
+		t.Errorf("delete activity rows = %d", n)
+	}
+	wantError(t, e.api.do(t, "admin", http.MethodDelete, path, ""), 404, "not_found", "annotation not found")
+	wantError(t, e.api.do(t, "admin", http.MethodPatch, path, `{"text":"x"}`), 404, "not_found", "annotation not found")
+}
+
+func TestAnUpdateIsRefusedForInvalidInput(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	note := e.create(t, "ada", `{"text":"first"}`)
+	path := "/api/v1/annotations/" + note.ID
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, path, `{}`), 422, "invalid_request", "give text, tags or both to change")
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, path, `{"text":""}`), 422, "invalid_text", "")
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, path, `{"tags":["-x"]}`), 422, "invalid_tags", annotations.MessageInvalidTags)
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, "/api/v1/annotations/nope", `{"text":"x"}`), 400, "invalid_request", "id must be a UUID")
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, path, `[]`), 400, "invalid_request", "")
+	wantError(t, e.api.do(t, "ada", http.MethodDelete, "/api/v1/annotations/nope", ""), 400, "invalid_request", "id must be a UUID")
+}
+
+func TestTheListFiltersByDashboardWindowAndTagsAndPages(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for i, at := range []string{"2024-03-01T01:00:00Z", "2024-03-01T02:00:00Z", "2024-03-01T03:00:00Z"} {
+		tags := `["deploy"]`
+		if i == 1 {
+			tags = `["incident"]`
+		}
+		e.create(t, "ada", `{"dashboard_id":"`+e.boardID+`","time_from":"`+at+`","text":"n`+at[11:13]+`","tags":`+tags+`}`)
+	}
+	e.create(t, "ada", `{"time_from":"2024-03-01T04:00:00Z","text":"general"}`)
+
+	general := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations?from=2024-01-01T00:00:00Z", ""))
+	if len(general.Annotations) != 1 || general.Annotations[0].Text != "general" || general.NextCursor != nil {
+		t.Errorf("without a dashboard only general annotations are listed: %+v", general)
+	}
+	base := "/api/v1/annotations?dashboard_id=" + e.boardID + "&limit=2"
+	first := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, base, ""))
+	if len(first.Annotations) != 2 || first.Annotations[0].Text != "general" || first.Annotations[1].Text != "n03" || first.NextCursor == nil {
+		t.Fatalf("first page = %+v", first)
+	}
+	second := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, base+"&cursor="+*first.NextCursor, ""))
+	if len(second.Annotations) != 2 || second.Annotations[0].Text != "n02" || second.Annotations[1].Text != "n01" || second.NextCursor != nil {
+		t.Errorf("second page = %+v", second)
+	}
+	tagged := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations?dashboard_id="+e.boardID+"&tags=incident,x", ""))
+	if len(tagged.Annotations) != 1 || tagged.Annotations[0].Text != "n02" {
+		t.Errorf("tagged = %+v", tagged)
+	}
+	window := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations?dashboard_id="+e.boardID+"&from=2024-03-01T01:30:00Z&to=2024-03-01T02:30:00Z", ""))
+	if len(window.Annotations) != 1 || window.Annotations[0].Text != "n02" {
+		t.Errorf("window = %+v", window)
+	}
+}
+
+func TestTheListRefusesBadParameters(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for target, message := range map[string]string{
+		"?limit=0":        "",
+		"?dashboard_id=x": "dashboard_id must be a UUID",
+		"?from=today":     "from must be an RFC 3339 time",
+		"?to=today":       "to must be an RFC 3339 time",
+		"?tags=A":         annotations.MessageInvalidTags,
+		"?cursor=%21%21":  "cursor is not valid",
+		"?from=2024-03-02T00:00:00Z&to=2024-03-01T00:00:00Z": "to must not be before from",
+	} {
+		wantError(t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations"+target, ""), 400, "invalid_request", message)
+	}
+}
+
+func TestAccessFollowsTheDashboardOrTheCallersGeneralLevel(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := ctxAs(t, e.ada)
+	onBoard, err := e.svc.Create(ctx, e.ada, annotations.CreateInput{DashboardID: e.board, Text: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	general, err := e.svc.Create(ctx, e.ada, annotations.CreateInput{Text: "y"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := func(s string) pgtype.UUID {
+		var u pgtype.UUID
+		if err := u.Scan(s); err != nil {
 			t.Fatal(err)
 		}
-		dashboard, abilities, err := r.service.Access(t.Context(), c.by, id)
-		if !errors.Is(err, c.err) || dashboard != c.dashboard || abilities != c.want {
-			t.Errorf("%s: dashboard %v, abilities %+v, err %v; want %v, %+v, %v", c.name, dashboard, abilities, err, c.dashboard, c.want, c.err)
-		}
+		return u
 	}
-	if _, _, err := r.service.Access(t.Context(), editor, pgtype.UUID{Bytes: [16]byte{15: 9}, Valid: true}); !errors.Is(err, ErrNotFound) {
-		t.Errorf("a missing annotation: %v", err)
+	dash, abilities, err := e.svc.Access(ctx, e.viewer, id(onBoard.ID))
+	if err != nil || dash != e.board || !abilities.View || abilities.Edit {
+		t.Errorf("viewer on board = %v %+v %v", dash, abilities, err)
+	}
+	dash, abilities, err = e.svc.Access(ctx, e.ada, id(general.ID))
+	if err != nil || dash.Valid || !abilities.Edit {
+		t.Errorf("editor on general = %v %+v %v", dash, abilities, err)
+	}
+	if _, _, err := e.svc.Access(ctx, auth.Principal{ID: "not-a-uuid", Role: auth.RoleAdmin}, id(general.ID)); !errors.Is(err, annotations.ErrNotFound) {
+		t.Errorf("a caller with no levels = %v", err)
+	}
+	hidden, err := e.svc.Create(ctx, e.admin, annotations.CreateInput{DashboardID: e.hidden, Text: "z"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.Access(ctx, e.ada, id(hidden.ID)); !errors.Is(err, annotations.ErrNotFound) {
+		t.Errorf("hidden = %v", err)
+	}
+	if _, _, err := e.svc.Access(ctx, e.ada, id("0190a5c0-0000-7000-8000-00000000abcd")); !errors.Is(err, annotations.ErrNotFound) {
+		t.Errorf("unknown = %v", err)
+	}
+}
+
+func TestAKeyMayAnnotateAndIsNamedAsItsAccount(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	bot := e.key(t, "deploy-bot", auth.RoleEditor)
+	e.api.as("bot", bot)
+	got := e.create(t, "bot", `{"dashboard_id":"`+e.boardID+`","text":"deployed"}`)
+	if got.Actor == nil || got.Actor.Kind != "service_account" || got.Actor.ID != bot.ID {
+		t.Errorf("actor = %+v", got.Actor)
+	}
+	listed := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations?dashboard_id="+e.boardID, ""))
+	if len(listed.Annotations) != 1 || listed.Annotations[0].CreatedByName == nil || *listed.Annotations[0].CreatedByName != "deploy-bot" {
+		raw, _ := json.Marshal(listed)
+		t.Errorf("listed = %s", raw)
+	}
+}
+
+func TestADeletedDashboardTakesItsAnnotationsAndAnInsertLosingTheRaceIsNotFound(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.create(t, "ada", `{"dashboard_id":"`+e.boardID+`","text":"x"}`)
+	e.db.Exec(t, `DELETE FROM dashboards WHERE id = $1`, e.board)
+	if n := e.count(t, `SELECT count(*) FROM annotations`); n != 0 {
+		t.Errorf("%d annotations survive their dashboard", n)
+	}
+	_, err := annotations.New(e.db.DB, e.access).Create(ctxAs(t, e.admin), e.admin, annotations.CreateInput{DashboardID: e.board, Text: "x"})
+	if !errors.Is(err, annotations.ErrNotFound) {
+		t.Errorf("create on a deleted dashboard = %v", err)
+	}
+}
+
+func TestAStoreFailureAnswersInternalWithoutItsText(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	note := e.create(t, "ada", `{"text":"x"}`)
+	e.db.Exec(t, `ALTER TABLE annotations RENAME TO annotations_gone`)
+	for _, c := range []struct{ method, target, body, msg string }{
+		{http.MethodGet, "/api/v1/annotations", "", "list annotations"},
+		{http.MethodPost, "/api/v1/annotations", `{"text":"x"}`, "create annotation"},
+		{http.MethodPatch, "/api/v1/annotations/" + note.ID, `{"text":"y"}`, "update annotation"},
+		{http.MethodDelete, "/api/v1/annotations/" + note.ID, "", "delete annotation"},
+	} {
+		wantError(t, e.api.do(t, "admin", c.method, c.target, c.body), 500, "internal", "internal error")
+		e.logs.AssertSafeFailure(t, e.logs.Find(t, c.msg), "internal", "does not exist")
+	}
+}
+
+func TestAnAnnotationWithoutACreatorIsChangedOnlyByAnAdmin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.uuid(t, `INSERT INTO annotations (dashboard_id, time_from, text, tags) VALUES ($1, '2024-03-01T00:00:00Z', 'imported', '{}') RETURNING id`, e.board)
+	listed := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations?dashboard_id="+e.boardID, ""))
+	if len(listed.Annotations) != 1 || listed.Annotations[0].Actor != nil || listed.Annotations[0].CreatedBy != nil {
+		t.Errorf("listed = %+v", listed)
+	}
+	path := "/api/v1/annotations/" + id.String()
+	wantError(t, e.api.do(t, "ada", http.MethodPatch, path, `{"tags":["x"]}`), 403, "not_creator", "")
+	long := strings.Repeat("é", 100)
+	got := decode[annotationJSON](t, e.api.do(t, "admin", http.MethodPatch, path, `{"text":"`+long+`"}`))
+	if got.Text != long {
+		t.Errorf("text = %q", got.Text)
+	}
+	wantStatus(t, e.api.do(t, "admin", http.MethodDelete, path, ""), http.StatusNoContent)
+	if n := e.count(t, `SELECT count(*) FROM activity WHERE type = 'annotation.deleted' AND data->>'title' = $1`, strings.Repeat("é", 79)+"…"); n != 1 {
+		t.Errorf("a deleted annotation's event title is capped at 80 runes: %d", n)
 	}
 }

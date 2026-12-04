@@ -1,295 +1,335 @@
 package prometheus_test
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"net/url"
 	"reflect"
-	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
-	"github.com/slashobserve/slashobserve/internal/datasource/prometheus"
 )
 
-type inventoryServer struct {
-	mu       sync.Mutex
-	requests []recordedRequest
-}
+const metadataJSON = `{
+	"http_requests_total":[{"type":"counter","help":"Requests served.","unit":""}],
+	"http_request_duration_seconds":[{"type":"histogram","help":"Request latency.","unit":"seconds"}],
+	"empty_metadata":[]
+}`
 
-func (s *inventoryServer) to(path string) []recordedRequest {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var out []recordedRequest
-	for _, r := range s.requests {
-		if r.path == path {
-			out = append(out, r)
+func TestDiscoverListsMetricsWithTheirMetadata(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/api/v1/label/__name__/values", 200, `{"status":"success","data":`+strs("http_requests_total", "queue_depth", "empty_metadata", "other", "http_requests_total")+`}`)
+	f.on("/api/v1/metadata", func(form url.Values) reply {
+		switch form.Get("metric") {
+		case "":
+			return ok(metadataJSON)
+		case "queue_depth":
+			return ok(`{"queue_depth":[{"type":"gauge","help":"Items waiting.","unit":""}]}`)
 		}
-	}
-	return out
-}
-
-func inventoryDS(t *testing.T, series []map[string]string, metadata string) (*prometheus.Datasource, *inventoryServer) {
-	t.Helper()
-	seen := &inventoryServer{}
-	seriesBody, err := json.Marshal(map[string]any{"status": "success", "data": series})
+		return ok(`{}`)
+	})
+	d := open(t, f)
+	ctx := datasource.WithNow(t.Context(), t0.Add(time.Hour))
+	cat, err := d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverMetrics, Metric: "ignored"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen.mu.Lock()
-		seen.requests = append(seen.requests, recordedRequest{method: r.Method, path: r.URL.Path, form: r.URL.Query()})
-		seen.mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/api/v1/series":
-			_, _ = w.Write(seriesBody)
-		case "/api/v1/metadata":
-			_, _ = w.Write([]byte(`{"status":"success","data":` + metadata + `}`))
-		default:
-			http.NotFound(w, r)
+	want := []datasource.Metric{
+		{Name: "empty_metadata"},
+		{Name: "http_requests_total", Type: "counter", Help: "Requests served."},
+		{Name: "other"},
+		{Name: "queue_depth", Type: "gauge", Help: "Items waiting."},
+	}
+	if !reflect.DeepEqual(cat.Metrics, want) || cat.Truncated {
+		t.Errorf("metrics = %+v", cat)
+	}
+	form := f.last(t, "/api/v1/label/__name__/values").Form
+	if form.Get("start") != t0Seconds || form.Get("end") != "1793966400.000" || form.Has("match[]") {
+		t.Errorf("names form = %v", form)
+	}
+	var bulk, targeted int
+	for _, c := range f.recorded() {
+		if c.Path != "/api/v1/metadata" {
+			continue
 		}
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := prometheus.New(prometheus.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatalf("New: %v", err)
+		if c.Form.Get("limit") == "2000" {
+			bulk++
+		} else {
+			targeted++
+		}
 	}
-	t.Cleanup(func() { _ = ds.Close() })
-	return ds, seen
-}
+	if bulk != 1 || targeted != 3 {
+		t.Errorf("metadata calls: %d bulk, %d targeted", bulk, targeted)
+	}
 
-const shopMetadata = `{
-  "http_requests_total":[{"type":"counter","help":"HTTP requests.","unit":""}],
-  "http_request_duration_seconds":[{"type":"histogram","help":"Request duration.","unit":"seconds"}],
-  "go_gc_duration_seconds":[{"type":"summary","help":"GC pauses.","unit":""}]
-}`
-
-func shopSeries() []map[string]string {
-	return []map[string]string{
-		{"__name__": "http_requests_total", "job": "shop", "pod": "checkout-0", "status": "200"},
-		{"__name__": "http_requests_total", "job": "shop", "pod": "checkout-1", "status": "500"},
-		{"__name__": "http_request_duration_seconds_bucket", "job": "shop", "pod": "checkout-0", "le": "0.1"},
-		{"__name__": "http_request_duration_seconds_bucket", "job": "shop", "pod": "checkout-0", "le": "+Inf"},
-		{"__name__": "http_request_duration_seconds_sum", "job": "shop", "pod": "checkout-0"},
-		{"__name__": "http_request_duration_seconds_count", "job": "shop", "pod": "checkout-0"},
-		{"__name__": "go_gc_duration_seconds", "job": "shop", "quantile": "0.5"},
-		{"__name__": "go_gc_duration_seconds_count", "job": "shop"},
-		{"__name__": "up", "job": "shop", "instance": "checkout-0:8080"},
-		{"__name__": "process_open_fds_count", "job": "shop"},
+	cat, err = d.Discover(ctx, datasource.DiscoverRequest{Kind: datasource.DiscoverMetrics, Search: "HTTP", Limit: 1})
+	if err != nil || len(cat.Metrics) != 1 || cat.Metrics[0].Name != "http_requests_total" || cat.Truncated {
+		t.Errorf("search = %+v, %v", cat, err)
 	}
 }
 
-func TestInventoryGroupsSeriesIntoFamiliesInOneSeriesCall(t *testing.T) {
-	ds, seen := inventoryDS(t, shopSeries(), shopMetadata)
-	cat, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: `{__name__=~".+",job="shop"}`})
+func TestDiscoverReadsMetricsWhenMetadataIsMissing(t *testing.T) {
+	t.Parallel()
+	for name, metadata := range map[string]reply{
+		"failing":    {500, `oops`},
+		"unreadable": ok(`[]`),
+	} {
+		f := newFake(t)
+		f.answer("/api/v1/label/__name__/values", 200, `{"status":"success","data":`+strs("b", "a")+`}`)
+		f.answer("/api/v1/metadata", metadata.status, metadata.body)
+		d := open(t, f)
+		cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverMetrics, Limit: 1})
+		if err != nil || !reflect.DeepEqual(cat.Metrics, []datasource.Metric{{Name: "a"}}) || !cat.Truncated {
+			t.Errorf("%s: %+v, %v", name, cat, err)
+		}
+	}
+	f := newFake(t)
+	f.answer("/api/v1/label/__name__/values", 503, `{"status":"error","errorType":"unavailable","error":"down"}`)
+	f.answer("/api/v1/metadata", 200, `{"status":"success","data":{}}`)
+	d := open(t, f)
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverMetrics}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("names down = %v", err)
+	}
+}
+
+func TestDiscoverListsLabelsAndValues(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/api/v1/labels", 200, `{"status":"success","data":`+strs("__name__", "job", "instance", "env")+`}`)
+	f.answer("/api/v1/label/job/values", 200, `{"status":"success","data":`+strs("web", "api", "worker")+`}`)
+	d := open(t, f)
+	r := datasource.TimeRange{From: t0, To: t0.Add(time.Minute)}
+	cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels, Metric: "up", Range: r})
+	if err != nil || !reflect.DeepEqual(cat.Labels, []string{"env", "instance", "job"}) {
+		t.Errorf("labels = %+v, %v", cat, err)
+	}
+	form := f.last(t, "/api/v1/labels").Form
+	if form.Get("match[]") != `{__name__="up"}` || form.Get("start") != t0Seconds || form.Get("end") != "1793962860.000" {
+		t.Errorf("labels form = %v", form)
+	}
+	cat, err = d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "job", Search: "w", Limit: 1})
+	if err != nil || !reflect.DeepEqual(cat.Values, []string{"web"}) || !cat.Truncated {
+		t.Errorf("values = %+v, %v", cat, err)
+	}
+	f.answer("/api/v1/labels", 200, `{"status":"success","data":{}}`)
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabels}); !unreadable(err) {
+		t.Errorf("unreadable labels = %v", err)
+	}
+	f.answer("/api/v1/label/job/values", 500, `{"status":"error","error":"broken"}`)
+	if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverLabelValues, Label: "job"}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("values down = %v", err)
+	}
+}
+
+func TestDiscoverRefusesAnUnknownKindOrLabelBeforeAsking(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := open(t, f)
+	for name, req := range map[string]datasource.DiscoverRequest{
+		"kind":   {Kind: datasource.DiscoverKind("tables")},
+		"label":  {Kind: datasource.DiscoverLabelValues, Label: "bad-label"},
+		"scope":  {Kind: datasource.DiscoverInventory, Scope: "{job="},
+		"blank":  {Kind: datasource.DiscoverLabelValues},
+		"quoted": {Kind: datasource.DiscoverLabelValues, Label: `"job"`},
+	} {
+		if _, err := d.Discover(t.Context(), req); !errors.Is(err, datasource.ErrInvalidQuery) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if n := len(f.recorded()); n != 0 {
+		t.Errorf("%d calls were sent", n)
+	}
+}
+
+func TestDiscoverInventoryGroupsSeriesIntoFamilies(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/api/v1/metadata", 200, `{"status":"success","data":`+metadataJSON+`}`)
+	f.answer("/api/v1/series", 200, `{"status":"success","data":[
+		{"__name__":"http_request_duration_seconds_bucket","job":"web","le":"0.1"},
+		{"__name__":"http_request_duration_seconds_bucket","job":"web","le":"+Inf"},
+		{"__name__":"http_request_duration_seconds_count","job":"web"},
+		{"__name__":"http_requests_total","job":"web","code":"200"},
+		{"__name__":"queue_depth","queue":"emails"},
+		{"__name__":"queue_","x":"y"},
+		{"__name__":"up","job":"web"},
+		{"__name__":"go_goroutines","job":"web"},
+		{"job":"nameless"}
+	]}`)
+	d := open(t, f)
+	cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []datasource.Family{
-		{Name: "go_gc_duration_seconds", Type: "summary", Help: "GC pauses.", Labels: []string{"job", "quantile"}, Series: 2},
-		{Name: "http_request_duration_seconds", Type: "histogram", Help: "Request duration.", Unit: "seconds", Labels: []string{"job", "le", "pod"}, Series: 4},
-		{Name: "http_requests_total", Type: "counter", Help: "HTTP requests.", Labels: []string{"job", "pod", "status"}, Series: 2},
-		{Name: "process_open_fds_count", Labels: []string{"job"}, Series: 1},
-		{Name: "up", Labels: []string{"instance", "job"}, Series: 1},
+		{Name: "http_request_duration_seconds", Type: "histogram", Help: "Request latency.", Unit: "seconds", Labels: []string{"job", "le"}, Series: 3},
+		{Name: "http_requests_total", Type: "counter", Help: "Requests served.", Labels: []string{"code", "job"}, Series: 1},
+		{Name: "queue_", Labels: []string{"x"}, Series: 1},
+		{Name: "queue_depth", Labels: []string{"queue"}, Series: 1},
 	}
-	if !reflect.DeepEqual(cat.Families, want) {
-		t.Fatalf("families =\n%+v\nwant\n%+v", cat.Families, want)
+	if !reflect.DeepEqual(cat.Families, want) || cat.FamiliesTotal != 4 || cat.RuntimeFamilies != 2 || cat.Truncated {
+		t.Errorf("inventory = %+v", cat)
 	}
-	if cat.FamiliesTotal != 5 || cat.Truncated {
-		t.Fatalf("families_total = %d, truncated = %v; want 5 and false", cat.FamiliesTotal, cat.Truncated)
+	form := f.last(t, "/api/v1/series").Form
+	if form.Get("match[]") != `{__name__=~".+"}` || form.Get("limit") != strconv.Itoa(datasource.MaxDiscoverLimit*50+1) {
+		t.Errorf("series form = %v", form)
 	}
-	calls := seen.to("/api/v1/series")
-	if len(calls) != 1 {
-		t.Fatalf("series requests = %d, want 1", len(calls))
+
+	cat, err = d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: `{__name__=~"up|go_.*"}`})
+	if err != nil || cat.RuntimeFamilies != 0 || cat.FamiliesTotal != 6 {
+		t.Errorf("a scope naming metrics keeps runtime families: %+v, %v", cat, err)
 	}
-	if got := calls[0].form["match[]"]; len(got) != 1 || got[0] != `{__name__=~".+",job="shop"}` {
-		t.Fatalf("match[] = %v, want the scope", got)
-	}
-	if got := calls[0].form.Get("limit"); got != fmt.Sprint(datasource.MaxDiscoverLimit*50+1) {
-		t.Fatalf("limit = %q, want one above the scan cap", got)
-	}
-	if calls[0].form.Get("start") == "" || calls[0].form.Get("end") == "" {
-		t.Fatalf("series request is not time-bounded: %v", calls[0].form)
-	}
-	metadata := seen.to("/api/v1/metadata")
-	if len(metadata) != 1 || metadata[0].form.Has("metric") {
-		t.Fatalf("metadata requests = %+v, want one request for all families", metadata)
+	cat, err = d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: ` {job="web"} `})
+	if err != nil || cat.RuntimeFamilies != 2 || f.last(t, "/api/v1/series").Form.Get("match[]") != `{job="web"}` {
+		t.Errorf("a label scope = %+v, %v", cat, err)
 	}
 }
 
-func TestInventoryCountsRuntimeFamiliesApartUnlessTheScopeNamesAMetric(t *testing.T) {
-	series := append(shopSeries(),
-		map[string]string{"__name__": "promhttp_metric_handler_requests_total", "job": "shop"},
-		map[string]string{"__name__": "scrape_duration_seconds", "job": "shop"},
-		map[string]string{"__name__": "upstream_latency_seconds", "job": "shop"},
-	)
-	every := []string{"go_gc_duration_seconds", "http_request_duration_seconds", "http_requests_total", "process_open_fds_count", "promhttp_metric_handler_requests_total", "scrape_duration_seconds", "up", "upstream_latency_seconds"}
-	business := []string{"http_request_duration_seconds", "http_requests_total", "upstream_latency_seconds"}
-	tests := []struct {
-		name        string
-		scope       string
-		wantNames   []string
-		wantRuntime int
-	}{
-		{"a label scope counts runtime families apart", `{job="shop"}`, business, 5},
-		{"no scope counts runtime families apart", "", business, 5},
-		{"a __name__ matcher keeps every family", `{__name__=~"go_.+|http_.+",job="shop"}`, every, 0},
-		{"a metric name keeps every family", `go_gc_duration_seconds{job="shop"}`, every, 0},
+func TestDiscoverInventoryIsTruncatedAtItsCaps(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString(`{"status":"success","data":[`)
+	total := datasource.MaxDiscoverLimit*50 + 1
+	for i := range total {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(`{"__name__":"m` + strconv.Itoa(i%(datasource.MaxDiscoverLimit+1)) + `"}`)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ds, _ := inventoryDS(t, series, shopMetadata)
-			cat, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: tt.scope})
-			if err != nil {
-				t.Fatal(err)
-			}
-			names := make([]string, len(cat.Families))
-			for i, f := range cat.Families {
-				names[i] = f.Name
-			}
-			if !slices.Equal(names, tt.wantNames) || cat.FamiliesTotal != len(tt.wantNames) || cat.RuntimeFamilies != tt.wantRuntime {
-				t.Fatalf("families = %v, total = %d, runtime = %d; want %v, %d, %d", names, cat.FamiliesTotal, cat.RuntimeFamilies, tt.wantNames, len(tt.wantNames), tt.wantRuntime)
-			}
-		})
+	b.WriteString(`]}`)
+	f := newFake(t)
+	f.answer("/api/v1/series", 200, b.String())
+	d := open(t, f)
+	cat, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cat.Families) != datasource.MaxDiscoverLimit || cat.FamiliesTotal != datasource.MaxDiscoverLimit+1 || !cat.Truncated {
+		t.Errorf("families %d of %d, truncated %v", len(cat.Families), cat.FamiliesTotal, cat.Truncated)
+	}
+
+	for name, rep := range map[string]reply{
+		"unreadable": ok(`{}`),
+		"down":       {503, `{"status":"error","error":"down"}`},
+	} {
+		f := newFake(t)
+		f.answer("/api/v1/series", rep.status, rep.body)
+		d := open(t, f)
+		if _, err := d.Discover(t.Context(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory}); !errors.Is(err, datasource.ErrUnavailable) {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }
 
-func TestInventoryScope(t *testing.T) {
-	tests := []struct {
-		name  string
-		scope string
+func TestVariableValuesReadLabelValues(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		text  string
+		vars  []datasource.Variable
+		label string
 		match string
 	}{
-		{"empty scope covers every series", "", `{__name__=~".+"}`},
-		{"blank scope covers every series", "  ", `{__name__=~".+"}`},
-		{"metric name selector", `up{job="shop"}`, `up{job="shop"}`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ds, seen := inventoryDS(t, nil, `{}`)
-			cat, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: tt.scope})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(cat.Families) != 0 || cat.FamiliesTotal != 0 {
-				t.Fatalf("catalog = %+v, want no families", cat)
-			}
-			if got := seen.to("/api/v1/series")[0].form.Get("match[]"); got != tt.match {
-				t.Fatalf("match[] = %q, want %q", got, tt.match)
-			}
-		})
-	}
-}
-
-func TestInventoryRejectsAScopeThatIsNotASelector(t *testing.T) {
-	for _, scope := range []string{`job="shop"`, `rate(up[5m])`, `{job="shop"`} {
-		t.Run(scope, func(t *testing.T) {
-			ds, seen := inventoryDS(t, nil, `{}`)
-			_, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: scope})
-			if !errors.Is(err, datasource.ErrInvalidQuery) || !strings.Contains(err.Error(), "scope must be a series selector") {
-				t.Fatalf("err = %v, want an invalid scope", err)
-			}
-			if got := len(seen.to("/api/v1/series")); got != 0 {
-				t.Fatalf("%d series requests for an invalid scope", got)
-			}
-		})
-	}
-}
-
-func TestInventoryTruncatesBeyondTheCaps(t *testing.T) {
-	scanCap := datasource.MaxDiscoverLimit * 50
-	tests := []struct {
-		name          string
-		series        int
-		families      int
-		wantFamilies  int
-		wantTotal     int
-		wantTruncated bool
-	}{
-		{"series at the scan cap", scanCap, 10, 10, 10, false},
-		{"series over the scan cap", scanCap + 1, 10, 10, 10, true},
-		{"families at the list cap", datasource.MaxDiscoverLimit, datasource.MaxDiscoverLimit, datasource.MaxDiscoverLimit, datasource.MaxDiscoverLimit, false},
-		{"families over the list cap", datasource.MaxDiscoverLimit + 1, datasource.MaxDiscoverLimit + 1, datasource.MaxDiscoverLimit, datasource.MaxDiscoverLimit + 1, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			series := make([]map[string]string, tt.series)
-			for i := range series {
-				series[i] = map[string]string{"__name__": fmt.Sprintf("m%04d", i%tt.families), "i": fmt.Sprint(i)}
-			}
-			ds, _ := inventoryDS(t, series, `{}`)
-			cat, err := ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory, Scope: `{job="shop"}`})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(cat.Families) != tt.wantFamilies || cat.FamiliesTotal != tt.wantTotal || cat.Truncated != tt.wantTruncated {
-				t.Fatalf("families = %d, total = %d, truncated = %v; want %d, %d, %v",
-					len(cat.Families), cat.FamiliesTotal, cat.Truncated, tt.wantFamilies, tt.wantTotal, tt.wantTruncated)
-			}
-		})
-	}
-}
-
-func TestInventoryReportsAnUnreadableSeriesResult(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/api/v1/series" {
-			_, _ = w.Write([]byte(`{"status":"success","data":{"not":"a list"}}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"status":"success","data":{}}`))
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := prometheus.New(prometheus.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ds.Close() })
-	_, err = ds.Discover(context.Background(), datasource.DiscoverRequest{Kind: datasource.DiscoverInventory})
-	if !errors.Is(err, datasource.ErrUnavailable) {
-		t.Fatalf("err = %v, want ErrUnavailable", err)
-	}
-}
-
-func TestDiscoverReadsNamesOverTheRangeItIsGiven(t *testing.T) {
-	var forms []map[string][]string
-	var mu sync.Mutex
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		forms = append(forms, r.URL.Query())
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"success","data":["job"]}`))
-	}))
-	t.Cleanup(srv.Close)
-	ds, err := prometheus.New(prometheus.Options{URL: srv.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = ds.Close() })
-	from := time.Date(2026, 11, 20, 4, 0, 0, 0, time.UTC)
-	rng := datasource.TimeRange{From: from, To: from.Add(6 * time.Hour)}
-	for _, req := range []datasource.DiscoverRequest{
-		{Kind: datasource.DiscoverLabels, Metric: "http_requests_total", Range: rng},
-		{Kind: datasource.DiscoverLabelValues, Label: "job", Range: rng},
+		"label only":    {text: "label_values(job)", label: "job"},
+		"selector":      {text: ` label_values(up{env="a,b",zone=~"x|y"}, instance) `, label: "instance", match: `up{env="a,b",zone=~"x|y"}`},
+		"variable":      {text: `label_values(up{env="$env"}, job)`, vars: []datasource.Variable{{Name: "env", Values: []string{"prod"}}}, label: "job", match: `up{env="prod"}`},
+		"escaped quote": {text: `label_values(up{env="a\",b"}, job)`, label: "job", match: `up{env="a\",b"}`},
+		"multiline":     {text: "label_values(\n  up,\n  job\n)", label: "job", match: "up"},
 	} {
-		if _, err := ds.Discover(context.Background(), req); err != nil {
-			t.Fatal(err)
+		f := newFake(t)
+		f.answer("/api/v1/label/"+tc.label+"/values", 200, `{"status":"success","data":`+strs("b", "a", "b")+`}`)
+		d := open(t, f)
+		got, err := d.VariableValues(t.Context(), datasource.Query{Text: tc.text, Variables: tc.vars}, r1)
+		if err != nil || !reflect.DeepEqual(got, []string{"a", "b"}) {
+			t.Errorf("%s: values = %v, %v", name, got, err)
+			continue
+		}
+		form := f.last(t, "/api/v1/label/"+tc.label+"/values").Form
+		if form.Get("match[]") != tc.match || form.Get("start") != t0Seconds {
+			t.Errorf("%s: form = %v", name, form)
 		}
 	}
-	for _, form := range forms {
-		if form["start"][0] != "1795147200.000" || form["end"][0] != "1795168800.000" {
-			t.Errorf("read %v, want the range's bounds", form)
+}
+
+func TestVariableValuesRefuseOtherQueries(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := open(t, f)
+	for name, tc := range map[string]struct {
+		text string
+		r    datasource.TimeRange
+		want string
+	}{
+		"query":    {"query_result(up)", r1, "invalid query: unsupported variable query; use label_values(...)"},
+		"label":    {"label_values(up, 1job)", r1, "invalid query: label must match [A-Za-z_][A-Za-z0-9_]*"},
+		"selector": {"label_values(up{env=}, job)", r1, "invalid query: "},
+		"range":    {"label_values(job)", datasource.TimeRange{}, "invalid query: time range requires from and to"},
+		"macro":    {"label_values(${, job)", r1, ""},
+	} {
+		if _, err := d.VariableValues(t.Context(), datasource.Query{Text: tc.text}, tc.r); !errors.Is(err, datasource.ErrInvalidQuery) || !hasPrefix(err, tc.want) {
+			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	if len(forms) != 2 || forms[0]["match[]"][0] != `{__name__="http_requests_total"}` {
-		t.Fatalf("forms = %v", forms)
+	if n := len(f.recorded()); n != 0 {
+		t.Errorf("%d calls were sent", n)
+	}
+}
+
+func TestVariableValuesStopAtTheValueLimit(t *testing.T) {
+	t.Parallel()
+	many := make([]string, 10_001)
+	for i := range many {
+		many[i] = "v" + strconv.Itoa(i)
+	}
+	f := newFake(t)
+	f.answer("/api/v1/label/job/values", 200, `{"status":"success","data":`+strs(many...)+`}`)
+	d := open(t, f)
+	_, err := d.VariableValues(t.Context(), datasource.Query{Text: "label_values(job)"}, r1)
+	if !errors.Is(err, datasource.ErrLimitExceeded) || err.Error() != "query limit exceeded: variable returned 10001 values, max 10000" {
+		t.Errorf("err = %v", err)
+	}
+	f.answer("/api/v1/label/job/values", 503, `{"status":"error","error":"down"}`)
+	if _, err := d.VariableValues(t.Context(), datasource.Query{Text: "label_values(job)"}, r1); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("down = %v", err)
+	}
+}
+
+func TestServicesComeFromTheFirstServiceLabelWithValues(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer("/api/v1/labels", 200, `{"status":"success","data":`+strs("__name__", "service", "job")+`}`)
+	f.answer("/api/v1/label/service/values", 200, `{"status":"success","data":[]}`)
+	f.answer("/api/v1/label/job/values", 200, `{"status":"success","data":`+strs("web", "api", "cart")+`}`)
+	d := open(t, f)
+	got, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1, Limit: 2})
+	want := datasource.ServiceList{Signal: datasource.SignalMetrics, Field: "job", Values: []string{"api", "cart"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("services = %+v, %v", got, err)
+	}
+	if form := f.last(t, "/api/v1/labels").Form; form.Get("start") != t0Seconds || form.Get("end") != "1793966400.000" {
+		t.Errorf("labels form = %v", form)
+	}
+	if f.count("/api/v1/label/service_name/values")+f.count("/api/v1/label/app/values") != 0 {
+		t.Errorf("labels the store does not have were read: %+v", f.recorded())
+	}
+
+	f.answer("/api/v1/labels", 200, `{"status":"success","data":`+strs("instance")+`}`)
+	got, err = d.Services(t.Context(), datasource.ServiceRequest{Signal: datasource.SignalMetrics, Range: r1})
+	if err != nil || !reflect.DeepEqual(got, datasource.ServiceList{Signal: datasource.SignalMetrics}) {
+		t.Errorf("none = %+v, %v", got, err)
+	}
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Signal: datasource.SignalLogs, Range: r1}); !errors.Is(err, datasource.ErrInvalidQuery) {
+		t.Errorf("logs = %v", err)
+	}
+	f.answer("/api/v1/labels", 200, `{"status":"success","data":`+strs("app")+`}`)
+	f.answer("/api/v1/label/app/values", 503, `{"status":"error","error":"down"}`)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("values down = %v", err)
+	}
+	f.answer("/api/v1/labels", 503, `{"status":"error","error":"down"}`)
+	if _, err := d.Services(t.Context(), datasource.ServiceRequest{Range: r1}); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("labels down = %v", err)
 	}
 }

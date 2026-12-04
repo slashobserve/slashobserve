@@ -14,7 +14,7 @@ export const tableFallbackNoteHeight = 48
 
 export const noXFieldReason = "A trend needs a numeric field for its x axis."
 
-export function xFieldOf(
+function xFieldOf(
   frame: PreparedFrame,
   xField: string | undefined
 ): PreparedField | undefined {

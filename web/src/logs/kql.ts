@@ -701,38 +701,6 @@ export function appendRange(
   return appendClause(text, `${field} ${op} ${word}`)
 }
 
-function collectFields(node: KqlNode, into: Set<string>) {
-  switch (node.kind) {
-    case "and":
-    case "or":
-      node.items.forEach((item) => collectFields(item, into))
-      return
-    case "not":
-      collectFields(node.item, into)
-      return
-    case "group":
-      if (node.field !== undefined) into.add(node.field)
-      collectFields(node.item, into)
-      return
-    case "match":
-    case "range":
-    case "exists":
-    case "in":
-      into.add(node.field)
-      return
-    case "free":
-      return
-  }
-}
-
-export function kqlFields(text: string): string[] {
-  const { node } = parseKql(text)
-  if (node === null) return []
-  const fields = new Set<string>()
-  collectFields(node, fields)
-  return [...fields]
-}
-
 function asValueList(node: KqlNode): KqlNode | null {
   if (node.kind !== "group" || node.field === undefined) return node
   const inner = node.item

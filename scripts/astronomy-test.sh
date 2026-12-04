@@ -1,188 +1,337 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=/dev/null
-. "$here/astronomy.sh"
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-failures=0
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
 
-mkdir -p "$tmp/flagd"
-cat >"$tmp/flagd/demo.flagd.json" <<'JSON'
-{
-  "flags": {
-    "adFailure": {"state": "ENABLED", "variants": {"on": true, "off": false}, "defaultVariant": "off"},
-    "cartFailure": {"state": "ENABLED", "variants": {"10%": 0.1, "100%": 1, "off": 0}, "defaultVariant": "off"}
-  }
-}
-JSON
+FAKE="$TMP/root"
+A="$FAKE/deploy/astronomy"
+U="$A/.upstream"
+STATE="$A/.state"
+BIN="$TMP/bin"
+LOG="$TMP/calls.log"
+mkdir -p "$FAKE/scripts" "$A" "$BIN" "$TMP/upstream/src/flagd"
+cp "$ROOT/scripts/astronomy.sh" "$FAKE/scripts/astronomy.sh"
+: >"$A/astronomy.env"
 
-flag() {
-  ASTRONOMY_STATE_DIR="$tmp" "$here/astronomy.sh" flag "$@"
-}
+FLAGS='{"flags":{"adFailure":{"defaultVariant":"off","variants":{"off":false,"on":true}},"cartFailure":{"defaultVariant":"off","variants":{"off":false,"on":true,"half":0.5}}}}'
+printf '%s\n' "$FLAGS" >"$TMP/upstream/src/flagd/demo.flagd.json"
+: >"$TMP/upstream/.env"
+git -C "$TMP/upstream" init -q
+git -C "$TMP/upstream" add -A
+git -C "$TMP/upstream" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m upstream
+COMMIT="$(git -C "$TMP/upstream" rev-parse HEAD)"
+printf 'UPSTREAM_REPO=file://%s\nUPSTREAM_TAG=9.9.9\nUPSTREAM_COMMIT=%s\n' "$TMP/upstream" "$COMMIT" >"$A/upstream.env"
 
-variant_of() {
-  jq -r --arg f "$1" '.flags[$f].defaultVariant' "$tmp/flagd/demo.flagd.json"
+cat >"$BIN/docker" <<'EOF'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >>"$CALLS_LOG"
+case " $* " in
+  *" compose version --short "*) printf '%s\n' "${FAKE_COMPOSE_VERSION-2.29.1}" ;;
+  *" config --format json "*)
+    if [[ " $* " == *compose.search.yaml* ]]; then
+      printf '{"services":{"otel-collector":{"command":%s}}}\n' "${FAKE_SEARCH_COMMAND:-[\"--config=/a.yml\",\"--config=/etc/otelcol-config-search.yml\",\"--feature-gates=x\"]}"
+    else
+      printf '{"services":{"otel-collector":{"command":["--config=/a.yml","--feature-gates=x"]}}}\n'
+    fi
+    ;;
+esac
+exit "${FAKE_DOCKER_EXIT:-0}"
+EOF
+
+cat >"$BIN/curl" <<'EOF'
+#!/usr/bin/env bash
+url="" body="" auth=""
+while (($#)); do
+  case "$1" in
+    -d) body="$2"; shift ;;
+    -H) [[ "$2" == Authorization:* ]] && auth="$2"; shift ;;
+    -X | --max-time) shift ;;
+    http*) url="$1" ;;
+  esac
+  shift
+done
+printf 'curl %s %s\n' "$url" "$auth" >>"$CALLS_LOG"
+uid="$(sed -E 's#.*/datasources/([^/]+)/.*#\1#' <<<"$url")"
+case "$url" in
+  */api/v1/datasources)
+    [[ -z "${FAKE_NO_LIST:-}" ]] || exit 7
+    listed='{"uid":"tempo"},{"uid":"prom"},{"uid":"ch"},{"uid":"loki"},{"uid":"jaeger"}'
+    printf '{"datasources":[%s]}\n' "${FAKE_LISTED:-$listed}" ;;
+  */recheck)
+    if [[ " ${FAKE_UNHEALTHY:-} " == *" $uid "* ]]; then echo '{"healthy":false}'; else echo '{"healthy":true}'; fi ;;
+  */query)
+    if [[ " ${FAKE_EMPTY:-} " == *" $uid "* ]]; then echo '{"frames":[]}'; else echo '{"frames":[{"fields":[{"values":[1,2]}]},{"fields":[{"values":[3]}]}]}'; fi ;;
+  */mcp)
+    tools='[{"name":"read_file"},{"name":"grep"},{"name":"list_dir"}]'
+    jq -nc --argjson tools "${FAKE_CODE_TOOLS:-$tools}" \
+      '{result: {content: [{type: "text", text: ({sources: [{source: "other", tools: []}, {source: "shop-code", tools: $tools}]} | tojson)}]}}' ;;
+  *) exit 22 ;;
+esac
+EOF
+
+cat >"$BIN/column" <<'EOF'
+#!/usr/bin/env bash
+cat
+EOF
+chmod +x "$BIN/docker" "$BIN/curl" "$BIN/column"
+
+passed=0
+failed=0
+
+pass() {
+  passed=$((passed + 1))
 }
 
 fail() {
-  echo "FAIL $1" >&2
-  failures=$((failures + 1))
+  failed=$((failed + 1))
+  printf 'FAIL %s\n' "$1"
+  shift
+  printf '  %s\n' "$@"
 }
 
-listing="$(flag)"
-[[ "$listing" == *"adFailure"*"off"*"off,on"* ]] || fail "the listing shows a flag, its variant and its variants: $listing"
-[[ "$listing" == *"cartFailure"*"10%,100%,off"* ]] || fail "the listing shows a percentage flag: $listing"
-
-flag adFailure >/dev/null
-[[ "$(variant_of adFailure)" == on ]] || fail "a flag with no variant given is switched on"
-
-flag cartFailure 100% >/dev/null
-[[ "$(variant_of cartFailure)" == 100% ]] || fail "a flag is set to the variant named"
-[[ "$(variant_of adFailure)" == on ]] || fail "setting one flag leaves the others alone"
-
-flag adFailure off >/dev/null
-[[ "$(variant_of adFailure)" == off ]] || fail "a flag is switched off"
-
-before="$(cat "$tmp/flagd/demo.flagd.json")"
-if message="$(flag cartFailure on 2>&1)"; then fail "a variant the flag lacks is refused"; fi
-[[ "$message" == *"has no variant on; it has 10%, 100%, off"* ]] || fail "the refusal names the variants: $message"
-if message="$(flag nope 2>&1)"; then fail "an unknown flag is refused"; fi
-[[ "$message" == *"no flag named nope"* ]] || fail "the refusal names the flag: $message"
-[[ "$(cat "$tmp/flagd/demo.flagd.json")" == "$before" ]] || fail "a refused change leaves the file alone"
-
-chmod 600 "$tmp/flagd/demo.flagd.json"
-inode_before="$(ls -i "$tmp/flagd/demo.flagd.json" | cut -d' ' -f1)"
-flag adFailure on >/dev/null
-[[ "$(ls -i "$tmp/flagd/demo.flagd.json" | cut -d' ' -f1)" != "$inode_before" ]] || fail "the flag file is replaced by a rename, not rewritten in place"
-[[ "$(variant_of adFailure)" == on ]] || fail "the replaced file has the new variant"
-[[ "$(ls -A "$tmp/flagd")" == demo.flagd.json ]] || fail "no temporary file is left in the flag directory: $(ls -A "$tmp/flagd")"
-mode="$(ls -l "$tmp/flagd/demo.flagd.json" | cut -c2-10)"
-[[ "$mode" == rw-r--r-- ]] || fail "the replaced file is readable by flagd and writable only by its owner, got $mode"
-
-mkdir -p "$tmp/up/src/flagd"
-echo '{"flags":{"adFailure":{"state":"ENABLED","variants":{"on":true,"off":false},"defaultVariant":"off"}}}' >"$tmp/up/src/flagd/demo.flagd.json"
-flag adFailure on >/dev/null
-(UPSTREAM_DIR="$tmp/up" FLAGS_FILE="$tmp/flagd/demo.flagd.json" cmd_flag_reset >/dev/null)
-[[ "$(variant_of adFailure)" == off ]] || fail "flag-reset puts a flag back to the upstream variant"
-[[ "$(jq -r '.flags | keys | join(",")' "$tmp/flagd/demo.flagd.json")" == adFailure ]] || fail "flag-reset restores the upstream file"
-[[ "$(ls -A "$tmp/flagd")" == demo.flagd.json ]] || fail "flag-reset leaves no temporary file behind"
-
-pulls=""
-compose() { pulls="$pulls $*"; }
-(SLASHOBSERVE_IMAGE="" pull_published; [[ "$pulls" == " pull server" ]]) || fail "the published path pulls the server image when SLASHOBSERVE_IMAGE is unset"
-(unset SLASHOBSERVE_IMAGE; pulls=""; pull_published; [[ "$pulls" == " pull server" ]]) || fail "the published path pulls the server image when SLASHOBSERVE_IMAGE is not in the environment"
-(SLASHOBSERVE_IMAGE=slashobserve-local:dev; pulls=""; pull_published; [[ -z "$pulls" ]]) || fail "the published path does not pull a server image the caller named"
-unset -f compose
-source "$here/astronomy.sh"
-
-mkdir -p "$tmp/keys"
-echo sok_test >"$tmp/keys/astronomy.key"
-started=$SECONDS
-status=0
-output="$(ASTRONOMY_STATE_DIR="$tmp" ASTRONOMY_CHECK_WAIT=4 SLASHOBSERVE_HOST_PORT=1 "$here/astronomy.sh" check 2>&1)" || status=$?
-[[ "$status" == 1 ]] || fail "check exits 1 when the server never answers, got $status"
-[[ "$output" == *"FAIL"*"the datasource list is not available"* ]] || fail "check prints a FAIL line for the list: $output"
-((SECONDS - started >= 4)) || fail "check keeps retrying the list until its deadline"
-
-state="$tmp/state"
-mkdir -p "$tmp/up/src/flagd"
-echo '{"flags":{}}' >"$tmp/up/src/flagd/demo.flagd.json"
-UPSTREAM_DIR="$tmp/up" STATE_DIR="$state" KEY_FILE="$state/keys/astronomy.key" FLAGS_FILE="$state/flagd/demo.flagd.json"
-prepare_state
-first_key="$(cat "$KEY_FILE")"
-echo '{"flags":{"kept":{}}}' >"$FLAGS_FILE"
-prepare_state
-[[ "$(cat "$KEY_FILE")" == "$first_key" ]] || fail "a second prepare keeps the key"
-[[ "$(cat "$FLAGS_FILE")" == *kept* ]] || fail "a second prepare keeps the flag file"
-[[ "$first_key" == sok_* ]] || fail "the generated key has the sok_ prefix"
-[[ "$(ls -ld "$state/keys" | cut -c1-10)" == drwxr-x--- ]] || fail "the keys directory is closed to others"
-[[ "$(ls -l "$KEY_FILE" | cut -c1-10)" == -rw-r----- ]] || fail "the key is closed to others"
-[[ "$(ls -ld "$state/flagd" | cut -c1-10)" == drwxr-xr-x ]] || fail "the flag directory is not writable by others"
-[[ "$(ls -l "$FLAGS_FILE" | cut -c1-10)" == -rw-r--r-- ]] || fail "the flag file is not writable by others"
-
-upstream='["--config=/etc/otelcol-config.yml","--config=/etc/otelcol-config-full.yml","--config=/etc/otelcol-config-extras.yml","--feature-gates=service.profilesSupport"]'
-copied='["--config=/etc/otelcol-config.yml","--config=/etc/otelcol-config-full.yml","--config=/etc/otelcol-config-extras.yml","--config=/etc/otelcol-config-search.yml","--feature-gates=service.profilesSupport"]'
-search_command_matches "$upstream" "$copied" || fail "a search command equal to upstream's plus the search config is accepted"
-drifted='["--config=/etc/otelcol-config.yml","--config=/etc/otelcol-config-extras.yml","--config=/etc/otelcol-config-search.yml","--feature-gates=service.profilesSupport"]'
-if search_command_matches "$upstream" "$drifted"; then fail "a copy that dropped an upstream argument is refused"; fi
-grown='["--config=/etc/otelcol-config.yml","--config=/etc/otelcol-config-full.yml","--config=/etc/otelcol-config-extras.yml","--feature-gates=service.profilesSupport","--set=x=y","--config=/etc/otelcol-config-search.yml"]'
-if search_command_matches "$upstream" "$grown"; then fail "a copy with an argument upstream lacks is refused"; fi
-if search_command_matches "$upstream" "$upstream"; then fail "a command without the search config is refused"; fi
-docker() { printf '%s\n' "$@"; }
-SEARCH=0
-layered="$(ASTRONOMY_COMPOSE_FILES="/one.yaml:/two.yaml" compose ps | tr '\n' ' ')"
-[[ "$layered" == *"compose.build.yaml -f /one.yaml -f /two.yaml ps "* ]] || fail "extra compose files follow the stack's own, in order, then the arguments: $layered"
-plain="$(ASTRONOMY_COMPOSE_FILES="" compose ps | tr '\n' ' ')"
-[[ "$plain" != *"/one.yaml"* ]] || fail "no extra files without ASTRONOMY_COMPOSE_FILES: $plain"
-CODE=1
-with_code="$(compose ps | tr '\n' ' ')"
-[[ "$with_code" == *"compose.build.yaml -f $ASTRONOMY_DIR/compose.code.yaml ps "* ]] || fail "the code layer follows the build layer when --code is given: $with_code"
-CODE=0
-without_code="$(compose ps | tr '\n' ' ')"
-[[ "$without_code" != *"compose.code.yaml"* ]] || fail "no code layer without --code: $without_code"
-parse_options --code --search
-[[ "$CODE" == 1 && "$SEARCH" == 1 ]] || fail "--code is an option of its own and combines with --search"
-parse_options
-[[ "$CODE" == 0 ]] || fail "the code layer is off by default"
-if message="$(parse_options --code --published 2>&1)"; then fail "--code with --published is refused"; fi
-[[ "$message" == *"--code cannot be combined with --published"* ]] || fail "the refusal says why: $message"
-unset -f docker
-[[ "$(ASTRONOMY_PROJECT=slashobserve-e2e bash -c '. "$1"; printf %s "$COMPOSE_PROJECT_NAME"' _ "$here/astronomy.sh")" == slashobserve-e2e ]] || fail "ASTRONOMY_PROJECT names the compose project"
-[[ "$(bash -c '. "$1"; printf %s "$COMPOSE_PROJECT_NAME"' _ "$here/astronomy.sh")" == slashobserve-astronomy ]] || fail "the compose project defaults to slashobserve-astronomy"
-
-if message="$("$here/astronomy.sh" up --no-build 2>&1)"; then fail "up has no --no-build option"; fi
-[[ "$message" == *"unknown option --no-build"* ]] || fail "up refuses --no-build by name: $message"
-
-recorded="$tmp/docker.args"
-docker() {
-  if [[ "$1 $2" == "compose version" ]]; then echo 2.30.0; return; fi
-  printf '%s\n' "$*" >>"$recorded"
+astronomy() {
+  local vars=()
+  while [[ "$1" != -- ]]; do
+    vars+=("$1")
+    shift
+  done
+  shift
+  env -u SLASHOBSERVE_IMAGE -u ASTRONOMY_COMPOSE_FILES -u ASTRONOMY_STATE_DIR -u ASTRONOMY_PROJECT \
+    -u SLASHOBSERVE_HOST_PORT -u SLASHOBSERVE_DEX_HOST_PORT -u ASTRONOMY_SHOP_HOST_PORT \
+    PATH="$BIN:$PATH" CALLS_LOG="$LOG" ASTRONOMY_CHECK_WAIT=0 ${vars[@]+"${vars[@]}"} bash "$FAKE/scripts/astronomy.sh" "$@"
 }
-no_upstream="$tmp/no-upstream"
-mkdir -p "$no_upstream" "$tmp/down-state/flagd"
-echo '{}' >"$tmp/down-state/flagd/demo.flagd.json"
-(UPSTREAM_DIR="$no_upstream" STATE_DIR="$tmp/down-state" FLAGS_FILE="$tmp/down-state/flagd/demo.flagd.json" PROJECT=leftover-project cmd_down --volumes) || fail "down succeeds with no upstream checkout"
-[[ "$(cat "$recorded")" == "compose --project-name leftover-project down --remove-orphans --volumes" ]] || fail "down with no upstream checkout removes the project by name: $(cat "$recorded")"
-[[ ! -e "$tmp/down-state/flagd/demo.flagd.json" ]] || fail "down --volumes removes the flag file even with no upstream checkout"
-: >"$recorded"
-(UPSTREAM_DIR="$no_upstream" STATE_DIR="$tmp/down-state" PROJECT=leftover-project cmd_down)
-[[ "$(cat "$recorded")" == "compose --project-name leftover-project down --remove-orphans" ]] || fail "down without --volumes keeps the volumes: $(cat "$recorded")"
-unset -f docker
 
-CODE_SOURCE=shop-code
-CODE_TOOLS=(list_dir read_file grep)
-CHECK_WAIT=0
-mkdir -p "$tmp/marker"
-CODE_MARKER="$tmp/marker/code-layer"
-CODE=1
-mark_code_layer
-[[ -e "$CODE_MARKER" ]] || fail "starting with --code leaves a marker the check can see"
-CODE=0
-mark_code_layer
-[[ ! -e "$CODE_MARKER" ]] || fail "starting without --code removes the marker"
+run() {
+  code=0
+  : >"$LOG"
+  out="$("$@" 2>&1)" || code=$?
+  calls="$(sed "s#$FAKE#R#g; s#$TMP#T#g" "$LOG")"
+}
 
-offers_code_tools "grep list_dir read_file" || fail "a source offering exactly its three tools passes"
-if offers_code_tools ""; then fail "no answer for the source fails"; fi
-if offers_code_tools "list_dir read_file"; then fail "an answer missing a tool fails"; fi
-if offers_code_tools "grep list_dir read_file write_file"; then fail "an answer with a tool more fails"; fi
-if offers_code_tools "grep_all list_dir read_file"; then fail "a tool whose name only starts like a wanted one does not count"; fi
+expect() {
+  local name="$1" want_code="$2" want="$3"
+  shift 3
+  run "$@"
+  if [[ "$code" == "$want_code" && "$out" == "$want" ]]; then
+    pass
+  else
+    fail "$name" "want ($want_code): $want" "got  ($code): $out"
+  fi
+}
 
-selected="$(jq -r --arg source shop-code '(.result.structuredContent // (.result.content[0].text | fromjson? // empty)) | .sources[]? | select(.source == $source) | [.tools[].name] | sort | join(" ")' <<<'{"result":{"structuredContent":{"sources":[{"source":"other","tools":[{"name":"x"}]},{"source":"shop-code","tools":[{"name":"read_file"},{"name":"grep"},{"name":"list_dir"}]}]}}}')"
-[[ "$selected" == "grep list_dir read_file" ]] || fail "the source is picked by its id and its tool names are sorted: $selected"
-selected="$(jq -r --arg source shop-code '(.result.structuredContent // (.result.content[0].text | fromjson? // empty)) | .sources[]? | select(.source == $source) | [.tools[].name] | sort | join(" ")' <<<'{"result":{"content":[{"type":"text","text":"{\"sources\":[{\"source\":\"shop-code\",\"tools\":[{\"name\":\"grep\"}]}]}"}]}}')"
-[[ "$selected" == "grep" ]] || fail "the source is read from the text when there is no structured content: $selected"
+expect_calls() {
+  local name="$1" want="$2"
+  if [[ "$calls" == "$want" ]]; then
+    pass
+  else
+    fail "$name" "want: ${want//$'\n'/ | }" "got:  ${calls//$'\n'/ | }"
+  fi
+}
 
-code_offers() { echo "$OFFERS"; }
-OFFERS="grep list_dir read_file"
-message="$(check_code)" || fail "a source offering its three tools passes"
-[[ "$message" == "ok   shop-code offers list_dir read_file grep" ]] || fail "the pass line names the tools: $message"
-OFFERS="list_dir"
-if message="$(check_code)"; then fail "a source offering fewer tools fails"; fi
-[[ "$message" == *"FAIL"*"does not offer list_dir read_file grep"* ]] || fail "the failure names the tools: $message"
+reset() {
+  rm -rf "$U" "$STATE" "$A/.env" "$TMP/state"
+}
 
-if [[ "$failures" -gt 0 ]]; then
-  exit 1
+mode() {
+  stat -c %a "$1"
+}
+
+COMPOSE="compose --project-directory R/deploy/astronomy/.upstream --env-file R/deploy/astronomy/.upstream/.env --env-file R/deploy/astronomy/astronomy.env -f R/deploy/astronomy/.upstream/compose.yaml -f R/deploy/astronomy/.upstream/compose.full.yaml -f R/deploy/astronomy/compose.yaml"
+BUILD="-f R/deploy/astronomy/compose.build.yaml"
+SEARCH="-f R/deploy/astronomy/compose.search.yaml"
+CODE="-f R/deploy/astronomy/compose.code.yaml"
+
+usage_first_line='Usage: scripts/astronomy.sh <command>'
+for args in "" help -h --help; do
+  run astronomy -- $args
+  if [[ "$code" == 0 && "$out" == "$usage_first_line"* && "$out" == *"compose v2.24.4 or newer"* ]]; then pass; else fail "'$args' prints the usage" "$code: ${out%%$'\n'*}"; fi
+done
+run astronomy -- nonsense
+if [[ "$code" == 2 && "$out" == "$usage_first_line"* ]]; then pass; else fail "an unknown command prints the usage and exits 2" "$code: ${out%%$'\n'*}"; fi
+
+expect "an unknown option is refused" 1 'astronomy: unknown option --fast' astronomy -- up --fast
+expect "--code cannot be combined with --published" 1 \
+  'astronomy: --code cannot be combined with --published: a released server does not read allowPrivate or approve in the MCP sources file; build the server from this checkout instead' \
+  astronomy -- up --published --code
+
+expect "a missing docker compose is reported" 1 'astronomy: docker compose is required' astronomy FAKE_COMPOSE_VERSION= -- prepare
+expect "an old docker compose is refused" 1 'astronomy: docker compose 2.24.4 or newer is required, found v2.24.3' astronomy FAKE_COMPOSE_VERSION=v2.24.3 -- prepare
+expect "a missing command is named" 1 'astronomy: definitely-not-a-tool is required' \
+  bash -c '. "$1"; require_commands bash definitely-not-a-tool' _ "$FAKE/scripts/astronomy.sh"
+
+reset
+expect "prepare fetches the pinned upstream commit" 0 'astronomy: fetching opentelemetry-demo 9.9.9' astronomy FAKE_COMPOSE_VERSION=2.24.4 -- prepare
+if [[ "$(git -C "$U" rev-parse HEAD)" == "$COMMIT" ]]; then pass; else fail "the upstream checkout is at the pinned commit"; fi
+key="$(cat "$STATE/keys/astronomy.key")"
+if [[ "$key" =~ ^sok_[A-Za-z0-9_-]{43}$ ]]; then pass; else fail "the key is a URL-safe sok_ key" "$key"; fi
+if [[ "$(mode "$STATE/keys")/$(mode "$STATE/keys/astronomy.key")/$(mode "$STATE/flagd")/$(mode "$STATE/flagd/demo.flagd.json")" == 750/640/755/644 ]]; then
+  pass
+else
+  fail "the key is readable by the group only and the flag file by everyone" "$(stat -c '%n %a' "$STATE/keys" "$STATE/keys/astronomy.key" "$STATE/flagd" "$STATE/flagd/demo.flagd.json")"
 fi
-echo "astronomy-test: ok"
+if cmp -s "$STATE/flagd/demo.flagd.json" "$TMP/upstream/src/flagd/demo.flagd.json"; then pass; else fail "the flag file starts as the upstream one"; fi
+
+chmod 600 "$STATE/keys/astronomy.key"
+expect "a second prepare fetches nothing" 0 '' astronomy -- prepare
+if [[ "$(cat "$STATE/keys/astronomy.key")" == "$key" && "$(mode "$STATE/keys/astronomy.key")" == 640 ]]; then pass; else fail "a second prepare keeps the key and restores its mode"; fi
+
+git -C "$U" reset -q --hard HEAD
+git -C "$U" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q --allow-empty -m local
+expect "a checkout moved off the pin is reset to it" 0 'astronomy: fetching opentelemetry-demo 9.9.9' astronomy -- prepare
+if [[ "$(git -C "$U" rev-parse HEAD)" == "$COMMIT" ]]; then pass; else fail "the checkout is back at the pin"; fi
+
+expect "key prints the key file" 0 "$STATE/keys/astronomy.key" astronomy -- key
+expect "ASTRONOMY_STATE_DIR moves the key" 1 "astronomy: no key yet; run 'up' first" astronomy ASTRONOMY_STATE_DIR="$TMP/state" -- key
+
+expect "compose layers the stack's files and passes the arguments on" 0 '' astronomy -- compose ps --all
+expect_calls "compose layers the stack's files and passes the arguments on" "docker $COMPOSE $BUILD ps --all"
+
+printf 'SLASHOBSERVE_LLM_PROVIDER=x\n' >"$A/.env"
+expect "a local .env and extra compose files are layered last" 0 '' astronomy ASTRONOMY_COMPOSE_FILES=/x/one.yaml:/x/two.yaml -- compose ps
+expect_calls "a local .env and extra compose files are layered last" \
+  "docker ${COMPOSE/astronomy.env/astronomy.env --env-file R/deploy/astronomy/.env} $BUILD -f /x/one.yaml -f /x/two.yaml ps"
+rm -f "$A/.env"
+
+cat >"$BIN/env-docker" <<'EOF'
+#!/usr/bin/env bash
+printf '%s %s %s %s %s\n' "$COMPOSE_PROJECT_NAME" "$SLASHOBSERVE_HOST_PORT" "$ASTRONOMY_SHOP_HOST_PORT" "$ASTRONOMY_STATE_DIR" "$ASTRONOMY_GID"
+EOF
+chmod +x "$BIN/env-docker"
+expect "compose runs with the project, ports and state of the stack" 0 "slashobserve-astronomy 58080 58081 $STATE $(id -g)" \
+  bash -c 'docker() { env-docker; }; PATH="$2:$PATH"; . "$1"; SEARCH=0; compose ps' _ "$FAKE/scripts/astronomy.sh" "$BIN"
+expect "the project and ports can be overridden" 0 "demo 9080 9081 $STATE $(id -g)" \
+  env ASTRONOMY_PROJECT=demo SLASHOBSERVE_HOST_PORT=9080 ASTRONOMY_SHOP_HOST_PORT=9081 \
+  bash -c 'docker() { env-docker; }; PATH="$2:$PATH"; . "$1"; SEARCH=0; compose ps' _ "$FAKE/scripts/astronomy.sh" "$BIN"
+
+up_summary='The Astronomy Shop is running at http://localhost:58081
+Its Jaeger UI is at http://localhost:58081/jaeger/ui and its feature flags at http://localhost:58081/feature/
+SlashObserve is running at http://localhost:58080
+Sign in as admin@example.com / password (Dex, development only)'
+UP="up -d --no-build --remove-orphans --wait --wait-timeout 900"
+
+reset
+run astronomy -- up
+if [[ "$code" == 0 && "$out" == "astronomy: fetching opentelemetry-demo 9.9.9
+$up_summary
+The service-account key is in $STATE/keys/astronomy.key" ]]; then pass; else fail "up starts the stack and says where it runs" "$code: $out"; fi
+expect_calls "up builds the server, starts everything and removes the search stores" "docker compose version --short
+docker $COMPOSE $BUILD build server
+docker $COMPOSE $BUILD $UP
+docker $COMPOSE $BUILD $SEARCH --profile search rm --stop --force elasticsearch opensearch"
+
+run astronomy -- up --search --code
+if [[ "$code" == 0 && "$out" == "$up_summary"*"The shop source is the MCP source shop-code; the server approves its 3 read-only tools at start, and make demo-check confirms it" ]]; then pass; else fail "up --code names the code source" "$code: $out"; fi
+expect_calls "up --search checks the collector command and keeps the search stores" "docker compose version --short
+docker $COMPOSE $BUILD $CODE config --format json
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search config --format json
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search build server
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search build codeserver
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search $UP"
+if [[ -f "$STATE/code-layer" ]]; then pass; else fail "up --code marks the code layer"; fi
+
+run astronomy FAKE_SEARCH_COMMAND='["--config=/etc/otelcol-config-search.yml"]' -- up --search
+if [[ "$code" == 1 && "$out" == "astronomy: compose.search.yaml copies the collector command of the pinned upstream release and it no longer matches; update it from $U/compose.full.yaml" ]]; then
+  pass
+else
+  fail "up --search stops when the upstream collector command changed" "$code: $out"
+fi
+
+run astronomy -- up --published
+if [[ "$code" == 0 && ! -f "$STATE/code-layer" ]]; then pass; else fail "an up without --code clears the code layer" "$code"; fi
+expect_calls "up --published pulls the server instead of building it" "docker compose version --short
+docker $COMPOSE pull server
+docker $COMPOSE $UP
+docker $COMPOSE $SEARCH --profile search rm --stop --force elasticsearch opensearch"
+
+run astronomy SLASHOBSERVE_IMAGE=mine:local -- up --published
+expect_calls "up --published runs a set image without pulling it" "docker compose version --short
+docker $COMPOSE $UP
+docker $COMPOSE $SEARCH --profile search rm --stop --force elasticsearch opensearch"
+
+run astronomy FAKE_DOCKER_EXIT=1 -- up
+if [[ "$code" != 0 && "$out" != *"is running"* ]]; then pass; else fail "a failing docker stops up" "$code: $out"; fi
+
+expect "status lists every container of the stack" 0 '' astronomy -- status
+expect_calls "status lists every container of the stack" "docker compose version --short
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search ps"
+
+astronomy -- up --code >/dev/null
+expect "down stops every layer and keeps the flag state" 0 '' astronomy -- down
+expect_calls "down stops every layer and keeps the flag state" "docker compose version --short
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search down --remove-orphans"
+if [[ -f "$STATE/flagd/demo.flagd.json" && ! -f "$STATE/code-layer" ]]; then pass; else fail "down keeps the flags and clears the code layer"; fi
+
+expect "down --volumes drops the data and the flag state" 0 '' astronomy -- down --volumes
+expect_calls "down --volumes drops the data and the flag state" "docker compose version --short
+docker $COMPOSE $BUILD $SEARCH $CODE --profile search down --remove-orphans --volumes"
+if [[ ! -f "$STATE/flagd/demo.flagd.json" ]]; then pass; else fail "down --volumes removes the flag file"; fi
+
+reset
+expect "down without an upstream checkout stops the project by name" 0 '' astronomy -- down
+expect_calls "down without an upstream checkout stops the project by name" "docker compose version --short
+docker compose --project-name slashobserve-astronomy down --remove-orphans"
+expect "status without an upstream checkout says nothing runs" 1 'astronomy: nothing is running: no upstream checkout' astronomy -- status
+
+expect "flag needs a flag file" 1 "astronomy: no flag file; run 'up' first" astronomy -- flag
+expect "flag-reset needs a flag file" 1 "astronomy: no flag file; run 'up' first" astronomy -- flag-reset
+expect "check needs a key" 1 "astronomy: no key yet; run 'up' first" astronomy -- check
+
+astronomy -- prepare >/dev/null
+expect "flag lists every flag with its variant and choices" 0 $'adFailure\toff\toff,on\ncartFailure\toff\thalf,off,on' astronomy -- flag
+expect "flag sets a flag on by default" 0 'adFailure is now on; flagd reloads the file within a few seconds' astronomy -- flag adFailure
+expect "flag sets a named variant" 0 'cartFailure is now half; flagd reloads the file within a few seconds' astronomy -- flag cartFailure half
+expect "the flag file holds the new variants" 0 'on half' jq -r '[.flags[].defaultVariant] | join(" ")' "$STATE/flagd/demo.flagd.json"
+if [[ "$(mode "$STATE/flagd/demo.flagd.json")" == 644 && -z "$(find "$STATE/flagd" -name 'demo.flagd.json.*')" ]]; then pass; else fail "the flag file stays world-readable and no temporary file is left"; fi
+expect "an unknown flag is refused" 1 "astronomy: no flag named nope; run 'flag' to list them" astronomy -- flag nope
+expect "an unknown variant names the variants" 1 'astronomy: cartFailure has no variant full; it has half, off, on' astronomy -- flag cartFailure full
+expect "flag-reset restores the upstream flags" 0 'every flag is back to the upstream release; flagd reloads the file within a few seconds' astronomy -- flag-reset
+if cmp -s "$STATE/flagd/demo.flagd.json" "$TMP/upstream/src/flagd/demo.flagd.json" && [[ "$(mode "$STATE/flagd/demo.flagd.json")" == 644 ]]; then pass; else fail "flag-reset writes the upstream file world-readable"; fi
+rm -rf "$U"
+expect "flag-reset needs the upstream checkout" 1 "astronomy: no upstream checkout; run 'up' first" astronomy -- flag-reset
+
+key="$(cat "$STATE/keys/astronomy.key")"
+check_ok='datasources: ch jaeger loki prom tempo
+ok   prom     healthy, shop span metrics: 3 rows
+ok   ch       healthy, frontend log lines: 3 rows
+ok   ch       healthy, frontend spans: 3 rows
+ok   loki     healthy, frontend log lines: 3 rows
+ok   tempo    healthy, frontend traces: 3 rows
+ok   jaeger   healthy, frontend traces: 3 rows'
+expect "check reads every datasource through the API" 0 "$check_ok" astronomy -- check
+if [[ "$(grep -c "Authorization: Bearer $key\$" "$LOG")" == "$(wc -l <"$LOG")" ]]; then pass; else fail "every check call sends the service-account key" "$calls"; fi
+if grep -q 'curl http://localhost:58080/api/v1/datasources/prom/query' "$LOG"; then pass; else fail "check queries the server on its host port"; fi
+
+expect "check reports an unhealthy datasource and a datasource without data" 1 \
+  'datasources: ch jaeger loki prom tempo
+ok   prom     healthy, shop span metrics: 3 rows
+ok   ch       healthy, frontend log lines: 3 rows
+ok   ch       healthy, frontend spans: 3 rows
+FAIL loki     unhealthy
+FAIL tempo    healthy, but no frontend traces
+ok   jaeger   healthy, frontend traces: 3 rows' astronomy FAKE_UNHEALTHY=loki FAKE_EMPTY=tempo -- check
+expect "check --search needs the search datasources in the list" 1 "$check_ok
+FAIL es       not in the datasource list
+FAIL os       not in the datasource list" astronomy -- check --search
+expect "check --search reads the search datasources" 0 "datasources: ch es jaeger loki os prom tempo
+${check_ok#*$'\n'}
+ok   es       healthy, frontend log lines: 3 rows
+ok   os       healthy, frontend log lines: 3 rows" \
+  astronomy FAKE_LISTED='{"uid":"prom"},{"uid":"ch"},{"uid":"loki"},{"uid":"tempo"},{"uid":"jaeger"},{"uid":"es"},{"uid":"os"}' -- check --search
+expect "check fails when the datasource list is unavailable" 1 'FAIL list     the datasource list is not available at http://localhost:58080' astronomy FAKE_NO_LIST=1 -- check
+expect "check --code confirms the code source offers its tools" 0 "$check_ok
+ok   shop-code offers list_dir read_file grep" astronomy -- check --code
+: >"$STATE/code-layer"
+expect "check reads the code source when the stack runs with it" 1 "$check_ok
+FAIL shop-code does not offer list_dir read_file grep" astronomy FAKE_CODE_TOOLS='[{"name":"read_file"}]' -- check
+
+expect "the search command matches when only the search config is added" 0 '' \
+  bash -c '. "$1"; search_command_matches "[\"a\",\"b\"]" "[\"a\",\"--config=/etc/otelcol-config-search.yml\",\"b\"]"' _ "$FAKE/scripts/astronomy.sh"
+expect "the search command does not match when anything else changed" 1 '' \
+  bash -c '. "$1"; search_command_matches "[\"a\",\"b\"]" "[\"b\",\"a\",\"--config=/etc/otelcol-config-search.yml\"]"' _ "$FAKE/scripts/astronomy.sh"
+expect "the search command does not match without the search config" 1 '' \
+  bash -c '. "$1"; search_command_matches "[\"a\"]" "[\"a\"]"' _ "$FAKE/scripts/astronomy.sh"
+
+printf 'astronomy-test.sh: %d passed, %d failed\n' "$passed" "$failed"
+((failed == 0))

@@ -1,41 +1,31 @@
 package repairprompt
 
 import (
-	"slices"
+	"reflect"
+	"strings"
 	"testing"
 )
 
-func TestPanelIDsReadBackWhatPanelLineWrote(t *testing.T) {
-	prompt := Prefix +
-		"\n" + PanelLine("rps", "Requests (p99) \"quoted\"", "returns no data") +
-		"\n" + PanelLine("lat", "", "fails") +
-		"\n- variable pod resolves to nothing" +
-		"\n" + PanelLine("rps", "Requests", "fails") +
-		"\n- and 3 more"
-	if got, want := PanelIDs(prompt), []string{"rps", "lat"}; !slices.Equal(got, want) {
-		t.Errorf("PanelIDs = %v, want %v", got, want)
+func TestARepairPromptListsEachFailingPanelOnce(t *testing.T) {
+	t.Parallel()
+	prompt := strings.Join([]string{
+		Prefix,
+		PanelLine("p1", "Errors", "returns no data"),
+		PanelLine("p2", "", "fails: timeout"),
+		PanelLine("p1", "Errors", "fails again"),
+		"- panel ",
+		"- variable env fails",
+	}, "\n")
+	if !Is(prompt) || Is("Fix the dashboard\n"+prompt) {
+		t.Fatalf("Is does not test the prefix")
 	}
-}
-
-func TestPanelIDsOfAPromptWithoutPanelLinesIsEmpty(t *testing.T) {
-	for _, prompt := range []string{"", Prefix, "make a heatmap", "- panel \n- panel  x"} {
-		if got := PanelIDs(prompt); len(got) != 0 {
-			t.Errorf("PanelIDs(%q) = %v, want none", prompt, got)
-		}
+	if got, want := PanelLine("p1", "Errors", "x"), `- panel p1 ("Errors") x`; got != want {
+		t.Errorf("PanelLine = %q, want %q", got, want)
 	}
-}
-
-func TestIsMatchesOnlyAPromptThatStartsWithThePrefix(t *testing.T) {
-	cases := map[string]bool{
-		Prefix:                       true,
-		Prefix + "\n- panel a fails": true,
-		"please " + Prefix:           false,
-		"Repair the panels":          false,
-		"":                           false,
+	if got, want := PanelIDs(prompt), []string{"p1", "p2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("PanelIDs = %q, want %q", got, want)
 	}
-	for prompt, want := range cases {
-		if got := Is(prompt); got != want {
-			t.Errorf("Is(%q) = %v, want %v", prompt, got, want)
-		}
+	if !strings.Contains(Prefix, "the last 7 days") {
+		t.Errorf("Prefix does not name the check window: %q", Prefix)
 	}
 }

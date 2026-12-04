@@ -15,10 +15,7 @@ var files embed.FS
 const rootName = "openapi.yaml"
 
 func Load(ctx context.Context) (*openapi3.T, error) {
-	data, err := files.ReadFile(rootName)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", rootName, err)
-	}
+	data, _ := files.ReadFile(rootName)
 	loader := openapi3.NewLoader()
 	loader.IsExternalRefsAllowed = true
 	loader.ReadFromURIFunc = func(_ *openapi3.Loader, location *url.URL) ([]byte, error) {

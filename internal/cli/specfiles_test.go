@@ -1,250 +1,103 @@
 package cli
 
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"maps"
-	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
-)
+import "testing"
 
-const (
-	exportFolder = "aaaaaaaa-0000-4000-8000-000000000001"
-	exportA      = "aaaaaaaa-0000-4000-8000-00000000000a"
-	exportB      = "aaaaaaaa-0000-4000-8000-00000000000b"
-	exportC      = "aaaaaaaa-0000-4000-8000-00000000000c"
-	exportD      = "aaaaaaaa-0000-4000-8000-00000000000d"
-)
-
-func TestExportNamesKeepBoundNamesAndNumberSlugCollisions(t *testing.T) {
-	cases := []struct {
-		name  string
-		items []exportItem
-		bound map[string]string
-		want  map[string]string
-	}{
+func TestExportAndApply(t *testing.T) {
+	t.Parallel()
+	folders := call{req: "GET folders", reply: `{"folders":[{"id":"` + id1 + `","title":"Pay/ments","level":"edit"},{"id":"` + id2 + `","title":"Dup","level":"edit"},{"id":"` + id3 + `","title":"dup","level":"edit"}]}`}
+	spec := func(title string) string {
+		return `{"dashboard":{"id":"` + id1 + `"},"version":{"spec":{"title":"` + title + `","panels":[]}}}`
+	}
+	runCases(t, []cliCase{
 		{
-			name:  "titles become slugs",
-			items: []exportItem{{exportA, "Checkout Health"}, {exportB, "API / Latency"}},
-			want:  map[string]string{exportA: "checkout-health.json", exportB: "api-latency.json"},
+			name: "export writes each dashboard and keeps applied names",
+			args: []string{"dashboards", "export", "pay/MENTS", "--dir", "{dir}/out"},
+			calls: []call{
+				folders,
+				{req: "GET dashboards?folder=" + id1 + "&limit=200", reply: `{"dashboards":[{"id":"` + id3 + `","title":"Checkout"},{"id":"` + id2 + `","title":"Checkout"}],"next_cursor":"n"}`},
+				{req: "GET dashboards?cursor=n&folder=" + id1 + "&limit=200", reply: `{"dashboards":[{"id":"` + id4 + `","title":"!!!"},{"id":"` + id1 + `","title":"Old"}],"next_cursor":null}`},
+				{req: "GET provision/applied?folder_id=" + id1, reply: `{"applied":[{"path":"Pay%2Fments/checkout.json","dashboard_id":"` + id1 + `"},{"path":"x/.json","dashboard_id":"` + id4 + `"}]}`},
+				{req: "GET dashboards/" + id3, reply: spec("C3")},
+				{req: "GET dashboards/" + id2, reply: spec("C2")},
+				{req: "GET dashboards/" + id4, reply: spec("D")},
+				{req: "GET dashboards/" + id1, reply: spec("Old")},
+			},
+			out: tab("FILE\tDASHBOARD\tTITLE", "Pay%2Fments/checkout-3.json\t"+id3+"\tCheckout", "Pay%2Fments/checkout-2.json\t"+id2+"\tCheckout", "Pay%2Fments/dashboard.json\t"+id4+"\t!!!", "Pay%2Fments/checkout.json\t"+id1+"\tOld"),
+			want: map[string]string{
+				"out/Pay%2Fments/checkout.json":   "{\n  \"panels\": [],\n  \"title\": \"Old\"\n}\n",
+				"out/Pay%2Fments/checkout-2.json": "{\n  \"panels\": [],\n  \"title\": \"C2\"\n}\n",
+				"out/Pay%2Fments/checkout-3.json": "{\n  \"panels\": [],\n  \"title\": \"C3\"\n}\n",
+				"out/Pay%2Fments/dashboard.json":  "{\n  \"panels\": [],\n  \"title\": \"D\"\n}\n",
+			},
 		},
 		{
-			name:  "colliding slugs are numbered in id order",
-			items: []exportItem{{exportC, "checkout"}, {exportA, "Checkout"}, {exportB, "CHECKOUT!"}},
-			want:  map[string]string{exportA: "checkout.json", exportB: "checkout-2.json", exportC: "checkout-3.json"},
+			name:  "export --json lists the files by folder id",
+			args:  []string{"dashboards", "export", id2, "--dir", "{dir}", "--json"},
+			calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[{"id":"` + id1 + `","title":"A"}]}`}, {req: "GET provision/applied?folder_id=" + id2, reply: `{"applied":[]}`}, {req: "GET dashboards/" + id1, reply: spec("A")}},
+			out:   `[{"path":"Dup/a.json","dashboard_id":"` + id1 + `","title":"A"}]` + "\n",
+		},
+		{name: "export refuses an ambiguous title", args: []string{"dashboards", "export", "DUP"}, calls: []call{folders}, code: 2, err: "more than one folder is titled \"DUP\"; pass the folder id\n"},
+		{name: "export refuses an unknown folder", args: []string{"dashboards", "export", "Nope"}, calls: []call{folders}, code: 2, err: "no folder you can see has the id or title \"Nope\"\n"},
+		{
+			name:  "export reports a directory it cannot create",
+			args:  []string{"dashboards", "export", id2, "--dir", "{dir}/f"},
+			files: map[string]string{"f": ""},
+			calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[]}`}, {req: "GET provision/applied?folder_id=" + id2, reply: `{"applied":[]}`}},
+			code:  1,
+			err:   "create the folder directory: mkdir {dir}/f: not a directory\n",
 		},
 		{
-			name:  "a bound name wins over a slug that would take it",
-			items: []exportItem{{exportA, "Checkout"}, {exportB, "Renamed"}},
-			bound: map[string]string{exportB: "checkout.json"},
-			want:  map[string]string{exportA: "checkout-2.json", exportB: "checkout.json"},
+			name:  "export reports a file it cannot write",
+			args:  []string{"dashboards", "export", id2, "--dir", "{dir}"},
+			files: map[string]string{"Dup/a.json/x": ""},
+			calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[{"id":"` + id1 + `","title":"A"}]}`}, {req: "GET provision/applied?folder_id=" + id2, reply: `{"applied":[]}`}, {req: "GET dashboards/" + id1, reply: spec("A")}},
+			code:  1,
+			err:   "write {dir}/Dup/a.json: open {dir}/Dup/a.json: is a directory\n",
 		},
 		{
-			name:  "two bound names that collide without case",
-			items: []exportItem{{exportA, "One"}, {exportB, "Two"}},
-			bound: map[string]string{exportA: "Board.json", exportB: "board.json"},
-			want:  map[string]string{exportA: "Board.json", exportB: "board-2.json"},
+			name:  "export refuses a Spec it cannot read",
+			args:  []string{"dashboards", "export", id2, "--dir", "{dir}"},
+			calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[{"id":"` + id1 + `","title":"A"}]}`}, {req: "GET provision/applied?folder_id=" + id2, reply: `{"applied":[]}`}, {req: "GET dashboards/" + id1, reply: `{"version":{}}`, loose: true}},
+			code:  1,
+			err:   "the server sent a Spec the CLI cannot read\n",
 		},
 		{
-			name:  "a title with no letters or digits",
-			items: []exportItem{{exportA, "!!!"}, {exportB, "日本"}},
-			want:  map[string]string{exportA: "dashboard.json", exportB: "dashboard-2.json"},
+			name:  "export refuses a dashboard id that is not an id",
+			args:  []string{"dashboards", "export", id2, "--dir", "{dir}"},
+			calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[{"id":"../x","title":"A"}]}`, loose: true}, {req: "GET provision/applied?folder_id=" + id2, reply: `{"applied":[]}`}},
+			code:  2,
+			err:   "\"../x\" is not a valid id\n",
+		},
+		{name: "export reports a failing dashboard read", args: []string{"dashboards", "export", id2, "--dir", "{dir}"}, calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[{"id":"` + id1 + `","title":"A"}]}`}, {req: "GET provision/applied?folder_id=" + id2, reply: `{"applied":[]}`}, {req: "GET dashboards/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "export reports a failing binding read", args: []string{"dashboards", "export", id2}, calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", reply: `{"dashboards":[]}`}, {req: "GET provision/applied?folder_id=" + id2, status: 403, reply: `{"error":"no","code":"forbidden_role"}`}}, code: 1, err: "no (forbidden_role)\n"},
+		{name: "export reports a failing list", args: []string{"dashboards", "export", id2}, calls: []call{folders, {req: "GET dashboards?folder=" + id2 + "&limit=200", status: 400, reply: `{"error":"bad","code":"invalid_request"}`}}, code: 1, err: "bad (invalid_request)\n"},
+		{name: "export reports failing folders", args: []string{"dashboards", "export", id2}, calls: []call{{req: "GET folders", status: 401, reply: `{"error":"no","code":"unauthorized"}`}}, code: 1, err: msgSignIn + "\n"},
+		{name: "apply needs --dir", args: []string{"dashboards", "apply"}, code: 2, err: "--dir is required: name the directory of ObserveSpec files to apply\n"},
+		{name: "apply takes no file argument", args: []string{"dashboards", "apply", "a.json"}, code: 2, err: "apply takes a directory, not a file: observe dashboards apply --dir <directory>\n"},
+		{name: "apply refuses a missing directory", args: []string{"dashboards", "apply", "--dir", "{dir}/none"}, code: 2, err: "cannot read {dir}/none: lstat {dir}/none: no such file or directory\n"},
+		{name: "apply warns about an empty directory", args: []string{"dashboards", "apply", "--dir", "{dir}"}, out: tab("FILE\tOUTCOME\tDASHBOARD\tVERSION\tMESSAGE"), err: "No .json file found under {dir}, so nothing was applied; observe dashboards export writes the files this reads.\n"},
+		{
+			name:  "apply sends each file and reports failures",
+			args:  []string{"dashboards", "apply", "--dir", "{dir}/d"},
+			files: map[string]string{"d/a.json": `{"title":"A"}`, "d/b.json": `{nope`, "d/Shop/c.json": `{"title":"C"}`, "d/.git/x.json": `{}`, "d/notes.txt": "x"},
+			calls: []call{
+				{req: "POST provision/apply", body: `{"path":"Shop/c.json","spec":{"title":"C"}}`, status: 422, reply: `{"error":"bad spec","code":"invalid_spec"}`, loose: true},
+				{req: "POST provision/apply", body: `{"path":"a.json","spec":{"title":"A"}}`, reply: `{"path":"a.json","outcome":"created","dashboard_id":"` + id1 + `","version":1}`},
+			},
+			out:  tab("FILE\tOUTCOME\tDASHBOARD\tVERSION\tMESSAGE", "Shop/c.json\tfailed\t\t\tbad spec (invalid_spec)", "a.json\tcreated\t"+id1+"\t1\t", "b.json\tfailed\t\t\tthe file is not JSON (invalid_json)"),
+			code: 1,
+			err:  "2 of 3 files failed\n",
 		},
 		{
-			name:  "a numbered slug already taken by a title",
-			items: []exportItem{{exportA, "a"}, {exportB, "a 2"}, {exportC, "a"}},
-			want:  map[string]string{exportA: "a.json", exportB: "a-2.json", exportC: "a-3.json"},
+			name:  "apply --json prints the results",
+			args:  []string{"dashboards", "apply", "--dir", "{dir}/d", "--json"},
+			files: map[string]string{"d/a.json": `{"title":"A"}`},
+			calls: []call{{req: "POST provision/apply", body: `{"path":"a.json","spec":{"title":"A"}}`, reply: `{"path":"a.json","outcome":"unchanged","dashboard_id":"` + id1 + `","version":2}`}},
+			out:   `[{"path":"a.json","outcome":"unchanged","dashboard_id":"` + id1 + `","version":2}]` + "\n",
 		},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := exportNames(c.items, c.bound); !maps.Equal(got, c.want) {
-				t.Errorf("exportNames = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-func TestBoundNamesTakeTheFileNameOfEachBinding(t *testing.T) {
-	var rows appliedRows
-	if err := json.Unmarshal([]byte(`{"applied":[{"path":"Shop/checkout.json","dashboard_id":"`+exportA+`"},{"path":"root.json","dashboard_id":"`+exportB+`"}]}`), &rows); err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]string{exportA: "checkout.json", exportB: "root.json"}
-	if got := boundNames(rows); !maps.Equal(got, want) {
-		t.Errorf("boundNames = %v, want %v", got, want)
-	}
-}
-
-func TestPickFolderByIDOrTitleWithoutCase(t *testing.T) {
-	folders := []folderRow{{ID: exportFolder, Title: "Payments"}, {ID: exportA, Title: "Team / Ops"}, {ID: exportB, Title: "twin"}, {ID: exportC, Title: "Twin"}}
-	cases := []struct {
-		arg, want string
-		fails     bool
-	}{
-		{exportFolder, exportFolder, false},
-		{"payments", exportFolder, false},
-		{"Team / Ops", exportA, false},
-		{"twin", "", true},
-		{"missing", "", true},
-	}
-	for _, c := range cases {
-		got, err := pickFolder(folders, c.arg)
-		if (err != nil) != c.fails || got.ID != c.want {
-			t.Errorf("pickFolder(%q) = %+v, %v", c.arg, got, err)
-		}
-	}
-}
-
-func TestDashboardsExportWritesOnePrettyFilePerDashboard(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.URL.Path {
-		case "/api/v1/folders":
-			_, _ = fmt.Fprintf(w, `{"folders":[{"id":%q,"title":"Team / Payments","general":false,"personal":false}]}`, exportFolder)
-		case "/api/v1/dashboards":
-			if r.URL.Query().Get("folder") != exportFolder {
-				t.Errorf("listed folder %q", r.URL.Query().Get("folder"))
-			}
-			_, _ = fmt.Fprintf(w, `{"dashboards":[{"id":%q,"title":"Checkout"},{"id":%q,"title":"Renamed"}],"next_cursor":null}`, exportA, exportB)
-		case "/api/v1/provision/applied":
-			_, _ = fmt.Fprintf(w, `{"applied":[{"path":"Old/kept.json","dashboard_id":%q}]}`, exportB)
-		case "/api/v1/dashboards/" + exportA, "/api/v1/dashboards/" + exportB:
-			_, _ = fmt.Fprintf(w, `{"dashboard":{"id":"x"},"version":{"version":1,"spec":{"specVersion":"0","title":"T","panels":[]}}}`)
-		default:
-			t.Errorf("unexpected request %s", r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	t.Cleanup(server.Close)
-	dir := t.TempDir()
-	var stdout, stderr bytes.Buffer
-	code := Main([]string{"--server", server.URL, "--token", "k", "dashboards", "export", "team / payments", "--dir", dir}, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr.String())
-	}
-	for _, name := range []string{"checkout.json", "kept.json"} {
-		raw, err := os.ReadFile(filepath.Join(dir, "Team %2F Payments", name)) //nolint:gosec // a test file under t.TempDir
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := "{\n  \"specVersion\": \"0\",\n  \"title\": \"T\",\n  \"panels\": []\n}\n"
-		if string(raw) != want {
-			t.Errorf("%s = %q, want %q", name, raw, want)
-		}
-	}
-	if !strings.Contains(stdout.String(), "Team %2F Payments/kept.json") {
-		t.Errorf("stdout %q lacks the kept file", stdout.String())
-	}
-}
-
-func TestDashboardsApplyPostsEachFileAndFailsWhenOneFails(t *testing.T) {
-	dir := t.TempDir()
-	files := map[string]string{
-		"root.json":                   `{"title":"Root"}`,
-		"Team %2F Payments/api.json":  `{"title":"API"}`,
-		"Team %2F Payments/twin.json": `{"title":"Twin"}`,
-		"broken.json":                 `{not json`,
-		".git/ignored.json":           `{}`,
-		"notes.md":                    `# not a spec`,
-	}
-	for rel, content := range files {
-		full := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var posted []string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		var req applyRequest
-		if r.URL.Path != "/api/v1/provision/apply" || json.Unmarshal(body, &req) != nil {
-			t.Errorf("unexpected request %s %s", r.URL.Path, body)
-			return
-		}
-		posted = append(posted, req.Path)
-		w.Header().Set("Content-Type", "application/json")
-		if strings.HasSuffix(req.Path, "twin.json") {
-			w.WriteHeader(http.StatusConflict)
-			_, _ = fmt.Fprint(w, `{"error":"more than one dashboard in the folder has this title","code":"ambiguous"}`)
-			return
-		}
-		_, _ = fmt.Fprintf(w, `{"path":%q,"outcome":"created","dashboard_id":%q,"version":1}`, req.Path, exportA)
-	}))
-	t.Cleanup(server.Close)
-
-	var stdout, stderr bytes.Buffer
-	code := Main([]string{"--server", server.URL, "--token", "k", "--json", "dashboards", "apply", "--dir", dir}, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-	if code != 1 {
-		t.Fatalf("exit %d, want 1 (stderr %q)", code, stderr.String())
-	}
-	wantPosted := []string{"Team %2F Payments/api.json", "Team %2F Payments/twin.json", "root.json"}
-	if fmt.Sprint(posted) != fmt.Sprint(wantPosted) {
-		t.Errorf("posted %v, want %v", posted, wantPosted)
-	}
-	var results []applied
-	if err := json.Unmarshal(stdout.Bytes(), &results); err != nil {
-		t.Fatalf("stdout %q: %v", stdout.String(), err)
-	}
-	outcomes := map[string]string{}
-	for _, r := range results {
-		outcomes[r.Path] = r.Outcome + " " + r.Code
-	}
-	want := map[string]string{
-		"Team %2F Payments/api.json":  "created ",
-		"Team %2F Payments/twin.json": "failed ambiguous",
-		"broken.json":                 "failed invalid_json",
-		"root.json":                   "created ",
-	}
-	if !maps.Equal(outcomes, want) {
-		t.Errorf("outcomes = %v, want %v", outcomes, want)
-	}
-	if !strings.Contains(stderr.String(), "2 of 4 files failed") {
-		t.Errorf("stderr %q", stderr.String())
-	}
-}
-
-func TestDashboardsExportKeepsAHostileFolderTitleInsideTheDirectory(t *testing.T) {
-	for _, title := range []string{"..", ".", "../..", `..\..`} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			switch r.URL.Path {
-			case "/api/v1/folders":
-				_, _ = fmt.Fprintf(w, `{"folders":[{"id":%q,"title":%q,"general":false,"personal":false}]}`, exportFolder, title)
-			case "/api/v1/dashboards":
-				_, _ = fmt.Fprintf(w, `{"dashboards":[{"id":%q,"title":"Checkout"}],"next_cursor":null}`, exportA)
-			case "/api/v1/provision/applied":
-				_, _ = fmt.Fprint(w, `{"applied":[]}`)
-			default:
-				_, _ = fmt.Fprint(w, `{"dashboard":{"id":"x"},"version":{"version":1,"spec":{"specVersion":"0","title":"T","panels":[]}}}`)
-			}
-		}))
-		parent := t.TempDir()
-		dir := filepath.Join(parent, "out")
-		if err := os.Mkdir(dir, 0o750); err != nil {
-			t.Fatal(err)
-		}
-		var stdout, stderr bytes.Buffer
-		code := Main([]string{"--server", server.URL, "--token", "k", "dashboards", "export", exportFolder, "--dir", dir}, IO{In: strings.NewReader(""), Out: &stdout, Err: &stderr}, "test")
-		server.Close()
-		if code != 0 {
-			t.Fatalf("title %q: exit %d: %s", title, code, stderr.String())
-		}
-		outside, err := os.ReadDir(parent)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(outside) != 1 {
-			t.Errorf("title %q wrote beside the directory: %v", title, outside)
-		}
-	}
+		{name: "apply stops on a server error", args: []string{"dashboards", "apply", "--dir", "{dir}/d"}, files: map[string]string{"d/a.json": `{}`}, calls: []call{{req: "POST provision/apply", body: `{"path":"a.json","spec":{}}`, status: 500, reply: `{"error":"down","code":"internal"}`}}, code: 1, err: "down (internal)\n"},
+		{name: "apply stops on an unreadable reply", args: []string{"dashboards", "apply", "--dir", "{dir}/d"}, files: map[string]string{"d/a.json": `{}`}, calls: []call{{req: "POST provision/apply", body: `{"path":"a.json","spec":{}}`, reply: `[`, loose: true}}, code: 1, err: "the address answered with something that is not JSON, so it is probably not a SlashObserve server: check --server or OBSERVE_SERVER, which is the address you open in the browser, with no extra path\n"},
+		{name: "apply reports a file it cannot read", args: []string{"dashboards", "apply", "--dir", "{dir}/d"}, files: map[string]string{"d/a.json/x": ""}, out: tab("FILE\tOUTCOME\tDASHBOARD\tVERSION\tMESSAGE"), err: "No .json file found under {dir}/d, so nothing was applied; observe dashboards export writes the files this reads.\n"},
+		{name: "apply needs a key", bare: true, args: []string{"dashboards", "apply", "--dir", "{dir}", "--server", "{server}"}, err: "No .json file found under {dir}, so nothing was applied; observe dashboards export writes the files this reads.\n" + msgSignIn + "\n", code: 1},
+	})
 }

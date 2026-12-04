@@ -1,235 +1,155 @@
 package cli
 
-import (
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
-	"testing"
-)
+import "testing"
 
-func TestChatsListSendsFiltersAndPrintsEachChat(t *testing.T) {
-	var got url.Values
-	var path string
-	reply := `{"chats":[{"id":"` + stoppedID + `","title":"Checkout latency","dashboard_id":null,"observation_id":null,"pinned_at":null,"created_at":"2026-01-01T00:00:00Z","last_turn_at":"2026-01-01T00:05:00Z","turns":3,"last_turn":{"id":"` + stoppedID + `","state":"succeeded","prompt":"and now?"}}],"next_cursor":"c2"}`
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got, path = r.URL.Query(), r.URL.Path
-		_, _ = w.Write([]byte(reply))
-	}))
-	t.Cleanup(server.Close)
-	stdout, stderr, code := runWith(server, "chats", "list", "--q", "checkout", "--pinned", "--dashboard", testDashboard, "--observation", stoppedID, "--limit", "5")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	want := map[string]string{"q": "checkout", "pinned": "true", "dashboard_id": testDashboard, "observation_id": stoppedID, "limit": "5"}
-	for key, value := range want {
-		if got.Get(key) != value {
-			t.Fatalf("%s = %q, query %v", key, got.Get(key), got)
-		}
-	}
-	if path != "/api/v1/chats" {
-		t.Fatalf("path = %q", path)
-	}
-	line := strings.Split(strings.TrimSpace(stdout), "\n")[1]
-	for _, part := range []string{stoppedID, "Done", "3", "2026-01-01T00:05Z", "Checkout latency"} {
-		if !strings.Contains(line, part) {
-			t.Fatalf("row %q lacks %q", line, part)
-		}
-	}
-	if !strings.Contains(stderr, "--cursor c2") {
-		t.Fatalf("stderr %q", stderr)
-	}
+func TestChatsAndRequests(t *testing.T) {
+	t.Parallel()
+	queued := request(`,"state":"queued"`)
+	chat := `{"id":"` + id1 + `","title":"Why\nslow","dashboard_id":"` + id2 + `","dashboard_title":"Checkout","pinned_at":"` + at1 + `","last_turn_at":"` + at1 + `","turns":2,"last_turn":{"id":"` + id1 + `","state":"failed"},"owner":{"name":"Ada"}}`
+	runCases(t, []cliCase{
+		{
+			name:  "chats list prints a row per chat",
+			args:  []string{"chats", "list", "--q", "slow", "--pinned=false", "--dashboard", id2, "--observation", id3},
+			calls: []call{{req: "GET chats?dashboard_id=" + id2 + "&limit=50&observation_id=" + id3 + "&pinned=false&q=slow", reply: `{"chats":[` + chat + `,{"id":"` + id3 + `","title":"t","dashboard_id":"` + id2 + `","last_turn_at":"` + at1 + `"}],"next_cursor":null}`}},
+			out:   tab("ID\tPINNED\tLAST TURN\tTURNS\tASKED\tDASHBOARD\tTITLE", id1+"\tyes\tFailed\t2\t2026-01-02T03:04Z\tCheckout\tWhy", id3+"\t-\t-\t0\t2026-01-02T03:04Z\t"+id2+"\tt"),
+		},
+		{
+			name:  "chats list --scope all adds the owner",
+			args:  []string{"chats", "list", "--scope", "all"},
+			calls: []call{{req: "GET chats?limit=50&scope=all", reply: `{"chats":[` + chat + `],"next_cursor":"n"}`}},
+			out:   tab("ID\tOWNER\tPINNED\tLAST TURN\tTURNS\tASKED\tDASHBOARD\tTITLE", id1+"\tAda\tyes\tFailed\t2\t2026-01-02T03:04Z\tCheckout\tWhy"),
+			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+		},
+		{name: "chats list refuses an unknown scope", args: []string{"chats", "list", "--scope", "x"}, code: 2, err: "--scope must be one of mine, all\n"},
+		{name: "chats list refuses a bad dashboard", args: []string{"chats", "list", "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},
+		{name: "chats list refuses a bad limit", args: []string{"chats", "list", "--limit", "51"}, code: 2, err: "--limit must be 1 to 50\n"},
+		{name: "chats list needs a key", bare: true, args: []string{"--server", "{server}", "chats", "list"}, code: 1, err: msgSignIn + "\n"},
+		{
+			name: "chats show prints the turns and what they point at",
+			args: []string{"chats", "show", id1},
+			calls: []call{{req: "GET chats/" + id1, reply: `{"chat":` + chat + `,"turns":[{"id":"` + id1 + `","state":"succeeded","prompt":"a","anchor":{"kind":"position","pos":{"x":0.5,"y":0.5}},"shared_thread_id":"` + id4 + `"},` +
+				`{"id":"` + id2 + `","state":"queued","prompt":"b","block_id":"` + id3 + `"}]}`}},
+			out: tab("Chat\t"+id1, "Owner\tAda", "Title\tWhy", "Dashboard\t"+id2, "Dashboard title\tCheckout", "Observation\t-", "Pinned\t"+at1) + "\n" + tab("REQUEST\tSTATE\tPROMPT", id1+"\tDone\ta", id2+"\tQueued\tb") +
+				"Request " + id1 + " points at " + anchorDescription() + "\nRequest " + id1 + " is shared in thread " + id4 + "\nRequest " + id2 + " is about block " + id3 + "\n",
+		},
+		{name: "chats show refuses a bad id", args: []string{"chats", "show", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "chats show reports a failing read", args: []string{"chats", "show", id1}, calls: []call{{req: "GET chats/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "chats pin checks the chat and pins it", args: []string{"chats", "pin", id1}, calls: []call{{req: "GET chats/" + id1, reply: `{"chat":` + chat + `,"turns":[]}`}, {req: "PATCH observe/" + id1, body: `{"pinned":true}`, reply: queued}}, out: "Pinned chat " + id1 + "\n"},
+		{name: "chats unpin --json prints the body", args: []string{"chats", "unpin", id1, "--json"}, calls: []call{{req: "GET chats/" + id1, reply: `{"chat":` + chat + `,"turns":[]}`}, {req: "PATCH observe/" + id1, body: `{"pinned":false}`, reply: queued}}, out: "{reply:1}\n"},
+		{name: "chats pin of an unknown chat says so", args: []string{"chats", "pin", id1}, calls: []call{{req: "GET chats/" + id1, status: 404, reply: notFound}}, code: 1, err: id1 + " is not one of your chats; use an id from observe chats list, the first request of a chat\n"},
+		{name: "chats pin passes on other errors", args: []string{"chats", "pin", id1}, calls: []call{{req: "GET chats/" + id1, status: 401, reply: `{"error":"x","code":"unauthorized"}`}}, code: 1, err: msgSignIn + "\n"},
+		{name: "chats pin reports a failing patch", args: []string{"chats", "pin", id1}, calls: []call{{req: "GET chats/" + id1, reply: `{"chat":` + chat + `,"turns":[]}`}, {req: "PATCH observe/" + id1, body: `{"pinned":true}`, status: 403, reply: `{"error":"no","code":"chat_read_only"}`}}, code: 1, err: "no (chat_read_only)\n"},
+		{name: "chats pin refuses a bad id", args: []string{"chats", "pin", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "chats archive needs --yes", args: []string{"chats", "archive", id1}, code: 2, err: "archiving chat " + id1 + " removes it and every request in it from your lists and cannot be undone; rerun with --yes\n"},
+		{name: "chats archive deletes it", args: []string{"chats", "archive", id1, "--yes"}, calls: []call{{req: "DELETE chats/" + id1, status: 204}}, out: "Archived chat " + id1 + "\n"},
+		{name: "chats archive --json prints the body", args: []string{"chats", "archive", id1, "--yes", "--json"}, calls: []call{{req: "DELETE chats/" + id1, status: 204}}, out: "\n"},
+		{name: "chats archive reports a failure", args: []string{"chats", "archive", id1, "--yes"}, calls: []call{{req: "DELETE chats/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "chats archive refuses a bad id", args: []string{"chats", "archive", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{
+			name:  "chats scope sets every part",
+			args:  []string{"chats", "scope", id1, "--from", "now-6h", "--to", "now", "--time-zone", "UTC", "--as-of", "1700000000000", "--datasource", "prom", "--service", "api"},
+			calls: []call{{req: "PUT chats/" + id1 + "/scope", body: `{"from":"now-6h","to":"now","time_zone":"UTC","as_of":"1700000000000","datasource_uids":["prom"],"services":["api"]}`, reply: `{"id":"` + id1 + `","scope":{"from":"now-6h","to":"now","time_zone":"UTC","as_of":"` + at1 + `","datasource_uids":["prom"],"services":["api","web"]}}`}},
+			out:   "Set the scope of chat " + id1 + "\n" + tab("Window\tnow-6h to now", "Time zone\tUTC", "As of\t"+at1, "Datasources\tprom", "Services\tapi, web"),
+		},
+		{
+			name:  "chats scope --time-zone alone leaves the rest unset",
+			args:  []string{"chats", "scope", id1, "--time-zone", "UTC"},
+			calls: []call{{req: "PUT chats/" + id1 + "/scope", body: `{"time_zone":"UTC"}`, reply: `{"id":"` + id1 + `","scope":{"time_zone":"UTC"}}`}},
+			out:   "Set the scope of chat " + id1 + "\n" + tab("Window\t-", "Time zone\tUTC", "As of\t-", "Datasources\t-", "Services\t-"),
+		},
+		{name: "chats scope --clear unsets it", args: []string{"chats", "scope", id1, "--clear"}, calls: []call{{req: "PUT chats/" + id1 + "/scope", body: `{}`, reply: `{"id":"` + id1 + `","scope":null}`}}, out: "Cleared the scope of chat " + id1 + "\n"},
+		{name: "chats scope --json prints the body", args: []string{"chats", "scope", id1, "--clear", "--json"}, calls: []call{{req: "PUT chats/" + id1 + "/scope", body: `{}`, reply: `{"id":"` + id1 + `","scope":null}`}}, out: "{reply:0}\n"},
+		{name: "chats scope --clear takes no other flag", args: []string{"chats", "scope", id1, "--clear", "--service", "a"}, code: 2, err: "--clear takes no other flag: it unsets the whole scope\n"},
+		{name: "chats scope needs a flag", args: []string{"chats", "scope", id1}, code: 2, err: "name the scope with --from and --to, --time-zone, --as-of, --datasource or --service, or clear it with --clear\n"},
+		{name: "chats scope needs both window ends", args: []string{"chats", "scope", id1, "--from", "now-1h"}, code: 2, err: "--from and --to go together\n"},
+		{name: "chats scope refuses a bad id", args: []string{"chats", "scope", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "chats scope of an unknown chat says so", args: []string{"chats", "scope", id1, "--clear"}, calls: []call{{req: "PUT chats/" + id1 + "/scope", body: `{}`, status: 404, reply: notFound}}, code: 1, err: id1 + " is not one of your chats; use an id from observe chats list, the first request of a chat\n"},
+		{name: "chats scope reports an unreadable reply", args: []string{"chats", "scope", id1, "--clear"}, calls: []call{{req: "PUT chats/" + id1 + "/scope", body: `{}`, reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{
+			name:  "requests list prints the requests and a total",
+			args:  []string{"requests", "list", "--scope", "mine", "--state", "failed,queued", "--q", "x", "--pinned", "--dashboard", id2, "--observation", id3, "--anchored"},
+			calls: []call{{req: "GET observe?anchored=true&dashboard_id=" + id2 + "&limit=50&observation_id=" + id3 + "&pinned=true&q=x&scope=mine&state=failed&state=queued", reply: `{"requests":[{"id":"` + id1 + `","state":"failed","intent":"apply","dashboard_title":"Checkout","title":"T","anchor":{"kind":"position","pos":{"x":0.5,"y":0.5}}}],"next_cursor":"n","summary":{"total":4}}`}},
+			out:   tab("ID\tSTATE\tINTENT\tDASHBOARD\tAT\tTITLE", id1+"\tFailed\tapply\tCheckout\t"+anchorDescription()+"\tT"),
+			err:   "Showing 1 of 4. More: --cursor n, or --all for every page.\n",
+		},
+		{name: "requests list without a summary", args: []string{"requests", "list"}, calls: []call{{req: "GET observe?limit=50", reply: `{"requests":[],"next_cursor":null}`, loose: true}}, out: tab("ID\tSTATE\tINTENT\tDASHBOARD\tAT\tTITLE")},
+		{name: "requests list refuses an unknown state", args: []string{"requests", "list", "--state", "done"}, code: 2, err: "--state must be one of queued, running, canceling, succeeded, failed, canceled\n"},
+		{name: "requests list refuses an unknown scope", args: []string{"requests", "list", "--scope", "x"}, code: 2, err: "--scope must be one of mine, all\n"},
+		{name: "requests list refuses a bad dashboard", args: []string{"requests", "list", "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},
+		{name: "requests list refuses a bad observation", args: []string{"requests", "list", "--observation", "o"}, code: 2, err: "\"o\" is not a valid id\n"},
+		{name: "requests list refuses a bad limit", args: []string{"requests", "list", "--limit", "0"}, code: 2, err: "--limit must be 1 to 100\n"},
+		{name: "requests list needs a key", bare: true, args: []string{"--server", "{server}", "requests", "list"}, code: 1, err: msgSignIn + "\n"},
+		{name: "requests pin pins", args: []string{"requests", "pin", id1}, calls: []call{{req: "PATCH observe/" + id1, body: `{"pinned":true}`, reply: queued}}, out: "Request " + id1 + " pinned\n"},
+		{name: "requests unpin --json prints the body", args: []string{"requests", "unpin", id1, "--json"}, calls: []call{{req: "PATCH observe/" + id1, body: `{"pinned":false}`, reply: queued}}, out: "{reply:0}\n"},
+		{name: "requests rename renames the observation too", args: []string{"requests", "rename", id1, "New", "title"}, calls: []call{{req: "PATCH observe/" + id1, body: `{"title":"New title"}`, reply: request(`,"observation_rename":"renamed"`)}}, out: "Request " + id1 + " renamed, and the observation made from it\n"},
+		{name: "requests rename --clear keeps the observation's title", args: []string{"requests", "rename", id1, "--clear"}, calls: []call{{req: "PATCH observe/" + id1, body: `{"title":null}`, reply: request(`,"observation_rename":"kept"`)}}, out: "Request " + id1 + " renamed; the observation made from it keeps its title because you may not edit it\n"},
+		{name: "requests rename needs a title or --clear", args: []string{"requests", "rename", id1}, code: 2, err: "observe requests rename takes a request id and a title, or a request id and --clear\n"},
+		{name: "requests rename refuses a bad id", args: []string{"requests", "rename", "x", "t"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "requests rename reports a failure", args: []string{"requests", "rename", id1, "t"}, calls: []call{{req: "PATCH observe/" + id1, body: `{"title":"t"}`, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "requests rename reports an unreadable reply", args: []string{"requests", "rename", id1, "t"}, calls: []call{{req: "PATCH observe/" + id1, body: `{"title":"t"}`, reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "requests rename needs a key", bare: true, args: []string{"--server", "{server}", "requests", "rename", id1, "t"}, code: 1, err: msgSignIn + "\n"},
+		{name: "requests archive archives", args: []string{"requests", "archive", id1}, calls: []call{{req: "DELETE observe/" + id1, status: 204}}, out: "Archived request " + id1 + "\n"},
+		{name: "requests archive --json prints the body", args: []string{"requests", "archive", id1, "--json"}, calls: []call{{req: "DELETE observe/" + id1, status: 204}}, out: "\n"},
+		{name: "requests archive --delete-observation needs --yes", args: []string{"requests", "archive", id1, "--delete-observation"}, code: 2, err: "--delete-observation deletes the observation request " + id1 + " saved for everyone, with its blocks, RCA revisions and discussion, and cannot be undone; rerun with --yes\n"},
+		{
+			name:  "requests archive --delete-observation deletes it first",
+			args:  []string{"requests", "archive", id1, "--delete-observation", "--yes"},
+			calls: []call{{req: "GET observe/" + id1, reply: request(`,"observation_id":"` + id3 + `"`)}, {req: "DELETE observations/" + id3, status: 204}, {req: "DELETE observe/" + id1, status: 204}},
+			out:   "Deleted observation " + id3 + "\nArchived request " + id1 + "\n",
+		},
+		{name: "requests archive --delete-observation needs a saved observation", args: []string{"requests", "archive", id1, "--delete-observation", "--yes"}, calls: []call{{req: "GET observe/" + id1, reply: queued}}, code: 1, err: "request " + id1 + " saved no observation, so there is none to delete; rerun without --delete-observation\n"},
+		{name: "requests archive --delete-observation keeps the request when the delete fails", args: []string{"requests", "archive", id1, "--delete-observation", "--yes"}, calls: []call{{req: "GET observe/" + id1, reply: request(`,"observation_id":"` + id3 + `"`)}, {req: "DELETE observations/" + id3, status: 403, reply: `{"error":"no","code":"forbidden_role"}`}}, code: 1, err: "observation " + id3 + " was not deleted, so request " + id1 + " was not archived: no (forbidden_role)\n"},
+		{name: "requests archive --delete-observation reports a failing read", args: []string{"requests", "archive", id1, "--delete-observation", "--yes"}, calls: []call{{req: "GET observe/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "requests archive --delete-observation reports an unreadable read", args: []string{"requests", "archive", id1, "--delete-observation", "--yes"}, calls: []call{{req: "GET observe/" + id1, reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "requests archive reports a failure", args: []string{"requests", "archive", id1}, calls: []call{{req: "DELETE observe/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{name: "requests archive refuses a bad id", args: []string{"requests", "archive", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+	})
 }
 
-func TestChatsListShowsWhetherAChatIsPinnedAndItsDashboard(t *testing.T) {
-	chat := func(id, dashboard, pinned string) string {
-		return `{"id":"` + id + `","title":"T","dashboard_id":` + dashboard + `,"dashboard_title":null,"observation_id":null,"pinned_at":` + pinned + `,"created_at":"x","last_turn_at":"2026-01-01T00:05:00Z","turns":1,"last_turn":null}`
-	}
-	other := "00000000-0000-4000-8000-000000000001"
-	reply := `{"chats":[` +
-		strings.Replace(chat(stoppedID, `"`+testDashboard+`"`, `"2026-01-01T00:00:00Z"`), `"dashboard_title":null`, `"dashboard_title":"Checkout health"`, 1) + `,` +
-		chat(other, `"`+testDashboard+`"`, `null`) + `,` +
-		strings.Replace(chat("00000000-0000-4000-8000-000000000002", `null`, `null`), `"title":"T"`, `"title":"Plain"`, 1) +
-		`],"next_cursor":null}`
-	_, stdout, stderr, code := runAgainst(t, http.StatusOK, reply, "chats", "list")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	header := strings.Fields(lines[0])
-	if strings.Join(header, " ") != "ID PINNED LAST TURN TURNS ASKED DASHBOARD TITLE" {
-		t.Fatalf("header %q", lines[0])
-	}
-	pinned := strings.Fields(lines[1])
-	if pinned[1] != "yes" || !strings.Contains(lines[1], "Checkout health") {
-		t.Fatalf("pinned row %q", lines[1])
-	}
-	if strings.Fields(lines[2])[1] != "-" || !strings.Contains(lines[2], testDashboard) {
-		t.Fatalf("unpinned row with no dashboard title %q", lines[2])
-	}
-	if strings.Fields(lines[3])[1] != "-" || strings.Contains(lines[3], testDashboard) || !strings.Contains(lines[3], "Plain") {
-		t.Fatalf("row with no dashboard %q", lines[3])
-	}
-}
-
-func TestChatsPinAndUnpinPatchTheChatsFirstRequest(t *testing.T) {
-	reply := `{"request":{"id":"` + stoppedID + `","status":"succeeded","state":"succeeded","steps":[]}}`
-	var patched string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		switch r.Method + " " + r.URL.Path {
-		case "GET /api/v1/chats/" + stoppedID:
-			_, _ = w.Write([]byte(`{"chat":{"id":"` + stoppedID + `","title":"T"},"turns":[]}`))
-		case "PATCH /api/v1/observe/" + stoppedID:
-			patched = string(body)
-			_, _ = w.Write([]byte(reply))
-		default:
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"error":"no route","code":"not_found"}`))
-		}
-	}))
-	t.Cleanup(server.Close)
-	cases := []struct {
-		args []string
-		body string
-		out  string
-	}{
-		{[]string{"chats", "pin", stoppedID}, `{"pinned":true}`, "Pinned chat " + stoppedID},
-		{[]string{"chats", "unpin", stoppedID}, `{"pinned":false}`, "Unpinned chat " + stoppedID},
-	}
-	for _, tc := range cases {
-		patched = ""
-		stdout, stderr, code := runWith(server, tc.args...)
-		if code != 0 || patched != tc.body {
-			t.Fatalf("%v: exit %d, patched %q, stderr %q", tc.args, code, patched, stderr)
-		}
-		if !strings.Contains(stdout+stderr, tc.out) {
-			t.Fatalf("%v: stdout %q, stderr %q", tc.args, stdout, stderr)
-		}
-	}
-	stdout, _, code := runWith(server, "--json", "chats", "pin", stoppedID)
-	if code != 0 || !strings.Contains(stdout, `"request"`) {
-		t.Fatalf("--json: exit %d, stdout %q", code, stdout)
-	}
-	_, stderr, code := runWith(server, "chats", "pin", "nope")
-	if code != 2 || !strings.Contains(stderr, "not a valid id") {
-		t.Fatalf("bad id: exit %d, stderr %q", code, stderr)
-	}
-}
-
-func TestChatsPinAndUnpinRefuseAnIDThatIsNotAChat(t *testing.T) {
-	patched := false
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPatch {
-			patched = true
-		}
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"error":"chat not found","code":"not_found"}`))
-	}))
-	t.Cleanup(server.Close)
-	for _, verb := range []string{"pin", "unpin"} {
-		stdout, stderr, code := runWith(server, "chats", verb, stoppedID)
-		if code != 1 || patched || stdout != "" || !strings.Contains(stderr, stoppedID+" is not one of your chats") || !strings.Contains(stderr, "chats list") {
-			t.Fatalf("%s: exit %d, patched %v, stdout %q, stderr %q", verb, code, patched, stdout, stderr)
-		}
-	}
-}
-
-func TestChatsListForEveryoneNamesEachOwner(t *testing.T) {
-	reply := `{"chats":[{"id":"` + stoppedID + `","title":"Checkout latency","dashboard_id":null,"observation_id":null,"pinned_at":null,"created_at":"2026-01-01T00:00:00Z","last_turn_at":"2026-01-01T00:05:00Z","turns":1,"last_turn":null,"owner":{"kind":"user","name":"Grace"},"read_only":true}],"next_cursor":null}`
-	var got url.Values
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.URL.Query()
-		_, _ = w.Write([]byte(reply))
-	}))
-	t.Cleanup(server.Close)
-	stdout, stderr, code := runWith(server, "chats", "list", "--scope", "all")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if got.Get("scope") != "all" {
-		t.Fatalf("query %v lacks scope=all", got)
-	}
-	lines := strings.Split(strings.TrimSpace(stdout), "\n")
-	if !strings.Contains(lines[0], "OWNER") || !strings.Contains(lines[1], "Grace") {
-		t.Fatalf("output %q does not name the owner", stdout)
-	}
-}
-
-func TestChatsListRejectsABadIDAndALimitOverFifty(t *testing.T) {
-	for _, args := range [][]string{{"--dashboard", "nope"}, {"--observation", "nope"}, {"--limit", "51"}, {"--scope", "everyone"}} {
-		_, _, stderr, code := runAgainst(t, http.StatusOK, `{}`, append([]string{"chats", "list"}, args...)...)
-		if code != 2 {
-			t.Fatalf("%v: exit %d, stderr %q", args, code, stderr)
-		}
-	}
-}
-
-func TestChatsShowPrintsTheChatAndItsTurnsInOrder(t *testing.T) {
-	reply := `{"chat":{"id":"` + stoppedID + `","title":"Checkout latency","dashboard_id":"` + testDashboard + `","dashboard_title":"Checkout health","observation_id":null,"pinned_at":null,"created_at":"x","last_turn_at":"x","turns":2,"last_turn":null},` +
-		`"turns":[{"id":"00000000-0000-4000-8000-000000000001","state":"succeeded","prompt":"first question\nmore"},{"id":"00000000-0000-4000-8000-000000000002","state":"running","prompt":"second question"}]}`
-	call, stdout, stderr, code := runAgainst(t, http.StatusOK, reply, "chats", "show", stoppedID)
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if call.method != http.MethodGet || call.path != "/api/v1/chats/"+stoppedID {
-		t.Fatalf("got %+v", call)
-	}
-	first, second := strings.Index(stdout, "first question"), strings.Index(stdout, "second question")
-	if first < 0 || second < first || strings.Contains(stdout, "more") || !strings.Contains(stdout, testDashboard) || !strings.Contains(stdout, "Checkout health") || !strings.Contains(stdout, "Running") {
-		t.Fatalf("stdout:\n%s", stdout)
-	}
-}
-
-func TestChatsShowAndStatusNameTheThreadAnAnswerIsSharedIn(t *testing.T) {
-	shared := `"shared_thread_id":"` + testThread + `"`
-	reply := `{"chat":{"id":"` + stoppedID + `","title":"Checkout latency","dashboard_id":null,"dashboard_title":null,"observation_id":null,"pinned_at":null,"created_at":"x","last_turn_at":"x","turns":2,"last_turn":null},` +
-		`"turns":[{"id":"00000000-0000-4000-8000-000000000001","state":"succeeded","prompt":"first",` + shared + `},{"id":"00000000-0000-4000-8000-000000000002","state":"succeeded","prompt":"second","shared_thread_id":null}]}`
-	_, stdout, stderr, code := runAgainst(t, http.StatusOK, reply, "chats", "show", stoppedID)
-	if code != 0 || !strings.Contains(stdout, "Request 00000000-0000-4000-8000-000000000001 is shared in thread "+testThread) || strings.Contains(stdout, "000000000002 is shared") {
-		t.Fatalf("chats show: exit %d, stdout:\n%s\nstderr %s", code, stdout, stderr)
-	}
-
-	status := `{"request":{"id":"` + stoppedID + `","status":"succeeded","state":"succeeded","intent":"ask",` + shared + `}}`
-	_, stdout, stderr, code = runAgainst(t, http.StatusOK, status, "status", stoppedID)
-	if code != 0 || !strings.Contains(stdout, "Shared in thread  "+testThread) {
-		t.Fatalf("status: exit %d, stdout:\n%s\nstderr %s", code, stdout, stderr)
-	}
-	_, stdout, _, _ = runAgainst(t, http.StatusOK, strings.Replace(status, shared, `"shared_thread_id":null`, 1), "status", stoppedID)
-	if strings.Contains(stdout, "Shared in thread") {
-		t.Fatalf("status of an unshared run:\n%s", stdout)
-	}
-}
-
-func TestChatsArchiveDeletesTheChat(t *testing.T) {
-	call, stdout, stderr, code := runAgainst(t, http.StatusNoContent, ``, "chats", "archive", stoppedID, "--yes")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if call.method != http.MethodDelete || call.path != "/api/v1/chats/"+stoppedID || !strings.Contains(stdout+stderr, "Archived chat "+stoppedID) {
-		t.Fatalf("got %+v, stdout %q, stderr %q", call, stdout, stderr)
-	}
-	_, _, stderr, code = runAgainst(t, http.StatusNoContent, ``, "chats", "archive", "nope", "--yes")
-	if code != 2 || !strings.Contains(stderr, "not a valid id") {
-		t.Fatalf("bad id: exit %d, stderr %q", code, stderr)
-	}
-}
-
-func TestChatsArchiveAsksForYesBeforeSendingAnything(t *testing.T) {
-	call, _, stderr, code := runAgainst(t, http.StatusNoContent, ``, "chats", "archive", stoppedID)
-	if code != 2 || !strings.Contains(stderr, "--yes") || call.method != "" {
-		t.Fatalf("exit %d, call %+v, stderr %q", code, call, stderr)
-	}
-}
-
-func TestAPromptInAChatSendsChatID(t *testing.T) {
-	const created = `{"request":{"id":"` + stoppedID + `","status":"queued","state":"queued","steps":[]}}`
-	call, _, stderr, code := runAgainst(t, http.StatusAccepted, created, "--no-wait", "--chat", stoppedID, "--dashboard", testDashboard, "and the day before?")
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr)
-	}
-	if call.body != `{"chat_id":"`+stoppedID+`","dashboard_id":"`+testDashboard+`","prompt":"and the day before?"}` {
-		t.Fatalf("got %+v", call)
-	}
+func TestInvestigateAndRun(t *testing.T) {
+	t.Parallel()
+	queued := request(`,"state":"queued"`)
+	runCases(t, []cliCase{
+		{
+			name:  "investigate sends every part of the question",
+			args:  []string{"investigate", "why", "slow", "--dashboard", id2, "--panel", "p1", "--observation", id3, "--block", id4, "--at", "pos:0.5,0.5", "--from", "now-1h", "--to", "now", "--as-of", "1", "--datasource", "prom", "--model", "m", "--no-wait"},
+			calls: []call{{req: "POST observe", body: `{"prompt":"why slow","kind":"investigate","dashboard_id":"` + id2 + `","panel_id":"p1","observation_id":"` + id3 + `","block_id":"` + id4 + `","anchor":{"kind":"position","pos":{"x":0.5,"y":0.5}},"from":"now-1h","to":"now","as_of":"1","datasource_uids":["prom"],"model":"m"}`, status: 202, reply: queued}},
+			out:   id1 + "\n",
+		},
+		{name: "investigate --private asks privately", args: []string{"investigate", "q", "--private", "--observation", id3, "--no-wait"}, calls: []call{{req: "POST observe", body: `{"prompt":"q","kind":"ask","observation_id":"` + id3 + `"}`, status: 202, reply: queued}}, out: id1 + "\n"},
+		{name: "investigate needs a question", args: []string{"investigate", " "}, code: 2, err: "the question is empty\n"},
+		{name: "investigate takes a question", args: []string{"investigate"}, code: 2, err: "observe investigate takes a question\n"},
+		{name: "investigate refuses a zero timeout", args: []string{"investigate", "q", "--timeout", "0s"}, code: 2, err: "--timeout must be positive\n"},
+		{name: "investigate --panel needs --dashboard", args: []string{"investigate", "q", "--panel", "p"}, code: 2, err: "--panel needs --dashboard\n"},
+		{name: "investigate --block needs --observation", args: []string{"investigate", "q", "--block", id1}, code: 2, err: "--block needs --observation\n"},
+		{name: "investigate --from needs --to", args: []string{"investigate", "q", "--from", "now-1h"}, code: 2, err: "--from and --to go together\n"},
+		{name: "investigate --private needs one subject", args: []string{"investigate", "q", "--private"}, code: 2, err: "--private needs one of --dashboard or --observation\n"},
+		{name: "investigate refuses a bad dashboard", args: []string{"investigate", "q", "--dashboard", "d"}, code: 2, err: "\"d\" is not a valid id\n"},
+		{name: "investigate refuses a bad observation", args: []string{"investigate", "q", "--observation", "o"}, code: 2, err: "\"o\" is not a valid id\n"},
+		{name: "investigate refuses a bad block", args: []string{"investigate", "q", "--observation", id1, "--block", "b"}, code: 2, err: "\"b\" is not a valid id\n"},
+		{name: "investigate refuses a bad anchor", args: []string{"investigate", "q", "--at", "nope"}, code: 2, err: "--at: " + anchorError("nope") + "\n"},
+		{name: "investigate refuses an empty model", args: []string{"investigate", "q", "--model", ""}, code: 2, err: "--model must not be empty\n"},
+		{name: "investigate needs a key", bare: true, args: []string{"--server", "{server}", "investigate", "q"}, code: 1, err: msgSignIn + "\n"},
+		{
+			name:  "run lists the shared prompts",
+			args:  []string{"run"},
+			calls: []call{{req: "GET prompts", reply: `{"prompts":[{"name":"Checkout health","body":"b","owner":{"name":"Ada"}}]}`}},
+			out:   tab("NAME\tSHARED BY", "Checkout health\tAda"),
+		},
+		{name: "run says when there are none", args: []string{"run"}, calls: []call{{req: "GET prompts", reply: `{"prompts":[]}`}}, out: "no shared prompts yet; share one from the chat home in the web app\n"},
+		{name: "run --json prints the list", args: []string{"run", "--json"}, calls: []call{{req: "GET prompts", reply: `{"prompts":[]}`}}, out: "{reply:0}\n"},
+		{
+			name:  "run sends a named prompt",
+			args:  []string{"run", "checkout ", " health", "--model", "m", "--no-wait"},
+			calls: []call{{req: "GET prompts?name=checkout+health", reply: `{"prompts":[{"name":"Checkout health","body":"how is checkout","owner":{"name":"Ada"}}]}`}, {req: "POST observe", body: `{"prompt":"how is checkout","model":"m"}`, status: 202, reply: queued}},
+			out:   id1 + "\n",
+			err:   "Running \"Checkout health\"\n",
+		},
+		{name: "run names a missing prompt", args: []string{"run", "nope"}, calls: []call{{req: "GET prompts?name=nope", reply: `{"prompts":[]}`}}, code: 1, err: "no shared prompt named \"nope\"; run observe run to list them\n"},
+		{name: "run refuses an empty model", args: []string{"run", "x", "--model", ""}, calls: []call{{req: "GET prompts?name=x", reply: `{"prompts":[{"name":"x","body":"b"}]}`}}, code: 2, err: "--model must not be empty\n"},
+		{name: "run refuses a zero timeout", args: []string{"run", "x", "--timeout", "0s"}, code: 2, err: "--timeout must be positive\n"},
+		{name: "run reports a failing list", args: []string{"run"}, calls: []call{{req: "GET prompts", status: 500, reply: `{"error":"down","code":"internal"}`}}, code: 1, err: "down (internal)\n"},
+		{name: "run reports an unreadable list", args: []string{"run"}, calls: []call{{req: "GET prompts", reply: `[]`, loose: true}}, code: 1, err: unreadableJSON},
+		{name: "run needs a key", bare: true, args: []string{"--server", "{server}", "run"}, code: 1, err: msgSignIn + "\n"},
+	})
 }

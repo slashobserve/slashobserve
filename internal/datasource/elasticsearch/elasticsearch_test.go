@@ -1,364 +1,368 @@
 package elasticsearch_test
 
 import (
-	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"strings"
-	"sync"
 	"testing"
+	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/datasource/elasticsearch"
 )
 
-const (
-	esRoot = `{"name":"es","cluster_name":"docker-cluster","version":{"number":"8.19.4","build_flavor":"default"},"tagline":"You Know, for Search"}`
-	osRoot = `{"name":"os","cluster_name":"docker-cluster","version":{"distribution":"opensearch","number":"2.19.1","build_type":"tar"},"tagline":"The OpenSearch Project: https://opensearch.org/"}`
-
-	resolved = `{"indices":[{"name":"logs-shop-2026.11","attributes":["open"]},{"name":"logs-legacy-2026.11","attributes":["open"]}],"aliases":[{"name":"logs","indices":["logs-shop-2026.11"]}],"data_streams":[{"name":"logs-generic-default","backing_indices":[".ds-logs-generic-default-000001"],"timestamp_field":"@timestamp"}]}`
-	noIndex  = `{"indices":[],"aliases":[],"data_streams":[]}`
-)
-
-type request struct {
-	method string
-	path   string
-	params url.Values
-	header http.Header
-	body   string
-}
-
-type reply struct {
-	status int
-	body   string
-}
-
-type fakeServer struct {
-	mu       sync.Mutex
-	routes   map[string]func(request) reply
-	requests []request
-}
-
-func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-	req := request{method: r.Method, path: r.URL.Path, params: r.URL.Query(), header: r.Header.Clone(), body: string(body)}
-	f.mu.Lock()
-	f.requests = append(f.requests, req)
-	handler, ok := f.routes[r.Method+" "+r.URL.Path]
-	f.mu.Unlock()
-	if !ok {
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"error":{"root_cause":[{"type":"index_not_found_exception","reason":"no such index"}],"type":"index_not_found_exception","reason":"no such index"},"status":404}`))
-		return
-	}
-	out := handler(req)
-	if out.status == 0 {
-		out.status = http.StatusOK
-	}
-	w.WriteHeader(out.status)
-	_, _ = w.Write([]byte(out.body))
-}
-
-func (f *fakeServer) set(method, path string, handler func(request) reply) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.routes[method+" "+path] = handler
-}
-
-func (f *fakeServer) fixed(method, path string, status int, body string) {
-	f.set(method, path, func(request) reply { return reply{status: status, body: body} })
-}
-
-func (f *fakeServer) last(t *testing.T) request {
-	t.Helper()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.requests) == 0 {
-		t.Fatal("no request reached the fake server")
-	}
-	return f.requests[len(f.requests)-1]
-}
-
-func (f *fakeServer) count(path string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	n := 0
-	for _, r := range f.requests {
-		if r.path == path {
-			n++
-		}
-	}
-	return n
-}
-
-func fieldCaps(t *testing.T) string {
-	t.Helper()
-	raw, err := os.ReadFile("testdata/field_caps.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(raw)
-}
-
-func healthyServer(t *testing.T) *fakeServer {
-	t.Helper()
-	f := &fakeServer{routes: map[string]func(request) reply{}}
-	f.fixed(http.MethodGet, "/", http.StatusOK, esRoot)
-	f.fixed(http.MethodGet, "/_resolve/index/logs-*", http.StatusOK, resolved)
-	f.fixed(http.MethodPost, "/logs-*/_field_caps", http.StatusOK, fieldCaps(t))
-	f.fixed(http.MethodGet, "/logs-*/_settings", http.StatusOK, `{}`)
-	return f
-}
-
-func serve(t *testing.T, f *fakeServer, mutate ...func(*elasticsearch.Options)) *elasticsearch.Datasource {
-	t.Helper()
-	srv := httptest.NewServer(f)
-	t.Cleanup(srv.Close)
-	opts := elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: srv.URL, Index: "logs-*"}
-	for _, m := range mutate {
-		m(&opts)
-	}
-	ds, err := elasticsearch.New(opts)
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	t.Cleanup(func() { _ = ds.Close() })
-	return ds
-}
-
-func esError(typ, reason string) string {
-	return fmt.Sprintf(`{"error":{"root_cause":[{"type":%q,"reason":%q}],"type":%q,"reason":%q},"status":400}`, typ, reason, typ, reason)
-}
-
-func TestNewValidatesOptions(t *testing.T) {
-	base := elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es:9200", Index: "logs-*"}
-	with := func(m func(*elasticsearch.Options)) elasticsearch.Options {
-		o := base
-		m(&o)
-		return o
-	}
-	tests := []struct {
-		name string
+func TestNewRefusesAnUnsafeOrIncompleteConfiguration(t *testing.T) {
+	t.Parallel()
+	pw := datasource.NewSecret("pw-XQZ")
+	for name, tc := range map[string]struct {
 		opts elasticsearch.Options
 		want string
 	}{
-		{"flavor", with(func(o *elasticsearch.Options) { o.Flavor = "elastic" }), "flavor must be elasticsearch or opensearch"},
-		{"url scheme", with(func(o *elasticsearch.Options) { o.URL = "ftp://es" }), "url scheme must be http or https"},
-		{"url user info", with(func(o *elasticsearch.Options) { o.URL = "http://u:p@es:9200" }), "url must not contain user info"},
-		{"url query", with(func(o *elasticsearch.Options) { o.URL = "http://es:9200/?a=b" }), "url must not contain a query or fragment"},
-		{"index missing", with(func(o *elasticsearch.Options) { o.Index = "" }), "index is required"},
-		{"index whitespace", with(func(o *elasticsearch.Options) { o.Index = "logs *" }), "index must not contain whitespace"},
-		{"query language", with(func(o *elasticsearch.Options) { o.QueryLanguage = "sql" }), "query language must be kql or lucene"},
-		{"negative max bytes", with(func(o *elasticsearch.Options) { o.MaxResponseBytes = -1 }), "max response bytes must not be negative"},
-		{"password without user", with(func(o *elasticsearch.Options) { o.BasicAuthPassword = datasource.NewSecret("p") }), "basic auth password requires a user"},
-		{"basic and bearer", with(func(o *elasticsearch.Options) {
-			o.BasicAuthUser, o.BasicAuthPassword, o.BearerToken = "u", datasource.NewSecret("p"), datasource.NewSecret("t")
-		}), "mutually exclusive"},
-		{"bearer and api key", with(func(o *elasticsearch.Options) {
-			o.BearerToken, o.APIKey = datasource.NewSecret("t"), datasource.NewSecret("k")
-		}), "mutually exclusive"},
-		{"authorization header", with(func(o *elasticsearch.Options) { o.Headers = map[string]string{"authorization": "x"} }), "the Authorization header is set through"},
-		{"reserved header", with(func(o *elasticsearch.Options) { o.Headers = map[string]string{"content-type": "x"} }), "the Content-Type header is managed"},
-		{"invalid header", with(func(o *elasticsearch.Options) { o.Headers = map[string]string{"X A": "x"} }), "invalid header"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := elasticsearch.New(tt.opts)
-			var cfg *datasource.ConfigError
-			if !errors.As(err, &cfg) || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("New() error = %v, want a config error containing %q", err, tt.want)
-			}
-			for _, secret := range []string{"p", "t", "k"} {
-				if strings.Contains(err.Error(), `"`+secret+`"`) {
-					t.Fatalf("error %q echoes a secret", err)
-				}
-			}
-		})
-	}
-	ds, err := elasticsearch.New(with(func(o *elasticsearch.Options) { o.Flavor = elasticsearch.OpenSearch }))
-	if err != nil || ds.Type() != "opensearch" {
-		t.Fatalf("New(opensearch) = %v, %v", ds, err)
+		"flavor":           {elasticsearch.Options{Flavor: "solr", URL: "http://es:9200", Index: "logs"}, "search datasource: flavor must be elasticsearch or opensearch"},
+		"bad url":          {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es:9200/%zz", Index: "logs"}, "elasticsearch: invalid url"},
+		"scheme":           {elasticsearch.Options{Flavor: elasticsearch.OpenSearch, URL: "ftp://es", Index: "logs"}, "opensearch: url scheme must be http or https"},
+		"host":             {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://", Index: "logs"}, "elasticsearch: url requires a host"},
+		"user info":        {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://reader@es", Index: "logs"}, "elasticsearch: url must not contain user info"},
+		"query":            {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es/?a=1", Index: "logs"}, "elasticsearch: url must not contain a query or fragment"},
+		"fragment":         {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es/#", Index: "logs"}, "elasticsearch: url must not contain a query or fragment"},
+		"no index":         {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es"}, "elasticsearch: index is required"},
+		"spaced index":     {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs *"}, "elasticsearch: index must not contain whitespace"},
+		"language":         {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", QueryLanguage: "sql"}, "elasticsearch: query language must be kql or lucene"},
+		"negative bytes":   {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", MaxResponseBytes: -1}, "elasticsearch: max response bytes must not be negative"},
+		"huge bytes":       {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", MaxResponseBytes: 2 << 30}, "elasticsearch: max response bytes must not exceed 1073741824"},
+		"limits":           {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", Limits: datasource.Limits{MaxRows: -1}}, "elasticsearch: "},
+		"password alone":   {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", BasicAuthPassword: pw}, "elasticsearch: basic auth password requires a user"},
+		"two credentials":  {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", BasicAuthUser: "u", BasicAuthPassword: pw, APIKey: pw}, "elasticsearch: basic auth, bearer token and api key are mutually exclusive"},
+		"bad header":       {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", Headers: map[string]string{"X Bad": "XQZ"}}, "elasticsearch: invalid header"},
+		"header value":     {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", Headers: map[string]string{"X-Ok": "XQZ\n"}}, "elasticsearch: invalid header"},
+		"authorization":    {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", Headers: map[string]string{"authorization": "XQZ"}}, "elasticsearch: the Authorization header is set through basic auth, bearer token or api key"},
+		"reserved header":  {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "logs", Headers: map[string]string{"content-type": "text/plain"}}, "elasticsearch: the Content-Type header is managed by the datasource"},
+		"spans format":     {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "spans", Spans: "zipkin"}, "elasticsearch: "},
+		"spans time field": {elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: "http://es", Index: "spans", Spans: "jaeger", TimeField: "@timestamp"}, "elasticsearch: "},
+	} {
+		_, err := elasticsearch.New(tc.opts)
+		var cfg *datasource.ConfigError
+		if !errors.As(err, &cfg) && name != "limits" {
+			t.Errorf("%s: err = %v, want a config error", name, err)
+			continue
+		}
+		if err == nil || !strings.HasPrefix(err.Error(), tc.want) || strings.Contains(err.Error(), "XQZ") {
+			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
+		}
 	}
 }
 
-func TestRequestsCarryAcceptHeadersAndCredentials(t *testing.T) {
-	tests := []struct {
-		name   string
+func TestNewFillsTheDefaults(t *testing.T) {
+	t.Parallel()
+	d, err := elasticsearch.New(elasticsearch.Options{Flavor: elasticsearch.OpenSearch, URL: "https://os.example:9200/base/", Index: "logs-*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern, field := d.Index()
+	if d.Type() != "opensearch" || pattern != "logs-*" || field != elasticsearch.DefaultTimeField {
+		t.Errorf("type %s index %s field %s", d.Type(), pattern, field)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCredentialsAreSentOnlyInTheirHeader(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
 		mutate func(*elasticsearch.Options)
 		want   string
 	}{
-		{"api key", func(o *elasticsearch.Options) { o.APIKey = datasource.NewSecret("secret-key") }, "ApiKey secret-key"},
-		{"bearer", func(o *elasticsearch.Options) { o.BearerToken = datasource.NewSecret("tok") }, "Bearer tok"},
-		{"basic", func(o *elasticsearch.Options) { o.BasicAuthUser, o.BasicAuthPassword = "u", datasource.NewSecret("p") }, "Basic dTpw"},
-		{"none", func(*elasticsearch.Options) {}, ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := healthyServer(t)
-			ds := serve(t, f, tt.mutate, func(o *elasticsearch.Options) { o.Headers = map[string]string{"X-Team": "shop"} })
-			if err := ds.CheckHealth(context.Background()); err != nil {
-				t.Fatalf("CheckHealth: %v", err)
+		"basic": {func(o *elasticsearch.Options) {
+			o.BasicAuthUser, o.BasicAuthPassword = "reader", datasource.NewSecret("pw-XQZ")
+		}, "Basic " + base64.StdEncoding.EncodeToString([]byte("reader:pw-XQZ"))},
+		"bearer": {func(o *elasticsearch.Options) { o.BearerToken = datasource.NewSecret("tok-XQZ") }, "Bearer tok-XQZ"},
+		"apikey": {func(o *elasticsearch.Options) { o.APIKey = datasource.NewSecret("key-XQZ") }, "ApiKey key-XQZ"},
+		"none":   {func(*elasticsearch.Options) {}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t)
+			f.root = `{"error":{"type":"security_exception","reason":"bad XQZ"}}`
+			d := open(t, f, tc.mutate, func(o *elasticsearch.Options) { o.Headers = map[string]string{"X-Tenant": "shop"} })
+			if err := d.CheckHealth(t.Context()); !unreadable(err) {
+				t.Fatalf("health = %v", err)
 			}
-			req := f.last(t)
-			if req.header.Get("Authorization") != tt.want || req.header.Get("Accept") != "application/json" || req.header.Get("X-Team") != "shop" {
-				t.Fatalf("headers = %v", req.header)
-			}
-			if req.method == http.MethodPost && req.header.Get("Content-Type") != "application/json" {
-				t.Fatalf("POST without a JSON content type: %v", req.header)
+			got := f.recorded()[0].Header
+			if got.Get("Authorization") != tc.want || got.Get("X-Tenant") != "shop" || got.Get("Accept") != "application/json" {
+				t.Errorf("headers = %v", got)
 			}
 		})
 	}
 }
 
-func TestHealth(t *testing.T) {
-	tests := []struct {
-		name   string
-		mutate func(*fakeServer)
-		flavor elasticsearch.Flavor
-		want   error
-	}{
-		{"elasticsearch healthy", func(*fakeServer) {}, elasticsearch.Elasticsearch, nil},
-		{"opensearch healthy", func(f *fakeServer) { f.fixed(http.MethodGet, "/", 200, osRoot) }, elasticsearch.OpenSearch, nil},
-		{"opensearch server configured as elasticsearch", func(f *fakeServer) { f.fixed(http.MethodGet, "/", 200, osRoot) }, elasticsearch.Elasticsearch, datasource.ErrIsOpenSearch},
-		{"elasticsearch server configured as opensearch", func(*fakeServer) {}, elasticsearch.OpenSearch, datasource.ErrIsElasticsearch},
-		{"elasticsearch 7.10", func(f *fakeServer) {
-			f.fixed(http.MethodGet, "/", 200, `{"version":{"number":"7.10.2"}}`)
-		}, elasticsearch.Elasticsearch, datasource.ErrUnsupportedVersion},
-		{"elasticsearch 10", func(f *fakeServer) {
-			f.fixed(http.MethodGet, "/", 200, `{"version":{"number":"10.0.0"}}`)
-		}, elasticsearch.Elasticsearch, datasource.ErrUnsupportedVersion},
-		{"opensearch 1.3", func(f *fakeServer) {
-			f.fixed(http.MethodGet, "/", 200, `{"version":{"distribution":"opensearch","number":"1.3.20"}}`)
-		}, elasticsearch.OpenSearch, datasource.ErrUnsupportedVersion},
-		{"opensearch 3", func(f *fakeServer) {
-			f.fixed(http.MethodGet, "/", 200, `{"version":{"distribution":"opensearch","number":"3.1.0"}}`)
-		}, elasticsearch.OpenSearch, nil},
-		{"unreadable root", func(f *fakeServer) { f.fixed(http.MethodGet, "/", 200, `<html>`) }, elasticsearch.Elasticsearch, datasource.ErrUnavailable},
-		{"pattern matches nothing", func(f *fakeServer) {
-			f.fixed(http.MethodGet, "/_resolve/index/logs-*", 200, noIndex)
-		}, elasticsearch.Elasticsearch, datasource.ErrNoIndex},
-		{"concrete index missing", func(f *fakeServer) {
-			f.fixed(http.MethodGet, "/_resolve/index/logs-*", 404, `{"error":{"root_cause":[{"type":"index_not_found_exception","reason":"no such index [logs-*]"}],"type":"index_not_found_exception","reason":"no such index [logs-*]"},"status":404}`)
-		}, elasticsearch.Elasticsearch, datasource.ErrNoIndex},
-		{"time field missing", func(f *fakeServer) {
-			f.fixed(http.MethodPost, "/logs-*/_field_caps", 200, `{"indices":["a"],"fields":{"ts":{"keyword":{"type":"keyword","metadata_field":false,"searchable":true,"aggregatable":true}}}}`)
-		}, elasticsearch.Elasticsearch, datasource.ErrNoTimeField},
-		{"credentials refused", func(f *fakeServer) { f.fixed(http.MethodGet, "/", 401, `{"error":"unauthorized"}`) }, elasticsearch.Elasticsearch, datasource.ErrAuthFailed},
-		{"server down", func(f *fakeServer) { f.fixed(http.MethodGet, "/", 503, ``) }, elasticsearch.Elasticsearch, datasource.ErrUnavailable},
+func TestAnUpstreamRefusalNeverEchoesTheCredential(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"type": "security_exception", "reason": "unable to authenticate with " + r.Header.Get("Authorization")}})
+	}))
+	t.Cleanup(srv.Close)
+	d, err := elasticsearch.New(elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: srv.URL, Index: "logs", BearerToken: datasource.NewSecret("tok-XQZ")})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := healthyServer(t)
-			tt.mutate(f)
-			ds := serve(t, f, func(o *elasticsearch.Options) { o.Flavor = tt.flavor })
-			err := ds.CheckHealth(context.Background())
-			if tt.want == nil {
+	err = d.CheckHealth(t.Context())
+	if !errors.Is(err, datasource.ErrAuthFailed) || err.Error() != "datasource unavailable: authentication failed (HTTP 401)" {
+		t.Errorf("err = %v", err)
+	}
+	_, err = d.QueryRange(t.Context(), datasource.Query{Text: "*"}, r1, time.Minute)
+	if err == nil || strings.Contains(err.Error(), "XQZ") {
+		t.Errorf("query err = %v", err)
+	}
+}
+
+func TestHealthChecksTheServerTheIndexAndTheTimeField(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		flavor    elasticsearch.Flavor
+		root      string
+		resolve   string
+		timeField string
+		want      error
+		text      string
+	}{
+		"elasticsearch 8":   {elasticsearch.Elasticsearch, esRoot, "", "", nil, ""},
+		"elasticsearch 9":   {elasticsearch.Elasticsearch, `{"version":{"number":"9.1.0"}}`, "", "", nil, ""},
+		"opensearch 3":      {elasticsearch.OpenSearch, `{"version":{"number":"3.2.0","distribution":"opensearch"}}`, "", "", nil, ""},
+		"opensearch 2":      {elasticsearch.OpenSearch, `{"version":{"number":"2.19.1","distribution":"opensearch"}}`, "", "", nil, ""},
+		"is opensearch":     {elasticsearch.Elasticsearch, `{"version":{"number":"2.19.1","distribution":"opensearch"}}`, "", "", datasource.ErrIsOpenSearch, "invalid query: the server is OpenSearch"},
+		"is elasticsearch":  {elasticsearch.OpenSearch, esRoot, "", "", datasource.ErrIsElasticsearch, "invalid query: the server is Elasticsearch"},
+		"elasticsearch 7":   {elasticsearch.Elasticsearch, `{"version":{"number":"7.17.0"}}`, "", "", datasource.ErrUnsupportedVersion, "invalid query: elasticsearch 7.17.0 is not supported"},
+		"opensearch 1":      {elasticsearch.OpenSearch, `{"version":{"number":"1.3.0","distribution":"opensearch"}}`, "", "", datasource.ErrUnsupportedVersion, "invalid query: opensearch 1.3.0 is not supported"},
+		"odd version":       {elasticsearch.Elasticsearch, `{"version":{"number":"x"}}`, "", "", datasource.ErrUnsupportedVersion, ""},
+		"no version":        {elasticsearch.Elasticsearch, `{"tagline":"You Know, for Search"}`, "", "", errUnreadable, ""},
+		"no index":          {elasticsearch.Elasticsearch, esRoot, `{"indices":[]}`, "", datasource.ErrNoIndex, "invalid query: the index pattern matches no index"},
+		"unreadable index":  {elasticsearch.Elasticsearch, esRoot, `[`, "", errUnreadable, ""},
+		"missing timefield": {elasticsearch.Elasticsearch, esRoot, "", "ts", datasource.ErrNoTimeField, "invalid query: time field ts is missing or is not a date"},
+		"text timefield":    {elasticsearch.Elasticsearch, esRoot, "", "message", datasource.ErrNoTimeField, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t)
+			f.root = tc.root
+			if tc.resolve != "" {
+				f.resolve = tc.resolve
+			}
+			d := open(t, f, func(o *elasticsearch.Options) { o.Flavor, o.TimeField = tc.flavor, tc.timeField })
+			err := d.CheckHealth(t.Context())
+			if tc.want == nil {
 				if err != nil {
-					t.Fatalf("CheckHealth: %v", err)
+					t.Fatalf("health = %v", err)
 				}
 				return
 			}
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("CheckHealth error = %v, want %v", err, tt.want)
+			if !isKind(err, tc.want) || (tc.text != "" && err.Error() != tc.text) {
+				t.Errorf("health = %v, want %v %q", err, tc.want, tc.text)
 			}
 		})
 	}
 }
 
-func TestHealthReportsAConfiguredRoleThatIsMissing(t *testing.T) {
-	ds := serve(t, healthyServer(t), func(o *elasticsearch.Options) { o.Fields.Level = "severity" })
-	if err := ds.CheckHealth(context.Background()); !errors.Is(err, datasource.ErrNoRoleField) {
-		t.Fatalf("CheckHealth error = %v, want ErrNoRoleField", err)
-	}
-}
-
-func TestHealthChecksTheRequestsItSends(t *testing.T) {
-	f := healthyServer(t)
-	ds := serve(t, f)
-	if err := ds.CheckHealth(context.Background()); err != nil {
+func TestRolesAreFoundInTheMappingOrNamed(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	d := open(t, f)
+	roles, err := d.Roles(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if len(f.requests) != 4 {
-		t.Fatalf("requests = %+v", f.requests)
+	want := elasticsearch.FieldRoles{Time: "@timestamp", Message: "message", Level: "log.level", Service: "service.name", TraceID: "trace.id", SpanID: "span.id"}
+	if roles != want {
+		t.Errorf("roles = %+v", roles)
 	}
-	resolve, caps, settings := f.requests[1], f.requests[2], f.requests[3]
-	if settings.path != "/logs-*/_settings" || settings.params.Get("filter_path") != "*.settings.index.max_result_window" {
-		t.Fatalf("settings request = %+v", settings)
+	m, err := d.Mapping(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if resolve.params.Get("expand_wildcards") != "open" {
-		t.Fatalf("resolve params = %v", resolve.params)
+	if m.Window != 500 || !m.IsDate("@timestamp") || !m.IsDate("event.ingested") || m.IsDate("message") || m.Fields["message"].Keyword != "message.keyword" || !m.Fields["event.sequence"].Conflict || m.Fields["event.sequence"].Kind != elasticsearch.KindKeyword {
+		t.Errorf("mapping = %+v", m)
 	}
-	if caps.params.Get("fields") != "*" || caps.params.Get("ignore_unavailable") != "true" || caps.params.Get("allow_no_indices") != "true" {
-		t.Fatalf("field caps params = %v", caps.params)
+	for _, name := range m.Names() {
+		if strings.HasPrefix(name, "_") {
+			t.Errorf("metadata field %s is in the mapping", name)
+		}
 	}
-	if caps.body != `{"index_filter":{"range":{"@timestamp":{"gte":"now-7d"}}}}` {
-		t.Fatalf("field caps body = %s", caps.body)
+	if again, _ := d.Mapping(t.Context()); again != m {
+		t.Error("the mapping was fetched twice within its lifetime")
+	}
+
+	named := open(t, newFake(t), func(o *elasticsearch.Options) {
+		o.Fields = elasticsearch.FieldRoles{Message: "error.stack_trace", Level: "tags", Service: "host.ip", TraceID: "labels", SpanID: "http.response.status_code"}
+	})
+	roles, err = named.Roles(t.Context())
+	if err != nil || roles.Message != "error.stack_trace" || roles.Level != "tags" || roles.SpanID != "http.response.status_code" {
+		t.Errorf("named roles = %+v %v", roles, err)
+	}
+	missing := open(t, newFake(t), func(o *elasticsearch.Options) { o.Fields.Level = "severity" })
+	if _, err := missing.Roles(t.Context()); !errors.Is(err, datasource.ErrNoRoleField) || err.Error() != "invalid query: field severity is not in the mapping" {
+		t.Errorf("missing role = %v", err)
 	}
 }
 
-func TestStatusError(t *testing.T) {
-	tests := []struct {
-		name   string
+func TestTheMappingFallsBackToEveryIndexAndToTheDefaultWindow(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.fieldCaps = []string{`{"fields":{}}`, `{"fields":{"@timestamp":{"date":{"type":"date","searchable":true,"aggregatable":true}},"weird":{"geo_point":{"type":"geo_point"}},"blank":{}}}`}
+	f.settings = reply{403, `{"error":"no"}`}
+	d := open(t, f)
+	m, err := d.Mapping(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Window != 10000 || len(m.Fields) != 2 || m.Fields["weird"].Kind != elasticsearch.KindOther {
+		t.Errorf("mapping = %+v", m)
+	}
+	var caps []call
+	for _, c := range f.recorded() {
+		if strings.HasSuffix(c.Path, "/_field_caps") {
+			caps = append(caps, c)
+		}
+	}
+	if len(caps) != 2 || caps[0].Path != "/logs-*/_field_caps" || jsonOf(t, caps[0].Body) != `{"index_filter":{"range":{"@timestamp":{"gte":"now-7d"}}}}` || caps[1].Body != nil {
+		t.Errorf("field caps calls = %+v", caps)
+	}
+	if !strings.Contains(caps[0].Query, "fields=%2A") || !strings.Contains(caps[0].Query, "ignore_unavailable=true") {
+		t.Errorf("query = %s", caps[0].Query)
+	}
+
+	for name, settings := range map[string]string{"not json": `[`, "no number": `{"a":{"settings":{"index":{"max_result_window":"lots"}}}}`} {
+		g := newFake(t)
+		g.settings = reply{200, settings}
+		m, err := open(t, g).Mapping(t.Context())
+		if err != nil || m.Window != 10000 {
+			t.Errorf("%s: window = %v %v", name, m, err)
+		}
+	}
+	for name, caps := range map[string]string{"not json": `[`, "no fields": `{}`, "not an object": `{"fields":{"a":[]}}`, "bad capability": `{"fields":{"a":{"keyword":[]}}}`} {
+		g := newFake(t)
+		g.fieldCaps = []string{caps}
+		if _, err := open(t, g).Mapping(t.Context()); !unreadable(err) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestAWideMappingIsTruncated(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString(`{"fields":{"@timestamp":{"date":{"type":"date"}}`)
+	for i := range 5001 {
+		b.WriteString(`,"f` + itoa(10000+i) + `":{"keyword":{"type":"keyword","aggregatable":true}}`)
+	}
+	b.WriteString(`}}`)
+	f := newFake(t)
+	f.fieldCaps = []string{b.String()}
+	m, err := open(t, f).Mapping(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.Truncated || len(m.Fields) != 5000 {
+		t.Errorf("truncated %v with %d fields", m.Truncated, len(m.Fields))
+	}
+}
+
+func TestUpstreamErrorsMapToKindsWithoutAddresses(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
 		status int
 		body   string
 		want   error
 		text   string
 	}{
-		{"forbidden", 403, `{"error":{"type":"security_exception","reason":"forbidden"}}`, datasource.ErrAuthFailed, "authentication failed (HTTP 403)"},
-		{"index not found", 404, esError("index_not_found_exception", "no such index [logs-*]"), datasource.ErrNoIndex, "no such index [logs-*]"},
-		{"parsing exception", 400, esError("parsing_exception", "[match] unknown token"), datasource.ErrInvalidQuery, "[match] unknown token"},
-		{"search phase with a query shard root cause", 400, `{"error":{"root_cause":[{"type":"query_shard_exception","reason":"Failed to parse query [foo:]"}],"type":"search_phase_execution_exception","reason":"all shards failed"},"status":400}`, datasource.ErrInvalidQuery, "Failed to parse query [foo:]"},
-		{"too many buckets", 400, esError("too_many_buckets_exception", "Trying to create too many buckets"), datasource.ErrLimitExceeded, "Trying to create too many buckets"},
-		{"too many buckets as 500", 500, esError("too_many_buckets_exception", "Trying to create too many buckets"), datasource.ErrLimitExceeded, "Trying to create too many buckets"},
-		{"circuit breaking", 429, esError("circuit_breaking_exception", "[parent] Data too large"), datasource.ErrLimitExceeded, "[parent] Data too large"},
-		{"rejected execution", 429, esError("es_rejected_execution_exception", "rejected execution of search"), datasource.ErrUnavailable, "rate limited by upstream"},
-		{"request timeout", 408, ``, datasource.ErrTimeout, "query timed out"},
-		{"gateway timeout", 504, `upstream timed out`, datasource.ErrTimeout, "upstream timed out"},
-		{"bad gateway", 502, `<html>bad gateway</html>`, datasource.ErrUnavailable, "<html>bad gateway</html>"},
-		{"unavailable", 503, `{"error":{"type":"master_not_discovered_exception","reason":null}}`, datasource.ErrUnavailable, "upstream returned HTTP 503"},
-		{"reason naming an address is replaced", 400, esError("illegal_argument_exception", "node 10.0.0.1:9200 refused"), datasource.ErrInvalidQuery, "query rejected by the datasource"},
-		{"plain 400", 400, `{"error":{"type":"action_request_validation_exception","reason":"Validation Failed: 1: index is missing;"}}`, datasource.ErrInvalidQuery, "Validation Failed: 1: index is missing;"},
-		{"string error", 405, `{"error":"Incorrect HTTP method for uri [/] and method [PUT]"}`, datasource.ErrUnavailable, "Incorrect HTTP method for uri [/] and method [PUT]"},
-		{"index name and exception class are left out", 400, esError("query_shard_exception", "[.ds-logs-demo-shop-2026.11.18-000001][0] org.apache.lucene.queryparser.classic.ParseException: Cannot parse 'a:(': Encountered EOF"), datasource.ErrInvalidQuery, "Cannot parse 'a:(': Encountered EOF"},
-		{"a bare exception name is left out", 400, esError("parsing_exception", "QueryShardException: failed to create query"), datasource.ErrInvalidQuery, "failed to create query"},
-		{"long reason is capped", 400, esError("parsing_exception", strings.Repeat("x", 600)), datasource.ErrInvalidQuery, strings.Repeat("x", 512)},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := healthyServer(t)
-			f.fixed(http.MethodGet, "/", tt.status, tt.body)
-			err := serve(t, f).CheckHealth(context.Background())
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("error = %v, want %v", err, tt.want)
-			}
-			var up *datasource.UpstreamError
-			if !errors.As(err, &up) || up.Message != tt.text {
-				t.Fatalf("message = %q, want %q", err, tt.text)
+		"forbidden":     {403, `{}`, datasource.ErrAuthFailed, "datasource unavailable: authentication failed (HTTP 403)"},
+		"no index":      {404, `{"error":{"type":"index_not_found_exception","reason":"no such index [logs-2026.11.06]"}}`, datasource.ErrNoIndex, "invalid query: no such index"},
+		"buckets":       {503, `{"error":{"type":"search_phase_execution_exception","reason":"x","root_cause":[{"type":"too_many_buckets_exception","reason":""}]}}`, datasource.ErrLimitExceeded, "query limit exceeded: x"},
+		"breaker":       {429, `{"error":{"type":"circuit_breaking_exception","reason":"[parent] Data too large"}}`, datasource.ErrLimitExceeded, "query limit exceeded: [parent] Data too large"},
+		"parse":         {400, `{"error":{"type":"x_content_parse_exception","reason":"[1:9] org.elasticsearch.common.ParsingException: unknown query [mtch]"}}`, datasource.ErrInvalidQuery, "invalid query: [1:9] unknown query [mtch]"},
+		"shard":         {500, `{"error":{"type":"search_phase_execution_exception","reason":"all shards failed","root_cause":[{"type":"query_shard_exception","reason":"[.ds-logs-2026.11.06-000001][0] failed to create query"}]}}`, datasource.ErrInvalidQuery, "invalid query: failed to create query"},
+		"rate":          {429, `{"error":"slow down"}`, datasource.ErrUnavailable, "datasource unavailable: rate limited by upstream"},
+		"timeout":       {504, `gateway timeout`, datasource.ErrTimeout, "query timed out: gateway timeout"},
+		"request time":  {408, ``, datasource.ErrTimeout, "query timed out"},
+		"bad request":   {400, `{"error":"bad thing"}`, datasource.ErrInvalidQuery, "invalid query: bad thing"},
+		"names address": {502, `{"error":"connect to 10.1.2.3:9200 refused"}`, datasource.ErrUnavailable, "datasource unavailable: upstream returned HTTP 502"},
+		"odd error":     {500, `{"error":[1]}`, datasource.ErrUnavailable, "datasource unavailable: upstream returned HTTP 500"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFake(t)
+			f.answer(tc.status, tc.body)
+			_, err := open(t, f).QueryInstant(t.Context(), datasource.Query{Text: "*"}, r1)
+			if !errors.Is(err, tc.want) || err.Error() != tc.text {
+				t.Errorf("err = %v, want %v %q", err, tc.want, tc.text)
 			}
 		})
 	}
 }
 
-func TestOversizedResponseIsRefused(t *testing.T) {
-	f := healthyServer(t)
-	f.fixed(http.MethodGet, "/", 200, strings.Repeat(" ", 2000)+esRoot)
-	ds := serve(t, f, func(o *elasticsearch.Options) { o.MaxResponseBytes = 1024 })
-	if err := ds.CheckHealth(context.Background()); !errors.Is(err, datasource.ErrLimitExceeded) {
-		t.Fatalf("error = %v, want ErrLimitExceeded", err)
+func TestAResponseLargerThanTheLimitIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newFake(t)
+	f.answer(200, hitsJSON(1, "eq", `{"_id":"a","_source":{"message":"`+strings.Repeat("x", 600)+`"}}`))
+	d := open(t, f, func(o *elasticsearch.Options) { o.MaxResponseBytes = 4096 })
+	_, err := d.QueryInstant(t.Context(), datasource.Query{Text: "*"}, r1)
+	if !errors.Is(err, datasource.ErrLimitExceeded) {
+		t.Fatalf("small = %v", err)
+	}
+	d = open(t, f, func(o *elasticsearch.Options) { o.MaxResponseBytes = 2000 })
+	_, err = d.QueryInstant(t.Context(), datasource.Query{Text: "*"}, r1)
+	if !errors.Is(err, datasource.ErrLimitExceeded) || err.Error() != "query limit exceeded: response larger than 2000 bytes" {
+		t.Errorf("err = %v", err)
 	}
 }
 
-func TestRedirectsAreNotFollowed(t *testing.T) {
-	f := healthyServer(t)
-	f.set(http.MethodGet, "/", func(request) reply { return reply{status: http.StatusFound, body: ""} })
-	if err := serve(t, f).CheckHealth(context.Background()); !errors.Is(err, datasource.ErrUnavailable) {
-		t.Fatalf("error = %v, want ErrUnavailable", err)
+func TestAnUnreachableOrSlowStoreIsUnavailableOrTimedOut(t *testing.T) {
+	t.Parallel()
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+	d, err := elasticsearch.New(elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: closed.URL, Index: "logs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CheckHealth(t.Context()); !errors.Is(err, datasource.ErrUnavailable) || strings.Contains(err.Error(), "127.0.0.1") {
+		t.Errorf("closed = %v", err)
+	}
+
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(release); slow.Close() })
+	d, err = elasticsearch.New(elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: slow.URL, Index: "logs", Limits: datasource.Limits{Timeout: 50 * time.Millisecond}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CheckHealth(t.Context()); !errors.Is(err, datasource.ErrTimeout) {
+		t.Errorf("slow = %v", err)
+	}
+}
+
+func TestARedirectIsNotFollowed(t *testing.T) {
+	t.Parallel()
+	target := newFake(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	d, err := elasticsearch.New(elasticsearch.Options{Flavor: elasticsearch.Elasticsearch, URL: srv.URL, Index: "logs", HTTPClient: &http.Client{}, BearerToken: datasource.NewSecret("tok-XQZ")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CheckHealth(t.Context()); !errors.Is(err, datasource.ErrUnavailable) {
+		t.Errorf("health = %v", err)
+	}
+	if n := len(target.recorded()); n != 0 {
+		t.Errorf("the redirect was followed with %d calls", n)
 	}
 }

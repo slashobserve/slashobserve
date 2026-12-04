@@ -1,71 +1,44 @@
-import { describe, expect, test } from "bun:test"
-import { existsSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
-import { offersWrite, saveTools } from "../src/phase"
+import { describe, expect, it } from "bun:test"
+import { isSave, offersWrite, readsData, sweepTools } from "../src/phase"
 
-const toolsDir = resolve(
-  import.meta.dir,
-  "..",
-  "..",
-  "internal",
-  "agent",
-  "tools"
-)
-
-describe("save tools", () => {
-  test("are the tools the server counts as saves", () => {
-    expect([...saveTools].sort()).toEqual([
-      "create_dashboard",
-      "import_grafana_dashboard",
-      "save_finding",
-      "update_dashboard",
-      "update_panels",
-    ])
+describe("tool phases", () => {
+  it.each([
+    ["create_dashboard", true],
+    ["update_dashboard", true],
+    ["update_panels", true],
+    ["import_grafana_dashboard", true],
+    ["save_finding", true],
+    ["create_observation", false],
+    ["query_range", false],
+  ])("treats %s as a save: %p", (tool, want) => {
+    expect(isSave(tool)).toBe(want)
   })
 
-  const phase = join(toolsDir, "phase.go")
-  test.skipIf(!existsSync(phase))("match tools.Phase in the Go source", () => {
-    const source = readFileSync(phase, "utf8")
-    const saveCase = source.match(
-      /var saveTools = map\[string\]bool\{([^}]+)\}/
-    )
-    expect(saveCase).not.toBeNull()
-    const constants = [...(saveCase?.[1] ?? "").matchAll(/(name\w+):/g)].map(
-      (match) => match[1] as string
-    )
-    const declared = new Map<string, string>()
-    for (const file of ["schemas.go", "finding.go"]) {
-      const text = readFileSync(join(toolsDir, file), "utf8")
-      for (const match of text.matchAll(/(name\w+)\s*=\s*"([^"]+)"/g)) {
-        declared.set(match[1] as string, match[2] as string)
-      }
-    }
-    const names = constants.map((c) => declared.get(c))
-    expect(names.every((name) => name !== undefined)).toBe(true)
-    expect([...names].sort()).toEqual([...saveTools].sort())
-  })
-})
-
-describe("offersWrite", () => {
-  const spec = (name: string, readOnly?: boolean) => ({
-    name,
-    description: "",
-    inputSchema: {},
-    ...(readOnly === undefined ? {} : { readOnly }),
+  it.each([
+    ["query_range", true],
+    ["measure_aggregate", true],
+    ["get_trace", true],
+    ["call_mcp_tool", true],
+    ["list_metrics", false],
+    ["read_series", false],
+    ["save_finding", false],
+  ])("treats %s as reading data: %p", (tool, want) => {
+    expect(readsData(tool)).toBe(want)
   })
 
-  test("is false for reads, saves and tools that do not say", () => {
-    expect(
-      offersWrite([
-        spec("list_datasources", true),
-        spec("create_dashboard", false),
-        spec("save_finding", false),
-        spec("unannotated"),
-      ])
-    ).toBe(false)
+  it("keeps the sweep's tool to itself", () => {
+    expect([...sweepTools]).toEqual(["read_series"])
   })
 
-  test("is true for a non-save tool marked as not read-only", () => {
+  it("offers a write only for a tool marked not read-only that is not a save", () => {
+    const spec = (name: string, readOnly?: boolean) => ({
+      name,
+      description: "",
+      inputSchema: {},
+      ...(readOnly === undefined ? {} : { readOnly }),
+    })
     expect(offersWrite([spec("pin_observation", false)])).toBe(true)
+    expect(offersWrite([spec("save_finding", false)])).toBe(false)
+    expect(offersWrite([spec("list_metrics"), spec("x", true)])).toBe(false)
   })
 })

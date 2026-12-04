@@ -71,21 +71,6 @@ export function versionLabel(
     : `${day} ${time}`
 }
 
-export function versionText(
-  version: VersionTimes,
-  now: Date,
-  zone?: string
-): string {
-  const day = dayWord(windowEnd(version), now, zone)
-  const window =
-    version.from === null || version.to === null
-      ? "no window"
-      : clockRange(version.from, version.to, zone)
-  return version.as_of === null
-    ? `${day} · ${window}`
-    : `${day} · ${window}, replayed`
-}
-
 export function newestWindowFirst<T extends VersionTimes>(
   versions: readonly T[]
 ): T[] {

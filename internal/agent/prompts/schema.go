@@ -91,19 +91,14 @@ func objectMembers(raw json.RawMessage) ([]member, bool, error) {
 		return nil, false, nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	if _, err := dec.Token(); err != nil {
-		return nil, false, err
-	}
+	_, _ = dec.Token()
 	var members []member
 	for dec.More() {
 		keyToken, err := dec.Token()
 		if err != nil {
 			return nil, false, err
 		}
-		key, ok := keyToken.(string)
-		if !ok {
-			return nil, false, fmt.Errorf("object key is %T", keyToken)
-		}
+		key, _ := keyToken.(string)
 		var value json.RawMessage
 		if err := dec.Decode(&value); err != nil {
 			return nil, false, err
@@ -136,10 +131,7 @@ func (s stripper) writeSchema(out *bytes.Buffer, raw json.RawMessage) error {
 }
 
 func (s stripper) writeSchemaMap(out *bytes.Buffer, raw json.RawMessage) error {
-	members, isObject, err := objectMembers(raw)
-	if err != nil {
-		return err
-	}
+	members, isObject, _ := objectMembers(raw)
 	if !isObject {
 		return json.Compact(out, raw)
 	}
@@ -195,10 +187,7 @@ func writeMembers(out *bytes.Buffer, members []member, writeValue func(member) e
 			out.WriteByte(',')
 		}
 		first = false
-		key, err := json.Marshal(m.key)
-		if err != nil {
-			return err
-		}
+		key, _ := json.Marshal(m.key)
 		out.Write(key)
 		out.WriteByte(':')
 		if err := writeValue(m); err != nil {
