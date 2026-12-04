@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
@@ -131,7 +133,6 @@ func TestLoginReportsAConfigDirectoryItCannotCreate(t *testing.T) {
 }
 
 func TestAnInterruptStopsTheWait(t *testing.T) {
-	ndjson := map[string]string{"Content-Type": "application/x-ndjson"}
 	for _, c := range []cliCase{
 		{
 			name:  "for a run",
@@ -151,14 +152,6 @@ func TestAnInterruptStopsTheWait(t *testing.T) {
 			name:  "for the activity stream",
 			args:  []string{"activity", "--follow"},
 			calls: []call{{req: "GET activity?limit=20", reply: `{"activity":[],"next_cursor":null}`}, {req: "GET activity/stream", interrupt: true, loose: true}},
-		},
-		{
-			name:  "for an audit export",
-			args:  []string{"audit", "export"},
-			calls: []call{{req: "GET audit/export?format=ndjson", header: ndjson, reply: "{\"a\":1}\n", loose: true, interrupt: true}},
-			code:  1,
-			out:   "{\"a\":1}\n",
-			err:   "interrupted\n",
 		},
 		{
 			name: "for the services of every datasource",
@@ -234,5 +227,25 @@ func TestAnInterruptStopsLogsTailBetweenPolls(t *testing.T) {
 	code := Main([]string{"--server", f.srv.URL, "--token", testKey, "logs", "x", "--datasource", "loki", "--tail"}, IO{In: strings.NewReader(""), Out: out, Err: &errOut}, "test")
 	if code != 0 || out.String() != "1970-01-01T00:00:01.000Z  one\n" || errOut.Len() != 0 {
 		t.Errorf("logs --tail = %d\n%s%s", code, out.String(), errOut.String())
+	}
+}
+
+func TestAnInterruptStopsAnAuditExportAfterTheLinesItHasWritten(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/audit/export" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		_, _ = io.WriteString(w, "{\"a\":1}\n")
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	out := &interruptAfter{line: "{\"a\":1}\n"}
+	var errOut bytes.Buffer
+	code := Main([]string{"--server", srv.URL, "--token", testKey, "audit", "export"}, IO{In: strings.NewReader(""), Out: out, Err: &errOut}, "test")
+	if code != 1 || out.String() != "{\"a\":1}\n" || errOut.String() != "interrupted\n" {
+		t.Errorf("audit export = %d\n%s%s", code, out.String(), errOut.String())
 	}
 }
