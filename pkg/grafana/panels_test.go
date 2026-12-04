@@ -138,8 +138,8 @@ func TestPanelTitlesDropHiddenCharactersAndControlsBecomeSpaces(t *testing.T) {
 	runImports(t, []importCase{
 		{name: "a tab, a joiner and a blank braille pattern", raw: panelWith(t, `{"title":"a\tb\u200dc\u2800d"}`),
 			at: map[string]string{"/panels/0/title": "\"a b\u200dcd\""}},
-		{name: "a data point count past the float range is left out", raw: []byte(`{"title":"D","panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"maxDataPoints":1e400,"datasource":{"type":"prometheus","uid":"p"},"targets":[{"refId":"A","expr":"up"}]}]}`),
-			lines: []string{"panels[0] stat imported"},
+		{name: "a data point count past the float range is reported", raw: []byte(`{"title":"D","panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"maxDataPoints":1e400,"datasource":{"type":"prometheus","uid":"p"},"targets":[{"refId":"A","expr":"up"}]}]}`),
+			lines: []string{"panels[0] stat partial: Only 10 to 11000 data points are supported. [maxDataPoints]"},
 			at:    map[string]string{"/panels/0/maxDataPoints": "<missing>"}},
 	})
 }

@@ -1180,10 +1180,13 @@ func (b *panelBuild) convertPanelTimes() {
 }
 
 func (b *panelBuild) convertMaxDataPoints(v any) {
+	if v == nil {
+		return
+	}
 	f, ok := numberValue(v)
 	switch {
-	case !ok || f == 0, b.typ == spec.Geomap && f == 1:
-	case f != math.Trunc(f) || f < minDataPoints || f > maxDataPoints:
+	case ok && (f == 0 || b.typ == spec.Geomap && f == 1):
+	case !ok || f != math.Trunc(f) || f < minDataPoints || f > maxDataPoints:
 		b.partial("maxDataPoints", "Only 10 to 11000 data points are supported.")
 	default:
 		b.panel.MaxDataPoints = int(f)
