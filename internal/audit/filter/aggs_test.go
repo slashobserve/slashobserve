@@ -109,6 +109,7 @@ func TestAggregationsOutsideWhatTheSQLCanAnswerAreRefused(t *testing.T) {
 		{agg(`{"percentiles":{"field":"status","percents":[]}}`), 9, 12, `percents must be a list of 1 to 20 numbers between 0 and 100`},
 		{agg(`{"percentiles":{"field":"status","percents":[101]}}`), 9, 12, `percents must be a list of 1 to 20 numbers between 0 and 100`},
 		{agg(`{"percentiles":{"field":"status","percents":["5"]}}`), 9, 12, `percents must be a list of 1 to 20 numbers between 0 and 100`},
+		{agg(`{"percentiles":{"field":"status","tdigest":{}}}`), 46, 55, `unsupported key "tdigest" in percentiles x; supported: field, percents, keyed`},
 		{agg(`{"cardinality":{"field":"status","missing":1}}`), 46, 55, `unsupported key "missing" in cardinality x; supported: field, precision_threshold`},
 		{`{"aggs":{"a":{"terms":{"field":"status"}},"b":{"terms":{"field":"action"}}}}`, 42, 45, `one bucket aggregation per level; "b" is the second`},
 		{`{"aggs":{"a":{"terms":{"field":"status"},"aggs":{"m":{"avg":{"field":"status"}},"b":{"terms":{"field":"action"}}}}}}`, 49, 52, `put the metric "m" inside the innermost bucket aggregation`},
