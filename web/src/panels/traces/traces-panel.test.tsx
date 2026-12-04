@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from "@testing-library/react"
+import { useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { WireFrame } from "@/dashboards/queries"
@@ -297,5 +298,196 @@ describe("trace view", () => {
     expect(screen.getByRole("link", { name: "other" })).toBeInTheDocument()
     expect(screen.getByText("s1")).toBeInTheDocument()
     expect(screen.getByText("batch")).toBeInTheDocument()
+  })
+})
+
+describe("long trace view", () => {
+  const ids = Array.from({ length: 300 }, (_, i) => `s${String(i)}`)
+  const panel = traces()
+  const model = traceModel(
+    prepareFrames(panel, [
+      frame([
+        str(
+          "traceID",
+          ids.map(() => "long")
+        ),
+        str("spanID", ids),
+        str(
+          "parentSpanID",
+          ids.map((id) => (id === "s0" ? null : "s0"))
+        ),
+        str(
+          "operationName",
+          ids.map((id) => (id === "s5" ? "" : `op ${id}`))
+        ),
+        str(
+          "serviceName",
+          ids.map((_, i) => `svc${String(i % 7)}`)
+        ),
+        num(
+          "startTime",
+          ids.map((_, i) => t0 + i)
+        ),
+        num(
+          "duration",
+          ids.map((id) => (id === "s0" ? 400 : 1))
+        ),
+      ]),
+    ]),
+    createFieldResolver(panel)
+  )
+  if (model.reason !== null) throw new Error(model.reason)
+
+  function scroller() {
+    const list = tree().closest<HTMLElement>(".overflow-auto")
+    if (list === null) throw new Error("no scroll container")
+    return list
+  }
+
+  const view = (props: Partial<Parameters<typeof TraceView>[0]> = {}) => {
+    return renderRouted(
+      <TraceView
+        model={model}
+        filters={spanFilters({})}
+        zone="UTC"
+        width={800}
+        height={320}
+        attributes="inline"
+        openId={null}
+        onOpenIdChange={vi.fn()}
+        {...props}
+      />
+    )
+  }
+
+  it("draws only the rows near the scroll position", async () => {
+    await view()
+    const list = scroller()
+    const before = within(tree()).getAllByRole("treeitem")
+    expect(before.length).toBeLessThan(300)
+    expect(before[0]).toHaveTextContent("op s0")
+    list.scrollTop = 32 * 150
+    fireEvent.scroll(list)
+    const after = within(tree()).getAllByRole("treeitem")
+    expect(after[0]).not.toHaveTextContent("op s0")
+    expect(
+      within(tree()).getByRole("button", { name: "svc3 op s150" })
+    ).toBeInTheDocument()
+  })
+
+  it("scrolls to a span opened far down the list", async () => {
+    await view({ openId: "s250" })
+    const list = scroller()
+    expect(list.scrollTop).toBe(250 * 32 - 160)
+  })
+
+  it("names a span without an operation by its id", async () => {
+    await view({ attributes: "external" })
+    expect(
+      within(tree()).getByRole("button", { name: "svc5 s5" })
+    ).toBeInTheDocument()
+  })
+
+  it("dims spans that do not match a highlighted search", async () => {
+    await view({
+      filters: spanFilters({ spanSearch: "svc3" }),
+      highlighted: new Set(["s3"]),
+    })
+    expect(within(tree()).getByText("svc3", { selector: "mark" })).toBeVisible()
+  })
+})
+
+describe("trace view keyboard", () => {
+  const panel = traces()
+  const model = traceModel(
+    prepareFrames(panel, [spans("t1")]),
+    createFieldResolver(panel)
+  )
+  if (model.reason !== null) throw new Error(model.reason)
+
+  const Viewer = () => {
+    const [openId, setOpenId] = useState<string | null>(null)
+    return (
+      <TraceView
+        model={model}
+        filters={spanFilters({})}
+        zone="UTC"
+        width={800}
+        height={600}
+        attributes="inline"
+        openId={openId}
+        onOpenIdChange={setOpenId}
+        fold={foldGroups(model.spans, foldThreshold)}
+      />
+    )
+  }
+
+  function item(name: RegExp) {
+    return within(tree()).getByRole("treeitem", { name })
+  }
+
+  function press(target: Element, key: string, init: object = {}) {
+    fireEvent.keyDown(target, { key, ...init })
+  }
+
+  it("opens, closes, folds and moves through rows from the keyboard", async () => {
+    await renderRouted(<Viewer />)
+    const root = item(/^frontend root/)
+    press(root, "Enter")
+    expect(root).toHaveAttribute("aria-selected", "true")
+    press(root, "Escape")
+    expect(root).toHaveAttribute("aria-selected", "false")
+    press(root, "Escape")
+    press(root, "j")
+    expect(item(/^auth auth/)).toHaveFocus()
+    press(item(/^auth auth/), "k")
+    expect(root).toHaveFocus()
+    press(root, "ArrowUp")
+    expect(root).toHaveFocus()
+    press(root, "ArrowLeft")
+    expect(within(tree()).getAllByRole("treeitem")).toHaveLength(1)
+    press(item(/^frontend root/), "ArrowLeft")
+    press(item(/^frontend root/), "ArrowRight")
+    expect(within(tree()).getAllByRole("treeitem").length).toBeGreaterThan(1)
+    press(item(/^frontend root/), "ArrowRight")
+    press(item(/^auth auth/), "ArrowLeft")
+    press(item(/^auth auth/), "ArrowRight")
+    const fold = item(/^SELECT, 60 folded spans/)
+    press(fold, "ArrowLeft")
+    press(fold, "ArrowRight")
+    expect(fold).toHaveAttribute("aria-expanded", "true")
+    press(fold, "ArrowRight")
+    press(fold, "ArrowLeft")
+    expect(fold).toHaveAttribute("aria-expanded", "false")
+    press(fold, "Enter")
+    expect(fold).toHaveAttribute("aria-expanded", "true")
+    press(fold, "Enter")
+    expect(fold).toHaveAttribute("aria-expanded", "false")
+  })
+
+  it("leaves keys with a modifier or of other kinds alone", async () => {
+    await renderRouted(<Viewer />)
+    const root = item(/^frontend root/)
+    press(root, "Enter", { ctrlKey: true })
+    press(root, "x")
+    press(tree(), "Enter")
+    expect(root).toHaveAttribute("aria-selected", "false")
+  })
+
+  it("closes the open span when its fold closes", async () => {
+    await renderRouted(<Viewer />)
+    const fold = item(/^SELECT, 60 folded spans/)
+    press(fold, "Enter")
+    press(
+      must(within(tree()).getAllByRole("treeitem", { name: /^db SELECT/ })[0]),
+      "Enter"
+    )
+    expect(
+      within(tree()).getAllByRole("treeitem", { selected: true })
+    ).toHaveLength(1)
+    press(item(/^SELECT, 60 folded spans/), "Enter")
+    expect(
+      within(tree()).queryAllByRole("treeitem", { selected: true })
+    ).toHaveLength(0)
   })
 })
