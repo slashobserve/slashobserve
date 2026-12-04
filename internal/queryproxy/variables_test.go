@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,6 +156,19 @@ func TestQueryVariableValuesAreCachedPerQueryAndRange(t *testing.T) {
 	}
 	if _, _, err := r.VariableValues(viewer(), d, "f", hour, nil, datasource.QueryUser{}); err == nil {
 		t.Error("a failing fetch was not reported")
+	}
+	chained := dash(nil,
+		spec.Variable{Name: "c", Type: spec.CustomVariable, IncludeAll: true, Multi: true, Options: spec.PlainOptions("x", "y")},
+		spec.Variable{Name: "of", Type: spec.QueryVariable, Datasource: "prom", Query: "of $c"},
+	)
+	before := len(prom.seen())
+	for _, c := range []Selection{{Values: []string{"x"}}, {Values: []string{"y"}}, {All: true}, {Values: []string{"x"}}} {
+		if _, _, err := r.VariableValues(viewer(), chained, "of", hour, map[string]Selection{"c": c}, datasource.QueryUser{}); err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+	}
+	if n := len(prom.seen()) - before; n != 3 {
+		t.Errorf("%d upstream calls, want one per selection of the earlier variable", n)
 	}
 }
 
@@ -471,5 +485,64 @@ func TestCheckAccessResolvesOnlyWhatTheCallerCanRead(t *testing.T) {
 	}
 	if err := r.CheckVariableAccess(viewer(), d, "v", map[string]Selection{"ds": {Values: []string{"secret"}}}); !errors.Is(err, datasource.ErrNotVisible) {
 		t.Errorf("a picked restricted datasource: %v", err)
+	}
+}
+
+func TestSelectionsAreCheckedAgainstWhatTheirVariablesRead(t *testing.T) {
+	t.Parallel()
+	r, prom := varsRunner(t)
+	c := spec.Variable{Name: "c", Type: spec.CustomVariable, Options: spec.PlainOptions("x", "y")}
+	cases := []struct {
+		name  string
+		vars  []spec.Variable
+		given map[string]Selection
+		want  string
+	}{
+		{"a default outside the options", []spec.Variable{{Name: "c", Type: spec.CustomVariable, Options: spec.PlainOptions("x"), Default: &spec.Selection{Values: []string{"z"}}}}, nil,
+			`invalid request: variable "c" has a value that is not one of its options`},
+		{"filters on an undeclared datasource variable", []spec.Variable{{Name: "ad", Type: spec.AdhocVariable, Datasource: "${nope}"}}, map[string]Selection{"ad": {Values: []string{"job|=|x"}}},
+			`unknown variable: "nope"`},
+		{"a datasource regex that does not compile", []spec.Variable{{Name: "ds", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Regex: "/(/"}}, map[string]Selection{"ds": {Values: []string{"prom"}}},
+			`invalid request: variable "ds" has an invalid regex`},
+		{"a datasource regex that cannot be scanned", []spec.Variable{{Name: "ds", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Regex: "${env"}}, map[string]Selection{"ds": {Values: []string{"prom"}}},
+			`invalid query: unterminated "${" at offset 0`},
+	}
+	for _, tc := range cases {
+		_, err := r.Defaults(viewer(), dash(nil, tc.vars...), hour, tc.given, datasource.QueryUser{})
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("%s: err = %v, want %s", tc.name, err, tc.want)
+		}
+	}
+	byRegex := dash([]spec.Panel{panel("p", spec.Table, "${ds}", q("A", "up"))}, c,
+		spec.Variable{Name: "ds", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Regex: "/$c/"})
+	_, err := r.RunPanel(viewer(), Request{Dashboard: byRegex, PanelID: "p", Range: hour, MaxDataPoints: 60, Selections: map[string]Selection{"c": {Values: []string{"z"}}, "ds": {Values: []string{"prom"}}}})
+	if err == nil || err.Error() != `invalid request: variable "c" has a value that is not one of its options` {
+		t.Errorf("a datasource regex reading a bad selection: err = %v", err)
+	}
+	if uid, err := ResolveDatasourceUID(nil, "${ds}", nil); uid != "" || !errors.Is(err, ErrUnknownVariable) {
+		t.Errorf("ResolveDatasourceUID(nil) = %q, %v", uid, err)
+	}
+	listed := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", `up{a=~"$q"}`), q("B", `up{b=~"$q"}`), q("C", "up $ad"))},
+		spec.Variable{Name: "q", Type: spec.QueryVariable, Datasource: "prom", Query: "names", IncludeAll: true},
+		spec.Variable{Name: "ad", Type: spec.AdhocVariable, Datasource: "prom"})
+	before := len(prom.seen())
+	_, err = r.RunPanel(viewer(), Request{Dashboard: listed, PanelID: "p", Range: hour, MaxDataPoints: 60, Selections: map[string]Selection{"q": {All: true}, "ad": {Values: []string{"job|=|api"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := prom.seen()[before:]
+	lists := 0
+	for _, c := range calls {
+		if c.Text == "names" {
+			lists++
+		}
+		if c.Text == "up $ad" && !slices.ContainsFunc(c.Variables, func(v datasource.Variable) bool {
+			return reflect.DeepEqual(v, datasource.Variable{Name: "ad", Adhoc: true, Filters: []datasource.AdhocFilter{{Key: "job", Op: "=", Value: "api"}}})
+		}) {
+			t.Errorf("an adhoc variable read by name = %+v", c.Variables)
+		}
+	}
+	if lists != 1 {
+		t.Errorf("the All list was read %d times in one panel", lists)
 	}
 }

@@ -53,6 +53,26 @@ func TestNamesRefusesRequestsOutsideItsBounds(t *testing.T) {
 	}
 }
 
+func TestNamesAnswersBusyWhenTheDatasourceHasNoFreeSlot(t *testing.T) {
+	t.Parallel()
+	slots := NewSlots(map[string]int{"prom": 1}, nil)
+	r := NewRunner(newRegistry(t, inst("prom", &fakeDS{typ: "prometheus", catalog: &datasource.Catalog{}})), quiet(), WithSlots(slots), WithUpstreamWait(time.Millisecond))
+	if usage := slots.Usage(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", Limit: 1}}) {
+		t.Errorf("Usage before any call = %+v", usage)
+	}
+	release, err := slots.Acquire(context.Background(), "prom")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if usage := slots.Usage(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", InUse: 1, Limit: 1}}) {
+		t.Errorf("Usage while held = %+v", usage)
+	}
+	if _, err := r.Names(viewer(), NamesRequest{Datasource: "prom"}); !errors.Is(err, ErrUpstreamBusy) {
+		t.Errorf("Names = %v, want busy", err)
+	}
+}
+
 func TestNamesAsksForOneMoreThanTheLimitAndTruncates(t *testing.T) {
 	t.Parallel()
 	help := strings.Repeat("é", 100)
@@ -584,6 +604,10 @@ func TestCapSeriesKeepsTheLargestPeaks(t *testing.T) {
 	want := []datasource.Frame{table, {Fields: []datasource.Field{wide.Fields[0], wide.Fields[2]}}, numberSeries(-5.0)}
 	if shown != 2 || total != 5 || !reflect.DeepEqual(kept, want) {
 		t.Errorf("CapSeries = %+v, %d, %d", kept, shown, total)
+	}
+	tied, shown, total := CapSeries([]datasource.Frame{numberSeries(3.0), numberSeries(3.0)}, 1)
+	if shown != 1 || total != 2 || !reflect.DeepEqual(tied, []datasource.Frame{numberSeries(3.0)}) {
+		t.Errorf("tied peaks keep the first: %+v, %d, %d", tied, shown, total)
 	}
 	same, shown, total := CapSeries(frames, 5)
 	if shown != 5 || total != 5 || !reflect.DeepEqual(same, frames) {

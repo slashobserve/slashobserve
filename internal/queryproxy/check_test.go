@@ -222,3 +222,148 @@ func TestCheckPanelDeadlineGrowsWithWaves(t *testing.T) {
 		t.Error("a query on another datasource reads more than the audit trail")
 	}
 }
+
+func TestCheckSpecStopsWhenTheCallerCancelsDuringAPhase(t *testing.T) {
+	t.Parallel()
+	for _, phase := range []string{"variables", "panels"} {
+		ctx, cancel := context.WithCancel(viewer())
+		prom := &fakeDS{typ: "prometheus",
+			values: func(datasource.Query) ([]string, error) {
+				if phase == "variables" {
+					cancel()
+				}
+				return []string{"x"}, nil
+			},
+			frames: func(_ datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+				cancel()
+				return []datasource.Frame{series(nil, r.From, 1.0)}, nil
+			},
+		}
+		r := newRunner(t, nil, inst("prom", prom))
+		d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))}, spec.Variable{Name: "v", Type: spec.QueryVariable, Datasource: "prom", Query: "names"})
+		if _, err := r.CheckSpec(ctx, d, checkNow, datasource.QueryUser{}); !errors.Is(err, context.Canceled) {
+			t.Errorf("canceled during %s: err = %v", phase, err)
+		}
+	}
+}
+
+func TestCheckSpecFollowsVariablesPanelSourcesAndRepeats(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus",
+		values: func(q datasource.Query) ([]string, error) {
+			switch q.Text {
+			case "fail":
+				return nil, datasource.Errorf(datasource.ErrUnavailable, "down")
+			case "blank":
+				return []string{"", ""}, nil
+			}
+			return []string{"x", "y"}, nil
+		},
+		frames: func(q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+			if q.Text == "empty" {
+				return []datasource.Frame{series(nil, r.From, nil)}, nil
+			}
+			return []datasource.Frame{series(nil, r.From, 1.0)}, nil
+		},
+	}
+	r := newRunner(t, nil, inst("prom", prom), inst("prom2", &fakeDS{typ: "prometheus"}), inst("ch", &fakeDS{typ: "clickhouse"}))
+	fails := spec.Variable{Name: "fails", Type: spec.QueryVariable, Datasource: "prom", Query: "fail"}
+	dsGone := spec.Variable{Name: "dsgone", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Default: &spec.Selection{Values: []string{"gone"}}}
+	guardAll := func(query string) spec.Variable {
+		return spec.Variable{Name: "g", Type: spec.QueryVariable, Datasource: "prom", Query: query, IncludeAll: true, Multi: true, Default: &spec.Selection{Values: []string{spec.SelectAll}}}
+	}
+	repeated := func(p spec.Panel, name string) spec.Panel {
+		p.Repeat = name
+		return p
+	}
+	capped := panel("p", spec.Table, "prom", q("A", "up"))
+	capped.MaxDataPoints = 10
+	future := panel("f", spec.Table, "prom", q("A", "up"))
+	future.TimeFrom = "now+1h"
+	stepped := panel("p", spec.Timeseries, "prom", q("A", "up"))
+	stepped.Interval = "${iv}"
+	unresolved := func(path, name string) spec.Issue {
+		return spec.Issue{Path: path, Code: CodeVariableUnresolved, Message: `variable "` + name + `" could not be resolved`}
+	}
+	down := spec.Issue{Path: "/variables/0", Code: CodeVariableFailed, Message: "datasource unavailable: down"}
+	gone := spec.Issue{Path: "/variables/0/default", Code: CodeUnknownDatasource, Message: `datasource "gone" is not configured`}
+	cases := []struct {
+		name string
+		d    *spec.Dashboard
+		want []spec.Issue
+	}{
+		{"datasource variables with a valid, absent or variable default pass", dash([]spec.Panel{panel("p", spec.Table, "${dsok}", q("A", "up"))},
+			spec.Variable{Name: "dsok", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Default: &spec.Selection{Values: []string{"prom"}}},
+			spec.Variable{Name: "dsnone", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus},
+			spec.Variable{Name: "dsre", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus, Regex: "/$dsok/", Default: &spec.Selection{Values: []string{"prom"}}},
+			spec.Variable{Name: "ad", Type: spec.AdhocVariable, Datasource: "${dsok}"},
+			spec.Variable{Name: "gb", Type: spec.GroupByVariable, Datasource: "${dsok}"},
+		), nil},
+		{"a query and the expression over it on a failed datasource variable are unresolved", dash([]spec.Panel{panel("p", spec.Table, "${dsgone}", q("A", "up"), mathQ("B", "$A"))}, dsGone),
+			[]spec.Issue{unresolved("/panels/0/queries/0/query", "dsgone"), gone}},
+		{"a variable reading a failed variable is unresolved", dash(nil, fails, spec.Variable{Name: "dep", Type: spec.QueryVariable, Datasource: "prom", Query: `up{x="$fails"}`}),
+			[]spec.Issue{down, unresolved("/variables/1", "fails")}},
+		{"a query that cannot be scanned is still run", dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up ${env"))}, fails), []spec.Issue{down}},
+		{"a panel's maxDataPoints is kept", dash([]spec.Panel{capped}), nil},
+		{"a panel range that ends before it starts is refused", dash([]spec.Panel{future}),
+			[]spec.Issue{{Path: "/panels/0/queries/0/query", Code: CodeInvalidRequest, Message: "invalid request: time range from must be before to"}}},
+		{"a panel reusing a clean panel passes", dash([]spec.Panel{panel("a", spec.Table, "prom", q("A", "up")), panel("b", spec.Table, "", spec.Query{Source: &spec.DashboardSource{Panel: "a"}})}), nil},
+		{"a skipped visible query keeps a panel from being reported empty", dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", `up{x="$fails"}`), q("B", "empty"))}, fails),
+			[]spec.Issue{unresolved("/panels/0/queries/0/query", "fails"), down}},
+		{"a repeat over listed values checks the first", dash([]spec.Panel{repeated(panel("p", spec.Table, "prom", q("A", `up{r="$rep"}`)), "rep")},
+			spec.Variable{Name: "rep", Type: spec.CustomVariable, Multi: true, Options: spec.PlainOptions("x", "y"), Default: &spec.Selection{Values: []string{"y", "x"}}}), nil},
+		{"a repeat over a guard whose list fails runs unrepeated", dash([]spec.Panel{repeated(panel("p", spec.Table, "ch", q("A", "select 1 where $__conditionalAll(x = 1, $g)")), "g")}, guardAll("fail")),
+			[]spec.Issue{down}},
+		{"a repeat over a guard whose list is blank runs unrepeated", dash([]spec.Panel{repeated(panel("p", spec.Table, "ch", q("A", "select 1 where $__conditionalAll(x = 1, $g)")), "g")}, guardAll("blank")),
+			[]spec.Issue{{Path: "/variables/0", Code: CodeVariableEmpty, Message: `variable has no values: "g"`}}},
+		{"a min step from a failed interval variable is refused", dash([]spec.Panel{stepped},
+			spec.Variable{Name: "iv", Type: spec.IntervalVariable, Options: spec.PlainOptions("1m"), Default: &spec.Selection{Values: []string{"7m"}}}),
+			[]spec.Issue{{Path: "/panels/0/queries/0/query", Code: CodeInvalidRequest, Message: `invalid request: no selection for variable "iv"`},
+				{Path: "/variables/0", Code: CodeVariableFailed, Message: `invalid request: variable "iv" has a value that is not one of its options`}}},
+		{"an adhoc variable with an invalid base filter fails the panels on its datasource", dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))},
+			spec.Variable{Name: "ad", Type: spec.AdhocVariable, Datasource: "prom", BaseFilters: []spec.AdhocFilter{{Key: "bad key", Operator: "=", Value: "x"}}}),
+			[]spec.Issue{{Path: "/panels/0/queries/0/query", Code: CodeInvalidRequest, Message: `invalid request: variable "ad" has a filter with an invalid key`},
+				{Path: "/variables/0", Code: CodeVariableFailed, Message: `invalid request: variable "ad" has a filter with an invalid key`}}},
+		{"a group by on a datasource variable that fails later is refused", dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))},
+			spec.Variable{Name: "gb", Type: spec.GroupByVariable, Datasource: "${dsgone}", Default: &spec.Selection{Values: []string{"job"}}},
+			dsGone),
+			[]spec.Issue{{Path: "/panels/0/queries/0/query", Code: CodeInvalidRequest, Message: `invalid request: no datasource selected for variable "dsgone"`},
+				{Path: "/variables/1/default", Code: CodeUnknownDatasource, Message: `datasource "gone" is not configured`}}},
+		{"a guard's condition may read another variable", dash([]spec.Panel{panel("p", spec.Table, "ch", q("A", "select 1 where $__conditionalAll(x = '$c', $g)"))},
+			spec.Variable{Name: "c", Type: spec.CustomVariable, Options: spec.PlainOptions("x")}, guardAll("names")), nil},
+		{"a panel on an undeclared datasource variable is refused", dash([]spec.Panel{panel("p", spec.Table, "${nope}", q("A", "up"))}),
+			[]spec.Issue{{Path: "/panels/0/queries/0/query", Code: CodeInvalidRequest, Message: `unknown variable: "nope"`}}},
+		{"filters and group by on a datasource variable that fails later are refused", dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))},
+			spec.Variable{Name: "ad", Type: spec.AdhocVariable, Datasource: "${dsgone}", BaseFilters: []spec.AdhocFilter{{Key: "job", Operator: "=", Value: "x"}}},
+			spec.Variable{Name: "gb", Type: spec.GroupByVariable, Datasource: "${dsgone}", Default: &spec.Selection{Values: []string{"job"}}},
+			dsGone),
+			[]spec.Issue{{Path: "/panels/0/queries/0/query", Code: CodeInvalidRequest, Message: `invalid request: no datasource selected for variable "dsgone"`},
+				{Path: "/variables/2/default", Code: CodeUnknownDatasource, Message: `datasource "gone" is not configured`}}},
+	}
+	for _, c := range cases {
+		got, err := r.CheckSpec(viewer(), c.d, checkNow, datasource.QueryUser{})
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s:\n%s%v\nwant\n%s", c.name, issueLines(got), err, issueLines(c.want))
+		}
+	}
+	var checked []datasource.Variable
+	for _, c := range prom.seen() {
+		if c.Text == `up{r="$rep"}` {
+			checked = c.Variables
+		}
+	}
+	if !reflect.DeepEqual(checked, []datasource.Variable{{Name: "rep", Values: []string{"y"}}}) {
+		t.Errorf("a repeat over listed values was checked with %+v", checked)
+	}
+}
+
+func TestCheckChangedKeepsABadDashboardTime(t *testing.T) {
+	t.Parallel()
+	r, _ := checkRunner(t)
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))})
+	d.Time = spec.TimeRange{From: "now", To: "now-1h"}
+	got, err := r.CheckPanels(viewer(), d, checkNow, datasource.QueryUser{}, []string{"p"})
+	if err != nil || !reflect.DeepEqual(got, []spec.Issue{{Path: "/time", Code: CodeTimeRangeInvalid, Message: "time.from must be before time.to"}}) {
+		t.Errorf("CheckPanels = %+v, %v", got, err)
+	}
+}

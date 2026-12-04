@@ -1,8 +1,10 @@
 package queryproxy
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"reflect"
 	"strings"
@@ -372,6 +374,10 @@ func TestCapExemplarsKeepsTheNewest(t *testing.T) {
 	if !truncated || len(got) != 2 || got[0].Rows() != 1 || got[0].Fields[1].Values[0] != 3.0 || got[1].Fields[1].Values[0] != 4.0 {
 		t.Fatalf("capExemplars = %+v, %v", got, truncated)
 	}
+	got, truncated = capExemplars([]datasource.Frame{a, b}, 1)
+	if !truncated || len(got) != 1 || got[0].Fields[1].Values[0] != 4.0 {
+		t.Fatalf("a frame with no row left is dropped: %+v, %v", got, truncated)
+	}
 }
 
 func TestStepAndFloorArithmetic(t *testing.T) {
@@ -552,5 +558,131 @@ func TestPanelRangeAppliesTimeFromAndTimeShift(t *testing.T) {
 		if got := PanelRange(p, hour, now, opts); got != c.want {
 			t.Errorf("%q/%q: %v, want %v", c.from, c.shift, got, c.want)
 		}
+	}
+}
+
+func TestHigherRanksNumbersAboveNaNAndNaNAboveNonNumbers(t *testing.T) {
+	t.Parallel()
+	nan := math.NaN()
+	cases := []struct {
+		a, b any
+		want bool
+	}{
+		{2.0, 1.0, true},
+		{1.0, 2.0, false},
+		{"x", 1.0, false},
+		{nan, 1.0, false},
+		{nan, "x", true},
+		{1.0, nan, true},
+		{1.0, "x", true},
+	}
+	for _, c := range cases {
+		if got := higher(c.a, c.b); got != c.want {
+			t.Errorf("higher(%v, %v) = %v", c.a, c.b, got)
+		}
+	}
+}
+
+func TestAnExpressionFailsWithItsInputsTimeoutOrItsOwnError(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus", frames: func(q datasource.Query, r datasource.TimeRange) ([]datasource.Frame, error) {
+		if q.Text == "slow" {
+			return nil, context.DeadlineExceeded
+		}
+		return []datasource.Frame{series(nil, r.From, 2.0)}, nil
+	}}
+	r := newRunner(t, nil, inst("prom", prom))
+	p := panel("p", spec.Table, "prom",
+		spec.Query{Ref: "A", Query: "up", Hide: true},
+		spec.Query{Ref: "S", Query: "slow", Hide: true},
+		mathQ("B", "$S * 2"),
+		mathQ("C", "$A +"),
+	)
+	_, _, errs, err := r.runQueries(viewer(), Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Range: hour, MaxDataPoints: 60, Selections: map[string]Selection{}}, newVarState(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(errs[2], context.DeadlineExceeded) || !errors.Is(errs[3], expr.ErrExpression) {
+		t.Errorf("errs = %v", errs)
+	}
+}
+
+func TestRunPanelSendsANamedZoneAndRefusesASelectedDatasourceOfTheWrongType(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := NewRunner(newRegistry(t, inst("prom", prom), inst("loki", &fakeDS{typ: "loki"})), nil, WithSlots(NewSlots(nil, nil)))
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))})
+	if _, err := run(t, r, Request{Dashboard: d, PanelID: "p", Zone: time.FixedZone("Here", 3600)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := prom.seen()[0].TimeZone; got != "Here" {
+		t.Errorf("time zone = %q", got)
+	}
+	byVar := dash([]spec.Panel{panel("p", spec.Table, "${ds}", q("A", "up"))}, spec.Variable{Name: "ds", Type: spec.DatasourceVariable, DatasourceType: spec.Prometheus})
+	_, err := run(t, r, Request{Dashboard: byVar, PanelID: "p", Selections: map[string]Selection{"ds": {Values: []string{"loki"}}}})
+	if err == nil || err.Error() != `invalid request: variable "ds" has a value that is not one of its datasources` {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestGroupByOnlyAppliesToItsOwnDatasource(t *testing.T) {
+	t.Parallel()
+	prom := &fakeDS{typ: "prometheus"}
+	r := newRunner(t, nil, inst("prom", prom), inst("prom2", &fakeDS{typ: "prometheus"}))
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))},
+		spec.Variable{Name: "gb", Type: spec.GroupByVariable, Datasource: "prom2"},
+		spec.Variable{Name: "mine", Type: spec.GroupByVariable, Datasource: "prom"},
+	)
+	if _, err := run(t, r, Request{Dashboard: d, PanelID: "p", Selections: map[string]Selection{"gb": {Values: []string{"job"}}, "mine": {Values: []string{"env"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := prom.seen()[0].GroupBy; !reflect.DeepEqual(got, []string{"env"}) {
+		t.Errorf("group by = %v", got)
+	}
+}
+
+func TestACanceledCallAndAnUnexpectedUpstreamFailure(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	failing := &fakeDS{typ: "prometheus", frames: func(datasource.Query, datasource.TimeRange) ([]datasource.Frame, error) {
+		return nil, errors.New("boom")
+	}}
+	r := NewRunner(newRegistry(t, inst("prom", failing)), slog.New(slog.NewTextHandler(&logs, nil)), WithSlots(NewSlots(nil, nil)))
+	d := dash([]spec.Panel{panel("p", spec.Table, "prom", q("A", "up"))})
+	if _, err := run(t, r, Request{Dashboard: d, PanelID: "p"}); err == nil || err.Error() != "boom" {
+		t.Errorf("err = %v", err)
+	}
+	if !strings.Contains(logs.String(), `msg="datasource call failed" subject=`) || !strings.Contains(logs.String(), "error_code=internal") {
+		t.Errorf("logs = %s", logs.String())
+	}
+	ctx, cancel := context.WithCancel(viewer())
+	cancel()
+	if _, err := r.RunPanel(ctx, Request{Dashboard: d, PanelID: "p", Range: hour, MaxDataPoints: 60}); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: err = %v", err)
+	}
+}
+
+func TestAnExemplarFetchCanceledWithItsCallerFailsTheQuery(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(viewer())
+	r := newRunner(t, nil, inst("prom", exemplarDS{&fakeDS{typ: "prometheus"}, func() ([]datasource.Frame, error) {
+		cancel()
+		return nil, context.Canceled
+	}}))
+	p := panel("p", spec.Timeseries, "prom", spec.Query{Ref: "A", Query: "up", Exemplar: true})
+	if _, err := r.RunPanel(ctx, Request{Dashboard: dash([]spec.Panel{p}), PanelID: "p", Range: hour, MaxDataPoints: 60, Exemplars: true}); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestFloorInKeepsTheFirstOfARepeatedHour(t *testing.T) {
+	t.Parallel()
+	london, err := time.LoadLocation("Europe/London")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2024, 10, 27, 0, 20, 0, 0, time.UTC)
+	if got, want := FloorIn(at, time.Hour, london), time.Date(2024, 10, 27, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("FloorIn = %v, want %v", got, want)
 	}
 }
