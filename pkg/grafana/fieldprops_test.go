@@ -133,8 +133,10 @@ func TestFieldPropertiesAreConvertedOrReported(t *testing.T) {
 		{name: "a histogram colored by an override's one threshold", raw: fieldPanel(t, "histogram", `{"custom":{"stacking":"normal"}}`, override(`[1,{"id":"thresholds","value":{"steps":[{"color":"red","value":null}]}},{"id":"color","value":{"mode":"thresholds"}}]`)),
 			lines: []string{"panels[0] histogram partial: Some overrides use matchers or properties that are not supported yet. | Some Grafana options of this panel are not supported yet. [fieldConfig.overrides[0].properties[0] fieldConfig.defaults.custom.stacking]"},
 			at:    map[string]string{"/panels/0/overrides": `[{"color":"#F2495C","match":{"series":"x"}}]`}},
-		{name: "a histogram stacking mode Grafana does not have is left out", raw: fieldPanel(t, "histogram", `{"custom":{"stacking":{"mode":"weird"}}}`, ""),
-			lines: []string{"panels[0] histogram imported"}},
+		{name: "a histogram stacking mode Grafana does not have is reported", raw: fieldPanel(t, "histogram", `{"custom":{"stacking":{"mode":"weird"}}}`, ""),
+			lines: []string{"panels[0] histogram partial: This stacking mode is not supported yet. [fieldConfig.defaults.custom.stacking.mode]"}},
+		{name: "a time series stacking mode Grafana does not have is reported", raw: fieldPanel(t, "timeseries", `{"custom":{"stacking":{"mode":5}}}`, ""),
+			lines: []string{"panels[0] timeseries partial: This stacking mode is not supported yet. [fieldConfig.defaults.custom.stacking.mode]"}},
 		{name: "one-click links on a time series", raw: fieldPanel(t, "timeseries", `{"links":[{"title":"a","url":"https://a","oneClick":true}]}`, ""),
 			lines: []string{"panels[0] timeseries partial: One click links are drawn on stat, gauge, bar gauge and table panels only. [fieldConfig.defaults.links[0].oneClick]"}},
 	})
