@@ -99,7 +99,8 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - The agent and MCP never create or edit a placeholder panel, write HTML into a text panel, or change `actions` (`internal/agent/tools/importonly.go`).
 - Datasource credentials never reach the browser.
 - Panel data runs only queries from a saved Spec, except the eight paths in `internal/CLAUDE.md` (draft preview, build read, explore, finding evidence, public link, trace logs, proposal preview, `show_panel`).
-- No agent, MCP tool or key creates, lists or revokes a public link, touches a webhook, approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions.
+- Whoever has Manage on the folder creates, lists and revokes its public links: a signed-in person, a service-account key, or a connected MCP client acting for its person; an agent in a run never does.
+- No agent, MCP tool or key touches a webhook, approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions.
 - Only five routes register on `/api/v1/public` (dashboard view, panel data, variable values, RCA view, RCA frames); an RCA link serves one stored revision and runs no query.
 - Single writers: `internal/observations` (observations, blocks, snapshots, RCAs), `internal/proposals` (proposals and revisions), `internal/public` (public links).
 - A saved finding takes its text, evidence, placement and access from its observation (`/o/<id>`), so it has no folder.

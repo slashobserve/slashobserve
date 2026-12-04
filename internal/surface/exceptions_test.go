@@ -4,7 +4,7 @@ const notBuilt = "notBuilt"
 
 const (
 	noDelete             = "No MCP tool deletes anything"
-	peoplesDecisions     = "No agent, MCP tool or key creates, lists or revokes a public link, touches a webhook, approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
+	peoplesDecisions     = "No agent, MCP tool or key touches a webhook, approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
 	mcpSources           = "MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them"
 	publicRoutes         = "Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential)."
 	authOutside          = "Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes`"
@@ -25,7 +25,7 @@ var exceptions = map[string]missing{
 	"DELETE /chats/{id}":                                              {mcp: noDelete},
 	"DELETE /chats/{id}/queued-turn":                                  {mcp: noDelete, cli: notBuilt},
 	"DELETE /dashboards/{id}":                                         {mcp: noDelete},
-	"DELETE /dashboards/{id}/public-links/{link_id}":                  {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"DELETE /dashboards/{id}/public-links/{link_id}":                  {mcp: noDelete, cli: notBuilt},
 	"DELETE /dashboards/{id}/star":                                    {cli: starsKeys},
 	"DELETE /datasources/{uid}":                                       {mcp: noDelete},
 	"DELETE /folders/{id}":                                            {mcp: noDelete},
@@ -37,7 +37,7 @@ var exceptions = map[string]missing{
 	"DELETE /me/home-dashboard":                                       {cli: notBuilt},
 	"DELETE /messages/{message_id}":                                   {mcp: noDelete},
 	"DELETE /observations/{id}":                                       {mcp: noDelete},
-	"DELETE /observations/{id}/public-links/{link_id}":                {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"DELETE /observations/{id}/public-links/{link_id}":                {mcp: noDelete, cli: notBuilt},
 	"DELETE /observations/{id}/rcas/{revision}":                       {mcp: noDelete},
 	"DELETE /outbound-domains/{domain}":                               {mcp: noDelete, cli: notBuilt},
 	"DELETE /prompts/{id}":                                            {mcp: noDelete, cli: notBuilt},
@@ -65,7 +65,7 @@ var exceptions = map[string]missing{
 	"GET /dashboards/tags":                                            {mcp: notBuilt},
 	"GET /dashboards/{id}/events":                                     {mcp: notBuilt, cli: notBuilt},
 	"GET /dashboards/{id}/import":                                     {mcp: notBuilt, cli: notBuilt},
-	"GET /dashboards/{id}/public-links":                               {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"GET /dashboards/{id}/public-links":                               {mcp: notBuilt, cli: notBuilt},
 	"GET /dashboards/{id}/revisions":                                  {mcp: notBuilt},
 	"GET /dashboards/{id}/revisions/{revision_id}":                    {mcp: notBuilt},
 	"GET /dashboards/{id}/suggestions/{suggestion_id}":                {mcp: notBuilt, cli: notBuilt},
@@ -99,7 +99,7 @@ var exceptions = map[string]missing{
 	"GET /me/home-dashboard":                                          {cli: notBuilt},
 	"GET /news":                                                       {mcp: notBuilt, cli: notBuilt},
 	"GET /oauth/requests/{id}":                                        {mcp: browserBound, cli: browserBound},
-	"GET /observations/{id}/rcas/{revision}/public-links":             {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"GET /observations/{id}/rcas/{revision}/public-links":             {mcp: notBuilt, cli: notBuilt},
 	"GET /observe/{id}/build/panels/{panel_id}/data":                  {mcp: notBuilt, cli: notBuilt},
 	"GET /observe/{id}/build/variables/{name}/values":                 {mcp: notBuilt, cli: notBuilt},
 	"GET /observe/{id}/share-targets":                                 {mcp: notBuilt, cli: notBuilt},
@@ -138,7 +138,7 @@ var exceptions = map[string]missing{
 	"POST /chats/{id}/pins":                                           {mcp: notBuilt, cli: pinsKeys},
 	"POST /dashboards":                                                {cli: notBuilt},
 	"POST /dashboards/{id}/actions":                                   {mcp: notBuilt, cli: notBuilt},
-	"POST /dashboards/{id}/public-links":                              {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /dashboards/{id}/public-links":                              {mcp: notBuilt, cli: notBuilt},
 	"POST /dashboards/{id}/suggestions":                               {mcp: notBuilt, cli: notBuilt},
 	"POST /dashboards/{id}/versions":                                  {cli: notBuilt},
 	"POST /dashboards/{id}/viewers":                                   {mcp: notBuilt, cli: notBuilt},
@@ -168,7 +168,7 @@ var exceptions = map[string]missing{
 	"POST /oauth/requests/{id}/approve":                               {mcp: browserBound, cli: browserBound},
 	"POST /oauth/requests/{id}/deny":                                  {mcp: browserBound, cli: browserBound},
 	"POST /observations/{id}/blocks/preview":                          {mcp: notBuilt, cli: notBuilt},
-	"POST /observations/{id}/rcas/{revision}/public-links":            {mcp: peoplesDecisions, cli: peoplesDecisions},
+	"POST /observations/{id}/rcas/{revision}/public-links":            {mcp: notBuilt, cli: notBuilt},
 	"POST /observe/{id}/build/save":                                   {mcp: notBuilt, cli: notBuilt},
 	"POST /observe/{id}/resume":                                       {mcp: notBuilt},
 	"POST /outbound-domains":                                          {mcp: notBuilt, cli: notBuilt},
