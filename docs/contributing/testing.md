@@ -182,7 +182,16 @@ Run `COVER=1 make test`.
 It writes the Go profile to `coverage.out` and prints its `total:` line, and it writes the web summary to `web/coverage/coverage-summary.json` and prints it.
 Read the Go profile per function with `go tool cover -func=coverage.out`.
 Generated web files (`*.gen.ts`) are left out of the web numbers.
-CI does not measure coverage.
+
+Coverage has floors, and CI fails a change that drops below one:
+
+- Every Go package with tests has a floor in `scripts/coverage-floors.tsv`; `make test-go COVER=1` checks the packages it ran with `scripts/coverage-floor.sh`, which leaves out generated `*.gen.go` files.
+  A floor is the measured share less half a point, so a run that covers a statement or two fewer still passes; a package at 100% keeps a floor of 100.
+- The web suite fails below the totals in `coverage.thresholds` in `web/vitest.config.ts`.
+- The harness fails when one of its source files drops below the line and function share in `harness/bunfig.toml`.
+
+Raise a floor when coverage goes up, never lower one to let a change through.
+A new package needs a floor line.
 
 ## Check the tests with mutation
 
@@ -319,9 +328,9 @@ A gate fails the run when any of these happens:
 | --- | --- | --- |
 | `changes` | Always. | `scripts/ci-changes.sh`, which decides which of the other jobs run. |
 | `go-lint` | A file outside `web/` and `harness/` changed. | `make lint-go lint-deploy tidy-check`: golangci-lint, `sqlc diff`, the docs lint, the Helm chart checks and the tidy check. |
-| `go-test` | A file outside `web/` and `harness/` changed. | `make test-go` in eight shards: `grafana`, `db`, `datasource`, `agent` and `rest-1` to `rest-4`, split by `scripts/go-test-shard.sh`, which deals the packages outside the four named shards to the four rest shards by their measured test seconds. A pull request runs without the race detector; the merge queue, `main` and manual runs keep it. Each shard saves its own Go build cache. |
-| `web-lint` | A file other than Go or prose changed. | `make lint-web lint-harness test-harness test-scripts test-benchmarks`. |
-| `web-test` | A file other than Go or prose changed. | The web Vitest suite in two shards. |
+| `go-test` | A file outside `web/` and `harness/` changed. | `make test-go COVER=1` in eight shards: `grafana`, `db`, `datasource`, `agent` and `rest-1` to `rest-4`, split by `scripts/go-test-shard.sh`, which deals the packages outside the four named shards to the four rest shards by their measured test seconds. A pull request runs without the race detector; the merge queue, `main` and manual runs keep it. Each shard saves its own Go build cache and checks the coverage floors of its packages. |
+| `web-lint` | A file other than Go or prose changed. | `make COVER=1 lint-web lint-harness test-harness test-scripts test-benchmarks`, so the harness tests check its coverage floor. |
+| `web-test` | A file other than Go or prose changed. | `make test-web COVER=1`: the web Vitest suite in one run, which fails below its coverage thresholds. |
 | `build` | Non-prose files changed. | `make build`, then `make generate`, which must leave every file unchanged. |
 | `image` | `Dockerfile` or `.dockerignore` changed. | A build of the `Dockerfile` from its own stages. |
 | `e2e-api` | Only in the merge queue for `main`, when non-test, non-prose files changed. | `make e2e`, with a 30 minute limit. |

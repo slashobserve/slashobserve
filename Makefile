@@ -53,12 +53,13 @@ test: test-go test-web test-harness test-scripts test-benchmarks
 test-go:
 	go test $(GO_TEST_FLAGS) $(GO_TEST_PKGS)
 	$(if $(COVER),go tool cover -func=coverage.out | tail -1)
+	$(if $(COVER),scripts/coverage-floor.sh coverage.out)
 
 test-web: web-deps
 	cd web && bun run test $(WEB_TEST_FLAGS)
 
 test-harness: harness-deps
-	cd harness && bun run test
+	cd harness && bun run test $(if $(COVER),--coverage)
 
 test-scripts:
 	@set -e; for test in scripts/*-test.sh; do bash "$$test"; done

@@ -18,6 +18,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text-summary", "json-summary"],
       exclude: ["src/**/*.gen.ts", "src/test/**"],
+      thresholds: { statements: 91, branches: 85, functions: 90, lines: 93 },
     },
   },
 })

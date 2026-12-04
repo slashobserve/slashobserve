@@ -132,6 +132,7 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
 - Make atomic commits that build and pass alone; messages describe the change only, with no task numbers or co-author trailers.
 - A user-visible change updates its `docs/` page in the same commit; pages have `title` and `description` front matter, no `#` heading, and relative `.md` links.
 - Add no e2e check unless the owner asks for one; unit-test pure logic; fixing a failing check is allowed.
+- Coverage floors (`scripts/coverage-floors.tsv`, `coverage.thresholds` in `web/vitest.config.ts`, `harness/bunfig.toml`) only go up, a package at 100% keeps a floor of 100, and a new Go package adds its tests and its floor.
 - Never commit ADRs, decision records, the brief or implementation plans; decisions live in the `CLAUDE.md` files.
 - Create repositories, push and open PRs only after Ishan says go.
 - `main` merges only through the merge queue; the required `check` job waits for every job that ran.

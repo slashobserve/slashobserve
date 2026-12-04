@@ -118,7 +118,7 @@ jobs:
         run: |
           packages="$(scripts/go-test-shard.sh "$SHARD")"
           [[ -n "${packages// /}" ]] || { echo "shard $SHARD has no packages" >&2; exit 1; }
-          make test-go GO_TEST_PKGS="$packages"
+          make test-go COVER=1 GO_TEST_PKGS="$packages"
 
   web-lint:
     name: web-lint
@@ -150,18 +150,14 @@ jobs:
           version: 0.11.19
 
       - name: Web and agent lint, script and benchmark adapter tests
-        run: make -j4 --output-sync=target lint-web lint-harness test-harness test-scripts test-benchmarks
+        run: make -j4 --output-sync=target COVER=1 lint-web lint-harness test-harness test-scripts test-benchmarks
 
   web-test:
-    name: web-test (${{ matrix.shard }}/2)
+    name: web-test
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,10 +176,8 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('web/bun.lock', 'harness/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
 
-      - name: Web tests
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: make test-web WEB_TEST_FLAGS="--shard=$SHARD/2"
+      - name: Web tests and coverage floors
+        run: make test-web COVER=1
 
   build:
     name: build
