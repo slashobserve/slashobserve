@@ -1,0 +1,657 @@
+import { onlineManager } from "@tanstack/react-query"
+import { act, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { Toaster } from "@/components/ui/sonner"
+import { fixture } from "@/test/api-fixtures"
+import {
+  editor,
+  failing,
+  fakeApi,
+  problem,
+  renderSignedIn,
+} from "@/test/signed-in"
+
+import { Composer, holdingText, ReplyingChip } from "./composer"
+import {
+  layoutEditingText,
+  threadPlace,
+  ungated,
+  type GateInput,
+  type Place,
+} from "./delivery"
+import type { Subject } from "./send-plan"
+import {
+  agentFailedText,
+  oneAgentText,
+  supersededText,
+  useComposer,
+  type ComposerInput,
+  type SentResult,
+} from "./use-composer"
+
+vi.mock("@/lib/scoped-storage", () => ({
+  scopedKey: (base: string) => `${base}:u1`,
+}))
+
+afterEach(() => {
+  localStorage.clear()
+  vi.useRealTimers()
+})
+
+const dashboard: Subject = { kind: "dashboard", id: "d1" }
+const agentOn = fixture(componentSchemas.AgentInfo, {
+  available: true,
+  model: "m1",
+  models: ["m1", "m2"],
+  effort: "high",
+})
+
+function observed(id = "r9") {
+  return {
+    request: fixture(componentSchemas.AgentRequest, { id, status: "queued" }),
+  }
+}
+
+function threadSent(
+  patch: { to?: "agent" | "everyone"; replayed?: boolean; run?: boolean } = {}
+) {
+  return fixture(componentSchemas.ThreadSent, {
+    thread: fixture(componentSchemas.Thread, { id: "t1" }),
+    message: fixture(componentSchemas.Message, {
+      id: "m1",
+      thread_id: "t1",
+      run:
+        patch.run === true
+          ? { id: "r5", status: "queued", assigned_kind: "grant" }
+          : null,
+      run_refusal: null,
+    }),
+    to: patch.to ?? "everyone",
+    replayed: patch.replayed ?? false,
+  })
+}
+
+type HarnessProps = {
+  place: Place
+  subject?: Subject | null
+  gate?: GateInput
+  onSent?: (sent: SentResult) => void | Promise<void>
+  layout?: "page" | "docked"
+  disabledReason?: string
+  input?: Partial<ComposerInput>
+  run?: { hint: string }
+  picker?: boolean
+}
+
+function Harness({
+  place,
+  subject = null,
+  gate = ungated,
+  onSent = () => undefined,
+  layout = "page",
+  disabledReason,
+  input = {},
+  run,
+  picker = false,
+}: HarnessProps) {
+  const model = useComposer({ subject, place, gate, onSent, ...input })
+  return (
+    <Composer
+      model={model}
+      layout={layout}
+      placeholder="Ask something"
+      label="Message"
+      promptPicker={picker}
+      autoFocus={picker}
+      importLink={false}
+      {...(disabledReason === undefined ? {} : { disabledReason })}
+      {...(run === undefined ? {} : { run })}
+    />
+  )
+}
+
+function field() {
+  return screen.getByRole("textbox", { name: "Message" })
+}
+
+describe("the page composer", () => {
+  it("sends a chat turn on Enter and recalls it from history", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} onSent={onSent} />
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "Why is checkout slow?{Enter}")
+
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(onSent.mock.calls[0]?.[0]).toMatchObject({
+      via: "chat",
+      request: { id: "r9" },
+    })
+    expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+      prompt: "Why is checkout slow?",
+      kind: "ask",
+    })
+    expect(field()).toHaveValue("")
+    expect(screen.getByText("Sent to the agent")).toBeInTheDocument()
+
+    await user.click(field())
+    await user.keyboard("{ArrowUp}")
+    expect(field()).toHaveValue("Why is checkout slow?")
+    const recalled = field()
+    if (recalled instanceof HTMLTextAreaElement)
+      recalled.setSelectionRange(21, 21)
+    await user.keyboard("{ArrowDown}")
+    expect(field()).toHaveValue("")
+  })
+
+  it("sends the chosen model when it is not the default", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.click(await screen.findByRole("combobox", { name: "Model" }))
+    await user.click(await screen.findByRole("option", { name: "m2" }))
+    await user.type(field(), "hi{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        model: "m2",
+      })
+    )
+  })
+
+  it("asks for text before sending and limits its length", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Describe the change you want first."
+    )
+    expect(field()).toHaveAttribute("aria-invalid", "true")
+
+    await act(async () => {
+      field().focus()
+      await user.paste("x".repeat(4_001))
+    })
+    await user.keyboard("{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Use at most/)
+  })
+
+  it("turns a typed slash command into the investigate kind", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    await user.type(field(), "/inv")
+    expect(screen.getByText("/investigate")).toBeVisible()
+    await user.type(field(), "estigate checkout errors")
+    expect(screen.getByRole("button", { name: "Investigate" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    expect(field()).toHaveValue("checkout errors")
+    await user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        kind: "investigate",
+        prompt: "checkout errors",
+        dashboard_id: "d1",
+      })
+    )
+  })
+
+  it("switches between run kinds", async () => {
+    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    await user.click(screen.getByRole("button", { name: "Revise" }))
+    expect(screen.getByRole("button", { name: "Revise" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    await user.type(field(), "Add a panel{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        kind: "revise",
+      })
+    )
+  })
+
+  it("offers no investigate kind to a viewer in an existing chat", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    await renderSignedIn(<Harness place={{ kind: "chat", chatId: "c1" }} />, {
+      principal: { ...editor, role: "viewer" },
+    })
+    expect(screen.getByRole("button", { name: "Investigate" })).toBeDisabled()
+  })
+
+  it("explains that no model is connected", async () => {
+    fakeApi({ "GET /agent": { ...agentOn, available: false } })
+    await renderSignedIn(<Harness place={{ kind: "chat", chatId: null }} />)
+    expect(await screen.findByText(/model/i)).toBeInTheDocument()
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+  })
+
+  it("holds a message until the agent answers, and can stop holding", async () => {
+    let ready: (value: unknown) => void = () => undefined
+    const api = fakeApi({
+      "GET /agent": () =>
+        new Promise((resolve) => {
+          ready = resolve
+        }),
+      "POST /observe": observed(),
+    })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} onSent={onSent} />
+    )
+    await user.type(field(), "hi{Enter}")
+    expect(await screen.findByText(holdingText)).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByText(holdingText)).toBeNull()
+
+    await user.keyboard("{Enter}")
+    expect(await screen.findByText(holdingText)).toBeVisible()
+    act(() => ready(agentOn))
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(api.sent("POST", "/observe")).toHaveLength(1)
+  })
+
+  it("gives up waiting for an agent that never answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    fakeApi({ "GET /agent": () => new Promise(() => undefined) })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hi{Enter}")
+    expect(await screen.findByText(holdingText)).toBeVisible()
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    expect(await screen.findByRole("alert")).toHaveTextContent(agentFailedText)
+  })
+
+  it.each([
+    [problem(422, "client_id_reused"), supersededText],
+    [problem(400, "invalid", "prompt is bad"), "Prompt is bad."],
+  ])("explains a refused send %#", async (answer, text) => {
+    fakeApi({ "GET /agent": agentOn, "POST /observe": answer })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "hi{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(text)
+    expect(field()).toHaveValue("hi")
+  })
+
+  it("queues a follow-up while a run goes, and can stop the run", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /observe/r1": {
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "r1",
+          can_cancel: true,
+          state: "running",
+          status: "running",
+        }),
+      },
+      "PUT /chats/c1/queued-turn": fixture(componentSchemas.Chat, {
+        id: "c1",
+        queued_turn: fixture(componentSchemas.QueuedTurn, {
+          prompt: "next",
+          kind: "ask",
+        }),
+      }),
+    })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: "c1" }}
+        onSent={onSent}
+        input={{ runningRequestId: "r1", queues: true }}
+        run={{ hint: "Your follow-up waits for this run" }}
+      />
+    )
+    expect(screen.getByText("Your follow-up waits for this run")).toBeVisible()
+    expect(
+      await screen.findByRole("button", { name: "Stop the run" })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", { name: "Queue a follow-up" })
+    ).toBeNull()
+    await user.type(field(), "next")
+    await user.click(screen.getByRole("button", { name: "Queue a follow-up" }))
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(api.sent("PUT", "/chats/c1/queued-turn")[0]?.body).toEqual({
+      prompt: "next",
+      kind: "ask",
+    })
+    expect(screen.getByText("Follow-up queued")).toBeInTheDocument()
+  })
+
+  it("takes the import command as a chip that Backspace removes", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "/import ")
+    expect(screen.getByText("Import")).toBeVisible()
+    expect(field()).toHaveValue("")
+    await user.keyboard("{Backspace}")
+    expect(screen.queryByText("Import")).toBeNull()
+
+    await user.type(field(), "/import ")
+    await user.click(screen.getByRole("button", { name: /Import/ }))
+    expect(screen.queryByText("Import")).toBeNull()
+    expect(field()).toHaveFocus()
+  })
+
+  it("recalls a prompt sent with a command as that command", async () => {
+    localStorage.setItem(
+      "slashobserve-prompt-history:u1",
+      JSON.stringify(["/import https://grafana.example.test/d/x"])
+    )
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.click(field())
+    await user.keyboard("{ArrowUp}")
+    expect(field()).toHaveValue("https://grafana.example.test/d/x")
+    expect(screen.getByText("Import")).toBeVisible()
+  })
+
+  it("fills a saved prompt and takes focus on a slash typed elsewhere", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /prompts": {
+        prompts: [
+          fixture(componentSchemas.SavedPrompt, {
+            id: "p1",
+            name: "Checkout health",
+            body: "How healthy is checkout?",
+            owner: { id: editor.id, name: editor.name },
+          }),
+        ],
+      },
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} picker />
+    )
+    expect(field()).toHaveFocus()
+    act(() => field().blur())
+    await user.keyboard("/")
+    expect(field()).toHaveFocus()
+    expect(field()).toHaveValue("")
+
+    await user.type(field(), "/check")
+    expect(
+      await screen.findByRole("option", { name: /Checkout health/ })
+    ).toBeVisible()
+    await user.keyboard("{ArrowDown}{Enter}")
+    expect(field()).toHaveValue("How healthy is checkout?")
+  })
+
+  it("says the agent cannot be reached while offline", async () => {
+    fakeApi({ "GET /agent": () => new Promise(() => undefined) })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hi")
+    onlineManager.setOnline(false)
+    try {
+      await user.keyboard("{Enter}")
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        agentFailedText
+      )
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it("explains a follow-up that could not be queued", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "PUT /chats/c1/queued-turn": problem(409, "no_active_turn"),
+      "GET /chats/c1": fixture(componentSchemas.ChatDetail, {
+        chat: { id: "c1" },
+      }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: "c1" }}
+        input={{ runningRequestId: "r1", queues: true }}
+      />
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "next{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(/already ended/)
+  })
+
+  it("reports a failure to open what was sent", async () => {
+    fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const { user } = await renderSignedIn(
+      <>
+        <Toaster />
+        <Harness
+          place={{ kind: "chat", chatId: null }}
+          onSent={() => Promise.reject(new Error("no"))}
+        />
+      </>
+    )
+    await screen.findByText("m1, high")
+    await user.type(field(), "hi{Enter}")
+    expect(
+      await screen.findByText("Sent, but it could not be opened.")
+    ).toBeInTheDocument()
+  })
+})
+
+describe("the docked composer", () => {
+  const thread = threadPlace(null)
+
+  it("comments for everyone and flips to asking the agent", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": threadSent(),
+    })
+    const onSent = vi.fn()
+    const { user } = await renderSignedIn(
+      <Harness
+        place={thread}
+        subject={dashboard}
+        layout="docked"
+        onSent={onSent}
+      />
+    )
+    const form = screen.getByRole("form", { name: "Message" })
+    expect(within(form).getByText("To: everyone here")).toBeVisible()
+    expect(within(form).getByText("Visible to: everyone here")).toBeVisible()
+
+    await user.type(field(), "Looks slow")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
+    expect(api.sent("POST", "/threads")[0]?.body).toMatchObject({
+      target: "dashboard:d1",
+      body: "Looks slow",
+    })
+    expect(screen.getByText("Comment added")).toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", { name: "To: everyone here. Ask the agent" })
+    )
+    expect(
+      screen.getByRole("button", { name: "Send and ask Observe Agent" })
+    ).toBeInTheDocument()
+  })
+
+  it("shows the agent's run once a reply asks it", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads/t1/messages": threadSent({ to: "agent", run: true }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace("t1", {
+          agent: { kind: "grant", id: "g1" },
+          agent_off: false,
+        })}
+        subject={dashboard}
+        layout="docked"
+        input={{ replyToId: "m0" }}
+      />
+    )
+    await user.type(field(), "Please check{Control>}{Enter}{/Control}")
+    expect(await screen.findByText(/was asked/)).toBeInTheDocument()
+    expect(api.sent("POST", "/threads/t1/messages")[0]?.body).toMatchObject({
+      body: "Please check",
+      reply_to_id: "m0",
+    })
+  })
+
+  it.each([
+    [
+      problem(422, "unknown_panel"),
+      "That panel no longer exists. Pick another target.",
+    ],
+    [
+      problem(500, "internal"),
+      "The message could not be sent right now. Try again.",
+    ],
+    [problem(403, "forbidden", "you cannot comment"), "You cannot comment."],
+    [
+      failing,
+      "The message could not be sent. Check your connection and try again.",
+    ],
+  ])("explains a message that was not sent %#", async (answer, text) => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": answer,
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={thread} subject={dashboard} layout="docked" />
+    )
+    await user.type(field(), "hi")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(text)
+  })
+
+  it("asks for a second send when a replayed message had other text", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+      "POST /threads": (request: { body: unknown }) =>
+        JSON.stringify(request.body).includes("there")
+          ? threadSent({ replayed: true })
+          : problem(500, "internal"),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={thread} subject={dashboard} layout="docked" />
+    )
+    await user.type(field(), "hi")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent(/right now/)
+    await user.type(field(), " there")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(supersededText)
+    )
+  })
+
+  it("blocks sending to the agent while the layout is edited", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={threadPlace("t1", {
+          agent: { kind: "builtin", id: null },
+          agent_off: false,
+        })}
+        subject={dashboard}
+        layout="docked"
+        gate={{ ...ungated, layoutEditing: true }}
+      />
+    )
+    await user.type(field(), "hi")
+    expect(screen.getByText(layoutEditingText)).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: "Send and ask Observe Agent" })
+    ).toHaveAttribute("aria-disabled", "true")
+  })
+
+  it("refuses a message naming two agents", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+    })
+    await renderSignedIn(
+      <Harness
+        place={thread}
+        subject={dashboard}
+        layout="docked"
+        input={{
+          initialText:
+            "@[A](grant:0b0e5c9e-1111-4a6b-8c7d-9e0f1a2b3c4d) @[B](grant:0b0e5c9e-2222-4a6b-8c7d-9e0f1a2b3c4d) hi",
+        }}
+      />
+    )
+    expect(screen.getByText(oneAgentText)).toBeVisible()
+  })
+
+  it("sends nothing from the canvas when no model is connected", async () => {
+    fakeApi({ "GET /agent": { ...agentOn, available: false } })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "canvas", tool: "ask", chatId: null }}
+        subject={dashboard}
+        layout="docked"
+      />
+    )
+    await user.type(field(), "hi")
+    await waitFor(() => expect(screen.queryByText("m1, high")).toBeNull())
+    await user.keyboard("{Enter}")
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Nothing was sent."
+    )
+  })
+
+  it("explains why it cannot be used", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+    })
+    await renderSignedIn(
+      <Harness
+        place={thread}
+        subject={dashboard}
+        layout="docked"
+        disabledReason="Only editors comment here."
+      />
+    )
+    expect(screen.getByText("Only editors comment here.")).toBeVisible()
+    expect(field()).toBeDisabled()
+  })
+})
+
+describe("ReplyingChip", () => {
+  it("leaves the thread being replied in", async () => {
+    fakeApi({})
+    const onLeave = vi.fn()
+    const { user } = await renderSignedIn(
+      <ReplyingChip label="Errors" onLeave={onLeave} />
+    )
+    expect(screen.getByText("Replying in Errors")).toBeVisible()
+    await user.click(screen.getByRole("button"))
+    expect(onLeave).toHaveBeenCalledOnce()
+  })
+})

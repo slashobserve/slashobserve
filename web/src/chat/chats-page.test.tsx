@@ -1,0 +1,335 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import type { RequestSummary } from "@/observe/queries"
+import { must } from "@/panels/must"
+import { fixture, type Partially } from "@/test/api-fixtures"
+import { editor, fakeApi, problem, renderSignedIn } from "@/test/signed-in"
+
+import { ChatsPage } from "./chats-page"
+import type { Chat } from "./chats-queries"
+import type { ChatsSearch } from "./chats-search"
+
+const uuid = "0b0e5c9e-1111-4a6b-8c7d-9e0f1a2b3c4d"
+
+function chat(patch: Partially<Chat> = {}): Chat {
+  return fixture(componentSchemas.Chat, {
+    id: "c1",
+    title: "Slow checkout",
+    dashboard_id: uuid,
+    dashboard_title: "Checkout",
+    observation_id: null,
+    pinned_at: null,
+    created_at: "2026-11-25T09:00:00Z",
+    last_turn_at: "2026-11-25T09:05:00Z",
+    turns: 3,
+    last_turn: null,
+    owner: { kind: "user", name: "Grace" },
+    read_only: false,
+    queued_turn: null,
+    ...patch,
+  })
+}
+
+function list(chats: Chat[], next: string | null = null) {
+  return fixture(componentSchemas.ChatList, { chats, next_cursor: next })
+}
+
+function summary(patch: Partially<RequestSummary> = {}): RequestSummary {
+  return fixture(componentSchemas.RequestSummary, {
+    id: "c1",
+    kind: "investigate",
+    state: "succeeded",
+    status: "succeeded",
+    result_kind: "observation",
+    observation_id: "o1",
+    observation_title: "Slow checkout",
+    dashboard_id: null,
+    dashboard_title: null,
+    pinned_at: null,
+    ...patch,
+  })
+}
+
+function page(search: ChatsSearch = {}, onSearch = vi.fn()) {
+  return { ui: <ChatsPage search={search} onSearch={onSearch} />, onSearch }
+}
+
+describe("ChatsPage", () => {
+  it("lists one's chats with their subject and turns", async () => {
+    const api = fakeApi({
+      "GET /chats": list([
+        chat(),
+        chat({
+          id: "c2",
+          title: "Pinned one",
+          pinned_at: "2026-11-25T10:00:00Z",
+          dashboard_id: null,
+          dashboard_title: null,
+        }),
+      ]),
+    })
+    const { ui } = page()
+    await renderSignedIn(ui)
+
+    expect(
+      await screen.findByRole("link", { name: "Slow checkout" })
+    ).toHaveAttribute("href", "/c/c1")
+    expect(
+      screen.getByRole("link", { name: "Pinned Pinned one" })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Checkout")).toBeInTheDocument()
+    expect(screen.getByText("No dashboard or observation")).toBeInTheDocument()
+    expect(screen.getByText("2 chats.")).toBeInTheDocument()
+    expect(
+      screen.getByText("Only you and Admins can see your chats.")
+    ).toBeVisible()
+    expect(screen.queryByRole("group", { name: "Whose chats" })).toBeNull()
+    expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
+      limit: "30",
+    })
+  })
+
+  it("lets an admin read everyone's chats", async () => {
+    const api = fakeApi({ "GET /chats": list([chat()]) })
+    const { ui, onSearch } = page({ scope: "all", q: "slow", dashboard: uuid })
+    const { user } = await renderSignedIn(ui, {
+      principal: { ...editor, role: "admin" },
+    })
+
+    expect(await screen.findByText("Grace")).toBeInTheDocument()
+    expect(screen.getByText(/Only admins see this view/)).toBeVisible()
+    expect(Object.fromEntries(api.requests[0]?.search ?? [])).toEqual({
+      q: "slow",
+      dashboard_id: uuid,
+      scope: "all",
+      limit: "30",
+    })
+    await user.click(screen.getByRole("button", { name: "Mine" }))
+    expect(onSearch).toHaveBeenLastCalledWith({
+      q: "slow",
+      dashboard: uuid,
+      scope: undefined,
+    })
+    await user.click(screen.getByRole("button", { name: "Everyone" }))
+    expect(onSearch).toHaveBeenLastCalledWith({
+      q: "slow",
+      dashboard: uuid,
+      scope: "all",
+    })
+  })
+
+  it("commits a search once typing pauses", async () => {
+    fakeApi({ "GET /chats": list([chat()]) })
+    const { ui, onSearch } = page()
+    const { user } = await renderSignedIn(ui)
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search chats" }),
+      " slow "
+    )
+    await waitFor(() => expect(onSearch).toHaveBeenCalledWith({ q: "slow" }))
+  })
+
+  it("filters by a dashboard from the chats", async () => {
+    fakeApi({ "GET /chats": list([chat()]) })
+    const { ui, onSearch } = page()
+    const { user } = await renderSignedIn(ui)
+    await screen.findByRole("link", { name: "Slow checkout" })
+    await user.click(screen.getByRole("combobox", { name: "Dashboard" }))
+    await user.click(
+      await screen.findByRole("option", { name: "Dashboard: Checkout" })
+    )
+    expect(onSearch).toHaveBeenCalledWith({ dashboard: uuid })
+  })
+
+  it("invites a first chat when there are none", async () => {
+    fakeApi({ "GET /chats": list([]) })
+    await renderSignedIn(page().ui)
+    expect(await screen.findByText("No chats yet")).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+  })
+
+  it("clears filters that match no chats", async () => {
+    fakeApi({ "GET /chats": list([]) })
+    const { ui, onSearch } = page({ q: "nothing" })
+    const { user } = await renderSignedIn(ui)
+    expect(
+      await screen.findByText("No chats match these filters.")
+    ).toBeVisible()
+    await user.click(
+      must(screen.getAllByRole("button", { name: "Clear filters" }).at(-1))
+    )
+    expect(onSearch).toHaveBeenCalledWith({ scope: undefined })
+  })
+
+  it("offers to retry a list that could not load", async () => {
+    let calls = 0
+    fakeApi({
+      "GET /chats": () =>
+        ++calls === 1 ? problem(500, "internal") : list([chat()]),
+    })
+    const { ui } = page()
+    const { user } = await renderSignedIn(ui)
+    expect(await screen.findByText("Could not load chats")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: /Retry|Try again/ }))
+    expect(
+      await screen.findByRole("link", { name: "Slow checkout" })
+    ).toBeVisible()
+  })
+
+  it("loads the next page", async () => {
+    const api = fakeApi({
+      "GET /chats": (request: { search: URLSearchParams }) =>
+        request.search.get("cursor") === null
+          ? list([chat()], "next")
+          : list([chat({ id: "c2", title: "Older chat" })]),
+    })
+    const { ui } = page()
+    const { user } = await renderSignedIn(ui)
+    expect(
+      await screen.findByText("1 chat so far. Older chats load as you scroll.")
+    ).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Load more" }))
+    expect(
+      await screen.findByRole("link", { name: "Older chat" })
+    ).toBeInTheDocument()
+    expect(
+      api.requests.some((request) => request.search.get("cursor") === "next")
+    ).toBe(true)
+  })
+
+  it("renames and pins a chat from its menu", async () => {
+    const api = fakeApi({
+      "GET /chats": list([chat()]),
+      "PATCH /observe/c1": {
+        request: fixture(componentSchemas.AgentRequest, {
+          id: "c1",
+          observation_rename: "kept",
+        }),
+      },
+    })
+    const { ui } = page()
+    const { user } = await renderSignedIn(ui)
+    await user.click(
+      await screen.findByRole("button", { name: "Chat actions: Slow checkout" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }))
+    const title = screen.getByRole("textbox", { name: "Chat title" })
+    await user.clear(title)
+    await user.type(title, "Checkout errors{Enter}")
+    await waitFor(() =>
+      expect(api.sent("PATCH", "/observe/c1")[0]?.body).toEqual({
+        title: "Checkout errors",
+      })
+    )
+
+    await user.click(
+      await screen.findByRole("button", { name: "Chat actions: Slow checkout" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Pin" }))
+    await waitFor(() =>
+      expect(api.sent("PATCH", "/observe/c1").at(-1)?.body).toEqual({
+        pinned: true,
+      })
+    )
+  })
+
+  it("leaves a rename unchanged on Escape", async () => {
+    const api = fakeApi({ "GET /chats": list([chat()]) })
+    const { ui } = page()
+    const { user } = await renderSignedIn(ui)
+    await user.click(
+      await screen.findByRole("button", { name: "Chat actions: Slow checkout" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Rename" }))
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Chat title" }), {
+      key: "Escape",
+    })
+    expect(
+      await screen.findByRole("link", { name: "Slow checkout" })
+    ).toBeInTheDocument()
+    expect(api.sent("PATCH", "/observe/c1")).toEqual([])
+  })
+
+  it("deletes a chat with the observation it saved", async () => {
+    const api = fakeApi({
+      "GET /chats": list([chat()]),
+      "GET /observe": {
+        requests: [summary()],
+        next_cursor: null,
+        summary: null,
+      },
+      "GET /observations/o1": fixture(componentSchemas.ObservationEnvelope, {
+        observation: { id: "o1", allowed_actions: ["delete"] },
+      }),
+      "DELETE /observations/o1": undefined,
+      "DELETE /chats/c1": undefined,
+    })
+    const { ui } = page()
+    const { user } = await renderSignedIn(ui)
+    await user.click(
+      await screen.findByRole("button", { name: "Chat actions: Slow checkout" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }))
+
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete this chat?",
+    })
+    expect(
+      await within(dialog).findByText(
+        /The answer stays in the observation "Slow checkout"/
+      )
+    ).toBeVisible()
+    await user.click(
+      await within(dialog).findByRole("checkbox", {
+        name: 'Also delete the observation "Slow checkout"',
+      })
+    )
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Delete chat and observation",
+      })
+    )
+    await waitFor(() => expect(api.sent("DELETE", "/chats/c1")).toHaveLength(1))
+    expect(api.sent("DELETE", "/observations/o1")).toHaveLength(1)
+  })
+
+  it.each([
+    [
+      "DELETE /observations/o1",
+      /The observation could not be deleted, so the chat was kept/,
+    ],
+    ["DELETE /chats/c1", /Refused\./],
+  ])("keeps the dialog open when %s fails", async (failing, text) => {
+    const api = fakeApi({
+      "GET /chats": list([chat()]),
+      "GET /observe": {
+        requests: [summary()],
+        next_cursor: null,
+        summary: null,
+      },
+      "GET /observations/o1": fixture(componentSchemas.ObservationEnvelope, {
+        observation: { id: "o1", allowed_actions: ["delete"] },
+      }),
+      "DELETE /observations/o1": undefined,
+      "DELETE /chats/c1": undefined,
+      [failing]: problem(403, "forbidden"),
+    })
+    const { ui } = page()
+    const { user } = await renderSignedIn(ui)
+    await user.click(
+      await screen.findByRole("button", { name: "Chat actions: Slow checkout" })
+    )
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(await within(dialog).findByRole("checkbox"))
+    await user.click(
+      within(dialog).getByRole("button", { name: /Delete chat/ })
+    )
+    expect(await within(dialog).findByText(text)).toBeVisible()
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(api.sent("DELETE", "/chats/c1").length).toBeLessThanOrEqual(1)
+  })
+})

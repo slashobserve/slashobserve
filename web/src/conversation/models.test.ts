@@ -1,0 +1,647 @@
+import { describe, expect, it } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+
+import { chipParts, describeAnchor, encodedBytes, type Anchor } from "./anchor"
+import {
+  agentModelText,
+  allowedKinds,
+  chosenKind,
+  kindUnavailableText,
+  sentCommand,
+} from "./composer-kind"
+import {
+  defaultKindAfter,
+  followUpPlaceholder,
+  queueHint,
+  replaceHint,
+  runHint,
+} from "./composer-run"
+import {
+  allowedModels,
+  effectiveModel,
+  sentModel,
+  withModel,
+} from "./model-choice"
+import {
+  answerKind,
+  answerMetaText,
+  citesEvidence,
+  coverageLineText,
+  evidenceNumeral,
+  isSharedAsk,
+  runSummaryText,
+  runToolsText,
+  stepMarks,
+  stepsLabel,
+} from "./thread-answer-model"
+import { participantsLabel, threadParticipantsOf } from "./thread-participants"
+import {
+  askedAgentName,
+  panelText,
+  replyCountText,
+  runLineText,
+  runProgress,
+  threadStatus,
+  unansweredRun,
+} from "./thread-state"
+import {
+  chosenDelivery,
+  placeKey,
+  recipientName,
+  sendBlockOf,
+  oneAgentText,
+} from "./use-composer"
+import { threadPlace } from "./delivery"
+
+const at = "2026-11-25T14:05:00Z"
+const later = "2026-11-25T14:35:30Z"
+const pos = { x: 0.5, y: 0.25 }
+
+describe("anchors", () => {
+  it.each<[Anchor, string]>([
+    [{ kind: "time", pos, from: at }, "the moment 2026-11-25 14:05 UTC"],
+    [
+      { kind: "range", pos, from: at, to: later },
+      "the range 2026-11-25 14:05 UTC to 2026-11-25 14:35:30 UTC",
+    ],
+    [
+      { kind: "series", pos, series: { route: "/cart", job: "api" } },
+      "the series job=api, route=/cart",
+    ],
+    [
+      { kind: "point", pos, from: at, series: { route: "/cart" } },
+      "the point at 2026-11-25 14:05 UTC on the series route=/cart",
+    ],
+    [
+      {
+        kind: "row",
+        pos,
+        row: {
+          id: "0123456789abcdef0123",
+          name: "cart",
+          empty: "",
+          status: "Unset",
+        },
+        quote: "timeout",
+      },
+      "the row 01234567…, cart, timeout",
+    ],
+    [{ kind: "column", pos, column: "latency" }, "the column latency"],
+    [
+      { kind: "cell", pos, column: "p99", row: { svc: "cart" } },
+      "the cell p99 in the row cart",
+    ],
+    [{ kind: "cell", pos, column: "p99" }, "the cell p99"],
+    [
+      { kind: "bar", pos, category: "GET", series: { a: "1" } },
+      "the bar GET of the series a=1",
+    ],
+    [{ kind: "segment", pos, category: "5xx" }, "the segment 5xx"],
+    [
+      { kind: "heat_cell", pos, category: "100ms", from: at },
+      "the heat cell 100ms at 2026-11-25 14:05 UTC",
+    ],
+    [{ kind: "slice", pos, category: "cart" }, "the slice cart"],
+    [{ kind: "value", pos, series: { name: "sum(rate(x[5m]))" } }, "the value"],
+    [
+      { kind: "value", pos, series: { name: "errors" } },
+      "the value of the series name=errors",
+    ],
+    [
+      {
+        kind: "log_line",
+        pos,
+        quote: "boom",
+        from: at,
+        series: { app: "cart" },
+      },
+      'the log line "boom" at 2026-11-25 14:05 UTC, in the series app=cart',
+    ],
+    [{ kind: "log_line", pos }, "the log line"],
+    [
+      { kind: "span", pos, id: "abc", quote: "GET /cart" },
+      "the span abc, GET /cart",
+    ],
+    [{ kind: "element", pos, id: "e1" }, "the element e1"],
+    [{ kind: "text", pos, quote: "hello" }, 'the text "hello"'],
+    [{ kind: "title", pos, shown: "Errors" }, "the title (Errors)"],
+    [
+      {
+        kind: "variable",
+        pos,
+        id: "env",
+        window: { from: "now-1h", to: "now" },
+      },
+      "the variable env, last hour",
+    ],
+    [
+      { kind: "position", pos, window: { from: "now-6h", to: "now" } },
+      "a spot at 50%, 25%, last 6 hours",
+    ],
+    [
+      { kind: "title", pos, window: { from: "a", to: "b" } },
+      "the title, a to b",
+    ],
+  ])("describes %j", (anchor, text) => {
+    expect(describeAnchor(anchor)).toBe(text)
+  })
+
+  it("shortens times and drops the article on a chip", () => {
+    expect(chipParts({ kind: "time", pos, from: at })).toEqual({
+      subject: "moment 25 Nov 14:05 UTC",
+      shown: null,
+      window: null,
+    })
+    expect(
+      chipParts({ kind: "range", pos, from: at, to: "2026-11-26T01:00:00Z" })
+        .subject
+    ).toBe("range 25 Nov 14:05 to 26 Nov 01:00 UTC")
+    expect(chipParts({ kind: "range", pos, from: at, to: later }).subject).toBe(
+      "range 25 Nov 14:05 to 14:35:30 UTC"
+    )
+    expect(chipParts({ kind: "position", pos }).subject).toBe(
+      "spot at 50%, 25%"
+    )
+  })
+
+  it("counts bytes the way Go escapes them", () => {
+    expect(encodedBytes({ a: "x" })).toBe(9)
+    expect(encodedBytes({ a: "<&>" })).toBe(26)
+    expect(encodedBytes({ a: " " })).toBe(14)
+  })
+})
+
+describe("composer kinds and hints", () => {
+  it.each([
+    [
+      { canInvestigate: true, onDashboard: true },
+      ["ask", "investigate", "revise"],
+    ],
+    [{ canInvestigate: false, onDashboard: false }, ["ask"]],
+  ])("offers kinds for %j", (input, kinds) => {
+    expect(allowedKinds(input)).toEqual(kinds)
+  })
+
+  it("explains why a kind is unavailable", () => {
+    expect(kindUnavailableText("ask")).toBeUndefined()
+    expect(kindUnavailableText("investigate")).toMatch(/Editor role/)
+    expect(kindUnavailableText("revise")).toMatch(/chat about one/)
+  })
+
+  it("keeps the picked kind only while allowed", () => {
+    expect(chosenKind("revise", "ask", ["ask", "revise"])).toBe("revise")
+    expect(chosenKind("revise", "investigate", ["ask", "investigate"])).toBe(
+      "investigate"
+    )
+    expect(chosenKind(null, "revise", ["ask"])).toBe("ask")
+  })
+
+  it("sends investigate as a command unless importing", () => {
+    expect(sentCommand("investigate", null)).toBe("investigate")
+    expect(sentCommand("investigate", "import")).toBe("import")
+    expect(sentCommand("ask", null)).toBeNull()
+  })
+
+  it("names the model and effort", () => {
+    expect(agentModelText(undefined)).toBeNull()
+    expect(agentModelText({ model: null, effort: "high" })).toBeNull()
+    expect(agentModelText({ model: "m", effort: null })).toBe("m")
+    expect(agentModelText({ model: "m", effort: "high" })).toBe("m, high")
+  })
+
+  it("hints at queueing while a run goes", () => {
+    expect(runHint(false, false)).toBeNull()
+    expect(runHint(true, false)).toBe(queueHint)
+    expect(runHint(true, true)).toBe(replaceHint)
+  })
+
+  const turn = {
+    intent: "apply" as const,
+    base_version: 2,
+    comment_id: null,
+    status: "succeeded" as const,
+  }
+
+  it.each([
+    [undefined, false, "ask"],
+    [
+      { ...turn, kind: "investigate" as const, status: "running" as const },
+      false,
+      "investigate",
+    ],
+    [{ ...turn, kind: "investigate" as const }, true, "investigate"],
+    [{ ...turn, kind: "investigate" as const }, false, "ask"],
+    [turn, false, "revise"],
+    [{ ...turn, intent: "ask" as const }, false, "ask"],
+  ])("defaults the next kind after %j", (latest, replaying, kind) => {
+    expect(defaultKindAfter(latest, replaying)).toBe(kind)
+  })
+
+  const base = {
+    active: false,
+    kind: null,
+    about: null,
+    dashboardTitle: "Checkout",
+    replaying: false,
+    afterFinding: false,
+    scoped: true,
+    narrow: false,
+    queued: false,
+  }
+
+  it.each([
+    [{ active: true }, "Queue a follow-up"],
+    [{ active: true, queued: true }, "Replace the queued follow-up"],
+    [{ active: true, queued: true, narrow: true }, "Replace the queued one"],
+    [{ kind: "revise" as const }, "Describe another change to Checkout"],
+    [
+      { kind: "revise" as const, dashboardTitle: undefined },
+      "Describe another change to this dashboard",
+    ],
+    [
+      { kind: "investigate" as const, replaying: true },
+      "Investigate inside the replay window",
+    ],
+    [
+      { kind: "investigate" as const, about: "dashboard" as const },
+      "Investigate something on Checkout",
+    ],
+    [{ kind: "investigate" as const }, "Describe what to investigate"],
+    [{ afterFinding: true }, "Ask about this finding"],
+    [{ about: "dashboard" as const }, "Ask about Checkout"],
+    [{ about: "observation" as const }, "Ask about this observation"],
+    [{ replaying: true }, "Ask inside the replay window"],
+    [{ scoped: false }, "Ask a follow-up, or describe a dashboard to build"],
+    [{ narrow: true }, "Ask a follow-up"],
+    [{}, "Ask a follow-up about the same scope"],
+  ])("places %j", (patch, text) => {
+    expect(followUpPlaceholder({ ...base, ...patch })).toBe(text)
+  })
+})
+
+describe("model choice", () => {
+  it("offers the listed models, or the one model", () => {
+    expect(allowedModels(undefined)).toEqual([])
+    expect(allowedModels({ model: null })).toEqual([])
+    expect(allowedModels({ model: "a" })).toEqual(["a"])
+    expect(allowedModels({ model: "a", models: ["a", "b"] })).toEqual([
+      "a",
+      "b",
+    ])
+  })
+
+  it("sends a model only when it differs from the default", () => {
+    expect(effectiveModel("b", ["a", "b"])).toBe("b")
+    expect(effectiveModel("z", ["a", "b"])).toBe("a")
+    expect(effectiveModel(null, [])).toBeNull()
+    expect(sentModel("b", ["a", "b"])).toBe("b")
+    expect(sentModel("a", ["a", "b"])).toBeUndefined()
+    expect(sentModel(null, [])).toBeUndefined()
+    expect(withModel({ x: 1 }, undefined)).toEqual({ x: 1 })
+    expect(withModel({ x: 1 }, "b")).toEqual({ x: 1, model: "b" })
+  })
+})
+
+describe("answers in threads", () => {
+  it.each([
+    ["E12", "12"],
+    ["Evidence", "Evidence"],
+  ])("numbers evidence %s", (label, numeral) => {
+    expect(evidenceNumeral(label)).toBe(numeral)
+  })
+
+  it("knows whether claims cite evidence", () => {
+    const claim = { text: "x", figures: [], evidence: ["E1"], inferred: false }
+    expect(citesEvidence([claim])).toBe(true)
+    expect(citesEvidence([{ ...claim, inferred: true }])).toBe(false)
+    expect(citesEvidence([{ ...claim, evidence: [] }])).toBe(false)
+  })
+
+  it("summarises steps and time", () => {
+    expect(answerMetaText(1, undefined)).toBe("1 step")
+    expect(answerMetaText(3, "4s")).toBe("3 steps · 4s")
+  })
+
+  it("lists what was and was not checked", () => {
+    expect(
+      coverageLineText(
+        {
+          checked: ["prom", "loki"],
+          checked_datasources: [{ uid: "prom", name: "Prometheus" }],
+          not_checked: [
+            {
+              name: "Tempo",
+              datasource: null,
+              reason: "no_access",
+              note: null,
+            },
+            { name: "x", datasource: "prom", reason: "timed_out", note: null },
+          ],
+        },
+        "last hour"
+      )
+    ).toBe(
+      "Window last hour · Checked Prometheus, loki · Not checked Tempo, Prometheus"
+    )
+    expect(coverageLineText({}, null)).toBeNull()
+  })
+
+  it("tells a shared ask from a mention", () => {
+    expect(isSharedAsk({ shared_thread_id: "t1", trigger: "person" })).toBe(
+      true
+    )
+    expect(isSharedAsk({ shared_thread_id: "t1", trigger: "mention" })).toBe(
+      false
+    )
+    expect(isSharedAsk({ shared_thread_id: null, trigger: "person" })).toBe(
+      false
+    )
+  })
+
+  it("marks the last steps and the one running", () => {
+    expect(stepMarks([{ status: "ok" }, { status: "error" }], true)).toEqual([
+      "ok",
+      "error",
+      "live",
+    ])
+    expect(stepMarks(Array(30).fill({ status: "ok" }), false)).toHaveLength(24)
+    expect(stepsLabel(1, false)).toBe("1 step")
+    expect(stepsLabel(2, true)).toBe("2 steps, working on the next")
+  })
+
+  it("describes who ran an answer and what it read", () => {
+    expect(runSummaryText({ calls: 1, assigned_kind: "builtin" })).toBe(
+      "1 call · Observe Agent"
+    )
+    expect(runSummaryText({ calls: 3, assigned_kind: "grant" })).toBe(
+      "3 MCP calls · connected agent"
+    )
+    const tools = [
+      { name: "query", source: null, calls: 1 },
+      { name: "search", source: "github", calls: 1 },
+    ]
+    expect(runToolsText({ tools, assigned_kind: "builtin" })).toBe(
+      "Read through MCP: search (github)"
+    )
+    expect(runToolsText({ tools, assigned_kind: "service_account" })).toBe(
+      "Read through MCP: query, search (github)"
+    )
+    expect(runToolsText({ tools: [], assigned_kind: "grant" })).toBeNull()
+  })
+
+  it("calls an answer with a cause an investigation", () => {
+    expect(answerKind({ hypotheses: [] })).toBe("Ask")
+    expect(
+      answerKind({ causes: [fixture(componentSchemas.FindingCause, {})] })
+    ).toBe("Investigate")
+    expect(
+      answerKind({
+        root_cause: { component: "a", kind: "deploy", summary: "s" },
+      })
+    ).toBe("Investigate")
+  })
+})
+
+describe("thread participants and state", () => {
+  const actor = (patch: object) =>
+    fixture(componentSchemas.Actor, {
+      kind: "user",
+      id: "u1",
+      name: "Ada",
+      origin: "web",
+      client: null,
+      run_id: null,
+      label: "Ada",
+      ...patch,
+    })
+
+  it("lists each participant once with the agents named", () => {
+    const people = threadParticipantsOf([
+      actor({}),
+      actor({}),
+      actor({ run_id: "r1" }),
+      actor({ run_id: "r2" }),
+      actor({
+        kind: "service_account",
+        id: "s1",
+        name: "bot",
+        origin: "mcp",
+        client: "Claude",
+      }),
+      actor({
+        kind: "service_account",
+        id: "s2",
+        name: "ci",
+        origin: "api",
+        client: null,
+      }),
+      actor({
+        kind: "service_account",
+        id: "s3",
+        name: "x",
+        origin: "mcp",
+        client: null,
+      }),
+    ])
+    expect(people.map((person) => person.label)).toEqual([
+      "Ada",
+      "Observe Agent",
+      "Claude",
+      "ci",
+      "MCP",
+    ])
+    expect(participantsLabel(people.slice(0, 2))).toBe(
+      "In this discussion: Ada, Observe Agent"
+    )
+  })
+
+  it.each([
+    [
+      { status: "resolved", resolved_by_version: 4, resolved_actor: null },
+      { kind: "allowed" },
+      { kind: "resolved", text: "Resolved by version 4" },
+    ],
+    [
+      {
+        status: "resolved",
+        resolved_by_version: null,
+        resolved_actor: { label: "Ada" },
+      },
+      { kind: "allowed" },
+      { kind: "resolved", text: "Resolved by Ada" },
+    ],
+    [
+      { status: "resolved", resolved_by_version: null, resolved_actor: null },
+      { kind: "allowed" },
+      { kind: "resolved", text: "Resolved by someone" },
+    ],
+    [
+      { status: "open", resolved_by_version: null, resolved_actor: null },
+      { kind: "no-model" },
+      { kind: "open", text: "Open, waiting for Claude" },
+    ],
+    [
+      { status: "open", resolved_by_version: null, resolved_actor: null },
+      { kind: "allowed" },
+      { kind: "open", text: "Open" },
+    ],
+  ] as const)("states a thread %#", (thread, gate, status) => {
+    expect(threadStatus(thread as never, gate, "Claude")).toEqual(status)
+  })
+
+  it("words where a thread sits", () => {
+    expect(panelText(null, null)).toBeUndefined()
+    expect(panelText("p1", null)).toBe("on a removed panel")
+    expect(panelText("p1", "Errors")).toBe("on")
+    expect(replyCountText(1)).toBe("1 reply")
+    expect(replyCountText(3)).toBe("3 replies")
+  })
+
+  it("finds a run nobody has answered yet", () => {
+    const run = { id: "r1" }
+    expect(unansweredRun({ run: null }, [])).toBeNull()
+    expect(
+      unansweredRun({ run } as never, [{ actor: actor({ run_id: "r1" }) }])
+    ).toBeNull()
+    expect(unansweredRun({ run } as never, [{ actor: actor({}) }])).toBe(run)
+  })
+
+  it("names the agent that was asked and how it is going", () => {
+    const mentions = [{ kind: "grant", id: "g1", name: "Claude" }]
+    expect(
+      askedAgentName({ mentions } as never, { assigned_kind: "builtin" })
+    ).toBe("Observe Agent")
+    expect(
+      askedAgentName({ mentions } as never, { assigned_kind: "grant" })
+    ).toBe("Claude")
+    expect(
+      askedAgentName(
+        { mentions: [] },
+        {
+          assigned_kind: "service_account",
+        }
+      )
+    ).toBe("The agent")
+
+    expect(runProgress(undefined, "queued")).toBe("queued")
+    expect(
+      runProgress({ status: "running", state: "canceling" }, "queued")
+    ).toBe("canceling")
+    expect(runProgress({ status: "failed", state: "canceled" }, "queued")).toBe(
+      "canceled"
+    )
+    expect(runProgress({ status: "succeeded" }, "queued")).toBe("succeeded")
+
+    const builtin = { assigned_kind: "builtin" as const }
+    expect(runLineText({ assigned_kind: "grant" }, "running", "Claude")).toBe(
+      "Claude was asked"
+    )
+    expect(
+      (
+        [
+          "canceling",
+          "canceled",
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+        ] as const
+      ).map((progress) => runLineText(builtin, progress, "Observe Agent"))
+    ).toEqual([
+      "Stopping",
+      "Stopped",
+      "Observe Agent is working on it",
+      "Observe Agent is working on it",
+      "Observe Agent finished",
+      "Observe Agent could not finish",
+    ])
+  })
+})
+
+describe("composer recipients", () => {
+  const agents = [{ kind: "grant" as const, id: "G1", name: "Claude" }]
+
+  it("names who the agent message goes to", () => {
+    expect(
+      recipientName(
+        { kind: "chat", chatId: null },
+        "@[Claude](grant:0b0e5c9e-1111-4a6b-8c7d-9e0f1a2b3c4d) hi",
+        []
+      )
+    ).toBe("Claude")
+    expect(
+      recipientName(
+        threadPlace("t1", {
+          agent: { kind: "builtin", id: null },
+          agent_off: false,
+        }),
+        "hi",
+        []
+      )
+    ).toBe("Observe Agent")
+    expect(
+      recipientName(
+        threadPlace("t1", {
+          agent: { kind: "grant", id: "g1" },
+          agent_off: false,
+        }),
+        "hi",
+        agents
+      )
+    ).toBe("Claude")
+    expect(
+      recipientName(
+        threadPlace("t1", {
+          agent: { kind: "grant", id: "zz" },
+          agent_off: false,
+        }),
+        "hi",
+        agents
+      )
+    ).toBe("the thread's agent")
+    expect(recipientName({ kind: "chat", chatId: "c1" }, "hi", [])).toBe(
+      "Observe Agent"
+    )
+  })
+
+  it("keeps a chosen delivery only where the place lets it flip", () => {
+    expect(
+      chosenDelivery(threadPlace("t1"), "hi", { to: "agent", visibleTo: "me" })
+    ).toEqual({ to: "agent", visibleTo: "everyone" })
+    expect(
+      chosenDelivery({ kind: "chat", chatId: null }, "hi", { to: "everyone" })
+    ).toEqual({ to: "agent", visibleTo: "me" })
+  })
+
+  it("keys each place", () => {
+    expect(placeKey({ kind: "chat", chatId: null })).toBe("chat:")
+    expect(placeKey(threadPlace("t1"))).toBe("thread:t1")
+    expect(placeKey({ kind: "canvas", tool: "comment" })).toBe("canvas:comment")
+  })
+
+  it("blocks a message naming two agents or one the gate stops", () => {
+    expect(
+      sendBlockOf(
+        "@observe and @[C](grant:0b0e5c9e-1111-4a6b-8c7d-9e0f1a2b3c4d)",
+        { to: "agent", visibleTo: "me" },
+        { kind: "allowed" }
+      )
+    ).toBe(oneAgentText)
+    expect(
+      sendBlockOf(
+        "hi",
+        { to: "agent", visibleTo: "me" },
+        { kind: "blocked", reason: "no" }
+      )
+    ).toBe("no")
+    expect(
+      sendBlockOf(
+        "hi",
+        { to: "everyone", visibleTo: "everyone" },
+        { kind: "blocked", reason: "no" }
+      )
+    ).toBeNull()
+  })
+})
