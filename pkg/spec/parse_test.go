@@ -26,13 +26,18 @@ func TestParseRefusesWhatIsNotWellFormedJSON(t *testing.T) {
 		{"a lone low surrogate", []byte(`{"title":"\udc00"}`), []string{" malformed_json: document has an unpaired UTF-16 surrogate escape at byte offset 10"}},
 		{"a high surrogate before text", []byte(`{"title":"\ud800x"}`), []string{" malformed_json: document has an unpaired UTF-16 surrogate escape at byte offset 10"}},
 		{"a high surrogate before a letter", []byte(`{"title":"\ud800A"}`), []string{" malformed_json: document has an unpaired UTF-16 surrogate escape at byte offset 10"}},
+		{"a high surrogate ending the document", []byte(`{"title":"\ud800`), []string{" malformed_json: document has an unpaired UTF-16 surrogate escape at byte offset 10"}},
 		{"a bad escape", []byte(`{"title":"\uZZZZ"}`), []string{" malformed_json: invalid JSON near byte offset 16: invalid escape sequence `\\uZZZZ` in string"}},
 		{"deep nesting", []byte(strings.Repeat("[", 101) + strings.Repeat("]", 101)), []string{" malformed_json: invalid JSON near byte offset 101: nesting is deeper than 100 levels"}},
+		{"deep objects", []byte(strings.Repeat(`{"a":`, 101) + "1" + strings.Repeat("}", 101)), []string{" malformed_json: invalid JSON near byte offset 501: nesting is deeper than 100 levels"}},
 		{"trailing data", []byte(`{} {}`), []string{" malformed_json: unexpected data after the top-level JSON value at byte offset 2"}},
 		{"truncated", []byte(`{"a":`), []string{" malformed_json: invalid JSON near byte offset 5: unexpected EOF"}},
 		{"duplicate keys", []byte(`{"title":"a","title":"b","x":{"a/b":1,"a/b":2}}`), []string{
 			`/title duplicate_key: member "title" appears more than once in the same object; keep a single value`,
 			`/x/a~1b duplicate_key: member "a/b" appears more than once in the same object; keep a single value`,
+		}},
+		{"duplicate keys in an array item", []byte(`{"y":[{},{"k":1,"k":2}]}`), []string{
+			`/y/1/k duplicate_key: member "k" appears more than once in the same object; keep a single value`,
 		}},
 		{"a NUL in a value", withTitle(`a\u0000b`), []string{"/description schema: value must not contain the NUL character"}},
 	}
@@ -41,10 +46,14 @@ func TestParseRefusesWhatIsNotWellFormedJSON(t *testing.T) {
 			t.Errorf("%s: issues =\n%s\nwant\n%s", c.name, strings.Join(got, "\n"), strings.Join(c.want, "\n"))
 		}
 	}
-	for _, ok := range []string{`😀`, `\\u0000 \\udc00`, `é`} {
+	for _, ok := range []string{`😀`, `\\u0000 \\udc00`, `é`, `\ud800\udc00\udbff\udfff`} {
 		if _, err := spec.Parse(withTitle(ok)); err != nil {
 			t.Errorf("Parse(%s) = %v", ok, err)
 		}
+	}
+	full := withTitle("x")
+	if _, err := spec.Parse(append(full, bytes.Repeat([]byte(" "), spec.MaxBytes-len(full))...)); err != nil {
+		t.Errorf("Parse of exactly MaxBytes = %v", err)
 	}
 }
 
@@ -125,6 +134,10 @@ func TestTooManyIssuesAreCutAndTooManyPanelsAreCounted(t *testing.T) {
 	if len(got) != 50 || got[0] != `/panels/1/id duplicate_panel_id: panel id "p" is already used by /panels/0` ||
 		got[49] != " too_many_issues: 10 more issues were omitted; fix the reported ones and validate again" {
 		t.Errorf("issues = %d, first %q, last %q", len(got), got[0], got[len(got)-1])
+	}
+	got = parseIssues(t, specDoc("", panels[:51]...))
+	if len(got) != 50 || got[49] != `/panels/50/id duplicate_panel_id: panel id "p" is already used by /panels/0` {
+		t.Errorf("exactly 50 issues = %d, last %q", len(got), got[len(got)-1])
 	}
 	kids := make([]string, 200)
 	for i := range kids {

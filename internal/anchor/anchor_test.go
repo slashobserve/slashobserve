@@ -129,8 +129,21 @@ func TestValidateRefusesAnAnchorThatBreaksAFieldRule(t *testing.T) {
 			t.Errorf("Validate(%+v) = %v, want %s", c.a, err, c.want)
 		}
 	}
-	if err := (anchor.Anchor{Kind: anchor.Series, Series: labels(16, 40)}).Validate(); err != nil {
-		t.Errorf("16 short labels: %v", err)
+	full := labels(7, 100)
+	full["h"] = strings.Repeat("v", 39)
+	limit := strings.Repeat("x", 200)
+	for name, a := range map[string]anchor.Anchor{
+		"16 short labels":           {Kind: anchor.Series, Series: labels(16, 40)},
+		"1536 bytes once encoded":   {Kind: anchor.Series, Series: full},
+		"200 characters of column":  {Kind: anchor.Column, Column: limit},
+		"200 characters of from":    {Kind: anchor.Title, Window: &anchor.Window{From: limit, To: "now"}},
+		"200 characters of to":      {Kind: anchor.Title, Window: &anchor.Window{From: "now-1h", To: limit}},
+		"200 characters of a name":  {Kind: anchor.Row, Row: map[string]string{limit: "v"}},
+		"200 characters of a value": {Kind: anchor.Row, Row: map[string]string{"k": limit}},
+	} {
+		if err := a.Validate(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

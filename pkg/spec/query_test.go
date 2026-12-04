@@ -100,12 +100,22 @@ func TestScanQueryFindsVariablesAndMacros(t *testing.T) {
 		{"WHERE $__timeFilter(ts) AND $__dt(d, t)", []spec.Reference{call("__timeFilter", "ts", 6, 23), call("__dt", "d, t", 28, 39)}},
 		{"$__timeFilter(')' /* ) */ -- )\n) $__unknown(x", []spec.Reference{call("__timeFilter", "')' /* ) */ -- )\n", 0, 32), m("__unknown", "", 33, 43)}},
 		{"$__interval()", []spec.Reference{call("__interval", "", 0, 13)}},
+		{"${env:zz}", []spec.Reference{v("env", "zz", 0, 9)}},
 	}
 	for _, c := range cases {
 		got, err := spec.ScanQuery(c.query)
 		if err != nil || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("ScanQuery(%q) =\n%+v, %v\nwant\n%+v", c.query, got, err, c.want)
 		}
+	}
+}
+
+func TestScanQuerySpendsExactlyItsWholeBudget(t *testing.T) {
+	t.Parallel()
+	args := strings.Repeat("a", 1<<22-2)
+	refs, err := spec.ScanQuery("$__timeFilter(" + args + ")")
+	if err != nil || len(refs) != 1 || refs[0].Args != args {
+		t.Errorf("ScanQuery = %d references, %v", len(refs), err)
 	}
 }
 
@@ -181,18 +191,19 @@ func TestMacroArgumentsAreParsedByTheMacroShape(t *testing.T) {
 	}
 	conditionHint := "macro $__conditionalAll needs a condition and a variable, for example $__conditionalAll(pod IN (${pod:singlequote}), $pod), or a condition, an otherwise condition and a variable"
 	failures := map[string]string{
-		"$__timeFilter()":                                    "macro $__timeFilter needs arguments, for example $__timeFilter(column)",
-		"$__timeFilter(a b)":                                 "macro $__timeFilter argument must be a column name such as column or table.column",
-		"$__dt(d)":                                           "macro $__dt needs two column names, for example $__dt(date_column, time_column)",
-		"$__interval()":                                      "macro $__interval does not take arguments; remove the parentheses",
-		"$__conditionalAll($pod)":                            conditionHint,
-		"$__conditionalAll(a, b, c, $pod)":                   conditionHint,
-		"$__conditionalAll(, b, $pod)":                       conditionHint,
-		"$__conditionalAll(a, pod)":                          "the last argument of $__conditionalAll must be one variable reference such as $pod",
-		"$__conditionalAll(a, ${pod:csv})":                   "the last argument of $__conditionalAll must be one variable reference such as $pod",
-		"$__conditionalAll(a, b = $pod, $pod)":               "the otherwise condition of $__conditionalAll must not use its own variable $pod, which is the one that selected All or nothing",
-		"$__conditionalAll($__conditionalAll(a, $x), $y)":    "$__conditionalAll cannot be nested",
-		"$__conditionalAll(a, $__conditionalAll(b, $x), $y)": "$__conditionalAll cannot be nested",
+		"$__timeFilter()":                                             "macro $__timeFilter needs arguments, for example $__timeFilter(column)",
+		"$__timeFilter(a b)":                                          "macro $__timeFilter argument must be a column name such as column or table.column",
+		"$__dt(d)":                                                    "macro $__dt needs two column names, for example $__dt(date_column, time_column)",
+		"$__interval()":                                               "macro $__interval does not take arguments; remove the parentheses",
+		"$__conditionalAll($pod)":                                     conditionHint,
+		"$__conditionalAll(a, b, c, $pod)":                            conditionHint,
+		"$__conditionalAll(, b, $pod)":                                conditionHint,
+		"$__conditionalAll(a, pod)":                                   "the last argument of $__conditionalAll must be one variable reference such as $pod",
+		"$__conditionalAll(a, ${pod:csv})":                            "the last argument of $__conditionalAll must be one variable reference such as $pod",
+		"$__conditionalAll(a, b = $pod, $pod)":                        "the otherwise condition of $__conditionalAll must not use its own variable $pod, which is the one that selected All or nothing",
+		"$__conditionalAll($__conditionalAll(a, $x), $y)":             "$__conditionalAll cannot be nested",
+		"$__conditionalAll(a, $__conditionalAll(b, $x), $y)":          "$__conditionalAll cannot be nested",
+		"$__conditionalAll(x = 'a' AND $__conditionalAll(b, $y), $z)": "$__conditionalAll cannot be nested",
 	}
 	for q, want := range failures {
 		m, r := ref(q)
@@ -219,6 +230,8 @@ func TestSplitMacroArgsSplitsOnlyAtTopLevelCommas(t *testing.T) {
 		"'open, d":  {"'open, d"},
 		"/* a, b":   {"/* a, b"},
 		"#x, // y,": {"#x", "// y,"},
+		"a#":        {"a#"},
+		"/* a *":    {"/* a *"},
 	}
 	for args, want := range cases {
 		if got := spec.SplitMacroArgs(args); !slices.Equal(got, want) {
@@ -255,10 +268,19 @@ func TestColumnLabelAndGroupByNames(t *testing.T) {
 		"9x":                     {false, false, false},
 		"a-b":                    {false, false, false},
 		strings.Repeat("k", 201): {true, true, false},
+		strings.Repeat("k", 200): {true, true, true},
 	} {
 		got := [3]bool{spec.IsColumnArg(name), spec.IsLabelName(name), spec.IsGroupByKey(name)}
 		if got != want {
 			t.Errorf("%.20s = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestMathRefsListsEachReferenceOnceInOrder(t *testing.T) {
+	t.Parallel()
+	got := spec.MathRefs("$A + ${a0} * $z9 + $A$Bb_ + ${C")
+	if want := []string{"A", "a0", "z9", "Bb_"}; !slices.Equal(got, want) {
+		t.Errorf("MathRefs = %q, want %q", got, want)
 	}
 }

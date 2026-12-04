@@ -65,6 +65,11 @@ func TestActionValuesAreFormattedAndEscapedForTheBody(t *testing.T) {
 	if err != nil || got.URL != "https://x.example/a?b=1&c+d=e" || got.Body != nil || len(got.Header) != 0 {
 		t.Errorf("no body = %+v, %v", got, err)
 	}
+	n := 0.125
+	got, err = spec.ExpandAction(spec.Action{URL: "?q=${pod}&n=${__value.numeric}"}, spec.ActionEnv{Variables: map[string][]string{"pod": {"a b"}}, Value: spec.ActionValue{Numeric: &n}})
+	if err != nil || got.URL != "?q=a+b&n=0.125" {
+		t.Errorf("a query-only url = %+v, %v", got, err)
+	}
 }
 
 func TestAnActionThatCannotExpandIsRefused(t *testing.T) {

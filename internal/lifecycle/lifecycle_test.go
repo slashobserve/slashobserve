@@ -161,6 +161,11 @@ func TestCheckAcceptsAWellFormedMachine(t *testing.T) {
 	if err := door().Check(); err != nil {
 		t.Fatal(err)
 	}
+	m := door()
+	m.Moves = append(m.Moves, lifecycle.Move[state, action]{Action: "inspect", From: []state{"gone"}, Event: "door.inspected", Who: []lifecycle.Who{lifecycle.Admin}})
+	if err := m.Check(); err != nil {
+		t.Errorf("a move that stays in a terminal state: %v", err)
+	}
 }
 
 func TestCheckReportsEachMalformation(t *testing.T) {
@@ -173,6 +178,7 @@ func TestCheckReportsEachMalformation(t *testing.T) {
 		{"duplicate state", func(m *lifecycle.Machine[state, action]) { m.States = append(m.States, "open") }, `door: duplicate state "open"`},
 		{"unknown state", func(m *lifecycle.Machine[state, action]) { m.Moves[1].To = []state{"ajar"} }, `door: move "open" names unknown state "ajar"`},
 		{"unreachable", func(m *lifecycle.Machine[state, action]) { m.Moves[1].To = []state{"shut"} }, `door: state "open" is not reachable`},
+		{"reached only from an unreachable state", func(m *lifecycle.Machine[state, action]) { m.Moves[0].To = []state{"gone"} }, `door: state "shut" is not reachable`},
 		{"leaves terminal", func(m *lifecycle.Machine[state, action]) {
 			m.Moves = append(m.Moves, lifecycle.Move[state, action]{Action: "revive", From: []state{"gone"}, To: []state{"shut"}, Who: []lifecycle.Who{lifecycle.Admin}})
 		}, `door: move "revive" leaves a terminal state`},

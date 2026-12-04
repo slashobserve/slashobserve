@@ -86,6 +86,55 @@ var semanticCases = []struct {
 		`/time/from schema: time.from "now-9999999999999s" is not a valid time; use a relative time such as "now-6h" or a real RFC 3339 timestamp`,
 		`/time/to schema: time.to "0000-01-01T00:00:00Z" is not a valid time; use a relative time such as "now-6h" or a real RFC 3339 timestamp`,
 	}},
+	{"a years offset at the resolvable bound", specDoc(timeRange("now-9998y", "now"), stat("p", 0, 0, 3, 1)), nil},
+	{"a months offset at the resolvable bound", specDoc(timeRange("now-119976M", "now"), stat("p", 0, 0, 3, 1)), nil},
+	{"a days offset of exactly the resolvable seconds", specDoc(timeRange("now-3659268d", "now"), stat("p", 0, 0, 3, 1)), nil},
+	{"absolute times at the resolvable years", specDoc(timeRange("0001-01-01T00:00:01Z", "9999-12-31T23:59:59Z"), stat("p", 0, 0, 3, 1)), nil},
+	{"a year before six months", specDoc(timeRange("now-1y", "now-6M"), stat("p", 0, 0, 3, 1)), nil},
+	{"a rounded day reaches past an hour ago", specDoc(timeRange("now/d", "now-1h"), stat("p", 0, 0, 3, 1)), nil},
+	{"an hour ago against a half hour rounded to the hour", specDoc(timeRange("now-1h", "now-30m/h"), stat("p", 0, 0, 3, 1)), nil},
+	{"now against a month rounded to the year", specDoc(timeRange("now", "now-1M/y"), stat("p", 0, 0, 3, 1)), nil},
+	{"a fiscal quarter against months rounded to the fiscal year", specDoc(timeRange("now/fQ", "now-3M/fy"), stat("p", 0, 0, 3, 1)), nil},
+	{"the same rounded month is one whole month", specDoc(timeRange("now-1M/M", "now-1M/M"), stat("p", 0, 0, 3, 1)), nil},
+	{"fiscal quarters compare by quarter", specDoc(timeRange("now-6M/fQ", "now-3M/fQ"), stat("p", 0, 0, 3, 1)), nil},
+	{"offsets one past the resolvable seconds", specDoc(timeRange("now-99999999d", "now"), stat("p", 0, 0, 3, 1)), []string{
+		`/time/from schema: time.from "now-99999999d" is not a valid time; use a relative time such as "now-6h" or a real RFC 3339 timestamp`,
+	}},
+	{"an hour ago to an hour ago is empty", specDoc(timeRange("now-1h", "now-1h"), stat("p", 0, 0, 3, 1)), []string{
+		`/time time_range_order: time.from "now-1h" is not earlier than time.to "now-1h"; swap them or move from further back`,
+	}},
+	{"a month ago to a month ago is empty", specDoc(timeRange("now-1M", "now-1M"), stat("p", 0, 0, 3, 1)), []string{
+		`/time time_range_order: time.from "now-1M" is not earlier than time.to "now-1M"; swap them or move from further back`,
+	}},
+	{"this month before last month", specDoc(timeRange("now/M", "now-1M/M"), stat("p", 0, 0, 3, 1)), []string{
+		`/time time_range_order: time.from "now/M" is not earlier than time.to "now-1M/M"; swap them or move from further back`,
+	}},
+	{"last month before the month before", specDoc(timeRange("now-1M/M", "now-2M/M"), stat("p", 0, 0, 3, 1)), []string{
+		`/time time_range_order: time.from "now-1M/M" is not earlier than time.to "now-2M/M"; swap them or move from further back`,
+	}},
+	{"last fiscal quarter before the one before", specDoc(timeRange("now-3M/fQ", "now-6M/fQ"), stat("p", 0, 0, 3, 1)), []string{
+		`/time time_range_order: time.from "now-3M/fQ" is not earlier than time.to "now-6M/fQ"; swap them or move from further back`,
+	}},
+	{"geomap zoom may equal both bounds", specDoc("", panel("g", "geomap", 0, 0, 12, 8, promQuery+`,"display":{"zoom":5,"minZoom":5,"maxZoom":5}`)), nil},
+	{"exactly the panel limit", specDoc("", `{"id":"r","type":"row","title":"R","collapsed":true,"gridPos":{"x":0,"y":0,"w":24,"h":1},"panels":[`+rowKids(spec.MaxPanels-1)+`]}`), nil},
+	{"a panel past the right edge", specDoc("", stat("p", 20, 0, 6, 1)), []string{
+		`/panels/0/gridPos grid_overflow: gridPos x 20 + w 6 = 26 exceeds the 24-column grid; reduce x or w`,
+	}},
+	{"equal thresholds are not ascending", specDoc("", panel("s", "stat", 0, 0, 6, 4, promQuery+`,"thresholds":[{"value":5,"color":"ok"},{"value":5,"color":"critical"}]`)), []string{
+		`/panels/0/thresholds/1 thresholds_unordered: threshold value 5 must be greater than the previous value 5; list thresholds in strictly ascending order`,
+	}},
+	{"datasource variables are checked wherever a datasource is named", specDoc(`"variables":[{"name":"x","type":"custom","options":["a"]},`+
+		`{"name":"ds","type":"datasource","datasourceType":"prometheus"},{"name":"f","type":"adhoc","datasource":"${nope}"},{"name":"g","type":"groupby","datasource":"${gone}"}]`,
+		panel("p", "stat", 0, 0, 6, 4, `"datasource":"${ds}","queries":[{"query":"up"},{"ref":"B","datasource":"${ds}","query":"up"},{"ref":"C","datasource":"${missing}","query":"up"}]`)), []string{
+		`/variables/2/datasource unknown_variable: datasource references undeclared variable "nope"; declare a datasource variable with that name or use a datasource uid`,
+		`/variables/3/datasource unknown_variable: datasource references undeclared variable "gone"; declare a datasource variable with that name or use a datasource uid`,
+		`/panels/0/queries/2/datasource unknown_variable: datasource references undeclared variable "missing"; declare a datasource variable with that name or use a datasource uid`,
+	}},
+	{"links are checked after trimming and on canvas elements", specDoc(`"links":[{"title":"Run","url":" javascript:x"}]`,
+		panel("c", "canvas", 0, 0, 12, 8, promQuery+`,"display":{"elements":[{"id":"l","kind":"text","left":0,"top":0,"width":10,"height":10,"links":[{"title":"Run","url":"javascript:x"}]}]}`)), []string{
+		`/links/0/url unsafe_link: a link may use http, https or mailto, or be a relative address; "javascript:" is not allowed`,
+		`/panels/0/display/elements/0/links/0/url unsafe_link: a link may use http, https or mailto, or be a relative address; "javascript:" is not allowed`,
+	}},
 	{"children of a collapsed row are laid out on their own", specDoc("",
 		`{"id":"r","type":"row","title":"R","collapsed":true,"gridPos":{"x":0,"y":0,"w":24,"h":1},"panels":[`+stat("c1", 0, 1, 12, 4)+`,`+stat("c2", 6, 1, 12, 4)+`]}`,
 		stat("p", 0, 1, 12, 4)), []string{
@@ -166,6 +215,14 @@ var semanticCases = []struct {
 		`/panels/0/queries/2/expression/replaceWith schema: replaceWith applies only with mode replaceNonNumbers; remove it or set that mode`,
 		`/panels/0/queries/4/expression/math unknown_query_ref: expression references query ref "Q", which the panel does not have`,
 	}},
+}
+
+func rowKids(n int) string {
+	kids := make([]string, n)
+	for i := range kids {
+		kids[i] = stat(fmt.Sprintf("c%d", i), 0, 1+i, 3, 1)
+	}
+	return strings.Join(kids, ",")
 }
 
 func TestParseChecksWhatTheSchemaCannot(t *testing.T) {

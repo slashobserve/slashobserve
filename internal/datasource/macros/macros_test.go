@@ -123,6 +123,9 @@ func TestPromQLExpansion(t *testing.T) {
 		{`"$multi" == x`, `error: "$multi" has 2 values; use a multi-value format at offset 1`},
 		{`x{a=="$multi"}`, `error: "$multi" has 2 values; use a multi-value format at offset 6`},
 		{`x{a="${__user.id}"}`, `x{a="u1"}`},
+		{`x{job="\\$job"}`, `x{job="\\api"}`},
+		{`x{a="b"~"$multi"}`, `x{a="b"~"(a|b\\.c)"}`},
+		{"x{a=``} * $job", "x{a=``} * api"},
 	})
 }
 
@@ -143,6 +146,7 @@ func TestLogQLAndTraceQLUsePromQLQuotingWithTheirOwnMacros(t *testing.T) {
 		{`{job="$job"} [$__interval]`, `{job="api"} [30s]`},
 		{`{a="}"} |~ "$all"`, `{a="}"} |~ ".*"`},
 		{"{a=`{`, job=~\"$all\"}", "{a=`{`, job=~\".+\"}"},
+		{"{a=`x}`, job=~\"$all\"}", "{a=`x}`, job=~\".+\"}"},
 		{`{a="\"{"} |~ "$all"`, `{a="\"{"} |~ ".*"`},
 		{`rate({a="b"}[$__rate_interval])`, `error: unknown macro "$__rate_interval" at offset 13`},
 	})
@@ -202,6 +206,10 @@ func TestClickHouseExpansion(t *testing.T) {
 		{`SELECT 'a`, `error: unterminated quoted literal at offset 7`},
 		{"SELECT \u201ca\u201d, $job", "SELECT \u201ca\u201d, 'api'"},
 		{`SELECT 'x'${job:sqlstring}`, `error: expansion changes how the query around offset 10 is tokenized`},
+		{`SELECT ${pair:sqlstring}'x', $job`, `error: expansion changes how the query around offset 24 is tokenized`},
+		{`SELECT $job$`, `error: unexpected "$" at offset 11`},
+		{`SELECT $$$job $$`, `error: reference "$job" is not allowed in a heredoc or unicode quoted literal at offset 9`},
+		{"SELECT ${job}\u2018x\u2019", "SELECT 'api'\u2018x\u2019"},
 	})
 	e := env()
 	e.Interval = 1500 * time.Millisecond
@@ -250,6 +258,10 @@ func TestSearchExpansionQuotesValuesForKQLAndLucene(t *testing.T) {
 		{`{"query_string":{"query":"$nope"}}`, `error: unknown variable "$nope" at offset 26`},
 		{`{"query_string":{"query":"\\x $job \u005cx $job \u1 $job"}}`, `{"query_string":{"query":"\\x \"api\" \u005cx \"api\" \u1 \"api\""}}`},
 		{`{"a":["$job"],"query_string":{"x":1,"query":"$job"}}`, `{"a":["api"],"query_string":{"x":1,"query":"\"api\""}}`},
+		{`{"query_string":{"query":"\$job"}}`, `error: reference "$job" must not follow an escaping backslash at offset 27`},
+		{`{}} $job`, `{}} "api"`},
+		{`{},$job`, `{},"api"`},
+		{`a$job`, `a"api"`},
 	}
 	runExpand(t, macros.Elasticsearch, env(), cases)
 	runExpand(t, macros.OpenSearch, env(), cases[:2])
@@ -285,12 +297,12 @@ func TestLocateMapsAnExpandedOffsetBackToTheQuery(t *testing.T) {
 		start, end int
 		inVar      bool
 	}
-	for _, tc := range []struct{ start, end int }{{0, 1}, {5, 8}, {6, 7}, {11, 14}, {18, 19}, {5, 5}, {3, 2}} {
+	for _, tc := range []struct{ start, end int }{{0, 1}, {5, 8}, {6, 7}, {11, 14}, {18, 19}, {5, 5}, {3, 2}, {8, 9}, {5, 6}} {
 		s, e, v := exp.Locate(tc.start, tc.end)
 		got := loc{s, e, v}
 		want := map[[2]int]loc{
 			{0, 1}: {0, 1, false}, {5, 8}: {5, 9, true}, {6, 7}: {5, 9, true}, {11, 14}: {12, 23, false},
-			{18, 19}: {27, 28, false}, {5, 5}: {5, 5, false}, {3, 2}: {3, 3, false},
+			{18, 19}: {27, 28, false}, {5, 5}: {5, 5, false}, {3, 2}: {3, 3, false}, {8, 9}: {9, 10, false}, {5, 6}: {5, 9, true},
 		}[[2]int{tc.start, tc.end}]
 		if got != want {
 			t.Errorf("Locate(%d, %d) = %+v, want %+v", tc.start, tc.end, got, want)
@@ -418,9 +430,16 @@ func TestClickHouseTablesListsTablesButNotCTEsOrFunctions(t *testing.T) {
 		"SELECT * FROM numbers(10), t1 LEFT JOIN (SELECT * FROM t3) USING id UNION ALL SELECT * FROM t1":                                            {"t1", "t3"},
 		"SELECT * FROM a.b.c, `bad\\x`, t4 SETTINGS x = 1":                                                                                          {"t4"},
 		"WITH RECURSIVE r AS (SELECT 1) SELECT * FROM r":                                                                                            nil,
-		"SELECT 'unterminated":                     nil,
-		"SELECT trim(BOTH ' ' FROM name) FROM t5)": {"t5"},
-		"(SELECT a AS (SELECT 1) FROM t7) + (1)":   {"t7"},
+		"SELECT 'unterminated":                                      nil,
+		"SELECT trim(BOTH ' ' FROM name) FROM t5)":                  {"t5"},
+		"(SELECT a AS (SELECT 1) FROM t7) + (1)":                    {"t7"},
+		"(SELECT * FROM t1), t2":                                    {"t1"},
+		"SELECT a.from FROM t1":                                     {"t1"},
+		"trim(BOTH ' ' FROM name)":                                  nil,
+		"SELECT trim(' ' FROM name) FROM t5":                        {"t5"},
+		"SELECT * FROM t6.":                                         {"t6"},
+		"WITH c AS (SELECT 1), d AS (SELECT 2) SELECT * FROM d, t9": {"t9"},
+		"SELECT 1) FROM t9":                                         {"t9"},
 	} {
 		if got := macros.ClickHouseTables(query); !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: got %q, want %q", query, got, want)
@@ -478,20 +497,26 @@ var kindName = map[macros.TokenKind]string{
 func TestTokenizeClickHouseRefusesMalformedInput(t *testing.T) {
 	t.Parallel()
 	for q, want := range map[string]string{
-		"a #b":        `unexpected "#" at offset 2`,
-		"/* a":        "unterminated block comment at offset 0",
-		"a ! b":       `unexpected "!" at offset 2`,
-		`a \ b`:       `unexpected "\" at offset 2`,
-		"\u2018abc":   "unterminated unicode quoted literal at offset 0",
-		"x'0G'":       "unterminated string at offset 0",
-		"1a$":         "",
-		"1x.":         "",
-		"\"abc":       "unterminated quoted literal at offset 0",
-		"1.5abc":      "wrong number at offset 0",
-		"a - b / c -": "",
-		"$a-b$ x":     "",
-		"\u00a0 \t":   "",
-		"SELECT \x01": "unexpected character at offset 7",
+		"a #b":              `unexpected "#" at offset 2`,
+		"/* a":              "unterminated block comment at offset 0",
+		"a ! b":             `unexpected "!" at offset 2`,
+		`a \ b`:             `unexpected "\" at offset 2`,
+		"\u2018abc":         "unterminated unicode quoted literal at offset 0",
+		"x'0G'":             "unterminated string at offset 0",
+		"1a$":               "",
+		"1x.":               "",
+		"\"abc":             "unterminated quoted literal at offset 0",
+		"1.5abc":            "wrong number at offset 0",
+		"a - b / c -":       "",
+		"$a-b$ x":           "",
+		"\u00a0 \t":         "",
+		"SELECT \x01":       "unexpected character at offset 7",
+		"a \t":              "",
+		"a \xe2":            "unexpected character at offset 2",
+		"\u2018ab":          "unexpected character at offset 0",
+		"\u2018abc\xe2\x80": "unterminated unicode quoted literal at offset 0",
+		"x'":                "unterminated quoted literal at offset 1",
+		"x'0A":              "unterminated string at offset 0",
 	} {
 		_, err := macros.TokenizeClickHouse(q)
 		if want == "" {
@@ -507,5 +532,48 @@ func TestTokenizeClickHouseRefusesMalformedInput(t *testing.T) {
 	tokens, err := macros.TokenizeClickHouse("`a\\x4`")
 	if err != nil || len(tokens) != 1 || tokens[0].Kind != macros.TokenQuotedIdent || tokens[0].NameExact || tokens[0].Name != "" {
 		t.Fatalf("a malformed escape was trusted: %+v %v", tokens, err)
+	}
+}
+
+func TestTokenizeClickHouseShortInputs(t *testing.T) {
+	t.Parallel()
+	for q, want := range map[string][]string{
+		".x":       {"number:.", "word:x"},
+		"a \u2212": {"word:a", "punct:\u2212"},
+		"$a$$a$":   {"heredoc:$a$$a$"},
+		"X'0A'":    {"string:X'0A'"},
+		"a = 1":    {"word:a", "punct:=", "number:1"},
+		"1e":       {"word:1e"},
+		"1ex)":     {"word:1ex", "punct:)"},
+		"1e+":      {"number:1e", "punct:+"},
+		"1_":       {"word:1_"},
+		"1_)":      {"word:1_", "punct:)"},
+		"0x1_)":    {"word:0x1_", "punct:)"},
+		"19":       {"number:19"},
+		"0xff":     {"number:0xff"},
+		"Z":        {"word:Z"},
+		"a\u200db": {"word:a", "word:b"},
+	} {
+		tokens, err := macros.TokenizeClickHouse(q)
+		var got []string
+		for _, tok := range tokens {
+			if tok.Kind != macros.TokenWhitespace {
+				got = append(got, kindName[tok.Kind]+":"+q[tok.Start:tok.End])
+			}
+		}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: got %q %v, want %q", q, got, err, want)
+		}
+	}
+	tokens, err := macros.TokenizeClickHouse("a \t b")
+	want := []macros.Token{{Kind: macros.TokenWord, Start: 0, End: 1}, {Kind: macros.TokenWhitespace, Start: 1, End: 4}, {Kind: macros.TokenWord, Start: 4, End: 5}}
+	if err != nil || !reflect.DeepEqual(tokens, want) {
+		t.Errorf("a whitespace run: %+v %v", tokens, err)
+	}
+	for q, name := range map[string]string{"`\\x41`": "A", "`\\\x1f`": "\x1f"} {
+		tokens, err := macros.TokenizeClickHouse(q)
+		if err != nil || len(tokens) != 1 || !tokens[0].NameExact || tokens[0].Name != name {
+			t.Errorf("%q: %+v %v, want the name %q", q, tokens, err, name)
+		}
 	}
 }

@@ -69,20 +69,30 @@ func TestParseMatchesTheSharedCases(t *testing.T) {
 func TestParseRefusesQueriesPastTheComplexityLimits(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"deep":       strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1),
-		"wide":       strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or "),
-		"wide list":  "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxListNodes+1), " or ") + ")",
-		"deep not":   strings.Repeat("not ", maxDepth+1) + "a",
-		"wide match": strings.TrimSuffix(strings.Repeat("f:a or ", maxNodes+1), " or "),
-		"deep value": "f:" + strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1),
+		"deep":              strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1),
+		"wide":              strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or "),
+		"wide list":         "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxListNodes+1), " or ") + ")",
+		"deep not":          strings.Repeat("not ", maxDepth+1) + "a",
+		"wide match":        strings.TrimSuffix(strings.Repeat("f:a or ", maxNodes+1), " or "),
+		"deep value":        "f:" + strings.Repeat("(", maxDepth+1) + "a" + strings.Repeat(")", maxDepth+1),
+		"wide after a list": "f:(x) or " + strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or "),
 	}
 	for name, text := range cases {
 		if _, diags := Parse(text); len(diags) != 1 || diags[0].Message != tooComplex {
 			t.Errorf("%s: diags = %+v, want %q", name, diags, tooComplex)
 		}
 	}
-	if root, diags := Parse("f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or ") + ")"); root == nil || diags != nil {
-		t.Errorf("a value list past maxNodes but under maxListNodes failed: %+v", diags)
+	accepted := map[string]string{
+		"a value list past maxNodes":   "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxNodes+1), " or ") + ")",
+		"exactly maxDepth":             strings.Repeat("(", maxDepth) + "a" + strings.Repeat(")", maxDepth),
+		"sibling groups":               strings.Repeat("(a) ", maxDepth+1),
+		"exactly maxNodes":             strings.TrimSuffix(strings.Repeat("a or ", maxNodes-1), " or "),
+		"exactly maxListNodes in list": "f:(" + strings.TrimSuffix(strings.Repeat("a or ", maxListNodes-1), " or ") + ")",
+	}
+	for name, text := range accepted {
+		if root, diags := Parse(text); root == nil || diags != nil {
+			t.Errorf("%s: diags = %+v", name, diags)
+		}
 	}
 }
 
@@ -102,6 +112,17 @@ func TestParseReportsNestedQueriesAsAValueAndInsideAList(t *testing.T) {
 	}
 }
 
+func TestParseEndsAWordAtAParenthesisAndAStringAtItsLastByte(t *testing.T) {
+	t.Parallel()
+	if root, diags := Parse("a(b)"); diags != nil || render(root) != `(and 0:4 (free 0:1 "a") (group 1:4 (free 2:3 "b")))` {
+		t.Errorf("Parse(a(b)) = %v, %+v", root, diags)
+	}
+	want := []Diagnostic{{SeverityError, "unterminated string", 2, 5}}
+	if root, diags := Parse(`a:"x\`); root != nil || !reflect.DeepEqual(diags, want) {
+		t.Errorf("a trailing backslash: %v, %+v", root, diags)
+	}
+}
+
 func TestCompileBuildsTheQueryDSL(t *testing.T) {
 	t.Parallel()
 	fields := Fields{"message": Text, "host": Keyword, "latency": Number, "log.level": Keyword}
@@ -110,6 +131,7 @@ func TestCompileBuildsTheQueryDSL(t *testing.T) {
 		`host:"web"`:          `{"match":{"host":"web"}}`,
 		`host:web-*`:          `{"wildcard":{"host":{"case_insensitive":true,"value":"web-*"}}}`,
 		`host:a\?b*`:          `{"wildcard":{"host":{"case_insensitive":true,"value":"a\\?b*"}}}`,
+		`host:a\\b*`:          `{"wildcard":{"host":{"case_insensitive":true,"value":"a\\\\b*"}}}`,
 		`latency >= 250`:      `{"range":{"latency":{"gte":"250"}}}`,
 		`host:*`:              `{"exists":{"field":"host"}}`,
 		`log.*:err*`:          `{"query_string":{"analyze_wildcard":true,"fields":["log.*"],"lenient":true,"query":"err*"}}`,
@@ -172,6 +194,14 @@ func TestCompileWarnsOfUnknownFieldsWithASuggestion(t *testing.T) {
 	}
 }
 
+func TestCompileMarksAnOptionalUnknownFieldRequiredWhenItRecurs(t *testing.T) {
+	t.Parallel()
+	got, err := Compile("(zz:1 or host:1) and zz:3 and host:2", Fields{"host": Keyword})
+	if want := []UnknownField{{Name: "zz", Required: true}}; err != nil || !reflect.DeepEqual(got.UnknownFields, want) {
+		t.Errorf("UnknownFields = %+v, %v; want %+v", got.UnknownFields, err, want)
+	}
+}
+
 func TestCompileKnowingAsksTheCallerAndNilFieldsSkipTheCheck(t *testing.T) {
 	t.Parallel()
 	got, _ := CompileKnowing("a:1 b:2", Fields{}, func(f string) bool { return f == "a" })
@@ -195,6 +225,7 @@ func TestGlobMatch(t *testing.T) {
 		{"a*b*c", "axxbyyc", true},
 		{"a*b*c", "axxbyy", false},
 		{"a*b*c", "axxcyy", false},
+		{"a*b*b", "axb", false},
 		{"a*c", "abcbd", false},
 	}
 	for _, c := range cases {
@@ -217,6 +248,7 @@ func TestClassifyReadsTheFormPrefix(t *testing.T) {
 		" LUCENE:  a:b":    {FormLucene, "a:b", 10},
 		"kql:x":            {FormKQL, "x", 4},
 		"luc":              {FormKQL, "luc", 0},
+		"lucene:":          {FormLucene, "", 7},
 	}
 	for text, want := range cases {
 		form, body, offset := Classify(text, FormKQL)

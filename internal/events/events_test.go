@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -90,8 +92,8 @@ func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
 
 	b.dispatch(`not json`)
 	b.dispatch(`{"type":"comment.created"}`)
-	if !strings.Contains(logs.String(), `reason="not an event object"`) || !strings.Contains(logs.String(), `reason="missing type or dashboard_id"`) {
-		t.Errorf("logs = %s", logs)
+	if got := logValues(logs.String(), "reason="); !reflect.DeepEqual(got, []string{"not an event object", "missing type or dashboard_id"}) {
+		t.Errorf("reasons %q in logs = %s", got, logs)
 	}
 
 	d1.Close()
@@ -186,6 +188,55 @@ func TestTheListenerIsRetriedAndEachReconnectResyncsSubscribers(t *testing.T) {
 	<-done
 	if got := strings.Count(logs.String(), `msg="event listener failed" error_code=event_listener_failed`); got != 2 || strings.Contains(logs.String(), "connection reset") {
 		t.Errorf("want two coded failure lines without the error text: %s", logs)
+	}
+}
+
+func logValues(logs, key string) []string {
+	var out []string
+	for line := range strings.SplitSeq(logs, "\n") {
+		_, value, ok := strings.Cut(line, " "+key)
+		if !ok {
+			continue
+		}
+		if quoted, err := strconv.QuotedPrefix(value); err == nil {
+			value, _ = strconv.Unquote(quoted)
+		} else {
+			value = strings.Fields(value)[0]
+		}
+		out = append(out, value)
+	}
+	return out
+}
+
+func TestTheRetryWaitDoublesUpToItsCapAndResetsOnceListening(t *testing.T) {
+	t.Parallel()
+	attempts := make(chan int, 8)
+	n := 0
+	b, logs := newBroker(func(ctx context.Context, _ string, onListening func(), _ func(string)) error {
+		n++
+		attempts <- n
+		switch n {
+		case 4:
+			onListening()
+		case 6:
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return errors.New("dial failed")
+	})
+	b.maxBackoff = 3 * time.Nanosecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { b.Run(ctx); close(done) }()
+	for want := 1; want <= 6; want++ {
+		if got := next(t, attempts); got != want {
+			t.Fatalf("attempt %d, want %d", got, want)
+		}
+	}
+	cancel()
+	<-done
+	if got, want := logValues(logs.String(), "retry_in="), []string{"1ns", "2ns", "3ns", "3ns", "2ns"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("retry waits = %v, want %v", got, want)
 	}
 }
 

@@ -35,6 +35,12 @@ func TestTimeMacroFormatsRenderInUTC(t *testing.T) {
 	if got, _ := spec.FormatTimeMacro(midnight, "date:hh A"); got != "12 AM" {
 		t.Errorf("midnight = %q", got)
 	}
+	if got, _ := spec.FormatTimeMacro(midnight.Add(12*time.Hour), "date:hh A"); got != "12 PM" {
+		t.Errorf("noon = %q", got)
+	}
+	if got, err := spec.FormatTimeMacro(at, "date:"+strings.Repeat("YYYY-", 12)+"YYYY"); err != nil || got != strings.Repeat("2026-", 12)+"2026" {
+		t.Errorf("the longest pattern = %q, %v", got, err)
+	}
 	for _, format := range []string{"date:", "date:QQ", "date:YYYY!", "iso", "date:" + strings.Repeat("Y", 65)} {
 		if spec.ValidTimeMacroFormat(format) {
 			t.Errorf("ValidTimeMacroFormat(%q) = true", format)
@@ -67,6 +73,9 @@ func TestIntervalsParseAndFormat(t *testing.T) {
 	}
 	if _, err := spec.ParseInterval("99999y"); err == nil || err.Error() != `"99999y" is too long an interval` {
 		t.Errorf("ParseInterval(99999y) error = %v", err)
+	}
+	if got, err := spec.ParseInterval("292y"); err != nil || got != 292*365*24*time.Hour {
+		t.Errorf("ParseInterval(292y) = %v, %v", got, err)
 	}
 	formatted := map[time.Duration]string{90 * time.Second: "90s", 1500 * time.Microsecond: "1ms", 0: "0ms", 36 * time.Hour: "36h"}
 	for d, want := range formatted {
@@ -131,6 +140,11 @@ func TestAbsoluteAndEpochTimesResolve(t *testing.T) {
 		"1700000000000":             time.UnixMilli(1700000000000).UTC(),
 		"2026-01-02T03:04:05+05:30": time.Date(2026, 1, 1, 21, 34, 5, 0, time.UTC),
 		"now-1y/fy":                 time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC),
+		"0001700000000000":          time.UnixMilli(1700000000000).UTC(),
+		"1699999999999":             time.UnixMilli(1699999999999).UTC(),
+		"0001-01-01T00:00:01Z":      time.Date(1, 1, 1, 0, 0, 1, 0, time.UTC),
+		"9999-12-31T23:59:59Z":      time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC),
+		"now-2w":                    time.Date(2026, 10, 16, 20, 0, 0, 0, time.UTC),
 	}
 	for expr, want := range cases {
 		if got, err := spec.ResolveTime(expr, now, false, spec.TimeOptions{}); err != nil || !got.Equal(want) {
@@ -141,6 +155,10 @@ func TestAbsoluteAndEpochTimesResolve(t *testing.T) {
 		if _, err := spec.ResolveTime(expr, now, false, spec.TimeOptions{}); err == nil || err.Error() != `"`+expr+`" is not a valid time` {
 			t.Errorf("ResolveTime(%q) error = %v", expr, err)
 		}
+	}
+	within := time.Date(2026, 10, 30, 20, 34, 56, 789, time.UTC)
+	if got, err := spec.ResolveTime("now/h", within, false, spec.TimeOptions{}); err != nil || !got.Equal(now) {
+		t.Errorf("ResolveTime(now/h) = %v, %v", got, err)
 	}
 	from, to, err := spec.ResolveTimeRange(spec.TimeRange{From: "now-1h", To: "now"}, now, spec.TimeOptions{})
 	if err != nil || !from.Equal(now.Add(-time.Hour)) || !to.Equal(now) {

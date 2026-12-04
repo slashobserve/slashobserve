@@ -133,6 +133,10 @@ func TestUpsertReplacesAPanelKeepingItsPlaceAndAppendsANewOne(t *testing.T) {
 	if d.Panels[2].Panels[0].Title != "Changed" {
 		t.Errorf("p_c = %+v", d.Panels[2].Panels[0])
 	}
+	d, err = spec.ApplyPanelPatch(patchBase(t), spec.PanelPatch{Upsert: raws(`{"id":"r_2","type":"row","title":"Two","panels":[` + stat("p_kid", 0, 10, 6, 4) + `]}`)})
+	if err != nil || shape(d) != "p_a(0,0,12,4) p_b(12,0,12,4) r_1(0,4,24,1)[p_c(0,5,12,4)] r_2(0,9,24,1)[p_kid(0,10,6,4)]" {
+		t.Errorf("children for an empty row = %v, %v", err, d)
+	}
 }
 
 func TestUpsertRefusesChildrenOnARowThatHasThemOrOnAPanel(t *testing.T) {
@@ -169,6 +173,13 @@ func TestDeleteRemovesPanelsAndARowOnlyWithAllItsChildren(t *testing.T) {
 		if err != nil || shape(d) != want {
 			t.Errorf("delete %s = %v, %v", ids, err, d)
 		}
+	}
+	d, err := spec.ApplyPanelPatch(patchBase(t), spec.PanelPatch{Delete: []string{"p_c"}})
+	emptied := dashboard(t, stat("p_a", 0, 0, 12, 4), stat("p_b", 12, 0, 12, 4),
+		`{"id":"r_1","type":"row","title":"One","gridPos":{"x":0,"y":4,"w":24,"h":1}}`,
+		`{"id":"r_2","type":"row","title":"Two","gridPos":{"x":0,"y":9,"w":24,"h":1}}`)
+	if err != nil || !reflect.DeepEqual(d, emptied) {
+		t.Errorf("deleting the last child = %v, %s", err, shape(d))
 	}
 }
 

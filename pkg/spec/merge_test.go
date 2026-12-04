@@ -241,3 +241,46 @@ func TestDiffReplacesArraysItCannotMatchByKey(t *testing.T) {
 		t.Errorf("reverse Diff = %+v", back)
 	}
 }
+
+func TestDiffKeysQueriesPastTheLettersOnlyByTheirRef(t *testing.T) {
+	t.Parallel()
+	queries := func(last string) []spec.Query {
+		qs := make([]spec.Query, 27)
+		for i := range qs {
+			qs[i].Query = "up"
+		}
+		qs[25].Query, qs[26] = last, spec.Query{Ref: "q26", Query: last}
+		return qs
+	}
+	from, to := dashboard(t, stat("p_a", 0, 0, 12, 4)), dashboard(t, stat("p_a", 0, 0, 12, 4))
+	from.Panels[0].Queries, to.Panels[0].Queries = queries("up"), queries("down")
+	want := []change{
+		{"replace", "/panels/p_a/queries/Z/query", `"up"`, `"down"`},
+		{"replace", "/panels/p_a/queries/q26/query", `"up"`, `"down"`},
+	}
+	if got := changes(spec.Diff(from, to)); !reflect.DeepEqual(got, want) {
+		t.Errorf("Diff = %+v", got)
+	}
+}
+
+func TestMerge3OfDashboardsWithoutVariablesAddsNone(t *testing.T) {
+	t.Parallel()
+	base := dashboard(t, stat("p_a", 0, 0, 12, 4))
+	ours := dashboard(t, retitle(stat("p_a", 0, 0, 12, 4), "Ours"))
+	m, err := spec.Merge3(base, ours, base)
+	if err != nil || len(m.Conflicts) != 0 || !reflect.DeepEqual(m.Dashboard, ours) {
+		t.Errorf("Merge3 = %+v, %v", m, err)
+	}
+}
+
+func TestMerge3NamesTheRowChildThatNoLongerValidates(t *testing.T) {
+	t.Parallel()
+	ours := withVariables(t, envVariable, stat("p_a", 0, 0, 12, 4), stat("p_b", 12, 0, 12, 4), row("r_1", 4, stat("p_c", 0, 5, 12, 4), stat("p_e", 12, 5, 12, 4)))
+	theirs := withVariables(t, envVariable, stat("p_a", 0, 0, 12, 4), stat("p_b", 12, 0, 12, 4), row("r_1", 4, stat("p_c", 0, 5, 12, 4), stat("p_f", 12, 5, 12, 4)))
+	m, err := spec.Merge3(mergeBase(t), ours, theirs)
+	want := []spec.Conflict{{Kind: spec.UnitPanel, ID: "p_f", Reason: spec.ReasonInvalid,
+		Message: `panel "p_f": panel "p_f" at x12 y5 w12 h4 overlaps panel "p_e" at x12 y5 w12 h4; move or resize "p_f" so they share no grid cell`}}
+	if err != nil || m.Dashboard != nil || !reflect.DeepEqual(m.Conflicts, want) {
+		t.Errorf("Merge3 = %+v, %v", m.Conflicts, err)
+	}
+}

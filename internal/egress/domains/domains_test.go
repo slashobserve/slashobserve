@@ -10,11 +10,14 @@ import (
 
 func TestNormalizeHostLowersTrimsAndEncodesInternationalNames(t *testing.T) {
 	t.Parallel()
+	longest := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("a", 61)
 	for in, want := range map[string]string{
 		"Example.COM.":                       "example.com",
 		"a-b.example.com":                    "a-b.example.com",
 		"bücher.example":                     "xn--bcher-kva.example",
 		strings.Repeat("a", 63) + ".example": strings.Repeat("a", 63) + ".example",
+		"zone-09.example":                    "zone-09.example",
+		longest:                              longest,
 	} {
 		got, err := domains.NormalizeHost(in)
 		if err != nil || got != want {
