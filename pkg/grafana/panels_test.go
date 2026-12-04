@@ -34,6 +34,8 @@ func TestPanelsAreBuiltPlacedOrPlaceheld(t *testing.T) {
 			at:    map[string]string{"/panels/0/title": `"Lib"`, "/panels/1/panels/0/title": `"Own"`}},
 		{name: "panels too wide for the grid are moved", raw: dashboardWith(t, `{"panels":[{"id":1,"type":"stat","gridPos":{"x":20,"y":0,"w":10,"h":4},"targets":[{"refId":"A","expr":"up"}]},{"id":2,"type":"mystery","gridPos":{"x":20,"y":4,"w":10,"h":4}}]}`),
 			lines: []string{"panels[0] stat partial: Moved or resized to fit the grid. [gridPos]", "panels[1] placeholder placeholder: Grafana panel type mystery is not supported yet. | Moved or resized to fit the grid. [gridPos]"}},
+		{name: "a panel without a type says so", raw: dashboardWith(t, `{"panels":[{"id":1,`+pos+`,"title":"T"}]}`),
+			lines: []string{"panels[0] placeholder placeholder: This Grafana panel has no type."}},
 		{name: "a placeholder lists at most a hundred queries", raw: panelWith(t, `{"type":"mystery","targets":`+repeatJSON(`{"refId":"A","expr":"up"}`, 103)+`}`),
 			lines: []string{"panels[0] placeholder placeholder: Grafana panel type mystery is not supported yet. | 3 more queries were not imported. [targets]"}},
 		{name: "past a hundred reported options the rest are counted", raw: panelWith(t, `{"options":`+unknownOptions(102)+`}`),

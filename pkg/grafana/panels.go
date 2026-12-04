@@ -288,6 +288,9 @@ func (c *converter) unsupportedReason(n *panelNode) string {
 	if reason, ok := placeholderReasons[n.sourceType]; ok {
 		return reason
 	}
+	if n.sourceType == "" {
+		return "This Grafana panel has no type."
+	}
 	return fmt.Sprintf("Grafana panel type %s is not supported yet.", n.sourceType)
 }
 
