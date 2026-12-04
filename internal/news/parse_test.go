@@ -87,6 +87,10 @@ func TestAnRDFFeedAndAHeaderCharsetAreRead(t *testing.T) {
 	if feed, err := Parse([]byte(declared), "", nil); err != nil || feed.Title != "“q”" {
 		t.Errorf("declared charset: %q, %v", feed.Title, err)
 	}
+	both := `<?xml version="1.0" encoding="windows-1251"?><rss><channel><title>Caf` + "\xe9" + `</title></channel></rss>`
+	if feed, err := Parse([]byte(both), "ISO-8859-1", nil); err != nil || feed.Title != "Café" {
+		t.Errorf("header charset over a declared one: %q, %v", feed.Title, err)
+	}
 }
 
 func TestAFeedIsCappedAtFiftyItemsAndLongTextIsTruncated(t *testing.T) {

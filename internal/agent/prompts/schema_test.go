@@ -60,6 +60,8 @@ func TestStripSchemaRefusesAnOmissionItCannotHonour(t *testing.T) {
 		`{"properties":{"a":}}`:          "invalid character",
 		`{"properties":{"a":{"type":}}}`: "invalid character",
 		`{"anyOf":[{"type":}]}`:          "invalid character",
+		`{1:2}`:                          "object member name must be a string",
+		`{"anyOf":[{"allOf":[{"x-omitFromPrompt":true}]}]}`: "x-omitFromPrompt inside allOf",
 	}
 	for in, want := range cases {
 		if _, err := stripSchema(json.RawMessage(in)); err == nil || !strings.Contains(err.Error(), want) {

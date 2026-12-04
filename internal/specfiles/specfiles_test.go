@@ -97,6 +97,11 @@ func TestReadStaysInsideTheDirectory(t *testing.T) {
 	if _, err := specfiles.Read(filepath.Join(dir, "none"), "cpu.json"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Read in a missing directory error = %v", err)
 	}
+	loop := filepath.Join(t.TempDir(), "loop")
+	symlink(t, loop, loop)
+	if got, err := specfiles.Read(loop, "cpu.json"); err == nil || errors.Is(err, fs.ErrNotExist) || got != nil {
+		t.Errorf("Read in a directory that links to itself = %q, %v", got, err)
+	}
 }
 
 func TestScanListsVisibleJSONFilesWithTheirFolders(t *testing.T) {
