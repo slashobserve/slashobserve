@@ -66,6 +66,7 @@ func TestGrepStopsAtItsLimitsAndSkipsHugeFiles(t *testing.T) {
 		"many.txt": strings.Repeat("hit\n", maxGrepMatches+5),
 		"wide.txt": strings.Repeat("hit "+strings.Repeat("w", 400)+"\n", 100),
 		"long.txt": "hit " + strings.Repeat("z", 400) + "\n",
+		"full.txt": "hit" + strings.Repeat("f", 64<<10-3),
 	})
 	sparse(t, filepath.Join(dir, "huge.txt"), maxGrepFile+1)
 	ctx := context.Background()
@@ -74,12 +75,18 @@ func TestGrepStopsAtItsLimitsAndSkipsHugeFiles(t *testing.T) {
 	if err != nil || strings.Count(got, "\n") != maxGrepMatches || !strings.HasSuffix(got, fmt.Sprintf("\n[cut: stopped after %d matches; narrow the pattern, path or glob]", maxGrepMatches)) {
 		t.Errorf("many: %d lines, ends %q", strings.Count(got, "\n"), got[len(got)-80:])
 	}
+	if walked, err := code.Grep(ctx, "hit", ".", "many.txt"); err != nil || walked != got {
+		t.Errorf("many through the walk: %d lines, %v", strings.Count(walked, "\n"), err)
+	}
 	got, _ = code.Grep(ctx, "hit", "wide.txt", "")
 	if len(got) > maxGrepBytes+100 || !strings.Contains(got, "[cut: stopped after") {
 		t.Errorf("wide: %d bytes", len(got))
 	}
 	if got, _ := code.Grep(ctx, "hit", "long.txt", ""); got != "long.txt:1: hit "+strings.Repeat("z", maxMatchText-4)+"...\n" {
 		t.Errorf("long match = %q", got)
+	}
+	if got, _ := code.Grep(ctx, "hit", "full.txt", ""); got != "full.txt:1: hit"+strings.Repeat("f", maxMatchText-3)+"...\n" {
+		t.Errorf("a line filling the read buffer = %q", got)
 	}
 	if got, _ := code.Grep(ctx, "nothing", ".", ""); got != fmt.Sprintf("no matches\n[1 files over %d bytes were not searched]", maxGrepFile) {
 		t.Errorf("skipped = %q", got)

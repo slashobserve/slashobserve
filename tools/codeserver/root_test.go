@@ -158,6 +158,9 @@ func TestRootRefusalsNameTheProblem(t *testing.T) {
 			t.Errorf("case %d: err = %v, want %q", i, err, c.want)
 		}
 	}
+	if got, err := code.Grep(ctx, "x", "pipe", ""); err != nil || got != "no matches" {
+		t.Errorf("Grep(pipe) = %q, %v", got, err)
+	}
 	if info, err := code.root.Lstat("dangling"); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("Lstat(dangling) = %v, %v", info, err)
 	}
@@ -170,5 +173,19 @@ func TestRootRefusalsNameTheProblem(t *testing.T) {
 	other := errors.New("io")
 	if err := fsRefusal(other); !errors.Is(err, other) {
 		t.Errorf("other err = %v", err)
+	}
+}
+
+func TestARelativeRootIsRefusedWhenTheWorkingDirectoryIsGone(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(gone, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(gone)
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRoot("src"); err == nil || !strings.HasPrefix(err.Error(), "resolve root: ") {
+		t.Errorf("NewRoot = %v", err)
 	}
 }

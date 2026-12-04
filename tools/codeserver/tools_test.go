@@ -35,15 +35,17 @@ func TestReadFileShowsAWindowOfNumberedLines(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", maxLineBytes+10)
 	code, dir := flat(t, map[string]string{
-		"five.txt":  numbered(5),
-		"empty.txt": "",
-		"bin.dat":   "abc\x00def",
-		"long.txt":  long + "\nshort\r\n" + "bad \xff\n",
-		"many.txt":  numbered(maxReadLines + 5),
-		"wide.txt":  strings.Repeat(strings.Repeat("w", 4000)+"\n", 20),
-		"nonl.txt":  "a\nb",
-		"sub/x.txt": "x",
-		"other.txt": "",
+		"five.txt":   numbered(5),
+		"empty.txt":  "",
+		"bin.dat":    "abc\x00def",
+		"long.txt":   long + "\nshort\r\n" + "bad \xff\n",
+		"many.txt":   numbered(maxReadLines + 5),
+		"wide.txt":   strings.Repeat(strings.Repeat("w", 4000)+"\n", 20),
+		"nonl.txt":   "a\nb",
+		"buffer.txt": strings.Repeat("b", 64<<10),
+		"over.txt":   strings.Repeat("o", 64<<10+10) + "\nnext\n",
+		"sub/x.txt":  "x",
+		"other.txt":  "",
 	})
 	sparse(t, filepath.Join(dir, "huge.txt"), maxReadFile+1)
 	ctx := context.Background()
@@ -57,6 +59,8 @@ func TestReadFileShowsAWindowOfNumberedLines(t *testing.T) {
 		{"five.txt", 9, 1, "(no lines at offset 9; the file has 5)"},
 		{"empty.txt", 1, 10, "(empty file)"},
 		{"nonl.txt", 2, 10, "     2\tb\n"},
+		{"buffer.txt", 1, 10, "     1\t" + strings.Repeat("b", maxLineBytes) + lineCutMarker + "\n"},
+		{"over.txt", 1, 10, "     1\t" + strings.Repeat("o", maxLineBytes) + lineCutMarker + "\n     2\tnext\n"},
 		{"long.txt", 1, 3, "     1\t" + strings.Repeat("x", maxLineBytes) + lineCutMarker + "\n     2\tshort\n     3\tbad \ufffd\n"},
 	}
 	for _, c := range cases {

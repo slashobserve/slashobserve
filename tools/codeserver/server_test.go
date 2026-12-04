@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -135,5 +138,34 @@ func TestTheListenAddressDefaultsToLoopback(t *testing.T) {
 	}
 	if err := run(t.TempDir(), "127.0.0.1:-1"); err == nil {
 		t.Errorf("run on a bad address returned nil")
+	}
+}
+
+type onLine struct {
+	line string
+	once sync.Once
+	seen chan struct{}
+}
+
+func (o *onLine) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), o.line) {
+		o.once.Do(func() { close(o.seen) })
+	}
+	return len(p), nil
+}
+
+func TestRunStopsCleanlyOnSIGTERM(t *testing.T) {
+	listening := &onLine{line: "codeserver listening", seen: make(chan struct{})}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(listening, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	done := make(chan error, 1)
+	go func() { done <- run(t.TempDir(), "127.0.0.1:0") }()
+	<-listening.seen
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Errorf("run = %v", err)
 	}
 }
