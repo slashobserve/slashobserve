@@ -6,7 +6,7 @@ It holds the run's lifecycle (build, settle, usage, the single `Finish`) and non
 - State lives in `run_sessions`, so a restart or another replica resumes it; rows of runs that ended outside the session go only by cascade delete.
 - `with` takes the per-run in-process lock (`runLocks`) before an `inFlight` slot, so a busy run waits without holding a slot or a pool connection.
   The `FOR UPDATE` row lock stays the guard across replicas.
-- `with` releases the lock and the slot before it records steps.
+- `with` releases the lock and the slot before it records steps, except the steps of a call that ends the run: steps are written only to a running run, so `finish` writes them before `End`.
 - `with` runs no datasource query inside its transaction: a call that needs a rebase rolls back with `errRebaseOutside`, `RebaseBuild` runs between transactions, and the call runs again with its result, at most `maxRebases` times before it treats the build as one that cannot rebase.
   So everything a session call does before it asks for a rebase must be safe to run twice.
   A rebase that ends in `dashboards.ErrBuildChanged` is one that cannot rebase: the call discards the build and restarts from the latest version.

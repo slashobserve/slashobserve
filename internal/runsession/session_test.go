@@ -266,6 +266,10 @@ func TestAReviseSaveConflictCommitsTheRebasedBuildRestartsOnceThenEnds(t *testin
 	if row := w.row(req); row.FailureCode.String != string(revisions.FailureConflict) {
 		t.Errorf("run failure = %s", row.FailureCode.String)
 	}
+	m := w.messages(req)
+	if strings.Count(m, "update_panels:error:") != 3 || !strings.HasSuffix(m, "\n"+stopTool+":error:"+ended.Notes[0]) {
+		t.Errorf("steps =\n%s", m)
+	}
 }
 
 func TestACommitAtFinishSettlesRestartsOrPassesOnItsError(t *testing.T) {

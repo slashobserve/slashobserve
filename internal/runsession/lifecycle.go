@@ -80,6 +80,10 @@ func (sess *session) currentRow(ctx context.Context) (dbsqlc.AgentRequest, error
 }
 
 func (sess *session) finish(ctx context.Context, row dbsqlc.AgentRequest, final revisions.Ending, e *endSpec) error {
+	for _, step := range sess.steps {
+		sess.s.steps.RecordStep(context.WithoutCancel(ctx), sess.req, step)
+	}
+	sess.steps = nil
 	ended, err := sess.s.runs.End(ctx, row, final)
 	if err != nil {
 		return err
