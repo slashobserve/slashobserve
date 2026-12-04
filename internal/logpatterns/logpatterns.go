@@ -217,9 +217,6 @@ func nearest(candidates []*cluster, tokens []string) *cluster {
 
 func similarity(template, tokens []string) float64 {
 	longer := max(len(template), len(tokens))
-	if longer == 0 {
-		return 0
-	}
 	equal := 0
 	for i := range min(len(template), len(tokens)) {
 		if template[i] == tokens[i] {
