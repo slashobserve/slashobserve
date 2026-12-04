@@ -708,12 +708,13 @@ func TestTheAdapterReadsSeededRowsFromARealClickHouse(t *testing.T) {
 
 	t.Run("lint finds syntax errors and unknown names", func(t *testing.T) {
 		for query, want := range map[string]datasource.Diagnostic{
-			"SELECT count() FROM otel_logs WHERE $__timeFilter(Timestamp)":  {},
-			"SELECT count( FROM otel_logs":                                  {Severity: datasource.SeverityError, Message: `Syntax error: failed at line 1, column 13 of the query, near "("`, Start: 12, End: 28},
-			"SELECT nope FROM otel_logs":                                    {Severity: datasource.SeverityError, Message: "Unknown expression identifier `nope`"},
-			"INSERT INTO otel_logs VALUES (1)":                              {Severity: datasource.SeverityError, Message: "only a single SELECT statement is allowed"},
-			"SELECT ${":                                                     {Severity: datasource.SeverityError, Message: `unterminated "${" at offset 7`},
-			"SELECT 1 FROM otel_logs\nWHERE ServiceName = '$service' AND (": {Severity: datasource.SeverityError, Message: `Syntax error: failed at line 2, column 36 of the query, near "("`, Start: 59, End: 60},
+			"SELECT count() FROM otel_logs WHERE $__timeFilter(Timestamp)":      {},
+			"SELECT count( FROM otel_logs":                                      {Severity: datasource.SeverityError, Message: `Syntax error: failed at line 1, column 13 of the query, near "("`, Start: 12, End: 28},
+			"SELECT nope FROM otel_logs":                                        {Severity: datasource.SeverityError, Message: "Unknown expression identifier `nope`"},
+			"INSERT INTO otel_logs VALUES (1)":                                  {Severity: datasource.SeverityError, Message: "only a single SELECT statement is allowed"},
+			"SELECT ${":                                                         {Severity: datasource.SeverityError, Message: `unterminated "${" at offset 7`},
+			"SELECT count(\nFROM otel_logs\nWHERE ServiceName = '$service' AND": {Severity: datasource.SeverityError, Message: `Syntax error: failed at line 1, column 13 of the query, near "("`, Start: 12, End: 63},
+			"SELECT 1 FROM otel_logs\nWHERE ServiceName = '$service' AND (":     {Severity: datasource.SeverityError, Message: `Syntax error: failed at line 2, column 36 of the query, near "("`, Start: 59, End: 60},
 		} {
 			diags, err := d.Lint(t.Context(), query)
 			if err != nil || want == (datasource.Diagnostic{}) && len(diags) != 0 || want != (datasource.Diagnostic{}) && (len(diags) != 1 || diags[0] != want) {

@@ -82,8 +82,8 @@ func syntaxDiagnostic(ctx context.Context, err error, original string, exp macro
 		return errorDiagnostic(message, 0, 0)
 	}
 	start := min(max(pos-1-len(explainSyntax), 0), textLen)
-	origStart, origEnd, inVariable := exp.Locate(start, textLen)
-	if inVariable {
+	origStart, origEnd, _ := exp.Locate(start, textLen)
+	if _, _, inVariable := exp.Locate(start, start+1); inVariable {
 		return datasource.Diagnostic{Severity: datasource.SeverityWarning, Message: variableLintPrefix + message, Start: origStart, End: origEnd}
 	}
 	return errorDiagnostic(message, origStart, origEnd)
