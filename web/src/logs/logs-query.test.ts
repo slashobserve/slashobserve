@@ -16,6 +16,7 @@ import {
   appendIn,
   appendKql,
   appendRange,
+  flatClauses,
   kqlText,
   parseKql,
   parseKqlClauses,
@@ -37,6 +38,7 @@ import {
   unpinnedCleared,
   type NewPill,
   type Pill,
+  type PillKind,
 } from "./pills"
 import { filterTarget, isStreamLabel, withFilter } from "./query-filters"
 import {
@@ -143,6 +145,56 @@ describe("KQL", () => {
     expect(appendRange("", "when", "<", "2026-01-01 10:00")).toBe(
       'when < "2026-01-01 10:00"'
     )
+  })
+})
+
+describe("KQL value groups", () => {
+  it.each([
+    ["a : (x and (y or z))", "a : (x and (y or z))"],
+    ["a : (not x)", "a : (not x)"],
+    ["a : (*)", "a : (*)"],
+    ['a:"x\\n"', 'a : "x\n"'],
+  ])("reads and writes %s", (text, written) => {
+    const { node, error } = parseKql(text)
+    expect(error).toBeNull()
+    expect(node === null ? null : kqlText(node)).toBe(written)
+  })
+
+  it.each([
+    ["a : (x or {y})", "nested queries are not supported", 10],
+    ["{a}", "nested queries are not supported", 0],
+    ['a:"x\\', "unterminated string", 2],
+  ])("rejects %s", (text, message, start) => {
+    expect(parseKql(text).error).toMatchObject({ message, start })
+  })
+
+  it("refuses more than 200 terms", () => {
+    expect(parseKql(Array(202).fill("a").join(" ")).error?.message).toBe(
+      "query too complex"
+    )
+  })
+
+  it.each([
+    ["a : (x)", ["a : (x)"]],
+    ["a : (x and y)", ["a : (x and y)"]],
+    ["not a : (x or y)", ["not a : (x or y)"]],
+    ["not (a : 1 or b : 2)", null],
+    ["a : (x*)", null],
+  ])("flattens %s into clauses", (text, clauses) => {
+    const { node } = parseKql(text)
+    if (node === null) throw new Error("no query")
+    expect(flatClauses(node)?.map(kqlText) ?? null).toEqual(clauses)
+  })
+
+  it.each<[string, boolean, string]>([
+    ["and", false, "f : \\and"],
+    ["a*b", false, "f : a\\*b"],
+    ["a*b", true, "f : a*b"],
+    ["a:b", false, "f : a\\:b"],
+  ])("escapes the bare word %s (wildcard %s)", (value, wildcard, written) => {
+    expect(
+      kqlText({ kind: "match", field: "f", value, quoted: false, wildcard })
+    ).toBe(written)
   })
 })
 
@@ -413,6 +465,98 @@ describe("filter pills", () => {
         "ada"
       )
     ).toEqual({ blocked: "Already a filter" })
+  })
+})
+
+describe("filter pill edge cases", () => {
+  const bare = (patch: Partial<Pill>): Pill => ({
+    id: "0",
+    field: "service",
+    negate: false,
+    pinned: false,
+    paused: false,
+    kind: "is",
+    ...patch,
+  })
+
+  it.each<[Partial<Pill>, string, string, PillKind | undefined]>([
+    [{ kind: "is" }, "service: ", 'service:""', "is"],
+    [{ kind: "oneOf" }, "service: ", "", undefined],
+    [{ kind: "range" }, "service >= ", 'service >= ""', "range"],
+    [
+      { kind: "exists", negate: true },
+      "NOT service: exists",
+      "not service:*",
+      "exists",
+    ],
+  ])("writes a %j pill without its values", (patch, label, kql, decoded) => {
+    const pill = bare(patch)
+    expect(pillLabel(pill)).toBe(label)
+    expect(decodePills(encodePills([pill]))[0]?.kind).toBe(decoded)
+    expect(applyPills("", "elasticsearch", [pill])).toBe(kql)
+  })
+
+  it("keeps at most 50 decoded pills", () => {
+    const many = Array.from({ length: 60 }, (_, i) =>
+      bare({ id: String(i), value: String(i) })
+    )
+    expect(decodePills(encodePills(many))).toHaveLength(50)
+  })
+
+  it("resumes a paused twin and leaves the others alone", () => {
+    const pills = [
+      bare({ id: "0", value: "a", paused: true }),
+      bare({ id: "1", value: "b" }),
+    ]
+    expect(addPill(pills, { ...pill({ value: "a" }) })).toEqual([
+      { ...must(pills[0]), paused: false },
+      pills[1],
+    ])
+  })
+
+  it("passes a refusal through when a replacement is blocked", () => {
+    const many = Array.from({ length: 50 }, (_, i) =>
+      bare({ id: String(i), value: String(i) })
+    )
+    expect(
+      replacePill(many, "0", [pill({ value: "x" }), pill({ value: "y" })])
+    ).toEqual({ blocked: "Too many filters (50 at most)" })
+  })
+
+  it("applies only equality pills to ClickHouse and reports the others refused", () => {
+    expect(
+      applyPills("SELECT * FROM otel_logs WHERE x = 1", "clickhouse", [
+        bare({ field: "ServiceName", value: "api" }),
+      ])
+    ).toBe("SELECT * FROM otel_logs WHERE x = 1 AND ServiceName = 'api'")
+    expect(
+      refusedPillIds("SELECT 1", "clickhouse", [bare({ value: "api" })])
+    ).toEqual(new Set(["0"]))
+    expect(
+      refusedPillIds('{app="a"}', "loki", [bare({ kind: "exists" })])
+    ).toEqual(new Set())
+    expect(refusedPillIds("x", "elasticsearch", [bare({})])).toEqual(new Set())
+    expect(applyPills('{app="a"}', "loki", [bare({ kind: "exists" })])).toBe(
+      '{app="a"}'
+    )
+    expect(applyPills('{app="a"}', "loki", [bare({ field: "app" })])).toBe(
+      '{app=""}'
+    )
+  })
+
+  it("passes a refusal through when a line filter would add too many", () => {
+    const many = Array.from({ length: 50 }, (_, i) =>
+      bare({ id: String(i), value: String(i) })
+    )
+    expect(
+      lineFilter(
+        { type: "elasticsearch", query: "*", stream: false },
+        many,
+        "in",
+        "level",
+        "error"
+      )
+    ).toEqual({ blocked: "Too many filters (50 at most)" })
   })
 })
 
