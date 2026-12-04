@@ -38,6 +38,18 @@ func TestChartOptionsAreConvertedOrReported(t *testing.T) {
 		{name: "trace span filters", raw: optionsPanel(t, "traces", `{"spanFilters":{"query":"`+strings.Repeat("q", 501)+`","from":"5 years","to":"2ms","matchesOnly":true,"serviceName":["a"],"serviceNameOperator":"!="}}`, ""),
 			lines: []string{"panels[0] traces partial: The span search must be between 1 and 200 characters. | A span duration filter is a number with the unit ns, us, ms, s, m or h, up to 24 hours. [options.spanFilters.query options.spanFilters.from]"},
 			at:    map[string]string{"/panels/0/display": `{"excludeServices":true,"matchesOnly":true,"maxSpanDuration":2,"serviceNames":["a"]}`}},
+		{name: "xy excluded fields become one series of everything else", raw: optionsPanel(t, "xychart", `{"dims":{"x":"a","exclude":["b","c"]}}`, ""),
+			lines: []string{"panels[0] xychart imported"},
+			at:    map[string]string{"/panels/0/display": `{"series":[{"x":"a","y":"/^(?!(?:b|c)$).*$/"}],"xField":"a"}`}},
+		{name: "xy names excluded by a matcher and a legacy point size behind a size field", raw: optionsPanel(t, "xychart", `{"mapping":"manual","series":[{"x":"a","size":"s","pointSize":{"field":"t"},"y":{"matcher":{"id":"byNames","options":{"names":["b"],"mode":"exclude"}}}}]}`, ""),
+			lines: []string{"panels[0] xychart partial: Some Grafana options of this panel are not supported yet. [options.series[0].pointSize.field]"},
+			at:    map[string]string{"/panels/0/display": `{"series":[{"size":"s","x":"a","y":"/^(?!(?:b)$).*$/"}]}`}},
+		{name: "span names that are not text and durations past a day", raw: optionsPanel(t, "traces", `{"spanFilters":{"serviceName":{},"spanName":[5],"from":"  ","to":"25h"}}`, ""),
+			lines: []string{"panels[0] traces partial: Span filters take up to 50 distinct names of 1 to 200 characters. | A span duration filter is a number with the unit ns, us, ms, s, m or h, up to 24 hours. [options.spanFilters.spanName options.spanFilters.to]"},
+			at:    map[string]string{"/panels/0/display": "<missing>"}},
+		{name: "more than fifty span names", raw: optionsPanel(t, "traces", `{"spanFilters":{"serviceName":[`+numbered(51, `"s%d"`)+`,"s0"],"spanName":"one"}}`, ""),
+			lines: []string{"panels[0] traces partial: Span filters take up to 50 distinct names of 1 to 200 characters. [options.spanFilters.serviceName]"},
+			at:    map[string]string{"/panels/0/display": `{"spanNames":["one"]}`}},
 	})
 }
 
@@ -65,5 +77,55 @@ func TestPanelOptionsAreConvertedOrReported(t *testing.T) {
 			at:    map[string]string{"/panels/0/display/xBuckets": "<missing>"}},
 		{name: "repeats, times and data points", raw: panelWith(t, `{"repeat":"nope","timeFrom":"yesterday","timeShift":"later","maxDataPoints":5,"interval":"often"}`),
 			lines: []string{"panels[0] stat partial: Its repeat variable $nope could not be imported, so the panel is not repeated. | The relative time yesterday is not supported yet. | The time shift later is not supported yet. | Only 10 to 11000 data points are supported. | The min interval often cannot be kept; SlashObserve picks the step. [repeat timeFrom timeShift maxDataPoints interval]"}},
+	})
+}
+
+func TestDisplayOptionsOfTheWrongShapeAreReported(t *testing.T) {
+	t.Parallel()
+	huge := strings.Repeat("9", 400)
+	shared := `"cellGap":1,"colorMode":"scheme","colorScheme":"oranges","colorSteps":64,"showValues":"auto"`
+	runImports(t, []importCase{
+		{name: "stat fields that are not text", raw: optionsPanel(t, "stat", `{"reduceOptions":{"fields":5}}`, ""),
+			lines: []string{"panels[0] stat partial: Some Grafana options of this panel are not supported yet. [options.reduceOptions.fields]"}},
+		{name: "a tooltip sort Grafana does not have", raw: optionsPanel(t, "timeseries", `{"tooltip":{"sort":"weird"}}`, ""),
+			lines: []string{"panels[0] timeseries partial: Some Grafana options of this panel are not supported yet. [options.tooltip.sort]"}},
+		{name: "more than five footer values", raw: optionsPanel(t, "table", `{}`, `{"custom":{"footer":{"reducers":["sum","max","min","mean","last","first"]}}}`),
+			lines: []string{"panels[0] table partial: Some footer values are not supported yet. [fieldConfig.defaults.custom.footer.reducers]"},
+			at:    map[string]string{"/panels/0/display": `{"footer":["sum","max","min","mean","last"]}`}},
+		{name: "pie legend values that are not a list and a sort by name", raw: optionsPanel(t, "piechart", `{"legend":{"values":"value","sortBy":"Name"}}`, ""),
+			lines: []string{"panels[0] piechart partial: Some Grafana options of this panel are not supported yet. [options.legend.values]"},
+			at:    map[string]string{"/panels/0/display": `{"legend":"bottom","legendShow":[],"legendSortBy":"name"}`}},
+		{name: "a legend that is not an object", raw: optionsPanel(t, "piechart", `{"legend":"x"}`, ""),
+			lines: []string{"panels[0] piechart partial: Some Grafana options of this panel are not supported yet. [options.legend]"}},
+		{name: "pie legend values Grafana does not have", raw: optionsPanel(t, "piechart", `{"legend":{"values":["value","nope"]}}`, ""),
+			lines: []string{"panels[0] piechart partial: Some legend values are not supported yet. [options.legend.values]"},
+			at:    map[string]string{"/panels/0/display": `{"legend":"bottom","legendShow":["value"]}`}},
+		{name: "a heatmap log base without calculation and empty units", raw: optionsPanel(t, "heatmap", `{"calculate":false,"calculation":{"xBuckets":{"value":null,"scale":{"type":"log","log":10}},"yBuckets":{"value":30}},"yAxis":{"unit":5,"axisWidth":null},"color":{"mode":"opacity","scale":"linear","exponent":0.5},"cellValues":{"unit":""}}`, ""),
+			lines: []string{"panels[0] heatmap partial: A log base of 10 changes how calculated heatmap buckets are drawn, not the series a heatmap reads as buckets. [options.calculation.xBuckets.scale.log]"},
+			at:    map[string]string{"/panels/0/display": `{"cellGap":1,"colorFill":"warning","colorSteps":64,"showValues":"auto","xBucketScale":"log","yBuckets":{"mode":"size","value":30}}`}},
+		{name: "heatmap bucket sizes too large to read", raw: optionsPanel(t, "heatmap", `{"calculate":true,"calculation":{"xBuckets":{"value":30},"yBuckets":{"value":"`+huge+`"}}}`, ""),
+			lines: []string{"panels[0] heatmap partial: The bucket size or count must be a positive number. [options.calculation.yBuckets.value]"},
+			at:    map[string]string{"/panels/0/display": `{"calculate":true,` + shared + `,"xBuckets":{"mode":"size","value":30}}`}},
+		{name: "a heatmap bucket duration too large to read", raw: optionsPanel(t, "heatmap", `{"calculate":true,"calculation":{"xBuckets":{"value":"`+huge+`s"}}}`, ""),
+			lines: []string{"panels[0] heatmap partial: The bucket size or count must be a positive number. [options.calculation.xBuckets.value]"},
+			at:    map[string]string{"/panels/0/display": `{"calculate":true,` + shared + `}`}},
+		{name: "displayed log fields that are not names", raw: optionsPanel(t, "logs", `{"displayedFields":["a",5]}`, ""),
+			lines: []string{"panels[0] logs partial: Displayed fields must be a list of up to 20 field names of 1 to 200 characters. [options.displayedFields]"}},
+		{name: "displayed log fields that are not a list", raw: optionsPanel(t, "logs", `{"displayedFields":"a"}`, ""),
+			lines: []string{"panels[0] logs partial: Displayed fields must be a list of up to 20 field names of 1 to 200 characters. [options.displayedFields]"}},
+		{name: "a repeat with no panels per row", raw: dashboardWith(t, `{"templating":{"list":[{"name":"v","type":"custom","query":"a,b"}]},"panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},"targets":[{"refId":"A","expr":"up"}],"repeat":"v","maxPerRow":0}]}`),
+			lines: []string{"panels[0] stat partial: The maximum number of panels per row is not supported. [maxPerRow]"}},
+	})
+}
+
+func TestLegendSortsByUnknownValuesAreReported(t *testing.T) {
+	t.Parallel()
+	runImports(t, []importCase{
+		{name: "a modern legend", raw: optionsPanel(t, "timeseries", `{"legend":{"showLegend":true,"displayMode":"table","calcs":["mean"],"sortBy":"Weird"}}`, ""),
+			lines: []string{"panels[0] timeseries partial: Sorting the legend by this value is not supported yet. [options.legend.sortBy]"},
+			at:    map[string]string{"/panels/0/display": `{"legendValues":["mean"]}`}},
+		{name: "a legacy legend", raw: panelWith(t, `{"type":"graph","legend":{"show":true,"sort":"weird","sortDesc":true}}`),
+			lines: []string{"panels[0] timeseries partial: Sorting the legend by this value is not supported yet. [legend.sort]"},
+			at:    map[string]string{"/panels/0/display/legendSortBy": "<missing>"}},
 	})
 }

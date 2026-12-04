@@ -73,3 +73,22 @@ func TestServerSideExpressionsAreConvertedOrDropped(t *testing.T) {
 			queries: []string{"A dropped: The query is empty.", "B dropped: This expression uses no query."}},
 	})
 }
+
+func TestMathExpressionsWithUnreadableReferencesOrCyclesAreDropped(t *testing.T) {
+	t.Parallel()
+	runImports(t, []importCase{{name: "a comparison without input, bare and unclosed references, a dangling exponent and a cycle", raw: exprPanel(t,
+		`{"refId":"B","type":"threshold","conditions":[{"evaluator":{"type":"gte","params":[1]}}]}`,
+		`{"refId":"C","type":"math","expression":"$ + 1"}`,
+		`{"refId":"D","type":"math","expression":"${A + 1"}`,
+		`{"refId":"E","type":"math","expression":"$A * 2e"}`,
+		`{"refId":"F","type":"math","expression":"$G + 1"}`,
+		`{"refId":"G","type":"math","expression":"$F + 1"}`),
+		queries: []string{"A",
+			"B dropped: The expression has no input query.",
+			"C dropped: The math expression holds a reference SlashObserve cannot read.",
+			"D dropped: The math expression holds a reference SlashObserve cannot read.",
+			"E dropped: The function e is not supported yet.",
+			"F dropped: This expression depends on itself through its inputs.",
+			"G dropped: This expression uses query F, which could not be imported.",
+		}}})
+}

@@ -176,6 +176,37 @@ func TestDatasourceKindsAreInferredFromTargets(t *testing.T) {
 	}
 }
 
+func TestDatasourcesAreNamedByWhatTheDashboardSays(t *testing.T) {
+	t.Parallel()
+	adhoc := func(name, ds string) string { return `{"name":"` + name + `","type":"adhoc","datasource":` + ds + `}` }
+	panel := func(id int, ds string) string {
+		return fmt.Sprintf(`{"id":%d,"type":"stat","title":"P","gridPos":{"x":%d,"y":0,"w":4,"h":4},"datasource":%s,"targets":[{"refId":"A","expr":"up"}]}`, id, 4*id, ds)
+	}
+	unsupported := func(i int, name, label string) string {
+		return fmt.Sprintf("variable %s: It filters %s, which is not supported yet. [templating.list[%d].datasource]", name, label, i)
+	}
+	query := `{"name":"q","type":"query","query":"label_values(job)"}`
+	runImports(t, []importCase{
+		{name: "variables on datasources that cannot be filtered", raw: varsWith(t, adhoc("a", `{"type":"grafana"}`), adhoc("b", `{"type":"__expr__"}`), adhoc("c", `{"type":"mixed"}`),
+			adhoc("d", `"MyGraphite"`), adhoc("e", `{"uid":"zz"}`), adhoc("f", `{"type":"datasource"}`), adhoc("g", `{"type":"influxdb"}`)),
+			notes: []string{unsupported(0, "a", "Grafana"), unsupported(1, "b", "Server-side expressions"), unsupported(2, "c", "This datasource"), unsupported(3, "d", "MyGraphite"),
+				unsupported(4, "e", "This datasource"), unsupported(5, "f", "Influxdb"), unsupported(6, "g", "Influxdb")}},
+		{name: "panel datasources given by type alone", raw: dashboardWith(t, `{"panels":[`+panel(0, `{"type":"grafana"}`)+`,`+panel(1, `{"type":"mixed"}`)+`,`+panel(2, `{"type":"__expr__"}`)+`,`+panel(3, `{"type":"datasource"}`)+`,`+panel(4, `{}`)+`]}`),
+			lines: []string{"panels[0] placeholder placeholder: Grafana is not supported yet.", "panels[1] stat imported", "panels[2] placeholder placeholder: Server-side expressions is not supported yet.", "panels[3] stat imported", "panels[4] stat imported"}},
+		{name: "a default datasource only variables use takes the type of the others", raw: dashboardWith(t, `{"__inputs":[{"name":"X","type":"panel"},{"name":"DS","type":"datasource","pluginId":"prometheus","label":"Prom"}],"templating":{"list":[`+query+`]}}`),
+			at: map[string]string{"/variables/0": `{"allowCustomValue":true,"datasource":"prom","name":"q","query":"label_values(job)","type":"query"}`}},
+		{name: "a default datasource only variables use stays untyped among kinds that differ", raw: dashboardWith(t, `{"templating":{"list":[`+query+`]},"panels":[`+basePanel+`,`+panel(2, `{"type":"loki","uid":"l"}`)+`]}`),
+			notes: []string{"variable q: It queries This datasource, which is not supported yet, and it has no saved values to keep. [templating.list[0]]"}},
+	})
+	r, err := Convert(panelWith(t, `{}`), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := panelLines(r); !slices.Equal(got, []string{"panels[0] placeholder placeholder: No Prometheus datasource is configured."}) {
+		t.Errorf("without datasources = %q", got)
+	}
+}
+
 func TestVerifyMarksPanelsAndVariablesUnverified(t *testing.T) {
 	t.Parallel()
 	raw := dashboardWith(t, `{"templating":{"list":[
@@ -216,5 +247,24 @@ func TestVerifyMarksPanelsAndVariablesUnverified(t *testing.T) {
 	empty.Verify([]spec.Issue{{Path: "/panels/0"}})
 	if !empty.Report.Verified || len(empty.Report.Notes) != 0 {
 		t.Errorf("a result without a Spec: %+v", empty.Report)
+	}
+}
+
+func TestVerifyNotesRowIssuesOnTheDashboardAndNamesUnresolvedDatasources(t *testing.T) {
+	t.Parallel()
+	r := convertOK(t, dashboardWith(t, `{"templating":{"list":[{"name":"ds","type":"datasource","query":"prometheus"}]},"panels":[
+		{"id":2,"type":"stat","title":"Q","gridPos":{"x":6,"y":0,"w":6,"h":4},"datasource":{"uid":"${ds}"},"targets":[{"refId":"A","expr":"up"}]},
+		{"id":3,"type":"row","title":"R","gridPos":{"x":0,"y":4,"w":24,"h":1}},`+basePanel+`]}`))
+	r.Spec.Variables[0].Default = nil
+	r.Verify([]spec.Issue{
+		{Path: "/panels/0/datasource", Message: "gone"},
+		{Path: "/panels/1/datasource", Message: "gone"},
+		{Path: "/panels/2/title", Message: "row title"},
+	})
+	if got, want := panelLines(r), []string{"panels[2] stat unverified: Datasource prom is not available.", "panels[0] stat unverified: Datasource ${ds} is not available."}; !slices.Equal(got, want) {
+		t.Errorf("panels:\n got %q\nwant %q", got, want)
+	}
+	if got, want := noteLines(r), []string{"dashboard: row title []"}; !slices.Equal(got, want) {
+		t.Errorf("notes:\n got %q\nwant %q", got, want)
 	}
 }

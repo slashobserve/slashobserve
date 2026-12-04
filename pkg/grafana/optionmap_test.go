@@ -215,3 +215,22 @@ func TestOptionMapIsCurrent(t *testing.T) {
 		t.Errorf("%s is not current; run make golden:\n%s", optionMapFile, firstDifference(committed, data))
 	}
 }
+
+func TestANumberPastTheFloatRangeIsMappedByItsPathAlone(t *testing.T) {
+	t.Parallel()
+	r := convertOK(t, []byte(`{"title":"D","templating":{"list":[{"name":"v","type":"custom","query":"a","hide":1e400}]},"panels":[`+basePanel+`]}`))
+	var got []string
+	walkBlocks(r.Report.Blocks, func(b *Block) {
+		if b.Kind != blockVariable {
+			return
+		}
+		for _, o := range b.Options {
+			if o.Path == "hide" {
+				got = append(got, string(o.Outcome)+" "+strings.Join(o.Spec, ","))
+			}
+		}
+	})
+	if want := []string{"mapped hide"}; !slices.Equal(got, want) {
+		t.Errorf("hide options = %q, want %q", got, want)
+	}
+}

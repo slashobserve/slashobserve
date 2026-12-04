@@ -32,3 +32,30 @@ func TestElasticsearchQueriesBecomeQueryDSL(t *testing.T) {
 			at:    map[string]string{"/panels/0/queries/0/query": `"{\"aggs\":{\"9\":{\"aggs\":{\"2\":{\"derivative\":{\"buckets_path\":\"_count\",\"unit\":\"1m\"}},\"3\":{\"cumulative_sum\":{\"buckets_path\":\"_count\"}},\"4\":{\"serial_diff\":{\"buckets_path\":\"_count\",\"lag\":3}}},\"date_histogram\":{\"extended_bounds\":{\"max\":\"$__to\",\"min\":\"$__from\"},\"field\":\"ts\",\"fixed_interval\":\"$__interval\",\"min_doc_count\":0}}},\"query\":{\"query_string\":{\"analyze_wildcard\":true,\"query\":\"*\"}}}"`}},
 	})
 }
+
+func TestElasticsearchHistogramsThatAreNotPlainCountsKeepTheirAggregations(t *testing.T) {
+	t.Parallel()
+	es := `{"type":"elasticsearch","uid":"e"}`
+	histogram := func(field, extra string) string {
+		return `{"date_histogram":{"extended_bounds":{"max":"$__to","min":"$__from"},"field":"` + field + `","fixed_interval":"$__interval","min_doc_count":0` + extra + `}`
+	}
+	dsl := func(aggs string) string {
+		return `{"aggs":{"1":` + aggs + `},"query":{"query_string":{"analyze_wildcard":true,"query":"*"}}}`
+	}
+	quoted := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"` }
+	runImports(t, []importCase{
+		{name: "a histogram on another field, one with an offset and percentiles without usable percents", raw: targetsPanel(t, es,
+			`{"refId":"A","timeField":"ts","metrics":[{"type":"count"}],"bucketAggs":[{"type":"date_histogram","field":"other"}]}`,
+			`{"refId":"B","timeField":"ts","metrics":[{"type":"count"}],"bucketAggs":[{"type":"date_histogram","settings":{"offset":"1h"}}]}`,
+			`{"refId":"C","timeField":"ts","metrics":[{"type":"percentiles","field":"d","settings":{"percents":["x"]}}],"bucketAggs":[{"type":"date_histogram"}]}`),
+			lines: []string{"panels[0] timeseries imported"},
+			at: map[string]string{
+				"/panels/0/queries/0/query": quoted(dsl(histogram("other", "") + "}")),
+				"/panels/0/queries/1/query": quoted(dsl(histogram("ts", `,"offset":"1h"`) + "}")),
+				"/panels/0/queries/2/query": quoted(dsl(`{"aggs":{"1":{"percentiles":{"field":"d","percents":[25,50,75,95,99]}}},` + strings.TrimPrefix(histogram("ts", ""), "{") + "}")),
+			}},
+		{name: "a variable query that is not JSON", raw: varsWith(t, `{"name":"v","type":"query","datasource":`+es+`,"query":"{bad"}`),
+			notes: []string{"variable v: This Elasticsearch variable query is not supported yet, and it has no saved values to keep. [templating.list[0]]"},
+			at:    map[string]string{"/variables": "<missing>"}},
+	})
+}

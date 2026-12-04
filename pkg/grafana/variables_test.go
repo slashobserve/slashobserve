@@ -2,6 +2,7 @@ package grafana
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -168,4 +169,117 @@ func intervalOptionList(n int) string {
 		items[i] = fmt.Sprintf("%dm", i+1)
 	}
 	return strings.Join(items, ",")
+}
+
+func TestACustomVariableOfIntervalsUsedAsAMinStepBecomesAnIntervalVariable(t *testing.T) {
+	t.Parallel()
+	list := `"templating":{"list":[{"name":"iv","type":"custom","query":"1m,5m"}]}`
+	target := `"targets":[{"refId":"A","expr":"up","interval":"$iv"}]`
+	interval := map[string]string{"/variables/0": `{"name":"iv","options":["1m","5m"],"type":"interval"}`}
+	runImports(t, []importCase{
+		{name: "a panel min step", raw: dashboardWith(t, `{`+list+`,"panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},"interval":"$iv","targets":[{"refId":"A","expr":"up"}]}]}`),
+			lines: []string{"panels[0] stat imported"}, at: interval},
+		{name: "a query in a collapsed row", raw: dashboardWith(t, `{`+list+`,"panels":[{"type":"row","id":2,"gridPos":{"x":0,"y":0,"w":24,"h":1},"title":"R","collapsed":true,"panels":[{"id":1,"type":"stat","title":"P","gridPos":{"x":0,"y":1,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},`+target+`}]}]}`),
+			lines: []string{"panels[0].panels[0] stat imported"}, at: interval},
+		{name: "a query in a legacy row", raw: []byte(`{"title":"D",` + list + `,"rows":[{"title":"R","panels":[{"id":1,"type":"stat","span":6,"datasource":{"type":"prometheus","uid":"p"},` + target + `}]}]}`),
+			lines: []string{"rows[0].panels[0] stat imported"}, at: interval},
+	})
+}
+
+func TestAnUndeclaredLabelIsRenamedOnlyToAListingThatDoesNotDependOnTheVariable(t *testing.T) {
+	t.Parallel()
+	prom := `"datasource":{"type":"prometheus","uid":"p"}`
+	q := func(name, query string) string {
+		return `{"name":"` + name + `",` + prom + `,"type":"query","query":"` + query + `"}`
+	}
+	inst := q("inst", `label_values(up{job=\"$job\"}, instance)`)
+	renamed := `variable inst: Its query used $job, which this dashboard does not declare; SlashObserve uses the variable jobs, which lists that label, instead. [templating.list[0].query]`
+	undeclared := "variable inst: Its query uses $job, but this dashboard declares no variable with that name, and SlashObserve cannot keep a reference to an undeclared variable. [templating.list[0]]"
+	runImports(t, []importCase{
+		{name: "a listing that reads another variable and a macro", raw: varsWith(t, q("inst", `label_values(up{job=\"$job\",x=\"$env\"}, instance)`), q("jobs", `label_values(up{e=\"$env\",r=\"$__range\"}, job)`), `{"name":"env","type":"custom","query":"a"}`, q("one", `label_values(job)`)),
+			notes: []string{
+				`variable inst: Its query used $job, which this dashboard does not declare; SlashObserve uses the variable jobs, which lists that label, instead. [templating.list[0].query]`,
+				"variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1] templating.list[2]]",
+			},
+			at: map[string]string{"/variables/2/query": `"label_values(up{job=\"$jobs\",x=\"$env\"}, instance)"`}},
+		{name: "a listing that reads the variable", raw: varsWith(t, inst, q("jobs", `label_values(up{i=\"$inst\"}, job)`)),
+			notes: []string{undeclared, `variable jobs: SlashObserve could not validate this variable: query references undeclared variable "inst"; declare it in variables or remove the reference. [templating.list[1]]`}},
+		{name: "a listing that reads the variable through another", raw: varsWith(t, inst, q("jobs", `label_values(up{e=\"$envs\"}, job)`), q("envs", `label_values(up{i=\"$inst\"}, env)`)),
+			notes: []string{undeclared, "variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[1] templating.list[2]]",
+				`variable envs: SlashObserve could not validate this variable: query references undeclared variable "inst"; declare it in variables or remove the reference. [templating.list[2]]`,
+				`variable jobs: SlashObserve could not validate this variable: query references undeclared variable "envs"; declare it in variables or remove the reference. [templating.list[1]]`}},
+		{name: "a listing in a cycle that does not reach the variable", raw: varsWith(t, inst, q("jobs", `label_values(up{e=\"$envs\"}, job)`), q("envs", `label_values(up{i=\"$jobs\"}, env)`)),
+			notes: []string{renamed, "variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1] templating.list[2]]",
+				`variable envs: SlashObserve could not validate this variable: query references variable "jobs" declared at /variables/1; a variable query can only reference variables declared before it. [templating.list[2]]`,
+				`variable jobs: SlashObserve could not validate this variable: query references undeclared variable "envs"; declare it in variables or remove the reference. [templating.list[1]]`,
+				`variable inst: SlashObserve could not validate this variable: query references undeclared variable "jobs"; declare it in variables or remove the reference. [templating.list[0]]`}},
+		{name: "a listing whose query cannot be read", raw: varsWith(t, inst, q("jobs", `label_values(up{a=\"${\"}, job)`)),
+			notes: []string{renamed, "variables: Variables were reordered so that each one comes after the variables its query uses. [templating.list[0] templating.list[1]]",
+				`variable jobs: SlashObserve could not validate this variable: invalid reference "${\"}" at offset 19. [templating.list[1]]`,
+				`variable inst: SlashObserve could not validate this variable: query references undeclared variable "jobs"; declare it in variables or remove the reference. [templating.list[0]]`}},
+	})
+}
+
+func TestVariableQueriesAndOptionsOfTheWrongShape(t *testing.T) {
+	t.Parallel()
+	prom := `"datasource":{"type":"prometheus","uid":"p"}`
+	runImports(t, []importCase{
+		{name: "a query that is a number", raw: varsWith(t, `{"name":"n",`+prom+`,"type":"query","query":5}`),
+			notes: []string{"variable n: It has no query. [templating.list[0].query]"}},
+		{name: "saved options of an unsupported datasource", raw: varsWith(t, `{"name":"g","datasource":{"type":"graphite","uid":"g"},"type":"query","query":"x","options":[1,{"text":"a","value":"a"}],"current":{"text":"a","value":"a"}}`),
+			notes: []string{"variable g: It queries Graphite, which is not supported yet; its saved values are kept as a fixed list. [templating.list[0].datasource]"},
+			at:    map[string]string{"/variables": `[{"allowCustomValue":true,"name":"g","options":["a"],"type":"custom"}]`}},
+		{name: "static options that are not objects", raw: varsWith(t, `{"name":"s",`+prom+`,"type":"query","query":"label_values(job)","staticOptions":[1,{"text":"a","value":"a"}]}`),
+			at: map[string]string{"/variables/0/staticOptions": `[{"text":"a","value":"a"}]`}},
+	})
+}
+
+func TestVariablesOnADatasourceKindThatIsNotConfiguredAreDropped(t *testing.T) {
+	t.Parallel()
+	lokiOnly := Options{Datasources: []Datasource{{UID: "loki", Type: kindLoki}}}
+	r, err := Convert(varsWith(t, `{"name":"n","datasource":{"type":"prometheus","uid":"p"},"type":"query","query":"label_values(job)"}`, `{"name":"ds","type":"datasource","query":"prometheus"}`), lokiOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"variable n: It queries Prometheus, and no Prometheus datasource is configured, and it has no saved values to keep. [templating.list[0]]",
+		"variable ds: No Prometheus datasource is configured. [templating.list[1].query]",
+	}
+	if got := noteLines(r); !slices.Equal(got, want) {
+		t.Errorf("notes = %q", got)
+	}
+}
+
+func TestAdhocGroupByBecomesACompanionVariableOnPrometheusOnly(t *testing.T) {
+	t.Parallel()
+	prom := `{"type":"prometheus","uid":"p"}`
+	runImports(t, []importCase{
+		{name: "a free companion name, saved keys and a values list that is not the expression", raw: varsWith(t,
+			`{"name":"f","type":"adhoc","datasource":`+prom+`,"enableGroupBy":true,"defaultKeys":["job","bad key"],"filters":[{"key":"a","operator":"=~","value":"x","values":[1]}]}`,
+			`{"name":"f_groupby","type":"custom","query":"a"}`),
+			notes: []string{
+				"variable f: A saved filter's list of values that is not its regular expression's alternatives joined with | is not kept. [templating.list[0].filters[0].values]",
+				"variable f: A saved key that is not a label or column name of its datasource is not kept. [templating.list[0].defaultKeys[1]]",
+			},
+			at: map[string]string{"/variables/1": `{"datasource":"prom","keys":["job"],"name":"f_groupby2","type":"groupby"}`}},
+		{name: "group-by on ClickHouse", raw: varsWith(t, `{"name":"f","type":"adhoc","datasource":{"type":"grafana-clickhouse-datasource","uid":"ch"},"enableGroupBy":true}`),
+			notes: []string{"variable f: Group-by on this datasource is not supported. [templating.list[0].enableGroupBy]"},
+			at:    map[string]string{"/variables": `[{"applyToAll":true,"datasource":"ch","name":"f","type":"adhoc"}]`}},
+		{name: "group-by past the variable limit", raw: varsWith(t, append(customVars(19), `{"name":"f","type":"adhoc","datasource":`+prom+`,"enableGroupBy":true}`)...),
+			notes: []string{"variable f: A SlashObserve dashboard holds at most 20 variables, so its group-by is not kept. [templating.list[19].enableGroupBy]"}},
+	})
+}
+
+func TestAltinityFiltersAreNotedOnlyForQueriesThatDoNotUseThem(t *testing.T) {
+	t.Parallel()
+	altinity := func(id, y int, query string) string {
+		return fmt.Sprintf(`{"id":%d,"type":"timeseries","title":"P","gridPos":{"x":0,"y":%d,"w":6,"h":4},"datasource":%s,"targets":[{"refId":"A","query":%q,"table":"t"}]}`, id, y, altinityDS, query)
+	}
+	adhoc := `{"name":"f","type":"adhoc","datasource":` + altinityDS + `}`
+	runImports(t, []importCase{
+		{name: "panels in a collapsed row", raw: dashboardWith(t, `{"templating":{"list":[`+adhoc+`]},"panels":[`+basePanel+`,
+			{"type":"row","id":7,"title":"R","collapsed":true,"gridPos":{"x":0,"y":5,"w":24,"h":1},"panels":[`+altinity(2, 6, "SELECT 1")+`,`+altinity(3, 7, "SELECT $f")+`]}]}`),
+			notes: []string{"variable f: Grafana's Altinity plugin applies these filters to the outermost query only; SlashObserve applies them on every table a query reads, subqueries included. [panels[1].panels[0].targets[0]]"}},
+		{name: "no Altinity query", raw: varsWith(t, adhoc)},
+	})
 }

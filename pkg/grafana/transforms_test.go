@@ -135,3 +135,104 @@ func TestATransformReadsOnlyAVariableTheDashboardKeeps(t *testing.T) {
 		lines: []string{"panels[0] table partial: Some transformations are not supported yet. [transformations[1].options.byVariable transformations[3].options.limitField]"},
 		at:    map[string]string{"/panels/0/transform": `[{"type":"filterFieldsByName","variable":"fields"},{"count":"${n}","type":"limit"}]`}}})
 }
+
+func numbered(n int, format string) string {
+	items := make([]string, n)
+	for i := range items {
+		items[i] = fmt.Sprintf(format, i)
+	}
+	return strings.Join(items, ",")
+}
+
+func TestReshapingAndGroupingTransformationsKeepWhatTheSpecHolds(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("n", 201)
+	runImports(t, []importCase{
+		{name: "reshaping", raw: transformPanel(t,
+			`{"id":"joinByLabels","options":{"value":"v","join":[`+numbered(21, `"l%02d"`)+`]}}`,
+			`{"id":"labelsToFields","options":{"mode":"weird"}}`,
+			`{"id":"partitionByValues","options":{"fields":["a"],"naming":{"asLabels":false,"append":true}}}`,
+			`{"id":"prepareTimeSeries","options":{"format":"weird"}}`,
+			`{"id":"timeSeriesTable","options":{"A":{"timeField":"ts","stat":"nope"}}}`,
+			`{"id":"rowsToFields","options":{"mappings":[{"fieldName":"`+long+`","handlerKey":"unit"},{"fieldName":"a","handlerKey":"nope"},`+numbered(21, `{"fieldName":"f%02d","handlerKey":"unit"}`)+`]}}`,
+			`{"id":"configFromData","options":{"configRefId":"Z"}}`,
+			`{"id":"configFromData","options":{"configRefId":"B","mappings":[{"fieldName":"a","handlerKey":"unit","reducerId":"nope"},{"fieldName":"b","handlerKey":"min","reducerId":"max"}],"applyTo":{"id":"weird"}}}`,
+			`{"id":"concatenate","options":{"frameNameMode":"weird"}}`,
+			`{"id":"concatenate","options":{"frameNameMode":"label","frameNameLabel":"lab"}}`,
+			`{"id":"concatenate","options":{"frameNameMode":"label","frameNameLabel":"`+long+`"}}`),
+			lines: []string{"panels[0] table partial: A transformation keeps at most 20 names. | Some transformations are not supported yet. | A transformation keeps at most 20 mappings. " +
+				"[transformations[0].options.join transformations[1].options.mode transformations[3].options.format transformations[4].options.A.timeField transformations[4].options.A.stat transformations[5].options.mappings[0] transformations[5].options.mappings[1].handlerKey transformations[5].options.mappings[22] transformations[6].options.configRefId transformations[7].options.mappings[0].reducerId transformations[7].options.applyTo transformations[8].options.frameNameMode transformations[10].options.frameNameLabel]"},
+			at: map[string]string{
+				"/panels/0/transform/0/on/19": `"l19"`, "/panels/0/transform/0/on/20": "<missing>",
+				"/panels/0/transform/2":             `{"fields":["a"],"naming":"append","type":"partitionByValues"}`,
+				"/panels/0/transform/4/mappings/19": `{"field":"f19","to":"unit"}`, "/panels/0/transform/4/mappings/20": "<missing>",
+				"/panels/0/transform/5": `{"configQuery":"B","mappings":[{"field":"a","to":"unit"},{"field":"b","reducer":"max","to":"min"}],"type":"configFromData"}`,
+				"/panels/0/transform/6": `{"type":"concatenate"}`, "/panels/0/transform/7": `{"nameLabel":"lab","nameMode":"label","type":"concatenate"}`, "/panels/0/transform/8": `{"nameMode":"label","type":"concatenate"}`,
+			}},
+		{name: "grouping", raw: transformPanel(t,
+			`{"id":"groupBy","options":{"fields":{"`+long+`":{"operation":"groupby"},`+numbered(21, `"g%02d":{"operation":"groupby"}`)+`,`+numbered(21, `"a%02d":{"operation":"aggregate","aggregations":["sum"]}`)+`}}}`,
+			`{"id":"groupToNestedTable","options":{"showSubframeHeaders":false}}`,
+			`{"id":"groupingToMatrix","options":{"columnField":5,"emptyValue":"weird"}}`,
+			`{"id":"histogram","options":{"bucketCount":0,"bucketSize":-1,"bucketOffset":"x"}}`,
+			`{"id":"regression","options":{"modelType":"weird"}}`,
+			`{"id":"transpose","options":{"firstFieldName":"Field","restFieldsName":"Value"}}`,
+			`{"id":"heatmap","options":{"xBuckets":5,"yBuckets":{"mode":"weird","scale":{"type":"weird"}}}}`),
+			lines: []string{"panels[0] table partial: A transformation aggregates at most 20 fields. | A transformation groups by at most 20 fields. | Some transformations are not supported yet. " +
+				"[transformations[0].options.fields.a20 transformations[0].options.fields.g20 transformations[0].options.fields." + long + " transformations[1].options.showSubframeHeaders transformations[2].options.columnField transformations[2].options.emptyValue transformations[3].options.bucketCount transformations[3].options.bucketSize transformations[3].options.bucketOffset transformations[4].options.modelType transformations[6].options.xBuckets transformations[6].options.yBuckets.mode transformations[6].options.yBuckets.scale.type]"},
+			at: map[string]string{
+				"/panels/0/transform/0/by/19": `"g19"`, "/panels/0/transform/0/by/20": "<missing>", "/panels/0/transform/0/aggregate/20": "<missing>",
+				"/panels/0/transform/1": `{"type":"groupingToMatrix"}`, "/panels/0/transform/2": `{"type":"histogram"}`, "/panels/0/transform/3": `{"type":"transpose"}`, "/panels/0/transform/4": `{"type":"heatmap"}`,
+			}},
+	})
+}
+
+func TestSpatialTransformationsKeepOnlyTheBuiltInGazetteers(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("n", 201)
+	runImports(t, []importCase{{name: "spatial and lookup", raw: transformPanel(t,
+		`{"id":"spatial","options":{"action":"weird"}}`,
+		`{"id":"spatial","options":{"action":"prepare","source":{"mode":"lookup","lookup":"`+long+`","gazetteer":"public/gazetteer/airports.geojson"}}}`,
+		`{"id":"spatial","options":{"action":"prepare","source":{"mode":"weird"}}}`,
+		`{"id":"spatial","options":{"action":"calculate","calculate":{"calc":"area","field":"`+long+`"}}}`,
+		`{"id":"spatial","options":{"action":"modify","modify":{"op":"lineBuilder","target":{"mode":"lookup","lookup":"l","gazetteer":"other.json"}}}}`,
+		`{"id":"fieldLookup","options":{"lookupField":"`+long+`","gazetteer":"x.json"}}`),
+		lines: []string{"panels[0] table partial: Some transformations are not supported yet. | Airport lookup is not available. | Only the built-in countries and US states gazetteers are supported. " +
+			"[transformations[0].options.action transformations[1].options.source.lookup transformations[1].options.source.gazetteer transformations[2].options.source.mode transformations[3].options.calculate.field transformations[4].options.modify.target.gazetteer transformations[5].options.lookupField transformations[5].options.gazetteer]"},
+		at: map[string]string{"/panels/0/transform": `[{"type":"spatial"},{"action":"calculate","calc":"area","type":"spatial"}]`}}})
+}
+
+func TestFieldMatchersCalculationsAndSortsKeepWhatTheSpecHolds(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("n", 201)
+	runImports(t, []importCase{{name: "matchers, operands, row fields, cumulative fields and sort keys", raw: transformPanel(t,
+		`{"id":"filterFields","options":{"include":{"id":"byNames","options":["a","a","`+long+`"]},"exclude":5}}`,
+		`{"id":"calculateField","options":{"mode":"binary","binary":{"left":{"matcher":{"id":"byType","options":"number"}},"operator":"+","right":2}}}`,
+		`{"id":"calculateField","options":{"mode":"binary","binary":{"left":"a","operator":"*","right":2}}}`,
+		`{"id":"calculateField","options":{"mode":"reduceRow","reduce":{"reducer":"sum","include":[`+numbered(51, `"f%d"`)+`]}}}`,
+		`{"id":"calculateField","options":{"mode":"cumulativeFunctions","cumulative":{"field":"`+long+`"}}}`,
+		`{"id":"sortBy","options":{"sort":[`+numbered(12, `{"field":"s%d"}`)+`]}}`,
+		`{"id":"sortBy","options":{"sort":[{"field":"`+long+`"}]}}`,
+		`{"id":"calculateField","options":{"mode":"reduceRow","reduce":{"reducer":"p95"}}}`,
+		`{"id":"calculateField","options":{"mode":"reduceRow","reduce":{"reducer":"p9x"}}}`),
+		lines: []string{"panels[0] table partial: Some transformations are not supported yet. | A row calculation reduces at most 50 fields. " +
+			"[transformations[0].options.exclude transformations[1].options.binary transformations[3].options.reduce.include transformations[4].options.cumulative.field transformations[5].options.sort[11] transformations[6].options.sort[0] transformations[8].options.reduce]"},
+		at: map[string]string{
+			"/panels/0/transform/4":            `{"alias":"95th %","reduceRow":"p95","type":"calculateField"}`,
+			"/panels/0/transform/5":            "<missing>",
+			"/panels/0/transform/0":            `{"include":["a"],"type":"filterFieldsByName"}`,
+			"/panels/0/transform/1":            `{"alias":"a * 2","expr":"a * 2","type":"calculateField"}`,
+			"/panels/0/transform/2/include/49": `"f49"`,
+			"/panels/0/transform/2/include/50": "<missing>",
+			"/panels/0/transform/3/then/9":     `{"field":"s10"}`,
+			"/panels/0/transform/3/then/10":    "<missing>",
+		}}})
+}
+
+func TestValueFiltersFlipAnExcludingNegationAndKeepOpenRanges(t *testing.T) {
+	t.Parallel()
+	runImports(t, []importCase{{name: "a lone not-substring filter that excludes and a range without a start", raw: transformPanel(t,
+		`{"id":"filterByValue","options":{"type":"exclude","match":"any","filters":[{"fieldName":"a","config":{"id":"notSubstring","options":{"value":"x"}}}]}}`,
+		`{"id":"filterByValue","options":{"type":"include","match":"any","filters":[{"fieldName":"a","config":{"id":"range","options":{"from":"","to":5}}}]}}`),
+		lines: []string{"panels[0] table imported"},
+		at:    map[string]string{"/panels/0/transform": `[{"filters":[{"field":"a","op":"regex","value":"x"}],"type":"filterByValue"},{"filters":[{"field":"a","op":"range","to":5}],"type":"filterByValue"}]`}}})
+}

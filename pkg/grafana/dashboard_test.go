@@ -183,6 +183,26 @@ func TestSettleRepairsWhatDoesNotValidate(t *testing.T) {
 		}, nil, func(d *spec.Dashboard) string {
 			return string(d.Panels[0].Type) + " " + string(d.Panels[1].Panels[0].Type)
 		}, "placeholder placeholder"},
+		{"a row repeated by a variable that does not validate stops repeating", func(c *converter) {
+			c.vars[0].v.Name = "a-b"
+			c.built[1].repeat = "a-b"
+		}, []string{
+			"variable a-b: SlashObserve could not validate this variable: 'a-b' does not match pattern '^[A-Za-z][A-Za-z0-9_]{0,39}$'. [templating.list[0]]",
+			"row R: Its repeat variable $a-b could not be imported, so the row is not repeated. [panels[1].repeat]",
+		}, func(d *spec.Dashboard) string { return fmt.Sprint(len(d.Variables), d.Panels[1].Repeat == "") }, "1 true"},
+		{"a variable dropped for its name keeps no note about its default", func(c *converter) {
+			c.vars[1].v.Name = "a"
+			c.vars[1].v.Default = &spec.Selection{Values: []string{"nope"}}
+		}, []string{
+			`variable a: SlashObserve could not validate this variable: variable name "a" is already used by /variables/0. [templating.list[1]]`,
+		}, func(d *spec.Dashboard) string { return fmt.Sprint(len(d.Variables)) }, "1"},
+		{"a panel on an undeclared datasource variable becomes a placeholder even when its query cannot be read", func(c *converter) {
+			c.vars[1].v.Options = nil
+			c.built[0].panel.Datasource = "${zz}"
+			c.built[0].panel.Queries[0].Query = "${"
+		}, []string{
+			"variable b: SlashObserve could not validate this variable: missing property 'options'. [templating.list[1]]",
+		}, func(d *spec.Dashboard) string { return string(d.Panels[0].Type) }, "placeholder"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -201,14 +221,33 @@ func TestSettleRepairsWhatDoesNotValidate(t *testing.T) {
 			}
 		})
 	}
-	t.Run("an issue that cannot be repaired fails the conversion", func(t *testing.T) {
-		t.Parallel()
-		conv := converterFor(t, raw)
-		conv.head.Title = ""
-		if _, err := conv.settle(); err == nil || !strings.HasPrefix(err.Error(), "the dashboard could not be converted: ") {
-			t.Errorf("err = %v", err)
-		}
-	})
+	failures := []struct {
+		name   string
+		breaks func(c *converter)
+		want   string
+	}{
+		{"a dashboard title", func(c *converter) { c.head.Title = "" }, "/title"},
+		{"a row title", func(c *converter) { c.built[1].panel.Title = strings.Repeat("t", 201) }, "/panels/1/title: maxLength: got 201, want 200"},
+		{"a placeholder title", func(c *converter) {
+			*c.built[0] = *placeholderPanel(c.built[0].node, "x")
+			c.built[0].panel.Title = strings.Repeat("t", 201)
+		}, "/panels/0/title: maxLength: got 201, want 200"},
+		{"too many panels", func(c *converter) {
+			for range 200 {
+				c.built = append(c.built, c.built[0])
+			}
+		}, "/panels: maxItems: got 202, want 200"},
+	}
+	for _, f := range failures {
+		t.Run("an issue that cannot be repaired fails the conversion: "+f.name, func(t *testing.T) {
+			t.Parallel()
+			conv := converterFor(t, raw)
+			f.breaks(conv)
+			if _, err := conv.settle(); err == nil || !strings.HasPrefix(err.Error(), "the dashboard could not be converted: ") || !strings.Contains(err.Error(), f.want) {
+				t.Errorf("err = %v, want it to name %s", err, f.want)
+			}
+		})
+	}
 }
 
 func TestPanelsUsingDroppedVariablesAreNoted(t *testing.T) {

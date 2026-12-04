@@ -42,3 +42,36 @@ func TestCanvasElementsAreConvertedOrReported(t *testing.T) {
 			at:    map[string]string{"/panels/0/display/connections/0": `{"color":"field","field":"v","from":"a","lineStyle":"dashed","maxWidth":3,"path":"curved","to":"b","vertices":[{"x":50,"y":100}],"widthField":"w"}`}},
 	})
 }
+
+func TestCanvasElementLinksAndActionsKeepTenAndOneClickTarget(t *testing.T) {
+	t.Parallel()
+	links := strings.TrimSuffix(strings.Repeat(`{"title":"l","url":"https://a"},`, 11), ",")
+	actions := strings.TrimSuffix(strings.Repeat(fetch("")+",", 11), ",")
+	oneClickAction := `{"oneClick":true,"fetch":{"url":"https://a.example"}}`
+	runImports(t, []importCase{{name: "bad and surplus links and actions, and two one-click targets", raw: canvasPanel(t,
+		canvasEl("a", "rectangle", `,"links":[{"url":"javascript:x"},`+links+`],"actions":[`+actions+`]`),
+		canvasEl("b", "rectangle", `,"links":[{"title":"l","url":"https://a","oneClick":true}],"actions":[`+oneClickAction+`]`),
+		canvasEl("c", "rectangle", `,"actions":[`+oneClickAction+`]`)),
+		lines: []string{"panels[0] canvas partial: A link whose address does not start with http, https or mailto is not kept. | A canvas element holds at most 10 links. | A canvas element holds at most 10 actions. | Only one link or action can open on a single click. [options.root.elements[0].links[0] options.root.elements[0].links[11] options.root.elements[0].actions[10] options.root.elements[1].actions]"},
+		at: map[string]string{
+			"/panels/0/display/elements/0/links/9":  `{"title":"l","url":"https://a"}`,
+			"/panels/0/display/elements/0/links/10": "<missing>",
+			"/panels/0/display/elements/1/oneClick": `"link"`,
+			"/panels/0/display/elements/1/actions":  `[{"title":"Run","url":"https://a.example"}]`,
+			"/panels/0/display/elements/2/oneClick": `"action"`,
+		}}})
+}
+
+func TestCanvasFieldTextStretchedElementsAndConnectionsPastTheLimit(t *testing.T) {
+	t.Parallel()
+	runImports(t, []importCase{{name: "a field text, a left and right constraint and 101 connections", raw: canvasPanel(t,
+		canvasEl("a", "text", `,"config":{"text":{"mode":"field","field":"v"}}`),
+		`{"name":"b","type":"rectangle","constraint":{"horizontal":"leftright","vertical":"top"},"placement":{"left":10,"right":10,"top":0,"height":40}}`,
+		canvasEl("c", "rectangle", `,"connections":`+repeatJSON(`{"targetName":"a"}`, 101))),
+		lines: []string{"panels[0] canvas partial: A canvas holds at most 100 connections. [options.root.elements[2].connections[100]]"},
+		at: map[string]string{
+			"/panels/0/display/elements/0/kind":  `"metric"`,
+			"/panels/0/display/elements/1/left":  "2.78",
+			"/panels/0/display/elements/1/width": "94.44",
+		}}})
+}
