@@ -972,3 +972,36 @@ func TestAClaimSendsAtMostFiftyEventsAndAuditsEachDelivery(t *testing.T) {
 	e.worker.pass(t.Context())
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "claim webhook"), "webhook_claim_failed", e.d.URL())
 }
+
+func TestAnAdminKeyManagesWebhooksAndAnEditorKeyCannot(t *testing.T) {
+	e := newEnv(t)
+	key := func(name string, role auth.Role) auth.Principal {
+		var id string
+		if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, role) VALUES ($1, $2) RETURNING id`, name, string(role)).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		p := auth.Principal{Kind: auth.KindServiceAccount, ID: id, Name: name, Role: role}
+		e.people.set(func(p2 *people) { p2.by[id] = p })
+		return p
+	}
+	bot := key("ops-bot", auth.RoleAdmin)
+	e.caller = bot
+	r := e.do(e.router, http.MethodPost, "", `{"name":"Bot hook","url":"`+hookURL+`","event_types":["webhook.updated"]}`)
+	if r.status != http.StatusCreated {
+		t.Fatalf("an Admin key creates = %d %s", r.status, r.raw)
+	}
+	owner := r.body["webhook"].(map[string]any)["owner"].(map[string]any)
+	if owner["id"] != bot.ID || owner["kind"] != "service_account" {
+		t.Errorf("owner = %v", owner)
+	}
+	if r := e.do(e.router, http.MethodGet, "", ""); r.status != http.StatusOK || len(r.body["webhooks"].([]any)) != 1 {
+		t.Errorf("an Admin key lists = %d %s", r.status, r.raw)
+	}
+
+	e.caller = key("ci-bot", auth.RoleEditor)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		if r := e.do(e.router, method, "", "{}"); r.status != http.StatusForbidden || r.body["code"] != "forbidden_role" {
+			t.Errorf("an Editor key %s = %d %s", method, r.status, r.raw)
+		}
+	}
+}
