@@ -24,12 +24,13 @@ export function duplicatePanelPatch(
   panel: LayoutPanel
 ): PanelPatch {
   const entry = findPanel(spec, panel.id)
-  const grid = panel.gridPos
+  const saved = entry?.panel ?? panel
+  const grid = saved.gridPos
   const below = grid.y + grid.h
   const copy = {
-    ...panel,
+    ...saved,
     id: copyIdFor(spec, panel.id),
-    title: `${panelTitle(panel)} copy`,
+    title: `${panelTitle(saved)} copy`,
     gridPos: { ...grid, y: below },
   }
   const layout: NonNullable<PanelPatch["layout"]> = []

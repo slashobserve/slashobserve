@@ -295,6 +295,27 @@ describe("saving from the panel menu", () => {
     })
   })
 
+  it("duplicates a panel with its saved title, not the one its variables show", async () => {
+    const { server, user } = open({
+      routes: {
+        "POST /dashboards/{id}/panels": {
+          ...envelopeFixture(spec, { version: 4 }),
+          outcome: "created",
+        },
+      },
+    })
+    await panelMenu(user, "Errors in prod")
+    await user.click(await screen.findByRole("menuitem", { name: "Duplicate" }))
+    await waitFor(() =>
+      expect(server.calls("POST", "/dashboards/dash1/panels")).toHaveLength(1)
+    )
+    expect(
+      server.calls("POST", "/dashboards/dash1/panels")[0]?.body
+    ).toMatchObject({
+      upsert: [{ id: "s1-copy", title: "Errors in $env copy" }],
+    })
+  })
+
   it("removes a panel after confirming and shows a refusal in the dialog", async () => {
     const { server, user } = open({
       routes: {
