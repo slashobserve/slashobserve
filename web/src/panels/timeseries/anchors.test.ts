@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { Anchor } from "../anchors"
+import { must } from "../must"
 import {
   hides,
   hitTest,
@@ -153,5 +154,85 @@ describe("timeseries anchors", () => {
     ],
   ])("decides whether %s is hidden", (_name, anchor, hidden) => {
     expect(hides(layout, anchor)).toBe(hidden)
+  })
+
+  it("hit-tests nothing when the time under the pointer cannot be written", () => {
+    const far = { ...layout, xs: [], series: [], xMax: 1e16 }
+    expect(hitTest(far, { x: 200, y: 50 })).toBeNull()
+    expect(rangeTest(far, { x: 20, y: 50 }, { x: 200, y: 50 })).toBeNull()
+  })
+
+  it("hit-tests the line where two samples share a time", () => {
+    const stacked = {
+      ...layout,
+      xs: [0, 50, 50, 100],
+      series: [{ ...must(layout.series[0]), ys: [null, null, 60, 60] }],
+    }
+    expect(hitTest(stacked, { x: 110, y: 70 })).toEqual(
+      expect.objectContaining({ kind: "series", series: { job: "api" } })
+    )
+  })
+
+  it.each<[string, Partial<TimeseriesAnchorLayout>, Anchor]>([
+    [
+      "a point with no samples",
+      { xs: [] },
+      { kind: "point", pos, from: iso(50), series: { job: "api" } },
+    ],
+    [
+      "a point between uneven samples",
+      { xs: [0, 10, 100] },
+      { kind: "point", pos, from: iso(55), series: { job: "api" } },
+    ],
+    [
+      "a point away from the only sample",
+      { xs: [50] },
+      { kind: "point", pos, from: iso(40), series: { job: "api" } },
+    ],
+    [
+      "a point with no time",
+      {},
+      { kind: "point", pos, series: { job: "api" } },
+    ],
+    ["a time with no time", {}, { kind: "time", pos }],
+    [
+      "a series with no samples",
+      { xs: [] },
+      { kind: "series", pos, series: { job: "api" } },
+    ],
+    [
+      "a series with nothing drawn",
+      { series: [{ ...must(layout.series[1]), ys: [null, null, null] }] },
+      { kind: "series", pos, series: { name: "web" } },
+    ],
+    ["an unknown series", {}, { kind: "series", pos, series: { job: "nope" } }],
+  ])("locates nothing for %s", (_name, change, anchor) => {
+    expect(locate({ ...layout, ...change }, anchor)).toBeNull()
+  })
+
+  it("locates a time at the plot's left edge when the window has no width", () => {
+    expect(
+      locate(
+        { ...layout, xMin: 50, xMax: 50 },
+        { kind: "time", pos, from: iso(50) }
+      )
+    ).toEqual(expect.objectContaining({ x: 9, width: 2 }))
+  })
+
+  it("locates a point on the only sample", () => {
+    expect(
+      locate(
+        { ...layout, xs: [50] },
+        { kind: "point", pos, from: iso(50), series: { job: "api" } }
+      )
+    ).toEqual(expect.objectContaining({ y: 88 }))
+  })
+
+  it("hides nothing by series when the layout hides none", () => {
+    const { body, plot, xMin, xMax, xs, series } = layout
+    const shown = { body, plot, xMin, xMax, xs, series }
+    expect(hides(shown, { kind: "series", pos, series: { job: "db" } })).toBe(
+      false
+    )
   })
 })
