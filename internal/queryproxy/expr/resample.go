@@ -70,9 +70,6 @@ func resampleSeries(e spec.Expression, s series, rng datasource.TimeRange, windo
 			continue
 		}
 		k := int(t.Sub(from) / window)
-		if k >= n {
-			continue
-		}
 		groups[k].add(s.values[i])
 	}
 	out := series{name: s.name, labels: s.labels, timed: true, times: make([]time.Time, n), values: make([]float64, n)}
