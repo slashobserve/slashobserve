@@ -51,7 +51,6 @@ var refusals = map[string]refusal{
 	"query_forbidden":    {http.StatusUnprocessableEntity, "query_forbidden"},
 	"limit_exceeded":     {http.StatusUnprocessableEntity, "limit_exceeded"},
 	"too_many_requests":  {http.StatusTooManyRequests, "too_many_requests"},
-	"datasource_down":    {http.StatusBadGateway, "datasource_down"},
 	"query_timeout":      {http.StatusGatewayTimeout, "query_timeout"},
 }
 
