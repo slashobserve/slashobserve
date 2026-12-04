@@ -108,8 +108,8 @@ func TestAPatchWithAMalformedShapeIsRefusedBeforeItIsApplied(t *testing.T) {
 		schemaIssue("/layout/1", `panel "p_b" appears more than once in layout`),
 		schemaIssue("/delete/0", `panel "p_a" is both upserted and deleted`),
 		schemaIssue("/layout/0/gridPos/w", "maximum: got 30, want 24"),
-		schemaIssue("/layout/2/gridPos/x", "got number, want integer"),
 		schemaIssue("/layout/2/gridPos", "additional properties 'z' not allowed"),
+		schemaIssue("/layout/2/gridPos/x", "got number, want integer"),
 		{Path: "/layout/3/gridPos", Code: spec.CodeMalformedJSON, Message: "invalid JSON near byte offset 5: unexpected EOF"},
 	}
 	if got := patchIssues(t, err); !reflect.DeepEqual(got, want) {

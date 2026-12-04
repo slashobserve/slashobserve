@@ -147,6 +147,21 @@ func TestSchemaIssuesNameThePropertyAtFault(t *testing.T) {
 	}
 }
 
+func TestSchemaIssuesComeInTheSameOrderEveryTime(t *testing.T) {
+	t.Parallel()
+	doc := []byte(`{"specVersion":"0","title":5,"tags":7,"description":8,"time":{"from":"now-1h","to":"now"},"panels":[` + stat("p", 0, 0, 3, 1) + `]}`)
+	want := []string{
+		"/description schema: got number, want string",
+		"/tags schema: got number, want array",
+		"/title schema: got number, want string",
+	}
+	for range 50 {
+		if got := parseIssues(t, doc); !reflect.DeepEqual(got, want) {
+			t.Fatalf("issues =\n%s", strings.Join(got, "\n"))
+		}
+	}
+}
+
 func TestTooManyIssuesAreCutAndTooManyPanelsAreCounted(t *testing.T) {
 	t.Parallel()
 	panels := make([]string, 60)
