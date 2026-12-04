@@ -151,10 +151,13 @@ func TestAbsoluteAndEpochTimesResolve(t *testing.T) {
 			t.Errorf("ResolveTime(%q) = %v, %v", expr, got, err)
 		}
 	}
-	for _, expr := range []string{"yesterday", "12345678901234567", "now-99999999999s", "now-9999999y", "0001-01-01T00:00:00Z", "now-3000y"} {
+	for _, expr := range []string{"", "yesterday", "12345678901234567", "now-99999999999s", "now-9999999y", "0001-01-01T00:00:00Z", "now-3000y"} {
 		if _, err := spec.ResolveTime(expr, now, false, spec.TimeOptions{}); err == nil || err.Error() != `"`+expr+`" is not a valid time` {
 			t.Errorf("ResolveTime(%q) error = %v", expr, err)
 		}
+	}
+	if _, err := spec.ResolveTime("now-1s/d", time.Date(1, 1, 1, 0, 0, 1, 0, time.UTC), false, spec.TimeOptions{}); err == nil {
+		t.Errorf("a relative time landing on the zero time resolved")
 	}
 	within := time.Date(2026, 10, 30, 20, 34, 56, 789, time.UTC)
 	if got, err := spec.ResolveTime("now/h", within, false, spec.TimeOptions{}); err != nil || !got.Equal(now) {

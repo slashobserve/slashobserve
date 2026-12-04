@@ -3,7 +3,10 @@ package spec_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -263,6 +266,48 @@ func TestDiffKeysQueriesPastTheLettersOnlyByTheirRef(t *testing.T) {
 	}
 }
 
+func TestDiffReplacesAnArrayWhoseItemsHaveNoUsableKey(t *testing.T) {
+	t.Parallel()
+	unreferenced := func(last string) []spec.Query {
+		qs := make([]spec.Query, 27)
+		for i := range qs {
+			qs[i].Query = "up"
+		}
+		qs[26].Query = last
+		return qs
+	}
+	from, to := dashboard(t, stat("p_a", 0, 0, 12, 4)), dashboard(t, stat("p_a", 0, 0, 12, 4))
+	from.Panels[0].Queries, to.Panels[0].Queries = unreferenced("up"), unreferenced("down")
+	if got := changes(spec.Diff(from, to)); len(got) != 1 || got[0].op != "replace" || got[0].path != "/panels/p_a/queries" {
+		t.Errorf("Diff of 27 queries without refs = %+v", got)
+	}
+
+	from, to = dashboard(t, stat("p_a", 0, 0, 12, 4)), dashboard(t, stat("p_a", 0, 0, 12, 4))
+	to.Panels[0].Overrides = []spec.Override{{Match: spec.Match{Field: "x", FieldType: "number"}}}
+	if got := changes(spec.Diff(from, to)); len(got) != 1 || got[0].op != "add" || got[0].path != "/panels/p_a/overrides" {
+		t.Errorf("Diff of an override matching two ways = %+v", got)
+	}
+
+	from, to = dashboard(t, stat("p_a", 0, 0, 12, 4)), dashboard(t, stat("p_a", 0, 0, 12, 4))
+	from.Panels = append(from.Panels, from.Panels[0])
+	if got := changes(spec.Diff(from, to)); len(got) != 1 || got[0].op != "replace" || got[0].path != "/panels" {
+		t.Errorf("Diff of a dashboard with a repeated panel id = %+v", got)
+	}
+}
+
+func TestDiffPanicsOnADashboardJSONCannotEncode(t *testing.T) {
+	t.Parallel()
+	d := dashboard(t, stat("p_a", 0, 0, 12, 4))
+	nan := math.NaN()
+	d.Panels[0].Min = &nan
+	defer func() {
+		if p, ok := recover().(string); !ok || !strings.HasPrefix(p, "spec: marshal dashboard: ") {
+			t.Errorf("Diff panicked with %v", p)
+		}
+	}()
+	spec.Diff(d, d)
+}
+
 func TestMerge3OfDashboardsWithoutVariablesAddsNone(t *testing.T) {
 	t.Parallel()
 	base := dashboard(t, stat("p_a", 0, 0, 12, 4))
@@ -282,5 +327,30 @@ func TestMerge3NamesTheRowChildThatNoLongerValidates(t *testing.T) {
 		Message: `panel "p_f": panel "p_f" at x12 y5 w12 h4 overlaps panel "p_e" at x12 y5 w12 h4; move or resize "p_f" so they share no grid cell`}}
 	if err != nil || m.Dashboard != nil || !reflect.DeepEqual(m.Conflicts, want) {
 		t.Errorf("Merge3 = %+v, %v", m.Conflicts, err)
+	}
+}
+
+func TestMerge3ReportsTheLimitsAMergedDashboardBreaksAsSettingConflicts(t *testing.T) {
+	t.Parallel()
+	side := func(prefix string) *spec.Dashboard {
+		vars := []string{envVariable}
+		panels := []string{stat("p_a", 0, 0, 12, 4), stat("p_b", 12, 0, 12, 4), row("r_1", 4, stat("p_c", 0, 5, 12, 4))}
+		for i := range 110 {
+			panels = append(panels, stat(fmt.Sprintf("%s%03d", prefix, i), 0, 10+i, 1, 1))
+		}
+		for i := range 11 {
+			vars = append(vars, fmt.Sprintf(`{"name":"%s%02d","type":"constant","value":"x"}`, prefix, i))
+		}
+		return withVariables(t, strings.Join(vars, ","), panels...)
+	}
+	m, err := spec.Merge3(mergeBase(t), side("o"), side("t"))
+	// Merge3 leaves conflicts of equal rank in the schema validator's order, which varies between runs.
+	slices.SortFunc(m.Conflicts, func(a, b spec.Conflict) int { return strings.Compare(a.ID, b.ID) })
+	want := []spec.Conflict{
+		{Kind: spec.UnitSetting, ID: "panels", Reason: spec.ReasonInvalid, Message: `setting "panels": maxItems: got 223, want 200`},
+		{Kind: spec.UnitSetting, ID: "variables", Reason: spec.ReasonInvalid, Message: `setting "variables": maxItems: got 23, want 20`},
+	}
+	if err != nil || m.Dashboard != nil || !reflect.DeepEqual(m.Conflicts, want) {
+		t.Errorf("Merge3 =\n%+v, %v\nwant\n%+v", m.Conflicts, err, want)
 	}
 }

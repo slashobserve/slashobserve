@@ -2,6 +2,7 @@ package spec_test
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -78,6 +79,16 @@ func TestNULIssuesNameEachStringAndPropertyHoldingNUL(t *testing.T) {
 	if len(keys) != 3 {
 		t.Errorf("NULIssues of names = %v", keys)
 	}
+	var values, names []string
+	for i := range 60 {
+		values = append(values, fmt.Sprintf(`"k%02d":"\u0000"`, i))
+		names = append(names, fmt.Sprintf(`"\u0000%02d":1`, i))
+	}
+	for kind, doc := range map[string]string{"values": "{" + strings.Join(values, ",") + "}", "names": "{" + strings.Join(names, ",") + "}"} {
+		if got := spec.NULIssues([]byte(doc)); len(got) != 50 {
+			t.Errorf("NULIssues of 60 %s in one object kept %d", kind, len(got))
+		}
+	}
 }
 
 func TestSchemaIssuesNameThePropertyAtFault(t *testing.T) {
@@ -115,6 +126,18 @@ func TestSchemaIssuesNameThePropertyAtFault(t *testing.T) {
 		}},
 		{"an unknown variable type", specDoc(`"variables":[{"name":"a","type":"bogus"}]`, stat("p", 0, 0, 3, 1)), []string{
 			`/variables/0 schema: "type" must be "query" or "custom" or "constant" or "interval" or "textbox" or "datasource" or "adhoc" or "groupby"`,
+		}},
+		{"a variable without a type, with an extra member and a wrong value", specDoc(`"variables":[{"name":"a","zz":1,"query":5}]`, stat("p", 0, 0, 3, 1)), []string{
+			"/variables/0 schema: missing property 'type'",
+			"/variables/0 schema: additional properties 'zz' not allowed",
+			"/variables/0/query schema: got number, want string",
+		}},
+		{"a query of no kind with a wrong value", specDoc("", panel("p", "stat", 0, 0, 3, 1, `"datasource":"prom","queries":[{"legend":5}]`)), []string{
+			"/panels/0/queries/0 schema: missing property 'query'",
+			"/panels/0/queries/0/legend schema: got number, want string",
+			"/panels/0/queries/0 schema: missing properties 'ref', 'expression'",
+			"/panels/0/queries/0 schema: additional properties 'legend' not allowed",
+			"/panels/0/queries/0 schema: missing property 'source'",
 		}},
 	}
 	for _, c := range cases {

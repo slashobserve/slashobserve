@@ -91,6 +91,8 @@ func TestOptionsSortByTheirText(t *testing.T) {
 		{"alpha", []string{"\uFFFD", "\U0001F600", "\uD7FB", "\U00010000"}, []string{"\uD7FB", "\U00010000", "\U0001F600", "\uFFFD"}},
 		{"alphaDesc", []string{"a", "c", "b"}, []string{"c", "b", "a"}},
 		{"natural", []string{"a", "a1"}, []string{"a", "a1"}},
+		{"natural", []string{"b", "10", "a", "9"}, []string{"9", "10", "a", "b"}},
+		{"num", []string{"none", "other"}, []string{"none", "other"}},
 		{"num", []string{"x10", "none", "x9", huge, "2"}, []string{"none", "2", "x9", "x10", huge}},
 		{"numDesc", []string{"x10", "none", "x9"}, []string{"x10", "x9", "none"}},
 		{"", []string{"b", "a"}, []string{"b", "a"}},

@@ -284,3 +284,20 @@ func TestMathRefsListsEachReferenceOnceInOrder(t *testing.T) {
 		t.Errorf("MathRefs = %q, want %q", got, want)
 	}
 }
+
+func TestAnExpressionReadsItsMathReferencesOrItsOneInput(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		e    spec.Expression
+		want []string
+	}{
+		{spec.Expression{Type: spec.ExpressionMath, Math: "$A + $B", Input: "C"}, []string{"A", "B"}},
+		{spec.Expression{Type: spec.ExpressionReduce, Input: "A"}, []string{"A"}},
+		{spec.Expression{Type: spec.ExpressionReduce}, nil},
+	}
+	for _, c := range cases {
+		if got := c.e.Inputs(); !slices.Equal(got, c.want) {
+			t.Errorf("Inputs(%+v) = %q, want %q", c.e, got, c.want)
+		}
+	}
+}

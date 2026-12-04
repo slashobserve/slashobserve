@@ -86,6 +86,10 @@ var semanticCases = []struct {
 		`/time/from schema: time.from "now-9999999999999s" is not a valid time; use a relative time such as "now-6h" or a real RFC 3339 timestamp`,
 		`/time/to schema: time.to "0000-01-01T00:00:00Z" is not a valid time; use a relative time such as "now-6h" or a real RFC 3339 timestamp`,
 	}},
+	{"a date that is not on the calendar", specDoc(timeRange("2026-02-30T00:00:00Z", "now"), stat("p", 0, 0, 3, 1)), []string{
+		`/time/from schema: time.from "2026-02-30T00:00:00Z" is not a valid time; use a relative time such as "now-6h" or a real RFC 3339 timestamp`,
+	}},
+	{"offsets that are not whole rounding units compare by bounds", specDoc(timeRange("now-90m/h", "now-30m/h"), stat("p", 0, 0, 3, 1)), nil},
 	{"a years offset at the resolvable bound", specDoc(timeRange("now-9998y", "now"), stat("p", 0, 0, 3, 1)), nil},
 	{"a months offset at the resolvable bound", specDoc(timeRange("now-119976M", "now"), stat("p", 0, 0, 3, 1)), nil},
 	{"a days offset of exactly the resolvable seconds", specDoc(timeRange("now-3659268d", "now"), stat("p", 0, 0, 3, 1)), nil},
@@ -134,6 +138,10 @@ var semanticCases = []struct {
 		panel("c", "canvas", 0, 0, 12, 8, promQuery+`,"display":{"elements":[{"id":"l","kind":"text","left":0,"top":0,"width":10,"height":10,"links":[{"title":"Run","url":"javascript:x"}]}]}`)), []string{
 		`/links/0/url unsafe_link: a link may use http, https or mailto, or be a relative address; "javascript:" is not allowed`,
 		`/panels/0/display/elements/0/links/0/url unsafe_link: a link may use http, https or mailto, or be a relative address; "javascript:" is not allowed`,
+	}},
+	{"a scheme split by a tab or a line break is still read", specDoc(`"links":[{"title":"Run","url":"java\tscript:x"},{"title":"Go","url":"java\nscript:x"}]`, stat("p", 0, 0, 3, 1)), []string{
+		`/links/0/url unsafe_link: a link may use http, https or mailto, or be a relative address; "javascript:" is not allowed`,
+		`/links/1/url unsafe_link: a link may use http, https or mailto, or be a relative address; "javascript:" is not allowed`,
 	}},
 	{"children of a collapsed row are laid out on their own", specDoc("",
 		`{"id":"r","type":"row","title":"R","collapsed":true,"gridPos":{"x":0,"y":0,"w":24,"h":1},"panels":[`+stat("c1", 0, 1, 12, 4)+`,`+stat("c2", 6, 1, 12, 4)+`]}`,

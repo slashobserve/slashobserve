@@ -82,6 +82,8 @@ func TestAnActionThatCannotExpandIsRefused(t *testing.T) {
 		want   string
 	}{
 		{spec.Action{URL: "https://[::1"}, env, "action url is not a valid address"},
+		{spec.Action{URL: "https://$host/x"}, spec.ActionEnv{Variables: map[string][]string{"host": {"evil.example"}}}, "action url changed its scheme or host after expansion"},
+		{spec.Action{URL: "https://$host/x"}, spec.ActionEnv{Variables: map[string][]string{"host": {"a b"}}}, "action url is not a valid address after expansion"},
 		{spec.Action{URL: "https://x.example/$missing"}, env, `variable "missing" has no value`},
 		{spec.Action{URL: "https://x.example/$none"}, env, `variable "none" has no value`},
 		{spec.Action{URL: "https://x.example/${pod:bogus}"}, env, `unknown format "bogus" in reference to "pod"`},
