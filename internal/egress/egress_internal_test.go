@@ -329,3 +329,17 @@ func TestRetryAfterReadsSecondsOrADate(t *testing.T) {
 		}
 	}
 }
+
+func TestACallerThatCancelsMidRequestGetsCanceledNotAHostError(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	c := reachable(t, allowAll(t), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-r.Context().Done()
+	}))
+	_, err := c.Send(ctx, SendRequest{Method: http.MethodPost, URL: "https://hooks.example.com/in"})
+	var hostErr *HostError
+	if !errors.Is(err, context.Canceled) || errors.As(err, &hostErr) {
+		t.Errorf("got %v", err)
+	}
+}
