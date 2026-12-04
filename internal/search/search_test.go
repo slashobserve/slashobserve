@@ -1,0 +1,268 @@
+package search
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+)
+
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+	os.Exit(dbtest.Main(m))
+}
+
+func TestParseQuerySplitsHyphenatedWordsAndKeepsATrailingPrefix(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		raw  string
+		want Query
+	}{
+		{"  cpu  ", Query{Words: "cpu"}},
+		{"cpu", Query{Words: "cpu", Prefix: "cpu"}},
+		{"c", Query{Words: "c"}},
+		{"error-rate", Query{Words: "error rate", Prefix: "rate"}},
+		{"-error-rate cpu", Query{Words: `-"error rate" cpu`, Prefix: "cpu"}},
+		{`"error-rate`, Query{Words: `"error rate`}},
+		{`"x -error-rate"`, Query{Words: `"x -error rate"`}},
+		{`-"a-b" cpu`, Query{Words: `-"a b" cpu`, Prefix: "cpu"}},
+		{"p99-5", Query{Words: "p99-5"}},
+		{"cpu -mem", Query{Words: "cpu -mem"}},
+		{"Größe", Query{Words: "Größe", Prefix: "Größe"}},
+	}
+	for _, c := range cases {
+		if got, err := ParseQuery(c.raw); err != nil || got != c.want {
+			t.Errorf("ParseQuery(%q) = %+v, %v; want %+v", c.raw, got, err, c.want)
+		}
+	}
+	refusals := map[string]string{
+		"":                       "q must be 1 to 200 characters",
+		"   ":                    "q must be 1 to 200 characters",
+		strings.Repeat("a", 201): "q must be 1 to 200 characters",
+		"cpu\x01":                "q must not contain control characters",
+		"-cpu":                   "q needs a word to search for",
+		"--- !!":                 "q needs a word to search for",
+	}
+	for raw, want := range refusals {
+		if _, err := ParseQuery(raw); err == nil || err.Error() != want {
+			t.Errorf("ParseQuery(%q) = %v, want %q", raw, err, want)
+		}
+	}
+}
+
+func TestSegmentsMarkMatchesAndCollapseSpace(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		headline string
+		want     []Segment
+	}{
+		{"", []Segment{}},
+		{"\x02cpu\x03 usage  is\n high", []Segment{{"cpu", true}, {" usage is high", false}}},
+		{"a\x02b\x03\x02c\x03", []Segment{{"a", false}, {"bc", true}}},
+		{strings.Repeat("x", 301), []Segment{{strings.Repeat("x", 300), false}}},
+	}
+	for _, c := range cases {
+		if got := Segments(c.headline); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Segments(%q) = %+v", c.headline, got)
+		}
+	}
+	if got := PlainText([]Segment{{" cpu", true}, {" usage ", false}}); got != "cpu usage" {
+		t.Errorf("PlainText = %q", got)
+	}
+}
+
+func TestACursorRoundTripsAndRefusesWhatItDidNotWrite(t *testing.T) {
+	t.Parallel()
+	asOf := time.Date(2026, 1, 2, 3, 4, 5, 6_000_000, time.UTC)
+	if got, offset, err := decodeCursor(encodeCursor(asOf, 40)); err != nil || !got.Equal(asOf) || offset != 40 {
+		t.Errorf("round trip = %v %d %v", got, offset, err)
+	}
+	for _, raw := range []string{"!!!", "bm9wZQ", `{"a":0,"o":0}`, `{"a":1,"o":-1}`, `{"a":1,"o":200}`} {
+		cursor := raw
+		if strings.HasPrefix(raw, "{") {
+			cursor = base64.RawURLEncoding.EncodeToString([]byte(raw))
+		}
+		if _, _, err := decodeCursor(cursor); !errors.Is(err, ErrInvalidCursor) {
+			t.Errorf("decodeCursor(%s) = %v", raw, err)
+		}
+	}
+}
+
+type env struct {
+	t      *testing.T
+	d      *dbtest.Database
+	engine *gin.Engine
+	people map[string]auth.Principal
+}
+
+func newEnv(t *testing.T) *env {
+	d := dbtest.New(t)
+	e := &env{t: t, d: d, engine: gin.New(), people: map[string]auth.Principal{}}
+	group := e.engine.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
+	})
+	NewHandler(New(d.DB, folders.NewAccess(d.DB), nil), slog.Default()).Register(auth.NewRoutes(group))
+	e.people["Ed"] = auth.Principal{Kind: auth.KindUser, ID: e.scalar(`INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'ed', 'ed@example.com', 'Ed') RETURNING id::text`), Role: auth.RoleEditor}
+	return e
+}
+
+func (e *env) scalar(query string, args ...any) string {
+	e.t.Helper()
+	conn, err := pgx.Connect(e.t.Context(), e.d.URL())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	var v string
+	if err := conn.QueryRow(e.t.Context(), query, args...).Scan(&v); err != nil {
+		e.t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+func (e *env) dashboard(title, folder string) string {
+	id := e.scalar(`INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ($1, coalesce(nullif($2, '')::uuid, general_folder_id()), 1, 'user', gen_random_uuid(), 'Seed', 'direct') RETURNING id::text`, title, folder)
+	e.d.Exec(e.t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name)
+VALUES ($1, 1, jsonb_build_object('title', $2::text, 'panels', jsonb_build_array(jsonb_build_object('title', 'checkout p99'))), 'first', 'user', gen_random_uuid(), 'Seed')`, id, title)
+	return id
+}
+
+func (e *env) search(as, query string) (int, listJSON, string) {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/search?"+query, nil)
+	req.Header.Set("X-As", as)
+	rec := httptest.NewRecorder()
+	e.engine.ServeHTTP(rec, req)
+	var body listJSON
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	return rec.Code, body, rec.Body.String()
+}
+
+func TestSearchFindsEachKindOnlyWhereTheCallerMayLook(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	dash := e.dashboard("Checkout Latency", "")
+	e.dashboard("Checkout Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
+	at := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	annotation := e.scalar(`INSERT INTO annotations (dashboard_id, time_from, text) VALUES ($1, $2, E'checkout deploy\nsecond line') RETURNING id::text`, dash, at)
+	loose := e.scalar(`INSERT INTO annotations (time_from, time_to, text) VALUES ($1::timestamptz, $1::timestamptz + interval '1 hour', 'checkout global') RETURNING id::text`, at)
+	observation := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Checkout outage', 'checkout failed', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	thread := e.scalar(`INSERT INTO threads (dashboard_id, dashboard_version) VALUES ($1, 1) RETURNING id::text`, dash)
+	comment := e.scalar(`INSERT INTO thread_messages (thread_id, body, author_kind, author_id, author_name) VALUES ($1, 'checkout is slow', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, thread)
+	saved := e.scalar(`INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('logs', 'Checkout errors', 'loki', 'checkout', '{"columns":["msg"]}', 'now-1h', 'now', $1, 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+
+	want := map[Kind][]string{
+		KindDashboard:   {dash + " /d/" + dash + "/checkout-latency"},
+		KindAnnotation:  {annotation + " /d/" + dash + "/checkout-latency?from=1772365500000&to=1772367300000", loose + " "},
+		KindObservation: {observation + " /o/" + observation},
+		KindComment:     {comment + " /d/" + dash + "/checkout-latency"},
+		KindSavedSearch: {saved + " /logs/loki?cols=msg&from=now-1h&q=checkout&to=now"},
+	}
+	for kind, expected := range want {
+		code, body, raw := e.search("Ed", "q=checkout&kind="+string(kind)+"&kind="+string(kind))
+		var got []string
+		for _, r := range body.Results {
+			url := ""
+			if r.URL != nil {
+				url = *r.URL
+			}
+			got = append(got, r.ID+" "+url)
+			if r.Kind != kind || r.Folder == nil || r.Folder.ID != general || r.Folder.Title != "General" || len(r.Snippet) == 0 || r.UpdatedAt == "" {
+				t.Errorf("%s result = %s", kind, raw)
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(expected)
+		if code != http.StatusOK || !reflect.DeepEqual(got, expected) || body.NextCursor != nil {
+			t.Errorf("kind %s: %d %v, want %v", kind, code, got, expected)
+		}
+	}
+	_, comments, _ := e.search("Ed", "q=slow&kind=comment")
+	if c := comments.Results[0]; c.Title != "Checkout Latency" || *c.ThreadID != thread || *c.Target != (targetJSON{Kind: KindDashboard, ID: dash, Title: "Checkout Latency"}) {
+		t.Errorf("comment = %+v %+v", c, c.Target)
+	}
+	_, all, _ := e.search("Ed", "q=chec")
+	if len(all.Results) != 6 {
+		t.Errorf("a prefix finds %d results, want 6 without the hidden dashboard", len(all.Results))
+	}
+
+	var seen []string
+	query := "q=checkout&limit=4"
+	for {
+		code, page, raw := e.search("Ed", query)
+		if code != http.StatusOK {
+			t.Fatalf("page: %s", raw)
+		}
+		for _, r := range page.Results {
+			seen = append(seen, r.ID)
+		}
+		if page.NextCursor == nil {
+			break
+		}
+		query = "q=checkout&limit=4&cursor=" + *page.NextCursor
+	}
+	slices.Sort(seen)
+	if len(seen) != 6 || len(slices.Compact(seen)) != 6 {
+		t.Errorf("paging returns %v", seen)
+	}
+}
+
+func TestSearchRefusesABadRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.people["broken"] = auth.Principal{Kind: auth.KindUser, ID: "x", Role: auth.RoleViewer}
+	cases := []struct {
+		as, query string
+		status    int
+		want      string
+	}{
+		{"Ed", "q=cpu&kind=panel", 400, `{"error":"kind must be one of dashboard, observation, annotation, comment, saved_search","code":"invalid_request"}`},
+		{"Ed", "q=cpu&limit=51", 400, `{"error":"limit must be an integer from 1 to 50","code":"invalid_request"}`},
+		{"Ed", "q=", 400, `{"error":"q must be 1 to 200 characters","code":"invalid_request"}`},
+		{"Ed", "q=cpu&cursor=zz", 400, `{"error":"cursor is not valid","code":"invalid_request"}`},
+		{"broken", "q=cpu", 403, `{"error":"you do not have access to this dashboard","code":"forbidden_role"}`},
+		{"nobody", "q=cpu", 403, `{"error":"your role does not allow this","code":"forbidden_role","needed_role":"viewer"}`},
+	}
+	for _, c := range cases {
+		code, _, raw := e.search(c.as, c.query)
+		var got, want any
+		_ = json.Unmarshal([]byte(raw), &got)
+		_ = json.Unmarshal([]byte(c.want), &want)
+		if code != c.status || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %d %s", c.query, code, raw)
+		}
+	}
+	e.d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, filters, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+VALUES ('logs', 'Broken', 'loki', 'broken', '{"columns":"msg"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ed')`)
+	internal := `{"code":"internal","error":"internal error"}`
+	if code, _, raw := e.search("Ed", "q=broken"); code != http.StatusInternalServerError || raw != internal {
+		t.Errorf("undecodable filters: %d %s", code, raw)
+	}
+	e.d.Exec(t, `ALTER TABLE saved_searches RENAME TO gone`)
+	if code, _, raw := e.search("Ed", "q=cpu"); code != http.StatusInternalServerError || raw != internal {
+		t.Errorf("a failing query: %d %s", code, raw)
+	}
+	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
+	if code, _, _ := e.search("Ed", "q=cpu"); code != http.StatusInternalServerError {
+		t.Errorf("a failing level read: %d", code)
+	}
+}

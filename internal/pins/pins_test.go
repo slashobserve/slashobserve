@@ -1,0 +1,246 @@
+package pins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+)
+
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+	os.Exit(dbtest.Main(m))
+}
+
+type env struct {
+	d       *dbtest.Database
+	service *Service
+	engine  *gin.Engine
+	people  map[string]auth.Principal
+}
+
+func newEnv(t *testing.T) *env {
+	d := dbtest.New(t)
+	e := &env{d: d, service: New(d.DB, folders.NewAccess(d.DB)), engine: gin.New(), people: map[string]auth.Principal{}}
+	group := e.engine.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
+	})
+	NewHandler(e.service, slog.Default()).Register(auth.NewRoutes(group))
+	return e
+}
+
+func scalar[T any](t *testing.T, d *dbtest.Database, query string, args ...any) T {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), d.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	var v T
+	if err := conn.QueryRow(t.Context(), query, args...).Scan(&v); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+type world struct {
+	pat                         auth.Principal
+	chat, run, dash, obs, block string
+	requested                   string
+}
+
+func (e *env) person(t *testing.T, name string, role auth.Role) auth.Principal {
+	id := scalar[string](t, e.d, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('test', $1, lower($1) || '@example.com', $1, $2) RETURNING id::text`, name, string(role))
+	p := auth.Principal{Kind: auth.KindUser, ID: id, Name: name, Role: role}
+	e.people[name] = p
+	return p
+}
+
+func (e *env) world(t *testing.T) world {
+	w := world{pat: e.person(t, "Pat", auth.RoleViewer)}
+	other := e.person(t, "Other", auth.RoleViewer)
+	w.chat = scalar[string](t, e.d, `INSERT INTO chats (owner_kind, owner_id) VALUES ('user', $1) RETURNING id::text`, w.pat.ID)
+	w.run = scalar[string](t, e.d, `INSERT INTO agent_requests (prompt, intent, requested_by_kind, requested_by_id, requested_by_name, chat_id) VALUES ('why', 'ask', 'user', $1, 'Pat', $2) RETURNING id::text`, w.pat.ID, w.chat)
+	e.d.Exec(t, `INSERT INTO findings (agent_request_id, title, markdown, evidence, time_from, time_to, created_by_kind, created_by_id, created_by_name)
+VALUES ($1, 'Cause', 'text', '[{"id":"e1"},{"id":"e2"}]', now() - interval '1 hour', now(), 'user', $2, 'Pat')`, w.run, w.pat.ID)
+	w.dash = scalar[string](t, e.d, `INSERT INTO dashboards (title, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('CPU', 2, 'user', $1, 'Pat', 'direct') RETURNING id::text`, w.pat.ID)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES
+($1, 1, NULL, '{}', 'first', 'user', $2, 'Other'), ($1, 2, 1, '{}', 'second', 'user', $3, 'Pat')`, w.dash, other.ID, w.pat.ID)
+	w.obs = scalar[string](t, e.d, `INSERT INTO observations (folder_id, title, created_by_kind, created_by_id, created_by_name) VALUES (general_folder_id(), 'Outage', 'user', $1, 'Pat') RETURNING id::text`, w.pat.ID)
+	w.block = scalar[string](t, e.d, `INSERT INTO observation_blocks (observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'panel', 'requested', 0, '{}', 'user', $2, 'Pat') RETURNING id::text`, w.obs, w.pat.ID)
+	w.requested = scalar[string](t, e.d, `INSERT INTO observation_blocks (observation_id, kind, state, position, body, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'panel', 'requested', 1, '{}', 'user', $2, 'Other') RETURNING id::text`, w.obs, other.ID)
+	return w
+}
+
+func (e *env) do(as, method, target, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	req.Header.Set("X-As", as)
+	rec := httptest.NewRecorder()
+	e.engine.ServeHTTP(rec, req)
+	return rec
+}
+
+func wantBody(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
+	t.Helper()
+	var got, want any
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != status {
+		t.Fatalf("%d %s, want %d", rec.Code, rec.Body, status)
+	}
+	_ = json.Unmarshal([]byte(body), &want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %s\nwant %s", rec.Body, body)
+	}
+}
+
+func TestAPinNamesOneTargetItWasAddedAs(t *testing.T) {
+	t.Parallel()
+	id := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}
+	cases := []struct {
+		in   Input
+		want string
+	}{
+		{Input{EvidenceID: "e"}, "invalid pin: request_id is required"},
+		{Input{RequestID: id}, "invalid pin: evidence_id takes 1 to 200 characters"},
+		{Input{RequestID: id, EvidenceID: strings.Repeat("é", 201)}, "invalid pin: evidence_id takes 1 to 200 characters"},
+		{Input{RequestID: id, EvidenceID: "e", DashboardID: id, ObservationID: id}, "invalid pin: name a dashboard or an observation, not both"},
+		{Input{RequestID: id, EvidenceID: "e", DashboardID: id}, "invalid pin: a dashboard pin takes the version it was added as and no block_id"},
+		{Input{RequestID: id, EvidenceID: "e", DashboardID: id, Version: 1, BlockID: id}, "invalid pin: a dashboard pin takes the version it was added as and no block_id"},
+		{Input{RequestID: id, EvidenceID: "e", ObservationID: id}, "invalid pin: an observation pin takes the block it was added as and no version"},
+		{Input{RequestID: id, EvidenceID: "e", ObservationID: id, BlockID: id, Version: 2}, "invalid pin: an observation pin takes the block it was added as and no version"},
+		{Input{RequestID: id, EvidenceID: "e"}, "invalid pin: name a dashboard or an observation"},
+	}
+	for _, c := range cases {
+		if _, err := c.in.Target(); err == nil || err.Error() != c.want || !errors.Is(err, ErrInvalid) {
+			t.Errorf("%+v: %v", c.in, err)
+		}
+	}
+	if got, err := (Input{RequestID: id, EvidenceID: "e", DashboardID: id, Version: 3}).Target(); err != nil || got != (Target{Kind: KindDashboard, ID: id, Version: 3}) {
+		t.Errorf("dashboard target = %+v, %v", got, err)
+	}
+}
+
+func TestAPersonPinsTheirEvidenceAndSeesOnlyPinsTheyMayView(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	e.person(t, "Ada", auth.RoleAdmin)
+	path := "/api/v1/chats/" + w.chat + "/pins"
+	rec := e.do("Pat", http.MethodPost, path, `{"request_id":"`+w.run+`","evidence_id":"e1","dashboard_id":"`+w.dash+`","version":2}`)
+	var dashPin pinJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &dashPin); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("pin: %d %s", rec.Code, rec.Body)
+	}
+	two := int32(2)
+	if dashPin.RequestID != w.run || dashPin.EvidenceID != "e1" || dashPin.PinnedBy != (personJSON{ID: w.pat.ID, Name: "Pat"}) || dashPin.PinnedAt == "" ||
+		!reflect.DeepEqual(dashPin.Target, targetJSON{Kind: "dashboard", ID: w.dash, Title: "CPU", Version: &two}) {
+		t.Errorf("dashboard pin = %+v", dashPin)
+	}
+	rec = e.do("Pat", http.MethodPost, path, `{"request_id":"`+w.run+`","evidence_id":"e2","observation_id":"`+w.obs+`","block_id":"`+w.block+`"}`)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"target":{"kind":"observation","id":"`+w.obs+`","title":"Outage","version":null,"block_id":"`+w.block+`"}`) {
+		t.Fatalf("observation pin: %d %s", rec.Code, rec.Body)
+	}
+	e.d.Exec(t, `INSERT INTO evidence_pins (chat_id, agent_request_id, evidence_id, observation_id, block_id, pinned_by_id) SELECT $1, $2, 'e1', $3, $4, id FROM users WHERE name = 'Other'`, w.chat, w.run, w.obs, w.requested)
+
+	list := func(as string) []string {
+		rec := e.do(as, http.MethodGet, path, "")
+		var body listJSON
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("list as %s: %d %s", as, rec.Code, rec.Body)
+		}
+		var out []string
+		for _, p := range body.Pins {
+			out = append(out, p.Target.Kind+":"+p.PinnedBy.Name)
+		}
+		return out
+	}
+	if got := list("Pat"); !reflect.DeepEqual(got, []string{"dashboard:Pat", "observation:Pat"}) {
+		t.Errorf("Pat sees %v", got)
+	}
+	if got := list("Ada"); !reflect.DeepEqual(got, []string{"dashboard:Pat", "observation:Pat", "observation:Other"}) {
+		t.Errorf("an Admin who may edit the folder sees %v", got)
+	}
+	wantBody(t, e.do("Other", http.MethodGet, path, ""), 404, `{"error":"chat not found","code":"not_found"}`)
+	foldertest.Move(t, e.d, scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, w.dash), foldertest.Restricted(t, e.d, "Hidden", "nobody"))
+	if got := list("Pat"); !reflect.DeepEqual(got, []string{"observation:Pat"}) {
+		t.Errorf("after the dashboard moved out of sight Pat sees %v", got)
+	}
+}
+
+func TestAPinThatCannotBeMadeSaysWhy(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	w := e.world(t)
+	e.people["key"] = auth.Principal{Kind: auth.KindServiceAccount, ID: w.pat.ID, Role: auth.RoleAdmin}
+	path := "/api/v1/chats/" + w.chat + "/pins"
+	pin := func(evidence, target string) string {
+		return `{"request_id":"` + w.run + `","evidence_id":"` + evidence + `",` + target + `}`
+	}
+	dash := `"dashboard_id":"` + w.dash + `","version":2`
+	cases := []struct {
+		as, path, body string
+		status         int
+		want           string
+	}{
+		{"Pat", path, `{"request_id":"x","evidence_id":"e1"}`, 400, `{"error":"request_id, dashboard_id, observation_id and block_id must be UUIDs","code":"invalid_request"}`},
+		{"Pat", path, pin("e1", `"version":2`), 400, `{"error":"invalid pin: name a dashboard or an observation","code":"invalid_request"}`},
+		{"Pat", path, pin("missing", dash), 404, `{"error":"chat, run or evidence not found","code":"not_found"}`},
+		{"Other", path, pin("e1", dash), 404, `{"error":"chat, run or evidence not found","code":"not_found"}`},
+		{"Pat", path, pin("e1", `"dashboard_id":"`+w.dash+`","version":1`), 404, `{"error":"no version or block you added there was found","code":"target_not_found"}`},
+		{"Pat", path, pin("e1", `"observation_id":"`+w.obs+`","block_id":"`+w.requested+`"`), 404, `{"error":"no version or block you added there was found","code":"target_not_found"}`},
+		{"Pat", "/api/v1/chats/nope/pins", "{}", 400, `{"error":"id must be a UUID","code":"invalid_request"}`},
+		{"Pat", path, "{", 400, `{"error":"request body is not valid JSON; send one JSON object","code":"invalid_request"}`},
+		{"key", path, pin("e1", dash), 403, `{"error":"service accounts cannot use this endpoint","code":"forbidden"}`},
+		{"key", path, "", 403, `{"error":"service accounts cannot use this endpoint","code":"forbidden"}`},
+	}
+	for _, c := range cases {
+		method := http.MethodPost
+		if c.body == "" {
+			method = http.MethodGet
+		}
+		wantBody(t, e.do(c.as, method, c.path, c.body), c.status, c.want)
+	}
+	wantBody(t, e.do("Pat", http.MethodGet, "/api/v1/chats/nope/pins", ""), 400, `{"error":"id must be a UUID","code":"invalid_request"}`)
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: w.pat.ID}
+	chat := scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, w.chat)
+	run := scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, w.run)
+	dashID := scalar[pgtype.UUID](t, e.d, `SELECT $1::uuid`, w.dash)
+	if _, err := e.service.Pin(t.Context(), key, chat, Input{RequestID: run, EvidenceID: "e1", DashboardID: dashID, Version: 2}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a key pins: %v", err)
+	}
+	if _, err := e.service.List(t.Context(), key, chat); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a key lists: %v", err)
+	}
+
+	e.d.Exec(t, `DELETE FROM dashboard_versions WHERE version = 2`)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name) VALUES ($1, 2, 1, '{}', 'again', 'user', $2, 'Pat')`, w.dash, w.pat.ID)
+	e.d.Exec(t, `ALTER TABLE evidence_pins DROP CONSTRAINT evidence_pins_chat_id_fkey, ADD CONSTRAINT evidence_pins_chat_id_fkey FOREIGN KEY (chat_id) REFERENCES dashboards(id)`)
+	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 404, `{"error":"no version or block you added there was found","code":"target_not_found"}`)
+	internal := `{"error":"internal error","code":"internal"}`
+	e.d.Exec(t, `ALTER TABLE evidence_pins RENAME TO gone`)
+	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
+	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
+	e.d.Exec(t, `ALTER TABLE observation_blocks RENAME TO gone_blocks`)
+	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", `"observation_id":"`+w.obs+`","block_id":"`+w.block+`"`)), 500, internal)
+	e.d.Exec(t, `ALTER TABLE findings RENAME TO gone_findings`)
+	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
+	e.d.Exec(t, `ALTER TABLE folders RENAME TO gone_folders`)
+	wantBody(t, e.do("Pat", http.MethodPost, path, pin("e1", dash)), 500, internal)
+	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
+	e.d.Exec(t, `ALTER TABLE chats RENAME TO gone_chats`)
+	wantBody(t, e.do("Pat", http.MethodGet, path, ""), 500, internal)
+}
