@@ -1,18 +1,14 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/goccy/go-yaml"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -51,12 +47,8 @@ func loadServiceAccounts(path string) ([]ServiceAccount, error) {
 		return nil, err
 	}
 	var doc serviceAccountsFile
-	decoder := yaml.NewDecoder(bytes.NewReader(content), yaml.DisallowUnknownField())
-	if err := decoder.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("invalid service accounts file: %s", decodeMessage(err))
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return nil, errors.New("invalid service accounts file: multiple YAML documents are not supported")
+	if err := decodeFile("service accounts", content, &doc); err != nil {
+		return nil, err
 	}
 	if doc.ServiceAccounts == nil {
 		return nil, errors.New("invalid service accounts file: serviceAccounts: required")

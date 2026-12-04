@@ -1,16 +1,12 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/goccy/go-yaml"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
 )
@@ -67,12 +63,8 @@ func loadMCPSources(path string, lookup func(string) (string, bool)) ([]MCPSourc
 		return nil, err
 	}
 	var doc mcpSourcesFile
-	decoder := yaml.NewDecoder(bytes.NewReader(content), yaml.DisallowUnknownField())
-	if err := decoder.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("invalid MCP sources file: %s", decodeMessage(err))
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return nil, errors.New("invalid MCP sources file: multiple YAML documents are not supported")
+	if err := decodeFile("MCP sources", content, &doc); err != nil {
+		return nil, err
 	}
 	if doc.MCPSources == nil {
 		return nil, errors.New("invalid MCP sources file: mcpSources: required")

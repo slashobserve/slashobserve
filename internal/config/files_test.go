@@ -132,6 +132,7 @@ func TestDatasourcesFileRefusals(t *testing.T) {
 		{"empty file", "", []string{"invalid datasources file: datasources: required"}},
 		{"unknown field", "datasources: []\nextra: 1\n", []string{`invalid datasources file: line 2 column 1: unknown field "extra"`}},
 		{"merge of a missing alias", "<<: *a\n", []string{"invalid datasources file: cannot parse"}},
+		{"a list tagged as binary", "datasources: !!binary x\n", []string{"invalid datasources file: cannot parse"}},
 		{"two documents", "datasources: []\n---\ndatasources: []\n", []string{"invalid datasources file: multiple YAML documents are not supported"}},
 		{"not integer", "datasources:\n  - uid: p\n    limits: {maxRows: 1.5}\n", []string{"invalid datasources file: a limits value must be an integer"}},
 		{"overflow", "datasources:\n  - uid: p\n    limits: {maxRows: 99999999999999999999}\n", []string{"invalid datasources file: line 3 column 23: number out of range"}},
@@ -305,6 +306,7 @@ func TestServiceAccountsFile(t *testing.T) {
 		{"empty", "", []string{"invalid service accounts file: serviceAccounts: required"}},
 		{"unknown", "serviceAccounts: []\nkeys: []\n", []string{`invalid service accounts file: line 2 column 1: unknown field "keys"`}},
 		{"two documents", "serviceAccounts: []\n---\nserviceAccounts: []\n", []string{"invalid service accounts file: multiple YAML documents are not supported"}},
+		{"a list tagged as binary", "serviceAccounts: !!binary x\n", []string{"invalid service accounts file: cannot parse"}},
 		{"fields", "serviceAccounts:\n  - {name: CI, role: owner, description: \"a\\x01\"}\n", []string{
 			"serviceAccounts[0].name: must be lowercase letters, digits and hyphens, start with a letter or digit, and be at most 63 characters",
 			`serviceAccounts[0].role: must be viewer, editor or admin, got "owner"`,
@@ -380,6 +382,7 @@ func TestMCPSourcesFile(t *testing.T) {
 		{"empty", "", []string{"invalid MCP sources file: mcpSources: required"}},
 		{"unknown", "mcpSources: []\nservers: []\n", []string{`invalid MCP sources file: line 2 column 1: unknown field "servers"`}},
 		{"two documents", "mcpSources: []\n---\nmcpSources: []\n", []string{"invalid MCP sources file: multiple YAML documents are not supported"}},
+		{"a list tagged as binary", "mcpSources: !!binary x\n", []string{"invalid MCP sources file: cannot parse"}},
 		{"fields", "mcpSources:\n  - {uid: -x, name: \"a\\u200b\", description: " + strings.Repeat("d", 301) + ", audience: team, secretHeader: X-Key}\n", []string{
 			"mcpSources[0].uid: must match ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$",
 			"mcpSources[0].name: must be 1 to 100 characters without control or format characters",
