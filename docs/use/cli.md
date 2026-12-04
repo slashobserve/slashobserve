@@ -724,6 +724,28 @@ Dashboard pins (stars) belong to a signed-in person and a key cannot set them, s
 Pin dashboards in the web app or over MCP.
 `chats pin` and `requests pin` pin a chat or a request of yours, and `o pin` pins an observation to a dashboard as an annotation.
 
+### Share a dashboard with a public link
+
+`observe dashboards public-links` creates, lists and revokes the addresses that open a dashboard read-only with no sign-in, as in [Public links](public-links.md).
+
+```sh
+observe dashboards public-links create <dashboard-id> --label "Wall screen" --expires 30d
+observe dashboards public-links create <dashboard-id> --variables free --var env=prod
+observe dashboards public-links list <dashboard-id>
+observe dashboards public-links revoke <dashboard-id> <link-id> --yes
+```
+
+Each command needs Manage on the dashboard's folder, which a key has only as an Admin service account or on a folder its service account created.
+A dashboard in My Dashboards answers `personal_folder`, and one in a folder only Admins can read answers `admins_only_folder`.
+
+- `create <dashboard-id>` prints `Created public link <id>, expires <time>` on stderr and the address on stdout.
+  The address is shown only now, so copy it.
+  `--variables` is `frozen` (the default) or `free`, `--var name=value` repeats to store selections, and `--label` names the link in up to 80 characters.
+  `--expires` takes a span from now with `m`, `h` or `d`, such as `7d`, or an RFC 3339 time; without it the link never expires.
+- `list <dashboard-id>` prints `ID`, `PREFIX`, `LABEL`, `VARIABLES`, `EXPIRES`, `STATUS`, `LAST VIEWED` and `CREATED BY` columns, newest first, and never the addresses.
+- `revoke <dashboard-id> <link-id> --yes` deletes the link, so its address stops working at once, and prints `Revoked public link <id>`.
+  Without `--yes` it exits 2.
+
 ### Keep dashboards as files
 
 `dashboards export` and `dashboards apply` move dashboards to and from a directory; see [Dashboards as code](dashboards-as-code.md).
@@ -1284,6 +1306,13 @@ An observation in My Dashboards is private and cannot be published until you mov
 
 `o rcas <observation-id>` lists the published revisions, newest first, as `REVISION`, `TITLE`, `STATE`, `PUBLISHED BY` and `PUBLISHED` columns.
 `o rcas <observation-id> <revision>` prints one revision: its title, its summary, each text block's Markdown and a line `snapshot <id>` for each snapshot block.
+
+`o rca-links` shares one published revision with a public link, as in [Share a revision](observations.md#share-a-revision), with the same output as [`dashboards public-links`](#share-a-dashboard-with-a-public-link).
+Each command needs Manage on the observation's folder.
+
+- `o rca-links create <observation-id> <revision> [--expires 7d]` prints the address once.
+- `o rca-links list <observation-id> <revision>` prints `ID`, `REVISION`, `PREFIX`, `EXPIRES`, `STATUS`, `LAST VIEWED` and `CREATED BY` columns.
+- `o rca-links revoke <observation-id> <link-id> --yes` deletes the link; revoke a revision's live links before `o withdraw`.
 
 #### Delete an observation or a revision
 
@@ -2229,6 +2258,7 @@ These commands need more.
 | Admin | `investigate --as-of` |
 | Comment on the target | `comments add`, `comments people` |
 | Edit on the target | `dashboards move`, `dashboards delete`, `annotate --dashboard` |
+| Manage on the folder | `dashboards public-links`, `o rca-links` |
 
 ### Commands and flags
 
@@ -2289,6 +2319,9 @@ Every command also takes the global flags.
 | `dashboards apply` | `--dir` (required) |
 | `dashboards schema`, `dashboards sample` | None. |
 | `dashboards delete <id>` | `--yes` |
+| `dashboards public-links list <id>` | None. |
+| `dashboards public-links create <id>` | `--label`, `--variables` (frozen), `--var`, `--expires` |
+| `dashboards public-links revoke <id> <link-id>` | `--yes` |
 | `import <file or ->` | `--map`, `--preview`, `--folder`, `--update`, `--as-new`, `--open` |
 
 #### Logs, traces, metrics and datasources
@@ -2341,6 +2374,9 @@ Every command also takes the global flags.
 | `o dashboard <id>` | `--block`, `--new` |
 | `o publish <id>` | None. |
 | `o rcas <id> [<revision>]` | None. |
+| `o rca-links list <id> <revision>` | None. |
+| `o rca-links create <id> <revision>` | `--expires` |
+| `o rca-links revoke <id> <link-id>` | `--yes` |
 | `o delete <id>` | `--yes` |
 | `o withdraw <id> <revision>` | `--yes` |
 | `comments list [<dashboard-id>]` | `--on`, `--status` (open), `--panel`, `--limit` (50), `--cursor`, `--all` |

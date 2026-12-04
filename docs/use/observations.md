@@ -533,7 +533,7 @@ A public link shows one revision of an RCA read-only to anyone who has it, with 
 Making one is a person's decision, as it is for a dashboard (see [Public links](public-links.md)).
 A connected MCP client or a key with Manage on the folder creates and lists them with `create_public_link` and `list_public_links`, which take `observation_id` and `revision`.
 No MCP tool revokes one, and an agent working a run never makes one.
-`observe o` has no verb for it.
+From a terminal, `observe o rca-links create`, `list` and `revoke` do the same; see [CLI](cli.md#pin-publish-and-turn-an-observation-into-a-dashboard).
 
 ### Share a revision in the web app
 
