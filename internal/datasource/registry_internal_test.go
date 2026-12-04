@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -219,6 +220,33 @@ func TestAppDatasourcesAreReplacedAndRemovedButFileOnesAreNot(t *testing.T) {
 	if first.closed.Load() != 1 || second.closed.Load() != 1 || file.closed.Load() != 1 {
 		t.Fatalf("closed %d %d %d", first.closed.Load(), second.closed.Load(), file.closed.Load())
 	}
+}
+
+func TestAReplacedOrRemovedDatasourceIsClosedAfterItsGraceAndNotAgainOnClose(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r, _, _ := newTestRegistry(t)
+		first, second := fake("loki"), fake("loki")
+		for _, ds := range []*fakeDS{first, second} {
+			if err := r.Put(Instance{UID: "app", Datasource: ds}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.Remove("app")
+		time.Sleep(closeGrace - time.Nanosecond)
+		synctest.Wait()
+		if first.closed.Load() != 0 || second.closed.Load() != 0 {
+			t.Fatalf("closed before the grace: %d %d", first.closed.Load(), second.closed.Load())
+		}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		if first.closed.Load() != 1 || second.closed.Load() != 1 {
+			t.Fatalf("closed after the grace: %d %d", first.closed.Load(), second.closed.Load())
+		}
+		if err := r.Close(); err != nil || first.closed.Load() != 1 || second.closed.Load() != 1 {
+			t.Fatalf("close: %v, closed %d %d", err, first.closed.Load(), second.closed.Load())
+		}
+	})
 }
 
 func TestHealthIsCachedAndAFailureIsRecheckedInTheBackground(t *testing.T) {

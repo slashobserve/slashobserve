@@ -121,6 +121,7 @@ func TestNamesAddressFindsHostsAndIPs(t *testing.T) {
 		"code: 516, message: bad password.": false,
 		"took 1.5s at 12:30":                false,
 		"version 2.4.1":                     false,
+		"retrying ...":                      false,
 	} {
 		if got := datasource.NamesAddress(msg); got != want {
 			t.Errorf("%q: got %v", msg, got)
