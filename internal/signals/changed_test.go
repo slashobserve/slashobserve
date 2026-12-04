@@ -423,6 +423,7 @@ func TestUnavailableMessagesAreFixedPerKindOfFailure(t *testing.T) {
 		{context.DeadlineExceeded, CodeTimeout, "The datasource did not answer in time"},
 		{fmt.Errorf("read http://10.0.0.1:9090: %w", datasource.ErrTimeout), CodeTimeout, "The datasource did not answer in time"},
 		{datasource.ErrUnavailable, CodeUnavailable, "The datasource is not answering"},
+		{fmt.Errorf("prometheus: %w", datasource.ErrAuthFailed), CodeCredentials, "The datasource refused the credentials"},
 		{datasource.ErrInvalidQuery, CodeRefused, "The datasource refused the read"},
 		{datasource.ErrForbiddenQuery, CodeRefused, "The datasource refused the read"},
 		{datasource.ErrLimitExceeded, CodeRefused, "The read hit a datasource limit"},
