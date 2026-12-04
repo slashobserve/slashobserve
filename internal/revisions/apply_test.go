@@ -84,8 +84,8 @@ func TestAnAnswersSuggestedChangeIsAppliedOnceAsARevision(t *testing.T) {
 	if applied["prompt"] != "Add a cache hit ratio panel" || applied["intent"] != "apply" || applied["chat_id"] != run.ChatID.String() {
 		t.Errorf("applied = %v", applied)
 	}
-	if again := w.want(ada, http.MethodPost, "/observe", apply(nil), http.StatusOK)["request"].(map[string]any); again["id"] != applied["id"] {
-		t.Errorf("applying twice started %v", again["id"])
+	if again := w.want(ada, http.MethodPost, "/observe", apply(nil), http.StatusOK)["request"].(map[string]any); again["id"] != applied["id"] || again["replayed"] != true {
+		t.Errorf("applying twice = %v replayed %v", again["id"], again["replayed"])
 	}
 	if row, found, err := w.svc.RunApplying(t.Context(), finding); err != nil || !found || row.ID.String() != applied["id"] {
 		t.Errorf("RunApplying = %v, %v, %v", row.ID, found, err)

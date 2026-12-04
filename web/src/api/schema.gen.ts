@@ -7884,7 +7884,7 @@ export interface components {
              * @enum {string}
              */
             observation_rename?: "renamed" | "kept";
-            /** @description Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent; the request is the one that send started and nothing new was queued. */
+            /** @description Present and true only in the answer to a `POST /observe` whose `client_id` you had already sent, or whose `applies_finding_id` a request of yours already applies; the request is the one started first and nothing new was queued. */
             replayed?: boolean;
         };
         /** @description One run of a question, the root or one of its re-runs. */
