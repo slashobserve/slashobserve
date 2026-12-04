@@ -1,0 +1,243 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { testQueryClient } from "@/test/render"
+
+import { agreesWith, reduceSession, unknownSession } from "./session-state"
+
+const ada = { kind: "user", id: "u1", name: "Ada", role: "admin" } as const
+const signedIn = { authenticated: true, principal: ada } as const
+
+type Auth = typeof import("./auth")
+
+let auth: Auth
+let answers: Response[]
+let fetch: ReturnType<typeof vi.fn>
+
+function answer(...responses: Response[]) {
+  answers.push(...responses)
+}
+
+beforeEach(async () => {
+  vi.resetModules()
+  answers = []
+  fetch = vi.fn(() =>
+    Promise.resolve(answers.shift() ?? Response.json({}, { status: 500 }))
+  )
+  vi.stubGlobal("fetch", fetch)
+  auth = await import("./auth")
+  localStorage.clear()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("getSession", () => {
+  it("asks the server once and remembers who is signed in", async () => {
+    answer(Response.json(signedIn))
+    expect(auth.signedInPrincipalId()).toBeUndefined()
+    await expect(auth.getSession()).resolves.toEqual(signedIn)
+    await auth.getSession()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/auth/session",
+      expect.objectContaining({ credentials: "same-origin" })
+    )
+    expect(auth.signedInPrincipalId()).toBe("u1")
+  })
+
+  it("asks again after a failed check", async () => {
+    answer(
+      new Response("", { status: 502 }),
+      Response.json({ authenticated: false })
+    )
+    await expect(auth.getSession()).rejects.toThrow("session check failed: 502")
+    await expect(auth.getSession()).resolves.toEqual({ authenticated: false })
+    expect(auth.sessionEnded()).toBe(false)
+  })
+
+  it("refuses an answer of the wrong shape", async () => {
+    answer(Response.json({ authenticated: "yes" }))
+    await expect(auth.getSession()).rejects.toThrow("unexpected response")
+  })
+
+  it("asks again after the session is invalidated", async () => {
+    answer(Response.json(signedIn), Response.json({ authenticated: false }))
+    await auth.getSession()
+    auth.invalidateSession()
+    await auth.getSession()
+    expect(auth.sessionEnded()).toBe(true)
+    expect(auth.signedInPrincipalId()).toBeUndefined()
+  })
+
+  it("forgets the cached session on a 401", async () => {
+    answer(Response.json(signedIn), new Response("", { status: 401 }))
+    await auth.getSession()
+    await expect(auth.logout()).rejects.toThrow("sign out failed: 401")
+    answer(Response.json(signedIn))
+    await auth.getSession()
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe("refreshSession", () => {
+  it("reports whether the session changed", async () => {
+    answer(Response.json(signedIn))
+    await auth.getSession()
+    answer(Response.json(signedIn))
+    await expect(auth.refreshSession()).resolves.toEqual({
+      session: signedIn,
+      changed: false,
+    })
+    const demoted = {
+      authenticated: true,
+      principal: { ...ada, role: "viewer" },
+    } as const
+    answer(Response.json(demoted))
+    await expect(auth.refreshSession()).resolves.toMatchObject({
+      changed: true,
+    })
+    await expect(auth.getSession()).resolves.toEqual(demoted)
+  })
+
+  it("ignores an answer overtaken by a later check", async () => {
+    answer(Response.json(signedIn), Response.json({ authenticated: false }))
+    const first = auth.refreshSession()
+    const second = auth.refreshSession()
+    await expect(first).resolves.toMatchObject({ changed: false })
+    await expect(second).resolves.toMatchObject({ changed: true })
+  })
+})
+
+describe("logout and leaving", () => {
+  it("signs out with a POST", async () => {
+    answer(Response.json(signedIn), new Response(null, { status: 204 }))
+    await auth.getSession()
+    await auth.logout()
+    expect(fetch).toHaveBeenLastCalledWith(
+      "/api/v1/auth/logout",
+      expect.objectContaining({ method: "POST" })
+    )
+    expect(auth.signedInPrincipalId()).toBeUndefined()
+  })
+
+  it("leaves the session locally", async () => {
+    answer(Response.json(signedIn))
+    await auth.getSession()
+    auth.leaveSession()
+    expect(auth.signedInPrincipalId()).toBeUndefined()
+  })
+
+  it("links to sign-in with the page to return to", () => {
+    expect(auth.loginHref("/d/1?x=y")).toBe(
+      "/api/v1/auth/login?return_to=%2Fd%2F1%3Fx%3Dy"
+    )
+  })
+})
+
+describe("scopedKey", () => {
+  it("is null until someone is signed in, then scopes the key and clears unscoped history once", async () => {
+    const storage = await import("./scoped-storage")
+    expect(storage.scopedKey("slashobserve-recents")).toBeNull()
+    localStorage.setItem("slashobserve-prompt-history", "[]")
+    localStorage.setItem("slashobserve-theme", "dark")
+    answer(Response.json(signedIn))
+    await auth.getSession()
+    expect(storage.scopedKey("slashobserve-recents")).toBe(
+      "slashobserve-recents:u1"
+    )
+    expect(localStorage.getItem("slashobserve-prompt-history")).toBeNull()
+    expect(localStorage.getItem("slashobserve-theme")).toBe("dark")
+    localStorage.setItem("slashobserve-prompt-history", "[]")
+    storage.scopedKey("slashobserve-recents")
+    expect(localStorage.getItem("slashobserve-prompt-history")).toBe("[]")
+  })
+})
+
+describe("catchUpWithSession", () => {
+  it("reloads the router and every query only when the session changed", async () => {
+    const { catchUpWithSession } = await import("./session-sync")
+    const router = { invalidate: vi.fn(() => Promise.resolve()) }
+    const queryClient = testQueryClient()
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries")
+    answer(Response.json(signedIn))
+    catchUpWithSession(router, queryClient)
+    await vi.waitFor(() => expect(router.invalidate).toHaveBeenCalledOnce())
+    expect(invalidate).toHaveBeenCalledOnce()
+    answer(Response.json(signedIn))
+    catchUpWithSession(router, queryClient)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    answer(new Response("", { status: 500 }))
+    catchUpWithSession(router, queryClient)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+    expect(router.invalidate).toHaveBeenCalledOnce()
+  })
+})
+
+describe("reduceSession", () => {
+  const out = { authenticated: false } as const
+
+  it.each([
+    [
+      unknownSession,
+      { type: "check_started" } as const,
+      { status: "checking" },
+    ],
+    [
+      { status: "signed_out" } as const,
+      { type: "check_started" } as const,
+      { status: "signed_out" },
+    ],
+    [
+      { status: "checking" } as const,
+      { type: "check_failed" } as const,
+      unknownSession,
+    ],
+    [
+      { status: "ended" } as const,
+      { type: "check_failed" } as const,
+      { status: "ended" },
+    ],
+    [
+      unknownSession,
+      { type: "answered", session: signedIn } as const,
+      { status: "signed_in", principal: ada },
+    ],
+    [
+      { status: "signed_in", principal: ada } as const,
+      { type: "answered", session: out } as const,
+      { status: "ended" },
+    ],
+    [
+      { status: "ended" } as const,
+      { type: "answered", session: out } as const,
+      { status: "ended" },
+    ],
+    [
+      { status: "checking" } as const,
+      { type: "answered", session: out } as const,
+      { status: "signed_out" },
+    ],
+    [
+      { status: "ended" } as const,
+      { type: "left" } as const,
+      { status: "signed_out" },
+    ],
+  ])("moves %j on %j to %j", (state, event, next) => {
+    expect(reduceSession(state, event)).toEqual(next)
+  })
+
+  it("agrees only with the same person in the same role", () => {
+    const state = { status: "signed_in", principal: ada } as const
+    expect(agreesWith(state, signedIn)).toBe(true)
+    expect(
+      agreesWith(state, {
+        authenticated: true,
+        principal: { ...ada, id: "u2" },
+      })
+    ).toBe(false)
+    expect(agreesWith(state, out)).toBe(false)
+    expect(agreesWith({ status: "ended" }, out)).toBe(true)
+    expect(agreesWith(unknownSession, signedIn)).toBe(false)
+  })
+})

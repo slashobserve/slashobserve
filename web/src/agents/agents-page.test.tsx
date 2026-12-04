@@ -1,0 +1,374 @@
+import { act, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { agentKeys } from "@/api/keys"
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+import { must } from "@/test/must"
+import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+
+const grantId = "0a1b2c3d-0000-4000-8000-0000000000a1"
+const accountId = "0a1b2c3d-0000-4000-8000-0000000000b1"
+
+const stats = {
+  runs: 4,
+  failed: 1,
+  cost_usd: 0.5,
+  unpriced_runs: 0,
+  median_queue_wait_seconds: 30,
+}
+
+const overview = fixture(componentSchemas.AgentsOverview, {
+  observe_agent: {
+    enabled: true,
+    provider: "anthropic",
+    model: "claude-opus",
+    scope: "workspace",
+    last_7_days: stats,
+  },
+  connected: [
+    {
+      grant_id: grantId,
+      client_name: "Claude Code",
+      mode: "direct",
+      presence: "listening",
+      writes_7d: 7,
+      last_7_days: stats,
+    },
+  ],
+  service_accounts: [
+    {
+      id: accountId,
+      name: "ci-bot",
+      presence: "offline",
+      last_seen_at: null,
+      last_7_days: stats,
+    },
+  ],
+})
+
+function run(id: string, title: string, openable = true) {
+  return fixture(componentSchemas.AgentRun, {
+    id,
+    title,
+    state: "succeeded",
+    openable,
+    cost_usd: 0.25,
+    requested_by: { kind: "user", name: "Grace Hopper" },
+    dashboard: { id: "d1", title: "Checkout" },
+    observation: { id: "o1", title: "Slow carts" },
+  })
+}
+
+function agentsApp(
+  url = "/agents",
+  routes: Routes = {},
+  role = asRole("admin")
+) {
+  return renderApp(url, {
+    principal: role,
+    routes: {
+      "GET /agents": overview,
+      "GET /instance": fixture(componentSchemas.Instance, {
+        mcp_url: "https://observe.example.com/mcp",
+      }),
+      ...routes,
+    },
+  })
+}
+
+function accountsHeader() {
+  return must(
+    screen.getByRole("heading", { name: "Service accounts that take runs" })
+      .parentElement ?? undefined
+  )
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("Agents page", () => {
+  it("shows the Observe Agent, connected agents and service accounts", async () => {
+    agentsApp()
+    expect(
+      await screen.findByRole("link", { name: "Observe Agent" })
+    ).toHaveAttribute("href", "/agents/observe")
+    expect(screen.getByText("On")).toBeInTheDocument()
+    expect(screen.getByText("anthropic claude-opus")).toBeInTheDocument()
+    expect(screen.getAllByText("$0.50").length).toBeGreaterThan(0)
+    const connected = await screen.findByRole("grid", {
+      name: "Connected agents",
+    })
+    expect(
+      within(connected).getByRole("link", { name: "Claude Code" })
+    ).toHaveAttribute("href", `/agents/grant-${grantId}`)
+    expect(within(connected).getByText("Listening")).toBeInTheDocument()
+    expect(
+      within(connected).getByRole("link", {
+        name: "Manage Claude Code in Settings",
+      })
+    ).toHaveAttribute("href", "/settings#connected-agents")
+    const accounts = await screen.findByRole("grid", {
+      name: "Service accounts that take runs",
+    })
+    expect(
+      within(accounts).getByRole("link", { name: "ci-bot" })
+    ).toHaveAttribute("href", `/agents/sa-${accountId}`)
+    expect(within(accounts).getByText("Never seen")).toBeInTheDocument()
+    expect(
+      within(accountsHeader()).getByRole("link", { name: "API keys" })
+    ).toBeInTheDocument()
+    expect(document.title).toBe("Agents - SlashObserve")
+  })
+
+  it("says when no model is set and no agent is connected", async () => {
+    agentsApp(
+      "/agents",
+      {
+        "GET /agents": {
+          ...overview,
+          observe_agent: {
+            ...overview.observe_agent,
+            enabled: false,
+            model: null,
+          },
+          connected: [],
+          service_accounts: [],
+        },
+      },
+      asRole("viewer")
+    )
+    expect(await screen.findByText("No model configured")).toBeInTheDocument()
+    expect(screen.getByText("Off")).toBeInTheDocument()
+    expect(screen.getByText("No connected agents yet.")).toBeInTheDocument()
+    expect(
+      screen.getByText("No service accounts take runs.")
+    ).toBeInTheDocument()
+    expect(
+      within(accountsHeader()).queryByRole("link", { name: "API keys" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("changes a connected agent's mode", async () => {
+    const { user, calls } = agentsApp("/agents", {
+      [`PATCH /me/grants/${grantId}`]: fixture(
+        componentSchemas.ConnectedAgent,
+        {
+          id: grantId,
+          mode: "propose",
+        }
+      ),
+    })
+    await user.click(
+      await screen.findByRole("combobox", { name: "Mode for Claude Code" })
+    )
+    await user.click(await screen.findByRole("option", { name: /Propose/ }))
+    await waitFor(() => {
+      expect(calls("PATCH", `/me/grants/${grantId}`)[0]?.body).toEqual({
+        mode: "propose",
+      })
+    })
+    await waitFor(() => {
+      expect(calls("GET", "/agents").length).toBeGreaterThan(1)
+    })
+  })
+
+  it("tells a service account the page is for people", async () => {
+    agentsApp("/agents", {
+      "GET /agents": problem(403, "user_session_required", "People only"),
+    })
+    expect(
+      await screen.findByText("The Agents page is for signed-in people.")
+    ).toBeInTheDocument()
+  })
+
+  it("offers a retry when the agents cannot be loaded", async () => {
+    agentsApp("/agents", { "GET /agents": problem(500, "internal", "Down") })
+    expect(
+      await screen.findByText("Could not load the agents")
+    ).toBeInTheDocument()
+  })
+
+  it("opens the connect panel with the client command and closes it", async () => {
+    const { user, router } = agentsApp()
+    await user.click(
+      await screen.findByRole("button", { name: "Connect an agent" })
+    )
+    const panel = await screen.findByRole("complementary", {
+      name: "Connect an agent",
+    })
+    expect(router.state.location.search).toEqual({ connect: "1" })
+    expect(
+      await within(panel).findByText(
+        "claude mcp add --transport http slashobserve https://observe.example.com/mcp"
+      )
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByText("Waiting for Claude Code to connect")
+    ).toBeInTheDocument()
+    await user.click(within(panel).getByRole("button", { name: /Close/ }))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({})
+    })
+  })
+
+  it("opens the connect panel from the empty connected list", async () => {
+    const { user, router } = agentsApp("/agents", {
+      "GET /agents": { ...overview, connected: [] },
+    })
+    await screen.findByText("No connected agents yet.")
+    const buttons = screen.getAllByRole("button", { name: "Connect an agent" })
+    await user.click(must(buttons.at(-1)))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({ connect: "1" })
+    })
+  })
+
+  it("says when the server address cannot be loaded", async () => {
+    agentsApp("/agents?connect=1", {
+      "GET /instance": problem(500, "internal", "Down"),
+    })
+    expect(
+      await screen.findByText("Could not load the server address")
+    ).toBeInTheDocument()
+  })
+
+  it("names a client as soon as it connects", async () => {
+    let connected = overview.connected
+    const { user, router, queryClient } = agentsApp("/agents?connect=1", {
+      "GET /agents": () => ({ ...overview, connected }),
+    })
+    const panel = await screen.findByRole("complementary", {
+      name: "Connect an agent",
+    })
+    await within(panel).findByText("Waiting for Claude Code to connect")
+    connected = [
+      ...overview.connected,
+      { ...must(overview.connected[0]), grant_id: "g2", client_name: "Cursor" },
+    ]
+    await act(() => queryClient.invalidateQueries({ queryKey: agentKeys.all }))
+    expect(
+      await within(panel).findByText("Connected: Cursor")
+    ).toBeInTheDocument()
+    await user.click(within(panel).getByRole("button", { name: "Done" }))
+    await waitFor(() => {
+      expect(router.state.location.search).toEqual({})
+    })
+  })
+})
+
+describe("Agent page", () => {
+  it("shows the Observe Agent with its numbers and everyone's recent work", async () => {
+    const { calls } = agentsApp("/agents/observe", {
+      "GET /agents/runs": {
+        scope: "workspace",
+        items: [
+          run("r1", "Why is checkout slow?"),
+          run("r2", "Not mine", false),
+        ],
+        next_cursor: null,
+      },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Observe Agent", level: 1 })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Runs for anyone who asks")).toBeInTheDocument()
+    expect(screen.getByText("Last 7 days, everyone")).toBeInTheDocument()
+    expect(
+      await screen.findByRole("link", { name: "Why is checkout slow?" })
+    ).toHaveAttribute("href", "/c/r1")
+    expect(screen.getByText("Not mine")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("link", { name: "Not mine" })
+    ).not.toBeInTheDocument()
+    expect(screen.getAllByText("by Grace Hopper")).toHaveLength(2)
+    expect(
+      screen.getAllByRole("link", { name: "Checkout" })[0]
+    ).toHaveAttribute("href", "/d/d1/checkout")
+    expect(
+      screen.getAllByRole("link", { name: "Slow carts" })[0]
+    ).toHaveAttribute("href", "/o/o1")
+    expect(calls("GET", "/agents/runs")[0]?.search.get("kind")).toBe("builtin")
+    expect(calls("GET", "/agents/runs")[0]?.search.has("id")).toBe(false)
+  })
+
+  it("shows a connected agent with its mode, writes and runs", async () => {
+    const { calls } = agentsApp(`/agents/grant-${grantId}`, {
+      "GET /agents/runs": { scope: "you", items: [], next_cursor: null },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Claude Code", level: 1 })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Acts for Ada Lovelace")).toBeInTheDocument()
+    expect(
+      screen.getByRole("combobox", { name: "Mode for Claude Code" })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Writes in 7 days")).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Manage in Settings" })
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(calls("GET", "/agents/runs")[0]?.search.get("id")).toBe(grantId)
+    })
+    expect(calls("GET", "/agents/runs")[0]?.search.get("kind")).toBe("grant")
+  })
+
+  it("shows a service account's runs and loads more", async () => {
+    const { user, calls } = agentsApp(`/agents/sa-${accountId}`, {
+      "GET /agents/runs": (request: { search: URLSearchParams }) =>
+        request.search.get("cursor") === null
+          ? { scope: "you", items: [run("r1", "First")], next_cursor: "c2" }
+          : { scope: "you", items: [run("r2", "Second")], next_cursor: null },
+    })
+    expect(
+      await screen.findByRole("heading", { name: "ci-bot", level: 1 })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Service account")).toBeInTheDocument()
+    expect(
+      await screen.findByRole("link", { name: "First" })
+    ).toBeInTheDocument()
+    expect(screen.queryByText("by Grace Hopper")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Load more" }))
+    expect(
+      await screen.findByRole("link", { name: "Second" })
+    ).toBeInTheDocument()
+    expect(calls("GET", "/agents/runs")[1]?.search.get("cursor")).toBe("c2")
+    expect(
+      screen.queryByRole("button", { name: "Load more" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers a retry when recent work cannot be loaded", async () => {
+    agentsApp("/agents/observe", {
+      "GET /agents/runs": problem(500, "internal", "Down"),
+    })
+    expect(
+      await screen.findByText("Could not load recent work")
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ["an address that is no agent", "/agents/someone"],
+    ["an agent that is not listed", "/agents/grant-unknown"],
+  ])("says the agent is not found for %s", async (_, url) => {
+    agentsApp(url)
+    expect(
+      await screen.findByRole("heading", { name: "Agent not found" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Back to Agents" })
+    ).toHaveAttribute("href", "/agents")
+  })
+
+  it.each([
+    [
+      problem(403, "user_session_required"),
+      "The Agents page is for signed-in people.",
+    ],
+    [problem(500, "internal"), "Could not load this agent"],
+  ])("says when the agent cannot be read", async (answer, text) => {
+    agentsApp("/agents/observe", { "GET /agents": answer })
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+})

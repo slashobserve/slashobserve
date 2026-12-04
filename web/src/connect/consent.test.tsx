@@ -1,0 +1,265 @@
+import { screen, waitFor } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { problem, renderApp, type Routes } from "@/test/web-app"
+
+import {
+  clientText,
+  clientTextAtStart,
+  labelText,
+  remoteWarning,
+  returnUrl,
+} from "./consent-text"
+
+const request = {
+  id: "r1",
+  client: {
+    id: "c1",
+    name: "Claude Code",
+    registered_at: "2026-12-04T00:00:00Z",
+    redirect_host: "localhost:33418",
+    local: true,
+  },
+  person: {
+    id: "u1",
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    role: "editor" as const,
+  },
+  replaces_grant: false,
+  expires_at: "2026-12-04T01:00:00Z",
+}
+
+function consent(routes: Routes = {}) {
+  const assign = vi.fn()
+  vi.spyOn(window.location, "assign").mockImplementation(assign)
+  const app = renderApp("/connect/r1", {
+    routes: { "GET /oauth/requests/r1": request, ...routes },
+  })
+  return { ...app, assign }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe("consent text", () => {
+  it.each([
+    [null, "an unnamed MCP client", "An unnamed MCP client", "Ada (via MCP)"],
+    ["Cursor", "Cursor", "Cursor", "Ada (via Cursor)"],
+  ])("names client %j", (name, inline, start, label) => {
+    expect(clientText(name)).toBe(inline)
+    expect(clientTextAtStart(name)).toBe(start)
+    expect(labelText("Ada", name)).toBe(label)
+  })
+
+  it.each([
+    [
+      null,
+      "Unverified client. It gave no name, and approving sends your access to evil.example,",
+    ],
+    [
+      "Claude",
+      'Unverified client. "Claude" is only the name it gave, and approving sends your access to evil.example,',
+    ],
+  ])("warns about a remote client named %j", (name, start) => {
+    expect(remoteWarning(name, "evil.example")).toMatch(
+      new RegExp(`^${start.replace(/[.()]/g, "\\$&")}`)
+    )
+  })
+
+  it.each([
+    [
+      "http://localhost:33418/callback?code=x",
+      "http://localhost:33418/callback?code=x",
+    ],
+    ["https://agent.example/cb", "https://agent.example/cb"],
+    ["javascript:alert(1)", null],
+    ["data:text/html,hi", null],
+    ["not a url", null],
+  ])("opens only web addresses: %s", (raw, opened) => {
+    expect(returnUrl(raw)).toBe(opened)
+  })
+})
+
+describe("Consent page", () => {
+  it("explains what a local client may do and approves it", async () => {
+    const { user, assign, calls } = consent({
+      "POST /oauth/requests/r1/approve": Response.json({
+        redirect_to: "http://localhost:33418/callback?code=abc",
+      }),
+    })
+    expect(
+      await screen.findByRole("heading", {
+        name: "Connect Claude Code to SlashObserve",
+      })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        /will act as you, Ada Lovelace \(ada@example\.com\), with your role \(Editor\)/
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/shows as "Ada Lovelace \(via Claude Code\)"/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "After you approve, your browser returns to localhost:33418."
+      )
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/receives this approval on this computer/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText("Unverified")).not.toBeInTheDocument()
+    expect(document.title).toBe("Connect an agent - SlashObserve")
+    await user.click(screen.getByRole("button", { name: "Approve" }))
+    expect(
+      await screen.findByText("Approved. Returning to localhost:33418.")
+    ).toBeInTheDocument()
+    expect(assign).toHaveBeenCalledWith(
+      "http://localhost:33418/callback?code=abc"
+    )
+    expect(calls("POST", "/oauth/requests/r1/approve")).toHaveLength(1)
+    expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled()
+  })
+
+  it("warns about an unverified remote client and denies it", async () => {
+    const { user, assign } = consent({
+      "GET /oauth/requests/r1": {
+        ...request,
+        client: {
+          ...request.client,
+          name: null,
+          local: false,
+          redirect_host: "agent.example",
+        },
+        replaces_grant: true,
+      },
+      "POST /oauth/requests/r1/deny": Response.json({
+        redirect_to: "https://agent.example/cb?error=denied",
+      }),
+    })
+    expect(
+      await screen.findByRole("heading", {
+        name: "Connect an unnamed MCP client to SlashObserve",
+      })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Unverified")).toBeInTheDocument()
+    expect(
+      screen.getByText(/^Unverified client\. It gave no name/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "You connected this client before. Approving replaces that connection."
+      )
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Deny" }))
+    expect(
+      await screen.findByText("Denied. Returning to agent.example.")
+    ).toBeInTheDocument()
+    expect(assign).toHaveBeenCalledWith("https://agent.example/cb?error=denied")
+  })
+
+  it("refuses to open an address that is not a web page", async () => {
+    const { user, assign } = consent({
+      "POST /oauth/requests/r1/approve": Response.json({
+        redirect_to: "javascript:alert(1)",
+      }),
+    })
+    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    expect(
+      await screen.findByText(
+        /got an address back that this page will not open/
+      )
+    ).toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+    expect(screen.queryByText(/^Approved\./)).not.toBeInTheDocument()
+  })
+
+  it("points to Settings when the person has too many agents", async () => {
+    const { user } = consent({
+      "POST /oauth/requests/r1/approve": problem(
+        409,
+        "too_many_grants",
+        "you have 20 connected agents"
+      ),
+    })
+    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    expect(
+      await screen.findByText("You have 20 connected agents.")
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
+      "href",
+      "/settings#connected-agents"
+    )
+  })
+
+  it("shows any other answer problem", async () => {
+    const { user } = consent({
+      "POST /oauth/requests/r1/approve": problem(500, "internal", "Store down"),
+    })
+    await user.click(await screen.findByRole("button", { name: "Approve" }))
+    expect(await screen.findByText(/Store down/)).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled()
+  })
+
+  it.each([
+    [
+      "the request is gone",
+      { "GET /oauth/requests/r1": problem(404, "not_found") },
+      "This request is no longer open",
+    ],
+    [
+      "another browser started it",
+      { "GET /oauth/requests/r1": problem(403, "browser_mismatch") },
+      "This connection was started in another browser",
+    ],
+  ])("says when %s", async (_, routes, heading) => {
+    consent(routes)
+    expect(
+      await screen.findByRole("heading", { name: heading })
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ["expired", problem(404, "not_found"), "This request is no longer open"],
+    [
+      "other browser",
+      problem(403, "browser_mismatch"),
+      "This connection was started in another browser",
+    ],
+  ])("says when an answer finds the request %s", async (_, answer, heading) => {
+    const { user } = consent({ "POST /oauth/requests/r1/deny": answer })
+    await user.click(await screen.findByRole("button", { name: "Deny" }))
+    expect(
+      await screen.findByRole("heading", { name: heading })
+    ).toBeInTheDocument()
+  })
+
+  it("offers a retry when the request cannot be loaded", async () => {
+    consent({ "GET /oauth/requests/r1": problem(500, "internal") })
+    expect(
+      await screen.findByText("Could not load this request")
+    ).toBeInTheDocument()
+  })
+
+  it("shows it is loading the request", async () => {
+    let answer: (value: Response) => void = () => undefined
+    consent({
+      "GET /oauth/requests/r1": () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        }),
+    })
+    expect(
+      await screen.findByRole("status", { name: "Loading request" })
+    ).toBeInTheDocument()
+    answer(Response.json(request))
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("status", { name: "Loading request" })
+      ).not.toBeInTheDocument()
+    })
+  })
+})
