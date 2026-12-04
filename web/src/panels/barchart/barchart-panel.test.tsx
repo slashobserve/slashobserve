@@ -79,6 +79,53 @@ describe("bar chart panel", () => {
       {},
     ],
     [
+      "a labelled value axis on the right with a border",
+      { showValues: "always" },
+      {
+        axis: "right",
+        axisLabel: "USD",
+        axisBorder: true,
+        axisColor: "series",
+      },
+    ],
+    [
+      "horizontal bars with a labelled right axis and values inside",
+      {
+        orientation: "horizontal",
+        showValues: "always",
+        valuePosition: "inside",
+      },
+      { axis: "right", axisLabel: "USD", axisBorder: true, axisWidth: 60 },
+    ],
+    [
+      "horizontal bars with a labelled left axis",
+      { orientation: "horizontal", xTickRotation: 45 },
+      { axisLabel: "USD", axisBorder: true },
+    ],
+    [
+      "a hidden value axis",
+      { xTickRotation: 30 },
+      { axis: "hidden", axisLabel: "USD", axisBorder: true },
+    ],
+    ["a log scale", {}, { scale: "log", logBase: 2 }],
+    ["a symlog scale", {}, { scale: "symlog", linearThreshold: 2 }],
+    [
+      "dashed threshold lines over bands",
+      {},
+      {
+        thresholdsStyle: "dashed+area",
+        thresholds: [{ color: "ok" }, { value: 20, color: "critical" }],
+      },
+    ],
+    [
+      "horizontal threshold lines",
+      { orientation: "horizontal" },
+      {
+        thresholdsStyle: "line+area",
+        thresholds: [{ color: "ok" }, { value: 20, color: "critical" }],
+      },
+    ],
+    [
       "thresholds colouring",
       {},
       {
