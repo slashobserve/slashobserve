@@ -143,3 +143,22 @@ func TestAServerThatCannotReachTheDatabaseWarnsThatItCouldNotLeave(t *testing.T)
 		t.Errorf("Live() = %d, want the floor of 1", m.Live())
 	}
 }
+
+func TestAServerStoppedBeforeItsFirstHeartbeatStopsWithoutAWarning(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	m := New(d.DB, "self", "v", logger)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	m.Run(ctx)
+	for _, r := range logs.Records(t) {
+		if r["msg"] == "server heartbeat failed" {
+			t.Errorf("a stopped server warned: %v", r)
+		}
+	}
+	var seen int
+	if err := d.SQLDB(t).QueryRow(`SELECT count(*) FROM server_instances WHERE id = 'self'`).Scan(&seen); err != nil || seen != 0 {
+		t.Errorf("instances for self = %d, %v; want none", seen, err)
+	}
+}
