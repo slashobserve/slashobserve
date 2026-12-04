@@ -140,6 +140,7 @@ func TestTheURLIsRequiredAndBoundedAndKeysAreRefused(t *testing.T) {
 		status int
 	}{
 		{auth.KindUser, "/api/v1/assets/image", 400},
+		{auth.KindUser, "/api/v1/assets/geojson", 400},
 		{auth.KindUser, query("image", "https://a.example/"+strings.Repeat("x", 2000)), 400},
 		{auth.KindServiceAccount, query("image", assetURL), 403},
 	}
