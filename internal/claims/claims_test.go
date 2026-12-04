@@ -1,0 +1,520 @@
+package claims
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
+
+type world struct {
+	t    *testing.T
+	d    *dbtest.Database
+	runs *revisions.Service
+	svc  *Service
+	logs *logtest.Capture
+}
+
+func newWorld(t *testing.T, edit func(*Config)) *world {
+	t.Helper()
+	d := dbtest.New(t)
+	logger, logs := logtest.New()
+	principals, err := auth.New(auth.Config{PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, IssuerURL: "https://idp.example"}, d.Queries(), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithModels([]string{"claude", "haiku"}))
+	c := Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger}
+	if edit != nil {
+		edit(&c)
+	}
+	return &world{t: t, d: d, runs: runs, svc: New(c), logs: logs}
+}
+
+func (w *world) user(name string) auth.Principal {
+	w.t.Helper()
+	row, err := w.d.Queries().UpsertUser(w.t.Context(), dbsqlc.UpsertUserParams{OidcIssuer: "https://idp.example", OidcSubject: name, Email: strings.ToLower(name) + "@example.com", Name: name})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.d.Exec(w.t, `UPDATE users SET role = 'editor' WHERE id = $1`, row.ID)
+	return auth.Principal{Kind: auth.KindUser, ID: row.ID.String(), Name: name, Email: row.Email, Role: auth.RoleEditor}
+}
+
+func (w *world) ask(by auth.Principal, req revisions.StartRequest) dbsqlc.AgentRequest {
+	w.t.Helper()
+	started, err := w.runs.Start(w.t.Context(), by, req)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return started.AgentRequest
+}
+
+func prompt(s string) revisions.StartRequest { return revisions.StartRequest{Prompt: &s} }
+
+func (w *world) account(name string, takesRuns bool) pgtype.UUID {
+	w.t.Helper()
+	var id pgtype.UUID
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO service_accounts (name, takes_runs) VALUES ($1, $2) RETURNING id`, name, takesRuns).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+func (w *world) state(id pgtype.UUID) dbsqlc.AgentRequest {
+	w.t.Helper()
+	row, err := w.runs.GetByID(w.t.Context(), id)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return row
+}
+
+func (w *world) offer(c Claimer) Offer {
+	w.t.Helper()
+	offer, err := w.svc.Claim(w.t.Context(), c, 0)
+	if err != nil || offer.Run == nil {
+		w.t.Fatalf("claim = %+v, %v", offer, err)
+	}
+	return offer
+}
+
+func TestNewNeedsItsDependencies(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if recover() == nil {
+			t.Errorf("New without a database did not panic")
+		}
+	}()
+	New(Config{})
+}
+
+func TestOnlyThisServersBuiltInAndARunTakingAccountMayClaim(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	runner, idle := w.account("runner", true), w.account("idle", false)
+	for _, c := range []struct {
+		name    string
+		claimer Claimer
+		want    error
+	}{
+		{"another server", Claimer{Kind: revisions.AssignBuiltin, ID: "server-2"}, ErrNotAWorker},
+		{"a built-in without an id", Claimer{Kind: revisions.AssignBuiltin}, ErrNotAWorker},
+		{"an account with a bad id", Claimer{Kind: revisions.AssignServiceAccount, ID: "x"}, ErrNotAWorker},
+		{"an unknown account", Claimer{Kind: revisions.AssignServiceAccount, ID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}.String()}, ErrNotAWorker},
+		{"an account that takes no runs", Claimer{Kind: revisions.AssignServiceAccount, ID: idle.String()}, ErrNotAWorker},
+		{"an unknown kind", Claimer{Kind: "robot", ID: "x"}, ErrNotAWorker},
+		{"a grant with a bad id", Claimer{Kind: revisions.AssignGrant, ID: "x"}, revisions.ErrInvalidClaimant},
+		{"this server", w.svc.BuiltIn(), nil},
+		{"a run taking account", Claimer{Kind: revisions.AssignServiceAccount, ID: runner.String(), Client: " runner-cli\x00 "}, nil},
+	} {
+		offer, err := w.svc.Claim(t.Context(), c.claimer, 0)
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, err, c.want)
+		}
+		if c.want == nil && (offer.Run != nil || offer.RetryAfterSeconds != 5) {
+			t.Errorf("%s: an empty queue offers %+v", c.name, offer)
+		}
+	}
+	var client string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT client FROM agent_workers WHERE principal_id = $1`, runner).Scan(&client); err != nil || client != "runner-cli" {
+		t.Errorf("worker presence = %q, %v", client, err)
+	}
+	w.logs.AssertSafeFailure(t, w.logs.Find(t, "record outside agent presence"), "agent_worker_touch_failed")
+	if got := w.svc.BuiltIn(); got.Kind != revisions.AssignBuiltin || got.ID != "server-1" {
+		t.Errorf("BuiltIn = %+v", got)
+	}
+}
+
+func TestOnlyTheBuiltInOfferCarriesTheModelAndAgentSettings(t *testing.T) {
+	t.Parallel()
+	asked := []bool{}
+	agent := &AgentSettings{DefaultCalls: 9, TaskCalls: map[string]int{"build": 4}}
+	w := newWorld(t, func(c *Config) {
+		c.InternalURL = &url.URL{Scheme: "http", Host: "server-1:8080"}
+		c.Model = func(question bool) *ModelSettings {
+			asked = append(asked, question)
+			return &ModelSettings{Provider: "anthropic", Model: "claude", APIKey: "sk-secret"}
+		}
+		c.Agent = agent
+	})
+	ada := w.user("Ada")
+	haiku := "haiku"
+	req := prompt("Why is checkout slow?")
+	req.Model = &haiku
+	from, to := "now-1h", "now"
+	req.From, req.To = &from, &to
+	row := w.ask(ada, req)
+
+	offer := w.offer(w.svc.BuiltIn())
+	run := offer.Run
+	if run.ID != row.ID.String() || run.Attempt != 1 || run.ClaimEpoch != 1 || run.Kind != "build" || run.Intent != "ask" || run.Prompt != "Why is checkout slow?" || run.From == nil || run.To == nil || run.DashboardID != nil || run.BaseVersion != nil || run.RequestedBy.Name != "Ada" {
+		t.Errorf("offered run = %+v", run)
+	}
+	if offer.Model == nil || offer.Model.Model != "haiku" || offer.Model.APIKey != "sk-secret" || fmt.Sprint(asked) != "[false]" {
+		t.Errorf("model = %+v, asked %v", offer.Model, asked)
+	}
+	offer.Agent.TaskCalls["build"] = 99
+	if offer.Agent.DefaultCalls != 9 || agent.TaskCalls["build"] != 4 {
+		t.Errorf("agent = %+v, the server's settings now %v", offer.Agent, agent.TaskCalls)
+	}
+	if offer.Session.URL != "http://server-1:8080/mcp" || !strings.HasPrefix(offer.Session.Token, "sot_") || offer.LeaseSeconds != 60 || offer.SystemPrompt.Name != "observe" || offer.SystemPrompt.Arguments["kind"] != "build" {
+		t.Errorf("offer = %+v %+v", offer.Session, offer.SystemPrompt)
+	}
+	w.logs.AssertAbsent(t, "sk-secret")
+
+	access, found, err := w.svc.Authenticate(t.Context(), "bearer "+offer.Session.Token)
+	if err != nil || !found || access.Request.ID != row.ID.String() || access.Request.RequestedBy.Name != "Ada" || access.Request.Attempt != 1 {
+		t.Errorf("authenticate = %+v, %v, %v", access.Request, found, err)
+	}
+	for _, header := range []string{"", offer.Session.Token, "Basic " + offer.Session.Token, "Bearer sot_unknown_token_value_that_is_long_enough_xx", "Bearer abc"} {
+		if _, found, err := w.svc.Authenticate(t.Context(), header); found || err != nil {
+			t.Errorf("authenticate %q = %v, %v", header, found, err)
+		}
+	}
+
+	account := w.account("runner", true)
+	dash := dashboard(w)
+	assigned, err := w.runs.Submit(t.Context(), revisions.EnqueueParams{DashboardID: dash, Prompt: "Add a panel", BaseVersion: 1, By: ada, Assignee: revisions.Assignee{Kind: revisions.AssignServiceAccount, ID: account}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := w.offer(Claimer{Kind: revisions.AssignServiceAccount, ID: account.String()})
+	if outside.Run.ID != assigned.ID.String() || outside.Model != nil || outside.Agent != nil || outside.Session.URL != "https://so.example/mcp" || *outside.Run.BaseVersion != 1 || *outside.Run.DashboardID != dash.String() {
+		t.Errorf("outside offer = %+v %+v", outside, outside.Run)
+	}
+
+	w.d.Exec(t, `UPDATE users SET deactivated_at = now() WHERE id = $1`, row.RequestedByID)
+	if _, found, err := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); found || err != nil {
+		t.Errorf("a gone requester's token = %v, %v", found, err)
+	}
+	if _, err := w.svc.ClaimedRun(t.Context(), w.svc.BuiltIn(), row.ID.String(), 1, 1); !errors.Is(err, ErrNotYourRun) {
+		t.Errorf("a gone requester's run = %v", err)
+	}
+}
+
+func dashboard(w *world) pgtype.UUID {
+	w.t.Helper()
+	q := w.d.Queries()
+	row, err := q.CreateDashboard(w.t.Context(), dbsqlc.CreateDashboardParams{Title: "Checkout", Tags: []string{}, CreatedByKind: "user", CreatedByID: pgtype.UUID{Bytes: [16]byte{5}, Valid: true}, CreatedByName: "seed", CreatedVia: "direct"})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	if _, err := q.InsertDashboardVersion(w.t.Context(), dbsqlc.InsertDashboardVersionParams{DashboardID: row.ID, Version: 1, Spec: []byte(`{"title":"Checkout","panels":[]}`), Summary: "Created", AuthorKind: "user", AuthorID: pgtype.UUID{Bytes: [16]byte{5}, Valid: true}, AuthorName: "seed"}); err != nil {
+		w.t.Fatal(err)
+	}
+	return row.ID
+}
+
+func TestAReportRenewsTheLeaseUntilTheRunIsCanceledOrEnded(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	ada := w.user("Ada")
+	row := w.ask(ada, prompt("Why is checkout slow?"))
+	offer := w.offer(w.svc.BuiltIn())
+	me := w.svc.BuiltIn()
+	in := ReportInput{RunID: row.ID.String(), Attempt: 1, ClaimEpoch: 1, Note: "  reading the latency panel\x00 "}
+
+	for _, bad := range []ReportInput{{RunID: "x", Attempt: 1}, {RunID: in.RunID, Attempt: 0}, {RunID: in.RunID, Attempt: 2}, {RunID: in.RunID, Attempt: 1, ClaimEpoch: 2}, {RunID: in.RunID, Attempt: 1, ClaimEpoch: -1}} {
+		if _, err := w.svc.Report(t.Context(), me, bad); !errors.Is(err, ErrNotYourRun) {
+			t.Errorf("report %+v = %v", bad, err)
+		}
+	}
+	if _, err := w.svc.Report(t.Context(), Claimer{Kind: revisions.AssignBuiltin, ID: "server-2"}, in); !errors.Is(err, ErrNotYourRun) {
+		t.Errorf("another claimer's report = %v", err)
+	}
+	answer, err := w.svc.Report(t.Context(), me, in)
+	if err != nil || answer.State != "running" || answer.Stop || answer.LeaseUntil == nil || answer.ServerTime == nil {
+		t.Fatalf("report = %+v, %v", answer, err)
+	}
+	if steps := string(w.state(row.ID).Steps); !strings.Contains(steps, `"reading the latency panel"`) || !strings.Contains(steps, `"report_run"`) {
+		t.Errorf("steps = %s", steps)
+	}
+	in.Note = ""
+	if req, err := w.svc.ClaimedRun(t.Context(), me, in.RunID, 1, 0); err != nil || req.RequestedBy.Name != "Ada" {
+		t.Errorf("claimed run = %+v, %v", req, err)
+	}
+
+	if _, err := w.runs.Cancel(t.Context(), row.ID, ada); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "canceling" || !answer.Stop {
+		t.Errorf("report after cancel = %+v, %v", answer, err)
+	}
+	if _, err := w.runs.End(t.Context(), w.state(row.ID), revisions.Ending{}); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "canceled" || !answer.Stop {
+		t.Errorf("report after the end = %+v, %v", answer, err)
+	}
+	if got, err := w.svc.Release(t.Context(), me, in.RunID, 1, 1); err != nil || got.State != "canceled" {
+		t.Errorf("releasing an ended run = %+v, %v", got, err)
+	}
+	if _, found, _ := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); found {
+		t.Errorf("an ended run's token still authenticates")
+	}
+
+	kind := "investigate"
+	inv := w.ask(ada, revisions.StartRequest{Prompt: &kind, Kind: &kind})
+	w.offer(me)
+	if _, err := w.runs.Conclude(t.Context(), inv.ID, ada); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := w.svc.Report(t.Context(), me, ReportInput{RunID: inv.ID.String(), Attempt: 1, ClaimEpoch: 1}); err != nil || !answer.Conclude || answer.Stop {
+		t.Errorf("report after conclude = %+v, %v", answer, err)
+	}
+}
+
+func TestAReleaseHandsTheRunBackAndDropsItsToken(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	ada := w.user("Ada")
+	first, second := w.ask(ada, prompt("First")), w.ask(ada, prompt("Second"))
+	me := w.svc.BuiltIn()
+	offer := w.offer(me)
+	w.offer(me)
+	got, err := w.svc.Release(t.Context(), me, first.ID.String(), 1, 1)
+	if err != nil || got.State != "queued" {
+		t.Fatalf("release = %+v, %v", got, err)
+	}
+	if _, found, _ := w.svc.Authenticate(t.Context(), "Bearer "+offer.Session.Token); found {
+		t.Errorf("a released run's token still authenticates")
+	}
+	if _, err := w.svc.Release(t.Context(), me, first.ID.String(), 1, 1); !errors.Is(err, ErrNotYourRun) {
+		t.Errorf("releasing twice = %v", err)
+	}
+	again := w.offer(me)
+	if again.Run.ID != first.ID.String() || again.Run.Attempt != 1 || again.Run.ClaimEpoch != 2 {
+		t.Errorf("the released run came back as %+v", again.Run)
+	}
+	if err := w.svc.ReleaseHeld(t.Context(), me); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []pgtype.UUID{first.ID, second.ID} {
+		if row := w.state(id); row.State != "queued" || row.Attempts != 0 {
+			t.Errorf("after ReleaseHeld %s is %s at attempt %d", id, row.State, row.Attempts)
+		}
+	}
+}
+
+func TestARunPastItsTimeLimitFailsAtItsNextReport(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.RunTimeout = time.Hour })
+	ada := w.user("Ada")
+	row := w.ask(ada, prompt("Why is checkout slow?"))
+	me := w.svc.BuiltIn()
+	offer := w.offer(me)
+	expires, err := time.Parse(time.RFC3339, offer.Session.ExpiresAt)
+	if err != nil || expires.Before(time.Now().Add(59*time.Minute)) {
+		t.Errorf("expires_at = %s, %v", offer.Session.ExpiresAt, err)
+	}
+	in := ReportInput{RunID: row.ID.String(), Attempt: 1, ClaimEpoch: 1}
+	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "running" {
+		t.Fatalf("report = %+v, %v", answer, err)
+	}
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	answer, err := w.svc.Report(t.Context(), me, in)
+	if err != nil || answer.State != "failed" || !answer.Stop {
+		t.Fatalf("report past the limit = %+v, %v", answer, err)
+	}
+	if ended := w.state(row.ID); ended.FailureCode.String != string(revisions.FailureRunTimeout) || ended.Error.String != timeLimitMessage {
+		t.Errorf("ended = %s %q", ended.FailureCode.String, ended.Error.String)
+	}
+	var tokens int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM run_tokens WHERE agent_request_id = $1`, row.ID).Scan(&tokens); err != nil || tokens != 0 {
+		t.Errorf("tokens left = %d, %v", tokens, err)
+	}
+
+	other := w.ask(ada, prompt("Why is search slow?"))
+	w.offer(me)
+	w.d.Exec(t, `DELETE FROM run_tokens WHERE agent_request_id = $1`, other.ID)
+	if answer, err := w.svc.Report(t.Context(), me, ReportInput{RunID: other.ID.String(), Attempt: 1, ClaimEpoch: 1}); err != nil || answer.State != "failed" {
+		t.Errorf("a run with no token = %+v, %v", answer, err)
+	}
+}
+
+func TestPruneDropsExpiredTokensAndGoneWorkers(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	ada := w.user("Ada")
+	row := w.ask(ada, prompt("Why is checkout slow?"))
+	w.offer(w.svc.BuiltIn())
+	gone, kept := w.account("gone", true), w.account("kept", true)
+	for _, id := range []pgtype.UUID{gone, kept} {
+		w.svc.touch(t.Context(), Claimer{Kind: revisions.AssignServiceAccount, ID: id.String()})
+	}
+	w.d.Exec(t, `DELETE FROM service_accounts WHERE id = $1`, gone)
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	if err := PruneJob(w.d.DB)(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var tokens, workers int
+	db := w.d.SQLDB(t)
+	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM run_tokens), (SELECT count(*) FROM agent_workers)`).Scan(&tokens, &workers); err != nil {
+		t.Fatal(err)
+	}
+	if tokens != 0 || workers != 1 {
+		t.Errorf("after prune: %d tokens, %d workers", tokens, workers)
+	}
+	w.d.Exec(t, `ALTER TABLE agent_workers RENAME TO agent_workers_gone`)
+	if err := PruneJob(w.d.DB)(t.Context()); err == nil {
+		t.Errorf("prune without its table succeeded")
+	}
+}
+
+func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	w.svc.poll = time.Hour
+	ada := w.user("Ada")
+	me := w.svc.BuiltIn()
+
+	if offer, err := w.svc.Claim(t.Context(), me, 20*time.Millisecond); err != nil || offer.Run != nil || offer.RetryAfterSeconds != 0 {
+		t.Errorf("a poll that times out = %+v, %v", offer, err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := w.svc.Claim(ctx, me, time.Second); !errors.Is(err, context.Canceled) {
+		t.Errorf("a canceled poll = %v", err)
+	}
+
+	for range maxWaitersPerClaimer {
+		if !w.svc.hub.acquire(me.claimant().Key()) {
+			t.Fatal("no waiter slot")
+		}
+	}
+	if offer, err := w.svc.Claim(t.Context(), me, time.Second); err != nil || offer.RetryAfterSeconds != 5 {
+		t.Errorf("a claimer over its waiters = %+v, %v", offer, err)
+	}
+	for range maxWaitersPerClaimer + 1 {
+		w.svc.hub.release(me.claimant().Key())
+	}
+
+	listening := make(chan struct{})
+	var once sync.Once
+	w.svc.listen = func(ctx context.Context, channel string, onListening func(), handle func(string)) error {
+		return w.d.Listen(ctx, channel, func() { onListening(); once.Do(func() { close(listening) }) }, handle)
+	}
+	runCtx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { w.svc.Run(runCtx); close(done) }()
+	<-listening
+
+	got := make(chan Offer, 1)
+	go func() {
+		offer, err := w.svc.Claim(t.Context(), me, 10*time.Second)
+		if err != nil {
+			t.Error(err)
+		}
+		got <- offer
+	}()
+	waiting := time.NewTicker(5 * time.Millisecond)
+	defer waiting.Stop()
+	for w.waiters() == 0 {
+		<-waiting.C
+	}
+	row := w.ask(ada, prompt("Why is checkout slow?"))
+	select {
+	case offer := <-got:
+		if offer.Run == nil || offer.Run.ID != row.ID.String() {
+			t.Errorf("woken offer = %+v", offer)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiting claimer was not woken")
+	}
+	stop()
+	<-done
+}
+
+func (w *world) waiters() int {
+	w.svc.hub.mu.Lock()
+	defer w.svc.hub.mu.Unlock()
+	return w.svc.hub.total
+}
+
+func TestTheClaimListenerRetriesWithBackoff(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	calls := make(chan int, 4)
+	n := 0
+	w.svc.listen = func(ctx context.Context, _ string, onListening func(), handle func(string)) error {
+		n++
+		calls <- n
+		if n == 1 {
+			onListening()
+			handle("x")
+			return errors.New("connection to 10.0.0.9 reset")
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { w.svc.Run(ctx); close(done) }()
+	for want := 1; want <= 2; want++ {
+		select {
+		case got := <-calls:
+			if got != want {
+				t.Errorf("call %d, want %d", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no listen call %d", want)
+		}
+	}
+	stop()
+	<-done
+	record := w.logs.Find(t, "agent claim listener failed")
+	w.logs.AssertSafeFailure(t, record, "claims_listener_failed", "10.0.0.9")
+	if record["retry_in"] == nil {
+		t.Errorf("record = %v", record)
+	}
+
+	failing := newWorld(t, nil)
+	failing.svc.listen = func(context.Context, string, func(), func(string)) error { return errors.New("down") }
+	ctx, stop = context.WithCancel(t.Context())
+	done = make(chan struct{})
+	go func() { failing.svc.Run(ctx); close(done) }()
+	stop()
+	<-done
+}
+
+func TestCleanTextTrimsDropsNULAndCaps(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		in   string
+		max  int
+		want string
+	}{
+		{"  plain  ", 10, "plain"},
+		{"a\x00b", 10, "ab"},
+		{"bad \xff utf8", 20, "bad  utf8"},
+		{"ééééé", 3, "ééé"},
+	} {
+		if got := CleanText(c.in, c.max); got != c.want {
+			t.Errorf("CleanText(%q, %d) = %q, want %q", c.in, c.max, got, c.want)
+		}
+	}
+	ctx := WithClaimer(t.Context(), Claimer{Kind: revisions.AssignGrant, ID: "g"})
+	if c, ok := ClaimerFrom(ctx); !ok || c.ID != "g" {
+		t.Errorf("ClaimerFrom = %+v, %v", c, ok)
+	}
+	if _, ok := ClaimerFrom(t.Context()); ok {
+		t.Errorf("a bare context has a claimer")
+	}
+}
