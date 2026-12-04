@@ -1,0 +1,203 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+)
+
+type booted struct {
+	t    *testing.T
+	base string
+	key  string
+}
+
+func (b booted) do(method, path, bearer, body string) (int, map[string]any) {
+	b.t.Helper()
+	req, err := http.NewRequestWithContext(b.t.Context(), method, b.base+path, strings.NewReader(body))
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	var out map[string]any
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		_ = json.Unmarshal(raw, &out)
+	}
+	if out == nil {
+		out = map[string]any{"raw": string(raw)}
+	}
+	return resp.StatusCode, out
+}
+
+func eventually(t *testing.T, what string, done <-chan error, cond func() bool) {
+	t.Helper()
+	deadline := time.After(2 * time.Minute)
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	for !cond() {
+		select {
+		case err := <-done:
+			t.Fatalf("run returned before %s: %v", what, err)
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		case <-tick.C:
+		}
+	}
+}
+
+func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
+	d := dbtest.NewUnmigrated(t)
+	dir := t.TempDir()
+	key, _, err := opaquetoken.New("sok_")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile := writeFile(t, dir, "ci.key", key, 0o600)
+	accounts := writeFile(t, dir, "accounts.yaml", "serviceAccounts:\n  - name: ci-bot\n    role: editor\n    keyFile: "+keyFile+"\n", 0o600)
+	sources := writeFile(t, dir, "datasources.yaml", "datasources:\n  - uid: vault\n    type: prometheus\n    audience: admins\n    prometheus:\n      url: http://127.0.0.1:1\n    limits:\n      maxConcurrentQueries: 2\n", 0o600)
+	tokenFile := filepath.Join(dir, "harness.token")
+	t.Setenv("PATH", fakeHarnessDir(t, tokenFile)+":"+os.Getenv("PATH"))
+	addr := freeAddr(t)
+	setSettings(t, map[string]string{
+		"SLASHOBSERVE_DATABASE_URL":           d.URL(),
+		"SLASHOBSERVE_PUBLIC_URL":             "http://" + addr,
+		"SLASHOBSERVE_HTTP_ADDR":              addr,
+		"SLASHOBSERVE_SECRET_KEY":             strings.Repeat("ab", 32),
+		"SLASHOBSERVE_LLM_PROVIDER":           "anthropic",
+		"SLASHOBSERVE_LLM_API_KEY":            "sk-test",
+		"SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "5",
+		"SLASHOBSERVE_AGENT_WORKERS":          "2",
+		"SLASHOBSERVE_SERVICE_ACCOUNTS_FILE":  accounts,
+		"SLASHOBSERVE_DATASOURCES_FILE":       sources,
+		"SLASHOBSERVE_METRICS":                "true",
+		"SLASHOBSERVE_API_CONTRACT_CHECK":     "true",
+	})
+
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	b := booted{t: t, base: "http://" + addr, key: key}
+	eventually(t, "readiness", done, func() bool {
+		resp, err := http.Get(b.base + "/readyz") //nolint:noctx // a probe loop
+		if err != nil {
+			return false
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode == http.StatusOK
+	})
+	if code := healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": addr})); code != 0 {
+		t.Errorf("healthcheck against the running server = %d", code)
+	}
+
+	if status, me := b.do(http.MethodGet, "/api/v1/me", key, ""); status != http.StatusOK || me["name"] != "ci-bot" || me["role"] != "editor" {
+		t.Errorf("me = %d %v", status, me)
+	}
+	if status, body := b.do(http.MethodGet, "/api/v1/me", "", ""); status != http.StatusUnauthorized || body["code"] != "unauthenticated" {
+		t.Errorf("anonymous me = %d %v", status, body)
+	}
+	if status, body := b.do(http.MethodGet, "/metrics", "", ""); status != http.StatusOK || !strings.Contains(body["raw"].(string), "slashobserve_") {
+		t.Errorf("metrics = %d", status)
+	}
+
+	var harnessToken string
+	eventually(t, "the harness token", done, func() bool {
+		raw, err := os.ReadFile(tokenFile) //nolint:gosec // a path in the test's own temporary directory
+		harnessToken = string(raw)
+		return err == nil && harnessToken != ""
+	})
+	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}`
+	for _, tc := range []struct {
+		name, bearer string
+		status       int
+	}{
+		{"a key", key, http.StatusOK},
+		{"the harness token from loopback", harnessToken, http.StatusOK},
+		{"a stale harness token", "sob_" + strings.Repeat("x", 43), http.StatusUnauthorized},
+		{"an unknown run token", "sot_" + strings.Repeat("x", 43), http.StatusUnauthorized},
+		{"an unknown OAuth token", "soa_unknown", http.StatusUnauthorized},
+	} {
+		if status, body := b.do(http.MethodPost, "/mcp", tc.bearer, initialize); status != tc.status {
+			t.Errorf("/mcp with %s = %d %v", tc.name, status, body)
+		}
+	}
+
+	status, created := b.do(http.MethodPost, "/api/v1/observe", key, `{"prompt":"why is checkout slow?","kind":"ask"}`)
+	request, _ := created["request"].(map[string]any)
+	id, _ := request["id"].(string)
+	if status != http.StatusAccepted || id == "" {
+		t.Fatalf("observe = %d %v", status, created)
+	}
+	for _, tc := range []struct {
+		method, path, body string
+		status             int
+		code               string
+	}{
+		{http.MethodGet, "/api/v1/observe/" + id, "", http.StatusOK, ""},
+		{http.MethodGet, "/api/v1/observe/" + id + "/build", "", http.StatusNotFound, "not_found"},
+		{http.MethodPost, "/api/v1/observe/" + id + "/build/save", "", http.StatusConflict, "build_running"},
+		{http.MethodPost, "/api/v1/observe/" + id + "/observation", "", http.StatusConflict, "no_answer"},
+		{http.MethodPost, "/api/v1/observe/" + id + "/share", `{"note":"see"}`, http.StatusBadRequest, "invalid_thread"},
+		{http.MethodGet, "/api/v1/observe/" + id + "/share-preview", "", http.StatusBadRequest, "invalid_thread"},
+	} {
+		status, body := b.do(tc.method, tc.path, key, tc.body)
+		if status != tc.status || (tc.code != "" && body["code"] != tc.code) {
+			t.Errorf("%s %s = %d %v", tc.method, tc.path, status, body)
+		}
+	}
+
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("run = %v", err)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("the server did not stop")
+	}
+
+	migrations, err := filepath.Glob("../../internal/db/migrations/*.sql")
+	if err != nil || len(migrations) == 0 {
+		t.Fatal(migrations, err)
+	}
+	if applied := d.AuditEvents(t, "migration.apply"); len(applied) != len(migrations) || applied[0].TargetKind != "migration" || applied[0].TargetID != "1" {
+		t.Errorf("%d migrations recorded for %d files: %+v", len(applied), len(migrations), applied)
+	}
+	for _, action := range []string{"server.start", "server.stop"} {
+		events := d.AuditEvents(t, action)
+		if len(events) != 1 || events[0].Outcome != "success" || events[0].TargetKind != "server" || !strings.HasPrefix(events[0].TargetID, mustHostname(t)+"-") {
+			t.Errorf("%s = %+v", action, events)
+		}
+	}
+}
+
+func mustHostname(t *testing.T) string {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return "server"
+	}
+	return host
+}
