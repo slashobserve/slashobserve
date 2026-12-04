@@ -300,8 +300,10 @@ func TestCommandsStopAtABadIDAKeyTheyCannotSendOrAFailedRequest(t *testing.T) {
 
 func TestAViewCountIsAddedOnlyToADashboardObject(t *testing.T) {
 	t.Parallel()
-	if _, err := withViewCount([]byte(`[]`), dashboardViews{}); err == nil || !strings.HasPrefix(err.Error(), "read the dashboard: ") {
-		t.Errorf("withViewCount = %v", err)
+	for _, body := range []string{`[]`, `null`} {
+		if _, err := withViewCount([]byte(body), dashboardViews{}); err == nil || !strings.HasPrefix(err.Error(), "read the dashboard: ") {
+			t.Errorf("withViewCount(%s) = %v", body, err)
+		}
 	}
 }
 

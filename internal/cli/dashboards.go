@@ -237,6 +237,9 @@ func withViewCount(data []byte, views dashboardViews) ([]byte, error) {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return nil, fmt.Errorf("read the dashboard: %w", err)
 	}
+	if fields == nil {
+		return nil, errors.New("read the dashboard: the reply is not an object")
+	}
 	count, _ := json.Marshal(views.ViewCount)
 	window, _ := json.Marshal(views.WindowDays)
 	fields["view_count"], fields["window_days"] = count, window
