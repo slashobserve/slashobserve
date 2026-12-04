@@ -120,4 +120,36 @@ func TestASuggestRunProposesOnePanelAndSavesNothing(t *testing.T) {
 	wantIn(t, patched, `"suggested":true`, "Up stat")
 	wantCode(t, w.callIn(w.editor, run, "update_dashboard", map[string]any{"dashboard_id": id, "parent_version": 1, "spec": rawJSON(fmt.Sprintf(textSpec, "Other"))}), "invalid_request")
 	wantCode(t, w.callIn(w.editor, run, "create_dashboard", map[string]any{"spec": rawJSON(promSpec("New"))}), "invalid_request")
+
+	gone := run
+	gone.ParentVersion = 9
+	failing := `{"id":"up","type":"stat","title":"Up","datasource":"prom","queries":[{"query":"sum(up"}]}`
+	for _, tc := range []struct {
+		name   string
+		run    tools.Run
+		tool   string
+		change string
+		code   string
+		says   string
+	}{
+		{"a row", run, "update_panels", `{"id":"up","type":"row","title":"Group"}`, "invalid_request", "must stay a panel"},
+		{"HTML", run, "update_panels", `{"id":"up","type":"text","mode":"html","content":"<b>x</b>"}`, "invalid_spec", "html_not_allowed"},
+		{"a panel off the grid", run, "update_panels", `{"id":"up","type":"stat","title":"Up","datasource":"prom","gridPos":{"x":20,"y":0,"w":12,"h":8},"queries":[{"query":"vector(1)"}]}`, "invalid_spec", "gridPos"},
+		{"a query that fails", run, "update_panels", failing, "invalid_spec", "query_invalid"},
+		{"a query that fails on a withdrawn base", gone, "update_panels", failing, "invalid_spec", "query_invalid"},
+		{"a Spec that does not parse", run, "update_dashboard", `{"specVersion":"0","panels":[]}`, "invalid_spec", "title"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := map[string]any{"dashboard_id": id, "parent_version": 1, "summary": "x", "upsert": []any{rawJSON(tc.change)}}
+			if tc.tool == "update_dashboard" {
+				input = map[string]any{"dashboard_id": id, "parent_version": 1, "spec": rawJSON(tc.change)}
+			}
+			o := w.callIn(w.editor, tc.run, tc.tool, input)
+			wantCode(t, o, tc.code)
+			wantIn(t, o, tc.says)
+		})
+	}
+	if w.latest(id) != 1 {
+		t.Errorf("a refused suggestion saved version %d", w.latest(id))
+	}
 }

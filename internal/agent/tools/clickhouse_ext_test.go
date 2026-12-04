@@ -27,6 +27,7 @@ func TestClickHouseToolsReadLogsAndTracesWithinTheRange(t *testing.T) {
 		{"list_labels", map[string]any{"datasource": "ch", "table": "otel_logs"}, []string{`"ServiceName"`, `"LogAttributes['region']"`}},
 		{"list_label_values", map[string]any{"datasource": "ch", "table": "otel_logs", "label": "ServiceName"}, []string{`["cart","checkout","frontend"]`}},
 		{"query_instant", map[string]any{"datasource": "ch", "query": "SELECT ServiceName, count() AS c FROM otel_logs WHERE $__timeFilter(Timestamp) GROUP BY ServiceName ORDER BY ServiceName"}, []string{`[["cart",2],["checkout",2],["frontend",1]]`}},
+		{"query_instant", map[string]any{"datasource": "ch", "query": logs, "page_size": 50}, []string{`"page":1,"page_size":50`, "payment declined for order 2"}},
 		{"query_range", map[string]any{"datasource": "ch", "query": "SELECT $__timeInterval(Timestamp) AS time, count() AS c FROM otel_logs WHERE $__timeFilter(Timestamp) GROUP BY time ORDER BY time"}, []string{`"points":5`}},
 		{"log_patterns", map[string]any{"datasource": "ch", "query": "SELECT Timestamp, Body FROM otel_logs WHERE $__timeFilter(Timestamp)"}, []string{`"sample":"payment declined for order 2"`, `"pattern":"item added","count":2`}},
 		{"log_facets", map[string]any{"datasource": "ch", "query": logs}, []string{`"name":"ServiceName"`, `{"value":"us","count":3}`}},
@@ -50,6 +51,8 @@ func TestClickHouseToolsReadLogsAndTracesWithinTheRange(t *testing.T) {
 	}{
 		{"a query without a time filter", "query_instant", map[string]any{"datasource": "ch", "query": "SELECT count() FROM otel_logs"}, "query_invalid"},
 		{"a write", "query_instant", map[string]any{"datasource": "ch", "query": "INSERT INTO otel_logs VALUES (1)"}, "query_forbidden"},
+		{"page zero", "query_instant", map[string]any{"datasource": "ch", "query": logs, "page_size": 50, "page": 0}, "invalid_request"},
+		{"a cursor too long", "query_instant", map[string]any{"datasource": "ch", "query": logs, "page_size": 50, "cursor": strings.Repeat("c", 4097)}, "invalid_request"},
 		{"a page too small", "query_instant", map[string]any{"datasource": "ch", "query": logs, "page_size": 2}, "invalid_request"},
 		{"a trace query that is not a condition", "trace_stats", map[string]any{"datasource": "ch", "query": "{}"}, "query_invalid"},
 		{"an anchor that is not a time", "log_context", map[string]any{"datasource": "ch", "query": logs, "anchor": "x"}, "invalid_request"},

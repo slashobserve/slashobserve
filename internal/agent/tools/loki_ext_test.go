@@ -30,6 +30,8 @@ func TestLokiToolsReadLinesAndPoolThemOverTheWindow(t *testing.T) {
 		{"parsed lines", "query_instant", map[string]any{"datasource": "loki", "query": `{service_name="checkout"} | json`}, []string{`"total_rows":2`, "msg=payment declined for order 2"}},
 		{"a metric query", "query_range", map[string]any{"datasource": "loki", "query": `sum by (service_name) (count_over_time(` + all + `[1m]))`}, []string{`"labels":{"service_name":"cart"}`, `"labels":{"service_name":"checkout"}`}},
 		{"a misspelt stream value", "query_instant", map[string]any{"datasource": "loki", "query": `{service_name="checkut"}`}, []string{`the closest values of service_name are \"checkout\"`}},
+		{"a page of lines", "query_instant", map[string]any{"datasource": "loki", "query": `{service_name="cart"}`, "page_size": 50}, []string{`"page":1,"page_size":50`, "item added"}},
+		{"a line filter that drops every line", "query_instant", map[string]any{"datasource": "loki", "query": `{service_name="checkout"} |= "no such text"`, "page_size": 50}, []string{`2 lines of stream selector {service_name=\"checkout\"} fall in this window`, "dropped every one"}},
 		{"a field used as a stream label", "query_instant", map[string]any{"datasource": "loki", "query": `{servicename="checkout"}`}, []string{"Label key servicename does not exist on any stream", "filtered after a pipe"}},
 		{"stream labels", "list_labels", map[string]any{"datasource": "loki"}, []string{`"labels":["level","service_name"]`}},
 		{"a scope's stream keys", "list_metrics", map[string]any{"datasource": "loki", "scope": `{service_name="checkout"}`}, []string{`{"name":"level","type":"label","series":1}`}},

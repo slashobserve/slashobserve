@@ -57,6 +57,25 @@ func TestRunToolsStartListAndControlARequestersRuns(t *testing.T) {
 	wantIn(t, scoped, `"prom"`)
 	wantCode(t, w.call(w.editor, "set_chat_scope", map[string]any{"id": chat, "datasource_uids": []string{""}}), "invalid_request")
 	wantCode(t, w.call(w.viewer, "get_chat", map[string]any{"id": chat}), "not_found")
+	if past := w.ok(w.editor, "get_chat", map[string]any{"id": chat, "offset": 50}); len(past.list("turns")) != 0 || past.body["truncated"] == true {
+		t.Errorf("get_chat past its turns = %s", past.raw)
+	}
+	for _, tc := range []struct {
+		name, tool string
+		input      map[string]any
+		says       string
+	}{
+		{"a chat id", "get_chat", map[string]any{"id": "x"}, "id must be a UUID"},
+		{"a negative offset", "get_chat", map[string]any{"id": chat, "offset": -1}, "offset must be 0 or more"},
+		{"a chat cursor", "list_chats", map[string]any{"cursor": "nope"}, "cursor is not valid"},
+		{"a chat scope", "list_chats", map[string]any{"scope": "theirs"}, "scope must be mine or all"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := w.call(w.editor, tc.tool, tc.input)
+			wantCode(t, o, "invalid_request")
+			wantIn(t, o, tc.says)
+		})
+	}
 
 	renamed := w.ok(w.editor, "rename_run", map[string]any{"id": run, "title": "Checkout"})
 	wantIn(t, renamed, `"title":"Checkout"`)
