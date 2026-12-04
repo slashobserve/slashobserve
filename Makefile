@@ -19,7 +19,7 @@ CROSS_SPAWN_ADVISORY := GHSA-ghv9-86vm-4v8m GHSA-m6qr-m48x-3xhh
 WEB_AUDIT_IGNORE := GHSA-mrhx-c7xc-m3w5 $(CROSS_SPAWN_ADVISORY)
 HARNESS_AUDIT_IGNORE := $(CROSS_SPAWN_ADVISORY)
 
-.PHONY: build server cli harness harness-deps web web-deps generate test test-go test-web test-harness test-scripts test-benchmarks lint lint-go lint-web lint-web-types lint-web-eslint lint-web-knip lint-web-format lint-harness lint-deploy ci audit demo demo-build demo-search demo-code demo-down demo-reset demo-check demo-fault demo-fault-reset helm-kind helm-kind-down replicas-up replicas-down replicas-check loadtest e2e e2e-warm e2e-up e2e-browser e2e-all golden tidy-check clean
+.PHONY: build server cli harness harness-deps web web-deps generate test test-go test-web test-harness test-scripts test-benchmarks lint lint-go lint-web lint-web-types lint-web-eslint lint-web-knip lint-web-format lint-harness lint-deploy ci audit demo demo-build demo-search demo-code demo-down demo-reset demo-check demo-fault demo-fault-reset helm-kind helm-kind-down replicas-up replicas-down replicas-check loadtest e2e e2e-warm e2e-up e2e-browser e2e-all golden mutate tidy-check clean
 
 build: web
 	$(MAKE) server cli harness
@@ -99,6 +99,13 @@ lint-harness: harness-deps
 lint-deploy:
 	scripts/docs-lint.sh
 	scripts/helm-check.sh
+
+MUTATE_PKGS ?= ./pkg/spec
+mutate:
+	@set -e; for pkg in $(MUTATE_PKGS); do \
+		echo "== $$pkg"; \
+		go tool -modfile=tools/gremlins/go.mod gremlins unleash --workers 4 --timeout-coefficient 20 "$$pkg" | grep -E '^(Killed|Lived|Not covered|Timed out|Not viable|Test efficacy|Mutator coverage)'; \
+	done
 
 golden:
 	go test ./pkg/grafana -run 'TestCorpusGoldens|TestOptionMapIsCurrent' -update

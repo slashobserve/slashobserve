@@ -184,6 +184,13 @@ Read the Go profile per function with `go tool cover -func=coverage.out`.
 Generated web files (`*.gen.ts`) are left out of the web numbers.
 CI does not measure coverage.
 
+## Check the tests with mutation
+
+Run `make mutate MUTATE_PKGS="./pkg/spec ./internal/kql"` to change the code of each package in small ways, one mutant at a time, and run its tests against each mutant.
+It prints how many mutants the tests killed and the test efficacy, the share of covered mutants they killed.
+A pure-logic package should keep its efficacy at 100%, so a mutant that lives names an assertion the tests are missing.
+It is slow, about 20 minutes for `pkg/spec`, and CI does not run it.
+
 ## Check the docs
 
 Run `scripts/docs-lint.sh`.
@@ -215,6 +222,7 @@ Set `DOCS_DIR` to lint another folder, for example a copy of a page you are draf
 | `make replicas-check` | Recreate the stack and run the checklist. |
 | `make loadtest` | Recreate the stack and run the load test series. |
 | `make audit` | `govulncheck` and `bun audit` for the web and agent lockfiles. |
+| `make mutate` | Mutation testing with gremlins for the packages in `MUTATE_PKGS`. |
 
 Details of `make lint`, whose parts run alone as `make lint-go`, `make lint-web`, `make lint-harness` and `make lint-deploy`:
 

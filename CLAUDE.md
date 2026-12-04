@@ -15,6 +15,7 @@ The brief at `../.claude/specs/BRIEF.md` is background only; this file and the a
 | `make ci` | `lint`, `test`, `tidy-check`, `build`: the CI `check` job; `make audit` runs `govulncheck` and `bun audit`. |
 | `make generate` | sqlc, `docs/reference/states.md`, web Spec and API types, after editing migrations, queries, the schema, `api/` or a state machine. |
 | `make golden` | Rewrite the `pkg/grafana` goldens and `optionmap.json`. |
+| `make mutate` | Mutation testing (gremlins) for `MUTATE_PKGS`; not in CI. |
 | `make demo` | Astronomy Shop demo on :58080; `demo-build` uses this checkout, `demo-search` adds Elasticsearch and OpenSearch, `demo-code` the shop's source as an MCP source; also `demo-check`, `demo-fault`, `demo-down`, `demo-reset`. |
 | `make e2e` | API suite on the `slashobserve-e2e` stack (:18080); also `e2e-browser`, `e2e-all`, `e2e-warm`, `e2e-up`, `scripts/e2e.sh down`. |
 | `make replicas-up` | Two-server stack on :48080; also `replicas-down`, `replicas-check` and `loadtest`, never in CI. |
