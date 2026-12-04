@@ -298,6 +298,7 @@ func TestEveryReadRefusesABadRequestWithItsProblem(t *testing.T) {
 
 func TestFacetsHistogramsAndAggregationsCountTheWindow(t *testing.T) {
 	e := newEnv(t)
+	e.now = e.now.Truncate(30 * time.Minute).Add(-time.Minute)
 	e.insert(
 		trailtest.Event{At: e.ago(150 * time.Second), Actor: "Ada"},
 		trailtest.Event{At: e.ago(90 * time.Second), Actor: "Ada"},
