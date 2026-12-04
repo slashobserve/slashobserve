@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import type uPlot from "uplot"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -386,6 +387,20 @@ describe("AnnotationLayer", () => {
     await waitFor(() =>
       expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     )
+  })
+
+  it("keeps a card open when its flag is clicked, after a hover or from closed", async () => {
+    const user = userEvent.setup()
+    renderAuthed(<AnnotationLayer annotations={[annotation({})]} {...props} />)
+    const flag = await screen.findByRole("button", {
+      name: /Annotation: Deploy/,
+    })
+    await user.click(flag)
+    expect(flag).toHaveAttribute("aria-expanded", "true")
+    await user.click(flag)
+    expect(flag).toHaveAttribute("aria-expanded", "true")
+    await user.keyboard("{Escape}")
+    expect(flag).toHaveAttribute("aria-expanded", "false")
   })
 
   it("opens on hover and focus and closes on Escape, scroll and leaving", async () => {

@@ -121,8 +121,7 @@ function Flag({
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const open = anchor !== null
   const flagRef = useRef<HTMLButtonElement>(null)
-  const setOpen = (next: boolean | ((current: boolean) => boolean)) => {
-    const wanted = typeof next === "function" ? next(open) : next
+  const setOpen = (wanted: boolean) => {
     if (!wanted) {
       setAnchor(null)
       return
@@ -180,7 +179,7 @@ function Flag({
         }}
         onMouseDown={(event) => event.stopPropagation()}
         onFocus={() => setOpen(true)}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(true)}
       />
       {anchor
         ? createPortal(
