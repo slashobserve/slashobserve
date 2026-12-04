@@ -61,8 +61,11 @@ test-harness: harness-deps
 	cd harness && bun run test
 
 test-scripts:
+	@set -e; for test in scripts/*-test.sh; do bash "$$test"; done
 
 test-benchmarks:
+	uv run --locked --project benchmarks pytest benchmarks/tests
+	uv run --locked --project benchmarks/orca pytest benchmarks/orca/tests
 
 lint: lint-go lint-web lint-harness lint-deploy
 
