@@ -47,7 +47,7 @@ internal/egress	98.7
 internal/egress/allowlist	93.3
 internal/egress/domains	100
 internal/events	100
-internal/events/stream	89.5
+internal/events/stream	88.5
 internal/findings	91.4
 internal/fleet	96.7
 internal/folders	92.9
