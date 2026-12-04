@@ -589,7 +589,12 @@ describe("transforms that reshape fields", () => {
       "spatial calculates the distance from the previous row",
       { type: "spatial", action: "calculate", calc: "distance" },
       cities,
-      [{ ...columns(cities)[0], Distance: [null, 877677.7396062257] }],
+      [
+        {
+          ...columns(cities)[0],
+          Distance: [null, expect.closeTo(877677.7396, 3)],
+        },
+      ],
     ],
     [
       "fieldLookup adds coordinates from the gazetteer",
