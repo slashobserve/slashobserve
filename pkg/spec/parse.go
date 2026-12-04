@@ -296,6 +296,7 @@ func (c *issueCollector) finish() []Issue {
 	}
 	issues := c.issues
 	for _, parent := range parents {
+		slices.Sort(byParent[parent])
 		issues = append(issues, Issue{
 			Path:    parent,
 			Code:    CodeSchema,

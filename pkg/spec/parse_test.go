@@ -186,3 +186,20 @@ func TestPanelHelpers(t *testing.T) {
 	}()
 	spec.DefaultQueryRef(26)
 }
+
+func TestExtraMembersAreNamedInTheSameOrderEveryTime(t *testing.T) {
+	t.Parallel()
+	doc := specDoc("",
+		panel("p", "stat", 0, 0, 3, 1, promQuery+`,"cc":1,"aa":1,"bb":1`),
+		panel("q", "stat", 3, 0, 3, 1, promQuery+`,"zz":1,"yy":1`),
+	)
+	want := []string{
+		"/panels/0 schema: additional properties 'aa', 'bb', 'cc' not allowed",
+		"/panels/1 schema: additional properties 'yy', 'zz' not allowed",
+	}
+	for range 100 {
+		if got := parseIssues(t, doc); !reflect.DeepEqual(got, want) {
+			t.Fatalf("issues =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+}
