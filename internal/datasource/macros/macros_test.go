@@ -172,6 +172,7 @@ func TestClickHouseExpansion(t *testing.T) {
 		{`SELECT * FROM db.$dash`, `error: a value of "$dash" is not a plain identifier, which a name next to a "." needs at offset 17`},
 		{`SELECT ${job:raw}x`, `error: reference "$job" must not touch a word character or "$"; next to a "." it takes the default format or raw at offset 7`},
 		{`SELECT x$job`, `error: expanded query does not tokenize: invalid query: unterminated string at offset 7`},
+		{`SELECT $job, x$job`, `error: expanded query does not tokenize: invalid query: unterminated string at offset 13`},
 		{`SELECT x$__interval`, `error: reference "$__interval" must not touch a word character, "." or "$" at offset 8`},
 		{`SELECT ${pair:raw}`, `error: "$pair" has 2 values; use a multi-value format at offset 7`},
 		{`SELECT ${num:raw}`, `error: a value of "$num" is not a valid identifier, number or duration for use in code at offset 7`},
@@ -217,7 +218,7 @@ func TestConditionalAllDropsItsConditionWhenAllIsSelected(t *testing.T) {
 		{`WHERE $__conditionalAll(h = $nope, $job)`, `error: unknown variable "$nope" at offset 28`},
 		{`WHERE $__conditionalAll(h = 1, $x + $nope, $job)`, `error: unknown variable "$x" at offset 31`},
 		{"WHERE $__conditionalAll(h = 1 -- c\n, $job)", `error: the condition of "$__conditionalAll" must have balanced parentheses and no comment that reaches the end of it at offset 6`},
-		{`WHERE $__conditionalAll(x$job = 1, $job)`, `error: expanded query does not tokenize: invalid query: unterminated string at offset 0`},
+		{`WHERE $__conditionalAll(x$job = 1, $job)`, `error: expanded query does not tokenize: invalid query: unterminated string at offset 24`},
 		{"WHERE $__conditionalAll(h = 1, 1 -- c\n, $job)", `error: the condition of "$__conditionalAll" must have balanced parentheses and no comment that reaches the end of it at offset 6`},
 	})
 }
