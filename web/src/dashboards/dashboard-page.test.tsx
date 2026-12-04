@@ -767,6 +767,64 @@ describe("keyboard shortcuts", () => {
     })
   })
 
+  it("inspects the hovered panel and closes it with the same key", async () => {
+    const { user, router } = open()
+    await hovered(user)
+    await user.keyboard("i")
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ inspect: "s1" })
+    )
+    await hovered(user)
+    await user.keyboard("i")
+    await waitFor(() =>
+      expect(router.state.location.search).not.toHaveProperty("inspect")
+    )
+  })
+
+  it("moves the range forward", async () => {
+    const { user, router } = open({
+      url: "/d/dash1/checkout?from=1700000000000&to=1700003600000",
+    })
+    await screen.findByText("42")
+    await user.keyboard("t{ArrowRight}")
+    await waitFor(() =>
+      expect(router.state.location.search).not.toMatchObject({
+        from: "1700000000000",
+      })
+    )
+  })
+
+  it("toggles comment mode on the canvas when no panel is under the pointer", async () => {
+    const { user } = open()
+    await screen.findByText("42")
+    await user.keyboard("c")
+    await waitFor(() => expect(useCanvasTool.getState().tool).toBe("comment"))
+    await user.keyboard("c")
+    await waitFor(() => expect(useCanvasTool.getState().tool).toBe("select"))
+    await user.keyboard("c")
+    await waitFor(() => expect(useCanvasTool.getState().tool).toBe("comment"))
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(useCanvasTool.getState().tool).toBe("select"))
+  })
+
+  it("comments on a viewed panel in the side pane", async () => {
+    const { user, router } = open({ url: "/d/dash1/checkout?viewPanel=s1" })
+    await hovered(user)
+    await user.keyboard("c")
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ panel: "s1" })
+    )
+  })
+
+  it("offers no editing shortcut to a viewer", async () => {
+    const { user, router } = open({ role: "viewer" })
+    await hovered(user)
+    await user.keyboard("e")
+    await user.keyboard("a")
+    expect(router.state.location.search).not.toHaveProperty("edit")
+    expect(useCanvasTool.getState().tool).toBe("select")
+  })
+
   it("closes a viewed panel and an inspected one with the same keys", async () => {
     const { user, router } = open({ url: "/d/dash1/checkout?viewPanel=s1" })
     await hovered(user)
@@ -797,6 +855,46 @@ describe("keyboard shortcuts", () => {
     expect(
       await screen.findByRole("dialog", { name: /Keyboard shortcuts/ })
     ).toBeInTheDocument()
+  })
+})
+
+describe("side panes", () => {
+  it("opens and closes the activity and share panes from the header", async () => {
+    const { user, router } = open()
+    await screen.findByText("42")
+    const activity = screen.getByRole("button", { name: /^Activity/ })
+    const before = activity.getAttribute("aria-pressed") ?? ""
+    const after = before === "true" ? "false" : "true"
+    await user.click(activity)
+    await waitFor(() => expect(activity).toHaveAttribute("aria-pressed", after))
+    await user.click(activity)
+    await waitFor(() =>
+      expect(activity).toHaveAttribute("aria-pressed", before)
+    )
+    const share = screen.getByRole("button", { name: "Share" })
+    await user.click(share)
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ share: "1" })
+    )
+    await user.click(share)
+    await waitFor(() =>
+      expect(router.state.location.search).not.toHaveProperty("share")
+    )
+  })
+
+  it("closes the activity pane opened on a panel and clears the panel", async () => {
+    const { user, router } = open({
+      url: "/d/dash1/checkout?panel=s1&tab=activity",
+    })
+    await screen.findByText("42")
+    const activity = screen.getByRole("button", { name: /^Activity/ })
+    await waitFor(() =>
+      expect(activity).toHaveAttribute("aria-pressed", "true")
+    )
+    await user.click(activity)
+    await waitFor(() =>
+      expect(router.state.location.search).not.toHaveProperty("panel")
+    )
   })
 })
 
