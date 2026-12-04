@@ -213,7 +213,7 @@ func expandRef(d Dialect, dsType spec.DatasourceType, query string, ref spec.Ref
 	if c.kind == ctxOpaque {
 		return "", refErrorf(ref, "reference %s is not allowed in a heredoc or unicode quoted literal", refLabel(ref))
 	}
-	if unquotedCode(d, query, ref, c) && fusesWithNeighbors(d, query, ref) {
+	if unquotedCode(d, query, ref, c) && fusesWithNeighbors(d, query, ref) || formattedNamePart(d, query, ref, c) {
 		return "", refErrorf(ref, fuseMessage(d, ref), refLabel(ref))
 	}
 	if ref.Kind == spec.MacroRef {

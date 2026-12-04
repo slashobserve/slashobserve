@@ -157,6 +157,10 @@ func unquotedCode(d Dialect, query string, ref spec.Reference, c ctx) bool {
 	return !isQuotingFormat(referenceFormat(d, query, ref, c))
 }
 
+func formattedNamePart(d Dialect, query string, ref spec.Reference, c ctx) bool {
+	return d == ClickHouse && c.kind == ctxCode && ref.Kind == spec.VariableRef && !qualifiesName(d, ref) && touchesDot(query, ref)
+}
+
 func qualifiesName(d Dialect, ref spec.Reference) bool {
 	return d == ClickHouse && ref.Kind == spec.VariableRef && (ref.Format == "" || ref.Format == "raw")
 }

@@ -169,6 +169,8 @@ func TestClickHouseExpansion(t *testing.T) {
 		{`WHERE h IN (${pair:singlequote})`, `WHERE h IN ('a','b')`},
 		{`SELECT * FROM db.$tbl`, `SELECT * FROM db.events`},
 		{`SELECT * FROM $tbl.x`, `SELECT * FROM events.x`},
+		{`SELECT * FROM db.${tbl:sqlstring}`, `error: reference "$tbl" must not touch a word character or "$"; next to a "." it takes the default format or raw at offset 17`},
+		{`SELECT * FROM ${tbl:singlequote}.x`, `error: reference "$tbl" must not touch a word character or "$"; next to a "." it takes the default format or raw at offset 14`},
 		{`SELECT * FROM db.$dash`, `error: a value of "$dash" is not a plain identifier, which a name next to a "." needs at offset 17`},
 		{`SELECT ${job:raw}x`, `error: reference "$job" must not touch a word character or "$"; next to a "." it takes the default format or raw at offset 7`},
 		{`SELECT x$job`, `error: expanded query does not tokenize: invalid query: unterminated string at offset 7`},
