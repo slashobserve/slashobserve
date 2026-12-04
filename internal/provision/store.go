@@ -48,6 +48,7 @@ func bind(ctx context.Context, q *dbsqlc.Queries, path string, dashboardID pgtyp
 }
 
 func (s store) recordSaved(ctx context.Context, dashboardID pgtype.UUID) {
+	ctx = context.WithoutCancel(ctx)
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		return audit.Record(ctx, q, audit.Event{Action: provisionAction, Target: dashboardTarget(dashboardID)})
 	})
