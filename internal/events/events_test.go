@@ -1,0 +1,242 @@
+package events
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+)
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func newBroker(listen Listener) (*Broker, *syncBuffer) {
+	logs := &syncBuffer{}
+	b := NewBroker(listen, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	b.minBackoff, b.maxBackoff = time.Nanosecond, time.Nanosecond
+	return b, logs
+}
+
+func next[T any](t *testing.T, ch <-chan T) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out")
+	}
+	var zero T
+	return zero
+}
+
+func empty[T any](t *testing.T, ch <-chan T) {
+	t.Helper()
+	select {
+	case v := <-ch:
+		t.Fatalf("unexpected %v", v)
+	default:
+	}
+}
+
+func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
+	t.Parallel()
+	b, logs := newBroker(nil)
+	d1, _ := b.Subscribe("d1")
+	d2, _ := b.Subscribe("d2")
+	f, _ := b.Follow()
+
+	b.dispatch(`{"seq":7,"type":"version.created","dashboard_id":"d1","version":3,"author":{"kind":"user","id":"u","name":"Ada"}}`)
+	got := next(t, d1.Events())
+	want := Event{Type: TypeVersionCreated, DashboardID: "d1", Version: 3, Author: &Author{Kind: "user", ID: "u", Name: "Ada"}}
+	if got.Type != want.Type || got.DashboardID != want.DashboardID || got.Version != want.Version || *got.Author != *want.Author {
+		t.Errorf("event = %+v, want %+v", got, want)
+	}
+	empty(t, d2.Events())
+	next(t, f.Wakes())
+
+	b.dispatch(`{"seq":8}`)
+	b.dispatch(`{"seq":9}`)
+	next(t, f.Wakes())
+	empty(t, f.Wakes())
+	empty(t, d1.Events())
+
+	b.dispatch(`{"type":"comment.created","dashboard_id":"d2","comment_id":"c"}`)
+	if got := next(t, d2.Events()); got != (Event{Type: TypeCommentCreated, DashboardID: "d2", CommentID: "c"}) {
+		t.Errorf("live event = %+v", got)
+	}
+	empty(t, f.Wakes())
+
+	b.dispatch(`not json`)
+	b.dispatch(`{"type":"comment.created"}`)
+	if !strings.Contains(logs.String(), `reason="not an event object"`) || !strings.Contains(logs.String(), `reason="missing type or dashboard_id"`) {
+		t.Errorf("logs = %s", logs)
+	}
+
+	d1.Close()
+	b.dispatch(`{"type":"version.created","dashboard_id":"d1"}`)
+	select {
+	case <-d1.Done():
+	default:
+		t.Error("a closed subscription is not done")
+	}
+	empty(t, d1.Events())
+	f.Close()
+	<-f.Done()
+}
+
+func TestASlowSubscriberIsDroppedInsteadOfBlocking(t *testing.T) {
+	t.Parallel()
+	b, _ := newBroker(nil)
+	s, _ := b.Subscribe("d")
+	for range subscriptionBuffer + 1 {
+		b.dispatch(`{"type":"comment.updated","dashboard_id":"d"}`)
+	}
+	<-s.Done()
+	if !s.Dropped() || len(b.byID) != 0 {
+		t.Errorf("dropped %v, subscriptions left %d", s.Dropped(), len(b.byID))
+	}
+}
+
+func TestClosingTheBrokerEndsEverySubscriberAndRefusesNewOnes(t *testing.T) {
+	t.Parallel()
+	b, _ := newBroker(func(ctx context.Context, _ string, _ func(), _ func(string)) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	s, _ := b.Subscribe("d")
+	f, _ := b.Follow()
+	b.Close()
+	b.Close()
+	<-s.Done()
+	<-f.Done()
+	if s.Dropped() {
+		t.Error("a closed broker marks its subscribers dropped")
+	}
+	if _, err := b.Subscribe("d"); !errors.Is(err, ErrClosed) {
+		t.Errorf("Subscribe err = %v", err)
+	}
+	if _, err := b.Follow(); !errors.Is(err, ErrClosed) {
+		t.Errorf("Follow err = %v", err)
+	}
+	b.Run(context.Background())
+}
+
+func TestTheListenerIsRetriedAndEachReconnectResyncsSubscribers(t *testing.T) {
+	t.Parallel()
+	attempts := make(chan int, 8)
+	n := 0
+	b, logs := newBroker(func(ctx context.Context, channel string, onListening func(), handle func(string)) error {
+		n++
+		attempts <- n
+		if channel != Channel {
+			t.Errorf("channel = %q", channel)
+		}
+		switch n {
+		case 1:
+			onListening()
+			handle(`{"seq":1}`)
+			return errors.New("connection reset")
+		case 2:
+			return errors.New("dial failed")
+		}
+		onListening()
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	s, _ := b.Subscribe("d")
+	f, _ := b.Follow()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { b.Run(ctx); close(done) }()
+	for want := 1; want <= 3; want++ {
+		if got := next(t, attempts); got != want {
+			t.Fatalf("attempt %d, want %d", got, want)
+		}
+	}
+	if got := next(t, s.Events()); got != (Event{Type: TypeResync, DashboardID: "d"}) {
+		t.Errorf("first resync = %+v", got)
+	}
+	if got := next(t, s.Events()); got != (Event{Type: TypeResync, DashboardID: "d"}) {
+		t.Errorf("second resync = %+v", got)
+	}
+	next(t, f.Wakes())
+	cancel()
+	<-done
+	if got := strings.Count(logs.String(), `msg="event listener failed" error_code=event_listener_failed`); got != 2 || strings.Contains(logs.String(), "connection reset") {
+		t.Errorf("want two coded failure lines without the error text: %s", logs)
+	}
+}
+
+func TestAnAuthorNameIsCapped(t *testing.T) {
+	t.Parallel()
+	a := NewAuthor("user", "u", strings.Repeat("é", 300))
+	if got := []rune(a.Name); len(got) != 256 || a.Kind != "user" || a.ID != "u" {
+		t.Errorf("author = %d runes, %+v", len(got), a)
+	}
+	if got := NewAuthor("user", "u", "Ada").Name; got != "Ada" {
+		t.Errorf("short name changed: %q", got)
+	}
+}
+
+type recordingDB struct {
+	dbsqlc.DBTX
+	args []any
+	err  error
+}
+
+func (r *recordingDB) Exec(_ context.Context, _ string, args ...any) (pgconn.CommandTag, error) {
+	r.args = args
+	return pgconn.CommandTag{}, r.err
+}
+
+func TestNotifySendsTheSequenceAndLiveEventOnTheOneChannel(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		seq  int64
+		live *Event
+		want string
+	}{
+		{5, nil, `{"seq":5}`},
+		{-1, &Event{Type: TypeDashboardDeleted, DashboardID: "d"}, `{"type":"dashboard.deleted","dashboard_id":"d"}`},
+		{6, &Event{Type: TypeRoleChanged, DashboardID: "d", BuildSaves: 2}, `{"seq":6,"type":"role.changed","dashboard_id":"d","build_saves":2}`},
+	}
+	for _, c := range cases {
+		db := &recordingDB{}
+		if err := Notify(context.Background(), dbsqlc.New(db), c.seq, c.live); err != nil {
+			t.Fatal(err)
+		}
+		if len(db.args) != 2 || db.args[0] != Channel || db.args[1] != c.want {
+			t.Errorf("args = %v, want [%s %s]", db.args, Channel, c.want)
+		}
+	}
+	db := &recordingDB{}
+	if err := Notify(context.Background(), dbsqlc.New(db), 0, nil); !errors.Is(err, errEmptyNotice) || db.args != nil {
+		t.Errorf("empty notice err = %v", err)
+	}
+	db.err = errors.New("tx aborted")
+	if err := Notify(context.Background(), dbsqlc.New(db), 1, nil); err == nil || err.Error() != "notify event: tx aborted" {
+		t.Errorf("err = %v", err)
+	}
+}

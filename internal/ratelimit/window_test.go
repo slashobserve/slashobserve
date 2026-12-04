@@ -1,0 +1,114 @@
+package ratelimit
+
+import (
+	"net/netip"
+	"testing"
+	"time"
+)
+
+type clock struct{ t time.Time }
+
+func (c *clock) now() time.Time { return c.t }
+
+func newWindow(limit int, share func(int) int) (*Window, *clock) {
+	c := &clock{t: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	w := New(limit, time.Minute, share)
+	w.now = c.now
+	return w, c
+}
+
+func TestAWindowCountsEachKeyAndResetsWhenItEnds(t *testing.T) {
+	t.Parallel()
+	w, c := newWindow(2, nil)
+	got := []bool{w.Allow("a"), w.Allow("a"), w.Allow("a"), w.Allow("b")}
+	if want := []bool{true, true, false, true}; !equal(got, want) {
+		t.Fatalf("Allow = %v, want %v", got, want)
+	}
+	if w.Limit() != 2 {
+		t.Errorf("Limit = %d", w.Limit())
+	}
+	c.t = c.t.Add(20*time.Second + time.Millisecond)
+	if got := w.RetryAfterSeconds(); got != 40 {
+		t.Errorf("RetryAfterSeconds = %d, want 40", got)
+	}
+	c.t = c.t.Add(40 * time.Second)
+	if got := w.RetryAfterSeconds(); got != 1 {
+		t.Errorf("RetryAfterSeconds past the end = %d, want 1", got)
+	}
+	if !w.Allow("a") {
+		t.Errorf("a new window still refuses")
+	}
+}
+
+func TestTheShareDividesTheLimit(t *testing.T) {
+	t.Parallel()
+	w, _ := newWindow(10, func(total int) int { return total / 5 })
+	if w.Limit() != 2 {
+		t.Fatalf("Limit = %d, want 2", w.Limit())
+	}
+	got := []bool{w.Allow("k"), w.Allow("k"), w.Allow("k")}
+	if want := []bool{true, true, false}; !equal(got, want) {
+		t.Errorf("Allow = %v, want %v", got, want)
+	}
+}
+
+func TestAFullTablePassesNewKeysOn(t *testing.T) {
+	t.Parallel()
+	w, _ := newWindow(1, nil)
+	w.maxKeys = 2
+	w.Allow("a")
+	w.Allow("b")
+	got := []bool{w.Allow("c"), w.Allow("c"), w.Allow("a")}
+	if want := []bool{true, true, false}; !equal(got, want) {
+		t.Errorf("Allow = %v, want %v", got, want)
+	}
+}
+
+func TestAGateChecksTheCallersOwnLimitBeforeTheTotal(t *testing.T) {
+	t.Parallel()
+	per, _ := newWindow(1, nil)
+	total, _ := newWindow(2, nil)
+	g := Gate{PerClient: per, Total: total}
+	steps := []struct {
+		client string
+		want   *Window
+	}{
+		{"a", nil},
+		{"a", per},
+		{"b", nil},
+		{"c", total},
+	}
+	for i, s := range steps {
+		if got := g.Allow(s.client); got != s.want {
+			t.Errorf("step %d (%s): refused by %p, want %p", i, s.client, got, s.want)
+		}
+	}
+}
+
+func TestAnIPv6ClientCountsByItsSlash64(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"192.0.2.7":                 "192.0.2.7",
+		"::ffff:192.0.2.7":          "192.0.2.7",
+		"2001:db8:1:2:aaaa::1":      "2001:db8:1:2::/64",
+		"2001:db8:1:2:bbbb::9%eth0": "2001:db8:1:2::/64",
+		"2001:db8:1:3::1":           "2001:db8:1:3::/64",
+	}
+	for in, want := range cases {
+		if got := ClientKey(netip.MustParseAddr(in)); got != want {
+			t.Errorf("ClientKey(%s) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func equal(a, b []bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
