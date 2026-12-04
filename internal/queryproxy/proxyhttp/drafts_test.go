@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -52,8 +53,13 @@ func TestPreviewRunsADraftPanelUnderDraftLimits(t *testing.T) {
 	if len(run) != 1 || run[0].Text != "draft" || run[0].Limits != queryproxy.DraftLimits || !run[0].Bounded {
 		t.Errorf("draft ran as %+v", run)
 	}
+	capped := draftPanel("ts", "prom", "draft")
+	capped["maxDataPoints"] = 30
+	if got := decode[dataJSON](t, e.post("viewer", "/api/v1/datasources/prom/preview", preview(map[string]any{"from": "2024-03-01T00:00:00Z", "to": "2024-03-01T01:00:00Z", "max_data_points": 60, "panel": capped}))); got.Meta.StepMS != 120000 {
+		t.Errorf("the panel's own cap wins: %+v", got.Meta)
+	}
 	again := decode[dataJSON](t, e.post("viewer", "/api/v1/datasources/prom/preview", preview(map[string]any{"from": "2024-03-01T00:00:00Z", "to": "2024-03-01T01:00:00Z", "max_data_points": 60, "variables": map[string][]string{"job": {"db"}}})))
-	if again.Meta.Cached || len(e.prom.ran()) != 2 {
+	if again.Meta.Cached || len(e.prom.ran()) != 3 {
 		t.Errorf("a preview is never cached: cached=%v, %d runs", again.Meta.Cached, len(e.prom.ran()))
 	}
 }
@@ -102,6 +108,7 @@ func TestPreviewRefusesKeysBadBodiesAndOtherDatasources(t *testing.T) {
 		{"long panel range", "viewer", "prom", preview(map[string]any{"panel": timeFrom}), 400, "invalid_request", "invalid request: the time range must be at most 400 days"},
 		{"datasource down", "viewer", "prom", preview(map[string]any{"panel": draftPanel("ts", "prom", "down")}), 502, "datasource_unavailable", "datasource unavailable: secret host 10.0.0.1 refused"},
 		{"unknown variable", "viewer", "prom", preview(map[string]any{"variables": map[string][]string{"nope": {"x"}}}), 400, "invalid_request", `unknown variable: "nope"`},
+		{"few points", "viewer", "prom", preview(map[string]any{"max_data_points": 5}), 400, "invalid_request", "invalid request: max_data_points must be an integer from 10 to 11000"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -440,6 +447,9 @@ func TestPublicLinksResolveOrAnswerNotFound(t *testing.T) {
 	e.specs.versions[1] = restricted
 	e.h.caches = newCaches(e.h.logger)
 	wantError(t, e.get("", publicData+"ts/data"), 404, "not_found", "public link not found")
+	e.specs.err = errors.New("db")
+	e.h.caches = newCaches(e.h.logger)
+	wantError(t, e.get("", publicData+"ts/data"), 500, "internal", "internal error")
 }
 
 func TestPublicSlotsAreKeyedByTheLink(t *testing.T) {
@@ -492,6 +502,8 @@ func TestAPublicDatasourceVariableStaysFrozen(t *testing.T) {
 	if got := decode[valuesResponse](t, e.get("", "/api/v1/public/tok/variables/job/values")); !reflect.DeepEqual(got.Values, []string{"api", "db"}) {
 		t.Errorf("job values = %+v", got)
 	}
+	links.resolved.Selections = map[string][]string{"job": {"api"}, "ds": {"gone"}}
+	wantError(t, e.get("", "/api/v1/public/tok/variables/ds/values"), 400, "invalid_request", "the request is not valid")
 }
 
 func TestVariableOptionsReadsASavedVersion(t *testing.T) {
@@ -604,5 +616,87 @@ func TestPanelDataSendsAChartOnlyWithinTheAppCap(t *testing.T) {
 	}
 	if _, err := PanelData(viewerCtx(), e.runner, nil, req("bad"), true); !errors.Is(err, datasource.ErrInvalidQuery) {
 		t.Errorf("failure = %v", err)
+	}
+}
+
+type exemplarDS struct {
+	*fakeDS
+	exemplars []datasource.Frame
+}
+
+func (x *exemplarDS) QueryExemplars(context.Context, datasource.Query, datasource.TimeRange, time.Duration) ([]datasource.Frame, error) {
+	return x.exemplars, nil
+}
+
+func TestPanelExemplarsAreSentBesideTheFramesUnlessTheyCannotBeConverted(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(slog.DiscardHandler)
+	source := &exemplarDS{fakeDS: &fakeDS{typ: "prometheus"}, exemplars: []datasource.Frame{series(map[string]string{"trace_id": "a"}, t0, 1.0)}}
+	reg, err := datasource.NewRegistry(logger, datasource.Instance{UID: "prom", Datasource: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := queryproxy.NewRunner(reg, logger)
+	req := queryproxy.Request{Dashboard: board(), PanelID: "ex", Range: datasource.TimeRange{From: t0, To: t0.Add(time.Hour)}, MaxDataPoints: 60, Exemplars: true, Selections: map[string]queryproxy.Selection{"job": {Values: []string{"api"}}, "ds": {Values: []string{"prom"}}, "env": {Values: []string{"prod"}}}}
+	got, err := PanelData(viewerCtx(), runner, logger, req, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := decode[dataJSON](t, recorderOf(got.Body)); len(body.Exemplars) != 1 || body.Exemplars[0].Labels["trace_id"] != "a" || body.Meta.Queries[0].Exemplars != "ok" {
+		t.Errorf("exemplars = %s", got.Body)
+	}
+	source.exemplars = []datasource.Frame{{Fields: []datasource.Field{{Name: "Time", Type: datasource.FieldTime, Values: []any{t0}}, {Name: "Seen", Type: datasource.FieldTime, Values: []any{"x"}}}}}
+	if _, err := PanelData(viewerCtx(), runner, logger, req, true); err == nil || err.Error() != "internal error" {
+		t.Errorf("mistyped exemplars = %v", err)
+	}
+}
+
+func TestEveryStoredAndDraftRouteHoldsTheCallersSlot(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	NewFindingData(e.h, &fakeFindings{evidence: findings.Evidence{Dashboard: board()}}).Register(e.api)
+	NewObservationData(e.h, &fakeObservations{dashboard: blockBoard()}).Register(e.api)
+	NewProposalData(e.h, &fakeProposals{dashboard: board()}).Register(e.api)
+	for range maxInFlightPerPrincipal {
+		e.h.slots.acquire("u1")
+	}
+	reads := []struct{ method, target string }{
+		{http.MethodGet, "/api/v1/dashboards/" + dashID + "/versions/1/variables/job/values"},
+		{http.MethodGet, "/api/v1/findings/" + dashID + "/panels/tbl/data"},
+		{http.MethodGet, "/api/v1/blocks/" + dashID + "/data"},
+		{http.MethodPost, "/api/v1/observations/" + dashID + "/blocks/preview"},
+		{http.MethodGet, "/api/v1/proposals/" + dashID + "/panels/tbl/data"},
+	}
+	for _, r := range reads {
+		wantError(t, e.do("viewer", r.method, r.target, map[string]any{"panel": map[string]string{}}), http.StatusTooManyRequests, "too_many_requests", "too many in-flight query requests")
+	}
+}
+
+func TestStoredRoutesReportLoadsCutShortAndFailingPanels(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	source := &fakeFindings{err: context.Canceled}
+	NewFindingData(e.h, source).Register(e.api)
+	wantError(t, e.get("viewer", "/api/v1/findings/"+dashID+"/panels/tbl/data"), 500, "internal", "internal error")
+	build := "/api/v1/observe/" + dashID + "/build/panels/"
+	wantError(t, e.get("viewer", build+"bad/data"), 422, "query_invalid", "invalid query: secret parse error near bad")
+	e.builds.err = context.DeadlineExceeded
+	wantError(t, e.get("viewer", build+"tbl/data"), 504, "query_timeout", "query timed out")
+}
+
+func TestANilLoggerFallsBackToTheDefault(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	if h := NewHandler(e.runner, e.specs, e.builds, e.access, e.reg, nil); h.logger != slog.Default() {
+		t.Error("the handler has no logger")
+	}
+}
+
+func TestPanelDataForAPanelTheDashboardLacksFailsInternally(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	req := queryproxy.Request{Dashboard: board(), PanelID: "nope", Range: datasource.TimeRange{From: t0, To: t0.Add(time.Hour)}}
+	if _, err := PanelData(viewerCtx(), e.runner, slog.New(slog.DiscardHandler), req, true); err == nil || err.Error() != "internal error" {
+		t.Errorf("PanelData = %v", err)
 	}
 }

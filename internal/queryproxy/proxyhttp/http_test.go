@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -12,8 +13,10 @@ import (
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -498,5 +501,119 @@ func TestResolvePanelWindowRefusesABadRange(t *testing.T) {
 	zoned.Timezone = "Mars/Base"
 	if _, err := ResolvePanelWindow(zoned, found.Panel, "", "", 100, t0); err == nil || err.Error() != "invalid request: the dashboard time zone is not known" {
 		t.Errorf("bad zone = %v", err)
+	}
+}
+
+func TestEveryReadOverTheResponseCapFailsAsTooLarge(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	d := board()
+	d.Panels = append(d.Panels, panel("enormous", spec.Table, "prom", q("A", "enormous")))
+	e.specs.versions[1] = d
+	e.logs.page = func(datasource.PageRequest) ([]datasource.Frame, datasource.PageInfo, error) {
+		return []datasource.Frame{enormousFrame()}, datasource.PageInfo{Page: 1, PageSize: 50}, nil
+	}
+	e.logs.lines = func(datasource.LinesRequest) ([]datasource.Frame, error) {
+		return []datasource.Frame{enormousFrame()}, nil
+	}
+	e.logs.traceLogs = func(datasource.TraceLogsRequest) ([]datasource.Frame, error) {
+		return []datasource.Frame{enormousFrame()}, nil
+	}
+	e.logs.trace = func(string, datasource.TimeRange, int) (datasource.Frame, error) {
+		return enormousFrame(), nil
+	}
+	reads := []struct {
+		name, method, target string
+		body                 any
+	}{
+		{"saved panel", http.MethodGet, path("enormous"), nil},
+		{"page", http.MethodPost, "/api/v1/datasources/logs/query", with(absolute, "query", "{a}", "kind", "instant", "page_size", 50)},
+		{"log context", http.MethodPost, "/api/v1/datasources/logs/log-context", map[string]any{"query": "{a}", "anchor": "1709251200000000000"}},
+		{"trace logs", http.MethodPost, "/api/v1/datasources/logs/trace-logs", with(absolute, "trace_id", traceID)},
+		{"trace", http.MethodGet, "/api/v1/datasources/logs/traces/" + traceID, nil},
+	}
+	for _, r := range reads {
+		t.Run(r.name, func(t *testing.T) {
+			wantError(t, e.do("viewer", r.method, r.target, r.body), http.StatusUnprocessableEntity, "limit_exceeded", "response too large")
+		})
+	}
+	req := queryproxy.Request{Dashboard: d, PanelID: "enormous", Range: datasource.TimeRange{From: t0, To: t0.Add(time.Hour)}, Selections: map[string]queryproxy.Selection{"job": {Values: []string{"api"}}, "ds": {Values: []string{"prom"}}, "env": {Values: []string{"prod"}}}}
+	if _, err := PanelData(viewerCtx(), e.runner, nil, req, true); !errors.Is(err, datasource.ErrLimitExceeded) {
+		t.Errorf("PanelData = %v", err)
+	}
+	if _, err := e.h.Freeze(viewerCtx(), principals["viewer"], d, "enormous", t0, t0.Add(time.Hour)); !errors.Is(err, observations.ErrSnapshotTooLarge) {
+		t.Errorf("Freeze = %v", err)
+	}
+}
+
+func TestALintCutShortByItsCallerAnswersClientGone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.prom.lint = func(text string) ([]datasource.Diagnostic, error) {
+		if text == "leave" {
+			cancel()
+			return nil, nil
+		}
+		return nil, context.Canceled
+	}
+	send := func(ctx context.Context, query string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/datasources/prom/lint", strings.NewReader(`{"query":"`+query+`"}`))
+		req.Header.Set("X-As", "viewer")
+		rec := httptest.NewRecorder()
+		e.engine.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := send(ctx, "leave"); rec.Code != clientgone.Status {
+		t.Errorf("a caller that left = %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, send(context.Background(), "canceled"), http.StatusInternalServerError, "internal", "internal error")
+}
+
+func TestSavedRoutesRefuseSelectionsAndDatasourcesTheyCannotRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	gonePanel, goneVariable := board(), board()
+	gonePanel.Panels = append(gonePanel.Panels, panel("g", spec.Table, "gone", q("A", "up")))
+	goneVariable.Variables = append(goneVariable.Variables, spec.Variable{Name: "gv", Type: spec.QueryVariable, Datasource: "gone", Query: "x"})
+	e.specs.versions[2], e.specs.versions[4] = gonePanel, goneVariable
+	version := func(n int) string { return "/api/v1/dashboards/" + dashID + "/versions/" + strconv.Itoa(n) }
+	cases := []struct {
+		target    string
+		status    int
+		code, msg string
+	}{
+		{path("ts") + "?var-env=nope", 400, "invalid_request", `invalid request: variable "env" has a value that is not one of its options`},
+		{version(2) + "/panels/g/data", 422, "unknown_datasource", `unknown datasource: "gone": datasource not visible`},
+		{version(4) + "/variables/gv/values", 422, "unknown_datasource", `unknown datasource: "gone": datasource not visible`},
+	}
+	for _, c := range cases {
+		wantError(t, e.get("viewer", c.target), c.status, c.code, c.msg)
+	}
+	all := board()
+	all.Variables[0].IncludeAll = true
+	e.specs.versions[3] = all
+	rec := e.get("viewer", version(3)+"/panels/ts/data?var-job=$__all")
+	if rec.Code != http.StatusOK {
+		t.Errorf("all = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAlignKeepsAtLeastOneStepAndTenPoints(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name          string
+		rng           datasource.TimeRange
+		maxDataPoints int
+		want          alignment
+	}{
+		{"inside one step", datasource.TimeRange{From: t0.Add(100 * time.Millisecond), To: t0.Add(500 * time.Millisecond)}, 1000, alignment{rng: datasource.TimeRange{From: t0, To: t0.Add(time.Second)}, step: time.Second, maxDataPoints: 1, zone: time.UTC}},
+		{"under ten points", datasource.TimeRange{From: t0, To: t0.Add(19 * time.Second)}, 10, alignment{rng: datasource.TimeRange{From: t0.Add(-2 * time.Second), To: t0.Add(18 * time.Second)}, step: 2 * time.Second, maxDataPoints: 10, zone: time.UTC}},
+	}
+	for _, c := range cases {
+		if got := align(c.rng, queryproxy.KindRange, c.maxDataPoints, time.UTC); got != c.want {
+			t.Errorf("%s: align = %+v, want %+v", c.name, got, c.want)
+		}
 	}
 }

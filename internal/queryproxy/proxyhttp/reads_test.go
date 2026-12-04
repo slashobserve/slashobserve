@@ -1,6 +1,8 @@
 package proxyhttp
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -448,6 +450,9 @@ func TestTraceCompareRanksAttributeDifferences(t *testing.T) {
 	if req := e.logs.requests()[0].(datasource.TraceAttributesRequest); req.MaxSpans != datasource.CompareSpanBudget || !reflect.DeepEqual(req.IDs, []string{traceID}) {
 		t.Errorf("selected request = %+v", req)
 	}
+	if rec := e.post("viewer", "/api/v1/datasources/logs/trace-compare", with(absolute, "selected", []string{traceID}, "baseline", []string{other})); rec.Code != 200 || !strings.HasSuffix(rec.Body.String(), `"truncated":false}`) {
+		t.Errorf("default limit = %d %s", rec.Code, rec.Body)
+	}
 	base := with(absolute, "selected", []string{traceID}, "baseline", []string{other})
 	checkRoutes(t, e, "trace-compare", []routeCase{
 		{name: "no range", body: with(base, "from", nil), status: 400, code: "invalid_request", msg: "from and to are required"},
@@ -537,6 +542,7 @@ func TestTraceStatsBucketsARangeQuery(t *testing.T) {
 		{name: "buckets", body: with(base, "buckets", 201), status: 400, code: "invalid_request", msg: "buckets must be from 1 to 200"},
 		{name: "unknown datasource", uid: "nope", body: base, status: 404, code: "not_found", msg: "datasource not found"},
 		{name: "not a stats source", uid: "prom", body: base, status: 400, code: "invalid_request", msg: traceStatsSourcesMessage},
+		{name: "empty from", body: with(base, "from", ""), status: 400, code: "invalid_request", msg: "invalid request: from must be a time expression of 1 to 128 bytes"},
 		{name: "bad time", body: with(base, "to", "x"), status: 400, code: "invalid_request", msg: "invalid request: to is not a valid time"},
 		{name: "down", body: with(base, "query", "down"), status: 502, code: "datasource_unavailable", msg: "datasource unavailable: down"},
 	})
@@ -579,6 +585,7 @@ func TestLogVolumeReadsAVolumeSource(t *testing.T) {
 		{name: "buckets", body: with(base, "buckets", 0), status: 400, code: "invalid_request", msg: "buckets must be from 1 to 200"},
 		{name: "unknown datasource", uid: "nope", body: base, status: 404, code: "not_found", msg: "datasource not found"},
 		{name: "not a volume source", uid: "prom", body: base, status: 400, code: "invalid_request", msg: "volume reads Loki, ClickHouse, Elasticsearch and OpenSearch datasources"},
+		{name: "empty from", body: with(base, "from", ""), status: 400, code: "invalid_request", msg: "invalid request: from must be a time expression of 1 to 128 bytes"},
 		{name: "bad time", body: with(base, "from", "x"), status: 400, code: "invalid_request", msg: "invalid request: from is not a valid time"},
 		{name: "pipeline", body: with(base, "query", "pipeline"), status: 422, code: "query_invalid", msg: `invalid query: a parser stage failed on some lines (JSONParserErr), so the volume cannot count them; add | __error__="" after the parser to skip those lines`},
 		{name: "wrapped", body: with(base, "query", "wrapped"), status: 422, code: "query_invalid", msg: "invalid query: the volume could not read the query as written; fix the query itself and the volume follows"},
@@ -640,9 +647,66 @@ func TestReadRoutesHoldTheCallersSlot(t *testing.T) {
 			t.Errorf("%s = %d", route, rec.Code)
 		}
 	}
-	for _, target := range []string{"metrics", "services", "traces/" + traceID} {
+	for _, target := range []string{"metrics", "labels/job/values", "services", "traces/" + traceID} {
 		if rec := e.get("viewer", "/api/v1/datasources/logs/"+target); rec.Code != http.StatusTooManyRequests {
 			t.Errorf("%s = %d", target, rec.Code)
 		}
+	}
+}
+
+func TestReadRoutesRefuseABodyThatIsNotJSON(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for _, route := range []string{"log-context", "log-facets", "log-patterns", "log-volume", "trace-compare", "trace-stats"} {
+		checkRoutes(t, e, route, []routeCase{{name: "not JSON", body: "{", status: 400, code: "invalid_request", msg: "request body is not valid JSON; send one JSON object"}})
+	}
+}
+
+const upstreamBusy = "the server is making too many datasource calls right now; try again shortly"
+
+func TestReadRoutesAnswerBusyWhileTheDatasourceHasNoFreeSlot(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.h.runner = queryproxy.NewRunner(e.reg, slog.New(slog.DiscardHandler), queryproxy.WithSlots(queryproxy.NewSlots(map[string]int{"logs": 1, "prom": 1}, nil)), queryproxy.WithUpstreamWait(time.Millisecond))
+	for _, uid := range []string{"logs", "prom"} {
+		release, err := e.h.runner.AcquireUpstream(context.Background(), uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+	}
+	busy := func(body any) []routeCase {
+		return []routeCase{{name: "busy", body: body, status: 429, code: "too_many_requests", msg: upstreamBusy}}
+	}
+	checkRoutes(t, e, "log-facets", busy(with(absolute, "query", "{a}")))
+	checkRoutes(t, e, "log-volume", busy(with(absolute, "query", "{a}")))
+	checkRoutes(t, e, "trace-compare", busy(with(absolute, "selected", []string{traceID}, "baseline", []string{"fedcba9876543210fedcba9876543210"})))
+	checkRoutes(t, e, "trace-logs", busy(with(absolute, "trace_id", traceID)))
+	checkRoutes(t, e, "trace-stats", busy(with(absolute, "query", "")))
+	checkRoutes(t, e, "lint", []routeCase{{name: "busy", uid: "prom", body: map[string]string{"query": "up"}, status: 429, code: "too_many_requests", msg: upstreamBusy}})
+	wantError(t, e.get("viewer", "/api/v1/datasources/logs/traces/"+traceID), 429, "too_many_requests", upstreamBusy)
+}
+
+func TestNamesAnswerNotFoundForADatasourceTheRunnerNoLongerHas(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	logger := slog.New(slog.DiscardHandler)
+	reg, err := datasource.NewRegistry(logger, datasource.Instance{UID: "prom", Datasource: e.prom})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h.runner = queryproxy.NewRunner(reg, logger)
+	wantError(t, e.get("viewer", "/api/v1/datasources/logs/metrics"), 404, "not_found", "datasource not found")
+}
+
+func TestAPageWithAMissingTimeReportsTheTimesItHas(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.logs.page = func(datasource.PageRequest) ([]datasource.Frame, datasource.PageInfo, error) {
+		return []datasource.Frame{{Fields: []datasource.Field{{Name: "Time", Type: datasource.FieldTime, Values: []any{nil, t0}}}}}, datasource.PageInfo{Page: 1, PageSize: 50}, nil
+	}
+	got := decode[dataJSON](t, e.post("viewer", "/api/v1/datasources/logs/query", with(absolute, "query", "{a}", "kind", "instant", "page_size", 50)))
+	if got.Meta.Rows != 2 || got.Meta.Oldest != "2024-03-01T00:00:00Z" || got.Meta.Newest != "2024-03-01T00:00:00Z" {
+		t.Errorf("meta = %+v", got.Meta)
 	}
 }

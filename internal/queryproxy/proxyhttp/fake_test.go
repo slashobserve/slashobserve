@@ -139,8 +139,14 @@ func standardFrames(q datasource.Query, r datasource.TimeRange) ([]datasource.Fr
 		return []datasource.Frame{{Fields: []datasource.Field{{Name: "s", Type: datasource.FieldString, Values: values}}}}, nil
 	case strings.Contains(q.Text, "mistyped"):
 		return []datasource.Frame{{Fields: []datasource.Field{{Name: "Time", Type: datasource.FieldTime, Values: []any{"x"}}}}}, nil
+	case strings.Contains(q.Text, "enormous"):
+		return []datasource.Frame{enormousFrame()}, nil
 	}
 	return []datasource.Frame{series(map[string]string{"q": q.Text}, r.From, 1.0, 2.0)}, nil
+}
+
+func enormousFrame() datasource.Frame {
+	return datasource.Frame{Fields: []datasource.Field{{Name: "s", Type: datasource.FieldString, Values: []any{strings.Repeat("x", maxResponseBytes)}}}}
 }
 
 func expand(q datasource.Query) string {
