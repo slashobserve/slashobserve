@@ -257,6 +257,7 @@ func TestSearchExpansionQuotesValuesForKQLAndLucene(t *testing.T) {
 		{`{"\q":"$job"}`, `{"\q":"api"}`},
 		{`{"query_string":{"query":"$nope"}}`, `error: unknown variable "$nope" at offset 26`},
 		{`{"query_string":{"query":"\\x $job \u005cx $job \u1 $job"}}`, `{"query_string":{"query":"\\x \"api\" \u005cx \"api\" \u1 \"api\""}}`},
+		{`{"query_string":{"query":"a\t $job"}}`, `{"query_string":{"query":"a\t \"api\""}}`},
 		{`{"a":["$job"],"query_string":{"x":1,"query":"$job"}}`, `{"a":["api"],"query_string":{"x":1,"query":"\"api\""}}`},
 		{`{"query_string":{"query":"\$job"}}`, `error: reference "$job" must not follow an escaping backslash at offset 27`},
 		{`{}} $job`, `{}} "api"`},
@@ -449,7 +450,7 @@ func TestClickHouseTablesListsTablesButNotCTEsOrFunctions(t *testing.T) {
 
 func TestTokenizeClickHouseKindsAndNames(t *testing.T) {
 	t.Parallel()
-	q := "SELECT 0x1F_FF, 0b1_0, 1_000.5e-3, .5, t.1, x'0A', b'01', `a\\x41\\x4a\\N\\n\\q\\a\\b\\e\\f\\r\\t\\v\\0`, \"a\"\"b\", $h$ x $h$, a <=> b -> c, \u2212 #! c\n" +
+	q := "SELECT 0x1F_FF, 0b1_0, 1_000.5e-3, .5, t.1, x'0A', b'01', `a\\x41\\x4a\\x4B\\N\\n\\q\\a\\b\\e\\f\\r\\t\\v\\0`, \"a\"\"b\", $h$ x $h$, a <=> b -> c, \u2212 #! c\n" +
 		"/* a /* b */ */ // d\n\u00a0\u2018s\u2019 \u201cid\u201d \u20ac"
 	tokens, err := macros.TokenizeClickHouse(q)
 	if err == nil {
@@ -480,7 +481,7 @@ func TestTokenizeClickHouseKindsAndNames(t *testing.T) {
 	want := []string{
 		"word:SELECT", "number:0x1F_FF", "punct:,", "number:0b1_0", "punct:,", "number:1_000.5e-3", "punct:,", "number:.5", "punct:,",
 		"word:t", "punct:.", "number:1", "punct:,", "string:x'0A'", "punct:,", "string:b'01'", "punct:,",
-		"ident:`a\\x41\\x4a\\N\\n\\q\\a\\b\\e\\f\\r\\t\\v\\0`=aAJ\n\\q\a\b\x1b\f\r\t\v\x00", "punct:,", "ident:\"a\"\"b\"=a\"b", "punct:,", "heredoc:$h$ x $h$", "punct:,",
+		"ident:`a\\x41\\x4a\\x4B\\N\\n\\q\\a\\b\\e\\f\\r\\t\\v\\0`=aAJK\n\\q\a\b\x1b\f\r\t\v\x00", "punct:,", "ident:\"a\"\"b\"=a\"b", "punct:,", "heredoc:$h$ x $h$", "punct:,",
 		"word:a", "punct:<=>", "word:b", "punct:->", "word:c", "punct:,", "punct:\u2212", "comment:#! c",
 		"comment:/* a /* b */ */", "comment:// d", "string:\u2018s\u2019", "ident:\u201cid\u201d=id",
 	}
