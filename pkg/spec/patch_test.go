@@ -89,7 +89,7 @@ func TestAPatchThatChangesNothingIsRefused(t *testing.T) {
 func TestAPatchWithAMalformedShapeIsRefusedBeforeItIsApplied(t *testing.T) {
 	t.Parallel()
 	p := spec.PanelPatch{
-		Upsert: raws(stat("p_n", 0, 20, 6, 4), stat("p_n", 6, 20, 6, 4), stat("p_a", 0, 0, 12, 4), `[1]`, `{"title":"x"}`, `{"id":"p_x"`),
+		Upsert: raws(stat("p_n", 0, 20, 6, 4), `[1]`, stat("p_a", 0, 0, 12, 4), `{"title":"x"}`, `{"id":"p_x"`, stat("p_n", 6, 20, 6, 4)),
 		Delete: []string{"p_a", "p_b", "p_b"},
 		Layout: []spec.PanelPlacement{
 			{ID: "p_b", GridPos: json.RawMessage(`{"x":0,"y":0,"w":30,"h":4}`)},
@@ -100,10 +100,10 @@ func TestAPatchWithAMalformedShapeIsRefusedBeforeItIsApplied(t *testing.T) {
 	}
 	_, err := spec.ApplyPanelPatch(patchBase(t), p)
 	want := []spec.Issue{
-		schemaIssue("/upsert/3", "a panel must be a JSON object"),
-		schemaIssue("/upsert/4/id", "every upserted panel needs a non-empty string id"),
-		{Path: "/upsert/5", Code: spec.CodeMalformedJSON, Message: "invalid JSON near byte offset 11: unexpected end of JSON input"},
-		schemaIssue("/upsert/1", `panel "p_n" appears more than once in upsert`),
+		schemaIssue("/upsert/1", "a panel must be a JSON object"),
+		schemaIssue("/upsert/3/id", "every upserted panel needs a non-empty string id"),
+		{Path: "/upsert/4", Code: spec.CodeMalformedJSON, Message: "invalid JSON near byte offset 11: unexpected end of JSON input"},
+		schemaIssue("/upsert/5", `panel "p_n" appears more than once in upsert`),
 		schemaIssue("/delete/2", `panel "p_b" appears more than once in delete`),
 		schemaIssue("/layout/1", `panel "p_b" appears more than once in layout`),
 		schemaIssue("/delete/0", `panel "p_a" is both upserted and deleted`),

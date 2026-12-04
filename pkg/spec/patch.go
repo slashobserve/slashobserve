@@ -117,6 +117,7 @@ func patchShape(p PanelPatch) ([]panelEdit, []Issue) {
 	}
 	var issues []Issue
 	edits := make([]panelEdit, 0, len(p.Upsert))
+	upsertIDs := make([]string, len(p.Upsert))
 	for i, raw := range p.Upsert {
 		path := "/upsert/" + strconv.Itoa(i)
 		value, decodeIssues := decodeFragment(raw, path)
@@ -132,6 +133,7 @@ func patchShape(p PanelPatch) ([]panelEdit, []Issue) {
 		case id == "":
 			issues = append(issues, patchIssue(path+"/id", "every upserted panel needs a non-empty string id"))
 		default:
+			upsertIDs[i] = id
 			edits = append(edits, panelEdit{id: id, body: body})
 		}
 	}
@@ -139,7 +141,7 @@ func patchShape(p PanelPatch) ([]panelEdit, []Issue) {
 	for _, e := range edits {
 		upserted = append(upserted, e.id)
 	}
-	issues = append(issues, duplicateIDs("/upsert", upserted)...)
+	issues = append(issues, duplicateIDs("/upsert", upsertIDs)...)
 	issues = append(issues, duplicateIDs("/delete", p.Delete)...)
 	placed := make([]string, len(p.Layout))
 	for i, pl := range p.Layout {
@@ -190,6 +192,9 @@ func duplicateIDs(base string, ids []string) []Issue {
 	var issues []Issue
 	seen := make(map[string]bool, len(ids))
 	for i, id := range ids {
+		if id == "" {
+			continue
+		}
 		if seen[id] {
 			issues = append(issues, patchIssue(base+"/"+strconv.Itoa(i), "panel %q appears more than once in %s", id, base[1:]))
 		}
