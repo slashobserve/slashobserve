@@ -173,6 +173,7 @@ Details of the codes:
 - `folder_exists` is the same answer as creating a folder with that name, so apply never says what the folder holds.
   It also never files the dashboard anywhere else.
 - A folder you can see but not edit answers `forbidden_role`.
+- A dashboard you can no longer see answers `not_found`, the same as one that was deleted.
 
 ### Exit codes and output
 

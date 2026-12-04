@@ -596,9 +596,7 @@ func TestApplyRefusesWhatTheCallerCannotChange(t *testing.T) {
 
 	got := decode[applied](t, e.apply(t, admin, "Open/mine.json", board("Mine", "up")))
 	e.db.Exec(t, `UPDATE folders SET admins_only = true WHERE id = (SELECT folder_id FROM dashboards WHERE id = $1)`, got.DashboardID)
-	if rec := e.apply(t, editor, "Open/mine.json", board("Mine", "up + 1")); rec.Code == http.StatusOK {
-		t.Errorf("an editor saved into a dashboard hidden from them: %s", rec.Body)
-	}
+	wantError(t, e.apply(t, editor, "Open/mine.json", board("Mine", "up + 1")), http.StatusNotFound, provision.CodeNotFound, "the dashboard or its folder no longer exists")
 	if v := e.latest(t, got.DashboardID); v.Number != 1 {
 		t.Errorf("hidden dashboard version = %d", v.Number)
 	}
