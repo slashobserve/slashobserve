@@ -409,7 +409,10 @@ func variableReferenceName(text string) string {
 }
 
 func (b *panelBuild) usableVariable(name string) bool {
-	return name != "" && !b.c.droppedVars[name]
+	if name == "" || b.c.droppedVars[name] {
+		return false
+	}
+	return slices.ContainsFunc(b.c.vars, func(v *builtVar) bool { return v.v.Name == name })
 }
 
 func filterFieldsTransform(b *panelBuild, opts map[string]any, path string) (spec.Transform, bool) {

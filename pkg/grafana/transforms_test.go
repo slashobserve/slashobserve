@@ -122,3 +122,16 @@ func TestFieldTransformationsAreConvertedOrReported(t *testing.T) {
 			at:    map[string]string{"/panels/0/transform/0": `{"field":"a","format":"delimiter","paths":[{"alias":"y","path":"x"}],"type":"extractFields"}`}},
 	})
 }
+
+func TestATransformReadsOnlyAVariableTheDashboardKeeps(t *testing.T) {
+	t.Parallel()
+	raw := dashboardWith(t, `{"templating":{"list":[{"name":"fields","type":"custom","query":"a,b"},{"name":"n","type":"custom","query":"5"}]},
+		"panels":[{"id":1,"type":"table","title":"P","gridPos":{"x":0,"y":0,"w":6,"h":4},"datasource":{"type":"prometheus","uid":"p"},"targets":[{"refId":"A","expr":"up"}],"transformations":[
+		{"id":"filterFieldsByName","options":{"byVariable":true,"include":{"variable":"$fields"}}},
+		{"id":"filterFieldsByName","options":{"byVariable":true,"include":{"variable":"$nope"}}},
+		{"id":"limit","options":{"limitField":"$n"}},
+		{"id":"limit","options":{"limitField":"$nope"}}]}]}`)
+	runImports(t, []importCase{{name: "declared and undeclared variables", raw: raw,
+		lines: []string{"panels[0] table partial: Some transformations are not supported yet. [transformations[1].options.byVariable transformations[3].options.limitField]"},
+		at:    map[string]string{"/panels/0/transform": `[{"type":"filterFieldsByName","variable":"fields"},{"count":"${n}","type":"limit"}]`}}})
+}
