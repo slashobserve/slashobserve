@@ -488,10 +488,6 @@ func (b *panelBuild) leaf(path string, v any) {
 		if len(x) == 0 {
 			return
 		}
-	case map[string]any:
-		if len(x) == 0 {
-			return
-		}
 	}
 	if b.issues.covers(path) || b.recorded[scopedFullPath(b.n.path, path)] {
 		return
