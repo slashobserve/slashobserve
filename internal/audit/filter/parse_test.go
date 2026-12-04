@@ -94,6 +94,12 @@ func TestParseCompilesEveryFormToParameterisedSQL(t *testing.T) {
 		{`lucene:a && b || c`, FormLucene, "(((" + sqlf(fts, 1) + " AND " + sqlf(fts, 2) + ") OR " + sqlf(fts, 3) + "))", []any{"a", "b", "c"}, nil},
 		{`lucene:actor:(ana OR bo)`, FormLucene, "((" + actorOr(1) + " OR " + actorOr(2) + "))", []any{"ana", "bo"}, nil},
 		{`lucene:a and b`, FormLucene, "((" + sqlf(fts, 1) + " OR " + sqlf(fts, 2) + " OR " + sqlf(fts, 3) + "))", []any{"a", "and", "b"}, []string{`"and" is searched as text; did you mean "AND"?`}},
+		{`lucene:+a`, FormLucene, sqlf(fts, 1), []any{"a"}, nil},
+		{`lucene:a b c`, FormLucene, "((" + sqlf(fts, 1) + " OR " + sqlf(fts, 2) + " OR " + sqlf(fts, 3) + "))", []any{"a", "b", "c"}, nil},
+		{`lucene:action:[a\ b TO c]`, FormLucene, "COALESCE((action >= $1 AND action <= $2), false)", []any{"a b", "c"}, nil},
+		{`lucene:action:dash*`, FormLucene, "COALESCE(action ILIKE $1" + likeTail + ", false)", []any{"dash%"}, nil},
+		{`lucene:check\-it*`, FormLucene, "(search @@ to_tsquery('simple', $1))", []any{"'check-it':*"}, nil},
+		{`lucene:_exists_:agent_*`, FormLucene, "(agent_id IS NOT NULL OR agent_name IS NOT NULL)", nil, nil},
 		{`lucene:a ORR b OR c`, FormLucene, "((" + sqlf(fts, 1) + " OR " + sqlf(fts, 2) + " OR " + sqlf(fts, 3) + " OR " + sqlf(fts, 4) + "))", []any{"a", "ORR", "b", "c"}, []string{`"ORR" is searched as text; did you mean "OR"?`}},
 
 		{`{"query":{"term":{"status":404}}}`, FormDSL, "COALESCE((status = $1), false)", []any{int32(404)}, nil},
@@ -121,6 +127,9 @@ func TestParseCompilesEveryFormToParameterisedSQL(t *testing.T) {
 		{`{"query":{}}`, FormDSL, "", nil, nil},
 		{`{"query":{"multi_match":{"query":"x y","type":"phrase"}}}`, FormDSL, "(search @@ phraseto_tsquery('simple', $1))", []any{"x y"}, nil},
 		{`{"query":{"multi_match":{"query":"x","fields":["status"],"lenient":true}}}`, FormDSL, "false", nil, nil},
+		{`{"query":{"term":{"occurred_at":"2026-11-01"}}}`, FormDSL, "COALESCE((occurred_at >= $1 AND occurred_at < $2), false)", []any{day(1, 0), day(2, 0)}, nil},
+		{`{"query":{"multi_match":{"query":"x","fields":["action","action"]}}}`, FormDSL, "(COALESCE((action = $1), false))", []any{"x"}, nil},
+		{`{"query":{"query_string":{"query":"abc"}}}`, FormDSL, sqlf(fts, 1), []any{"abc"}, nil},
 		{`{"query":{"query_string":{"query":"*"}}}`, FormDSL, "true", nil, nil},
 		{`{"query":{"query_string":{"query":"dash\\.b*","fields":["action","action"]}}}`, FormDSL, "(COALESCE(action ILIKE $1" + likeTail + ", false))", []any{"dash.b%"}, nil},
 	}
@@ -134,6 +143,8 @@ func TestParseCompilesEveryFormToParameterisedSQL(t *testing.T) {
 
 func TestParseNamesTheBytesOfWhatIsWrong(t *testing.T) {
 	t.Parallel()
+	statusList := "kql:status:(" + strings.TrimSuffix(strings.Repeat("1 or ", maxClauses+1), " or ") + ")"
+	words := "lucene:" + strings.TrimSpace(strings.Repeat("a ", maxClauses+1))
 	cases := []struct {
 		query    string
 		pos, end int
@@ -179,6 +190,16 @@ func TestParseNamesTheBytesOfWhatIsWrong(t *testing.T) {
 		{`lucene:status:>`, 14, 15, `a comparison needs a value`},
 		{`lucene:status:>a*`, 15, 17, `a comparison cannot use wildcards in its value`},
 		{`lucene:status:)`, 14, 15, `unexpected ')'`},
+		{statusList, 4, len(statusList), `query too complex`},
+		{words, 7, len(words), `query too complex`},
+		{`lucene:a status:x`, 9, 17, `bad value "x" for status: a whole number is expected`},
+		{`lucene:da?h`, 7, 11, `query_string accepts only words and * wildcards here; operators, ? and other special characters are not supported`},
+		{`lucene:a AND /re/`, 13, 17, `regular expressions (/.../) are not supported`},
+		{`lucene:/a\/b/`, 7, 13, `regular expressions (/.../) are not supported`},
+		{`lucene:status:a\`, 15, 16, `a backslash needs a character after it`},
+		{`lucene:status:>a\`, 16, 17, `a backslash needs a character after it`},
+		{`lucene:status:["open TO 2]`, 15, 26, `missing the closing quote`},
+		{`lucene:_exists_:a?`, 7, 18, `unknown field "a?"; did you mean "id" or "ip"?`},
 		{`lucene:mid*dle`, 7, 14, `a wildcard in free text must be at the end of a word, as in check*; use field:*value to match inside a field`},
 
 		{`lucene:status:(1 OR x)`, 20, 21, `bad value "x" for status: a whole number is expected`},
@@ -191,6 +212,17 @@ func TestParseNamesTheBytesOfWhatIsWrong(t *testing.T) {
 		{`{"query":{"term":{"target":"/x"}}}`, 18, 26, `target needs a kind, as in dashboard/<id>`},
 		{`{"query":{"term":{"target":"dashboard/"}}}`, 18, 26, `target is missing an id after the /`},
 		{`{"query":{"term":{"occurred_at":"yesterday"}}}`, 18, 31, `bad value "yesterday" for occurred_at: a time such as 2026-11-01T10:00:00Z or a date such as 2026-11-01 is expected`},
+		{`{"query":{"` + strings.Repeat("k", 70) + `":{}}}`, 0, 87, `unsupported query clause "` + strings.Repeat("k", 60) + `..."; supported: ` + supportedClauses},
+		{`{"query":{"bool":{"must_not":{"term":{"status":"x"}}}}}`, 38, 46, `bad value "x" for status: a whole number is expected`},
+		{`{"query":{"terms":{"status":["x"]}}}`, 19, 27, `bad value "x" for status: a whole number is expected`},
+		{`{"query":{"match":{"action":{"x":1}}}}`, 29, 32, `unsupported key "x" in match on action; supported: query`},
+		{`{"query":{"term":1}}`, 0, 20, `term takes an object`},
+		{`{"query":{"terms":1}}`, 0, 21, `terms takes an object`},
+		{`{"query":{"range":1}}`, 0, 21, `range takes an object`},
+		{`{"query":{"wildcard":1}}`, 0, 24, `wildcard takes an object`},
+		{`{"query":{"bool":1}}`, 0, 20, `bool takes an object`},
+		{`{"query":{"multi_match":1}}`, 0, 27, `multi_match takes an object`},
+		{`{"a\/b":1}`, 0, 10, `unsupported key "a/b" in the query body; supported: query, aggs, aggregations, size`},
 		{`{"query":{"nope":{}}}`, 0, 21, `unsupported query clause "nope"; supported: ` + supportedClauses},
 		{`{"query":{"term":{"a":1},"terms":{}}}`, 0, 37, `a clause is an object with exactly one query type, such as bool or term`},
 		{`{"query":{"term":{"status":[1]}}}`, 18, 26, `term on status needs a text or number value`},

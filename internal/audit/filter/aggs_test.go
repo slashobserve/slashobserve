@@ -66,6 +66,14 @@ func TestAggregateWithoutBucketsReadsOneRowOfMetrics(t *testing.T) {
 	if err != nil || !strings.Contains(count.SQL, "row_number() OVER (ORDER BY matched.k1 DESC)") || count.Args[2] != defaultSize {
 		t.Errorf("terms by key = %s %v, %v", count.SQL, count.Args, err)
 	}
+	byCount, err := mustParse(t, `{"aggs":{"t":{"terms":{"field":"action","order":{"_count":"desc"}}}}}`).Aggregate(window)
+	if err != nil || !strings.Contains(byCount.SQL, "row_number() OVER (ORDER BY count(*) DESC, matched.k1)") {
+		t.Errorf("terms by count = %s, %v", byCount.SQL, err)
+	}
+	counted, err := mustParse(t, `{"aggs":{"c":{"count":{}}}}`).Aggregate(window)
+	if want := "WITH matched AS (SELECT 1 AS one FROM audit_events WHERE occurred_at >= $1 AND occurred_at < $2) SELECT count(*)::double precision AS doc_count, count(*)::double precision FROM matched LIMIT $3"; err != nil || counted.SQL != want {
+		t.Errorf("count alone = %s, %v", counted.SQL, err)
+	}
 	daily, err := mustParse(t, `{"aggs":{"h":{"date_histogram":{"calendar_interval":"day","time_zone":"utc"}}}}`).Aggregate(window)
 	if err != nil || daily.Args[2] != 86400.0 || !strings.Contains(daily.SQL, "occurred_at, $4::timestamptz)") {
 		t.Errorf("daily = %s %v, %v", daily.SQL, daily.Args, err)
@@ -105,6 +113,7 @@ func TestAggregationsOutsideWhatTheSQLCanAnswerAreRefused(t *testing.T) {
 		{agg(`{"terms":{"field":"status","order":[]}}`), 9, 12, `terms order must be one of _count or _key with asc or desc`},
 		{agg(`{"terms":{"field":"status","shard_size":1}}`), 40, 52, `unsupported key "shard_size" in terms x; supported: field, size, order, min_doc_count`},
 		{agg(`{"avg":{"field":"action"}}`), 9, 12, `avg needs a numeric field such as duration_ms, not action`},
+		{agg(`{"percentiles":{"field":"action"}}`), 9, 12, `percentiles needs a numeric field such as duration_ms, not action`},
 		{agg(`{"sum":{"field":"actor_email"}}`), 9, 12, `sum "x" needs a field with values to group by, not actor_email`},
 		{agg(`{"percentiles":{"field":"status","percents":[]}}`), 9, 12, `percents must be a list of 1 to 20 numbers between 0 and 100`},
 		{agg(`{"percentiles":{"field":"status","percents":[101]}}`), 9, 12, `percents must be a list of 1 to 20 numbers between 0 and 100`},
