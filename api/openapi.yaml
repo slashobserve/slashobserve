@@ -2720,7 +2720,8 @@ components:
           type: array
           items:
             type: array
-            items: {}
+            items:
+              nullable: true
         attributes:
           type: array
           items:
@@ -2742,7 +2743,8 @@ components:
           type: array
           items:
             type: array
-            items: {}
+            items:
+              nullable: true
         truncated:
           type: boolean
     Author:

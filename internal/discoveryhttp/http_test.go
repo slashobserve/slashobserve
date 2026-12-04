@@ -71,6 +71,7 @@ func (s store) Discover(ctx context.Context, req datasource.DiscoverRequest) (*d
 		return &datasource.Catalog{Labels: []string{"http.route"}, Sample: &datasource.Frame{Fields: []datasource.Field{
 			{Name: "service", Type: datasource.FieldString, Values: []any{"checkout"}},
 			{Name: "span", Type: datasource.FieldString, Values: []any{"GET /cart"}},
+			{Name: "error", Type: datasource.FieldString, Values: []any{nil}},
 		}}}, nil
 	case req.Kind == datasource.DiscoverTables:
 		tables := make([]datasource.Table, 3)
@@ -82,8 +83,8 @@ func (s store) Discover(ctx context.Context, req datasource.DiscoverRequest) (*d
 		return &datasource.Catalog{Columns: []datasource.Column{{Name: "Timestamp", Type: "DateTime64(9)"}, {Name: "Body", Type: "String"}}}, nil
 	}
 	return &datasource.Catalog{Sample: &datasource.Frame{Fields: []datasource.Field{
-		{Name: "Body", Type: datasource.FieldString, Values: []any{"a", "b", "c"}},
-		{Name: "At", Type: datasource.FieldTime, Values: []any{time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), 2.5, true}},
+		{Name: "Body", Type: datasource.FieldString, Values: []any{"a", "b", "c", "d"}},
+		{Name: "At", Type: datasource.FieldTime, Values: []any{time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), 2.5, true, nil}},
 	}}}, nil
 }
 
@@ -197,9 +198,9 @@ func TestSchemaAndSampleAnswerWhatTheAgentToolsRead(t *testing.T) {
 		{"ch/schema", `{"tables":[{"name":"t0","kind":"table"},{"name":"t1","kind":"table"},{"name":"t2","kind":"table"}],"truncated":false}`},
 		{"ch/schema?offset=2", `{"tables":[{"name":"t2","kind":"table"}],"truncated":false}`},
 		{"ch/schema?table=logs", `{"table":"logs","columns":[{"name":"Timestamp","type":"DateTime64(9)"},{"name":"Body","type":"String"}],"truncated":false}`},
-		{"traces/schema", `{"datasource":"traces","columns":["service","span"],"rows":[["checkout","GET /cart"]],"attributes":["http.route"]}`},
+		{"traces/schema", `{"datasource":"traces","columns":["service","span","error"],"rows":[["checkout","GET /cart",null]],"attributes":["http.route"]}`},
 		{"ch/sample?table=logs&limit=2", `{"table":"logs","columns":["Body","At"],"rows":[["a","2026-01-02T03:04:05Z"],["b",2.5]]}`},
-		{"logs/sample", `{"table":"","columns":["Body","At"],"rows":[["a","2026-01-02T03:04:05Z"],["b",2.5],["c",true]]}`},
+		{"logs/sample", `{"table":"","columns":["Body","At"],"rows":[["a","2026-01-02T03:04:05Z"],["b",2.5],["c",true],["d",null]]}`},
 	} {
 		status, body, _ := e.get(t.Context(), auth.RoleViewer, tc.path)
 		var want map[string]any
