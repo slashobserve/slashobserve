@@ -23,6 +23,7 @@ import {
   normalizeMultiSelection,
   optionTexts,
   resolveSelections,
+  sortSelections,
   splitVars,
   unknownValues,
   valuesRange,
@@ -160,6 +161,109 @@ describe("resolveSelections", () => {
       { parents: {}, parentsReady: true },
       { parents: { ds: ["prom"] }, parentsReady: true },
       { parents: { ds: ["prom"] }, parentsReady: false },
+    ])
+  })
+})
+
+describe("resolveSelections without saved defaults", () => {
+  const bare: Variable[] = [
+    { name: "text", type: "textbox" },
+    { name: "every", type: "interval", options: [] },
+    { name: "step", type: "interval", options: ["1m", "5m"], default: "2m" },
+    { name: "filters", type: "adhoc", datasource: "prom" },
+    { name: "keys", type: "groupby", datasource: "prom" },
+    { name: "ds", type: "datasource", datasourceType: "prometheus" },
+    {
+      name: "picked",
+      type: "datasource",
+      datasourceType: "loki",
+      default: "x",
+    },
+    {
+      name: "both",
+      type: "custom",
+      options: ["a", "b"],
+      multi: true,
+      default: ["a", ALL],
+    },
+  ]
+
+  it("leaves a variable unset when nothing is saved, chosen or loaded", () => {
+    expect(
+      resolveSelections(bare, {}, { ds: [], picked: ["loki-a"] }).selections
+    ).toEqual({
+      text: [""],
+      step: ["1m"],
+      picked: ["loki-a"],
+      both: [ALL],
+    })
+  })
+
+  it("drops address values that name no filter, key or option", () => {
+    expect(
+      resolveSelections(
+        bare,
+        { filters: ["nonsense"], keys: ["1bad"], every: ["5m"] },
+        { ds: [] }
+      ).selections
+    ).toMatchObject({ text: [""], step: ["1m"] })
+    expect(
+      resolveSelections(bare, { filters: ["nonsense"] }, {}).selections
+    ).not.toHaveProperty("filters")
+  })
+
+  it("keeps a saved filter or key cleared when the address clears it", () => {
+    const saved: Variable[] = [
+      {
+        name: "filters",
+        type: "adhoc",
+        datasource: "prom",
+        default: [{ key: "job", operator: "=", value: "api" }],
+      },
+      { name: "keys", type: "groupby", datasource: "prom", default: ["pod"] },
+    ]
+    expect(
+      resolveSelections(saved, { filters: ["nonsense"], keys: ["1bad"] }, {})
+        .selections
+    ).toEqual({ filters: [""], keys: [""] })
+  })
+
+  it("lists only the interval's own options without auto", () => {
+    expect(
+      resolveSelections(
+        [{ name: "step", type: "interval", options: ["1m"] }],
+        { step: [AUTO] },
+        {}
+      ).selections
+    ).toEqual({ step: ["1m"] })
+  })
+
+  it.each(["filters", "keys"])(
+    "forgets %s when it has no saved value to keep off",
+    (name) => {
+      expect(applyVariableChange(bare, { [name]: ["v"] }, name, [])).toEqual({})
+    }
+  )
+
+  it("shows plain custom options without separate texts", () => {
+    expect(
+      variableDisplay(
+        { name: "c", type: "custom", options: ["a", "b"] },
+        {
+          data: undefined,
+          last: undefined,
+          parentKey: "{}",
+          isError: false,
+          isFetching: false,
+        }
+      ).shown
+    ).toEqual({ values: ["a", "b"], truncated: false })
+  })
+
+  it("sorts selections by name", () => {
+    expect(Object.entries(sortSelections({ b: ["1"], a: ["2"] }))).toEqual([
+      ["a", ["2"]],
+      ["b", ["1"]],
     ])
   })
 })
@@ -316,6 +420,7 @@ describe("variableDisplay", () => {
           truncated: true,
         },
         { ...state, variable: must(variables[3]), selected: ["x"] },
+        { ...state, variable: must(variables[2]), selected: ["prod"] },
       ])
     ).toEqual([{ name: "env", label: "env", values: ["qa"] }])
   })
