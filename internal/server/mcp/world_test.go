@@ -35,6 +35,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/internal/proposals"
+	"github.com/slashobserve/slashobserve/internal/public"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/runsession"
@@ -215,7 +216,7 @@ func newWorld(t *testing.T, o options) *world {
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(people), revisions.WithAccess(access), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dash))
 	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: publicURL, InstanceID: instanceID, Logger: logger})
 	sess := &sessions{Service: runsession.New(runsession.Config{DB: d.DB, Runs: runs, Claims: cl, Builds: dash, Dashboards: dash, Statuses: registry, Datasources: registry, Steps: cl, Logger: logger})}
-	deps := tools.Deps{Datasources: registry, Runner: runner, Dashboards: dash, Proposals: props, Folders: access, Activity: activity.NewStore(d.DB, access), Claims: cl, RunSessions: sess.Service, PublicURL: publicURL, Logger: logger}
+	deps := tools.Deps{Datasources: registry, Runner: runner, Dashboards: dash, Proposals: props, Folders: access, Activity: activity.NewStore(d.DB, access), Claims: cl, RunSessions: sess.Service, PublicLinks: public.New(d.DB, access, dash, registry, publicURL, logger), PublicURL: publicURL, Logger: logger}
 	if o.noRunner {
 		deps.Runner = nil
 	}

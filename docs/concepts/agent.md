@@ -526,10 +526,10 @@ The server checks the requester once more when the build commits, and the reques
 
 ### Tools in a run
 
-The server has 128 tools: MCP clients get 123, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
+The server has 130 tools: MCP clients get 125, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
 A run offers 93 of them in a new-dashboard or revision request, 94 in an investigation and 62 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 129 tools, MCP clients outside a run still get 123 and an investigation offers 95.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 131 tools, MCP clients outside a run still get 125 and an investigation offers 95.
 Those are an Admin's counts: inside a run each tool needs the same role as over MCP, except `save_finding`, and a run session does not list a tool above the requester's role.
 
 - Reads are offered in every run.
@@ -557,7 +557,7 @@ Anything else is refused with `out_of_scope` and a message that names where the 
 Reads of private or Admin-only content, such as another chat or the audit trail, keep what the run writes afterwards visible only to the requester and Admins.
 Such a run cannot create, rename or move a folder, an observation, a dashboard or a saved search into a place others read; that is refused with `restricted_answer`.
 
-The other 30 tools are left out of every run, each for a reason:
+The other 32 tools are left out of every run, each for a reason:
 
 - `claim_run`, `report_run`, `finish_run`, `release_run` and `get_run_brief`: a run token works a run and never claims one.
 - `claim_draft` and `finish_draft`: only the server's own agent takes query drafts, over its claim connection.
@@ -573,6 +573,7 @@ The other 30 tools are left out of every run, each for a reason:
 - `save_run_answer`: a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer.
 - `run_dashboard_health`: it checks every dashboard of the workspace, far outside what one run is about.
 - `show_panel`: it draws a chart in an MCP Apps host, which a run does not have.
+- `create_public_link` and `list_public_links`: a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does.
 
 [MCP](../use/mcp.md) lists each with its role.
 `list_observations` and `get_observation` are offered to the built-in agent in every run, so it can read the observations that earlier answers were saved into, as the person who asked and only the ones they may open.

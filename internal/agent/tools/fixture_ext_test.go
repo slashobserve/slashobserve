@@ -44,6 +44,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/livetext"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
+	"github.com/slashobserve/slashobserve/internal/public"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/queryproxy/proxyhttp"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -268,6 +269,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		DraftBudget:    draftbudget.New(d.DB),
 		MCPSources:     inboundmcp.New(inboundmcp.Deps{DB: d.DB, Key: sealed.Key(strings.Repeat("k", 32)), Logger: logger}),
 		SharePreview:   previewShare(th, answers),
+		PublicLinks:    public.New(d.DB, access, dash, registry, publicURL, logger, public.WithRCAs(obs), public.WithVariableOptions(proxy)),
 		PublicURL:      publicURL,
 		Logger:         logger,
 	}

@@ -9,6 +9,8 @@ dashboards-id-public-links:
   get:
     operationId: listPublicLinks
     x-audit: { none: "list read; lists are not recorded", target: { kind: dashboard, id: path.id } }
+    x-surfaces:
+      mcp: [list_public_links]
     summary: List the public links of a dashboard.
     description: >-
       Lists at most 100 links, newest first.
@@ -48,6 +50,8 @@ dashboards-id-public-links:
   post:
     operationId: createPublicLink
     x-audit: { action: public_link.create, target: { kind: dashboard, id: path.id } }
+    x-surfaces:
+      mcp: [create_public_link]
     summary: Create a public link that opens the dashboard read-only without sign-in.
     description: >-
       Needs Manage on the dashboard's folder, because the link widens access beyond the folder's permission list; service-account keys with that level may call it too.

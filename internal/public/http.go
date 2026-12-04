@@ -43,7 +43,7 @@ type creatorJSON struct {
 	Name string `json:"name"`
 }
 
-type linkJSON struct {
+type LinkJSON struct {
 	ID             string              `json:"id"`
 	Prefix         string              `json:"prefix"`
 	Label          string              `json:"label"`
@@ -60,11 +60,11 @@ type linkJSON struct {
 }
 
 type listJSON struct {
-	PublicLinks []linkJSON `json:"public_links"`
+	PublicLinks []LinkJSON `json:"public_links"`
 }
 
 type createdJSON struct {
-	Link  linkJSON `json:"link"`
+	Link  LinkJSON `json:"link"`
 	Token string   `json:"token"`
 	URL   string   `json:"url"`
 }
@@ -118,9 +118,9 @@ func (h *Handler) list(c *gin.Context) {
 		h.fail(c, "list public links", err)
 		return
 	}
-	body := listJSON{PublicLinks: make([]linkJSON, 0, len(found))}
+	body := listJSON{PublicLinks: make([]LinkJSON, 0, len(found))}
 	for _, link := range found {
-		body.PublicLinks = append(body.PublicLinks, linkJSONOf(link))
+		body.PublicLinks = append(body.PublicLinks, link.JSON())
 	}
 	c.JSON(http.StatusOK, body)
 }
@@ -152,7 +152,7 @@ func (h *Handler) create(c *gin.Context) {
 	}
 	h.logger.InfoContext(ctx, "created a public link", slog.String("actor_id", caller.ID), slog.String("dashboard_id", created.Link.DashboardID), slog.String("public_link_id", created.Link.ID))
 	c.Header("Location", "/api/v1/dashboards/"+created.Link.DashboardID+"/public-links/"+created.Link.ID)
-	c.JSON(http.StatusCreated, createdJSON{Link: linkJSONOf(created.Link), Token: created.Token, URL: created.URL})
+	c.JSON(http.StatusCreated, createdJSON{Link: created.Link.JSON(), Token: created.Token, URL: created.URL})
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -201,12 +201,12 @@ func (h *Handler) view(c *gin.Context) {
 	c.JSON(http.StatusOK, body)
 }
 
-func linkJSONOf(link Link) linkJSON {
+func (link Link) JSON() LinkJSON {
 	selections := link.Selections
 	if selections == nil {
 		selections = map[string][]string{}
 	}
-	return linkJSON{
+	return LinkJSON{
 		ID:             link.ID,
 		Prefix:         link.Prefix,
 		Label:          link.Label,
@@ -282,7 +282,7 @@ func (h *Handler) fail(c *gin.Context, action string, err error) {
 	httpapi.AbortError(c, http.StatusInternalServerError, "internal", "internal error")
 }
 
-type rcaLinkJSON struct {
+type RCALinkJSON struct {
 	ID           string     `json:"id"`
 	Revision     int        `json:"revision"`
 	Prefix       string     `json:"prefix"`
@@ -295,11 +295,11 @@ type rcaLinkJSON struct {
 }
 
 type rcaLinksJSON struct {
-	PublicLinks []rcaLinkJSON `json:"public_links"`
+	PublicLinks []RCALinkJSON `json:"public_links"`
 }
 
 type createdRCAJSON struct {
-	Link  rcaLinkJSON `json:"link"`
+	Link  RCALinkJSON `json:"link"`
 	Token string      `json:"token"`
 	URL   string      `json:"url"`
 }
@@ -321,8 +321,8 @@ type publicRCAJSON struct {
 	SupersededBy     *int            `json:"superseded_by"`
 }
 
-func rcaLinkJSONOf(link RCALink) rcaLinkJSON {
-	return rcaLinkJSON{
+func (link RCALink) JSON() RCALinkJSON {
+	return RCALinkJSON{
 		ID:           link.ID,
 		Revision:     link.Revision,
 		Prefix:       link.Prefix,
@@ -352,9 +352,9 @@ func (h *Handler) listRCALinks(c *gin.Context) {
 		h.fail(c, "list RCA public links", err)
 		return
 	}
-	body := rcaLinksJSON{PublicLinks: make([]rcaLinkJSON, len(found))}
+	body := rcaLinksJSON{PublicLinks: make([]RCALinkJSON, len(found))}
 	for i, link := range found {
-		body.PublicLinks[i] = rcaLinkJSONOf(link)
+		body.PublicLinks[i] = link.JSON()
 	}
 	c.JSON(http.StatusOK, body)
 }
@@ -393,7 +393,7 @@ func (h *Handler) createRCALink(c *gin.Context) {
 	}
 	h.logger.InfoContext(ctx, "created an RCA public link", slog.String("actor_id", caller.ID), slog.String("observation_id", id.String()), slog.Int("revision", revision), slog.String("public_link_id", created.Link.ID))
 	c.Header("Location", "/api/v1/observations/"+id.String()+"/public-links/"+created.Link.ID)
-	c.JSON(http.StatusCreated, createdRCAJSON{Link: rcaLinkJSONOf(created.Link), Token: created.Token, URL: created.URL})
+	c.JSON(http.StatusCreated, createdRCAJSON{Link: created.Link.JSON(), Token: created.Token, URL: created.URL})
 }
 
 func (h *Handler) removeRCALink(c *gin.Context) {

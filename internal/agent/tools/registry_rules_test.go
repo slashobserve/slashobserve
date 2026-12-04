@@ -151,10 +151,11 @@ func TestToolsLeftOutOfRuns(t *testing.T) {
 	t.Parallel()
 	want := []string{
 		"apply_suggested_change", "cancel_run", "claim_draft", "claim_run", "conclude_run", "continue_run",
-		"create_comment", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft", "finish_run",
-		"get_run_brief", "make_dashboard", "merge_proposal", "preview_share_answer", "release_run", "reopen_comment",
-		"reply_to_comment", "report_run", "rerun_run", "resolve_comment", "restore_dashboard_version", "retry_run",
-		"run_dashboard_health", "save_run_answer", "set_chat_scope", "share_answer", "show_panel", "start_run",
+		"create_comment", "create_public_link", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft",
+		"finish_run", "get_run_brief", "list_public_links", "make_dashboard", "merge_proposal", "preview_share_answer",
+		"release_run", "reopen_comment", "reply_to_comment", "report_run", "rerun_run", "resolve_comment",
+		"restore_dashboard_version", "retry_run", "run_dashboard_health", "save_run_answer", "set_chat_scope",
+		"share_answer", "show_panel", "start_run",
 	}
 	if got := slices.Sorted(maps.Keys(leftOutOfRuns)); !slices.Equal(got, want) {
 		t.Errorf("left out of runs = %v\nwant %v", got, want)

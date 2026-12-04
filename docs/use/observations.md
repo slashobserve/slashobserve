@@ -531,7 +531,9 @@ No MCP tool deletes anything, so an agent cannot withdraw a revision.
 
 A public link shows one revision of an RCA read-only to anyone who has it, with no sign-in.
 Making one is a person's decision, as it is for a dashboard (see [Public links](public-links.md)).
-No agent or MCP tool creates, lists or revokes an RCA link, and `observe o` has no verb for it.
+A connected MCP client or a key with Manage on the folder creates and lists them with `create_public_link` and `list_public_links`, which take `observation_id` and `revision`.
+No MCP tool revokes one, and an agent working a run never makes one.
+`observe o` has no verb for it.
 
 ### Share a revision in the web app
 
