@@ -8,12 +8,7 @@ import (
 
 func TestTheDocumentIsLoadedOnceAndShared(t *testing.T) {
 	t.Parallel()
-	first := apitest.Load(t)
-	second, err := apitest.Document(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first != second {
-		t.Fatal("Document loaded the contract twice")
+	if second, err := apitest.Document(t.Context()); err != nil || apitest.Load(t) != second {
+		t.Fatalf("Document loaded the contract twice or failed: %v", err)
 	}
 }
