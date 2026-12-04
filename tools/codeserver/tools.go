@@ -40,6 +40,7 @@ func (c *Code) ListDir(ctx context.Context, rel string) (string, error) {
 	if err != nil {
 		return "", c.explain(ctx, rel, err)
 	}
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return e.Name() == ".git" })
 	if len(entries) == 0 {
 		return "(empty directory)", nil
 	}

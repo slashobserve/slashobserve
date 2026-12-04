@@ -173,3 +173,14 @@ func TestClipKeepsWholeRunes(t *testing.T) {
 		}
 	}
 }
+
+func TestAListingNeverNamesTheGitDirectory(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	code, _ := flat(t, map[string]string{".git/HEAD": "ref", "a.go": "", "sub/.git/HEAD": "ref"})
+	for dir, want := range map[string]string{".": "a.go\nsub/\n", "sub": "(empty directory)"} {
+		if got, err := code.ListDir(ctx, dir); err != nil || got != want {
+			t.Errorf("ListDir(%s) = %q, %v; want %q", dir, got, err, want)
+		}
+	}
+}
