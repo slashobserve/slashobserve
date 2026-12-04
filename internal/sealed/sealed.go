@@ -44,9 +44,7 @@ func (k Key) Seal(purpose string, id pgtype.UUID, plain []byte) ([]byte, error) 
 		return nil, err
 	}
 	nonce := make([]byte, aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, fmt.Errorf("secret nonce: %w", err)
-	}
+	_, _ = rand.Read(nonce)
 	return aead.Seal(nonce, nonce, plain, id.Bytes[:]), nil
 }
 
