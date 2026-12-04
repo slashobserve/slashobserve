@@ -4,7 +4,8 @@ const notBuilt = "notBuilt"
 
 const (
 	noDelete             = "No MCP tool deletes anything"
-	peoplesDecisions     = "No agent, MCP tool or key touches a webhook, approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
+	peoplesDecisions     = "No agent, MCP tool or key approves or disconnects an MCP client, manages a Grafana connection, or asks for or decides read access to a datasource; those are people's decisions."
+	webhooksAdminOnly    = "Only an Admin manages webhooks, signed in or with an Admin service-account key; no agent or MCP tool reads or changes one."
 	mcpSources           = "MCP sources are an Admin's decision: no agent or tool registers, changes, discovers, deletes or approves them"
 	publicRoutes         = "Only `public.Handler` and `proxyhttp.PublicData` register on `/api/v1/public` (no session, `Cache-Control: no-store`, the path token as the only credential)."
 	authOutside          = "Register every `/api/v1` route except `/auth/*` and `/public/*` through `auth.Routes`"
@@ -49,7 +50,7 @@ var exceptions = map[string]missing{
 	"DELETE /threads/{thread_id}/share":                               {mcp: notBuilt},
 	"DELETE /users/{id}":                                              {mcp: noDelete, cli: notBuilt},
 	"DELETE /users/{id}/sessions":                                     {mcp: noDelete, cli: notBuilt},
-	"DELETE /webhooks/{id}":                                           {mcp: peoplesDecisions},
+	"DELETE /webhooks/{id}":                                           {mcp: webhooksAdminOnly},
 	"GET /agent":                                                      {mcp: notBuilt},
 	"GET /agents":                                                     {mcp: notBuilt, cli: notBuilt},
 	"GET /agents/runs":                                                {mcp: notBuilt, cli: notBuilt},
@@ -124,8 +125,8 @@ var exceptions = map[string]missing{
 	"GET /stars":                                                      {cli: starsKeys},
 	"GET /teams":                                                      {mcp: notBuilt},
 	"GET /users":                                                      {mcp: notBuilt},
-	"GET /webhooks":                                                   {mcp: peoplesDecisions},
-	"GET /webhooks/{id}/deliveries":                                   {mcp: peoplesDecisions},
+	"GET /webhooks":                                                   {mcp: webhooksAdminOnly},
+	"GET /webhooks/{id}/deliveries":                                   {mcp: webhooksAdminOnly},
 	"PATCH /datasources/{uid}":                                        {mcp: notBuilt},
 	"PATCH /grafana/{id}":                                             {mcp: peoplesDecisions, cli: peoplesDecisions},
 	"PATCH /mcp-sources/{uid}":                                        {mcp: mcpSources},
@@ -133,7 +134,7 @@ var exceptions = map[string]missing{
 	"PATCH /prompts/{id}":                                             {mcp: notBuilt, cli: notBuilt},
 	"PATCH /service-accounts/{id}":                                    {mcp: notBuilt, cli: keysCannotManageKeys},
 	"PATCH /users/{id}":                                               {mcp: notBuilt, cli: notBuilt},
-	"PATCH /webhooks/{id}":                                            {mcp: peoplesDecisions},
+	"PATCH /webhooks/{id}":                                            {mcp: webhooksAdminOnly},
 	"POST /auth/logout":                                               {mcp: authOutside, cli: authOutside},
 	"POST /chats/{id}/pins":                                           {mcp: notBuilt, cli: pinsKeys},
 	"POST /dashboards":                                                {cli: notBuilt},
@@ -182,10 +183,10 @@ var exceptions = map[string]missing{
 	"POST /threads/{thread_id}/read":                                  {mcp: notBuilt, cli: notBuilt},
 	"POST /users/{id}/deactivate":                                     {mcp: notBuilt, cli: notBuilt},
 	"POST /users/{id}/reactivate":                                     {mcp: notBuilt, cli: notBuilt},
-	"POST /webhooks":                                                  {mcp: peoplesDecisions},
-	"POST /webhooks/{id}/secret":                                      {mcp: peoplesDecisions},
-	"POST /webhooks/{id}/skip":                                        {mcp: peoplesDecisions},
-	"POST /webhooks/{id}/test":                                        {mcp: peoplesDecisions},
+	"POST /webhooks":                                                  {mcp: webhooksAdminOnly},
+	"POST /webhooks/{id}/secret":                                      {mcp: webhooksAdminOnly},
+	"POST /webhooks/{id}/skip":                                        {mcp: webhooksAdminOnly},
+	"POST /webhooks/{id}/test":                                        {mcp: webhooksAdminOnly},
 	"PUT /chats/{id}/queued-turn":                                     {mcp: notBuilt, cli: notBuilt},
 	"PUT /dashboards/{id}/star":                                       {cli: starsKeys},
 	"PUT /folders/{id}/permissions":                                   {mcp: notBuilt},
