@@ -70,6 +70,21 @@ func TestPutSweepsExpiredEntriesAndEvictsTheLeastRecentlyUsed(t *testing.T) {
 	if got := keys(c, "a", "c", "huge"); len(got) != 2 {
 		t.Errorf("an entry over maxCost was stored or evicted others: %v", got)
 	}
+	c.Put("full", 1, 5)
+	if got := keys(c, "a", "c", "full"); len(got) != 1 || got[0] != "full" {
+		t.Errorf("an entry costing exactly maxCost: held %v, want [full]", got)
+	}
+}
+
+func TestPutSweepsAnEntryTheMomentItsTTLEnds(t *testing.T) {
+	t.Parallel()
+	c, clk := newCache(time.Minute, 10)
+	c.Put("a", 1, 1)
+	clk.t = clk.t.Add(time.Minute)
+	c.Put("b", 2, 1)
+	if c.cost != 1 || len(c.items) != 1 || c.items["b"] == nil {
+		t.Errorf("after the ttl: cost %d items %d", c.cost, len(c.items))
+	}
 }
 
 func TestAZeroTTLKeepsEntriesUntilTheCostBound(t *testing.T) {

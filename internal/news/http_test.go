@@ -116,19 +116,22 @@ func TestAFailedFeedFetchAnswersAFixedMessage(t *testing.T) {
 
 func TestTheNewsURLIsRequiredAndKeysAreRefused(t *testing.T) {
 	t.Parallel()
+	longest := "https://a.example/" + strings.Repeat("x", 2000-len("https://a.example/"))
 	cases := []struct {
-		kind   auth.PrincipalKind
-		target string
-		status int
+		kind    auth.PrincipalKind
+		target  string
+		status  int
+		fetched string
 	}{
-		{auth.KindUser, "/api/v1/news", 400},
-		{auth.KindUser, newsPath("https://a.example/" + strings.Repeat("x", 2000)), 400},
-		{auth.KindServiceAccount, newsPath(feedURL), 403},
+		{auth.KindUser, "/api/v1/news", 400, ""},
+		{auth.KindUser, newsPath(longest + "x"), 400, ""},
+		{auth.KindUser, newsPath(longest), 502, longest},
+		{auth.KindServiceAccount, newsPath(feedURL), 403, ""},
 	}
 	for _, c := range cases {
 		f := &fakeFetcher{}
-		if w, _ := serve(t, f, c.kind, c.target, false); w.Code != c.status || f.got.URL != "" {
-			t.Errorf("%s: %d, fetched %q", c.kind, w.Code, f.got.URL)
+		if w, _ := serve(t, f, c.kind, c.target, false); w.Code != c.status || f.got.URL != c.fetched {
+			t.Errorf("%s %d bytes: %d, fetched %d bytes", c.kind, len(c.target), w.Code, len(f.got.URL))
 		}
 	}
 }

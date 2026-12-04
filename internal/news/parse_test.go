@@ -28,6 +28,7 @@ func TestAnRSSFeedIsReadIntoPlainItemsWithSafeLinks(t *testing.T) {
 <item><title>Outage</title><link>/incidents/1</link><pubDate>Tue, 10 Mar 2026 14:30:00 EST</pubDate><description>&lt;p&gt;Checkout&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;p&gt;is down&lt;/p&gt;</description></item>
 <item><title>GUID link</title><guid>https://status.example.com/2</guid><dc:date>2026-03-11T08:00:00+02:00</dc:date><content:encoded>Full &lt;br/&gt;text</content:encoded></item>
 <item><title>Not a permalink</title><guid isPermaLink="false">https://status.example.com/3</guid><pubDate>11 Mar 26 09:15 GMT</pubDate></item>
+<item><title>Plain http</title><link>http://status.example.com/4</link></item>
 <item><title>Script link</title><link>javascript:alert(1)</link><link>ignored</link></item>
 <item><title></title><description>Only a summary</description><link>https://someone@status.example.com/</link></item>
 <item><title></title><description></description></item>
@@ -41,6 +42,7 @@ func TestAnRSSFeedIsReadIntoPlainItemsWithSafeLinks(t *testing.T) {
 		{Title: "Outage", Link: str("https://status.example.com/incidents/1"), Published: at("2026-03-10T19:30:00Z"), Summary: "Checkout is down"},
 		{Title: "GUID link", Link: str("https://status.example.com/2"), Published: at("2026-03-11T06:00:00Z"), Summary: "Full text"},
 		{Title: "Not a permalink", Published: at("2026-03-11T09:15:00Z")},
+		{Title: "Plain http", Link: str("http://status.example.com/4")},
 		{Title: "Script link"},
 		{Title: "Untitled", Summary: "Only a summary"},
 		{Title: "Bad date"},
@@ -110,11 +112,44 @@ func TestAFeedIsCappedAtFiftyItemsAndLongTextIsTruncated(t *testing.T) {
 			t.Errorf("title has %d runes: %q", n, feed.Title[len(feed.Title)-10:])
 		}
 	}
-	if got := safeLink("https://x.example/"+strings.Repeat("a", 2000), nil); got != nil {
-		t.Errorf("an over-long link was kept")
+	longest := "https://x.example/" + strings.Repeat("a", 2000-len("https://x.example/"))
+	for _, c := range []struct {
+		raw  string
+		kept bool
+	}{
+		{longest, true},
+		{longest + "a", false},
+		{"http://[::1", false},
+	} {
+		if got := safeLink(c.raw, nil); (got != nil) != c.kept || got != nil && *got != c.raw {
+			t.Errorf("safeLink(%d bytes) kept %t, want %t", len(c.raw), got != nil, c.kept)
+		}
 	}
-	if got := safeLink("http://[::1", nil); got != nil {
-		t.Errorf("an unparsable link was kept")
+}
+
+func TestPlainTextBreaksWordsOnlyAtBlockTags(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in    string
+		limit int
+		want  string
+	}{
+		{"a<br>b", 10, "a b"},
+		{"a<br/>b", 10, "a b"},
+		{"a<p>b</p>c", 10, "a b c"},
+		{"a<li>b</li>c", 10, "a b c"},
+		{"a<div>b</div>c", 10, "a b c"},
+		{"Re<b>lea</b><i>se</i>", 10, "Release"},
+		{"</script>shown", 10, "shown"},
+		{"<style>p{}</style>shown", 10, "shown"},
+		{"abcde", 5, "abcde"},
+		{"abcdef", 5, "abcd…"},
+		{"abc defg", 5, "abc…"},
+	}
+	for _, c := range cases {
+		if got := plainText(c.in, c.limit); got != c.want {
+			t.Errorf("plainText(%q, %d) = %q, want %q", c.in, c.limit, got, c.want)
+		}
 	}
 }
 

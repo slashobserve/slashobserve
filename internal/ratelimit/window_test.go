@@ -27,14 +27,28 @@ func TestAWindowCountsEachKeyAndResetsWhenItEnds(t *testing.T) {
 	if w.Limit() != 2 {
 		t.Errorf("Limit = %d", w.Limit())
 	}
-	c.t = c.t.Add(20*time.Second + time.Millisecond)
-	if got := w.RetryAfterSeconds(); got != 40 {
-		t.Errorf("RetryAfterSeconds = %d, want 40", got)
+	start := c.t
+	for _, step := range []struct {
+		elapsed time.Duration
+		want    int
+	}{
+		{0, 60},
+		{20 * time.Second, 40},
+		{20*time.Second + time.Millisecond, 40},
+		{59*time.Second + time.Nanosecond, 1},
+		{time.Minute, 1},
+		{time.Hour, 1},
+	} {
+		c.t = start.Add(step.elapsed)
+		if got := w.RetryAfterSeconds(); got != step.want {
+			t.Errorf("RetryAfterSeconds after %s = %d, want %d", step.elapsed, got, step.want)
+		}
 	}
-	c.t = c.t.Add(40 * time.Second)
-	if got := w.RetryAfterSeconds(); got != 1 {
-		t.Errorf("RetryAfterSeconds past the end = %d, want 1", got)
+	c.t = start.Add(time.Minute - time.Nanosecond)
+	if w.Allow("a") {
+		t.Errorf("the window ended early")
 	}
+	c.t = start.Add(time.Minute)
 	if !w.Allow("a") {
 		t.Errorf("a new window still refuses")
 	}

@@ -63,6 +63,7 @@ func TestOneCallerLeavingDoesNotCancelTheOthersButTheLastDoes(t *testing.T) {
 			return 1, nil
 		case <-ctx.Done():
 			close(canceled)
+			<-release
 			return 0, ctx.Err()
 		}
 	}
@@ -73,26 +74,32 @@ func TestOneCallerLeavingDoesNotCancelTheOthersButTheLastDoes(t *testing.T) {
 	second, cancelSecond := context.WithCancel(context.Background())
 	secondErr := make(chan error, 1)
 	go func() { _, err := g.Do(second, "k", fn); secondErr <- err }()
-	for {
+	var shared *call[int]
+	for shared == nil {
 		g.mu.Lock()
-		n := g.calls["k"].waiters
-		g.mu.Unlock()
-		if n == 2 {
-			break
+		if c := g.calls["k"]; c.waiters == 2 {
+			shared = c
 		}
+		g.mu.Unlock()
+	}
+	held := func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return g.calls["k"] == shared
 	}
 	cancelFirst()
 	if err := <-firstErr; !errors.Is(err, context.Canceled) {
 		t.Fatalf("first err = %v", err)
 	}
-	select {
-	case <-canceled:
-		t.Fatal("the shared call was canceled while a caller still waited")
-	default:
+	if shared.ctx.Err() != nil || !held() {
+		t.Fatalf("the shared call was canceled or dropped while a caller still waited: %v, held %t", shared.ctx.Err(), held())
 	}
 	cancelSecond()
 	if err := <-secondErr; !errors.Is(err, context.Canceled) {
 		t.Fatalf("second err = %v", err)
+	}
+	if shared.ctx.Err() == nil || held() {
+		t.Errorf("the last caller leaving kept the shared call: %v, held %t", shared.ctx.Err(), held())
 	}
 	<-canceled
 	close(release)

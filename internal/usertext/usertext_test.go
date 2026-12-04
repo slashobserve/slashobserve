@@ -23,9 +23,15 @@ func TestCheckRefusesTextThatHidesOrMisleads(t *testing.T) {
 		{"\u200b\u2800", Line(10), ReasonInvisibleOnly},
 		{"a\u200bb", Line(10), ReasonInvisible},
 		{"a\U000E0041b", Text(10), ReasonInvisible},
+		{"a\U000E0000b", Line(10), ReasonInvisible},
+		{"a\U000E007Fb", Line(10), ReasonInvisible},
 		{"two\nlines", Line(20), ReasonControl},
 		{"bell\a", Text(20), ReasonControl},
 		{"evil\u202eexe", Text(20), ReasonBidi},
+		{"evil\u202aexe", Text(20), ReasonBidi},
+		{"evil\u2066exe", Text(20), ReasonBidi},
+		{"evil\u2069exe", Text(20), ReasonBidi},
+		{"abcde", Line(5), ""},
 		{"abcdef", Line(5), ReasonTooLong},
 		{"bad\xffbyte", Line(20), ReasonNotUTF8},
 	}
@@ -93,6 +99,9 @@ func TestAShortTitleIsTheFirstLineWithoutTheMentionCutAtAWord(t *testing.T) {
 		long:                                   "Why did checkout latency jump for the payments service after...",
 		strings.Repeat("x", 70):                strings.Repeat("x", 60) + "...",
 		strings.Repeat("a", 59) + " b" + strings.Repeat("c", 9): strings.Repeat("a", 59) + "...",
+		strings.Repeat("a", 58) + " bb c":                       strings.Repeat("a", 58) + "...",
+		strings.Repeat("a", 50) + " " + strings.Repeat("b", 20): strings.Repeat("a", 50) + "...",
+		strings.Repeat("a", 30) + " " + strings.Repeat("b", 40): strings.Repeat("a", 30) + " " + strings.Repeat("b", 29) + "...",
 	}
 	for in, want := range cases {
 		if got := ShortTitle(in); got != want {
