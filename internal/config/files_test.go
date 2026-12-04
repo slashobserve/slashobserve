@@ -131,6 +131,7 @@ func TestDatasourcesFileRefusals(t *testing.T) {
 	}{
 		{"empty file", "", []string{"invalid datasources file: datasources: required"}},
 		{"unknown field", "datasources: []\nextra: 1\n", []string{`invalid datasources file: line 2 column 1: unknown field "extra"`}},
+		{"merge of a missing alias", "<<: *a\n", []string{"invalid datasources file: cannot parse"}},
 		{"two documents", "datasources: []\n---\ndatasources: []\n", []string{"invalid datasources file: multiple YAML documents are not supported"}},
 		{"not integer", "datasources:\n  - uid: p\n    limits: {maxRows: 1.5}\n", []string{"invalid datasources file: a limits value must be an integer"}},
 		{"overflow", "datasources:\n  - uid: p\n    limits: {maxRows: 99999999999999999999}\n", []string{"invalid datasources file: line 3 column 23: number out of range"}},
