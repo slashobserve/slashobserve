@@ -34,7 +34,7 @@ export function outcomeLabel(outcome: Outcome): Label {
   }
 }
 
-export function isImplicit(outcome: Outcome): boolean {
+function isImplicit(outcome: Outcome): boolean {
   return (
     outcome === "default" ||
     outcome === "no_effect" ||

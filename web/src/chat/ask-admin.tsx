@@ -14,7 +14,7 @@ type NotChecked = components["schemas"]["FindingNotChecked"]
 
 const maxReasonLength = 200
 
-export function reasonProblem(reason: string): string | null {
+function reasonProblem(reason: string): string | null {
   if (/[\r\n]/.test(reason)) return "Keep the reason to one line."
   if (Array.from(reason.trim()).length > maxReasonLength) {
     return `Keep the reason to ${maxReasonLength} characters.`
@@ -22,7 +22,7 @@ export function reasonProblem(reason: string): string | null {
   return null
 }
 
-export function askedDatasource(
+function askedDatasource(
   step: Pick<AgentStep, "query">,
   notChecked: readonly NotChecked[]
 ): string | null {
@@ -35,7 +35,7 @@ export function askedDatasource(
 
 type Sent = "sent" | "readable"
 
-export function sentOf(error: unknown): Sent | null {
+function sentOf(error: unknown): Sent | null {
   if (!(error instanceof ApiError)) return null
   if (error.code === "request_open") return "sent"
   if (error.code === "already_readable") return "readable"

@@ -8,8 +8,8 @@ export type FitOptions = {
   limits?: ZoomLimits | undefined
 }
 
-export const maxLatitude = 85.0511
-export const maxZoom = 18
+const maxLatitude = 85.0511
+const maxZoom = 18
 
 export const tileSize = 256
 const fitPadding = 32
@@ -64,7 +64,7 @@ export function worldView(width: number, height: number): View {
   return zoomFor(worldBounds, width, height, 0)
 }
 
-export function minZoom(width: number, height: number): number {
+function minZoom(width: number, height: number): number {
   return worldView(width, height).zoom
 }
 

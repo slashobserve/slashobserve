@@ -10,9 +10,9 @@ import type { PreparedField, PreparedFrame } from "../transforms"
 import { rowCount } from "../transforms/names"
 
 export const maxNodes = 300
-export const maxEdges = 1000
+const maxEdges = 1000
 const minThickness = 1
-export const maxThickness = 8
+const maxThickness = 8
 
 export const missingFramesReason =
   "A node graph needs an edges query with id, source and target columns, or a nodes query with an id column."

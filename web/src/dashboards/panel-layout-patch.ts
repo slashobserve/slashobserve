@@ -12,7 +12,7 @@ import type { PanelPatch } from "./queries"
 const maxPanelIdLength = 64
 const copySuffixRoom = 8
 
-export function copyIdFor(spec: Dashboard, id: string): string {
+function copyIdFor(spec: Dashboard, id: string): string {
   return freePanelId(
     spec,
     `${id.slice(0, maxPanelIdLength - copySuffixRoom)}-copy`

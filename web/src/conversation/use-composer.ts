@@ -167,10 +167,10 @@ export type ComposerModel = {
 
 export const everyoneHere = "everyone here"
 export const oneAgentText = "Mention one agent per message"
-export const agentWaitMs = 15_000
+const agentWaitMs = 15_000
 export const agentFailedText =
   "Could not reach the agent, so nothing was sent. Your text is still here. Send again to retry."
-export const nothingSentText = "Nothing was sent."
+const nothingSentText = "Nothing was sent."
 const openFailedText = "Sent, but it could not be opened."
 export const supersededText =
   "Your first message was sent. Send again to post this edit."

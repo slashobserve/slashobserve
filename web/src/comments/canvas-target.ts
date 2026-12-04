@@ -61,7 +61,7 @@ export function pointerAnchor(
   )
 }
 
-export const minDrag = 5
+const minDrag = 5
 
 export function dragAnchor(
   surface: CanvasSurface,

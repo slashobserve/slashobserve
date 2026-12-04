@@ -244,7 +244,7 @@ function takeJaegerPairs(
   return { rest: rest === jaegerNoFilter ? "" : rest, taken }
 }
 
-export function withJaegerDurationBounds(
+function withJaegerDurationBounds(
   q: string,
   min: string,
   max: string | undefined

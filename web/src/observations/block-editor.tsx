@@ -82,7 +82,7 @@ function discardFocus(kind: Leave | null) {
   return kind === "replace" ? ("none" as const) : ("trigger" as const)
 }
 
-export type EditableBlock = {
+type EditableBlock = {
   blockId: string | null
   version: number
   panel: EditablePanel
@@ -90,7 +90,7 @@ export type EditableBlock = {
   range: { from: string; to: string }
 }
 
-export function editableBlock(
+function editableBlock(
   block: Block | undefined,
   page: { from: string | null; to: string | null }
 ): EditableBlock | null {
@@ -107,7 +107,7 @@ export function editableBlock(
   }
 }
 
-export function newBlock(
+function newBlock(
   panel: DataPanel,
   page: { from: string | null; to: string | null }
 ): EditableBlock {
@@ -134,7 +134,7 @@ export function newQueryPanel(
   return newPanelDraft(emptyPage, datasources)
 }
 
-export function blockSpec(title: string, editable: EditableBlock): Dashboard {
+function blockSpec(title: string, editable: EditableBlock): Dashboard {
   return {
     specVersion: "0",
     title,

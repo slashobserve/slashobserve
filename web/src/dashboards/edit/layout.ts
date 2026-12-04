@@ -18,7 +18,7 @@ const maxVerticalSteps = 100
 
 export type Membership = ReadonlyMap<string, string | null>
 
-export function layoutPanels(spec: Dashboard): Panel[] {
+function layoutPanels(spec: Dashboard): Panel[] {
   return allPanels(spec).flatMap(({ panel, row }) =>
     row?.collapsed ? [] : [panel]
   )
@@ -123,19 +123,14 @@ function changeItem(
   )
 }
 
-export function moveItem(
-  layout: Layout,
-  id: string,
-  dx: number,
-  dy: number
-): Layout {
+function moveItem(layout: Layout, id: string, dx: number, dy: number): Layout {
   return changeItem(layout, id, (item) => ({
     x: clamp(item.x + dx, 0, columns - item.w),
     y: Math.max(item.y + dy, 0),
   }))
 }
 
-export function resizeItem(
+function resizeItem(
   layout: Layout,
   id: string,
   dw: number,

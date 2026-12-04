@@ -38,7 +38,7 @@ const tagPattern = /^[a-z0-9][a-z0-9_.-]{0,39}$/
 const pagePattern = /^[1-9][0-9]{0,3}$/
 
 export const maxQueryLength = 200
-export const maxTags = 10
+const maxTags = 10
 
 function validMadeBy(value: string): boolean {
   const match = madeByPattern.exec(value)

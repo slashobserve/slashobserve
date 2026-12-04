@@ -44,7 +44,7 @@ export function cursorOverride(
   return chosen === saved ? undefined : chosen
 }
 
-export function isCursorSyncShortcut(
+function isCursorSyncShortcut(
   event: ChordEvent & {
     target: EventTarget | null
     defaultPrevented: boolean

@@ -19,7 +19,7 @@ const pageQuickRanges: QuickRange[] = quickRanges.map((range) =>
     : range
 )
 
-export function pageRangeValue(page: PageRange): { from: string; to: string } {
+function pageRangeValue(page: PageRange): { from: string; to: string } {
   return page.from !== null && page.to !== null
     ? { from: page.from, to: page.to }
     : liveHour

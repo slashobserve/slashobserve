@@ -18,9 +18,5 @@
     "src/api/schema.zod.gen.ts": ["exports", "types"],
     "src/spec/*.gen.ts": ["exports", "types"],
     "src/components/ui/**": ["files", "exports", "types"]
-  },
-  "rules": {
-    "exports": "warn",
-    "types": "warn"
   }
 }

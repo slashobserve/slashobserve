@@ -1,26 +1,23 @@
-export const anchorKinds = [
-  "time",
-  "range",
-  "series",
-  "point",
-  "row",
-  "column",
-  "cell",
-  "bar",
-  "segment",
-  "heat_cell",
-  "slice",
-  "value",
-  "log_line",
-  "span",
-  "element",
-  "text",
-  "title",
-  "variable",
-  "position",
-] as const
-
-type AnchorKind = (typeof anchorKinds)[number]
+type AnchorKind =
+  | "time"
+  | "range"
+  | "series"
+  | "point"
+  | "row"
+  | "column"
+  | "cell"
+  | "bar"
+  | "segment"
+  | "heat_cell"
+  | "slice"
+  | "value"
+  | "log_line"
+  | "span"
+  | "element"
+  | "text"
+  | "title"
+  | "variable"
+  | "position"
 
 type AnchorPos = { x: number; y: number }
 

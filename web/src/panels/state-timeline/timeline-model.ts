@@ -44,7 +44,7 @@ type RawSegment = Omit<Segment, "color"> & { color: string | null }
 
 type RawRow = Omit<TimelineRow, "segments"> & { segments: RawSegment[] }
 
-export function mergeValuesOf(display: Record<string, unknown>): boolean {
+function mergeValuesOf(display: Record<string, unknown>): boolean {
   return display.mergeValues !== false
 }
 
@@ -85,7 +85,7 @@ function samplesOf(
   return samples.sort((a, b) => a.at - b.at)
 }
 
-export function breakLongGaps(
+function breakLongGaps(
   samples: Sample[],
   thresholdMs: number | undefined
 ): Sample[] {
@@ -102,10 +102,7 @@ export function breakLongGaps(
   })
 }
 
-export function joinNulls(
-  samples: Sample[],
-  spanNulls: boolean | number
-): Sample[] {
+function joinNulls(samples: Sample[], spanNulls: boolean | number): Sample[] {
   if (spanNulls === false) return samples
   const kept: Sample[] = []
   let previous: Sample | null = null

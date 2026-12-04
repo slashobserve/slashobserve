@@ -39,7 +39,7 @@ const repairableKinds: ReadonlySet<HealthKind> = new Set([
   "no_data",
 ])
 
-export const runStartWaitMs = 60_000
+const runStartWaitMs = 60_000
 
 export const importedFilter = "imported"
 
@@ -134,7 +134,7 @@ export function problemCountText(count: number): string {
   return counted(count, "problem", "problems")
 }
 
-export function dashboardCountText(count: number): string {
+function dashboardCountText(count: number): string {
   return counted(count, "dashboard", "dashboards")
 }
 

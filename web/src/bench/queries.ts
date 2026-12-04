@@ -32,7 +32,7 @@ export function signalServicesQuery(window: string | undefined) {
   })
 }
 
-export function signalQuery(params: SignalParams) {
+function signalQuery(params: SignalParams) {
   return {
     ...(params.window === undefined ? {} : { window: params.window }),
     ...(params.services === undefined || params.services.length === 0

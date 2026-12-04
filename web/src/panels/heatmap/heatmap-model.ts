@@ -44,7 +44,7 @@ export type HeatmapModel = {
   reversed: boolean
 }
 
-export const calculatedRows = 16
+const calculatedRows = 16
 const legendSteps = 5
 const minOpacity = 0.1
 const defaultExponent = 0.5
@@ -795,7 +795,7 @@ function bucketScaleOf(value: unknown): BucketScale | undefined {
     : undefined
 }
 
-export function colorPosition(look: HeatmapLook, value: number): number {
+function colorPosition(look: HeatmapLook, value: number): number {
   let position = rangePosition(value, look.low, look.high)
   if (look.mode === "opacity" && look.exponential) {
     position = position ** look.exponent

@@ -49,7 +49,7 @@ export function isSharedAsk(run: {
 
 export type StepMark = "ok" | "error" | "live"
 
-export const shownStepMarks = 24
+const shownStepMarks = 24
 
 export function stepMarks(
   steps: readonly Pick<AgentStep, "status">[],

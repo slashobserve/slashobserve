@@ -7,11 +7,11 @@ import { cn } from "@/lib/utils"
 
 export const switcherHeight = 32
 
-export function switcherLabel(index: number, count: number): string {
+function switcherLabel(index: number, count: number): string {
   return `Trace ${(index + 1).toLocaleString("en")} of ${count.toLocaleString("en")}`
 }
 
-export function literalDatasource(datasource: string): string | null {
+function literalDatasource(datasource: string): string | null {
   return datasource === "" || datasource.includes("$") ? null : datasource
 }
 

@@ -120,7 +120,7 @@ export function ExploreLogs({
   )
 }
 
-export const resultsDisplay = {
+const resultsDisplay = {
   showTime: true,
   showLabels: false,
   details: true,
@@ -221,7 +221,7 @@ export function OpenTraceLink({
   )
 }
 
-export function levelFilterText(hidden: ReadonlySet<LogLevelKind>): string {
+function levelFilterText(hidden: ReadonlySet<LogLevelKind>): string {
   const names = volumeKinds
     .filter((kind) => !hidden.has(kind))
     .map((kind) => volumeKindNames[kind])

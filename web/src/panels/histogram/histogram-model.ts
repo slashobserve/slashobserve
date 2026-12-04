@@ -411,7 +411,7 @@ export function histogramModel(
 
 const tickBases = [1, 2, 5]
 
-export function countTicks(max: number, maxTicks: number): number[] {
+function countTicks(max: number, maxTicks: number): number[] {
   const limit = Math.max(1, Math.floor(maxTicks))
   const top = Math.max(1, Math.ceil(max))
   for (let magnitude = 1; ; magnitude *= 10) {

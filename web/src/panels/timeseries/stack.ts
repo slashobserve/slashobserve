@@ -4,7 +4,7 @@ export type StackMode = "none" | "normal" | "percent"
 
 export type Cell = number | null | undefined
 
-export type Direction = 1 | -1
+type Direction = 1 | -1
 
 export type Stacked = {
   drawn: Cell[][]
@@ -14,7 +14,7 @@ export type Stacked = {
 
 const directionSamples = 100
 
-export function stackDirection(values: readonly Cell[]): Direction {
+function stackDirection(values: readonly Cell[]): Direction {
   let first = 0
   let last = values.length - 1
   while (first <= last && values[first] == null) first++

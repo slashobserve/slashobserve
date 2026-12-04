@@ -7,7 +7,7 @@ const formatNames: Record<ExportFormat, string> = {
   csv: "CSV",
 }
 
-export const exportRowLimit = 1_000_000
+const exportRowLimit = 1_000_000
 
 const exportPath = "/api/v1/audit/export"
 

@@ -36,7 +36,7 @@ export type PanelState = "loading" | "ready" | "empty" | "error" | "unsupported"
 
 const panelHeaderHeight = 39
 const panelBorderWidth = 1
-export const noticeRowHeight = 24
+const noticeRowHeight = 24
 
 export function panelBodySize(
   width: number,

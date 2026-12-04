@@ -68,7 +68,7 @@ import { wireText } from "../display-read"
 
 export type Detail = { name: string; text: string }
 
-export const markerSymbols = [
+const markerSymbols = [
   "circle",
   "square",
   "triangle",
@@ -273,8 +273,8 @@ export type FitChoice = { layer?: string | undefined; lastOnly: boolean }
 
 type Layer = Record<string, unknown>
 
-export const maxMarkers = 10_000
-export const noLocationReason =
+const maxMarkers = 10_000
+const noLocationReason =
   "A geomap needs latitude and longitude fields, or a geohash field."
 
 const defaultMarkerSize = 5

@@ -2,10 +2,7 @@ import { AuthorMark } from "@/components/author-mark"
 import { markOf, type Actor } from "@/lib/author"
 import type { Block } from "@/observations/queries"
 
-export function bylineText(
-  block: Pick<Block, "created_by">,
-  keptBy?: Actor
-): string {
+function bylineText(block: Pick<Block, "created_by">, keptBy?: Actor): string {
   if (block.created_by.run_id === null) {
     return `Added by ${block.created_by.label}`
   }

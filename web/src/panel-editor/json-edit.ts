@@ -4,7 +4,7 @@ import { sameJson, stableJson } from "@/lib/json"
 import type { EditablePanel } from "./draft"
 import { formatPanel, parsePanelJson, type JsonIssue } from "./panel-json"
 
-export const maxShownIssues = 20
+const maxShownIssues = 20
 
 export type JsonEdit =
   | { kind: "valid"; panel: EditablePanel; changesDraft: boolean }

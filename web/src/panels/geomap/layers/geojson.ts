@@ -66,8 +66,8 @@ type Rule = {
   opacity?: number
 }
 
-export const maxFeatures = 5_000
-export const maxCoordinates = 200_000
+const maxFeatures = 5_000
+const maxCoordinates = 200_000
 export const tooLargeNote = "This GeoJSON is too large to draw."
 
 const maxCollectionDepth = 4
@@ -197,7 +197,7 @@ function equals(actual: unknown, expected: string | number): boolean {
   )
 }
 
-export function ruleMatches(
+function ruleMatches(
   rule: Pick<Rule, "property" | "operation" | "value">,
   properties: Record<string, unknown>
 ): boolean {

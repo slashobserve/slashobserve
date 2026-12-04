@@ -71,7 +71,7 @@ function pinnedVersion(location: GuardedLocation): string | undefined {
   return JSON.stringify(version)
 }
 
-export function shouldBlockNavigation({
+function shouldBlockNavigation({
   current,
   next,
 }: {

@@ -18,7 +18,7 @@ type Props = {
   entry: Extract<TimelineEntry, { kind: "running" }>
 }
 
-export function RunningLinkContent({ stepText }: { stepText: string }) {
+function RunningLinkContent({ stepText }: { stepText: string }) {
   return (
     <>
       <svg

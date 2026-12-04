@@ -25,10 +25,9 @@ type Props = {
   onWithdrawn: () => void
 }
 
-export const sharedWithdrawText =
-  "Revoke its public links below to withdraw it."
+const sharedWithdrawText = "Revoke its public links below to withdraw it."
 
-export const withdrawProblems: ProblemTexts = {
+const withdrawProblems: ProblemTexts = {
   codes: {
     rca_shared: (error) =>
       `${sentence(error.message)} Revoke its public links below, then withdraw it.`,

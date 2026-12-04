@@ -2,7 +2,7 @@ import { useDashboardViewers } from "./viewers"
 
 const shown = 3
 
-export function viewersLabel(names: readonly string[]): string {
+function viewersLabel(names: readonly string[]): string {
   if (names.length <= shown) return names.join(", ")
   return `${names.slice(0, shown).join(", ")} and ${names.length - shown} more`
 }

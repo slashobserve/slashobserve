@@ -46,10 +46,9 @@ export type ActionProblem = { text: string; allowlist: boolean }
 
 export type ActionOutcome = { tone: "success" | "error"; text: string }
 
-export const outsideDashboardReason = "Actions run from the dashboard."
-export const needsEditReason =
-  "Running actions needs Edit on this dashboard's folder."
-export const latestOnlyReason = "Actions run only on the latest version."
+const outsideDashboardReason = "Actions run from the dashboard."
+const needsEditReason = "Running actions needs Edit on this dashboard's folder."
+const latestOnlyReason = "Actions run only on the latest version."
 export const noActionTitle = "This button has no action yet."
 export const sentFromServerLine = "SlashObserve sends this from its server."
 
@@ -81,7 +80,7 @@ export function disabledReason(context: ActionContext | null): string | null {
   return null
 }
 
-export function actionHost(url: unknown): string | null {
+function actionHost(url: unknown): string | null {
   if (typeof url !== "string") return null
   const match = hostOfUrl.exec(url)
   return match?.[1]?.toLowerCase() ?? null

@@ -10,9 +10,7 @@ type Props = {
   onRemove: () => void
 }
 
-export function expressionSummary(
-  expression: ExpressionQuery["expression"]
-): string {
+function expressionSummary(expression: ExpressionQuery["expression"]): string {
   switch (expression.type) {
     case "math":
       return expression.math

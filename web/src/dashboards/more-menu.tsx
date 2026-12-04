@@ -36,7 +36,7 @@ import { ExportItems } from "./print/export-items"
 
 import { moreMenuButtonId } from "./edit/layout-store"
 
-export function moreLabel(menu: {
+function moreLabel(menu: {
   mayEdit: boolean
   mayDelete: boolean
   canAddPanel: boolean

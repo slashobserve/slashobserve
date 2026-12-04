@@ -21,7 +21,7 @@ export function focusPage(doc: Document) {
   if (target) focusElement(target)
 }
 
-export function moveFocusToPage(doc: Document): () => void {
+function moveFocusToPage(doc: Document): () => void {
   const departing = focusIsLost(doc) ? null : doc.activeElement
   let placed: HTMLElement | null = null
   const left = (element: Element | null) =>

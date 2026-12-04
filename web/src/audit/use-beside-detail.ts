@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type RefObject } from "react"
 
-export const besideDetailMinWidth = 1001
+const besideDetailMinWidth = 1001
 
 function shellOf(element: HTMLElement): HTMLElement {
   return element.closest<HTMLElement>("[class~='@container']") ?? element

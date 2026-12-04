@@ -27,12 +27,12 @@ import { maxPromptLength } from "@/prompts/rules"
 import { useSendExample } from "./open-sent"
 import { OpenDashboardLink } from "./turn-failure"
 
-export function plannedPanels(summary: string | undefined): number | null {
+function plannedPanels(summary: string | undefined): number | null {
   const match = /(\d+) of (\d+) panels/.exec(summary ?? "")
   return match === null ? null : Number(match[2])
 }
 
-export function missingPanelsPrompt(prompt: string): string {
+function missingPanelsPrompt(prompt: string): string {
   const lead =
     "Add the panels that are still missing from this dashboard. The request was: "
   return (

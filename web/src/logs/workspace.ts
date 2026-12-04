@@ -21,7 +21,7 @@ import type { ShownLevels } from "./levels"
 import type { LogsSearch } from "./search"
 import type { useLiveTail } from "./use-live-tail"
 
-export function logsPageParams({
+function logsPageParams({
   query,
   range,
   pageSize,

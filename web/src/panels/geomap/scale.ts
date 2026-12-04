@@ -9,12 +9,12 @@ const metersPerFoot = 0.3048
 const metersPerMile = 1609.344
 const niceSteps = [1, 2, 5]
 
-export function metersPerPixel(latitude: number, zoom: number): number {
+function metersPerPixel(latitude: number, zoom: number): number {
   const radians = (latitude * Math.PI) / 180
   return (equatorMeters * Math.cos(radians)) / (tileSize * 2 ** zoom)
 }
 
-export function niceLength(limit: number): number {
+function niceLength(limit: number): number {
   if (!(limit > 0)) return 0
   const power = 10 ** Math.floor(Math.log10(limit))
   let best = power
@@ -56,7 +56,7 @@ export function scaleBars(
   }
 }
 
-export function distanceMeters(a: LonLat, b: LonLat): number {
+function distanceMeters(a: LonLat, b: LonLat): number {
   const toRadians = Math.PI / 180
   const dLat = (b.lat - a.lat) * toRadians
   const dLon = (b.lon - a.lon) * toRadians

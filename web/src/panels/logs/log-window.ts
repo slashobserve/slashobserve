@@ -1,6 +1,6 @@
 import type { RowWindow } from "../traces/trace-model"
 
-export const estimatedRowHeight = 28
+const estimatedRowHeight = 28
 
 export function rowOffsets(
   keys: readonly string[],

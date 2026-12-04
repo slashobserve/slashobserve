@@ -4,7 +4,7 @@ const maxSide = 16384
 const maxArea = 67_108_864
 const wantedRatio = 2
 
-export function imagePixelRatio(width: number, height: number): number {
+function imagePixelRatio(width: number, height: number): number {
   const bySide = maxSide / Math.max(width, height)
   const byArea = Math.sqrt(maxArea / (width * height))
   return Math.floor(Math.min(wantedRatio, bySide, byArea) * 100) / 100

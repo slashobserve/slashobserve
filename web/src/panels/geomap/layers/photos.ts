@@ -35,7 +35,7 @@ export type PhotosModel = {
   shadow: boolean
 }
 
-export const maxPhotos = 200
+const maxPhotos = 200
 const defaultBorder = 2
 const defaultRadius = 18
 

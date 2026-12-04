@@ -12,7 +12,7 @@ import {
 import { ALL } from "../search"
 import { interpolateTitle } from "./interpolate-title"
 
-export const maxClones = 50
+const maxClones = 50
 const columns = 24
 const defaultPerRow = 4
 

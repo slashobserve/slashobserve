@@ -37,7 +37,7 @@ export const noCandlesReason =
   "A candlestick needs open, high, low and close fields."
 export const noVolumeReason = "A candlestick needs a volume field."
 
-export const volumeShare = 0.2
+const volumeShare = 0.2
 
 const priceRoles = ["open", "high", "low", "close"] as const
 const maxBodyWidth = 64
@@ -85,7 +85,7 @@ export function candleOptions(display: Record<string, unknown>): CandleOptions {
   }
 }
 
-export function findCandleField(
+function findCandleField(
   frame: PreparedFrame,
   role: CandleRole,
   explicit: string | undefined

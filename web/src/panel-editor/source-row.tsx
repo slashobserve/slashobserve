@@ -6,7 +6,7 @@ type Props = {
   sourceTitle: string
 }
 
-export function sourceSummary(
+function sourceSummary(
   source: DashboardQuery["source"],
   title: string
 ): string {

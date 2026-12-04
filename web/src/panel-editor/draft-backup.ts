@@ -22,7 +22,7 @@ function backupOf(id: string) {
   return z.object({ base: panel, panel })
 }
 
-export function readBackup(
+function readBackup(
   storage: Pick<Storage, "getItem">,
   dashboardId: string,
   panelId: string

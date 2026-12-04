@@ -39,7 +39,7 @@ import {
 } from "./invites"
 import { RoleSelect } from "./role-select"
 
-export const memberInviteText =
+const memberInviteText =
   "Signed in already; this invite will not apply. Withdraw it."
 
 function inviteId(invite: Invite): string {

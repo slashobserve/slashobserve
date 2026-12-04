@@ -1,6 +1,6 @@
 const loading = '[data-panel-id][data-state="loading"]'
 
-export function panelsSettled(root: ParentNode): boolean {
+function panelsSettled(root: ParentNode): boolean {
   return root.querySelector(loading) === null
 }
 

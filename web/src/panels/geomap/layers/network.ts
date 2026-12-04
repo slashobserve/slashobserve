@@ -23,7 +23,7 @@ export type NetworkModel = {
   arrow: Arrow
 }
 
-export const maxEdges = 1_000
+const maxEdges = 1_000
 
 const defaultLineWidth = 1
 

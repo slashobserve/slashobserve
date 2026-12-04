@@ -39,9 +39,9 @@ export function unwrapAudit<T>(result: {
   return unwrap(result)
 }
 
-export type MarkedSpan = { from: number; to: number }
+type MarkedSpan = { from: number; to: number }
 
-export function markedSpan(text: string, span: ByteSpan): MarkedSpan {
+function markedSpan(text: string, span: ByteSpan): MarkedSpan {
   const { from, to } = byteRangeToIndices(text, span.start, span.end)
   if (from !== to) return { from, to }
   if (to < text.length) return { from, to: to + 1 }

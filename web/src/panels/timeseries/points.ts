@@ -12,7 +12,7 @@ function nearestPresent(
   return undefined
 }
 
-export function isolatedIndices(
+function isolatedIndices(
   values: ArrayLike<number | null | undefined>,
   from: number,
   to: number
@@ -41,7 +41,7 @@ export const isolatedPoints: uPlot.Series.Points.Filter = (u, seriesIdx) => {
   return indices.length > 0 ? indices : null
 }
 
-export function squareCorners(
+function squareCorners(
   x: number,
   y: number,
   side: number

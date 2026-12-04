@@ -59,7 +59,7 @@ type Column = {
   hideable: boolean
 }
 
-export const traceColumns: Column[] = [
+const traceColumns: Column[] = [
   { key: "service", label: "Root service", align: "left", hideable: false },
   { key: "span", label: "Root span", align: "left", hideable: true },
   { key: "duration", label: "Duration", align: "left", hideable: false },
@@ -115,7 +115,7 @@ type TraceColumnContext = {
   range: TraceRange
 }
 
-export function traceGridColumn(
+function traceGridColumn(
   column: Column,
   context: TraceColumnContext
 ): DataGridColumn<TraceRow> {

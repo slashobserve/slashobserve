@@ -123,7 +123,7 @@ function FilterButton({
 
 type PatternRewrite = (pattern: string, mode: PatternMode) => string | null
 
-export function patternColumns({
+function patternColumns({
   total,
   largest,
   expanded,

@@ -38,7 +38,7 @@ export function afterClosed(data: string): AfterClosed {
 
 export type GoneOutcome = "deleted" | "reload" | "keep"
 
-export function isGone(error: ApiError): boolean {
+function isGone(error: ApiError): boolean {
   return error.status === 404 || error.status === 403
 }
 

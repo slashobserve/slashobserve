@@ -28,7 +28,7 @@ export function fieldActions(
   )
 }
 
-export function fieldActionValue(
+function fieldActionValue(
   scope: Pick<LinkScope, "value" | "valueText">
 ): ActionValue | null {
   const { value, valueText } = scope
