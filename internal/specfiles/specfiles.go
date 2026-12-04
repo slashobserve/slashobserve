@@ -94,10 +94,7 @@ func Scan(dir string) ([]File, error) {
 		if kind := d.Type(); !kind.IsRegular() && kind&fs.ModeSymlink == 0 {
 			return nil
 		}
-		rel, err := filepath.Rel(dir, path)
-		if err != nil {
-			return err
-		}
+		rel, _ := filepath.Rel(dir, path)
 		rel = filepath.ToSlash(rel)
 		files = append(files, File{Path: rel, Folder: FolderOf(rel)})
 		return nil
