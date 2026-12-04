@@ -1,0 +1,217 @@
+package threads_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+func TestAskingTheBuiltInAgentWithoutAModelProviderSavesTheMessageWithARefusal(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	const body = `{"target":"dashboard:%s","client_id":"0190a5c0-0000-7000-8000-0000000000a1","body":"@observe why is it slow?"}`
+	req := strings.Replace(body, "%s", board.String(), 1)
+
+	first := w.open(t, "ed", req)
+
+	if first.To != "agent" || first.Message.Run != nil || first.Message.RunRefusal == nil ||
+		first.Message.RunRefusal.Code != "agent_unavailable" || first.Message.RunRefusal.Message != revisions.ErrUnavailable.Error() {
+		t.Errorf("first = %+v to %q", first.Message, first.To)
+	}
+	if first.Thread.Agent != nil {
+		t.Errorf("agent = %+v, want none", first.Thread.Agent)
+	}
+	rec := w.api.do(t, "ed", "POST", "/api/v1/threads", req)
+	wantStatus(t, rec, http.StatusOK)
+	again := decode[opened](t, rec)
+	if !again.Replayed || again.To != "agent" || again.Message.RunRefusal == nil || again.Message.RunRefusal.Code != "agent_unavailable" {
+		t.Errorf("again = %+v", again)
+	}
+	reply := w.reply(t, "ed", first.Thread.ID, `{"to":"agent","body":"please"}`)
+	if reply.Message.RunRefusal == nil || reply.Message.RunRefusal.Code != "agent_unavailable" {
+		t.Errorf("reply to the agent = %+v", reply.Message)
+	}
+	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 0 {
+		t.Errorf("runs = %d", n)
+	}
+	if n := w.count(t, `SELECT count(*) FROM thread_messages WHERE run_refusal_code = 'agent_unavailable'`); n != 2 {
+		t.Errorf("stored refusals = %d", n)
+	}
+}
+
+func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryone(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	w.user(t, "co", auth.RoleCommenter)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+
+	first := w.open(t, "co", `{"target":"dashboard:`+board.String()+`","panel_id":"note","model":"model-b","body":"@observe why is it slow?"}`)
+
+	if first.To != "agent" || first.Message.Run == nil || first.Message.Run.Status != "queued" || first.Message.Run.AssignedKind != "builtin" || first.Message.RunRefusal != nil {
+		t.Fatalf("first = %+v", first.Message)
+	}
+	if a := first.Thread.Agent; a == nil || a.Kind != "builtin" || a.ID != nil || a.State != "following" {
+		t.Errorf("agent = %+v", a)
+	}
+	run := first.Message.Run.ID
+	if got := w.text(t, `SELECT concat_ws('|', prompt, intent, trigger, panel_id, model, thread_message_id::text, coalesce(thread_context, '-')) FROM agent_requests WHERE id = $1`, run); got != "why is it slow?|ask|mention|note|model-b|"+first.Message.ID+"|-" {
+		t.Errorf("run = %q", got)
+	}
+	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'thread.agent_set'`); n != 1 {
+		t.Errorf("thread.agent_set = %d", n)
+	}
+
+	plain := w.reply(t, "co", first.Thread.ID, `{"body":"and since when?"}`)
+	if plain.To != "agent" || plain.Message.Run == nil {
+		t.Fatalf("a plain reply did not ask the thread's agent: %+v", plain)
+	}
+	if ctx := w.text(t, `SELECT thread_context FROM agent_requests WHERE id = $1`, plain.Message.Run.ID); ctx != "co: @observe why is it slow?" {
+		t.Errorf("thread_context = %q", ctx)
+	}
+
+	fyi := w.reply(t, "ed", first.Thread.ID, `{"to":"everyone","body":"I am on it"}`)
+	if fyi.To != "everyone" || fyi.Message.Run != nil || !fyi.Thread.AgentOff || fyi.Thread.Agent == nil || fyi.Thread.Agent.State != "off" {
+		t.Errorf("to everyone = %+v %+v", fyi.Thread, fyi.Message)
+	}
+	quiet := w.reply(t, "co", first.Thread.ID, `{"body":"thanks"}`)
+	if quiet.To != "everyone" || quiet.Message.Run != nil {
+		t.Errorf("a plain reply after everyone asked %+v", quiet)
+	}
+	back := w.reply(t, "co", first.Thread.ID, `{"to":"agent","body":"one more"}`)
+	if back.Message.Run == nil || back.Thread.AgentOff || back.Thread.Agent.State != "following" {
+		t.Errorf("to agent = %+v %+v", back.Thread, back.Message)
+	}
+	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 3 {
+		t.Errorf("runs = %d", n)
+	}
+	listed := w.list(t, "co", "target=dashboard:"+board.String())
+	if listed.Messages[0].Run == nil || listed.Messages[0].Run.ID != run {
+		t.Errorf("listed run = %+v", listed.Messages[0].Run)
+	}
+}
+
+func TestAMentionOnAnObservationAsksAboutItAndOtherTargetsCannotAsk(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	obs := w.observation(t, ed, w.general, "Outage")
+
+	on := w.open(t, "ed", `{"target":"observation:`+obs.String()+`","body":"@observe what broke?"}`)
+
+	if on.Message.Run == nil {
+		t.Fatalf("observation ask = %+v", on.Message)
+	}
+	if got := w.text(t, `SELECT concat_ws('|', subject_observation_id::text, coalesce(observation_id::text, '-'), investigation) FROM agent_requests WHERE id = $1`, on.Message.Run.ID); got != obs.String()+"|-|f" {
+		t.Errorf("run = %q", got)
+	}
+	for _, target := range []string{"annotation:" + w.annotation(t, ed, board).String(), "proposal:" + w.proposal(t, ed, board).String()} {
+		got := w.open(t, "ed", `{"target":"`+target+`","body":"@observe look"}`)
+		if got.Message.Run != nil || got.Message.RunRefusal == nil || got.Message.RunRefusal.Code != "mention_target_unsupported" ||
+			got.Message.RunRefusal.Message != "agents can be asked from dashboard and observation threads" {
+			t.Errorf("%s = %+v", target, got.Message)
+		}
+	}
+}
+
+func TestAPersonAsksOnlyTheirOwnConnectedAgent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	alice := w.user(t, "alice", auth.RoleEditor)
+	w.user(t, "bob", auth.RoleEditor)
+	w.key(t, "deploy", auth.RoleEditor)
+	board := w.dashboard(t, alice, w.general, "Checkout")
+	grant := w.grant(t, alice, "claude-desktop")
+	mention := "@[Desk](grant:" + grant.String() + ")"
+
+	first := w.open(t, "alice", `{"target":"dashboard:`+board.String()+`","body":"`+mention+` check the errors"}`)
+
+	if first.Message.Run == nil || first.Message.Run.AssignedKind != "grant" {
+		t.Fatalf("first = %+v", first.Message)
+	}
+	if m := first.Message.Mentions; len(m) != 1 || m[0].Kind != "grant" || m[0].Name != "claude-desktop" || m[0].ID != grant.String() {
+		t.Errorf("mentions = %+v", m)
+	}
+	if a := first.Thread.Agent; a == nil || a.Kind != "grant" || a.ID == nil || *a.ID != grant.String() {
+		t.Errorf("agent = %+v", a)
+	}
+	if got := w.text(t, `SELECT prompt FROM agent_requests WHERE id = $1`, first.Message.Run.ID); got != "check the errors" {
+		t.Errorf("prompt = %q", got)
+	}
+
+	bobs := w.reply(t, "bob", first.Thread.ID, `{"body":"and the latency?"}`)
+	if bobs.Message.Run != nil || bobs.Message.RunRefusal == nil || bobs.Message.RunRefusal.Code != "agent_not_yours" {
+		t.Errorf("bob's reply = %+v", bobs.Message)
+	}
+	for _, as := range []string{"bob", "deploy"} {
+		rec := w.api.do(t, as, "POST", "/api/v1/threads/"+first.Thread.ID+"/messages", `{"body":"`+mention+` again"}`)
+		wantError(t, rec, http.StatusUnprocessableEntity, "invalid_mention", "you can mention only your own connected agents and service accounts that take runs")
+	}
+
+	w.exec(t, `UPDATE oauth_grants SET revoked_at = now(), revoked_reason = 'person' WHERE id = $1`, grant)
+	gone := w.reply(t, "alice", first.Thread.ID, `{"body":"still there?"}`)
+	if gone.Message.Run != nil || gone.Message.RunRefusal == nil || gone.Message.RunRefusal.Code != "agent_unavailable" ||
+		gone.Message.RunRefusal.Message != revisions.ErrAssigneeUnavailable.Error() || gone.Thread.Agent != nil {
+		t.Errorf("after the revoke = %+v %+v", gone.Thread, gone.Message)
+	}
+	if n := w.count(t, `SELECT count(*) FROM agent_requests`); n != 1 {
+		t.Errorf("runs = %d", n)
+	}
+}
+
+func TestAServiceAccountIsAskedOnlyWhileItTakesRuns(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, false)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+	pager := w.runner(t, "pager")
+	idle := w.uuid(t, `INSERT INTO service_accounts (name) VALUES ('idle') RETURNING id`)
+
+	first := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Whatever](service_account:`+pager.String()+`) look"}`)
+
+	if first.Message.Run == nil || first.Message.Run.AssignedKind != "service_account" || first.Message.Mentions[0].Name != "pager" {
+		t.Fatalf("first = %+v", first.Message)
+	}
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+first.Thread.ID+"/messages", `{"body":"@[Idle](service_account:`+idle.String()+`) look"}`),
+		http.StatusUnprocessableEntity, "invalid_mention", "")
+
+	w.exec(t, `UPDATE service_accounts SET takes_runs = false WHERE id = $1`, pager)
+	gone := w.reply(t, "ed", first.Thread.ID, `{"body":"again"}`)
+	if gone.Message.RunRefusal == nil || gone.Message.RunRefusal.Code != "agent_unavailable" || gone.Thread.Agent != nil {
+		t.Errorf("after it stopped taking runs = %+v %+v", gone.Thread, gone.Message)
+	}
+	if fyi := w.reply(t, "ed", first.Thread.ID, `{"body":"plain"}`); fyi.To != "everyone" || fyi.Message.RunRefusal != nil {
+		t.Errorf("a plain reply on a cleared thread = %+v", fyi)
+	}
+}
+
+func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, true)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	board := w.dashboard(t, ed, w.general, "Checkout")
+
+	th := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","time_zone":"Asia/Kolkata","body":"@observe why"}`)
+	reply := w.reply(t, "ed", th.Thread.ID, `{"time_zone":"Mars/Olympus","body":"and now?"}`)
+
+	if got := w.text(t, `SELECT coalesce(time_zone, '-') FROM agent_requests WHERE id = $1`, th.Message.Run.ID); got != "Asia/Kolkata" {
+		t.Errorf("time zone = %q", got)
+	}
+	if got := w.text(t, `SELECT coalesce(time_zone, '-') FROM agent_requests WHERE id = $1`, reply.Message.Run.ID); got != "-" {
+		t.Errorf("unknown time zone = %q", got)
+	}
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"model":"model-z","body":"@observe x"}`), http.StatusBadRequest, "model_not_allowed", "")
+	for _, body := range []string{`{"to":"bots","body":"x"}`, `{"client_id":"x","body":"x"}`} {
+		if rec := w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", body); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"body":1}`), http.StatusBadRequest, "invalid_request", "")
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/x/messages", `{"body":"x"}`), http.StatusBadRequest, "invalid_request", "")
+}
