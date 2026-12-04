@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/queryproxy"
 )
 
 var (
@@ -262,6 +263,8 @@ func TestAReadFailsWithAnyOfItsMeasuresButNotWithItsOnsetOrRollouts(t *testing.T
 		{"clickhouse versions", readOtelTraces, &fakeDS{kind: "clickhouse", answer: failOn(clickhouseAnswer, "spans_previous")}, true},
 		{"span index calls", readSpanIndex, indexDS{fakeDS: &fakeDS{answer: failOn(spanIndexAnswer, esQuery(false))}, format: "jaeger"}, false},
 		{"span index errors", readSpanIndex, indexDS{fakeDS: &fakeDS{answer: failOn(spanIndexAnswer, esQuery(true))}, format: "jaeger"}, false},
+		{"span index empty", readSpanIndex, indexDS{fakeDS: &fakeDS{}, format: "jaeger"}, false},
+		{"clickhouse empty", readOtelTraces, &fakeDS{kind: "clickhouse"}, false},
 		{"span index unnamed", readSpanIndex, indexDS{fakeDS: &fakeDS{answer: spanIndexAnswer}, format: "jaeger"}, true},
 		{"tempo current", readTempoSpans, tempoFailingFrom(span.mid), false},
 		{"tempo previous", readTempoSpans, tempoFailingFrom(span.from), false},
@@ -380,8 +383,9 @@ func TestPartialOrCutAnswersAreRefusedOrMarked(t *testing.T) {
 	if got := versionsOfTable(tableOf([]datasource.Frame{tableFrame([]string{"service", "version", "spans_previous", "spans_current", "first_current"}, tooMany...)})); got != nil {
 		t.Errorf("a cut versions table gave %d versions", len(got))
 	}
-	if tableOf(nil).rows() != 0 || tableOf([]datasource.Frame{tableFrame([]string{"n"}, []any{true})}).number("n", 0) != 0 {
-		t.Errorf("an empty or non-numeric table read a number")
+	short := tableOf([]datasource.Frame{tableFrame([]string{"n"}, []any{true})})
+	if tableOf(nil).rows() != 0 || short.number("n", 0) != 0 || short.number("n", 1) != 0 {
+		t.Errorf("an empty table, a non-numeric cell or a row past the column read a number")
 	}
 }
 
@@ -434,5 +438,64 @@ func TestUnavailableMessagesAreFixedPerKindOfFailure(t *testing.T) {
 		if got := unavailableOf("d", "logs", c.err); got != want {
 			t.Errorf("unavailableOf(%v) = %+v", c.err, got)
 		}
+	}
+}
+
+type grantingRunner struct {
+	*fakeRunner
+	grants int
+}
+
+func (r *grantingRunner) AcquireUpstreamBounded(ctx context.Context, uid string) (func(), error) {
+	if r.grants == 0 {
+		return nil, queryproxy.ErrUpstreamBusy
+	}
+	r.grants--
+	return r.fakeRunner.AcquireUpstreamBounded(ctx, uid)
+}
+
+func TestABusyUpstreamFailsAMeasureButOnlyDropsTheOnsetAndRollouts(t *testing.T) {
+	t.Parallel()
+	span := readSpan{from: at(10, 0), mid: at(11, 0), to: at(12, 0)}
+	measures := &grantingRunner{fakeRunner: &fakeRunner{}, grants: 4}
+	reading, err := readSpanMetrics(context.Background(), querier{runner: measures, in: instance("p", &fakeDS{kind: "prometheus", answer: promAnswer})}, span)
+	if err != nil || len(reading.Services) == 0 || slicesHaveSteps(reading.Services) || len(reading.Rollouts) != 0 {
+		t.Errorf("reading with no slot for the onset or versions = %+v, %v", reading, err)
+	}
+	busy := &fakeRunner{busy: map[string]bool{"t": true}}
+	if _, err := readTempoSpans(context.Background(), querier{runner: busy, in: instance("t", traceDS{fakeDS: &fakeDS{}, stats: tempoStats})}, span); !errors.Is(err, queryproxy.ErrUpstreamBusy) {
+		t.Errorf("tempo with no slot: err = %v", err)
+	}
+}
+
+func TestAClickHouseReadKeepsTheBusiestServicesAndSaysItWasCut(t *testing.T) {
+	t.Parallel()
+	columns := []string{"service", "calls_current", "calls_previous", "errors_current", "errors_previous", "p95_current_ms", "p95_previous_ms"}
+	var rows [][]any
+	for i := range MaxReadServices + 1 {
+		rows = append(rows, []any{fmt.Sprintf("s%03d", i), float64(1000 - i), 0.0, 0.0, 0.0, -1.0, -1.0})
+	}
+	ds := &fakeDS{kind: "clickhouse", answer: func(text string) ([]datasource.Frame, error) {
+		if strings.Contains(text, "calls_current") {
+			return []datasource.Frame{tableFrame(columns, rows...)}, nil
+		}
+		return nil, nil
+	}}
+	reading, err := readOtelTraces(context.Background(), querier{runner: &fakeRunner{}, in: instance("ch", ds)}, readSpan{from: at(10, 0), mid: at(11, 0), to: at(12, 0)})
+	if err != nil || !reading.Truncated || len(reading.Services) != MaxReadServices || reading.Services[MaxReadServices-1].Service != "s199" {
+		t.Errorf("reading = %d services, truncated %v, %v", len(reading.Services), reading.Truncated, err)
+	}
+}
+
+func TestAVersionFirstSeenWithinAStepOfTheWindowIsDatedFromItsStart(t *testing.T) {
+	t.Parallel()
+	span := readSpan{from: at(10, 0), mid: at(11, 0), to: at(12, 0)}
+	frames := []datasource.Frame{
+		series(labels(serviceLabel, "a", versionLabel, "v1"), at(10, 30), 20.0),
+		series(labels(serviceLabel, "a", versionLabel, "v2"), at(11, 1), 20.0, at(11, 30), 20.0),
+	}
+	want := []Rollout{{Service: "a", Version: "v2", At: at(11, 0)}}
+	if got := rolloutsOf(versionsOfSeries(frames, 2*time.Minute, span), span); !reflect.DeepEqual(got, want) {
+		t.Errorf("rollouts = %+v", got)
 	}
 }

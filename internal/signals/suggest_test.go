@@ -94,6 +94,9 @@ func TestSuggestionTextIsDedupedClippedAndSaysItsWindow(t *testing.T) {
 			t.Errorf("%v: %q %q", d, windowText(d), previousText(d))
 		}
 	}
+	if got := windowText(time.Minute); got != "the last minute" {
+		t.Errorf("one minute: %q", got)
+	}
 	if got := clock(t0.Add(-time.Hour), t0, time.UTC); got != "11:00" {
 		t.Errorf("clock today = %q", got)
 	}
