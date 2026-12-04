@@ -301,3 +301,21 @@ func TestPrompt(t *testing.T) {
 		{name: "--apply needs a key", bare: true, args: []string{"--server", "{server}", "--apply", id3, "--revise", "--dashboard", id2}, code: 1, err: msgSignIn + "\n"},
 	})
 }
+
+func TestAFinishedRunPrintsItsAddressWhenItsPanelsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	queued := request(`,"state":"queued"`)
+	getRun := "GET observe/" + id1
+	build := "GET observe/" + id1 + "/build"
+	savedDash := `{"dashboard":{"id":"` + id2 + `","title":"Checkout"},"version":{"version":4,"spec":{"panels":[{"id":"p1","type":"stat"}]}}}`
+	finished := func(fields string) call {
+		return call{req: getRun, reply: request(`,"state":"succeeded","dashboard_id":"` + id2 + `","result_version":4` + fields)}
+	}
+	runCases(t, []cliCase{
+		{name: "an unreadable dashboard", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(""), {req: "GET dashboards/" + id2, reply: `[]`, loose: true}}, out: "{server}/d/" + id2 + "\n", err: "Saved version 4\n"},
+		{name: "a build without a base", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(""), {req: "GET dashboards/" + id2, reply: savedDash}, {req: build, reply: `{"build":{"dashboard_id":null,"base_version":null,"planned_panels":1,"spec":{}}}`}}, out: "{server}/d/" + id2 + "/checkout\n", err: "Saved version 4\n"},
+		{name: "an unreadable base version", args: []string{"a b"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(""), {req: "GET dashboards/" + id2, reply: savedDash}, {req: build, reply: `{"build":{"dashboard_id":"` + id2 + `","base_version":3,"planned_panels":1,"spec":{}}}`}, {req: "GET dashboards/" + id2 + "/versions/3", reply: `[]`, loose: true}}, out: "{server}/d/" + id2 + "/checkout\n", err: "Saved version 4\n"},
+		{name: "an address elsewhere", args: []string{"a b", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(`,"url":"{server}/elsewhere"`), {req: "GET dashboards/" + id2, reply: savedDash}}, out: "{server}/elsewhere\n"},
+		{name: "an address without a host", args: []string{"a b", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b"}`, status: 202, reply: queued}, finished(`,"url":"/d/` + id2 + `"`), {req: "GET dashboards/" + id2, reply: savedDash}}, out: "/d/" + id2 + "\n"},
+	})
+}

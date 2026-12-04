@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,20 +50,26 @@ type call struct {
 	// unordered calls next to each other may be served in any order
 	unordered bool
 	maybe     bool
+	hangup    bool
+	cut       bool
+	// interrupt sends the test process SIGINT once the reply is sent, then waits for the client to hang up
+	interrupt bool
 }
 
 type cliCase struct {
-	name  string
-	args  []string
-	stdin string
-	calls []call
-	code  int
-	out   string
-	err   string
-	bare  bool
-	files map[string]string
-	env   map[string]string
-	want  map[string]string
+	name     string
+	args     []string
+	stdin    string
+	calls    []call
+	code     int
+	out      string
+	err      string
+	bare     bool
+	files    map[string]string
+	env      map[string]string
+	want     map[string]string
+	terminal bool
+	columns  uint16
 }
 
 var contractRouter = sync.OnceValues(func() (routers.Router, error) {
@@ -93,7 +100,24 @@ func newFake(t *testing.T, dir string, calls []call) *fakeServer {
 }
 
 func (f *fakeServer) expand(s string) string {
-	return strings.NewReplacer("{server}", f.srv.URL, "{dir}", f.dir).Replace(s)
+	return strings.NewReplacer("{server}", f.srv.URL, "{host}", f.srv.Listener.Addr().String(), "{dir}", f.dir).Replace(s)
+}
+
+func (f *fakeServer) interrupt(w http.ResponseWriter, r *http.Request, status int, reply []byte) {
+	if len(reply) > 0 {
+		w.WriteHeader(status)
+		_, _ = bytes.NewReader(reply).WriteTo(w)
+		_ = http.NewResponseController(w).Flush()
+	}
+	self, err := os.FindProcess(os.Getpid())
+	if err == nil {
+		err = self.Signal(os.Interrupt)
+	}
+	if err != nil {
+		f.t.Errorf("interrupt: %v", err)
+		return
+	}
+	<-r.Context().Done()
 }
 
 func (f *fakeServer) target(c call) string {
@@ -140,6 +164,19 @@ func (f *fakeServer) serve(w http.ResponseWriter, r *http.Request) {
 			f.t.Errorf("request %d header %s: got %q, want %q", index, k, got, v)
 		}
 	}
+	if c.hangup || c.cut {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			f.t.Errorf("request %d: hijack: %v", index, err)
+			return
+		}
+		if c.cut {
+			reply := f.expand(c.reply)
+			_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d Cut\r\nContent-Length: %d\r\n\r\n%s", cmp.Or(c.status, http.StatusOK), len(reply)+1, reply)
+		}
+		_ = conn.Close()
+		return
+	}
 	status := c.status
 	if status == 0 {
 		status = http.StatusOK
@@ -159,6 +196,10 @@ func (f *fakeServer) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.replies = append(f.replies, string(reply))
 	f.mu.Unlock()
+	if c.interrupt {
+		f.interrupt(w, r, status, reply)
+		return
+	}
 	w.WriteHeader(status)
 	_, _ = bytes.NewReader(reply).WriteTo(w)
 }
@@ -392,9 +433,14 @@ func runCLI(t *testing.T, c cliCase) {
 		args = append(args, f.expand(arg))
 	}
 	var stdout, stderr bytes.Buffer
-	code := Main(args, IO{In: strings.NewReader(f.expand(c.stdin)), Out: &stdout, Err: &stderr}, "test")
+	out, screen := io.Writer(&stdout), stdout.String
+	if c.terminal {
+		out, screen = terminalOutput(t, c.columns)
+	}
+	code := Main(args, IO{In: strings.NewReader(f.expand(c.stdin)), Out: out, Err: &stderr}, "test")
+	shown := screen()
 	if code != c.code {
-		t.Errorf("exit code %d, want %d\nstdout:\n%s\nstderr:\n%s", code, c.code, stdout.String(), stderr.String())
+		t.Errorf("exit code %d, want %d\nstdout:\n%s\nstderr:\n%s", code, c.code, shown, stderr.String())
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -403,13 +449,13 @@ func runCLI(t *testing.T, c cliCase) {
 		pairs = append(pairs, "{reply:"+strconv.Itoa(i)+"}", reply)
 	}
 	replies := strings.NewReplacer(pairs...)
-	if want := replies.Replace(f.expand(c.out)); stdout.String() != want {
-		t.Errorf("stdout:\n%s\nwant:\n%s", stdout.String(), want)
+	if want := replies.Replace(f.expand(c.out)); shown != want {
+		t.Errorf("stdout:\n%s\nwant:\n%s", shown, want)
 	}
 	if want := replies.Replace(f.expand(c.err)); stderr.String() != want {
 		t.Errorf("stderr:\n%s\nwant:\n%s", stderr.String(), want)
 	}
-	if strings.Contains(stdout.String()+stderr.String(), testKey) {
+	if strings.Contains(shown+stderr.String(), testKey) {
 		t.Errorf("the token was printed")
 	}
 	for name, want := range c.want {

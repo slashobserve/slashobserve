@@ -167,6 +167,7 @@ func TestUnderline(t *testing.T) {
 		{"wide runes take two cells", "日本 x", 7, 8, "日本 x", "     ^"},
 		{"a span in the middle of a long line of wide runes", strings.Repeat("日", 100), 150, 153, "..." + strings.Repeat("日", 57) + "...", strings.Repeat(" ", 3+40) + "^^"},
 		{"combining marks take no cells", "éx", 3, 4, "éx", " ^"},
+		{"a cut never starts on a combining mark", strings.Repeat("x", 100) + "e\u0301" + strings.Repeat("a", 40) + "BAD" + strings.Repeat("z", 200), 143, 146, "..." + strings.Repeat("a", 40) + "BAD" + strings.Repeat("z", 71) + "...", strings.Repeat(" ", 43) + "^^^"},
 	} {
 		line, marks, ok := underline(c.query, c.start, c.end)
 		if !ok || line != c.line || marks != c.marks {
