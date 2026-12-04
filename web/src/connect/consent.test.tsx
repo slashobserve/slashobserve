@@ -64,9 +64,7 @@ describe("consent text", () => {
       'Unverified client. "Claude" is only the name it gave, and approving sends your access to evil.example,',
     ],
   ])("warns about a remote client named %j", (name, start) => {
-    expect(remoteWarning(name, "evil.example")).toMatch(
-      new RegExp(`^${start.replace(/[.()]/g, "\\$&")}`)
-    )
+    expect(remoteWarning(name, "evil.example").startsWith(start)).toBe(true)
   })
 
   it.each([

@@ -222,7 +222,7 @@ describe("form fields by type", () => {
 
   it.each([
     ["clickhouse", /clickhouse:9000/],
-    ["prometheus", /prometheus.example.com/],
+    ["prometheus", /prometheus\.example\.com/],
     ["loki", /loki/],
     ["tempo", /tempo/],
     ["jaeger", /jaeger/],
