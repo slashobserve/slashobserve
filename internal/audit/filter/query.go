@@ -101,19 +101,47 @@ func (q Query) dryRun() error {
 func kqlSpan(body string, err error) (int, int) {
 	var ce *clauseError
 	root, _ := kql.Parse(body)
-	if errors.As(err, &ce) && root != nil {
-		if n := findNode(root, ce); n != nil {
-			return n.Start, n.End
-		}
+	if !errors.As(err, &ce) || root == nil {
+		return 0, len(body)
+	}
+	if n := failingNode(body, root, ce); n != nil {
+		return n.Start, n.End
+	}
+	if n := findNode(root, ce); n != nil {
+		return n.Start, n.End
 	}
 	return 0, len(body)
 }
 
+func failingNode(body string, n *kql.Node, ce *clauseError) *kql.Node {
+	for _, child := range n.Children {
+		if found := failingNode(body, child, ce); found != nil {
+			return found
+		}
+	}
+	if !nodeBlamed(n, ce) {
+		return nil
+	}
+	text := body[n.Start:n.End]
+	if alone, _ := kql.Parse(text); alone == nil || alone.Field != n.Field {
+		text = n.Field + ":" + text
+	}
+	compiled, err := kql.Compile(text, kqlFields())
+	if err != nil || compiled.Query == nil || !failsAlone(compiled.Query, ce) {
+		return nil
+	}
+	return n
+}
+
+func nodeBlamed(n *kql.Node, ce *clauseError) bool {
+	if ce.free {
+		return n.Kind == kql.Free && n.Wildcard
+	}
+	return ce.field != "" && n.Field == ce.field && n.Kind != kql.Free
+}
+
 func findNode(n *kql.Node, ce *clauseError) *kql.Node {
-	switch {
-	case ce.free && n.Kind == kql.Free && n.Wildcard:
-		return n
-	case !ce.free && ce.field != "" && n.Field == ce.field && n.Kind != kql.Free:
+	if nodeBlamed(n, ce) {
 		return n
 	}
 	for _, child := range n.Children {
@@ -211,11 +239,78 @@ func aggTree(top map[string]any) (map[string]any, error) {
 
 func dslSpan(body string, err error) (int, int) {
 	var ce *clauseError
-	if errors.As(err, &ce) && ce.field != "" {
-		key, _ := json.Marshal(ce.field)
-		if at := bytes.Index([]byte(body), key); at >= 0 {
-			return at, at + len(key)
-		}
+	if !errors.As(err, &ce) || ce.field == "" {
+		return 0, len(body)
+	}
+	key, _ := json.Marshal(ce.field)
+	w := &keyWalk{dec: json.NewDecoder(strings.NewReader(body)), body: body, key: ce.field, err: ce}
+	w.dec.UseNumber()
+	if w.value(""); w.found >= 0 {
+		return w.found, w.found + len(key)
+	}
+	if at := bytes.Index([]byte(body), key); at >= 0 {
+		return at, at + len(key)
 	}
 	return 0, len(body)
+}
+
+type keyWalk struct {
+	dec   *json.Decoder
+	body  string
+	key   string
+	err   *clauseError
+	found int
+}
+
+func (w *keyWalk) value(parent string) bool {
+	w.found = -1
+	tok, err := w.dec.Token()
+	if err != nil {
+		return false
+	}
+	switch tok {
+	case json.Delim('['):
+		for w.dec.More() {
+			if !w.value(parent) || w.found >= 0 {
+				return w.found >= 0
+			}
+		}
+	case json.Delim('{'):
+		for w.dec.More() {
+			at := int(w.dec.InputOffset())
+			tok, err := w.dec.Token()
+			if err != nil {
+				return false
+			}
+			name, _ := tok.(string)
+			at += strings.IndexByte(w.body[at:], '"')
+			if name == w.key && parent != "" {
+				var v any
+				if w.dec.Decode(&v) != nil {
+					return false
+				}
+				if failsAlone(map[string]any{parent: map[string]any{name: v}}, w.err) {
+					w.found = at
+					return true
+				}
+				continue
+			}
+			if !w.value(name) || w.found >= 0 {
+				return w.found >= 0
+			}
+		}
+	default:
+		return true
+	}
+	_, err = w.dec.Token()
+	return err == nil
+}
+
+func failsAlone(clause map[string]any, want *clauseError) bool {
+	normalized, err := normalizeClause(clause)
+	if err != nil {
+		return false
+	}
+	_, err = compileClause(&builder{}, normalized)
+	return err != nil && err.Error() == want.Error()
 }

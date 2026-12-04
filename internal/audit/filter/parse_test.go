@@ -140,6 +140,8 @@ func TestParseNamesTheBytesOfWhatIsWrong(t *testing.T) {
 		msg      string
 	}{
 		{`outcome:denid`, 0, 13, `bad value "denid" for outcome: did you mean "denied"?`},
+		{`kql:status:1 or status:x`, 16, 24, `bad value "x" for status: a whole number is expected`},
+		{`kql:status:(1 or x)`, 17, 18, `bad value "x" for status: a whole number is expected`},
 		{`kql:  outcome:nope`, 6, 18, `bad value "nope" for outcome: use one of: success, denied, failed, unknown`},
 		{`a and status:abc`, 6, 16, `bad value "abc" for status: a whole number is expected`},
 		{`foo:bar`, 0, 7, `unknown field "foo"; did you mean "tool"?`},
@@ -179,6 +181,9 @@ func TestParseNamesTheBytesOfWhatIsWrong(t *testing.T) {
 		{`lucene:status:)`, 14, 15, `unexpected ')'`},
 		{`lucene:mid*dle`, 7, 14, `a wildcard in free text must be at the end of a word, as in check*; use field:*value to match inside a field`},
 
+		{`lucene:status:(1 OR x)`, 20, 21, `bad value "x" for status: a whole number is expected`},
+		{`lucene:status:1 OR status:x OR status:x`, 19, 27, `bad value "x" for status: a whole number is expected`},
+		{`{"query":{"bool":{"should":[{"term":{"status":1}},{"term":{"status":"x"}}]}}}`, 59, 67, `bad value "x" for status: a whole number is expected`},
 		{`{"query":{"term":{"status":"99999999999"}}}`, 18, 26, `bad value "99999999999" for status: a whole number is expected`},
 		{`{"query":{"term":{"outcome":"zzzzzz"}}}`, 18, 27, `bad value "zzzzzz" for outcome: use one of: success, denied, failed, unknown`},
 		{`{"query":{"term":{"ip":"fe80::1%eth0"}}}`, 18, 22, `bad value "fe80::1%eth0" for client_ip: an IP address or a CIDR such as 10.4.0.0/16 is expected`},
