@@ -54,6 +54,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/sealed"
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/stars"
+	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/tctest"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/viewers"
@@ -242,7 +243,22 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	sessions := runsession.New(runsession.Config{
 		DB: d.DB, Runs: runs, Claims: claimService, Builds: dash, Dashboards: dash, Imports: imp, Statuses: registry, Datasources: registry, Steps: claimService, Logger: logger,
 	})
+	agentTools := &savedAgentTools{}
+	savedAgents := studio.New(studio.Config{
+		DB: d.DB, Access: access, Observations: obs, Tools: agentTools, Principals: principals, Runs: runs,
+		DatasourceReadable: func(ctx context.Context, by auth.Principal, uid string) bool {
+			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
+			return err == nil
+		},
+		Choice: func(model, effort *string) error {
+			_, err := runs.WithRequestedChoice(context.Background(), model, effort)
+			return err
+		},
+		Logger: logger,
+	})
+	runs.SavedAgentsWith(savedAgents)
 	deps := tools.Deps{
+		SavedAgents:    savedAgents,
 		Datasources:    registry,
 		Runner:         runner,
 		Dashboards:     dash,
@@ -280,12 +296,28 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 	for _, opt := range opts {
 		opt(&deps, registry)
 	}
-	w := &world{t: t, db: d, reg: tools.New(deps), sources: registry, access: access, dash: dash, props: props, obs: obs, answers: answers, threads: th, runs: runs, searches: deps.SavedSearches}
+	registryOfTools := tools.New(deps)
+	agentTools.registry = registryOfTools
+	w := &world{t: t, db: d, reg: registryOfTools, sources: registry, access: access, dash: dash, props: props, obs: obs, answers: answers, threads: th, runs: runs, searches: deps.SavedSearches}
 	w.general = w.uuid(`SELECT general_folder_id()`)
 	w.admin = w.user("ada", auth.RoleAdmin)
 	w.editor = w.user("eve", auth.RoleEditor)
 	w.viewer = w.user("vic", auth.RoleViewer)
 	return w
+}
+
+type savedAgentTools struct{ registry *tools.Registry }
+
+func (t *savedAgentTools) Check(ctx context.Context, owner auth.Principal, names []string) error {
+	return t.registry.CheckAllowlist(ctx, owner, names)
+}
+
+func (t *savedAgentTools) Allowable(ctx context.Context, owner auth.Principal) []studio.ToolInfo {
+	var out []studio.ToolInfo
+	for _, f := range t.registry.AllowableTools(ctx, owner) {
+		out = append(out, studio.ToolInfo{Name: f.Name, Description: f.Description})
+	}
+	return out
 }
 
 type runObservations struct{ service *observations.Service }

@@ -151,11 +151,11 @@ func TestToolsLeftOutOfRuns(t *testing.T) {
 	t.Parallel()
 	want := []string{
 		"apply_suggested_change", "cancel_run", "claim_draft", "claim_run", "conclude_run", "continue_run",
-		"create_comment", "create_public_link", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft",
-		"finish_run", "get_run_brief", "list_models", "list_public_links", "make_dashboard", "merge_proposal", "preview_share_answer",
+		"create_comment", "create_public_link", "create_saved_agent", "draft_query", "duplicate_dashboard", "edit_comment", "finish_draft",
+		"finish_run", "get_run_brief", "get_saved_agent", "list_models", "list_public_links", "list_saved_agents", "make_dashboard", "merge_proposal", "pause_saved_agent", "preview_share_answer",
 		"release_run", "reopen_comment", "reply_to_comment", "report_run", "rerun_run", "resolve_comment",
-		"restore_dashboard_version", "retry_run", "run_dashboard_health", "save_run_answer", "set_chat_scope",
-		"share_answer", "show_panel", "start_run",
+		"restore_dashboard_version", "resume_saved_agent", "retry_run", "run_dashboard_health", "run_saved_agent", "save_run_answer", "set_chat_scope",
+		"share_answer", "show_panel", "start_run", "update_saved_agent",
 	}
 	if got := slices.Sorted(maps.Keys(leftOutOfRuns)); !slices.Equal(got, want) {
 		t.Errorf("left out of runs = %v\nwant %v", got, want)
@@ -353,7 +353,7 @@ func registerProbe(change func(*Tool)) (panicked any) {
 func TestEveryToolHintFollowsWhatItDoes(t *testing.T) {
 	t.Parallel()
 	reads := []string{"aggregate", "call", "compare", "diff", "draft", "find", "get", "lint", "list", "log", "logs", "measure", "note", "preview", "query", "read", "recheck", "sample", "search", "show", "trace"}
-	writes := []string{"add", "apply", "archive", "claim", "conclude", "continue", "create", "duplicate", "finish", "import", "keep", "make", "move", "pin", "publish", "release", "reopen", "reply", "report", "request", "rerun", "resolve", "retry", "run", "save", "share", "start", "unpin"}
+	writes := []string{"add", "apply", "archive", "claim", "conclude", "continue", "create", "duplicate", "finish", "import", "keep", "make", "move", "pause", "pin", "publish", "release", "reopen", "reply", "report", "request", "rerun", "resolve", "resume", "retry", "run", "save", "share", "start", "unpin"}
 	overwrites := []string{"arrange", "cancel", "clear", "discard", "edit", "merge", "rename", "restore", "set", "update"}
 	deletes := regexp.MustCompile(`(^|_)(delete|remove|drop|purge|destroy|revoke|erase)(_|$)`)
 

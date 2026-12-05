@@ -44,6 +44,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/savedsearches"
 	"github.com/slashobserve/slashobserve/internal/search"
 	"github.com/slashobserve/slashobserve/internal/stars"
+	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/pkg/spec"
@@ -174,6 +175,7 @@ type Deps struct {
 	Findings       *findings.Service
 	Observations   *observations.Service
 	SavedSearches  *savedsearches.Service
+	SavedAgents    *studio.Service
 	Health         *health.Service
 	StartHealthRun func(context.Context)
 	Annotations    *annotations.Service
@@ -640,6 +642,7 @@ var runEnding = []error{
 	errImportsNotConfigured,
 	errFindingsNotConfigured,
 	errSavedSearchesNotConfigured,
+	errSavedAgentsNotConfigured,
 	errHealthNotConfigured,
 	errAnnotationsNotConfigured,
 	errClaimsNotConfigured,

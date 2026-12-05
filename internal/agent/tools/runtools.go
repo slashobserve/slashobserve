@@ -18,23 +18,24 @@ const (
 )
 
 const (
-	reasonClaims    = "a run token works a run and never claims one; only a claimer calls the claim tools"
-	reasonComments  = "the server answers and resolves threads after a run"
-	reasonRuns      = "a run never starts, retries, re-runs, continues or cancels a run, because the new run would escape the cost and call limits of this one"
-	reasonConclude  = "concluding is the requester's control over a running investigation, and a run ends itself by saving its finding"
-	reasonChatScope = "a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read"
-	reasonVersions  = "only the finished build becomes a version, one per request"
-	reasonDraft     = "a run's cost is computed once by runsession, and draft_query makes model calls outside it"
-	reasonShare     = "only the requester shares a finished answer into a thread, and inside a run the answer is not finished"
-	reasonApply     = "it posts in a thread and starts a run"
-	reasonProposals = "merging writes a dashboard version outside the build"
-	reasonRunAnswer = "a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer"
-	reasonApp       = "it draws a chart in an MCP Apps host, which a run does not have"
-	reasonContext   = "what an MCP source returns is outside text a build must not act on, so only an investigation or a chat question reads it"
-	reasonHealth    = "it checks every dashboard of the workspace, far outside what one run is about"
-	reasonDrafts    = "only the server's own agent takes query drafts, over its claim connection"
-	reasonModels    = "a run's model and effort are its requester's choice, and nothing in a run can change them"
-	reasonPublic    = "a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does"
+	reasonClaims      = "a run token works a run and never claims one; only a claimer calls the claim tools"
+	reasonComments    = "the server answers and resolves threads after a run"
+	reasonRuns        = "a run never starts, retries, re-runs, continues or cancels a run, because the new run would escape the cost and call limits of this one"
+	reasonConclude    = "concluding is the requester's control over a running investigation, and a run ends itself by saving its finding"
+	reasonChatScope   = "a chat's scope is its owner's choice for the turns to come, and a run that set it would widen what later runs read"
+	reasonVersions    = "only the finished build becomes a version, one per request"
+	reasonDraft       = "a run's cost is computed once by runsession, and draft_query makes model calls outside it"
+	reasonShare       = "only the requester shares a finished answer into a thread, and inside a run the answer is not finished"
+	reasonApply       = "it posts in a thread and starts a run"
+	reasonProposals   = "merging writes a dashboard version outside the build"
+	reasonRunAnswer   = "a later turn of a chat could publish an earlier private ask's answer, so only the requester saves an answer"
+	reasonApp         = "it draws a chart in an MCP Apps host, which a run does not have"
+	reasonContext     = "what an MCP source returns is outside text a build must not act on, so only an investigation or a chat question reads it"
+	reasonHealth      = "it checks every dashboard of the workspace, far outside what one run is about"
+	reasonDrafts      = "only the server's own agent takes query drafts, over its claim connection"
+	reasonModels      = "a run's model and effort are its requester's choice, and nothing in a run can change them"
+	reasonSavedAgents = "saved agents are set up and run by people or by a client acting for them; an agent in a run never creates, changes or runs another agent, which would escape the limits of this run"
+	reasonPublic      = "a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does"
 )
 
 var leftOutOfRuns = map[string]string{
@@ -71,6 +72,13 @@ var leftOutOfRuns = map[string]string{
 	nameCreatePublicLink:        reasonPublic,
 	nameListPublicLinks:         reasonPublic,
 	nameListModels:              reasonModels,
+	nameListSavedAgents:         reasonSavedAgents,
+	nameGetSavedAgent:           reasonSavedAgents,
+	nameCreateSavedAgent:        reasonSavedAgents,
+	nameUpdateSavedAgent:        reasonSavedAgents,
+	namePauseSavedAgent:         reasonSavedAgents,
+	nameResumeSavedAgent:        reasonSavedAgents,
+	nameRunSavedAgent:           reasonSavedAgents,
 }
 
 var contextReads = map[string]string{

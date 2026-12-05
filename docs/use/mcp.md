@@ -335,6 +335,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Home dashboard: `get_home_dashboard`, `set_home_dashboard` and `clear_home_dashboard`.
 - Search: `search_workspace` runs the workspace [search](search.md).
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
+- Saved agents: `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent` manage the agents of the [Agent Studio](studio.md); deleting one is for the web app, the API and the CLI.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
 - Activity: `list_activity` reads the [activity](activity.md) log.
 - Public links: `create_public_link` and `list_public_links` share a dashboard or an RCA revision with people who have no account; see [Public link tools](#public-link-tools).
@@ -600,6 +601,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `create_folder` | Viewer |
 | `create_observation` | Viewer |
 | `create_public_link` | Viewer |
+| `create_saved_agent` | Viewer |
 | `diff_dashboard_versions` | Viewer |
 | `discard_block` | Viewer |
 | `discard_proposal` | Viewer |
@@ -620,6 +622,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `get_run` | Viewer |
 | `get_run_brief` | Viewer |
 | `get_run_build` | Viewer |
+| `get_saved_agent` | Viewer |
 | `get_schema` | Viewer |
 | `get_spec_guide` | Viewer |
 | `get_trace` | Viewer |
@@ -652,6 +655,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `list_public_links` | Viewer |
 | `list_rcas` | Viewer |
 | `list_runs` | Viewer |
+| `list_saved_agents` | Viewer |
 | `list_saved_searches` | Viewer |
 | `list_services` | Viewer |
 | `log_context` | Viewer |
@@ -664,6 +668,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `merge_proposal` | Viewer |
 | `move_dashboard` | Viewer |
 | `move_observation` | Viewer |
+| `pause_saved_agent` | Viewer |
 | `pin_dashboard` | Viewer |
 | `pin_observation` | Viewer |
 | `pin_run` | Viewer |
@@ -684,8 +689,10 @@ The server uses the role of the key's service account, or of the person for an O
 | `resolve_comment` | Viewer |
 | `resolve_observation` | Viewer |
 | `restore_dashboard_version` | Viewer |
+| `resume_saved_agent` | Viewer |
 | `retry_run` | Viewer |
 | `run_dashboard_health` | Admin |
+| `run_saved_agent` | Viewer |
 | `sample_rows` | Viewer |
 | `save_run_answer` | Viewer |
 | `save_search` | Viewer |
@@ -707,6 +714,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `update_dashboard` | Viewer |
 | `update_observation` | Viewer |
 | `update_panels` | Viewer |
+| `update_saved_agent` | Viewer |
 | `update_saved_search` | Viewer |
 
 The lowest role is the one the web app needs for the same work, and folder access decides the rest, as in the web app.
@@ -736,7 +744,7 @@ Other codes belong to one tool and are listed in its entry.
 Each tool carries MCP annotations that say what it does.
 `readOnlyHint` is true for a tool that only reads.
 `destructiveHint` is true for a tool that can overwrite or delete what someone saved.
-Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
+Those tools are `update_dashboard`, `update_panels`, `restore_dashboard_version`, `update_block`, `arrange_blocks`, `update_observation`, `update_annotation`, `update_saved_search`, `update_saved_agent`, `edit_comment`, `rename_folder`, `rename_run`, `discard_block`, `discard_proposal`, `merge_proposal`, `set_home_dashboard`, `clear_home_dashboard`, `set_inbox_item_done`, `cancel_run` and `set_chat_scope`.
 A client that approves only non-destructive tools on its own therefore asks before any of them runs.
 
 `list_datasources`, `list_dashboards`, `get_dashboard`, `query_range` and `query_instant` also publish an `outputSchema`, so a client knows the fields of a result before it calls.
