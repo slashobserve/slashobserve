@@ -100,7 +100,7 @@ func newEnv(t *testing.T) *env {
 		DatasourceReadable: func(_ context.Context, _ auth.Principal, uid string) bool {
 			return uid != "gone" && !e.hidden[uid]
 		},
-		Choice: func(*string, *string) error { return e.choice },
+		Choice: func(context.Context, *string, *string) error { return e.choice },
 		Logger: slog.New(slog.DiscardHandler),
 	})
 	for _, p := range []struct {

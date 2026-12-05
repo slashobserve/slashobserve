@@ -54,7 +54,7 @@ type Config struct {
 	Principals         Principals
 	Runs               Runs
 	DatasourceReadable revisions.DatasourceReadable
-	Choice             func(model, effort *string) error
+	Choice             func(ctx context.Context, model, effort *string) error
 	Logger             *slog.Logger
 }
 
@@ -185,16 +185,16 @@ func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in checked
 		}
 	}
 	if choice {
-		return s.checkChoice(in.model, in.effort)
+		return s.checkChoice(ctx, in.model, in.effort)
 	}
 	return nil
 }
 
-func (s *Service) checkChoice(model, effort *string) error {
+func (s *Service) checkChoice(ctx context.Context, model, effort *string) error {
 	if model == nil && effort == nil {
 		return nil
 	}
-	err := s.Choice(model, effort)
+	err := s.Choice(ctx, model, effort)
 	if code, ok := revisions.ChoiceCode(err); ok {
 		return &InvalidInputError{Code: code, Message: err.Error(), Cause: err}
 	}

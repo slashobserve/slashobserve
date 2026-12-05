@@ -515,8 +515,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
 		},
-		Choice: func(model, effort *string) error {
-			_, err := revisionsService.WithRequestedChoice(context.Background(), model, effort)
+		Choice: func(ctx context.Context, model, effort *string) error {
+			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
 			return err
 		},
 		Logger: logger,

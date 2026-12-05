@@ -250,8 +250,8 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
 		},
-		Choice: func(model, effort *string) error {
-			_, err := runs.WithRequestedChoice(context.Background(), model, effort)
+		Choice: func(ctx context.Context, model, effort *string) error {
+			_, err := runs.WithRequestedChoice(ctx, model, effort)
 			return err
 		},
 		Logger: logger,
