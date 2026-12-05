@@ -63,7 +63,7 @@ export function savedAgentToolsQuery(agentId?: string) {
     queryFn: ({ signal }) =>
       api
         .GET("/saved-agent-tools", {
-          params: { query: { agent_id: agentId } },
+          params: { query: agentId === undefined ? {} : { agent_id: agentId } },
           signal,
         })
         .then(unwrap)

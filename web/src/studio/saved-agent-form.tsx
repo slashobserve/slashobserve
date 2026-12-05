@@ -350,7 +350,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
             selected={form.tellUsers}
             onChange={(next) => change({ tellUsers: next })}
             empty="No people to pick from."
-            kept={agent?.tell.users}
+            kept={agent?.tell.users ?? []}
           />
           <CheckList
             label="Teams"
@@ -358,7 +358,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
             selected={form.tellTeams}
             onChange={(next) => change({ tellTeams: next })}
             empty="No teams to pick from."
-            kept={agent?.tell.teams}
+            kept={agent?.tell.teams ?? []}
           />
         </Group>
         <Group title="Model and effort">
