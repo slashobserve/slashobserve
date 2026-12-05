@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -39,6 +40,15 @@ type testEdition struct {
 
 func (e *testEdition) set() extension.Set {
 	return extension.Set{Name: "test-edition", Configure: e.configure, Migrations: testEditionMigrations(), Start: e.start}
+}
+
+func oneMigration() fstest.MapFS {
+	return fstest.MapFS{"00001_create_things.sql": {Data: []byte("-- +goose Up\nCREATE TABLE ee_things (id int);\n")}}
+}
+
+func failingMigrations() []extension.MigrationSet {
+	files := fstest.MapFS{"00001_fails.sql": {Data: []byte("-- +goose Up\nSELECT * FROM a_table_that_is_not_there;\n")}}
+	return []extension.MigrationSet{{Prefix: "ee_", Files: files}}
 }
 
 func testEditionMigrations() []extension.MigrationSet {
@@ -228,14 +238,25 @@ func TestAnEditionThatCannotConfigureOrStartStopsTheServerWithoutEchoingItsFailu
 			return extension.Set{Start: func(context.Context, extension.Env) (extension.Parts, error) { return extension.Parts{}, nil }}
 		}, "extension_invalid", "needs a name"},
 		{"a migration set with no prefix", func() extension.Set {
-			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Files: fstest.MapFS{}}}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Files: oneMigration()}}}
 		}, "extension_invalid", "has no table prefix"},
 		{"a migration set inside the core's prefix", func() extension.Set {
-			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "slashobserve_", Files: fstest.MapFS{}}}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "slashobserve_", Files: oneMigration()}}}
 		}, "extension_invalid", "inside the core's"},
 		{"two migration sets with one prefix", func() extension.Set {
-			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}, {Prefix: "ee_", Files: fstest.MapFS{}}}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: oneMigration()}, {Prefix: "ee_", Files: oneMigration()}}}
 		}, "extension_invalid", "overlaps"},
+		{"a migration set with no files", func() extension.Set {
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}
+		}, "extension_invalid", "no migrations found"},
+		{"a migration file with a malformed name", func() extension.Set {
+			files := fstest.MapFS{"create_things.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: files}}}
+		}, "extension_invalid", "migration set"},
+		{"two migration files with one version", func() extension.Set {
+			files := fstest.MapFS{"00001_a.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}, "00001_b.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: files}}}
+		}, "extension_invalid", "duplicate migration version"},
 		{"a start that fails", func() extension.Set {
 			return extension.Set{Name: "ee", Start: func(context.Context, extension.Env) (extension.Parts, error) {
 				return extension.Parts{}, errors.New("rejected " + testEditionLicense)
@@ -406,5 +427,22 @@ func TestReadinessWaitsForAnEditionMigrationAsItDoesForCores(t *testing.T) {
 	defer server.Close()
 	if err := server.CheckMigrations(t.Context()); !errors.Is(err, db.ErrMigrationsPending) {
 		t.Fatalf("CheckMigrations with the edition's migration pending = %v, want ErrMigrationsPending", err)
+	}
+}
+
+func TestMigrationsThatAppliedBeforeAnEditionSetFailedAreStillAudited(t *testing.T) {
+	d := dbtest.NewUnmigrated(t)
+	editionSettings(t, d, nil)
+	err := Run(t.Context(), extension.Set{Name: "ee", Migrations: failingMigrations()})
+	record, _ := exitRecord(t, err)
+	if record["error_code"] != "migration_failed" || record["migration_set"] != "ee_" || record["migration_version"] != 1.0 {
+		t.Fatalf("run = %v", record)
+	}
+	core, globErr := filepath.Glob("../../internal/db/migrations/*.sql")
+	if globErr != nil || len(core) == 0 {
+		t.Fatal(core, globErr)
+	}
+	if got := d.AuditEvents(t, "migration.apply"); len(got) != len(core) {
+		t.Errorf("%d core migrations applied and %d were audited", len(core), len(got))
 	}
 }

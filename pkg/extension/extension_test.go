@@ -82,6 +82,10 @@ func TestPartsThatCouldBreakTheServerAreRefusedByName(t *testing.T) {
 	}
 }
 
+func oneMigration() fstest.MapFS {
+	return fstest.MapFS{"00001_create_things.sql": {Data: []byte("-- +goose Up\nCREATE TABLE ee_things (id int);\n")}}
+}
+
 func TestAnExtensionThatDoesSomethingNeedsAName(t *testing.T) {
 	t.Parallel()
 	configure := func(func(string) (string, bool)) error { return nil }
@@ -96,9 +100,10 @@ func TestAnExtensionThatDoesSomethingNeedsAName(t *testing.T) {
 		{"a named set", extension.Set{Name: "ee", Configure: configure, Start: start}, true},
 		{"settings without a name", extension.Set{Configure: configure}, false},
 		{"parts without a name", extension.Set{Start: start}, false},
-		{"migrations without a name", extension.Set{Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}, false},
-		{"a named set with migrations", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}, true},
-		{"migrations with no prefix", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Files: fstest.MapFS{}}}}, false},
+		{"migrations without a name", extension.Set{Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: oneMigration()}}}, false},
+		{"a named set with migrations", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: oneMigration()}}}, true},
+		{"migrations with no files", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}, false},
+		{"migrations with no prefix", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Files: oneMigration()}}}, false},
 	} {
 		if err := tc.set.Validate(); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", tc.name, err)
