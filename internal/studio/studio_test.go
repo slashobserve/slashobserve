@@ -47,18 +47,19 @@ func (f fakePrincipals) Principal(_ context.Context, _ auth.PrincipalKind, id st
 }
 
 type env struct {
-	t       *testing.T
-	d       *dbtest.Database
-	service *Service
-	notes   *observations.Service
-	people  map[string]auth.Principal
-	hidden  map[string]bool
-	tools   fakeTools
-	choice  error
-	racing  *racingObservations
-	runs    *fakeRuns
-	known   fakePrincipals
-	lookup  error
+	t        *testing.T
+	d        *dbtest.Database
+	service  *Service
+	notes    *observations.Service
+	people   map[string]auth.Principal
+	hidden   map[string]bool
+	tools    fakeTools
+	choice   error
+	racing   *racingObservations
+	runs     *fakeRuns
+	known    fakePrincipals
+	lookup   error
+	unpriced bool
 }
 
 type racingObservations struct {
@@ -101,6 +102,7 @@ func newEnv(t *testing.T) *env {
 			return uid != "gone" && !e.hidden[uid]
 		},
 		Choice: func(context.Context, *string, *string) error { return e.choice },
+		Priced: func(model *string) bool { return !e.unpriced },
 		Logger: slog.New(slog.DiscardHandler),
 	})
 	for _, p := range []struct {
@@ -556,5 +558,53 @@ func TestAnUpdateCountsOnlyFieldsWhoseValueDiffers(t *testing.T) {
 	}
 	if changed, _ := events[0].Data["changed"].([]any); len(changed) != 1 || changed[0] != "instructions" {
 		t.Errorf("audit changed %v, want only instructions", events[0].Data["changed"])
+	}
+}
+
+func TestAModelWithoutAPriceCannotBeSavedBecauseTheBudgetCannotBeEnforced(t *testing.T) {
+	e := newEnv(t)
+	e.unpriced = true
+	model := "local"
+	_, err := e.service.Create(t.Context(), e.people["Ed"], Input{Name: "a", Instructions: "x", Model: &model})
+	wantInvalid(t, err, CodeModelUnpriced)
+	if !strings.Contains(err.Error(), "budget cannot be enforced") {
+		t.Errorf("message %q", err.Error())
+	}
+	if _, err := e.service.Create(t.Context(), e.people["Ed"], basic("b")); err == nil {
+		t.Error("an agent on the default model was saved while it has no price")
+	}
+
+	e.unpriced = false
+	a := e.create("Ed", basic("c"))
+	e.unpriced = true
+	other := "other"
+	_, err = e.service.Update(t.Context(), e.people["Ed"], e.id(a), Patch{Model: &other})
+	wantInvalid(t, err, CodeModelUnpriced)
+	name := "renamed"
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], e.id(a), Patch{Name: &name}); err != nil {
+		t.Errorf("a rename that leaves the model alone: %v", err)
+	}
+}
+
+func TestAnAgentWhoseModelLostItsPriceDoesNotRunAndIsNotStopped(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", basic("Checkout"))
+	e.unpriced = true
+
+	_, err := e.service.RunNow(t.Context(), e.people["Ed"], e.id(a))
+	wantInvalid(t, err, CodeModelUnpriced)
+	var refusal *revisions.SavedAgentRefusal
+	if err := e.service.Admit(t.Context(), a.ID); !errors.As(err, &refusal) || !strings.Contains(refusal.Message, "no price") {
+		t.Errorf("admit: %v, want a refusal naming the missing price", err)
+	}
+	if len(e.runs.started) != 0 {
+		t.Error("a run started for an unpriced model")
+	}
+	e.unpriced = false
+	if got, _ := e.service.Get(t.Context(), e.people["Ed"], e.id(a)); got.State != StateActive {
+		t.Errorf("state %v, want active: a missing price is not lost access", got.State)
+	}
+	if err := e.service.Admit(t.Context(), a.ID); err != nil {
+		t.Errorf("admit once priced: %v", err)
 	}
 }

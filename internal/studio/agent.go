@@ -25,12 +25,14 @@ const (
 	maxIdentifierRunes  = 200
 
 	ownerOrAdminMessage = "only the owner of this saved agent or an Admin may do this"
+	unpricedMessage     = "this model has no price, so the agent's budget cannot be enforced"
 
-	CodeInvalid      = "invalid_saved_agent"
-	CodeNameTaken    = "saved_agent_name_taken"
-	CodeScopeNotRead = "scope_not_readable"
-	CodeToolNotAllow = "tool_not_allowed"
-	CodeStopped      = "saved_agent_stopped"
+	CodeInvalid       = "invalid_saved_agent"
+	CodeNameTaken     = "saved_agent_name_taken"
+	CodeScopeNotRead  = "scope_not_readable"
+	CodeToolNotAllow  = "tool_not_allowed"
+	CodeStopped       = "saved_agent_stopped"
+	CodeModelUnpriced = "model_unpriced"
 )
 
 var (

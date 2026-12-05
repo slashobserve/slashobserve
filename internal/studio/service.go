@@ -55,6 +55,7 @@ type Config struct {
 	Runs               Runs
 	DatasourceReadable revisions.DatasourceReadable
 	Choice             func(ctx context.Context, model, effort *string) error
+	Priced             func(model *string) bool
 	Logger             *slog.Logger
 }
 
@@ -184,10 +185,20 @@ func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in checked
 			return err
 		}
 	}
-	if choice {
-		return s.checkChoice(ctx, in.model, in.effort)
+	if !choice {
+		return nil
 	}
-	return nil
+	if err := s.checkChoice(ctx, in.model, in.effort); err != nil {
+		return err
+	}
+	return s.checkPriced(in.model)
+}
+
+func (s *Service) checkPriced(model *string) error {
+	if s.Priced(model) {
+		return nil
+	}
+	return &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
 }
 
 func (s *Service) checkChoice(ctx context.Context, model, effort *string) error {

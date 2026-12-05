@@ -54,7 +54,7 @@ saved-agents:
       Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation.
       `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read.
       `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner.
-      `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`).
+      `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`), and the model must have a price, or the budget could not be enforced (422 `model_unpriced`).
       `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies.
       `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet.
       A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`.
@@ -86,7 +86,7 @@ saved-agents:
       "413":
         $ref: "../openapi.yaml#/components/responses/TooLarge"
       "422":
-        description: A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`) or a tool is not allowed (`tool_not_allowed`).
+        description: A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`), a tool is not allowed (`tool_not_allowed`) or the model has no price (`model_unpriced`).
         content:
           application/json:
             schema:

@@ -147,6 +147,8 @@ export const savedAgentProblems: ProblemTexts = {
     saved_agent_name_taken: "Another saved agent already has this name.",
     saved_agent_stopped:
       "The owner can no longer read everything this agent is scoped to.",
+    model_unpriced:
+      "This model has no price, so the agent's budget cannot be enforced.",
     scope_not_readable: "The owner cannot read part of this scope.",
     tool_not_allowed: "The owner may not give this agent one of these tools.",
   },

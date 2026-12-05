@@ -43,6 +43,9 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 		}
 		return Started{}, err
 	}
+	if !s.Priced(textPtr(row.Model)) {
+		return Started{}, &InvalidInputError{Code: CodeModelUnpriced, Message: unpricedMessage}
+	}
 	observation, err := s.observationOf(ctx, owner, row)
 	if err != nil {
 		return Started{}, err
@@ -70,12 +73,7 @@ func requestFor(row dbsqlc.Agent, observation pgtype.UUID) revisions.StartReques
 	if len(row.DatasourceUids) > 0 {
 		req.DatasourceUIDs = &row.DatasourceUids
 	}
-	if row.Model.Valid {
-		req.Model = &row.Model.String
-	}
-	if row.Effort.Valid {
-		req.Effort = &row.Effort.String
-	}
+	req.Model, req.Effort = textPtr(row.Model), textPtr(row.Effort)
 	return req
 }
 
@@ -132,6 +130,9 @@ func (s *Service) Admit(ctx context.Context, agentID string) error {
 		return &revisions.SavedAgentRefusal{Message: row.Name + " is paused, so this run did not start"}
 	case StateStoppedLostAccess:
 		return &revisions.SavedAgentRefusal{Message: row.Name + " is stopped because its owner lost access to part of its scope, so this run did not start"}
+	}
+	if !s.Priced(textPtr(row.Model)) {
+		return &revisions.SavedAgentRefusal{Message: row.Name + ": " + unpricedMessage}
 	}
 	owner, err := s.Principals.Principal(ctx, auth.PrincipalKind(row.OwnerKind), row.OwnerID.String())
 	switch {

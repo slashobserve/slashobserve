@@ -22,12 +22,7 @@ func merge(row dbsqlc.Agent, p Patch) Input {
 		TellTeamIDs:    row.TellTeamIds,
 		CostCapUSD:     &row.CostCapUsd,
 	}
-	if row.Model.Valid {
-		in.Model = &row.Model.String
-	}
-	if row.Effort.Valid {
-		in.Effort = &row.Effort.String
-	}
+	in.Model, in.Effort = textPtr(row.Model), textPtr(row.Effort)
 	if p.Name != nil {
 		in.Name = *p.Name
 	}
@@ -66,13 +61,15 @@ func storedOf(row dbsqlc.Agent) checked {
 		name: row.Name, instructions: row.Instructions, datasources: row.DatasourceUids, folders: row.FolderIds, tools: row.Tools,
 		tellUsers: row.TellUserIds, tellTeams: row.TellTeamIds, costCap: row.CostCapUsd,
 	}
-	if row.Model.Valid {
-		out.model = &row.Model.String
-	}
-	if row.Effort.Valid {
-		out.effort = &row.Effort.String
-	}
+	out.model, out.effort = textPtr(row.Model), textPtr(row.Effort)
 	return out
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	return &t.String
 }
 
 func (c checked) differences(from checked) []string {
@@ -173,12 +170,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 			UpdatedAt:      row.UpdatedAt.Time,
 			AllowedActions: Machine.Allowed(State(row.State), capabilities(by, row)),
 		}
-		if row.Model.Valid {
-			out[i].Model = &row.Model.String
-		}
-		if row.Effort.Valid {
-			out[i].Effort = &row.Effort.String
-		}
+		out[i].Model, out[i].Effort = textPtr(row.Model), textPtr(row.Effort)
 	}
 	return out, nil
 }

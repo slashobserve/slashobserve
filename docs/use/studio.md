@@ -28,6 +28,7 @@ Its findings land there, and it follows the rules of every [observation](observa
   They are stored and shown; nothing is sent to them yet.
 - **Model and effort**: checked against the models the server allows, like the model of any run.
   Left empty, a run uses the server's default.
+  The model must have a price, or the agent cannot be saved or run, because its budget could not be enforced.
 - **Budget per run**: the most one run may cost, 1 US dollar by default.
   The server's own limit per run still applies, and the lower of the two ends the run.
 - **Activation**: `manual`, the only kind for now.

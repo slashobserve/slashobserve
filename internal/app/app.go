@@ -519,6 +519,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			_, err := revisionsService.WithRequestedChoice(ctx, model, effort)
 			return err
 		},
+		Priced: models.Priced,
 		Logger: logger,
 	})
 	revisionsService.SavedAgentsWith(savedAgentsService)
