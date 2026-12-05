@@ -144,9 +144,10 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Every database statement runs with the workspace of its request, job or loop in `slashobserve.workspace_id`, sent in the same round trip, including behind PgBouncer in transaction mode; a statement whose context names no workspace is refused.
 - Notifications, advisory locks, the datasource registry, query slots, rate limits, draft budgets, live text and scheduled jobs are kept per workspace; process-wide and fleet-wide caps stay shared, and with one workspace every limit, lock key and budget key is the same as before.
   The `slashobserve_agent_requests` wake payload is now JSON naming the workspace, and a bare run id from a server still on the old version during a rolling upgrade is read as the default workspace.
-- Every pooled database statement runs as the Postgres role `slashobserve_app`, which the server creates and grants at each start, so row-level security applies whatever role the server logs in as.
+- Every pooled database statement runs as the database's own Postgres app role, `slashobserve_app_<database name>`, which the server creates and grants at each start, so row-level security applies whatever role the server logs in as and two SlashObserve databases on one cluster never share a role.
+  A database name that is not plain lowercase letters, digits and `_`, or is longer than 46 bytes, gets `slashobserve_app_` and the first 16 hex digits of its MD5 instead; the production guide gives a query for it.
   Saved prompts, starred dashboards and home dashboards belong to a workspace under row-level security (migration 00019).
-  `/readyz` shows `details.row_security` as `enforced` or `not_enforced`; a login that cannot create roles starts as before with one `app_role_unavailable` warning until an admin runs `CREATE ROLE slashobserve_app NOLOGIN; GRANT slashobserve_app TO <login>;` once.
+  `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.
 
 ### Fixed
