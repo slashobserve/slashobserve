@@ -15,6 +15,8 @@
 - Converting an existing table adds `workspace_id` with the constant default `workspace.DefaultID` (no rewrite) and then `SET DEFAULT current_setting('slashobserve.workspace_id')::uuid` in the same migration, so inserts keep their text and land in the statement's workspace; its unique keys and the indexes its queries filter by gain `workspace_id` as their first column, and only conflict targets change in the queries.
   An insert on the owner path (a migration, raw SQL in a test) names `workspace_id`, because no workspace is set there.
 - A view over a table in a workspace has `security_invoker = true` or a `<alias>.workspace_id = current_setting('slashobserve.workspace_id')::uuid` filter on every such table it reads, because a view otherwise runs with its owner's rights and bypasses the policy.
+  The check takes a filter only as a top-level `AND` term of the `WHERE` of the query that reads the table, or of the `ON` of an inner or left join that brings it in, never under `OR` or `NOT`.
+  Each view is checked on its own: Postgres reads an invoker view's tables as the current user even from inside an owner's view, and functions run as the caller, so only `SECURITY DEFINER` functions bypass the policy, and the check refuses every one.
 - An edition checks its own tables with `dbtest.IsolationProblems(t, d, dbtest.Unconverted{...})`, passing its lists from its own tests instead of adding them to core's.
 - The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
 

@@ -280,6 +280,23 @@ func TestEnsuringTheAppRoleIsIdempotentAndSafeTwiceAtOnce(t *testing.T) {
 	}
 }
 
+func TestAViewOverAnInvokerViewKeepsToItsWorkspace(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w := seedTwoWorkspaces(t, d, d.DB)
+	d.Exec(t, `CREATE VIEW inner_prompts WITH (security_invoker = true) AS SELECT id FROM saved_prompts`)
+	d.Exec(t, `CREATE VIEW outer_prompts AS SELECT id FROM inner_prompts`)
+	if err := d.EnsureAppRole(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if problems := dbtest.IsolationProblems(t, d); len(problems) != 0 {
+		t.Errorf("the isolation check flags %q", problems)
+	}
+	if n := w.countIn(w.b, t, `SELECT count(*)::int FROM outer_prompts`); n != 1 {
+		t.Errorf("an owner's view over an invoker view shows workspace B %d prompts, want its 1", n)
+	}
+}
+
 func TestTheAppRoleMayUseEveryRelation(t *testing.T) {
 	t.Parallel()
 	if missing := dbtest.New(t).UngrantedRelations(t); len(missing) != 0 {
