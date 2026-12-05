@@ -21,6 +21,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/tctest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -171,7 +172,7 @@ func buildTemplate(prepare func(ctx context.Context, d *db.DB) error) (string, e
 	if err := adminExec(ctx, "CREATE DATABASE "+name); err != nil {
 		return "", err
 	}
-	d, err := db.Open(ctx, db.Config{URL: urlFor(name)}, quietLogger())
+	d, err := db.Open(ctx, db.Config{URL: urlFor(name), TestWorkspace: workspace.Default()}, quietLogger())
 	if err != nil {
 		return "", err
 	}
@@ -197,7 +198,7 @@ func create(t testing.TB, logger *slog.Logger, options string) *Database {
 	if err := adminExec(ctx, "CREATE DATABASE "+name+options); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
-	d, err := db.Open(ctx, db.Config{URL: urlFor(name)}, logger)
+	d, err := db.Open(ctx, db.Config{URL: urlFor(name), TestWorkspace: workspace.Default()}, logger)
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}

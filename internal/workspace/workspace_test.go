@@ -24,7 +24,10 @@ func TestTheContextCarriesTheWorkspaceItWasGiven(t *testing.T) {
 	if _, ok := workspace.From(t.Context()); ok {
 		t.Error("a bare context has a workspace")
 	}
-	w := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	w := workspace.Default()
+	if w.ID.String() != workspace.DefaultID {
+		t.Errorf("Default = %v, want %s", w, workspace.DefaultID)
+	}
 	got, ok := workspace.From(workspace.With(t.Context(), w))
 	if !ok || got != w {
 		t.Errorf("From = %v %v, want %v", got, ok, w)

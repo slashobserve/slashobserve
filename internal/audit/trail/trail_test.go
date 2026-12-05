@@ -30,6 +30,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -530,7 +531,7 @@ func TestASlowReadAnswersQueryTimeoutAndABrokenOneASafe500(t *testing.T) {
 		t.Errorf("recorded = %v", got)
 	}
 
-	closed, err := db.Open(t.Context(), db.Config{URL: e.d.URL()}, slog.New(slog.DiscardHandler))
+	closed, err := db.Open(t.Context(), db.Config{URL: e.d.URL(), TestWorkspace: workspace.Default()}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

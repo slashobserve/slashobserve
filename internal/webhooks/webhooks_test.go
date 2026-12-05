@@ -34,6 +34,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -958,7 +959,7 @@ func TestAClaimSendsAtMostFiftyEventsAndAuditsEachDelivery(t *testing.T) {
 		t.Errorf("audited %d: %+v", len(audited), audited[0])
 	}
 
-	closed, err := db.Open(t.Context(), db.Config{URL: e.d.URL()}, slog.New(slog.DiscardHandler))
+	closed, err := db.Open(t.Context(), db.Config{URL: e.d.URL(), TestWorkspace: workspace.Default()}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

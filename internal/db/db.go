@@ -20,6 +20,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 //go:embed migrations/*.sql
@@ -41,6 +42,7 @@ type Config struct {
 	DirectURL     string
 	MaxConnsFloor int
 	MigrationSets []MigrationSet
+	TestWorkspace workspace.Workspace
 }
 
 type extraMigrator struct {
@@ -56,6 +58,8 @@ type DB struct {
 	extras   []extraMigrator
 	queries  *dbsqlc.Queries
 	logger   *slog.Logger
+
+	testWorkspace workspace.Workspace
 
 	migrationsApplied atomic.Bool
 }
@@ -85,7 +89,9 @@ func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
 		closePools(pool, direct)
 		return nil, err
 	}
-	return &DB{pool: pool, direct: direct, sqlDB: sqlDB, migrator: migrator, extras: extras, queries: dbsqlc.New(pool), logger: logger}, nil
+	d := &DB{pool: pool, direct: direct, sqlDB: sqlDB, migrator: migrator, extras: extras, logger: logger, testWorkspace: dbCfg.TestWorkspace}
+	d.queries = dbsqlc.New(scopedPool{d: d})
+	return d, nil
 }
 
 func poolConfig(databaseURL string, floor int) (*pgxpool.Config, error) {

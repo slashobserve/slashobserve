@@ -78,7 +78,7 @@ Only packages whose purpose the name does not make obvious.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
 - `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
   The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
-  The first workspace has the fixed id `workspace.DefaultID`, so a `workspace_id` column can default to it without rewriting rows.
+  The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
 
 ## Import boundaries
 
@@ -131,6 +131,7 @@ Only packages whose purpose the name does not make obvious.
 - Event payloads carry ids and capped names, never comment text, to stay under the 8000-byte `pg_notify` limit (`TestCommentEventStaysUnderNotifyLimit`).
 - The pool may sit behind PgBouncer in transaction mode: `LISTEN`, the migrator and session advisory locks use `SLASHOBSERVE_DATABASE_DIRECT_URL` (`db.DB.direct`), and `NOTIFY` stays on the pooled transaction.
 - `DB.WithSessionLock` serializes boot provisioning across servers.
+- Every statement runs in the workspace of its context, and a context without one is refused (`db/CLAUDE.md`).
 - Never add a cost column: a run's cost is `cost_usd` inside `run_usage`, computed once by `runsession`.
 
 ## Logging

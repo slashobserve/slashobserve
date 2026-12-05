@@ -387,6 +387,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer database.Close()
 	serverMetrics.Pool(database.Stat)
 
+	ctx = workspace.With(ctx, workspace.Default())
 	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
 
 	serverID := instanceID()

@@ -27,8 +27,12 @@ func From(ctx context.Context) (Workspace, bool) {
 	return w, ok && w.ID != uuid.Nil
 }
 
+func Default() Workspace {
+	return Workspace{ID: uuid.MustParse(DefaultID)}
+}
+
 func LoadDefault(ctx context.Context, q *dbsqlc.Queries) (Workspace, error) {
-	id, err := q.GetActiveWorkspace(ctx, pgtype.UUID{Bytes: uuid.MustParse(DefaultID), Valid: true})
+	id, err := q.GetActiveWorkspace(ctx, pgtype.UUID{Bytes: Default().ID, Valid: true})
 	if err != nil {
 		return Workspace{}, fmt.Errorf("load the default workspace: %w", err)
 	}

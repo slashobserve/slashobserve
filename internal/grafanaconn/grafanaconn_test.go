@@ -457,7 +457,7 @@ func TestEveryConnectionRouteRefusesABadRequestWithItsProblem(t *testing.T) {
 	locked, _ := e.service(func(d *Deps) {
 		d.Domains = allowlist.New(e.d.DB, allowlist.Lock{Locked: true}, e.logger)
 	})
-	closedDB, err := db.Open(t.Context(), db.Config{URL: e.d.URL()}, slog.New(slog.DiscardHandler))
+	closedDB, err := db.Open(t.Context(), db.Config{URL: e.d.URL(), TestWorkspace: workspace.Default()}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -913,7 +913,7 @@ func TestAResumedImportFailsWhenItCannotContinueAsItsStarter(t *testing.T) {
 	}
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "read grafana sync starter"), "grafana_sync_starter_failed", "directory down")
 
-	closedDB, err := db.Open(t.Context(), db.Config{URL: e.d.URL()}, slog.New(slog.DiscardHandler))
+	closedDB, err := db.Open(t.Context(), db.Config{URL: e.d.URL(), TestWorkspace: workspace.Default()}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
