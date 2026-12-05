@@ -5,6 +5,157 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can change between minor releases.
 
+## [Unreleased]
+
+This release has breaking changes.
+A 0.1.6 database upgrades in place: migrations 00006 to 00016 run on the first start.
+Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
+Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
+The Breaking changes below affect how revisions and investigations end, panel series, outbound addresses, sign-in and OAuth limits, MCP consent, the installer, search variable quoting, public links, cost limits and the Helm chart.
+
+### Breaking changes
+
+- Every revision by the built-in agent ends in a proposal, an Editor's included (#465, #468).
+  A revise run, a health repair and `POST /api/v1/observe` with `kind` `revise` no longer save a version: the run succeeds with `result_kind` `proposal` and a `proposal_id`, and the dashboard stays as it is until the proposal is merged or discarded.
+  A proposal an Editor's own revise opens has `awaits` `requester` and is that person's Inbox item; one a Commenter's revise opens has `awaits` `editors`.
+  An `observe` prompt prints `Proposal ready; nothing changes until it is merged as version N` where it printed `Saved version N`, and a script that waited for the new version merges first, with `observe proposals merge <id> --revision <n>`, `merge_proposal` over MCP or `POST /api/v1/proposals/{id}/merge`.
+  A new dashboard's build still becomes its version 1, and no setting restores the old behaviour.
+- An investigation from a chat that names no observation is private until it is saved (#465).
+  `POST /api/v1/observe` with `kind` `investigate` and no `observation_id`, `observe investigate` without `--observation` and the Home and Ask pages no longer open an observation: the finding stays on the run, which only its requester and Admins read, and `observation_id` is null.
+  Save it with **Create observation**, `observe save-answer <request-id>` or `POST /api/v1/observe/{id}/observation`.
+  To write into an observation as before, send `observation_id` or pass `--observation <id>`.
+- A time series or trend panel draws at most 50 series across all its queries, where 0.1.6 drew 50 per query (#451).
+  The 50 are shared evenly among the queries that returned series, a query with fewer than its share keeps them all and leaves the rest to the others, and within a query the series with the largest absolute peak stay, so a series that falls far below zero counts as much as one that rises as far above it.
+  A panel with several queries that each returned many series shows fewer of each; `meta.series_shown` and `meta.series_total` report the panel totals, and no setting changes the 50.
+- Every outbound connection refuses cloud metadata addresses (#443).
+  Every link-local and unspecified address, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `fd00:ec2::254`, `fd00:ec2::23` and `fd20:ce::254` are refused on the dialers behind datasources, Grafana connections, `allowPrivate` MCP sources and the audit export too, which 0.1.6 left open.
+  A datasource, connection or source whose name resolves to one of them stops working, and the address check at save refuses such an IP literal; nothing restores the old behaviour, because a metadata service is never a legitimate target.
+- Sign-in and MCP OAuth requests are limited per client address (#445).
+  Each client address may start 30 browser sign-ins a minute per server, and one past that returns to the login page with the error `too_many_sign_ins`.
+  Each client address may make 10 `/oauth/register` requests an hour and 20 `/oauth/authorize`, 300 `/oauth/token` and 30 `/oauth/revoke` requests a minute, per server, and the fleet-wide totals and the per-client token limit stay; an IPv6 address counts by its /64.
+  The address is the one `SLASHOBSERVE_TRUSTED_PROXIES` resolves, so behind a proxy with the setting unset every user shares the proxy's address and these limits apply to everyone together; list the proxies to restore per-user limits.
+- An MCP connection request can only be approved in the browser that started it (#453).
+  `/oauth/authorize` sets a 10 minute `so_connect` cookie (`__Host-` prefixed under an https public URL), and the consent page, approve and deny answer any other browser `403 browser_mismatch` and leave the request pending, so a consent link someone sends you cannot be approved.
+  A client whose redirect is not on your own computer shows as **Unverified** with the host it returns to, claude.ai included; approve when that is the host you started from, and start connecting again from your own agent after a `browser_mismatch`.
+- `install.sh` downloads over HTTPS only and checks the release's signature when it can (#444).
+  `curl` runs with `--proto '=https' --tlsv1.2` and GNU `wget` with `--https-only --secure-protocol=TLSv1_2`; BusyBox `wget` cannot refuse a redirect to HTTP.
+  `OBSERVE_RELEASES_URL` must start with `https://`, or with `file://` when `curl` is installed, so a mirror served over `http://` is refused; serve it over HTTPS.
+  When `cosign` is on `PATH`, the installer verifies `checksums.txt.sigstore.json` against the release workflow's identity and refuses to install when verification fails; a release with no bundle, such as 0.1.6, installs with a warning, and without `cosign` nothing is checked.
+- A variable in the `query` of a `query_string` in an Elasticsearch or OpenSearch Query DSL body expands as Lucene (#449).
+  A value arrives as `"a"` or `("a" OR "b")` outside a phrase and as one escaped value inside a phrase such as `\"$service\"`, and a variable after a Lucene backslash is refused, so a single value is now a one-word quoted phrase, and a hand-written body that spliced a value unquoted or used `${v:pipe}` with values that are not plain tokens changes.
+  `${v:singlequote}` and `${v:sqlstring}` are refused for Elasticsearch and OpenSearch, in code and in a `query_string`, because KQL and Lucene have no single-quoted strings; use `${v:lucene}`, `${v:csv}` or a plain reference.
+- A free public link no longer lets a viewer choose a datasource variable (#447).
+  Datasource variables keep the datasource stored with the link, or the dashboard's default, on every link, a requested value is ignored and the public page offers no picker; to publish another datasource, create a link with that selection stored.
+- With a cost limit set, every model a run may use needs a full price, or the server refuses to start (#465, #469, #476).
+  With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or the new `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, the default model and every model in `SLASHOBSERVE_LLM_MODELS` need a price for every token class, where 0.1.6 checked only the default model.
+  Add the prices to `SLASHOBSERVE_LLM_PRICES_FILE`, or unset the limit.
+- The Helm chart sets resources and a PodDisruptionBudget by default (#450).
+  `resources` defaults to requests of 250m CPU and 256Mi memory and a memory limit of 1Gi, merged key by key with your values, so a memory limit below 256Mi or a CPU limit below 250m now leaves a request above its limit and Kubernetes refuses the pod; set the key to `null`, such as `resources.requests.memory: null`, or raise the limit.
+  With `replicaCount` at 2 or more the chart creates a PodDisruptionBudget (`podDisruptionBudget.enabled: true`, `podDisruptionBudget.maxUnavailable: 1`), and `podDisruptionBudget.enabled: false` creates none.
+
+### Added
+
+- Settings, chart values and the models a run may use (#465, #469, #474, #476).
+  `SLASHOBSERVE_LLM_MODELS` (Helm `llm.models`) lists other models of the same provider, at most 19 besides `SLASHOBSERVE_LLM_MODEL`, each at most 200 printable ASCII bytes without a space; it needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`.
+  A run picks its model with `model` on `POST /api/v1/observe`, `POST /api/v1/threads`, `POST /api/v1/threads/{id}/messages` and `PUT /api/v1/chats/{id}/queued-turn`, with `model` on the MCP tool `start_run` and with `--model` on `observe` prompts and `observe investigate`; a model outside the list answers `400 model_not_allowed` and starts nothing.
+  `GET /api/v1/agent` lists the allowed `models`, each request records its `model`, `observe doctor` shows a `model` row, and the web app has a model picker in the chat box.
+  A retry, re-run, continue or resume keeps the model of the request it repeats, or the default when that model is no longer listed.
+- Spend and call limits for the built-in agent (#458, #465, #469).
+  `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` (unset or `0` is no limit, at most 1000000) caps what built-in runs spend in a UTC day, finished and running together; past it a new request fails `daily_spend_limit` with no steps, and a sum the server cannot read fails it `daily_spend_unread`.
+  `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000, unset is no limit) stops an attempt at that many model calls, failed ones included, and fails the request `model_call_limit` with its build kept.
+  An investigation that keeps reading at `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS_MAX` without a finding fails as `call_ceiling`, and Admins read `daily_max_cost_usd` and `today_cost_usd` on `GET /api/v1/agent` and as **Daily spend** in **Settings**.
+- Code Mode lets the built-in agent write a short program over its read tools (#457).
+  With `SLASHOBSERVE_AGENT_CODE_MODE=true` (default `false`, restart needed, any other value stops the server at start-up), investigations and chat questions get `run_code`, which runs TypeScript in QuickJS compiled to WebAssembly with no network, files or timers.
+  A program makes at most 20 calls, 4 at once, runs 60 seconds with 64 MiB, and sees only reads that pass the same guards, grounding and limits as a model's call; only what it prints, at most 8 KiB, returns to the model.
+  `run_code` is a tool of the built-in agent's process only: the server has no such tool, no connected agent gets it, and the server's tool counts do not change.
+- A chat has a scope: a window, time zone, datasources, services and, for Admins, a replay time (#465, #467, #470).
+  `PUT /api/v1/chats/{id}/scope`, the MCP tool `set_chat_scope` and `observe chats scope <chat-id>` with `--from`, `--to`, `--time-zone`, `--as-of`, `--datasource`, `--service` and `--clear` set it, and each later run takes the parts it does not send from it.
+  A tool read of a datasource outside the scope is refused with the step code `out_of_scope_datasource`.
+  `start_run` and `observe` prompts take `datasource_uids` and `services` (`--datasource`, `--service`) and, for an ask about no dashboard or observation, `from`, `to` and `time_zone` (`--from`, `--to`); `observe investigate` takes `--datasource` and `--service`.
+- Run controls: re-run, conclude, continue with more calls and resume (#465, #467, #473).
+  `POST /api/v1/observe/{id}/rerun`, the MCP tool `rerun_run` and `observe rerun <request-id>` ask a finished question again over another window, time zone or replay time (`--from`, `--to`, `--time-zone`, `--as-of`, `--live`, `--no-wait`, `--open`, `--timeout`), and a re-run names `rerun_of`.
+  `POST /api/v1/observe/{id}/conclude`, `conclude_run` and `observe conclude` make a running investigation save its finding now, and one that stopped at its call budget gets a new request with 5 more calls that only saves.
+  `POST /api/v1/observe/{id}/continue` takes `extra_calls` (1 to 20, default 20; `observe continue --extra-calls`) for an investigation stopped at `call_ceiling`, `model_call_limit` or `budget_exhausted`, and the MCP tool `continue_run` continues a stopped dashboard run.
+  `POST /api/v1/observe/{id}/resume` and `observe resume <request-id> [--note]` pick up an investigation that failed on a provider error, with no MCP tool; a refused move answers `409 not_concludable` or `409 not_continuable` with `state`, `allowed_actions` and a `reason`.
+  Over MCP these tools refuse an investigation with `investigation_person_only`, because investigations are a person's decision, and none is offered inside a run.
+- Questions queue while a turn runs (#474).
+  `PUT /api/v1/chats/{id}/queued-turn` and `DELETE /api/v1/chats/{id}/queued-turn` hold one question, which the server starts as the chat's next turn, and refuse with `409 no_active_turn` or `409 queued_turn_starting`.
+- A finished answer can be previewed and shared (#465, #467, #469).
+  `GET /api/v1/observe/{id}/share-preview`, the MCP tool `preview_share_answer` and `observe share-answer --preview` show what a share would make readable, and `GET /api/v1/observe/{id}/share-targets` lists the observations a share may go to.
+  `observe share-answer` takes `--observation` and `--note`, and the refusals are `409 no_answer`, `409 not_shareable`, `409 already_shared` and `400 invalid_thread`.
+- Findings carry claims and say what they checked (#465, #469, #473).
+  A finding has up to eight evidence panels, each with its own window, `claims` (one sentence each with its figures and the evidence that shows it, or `inferred`), `checked` and `checked_datasources`, and up to 8 `not_checked` items whose `reason` is `unreachable`, `no_access`, `no_match`, `timed_out`, `out_of_scope` or `not_a_source`.
+  The web app compares a re-run with the original claim by claim, and a failed run says in one sentence where it stopped.
+- A chat's evidence can be pinned and docked (#468, #471).
+  `GET /api/v1/chats/{id}/pins` and `POST /api/v1/chats/{id}/pins` record that a person put evidence into a dashboard version or an observation block; only a signed-in person calls them (`403 user_session_required` for a key), a target the person did not add answers `404 target_not_found`, and there is no MCP tool or CLI command.
+  The chat page docks its evidence in a rail with Evidence, Ledger, Pinned and Spec diff tabs, and each query opens in Explore.
+- Signals read the scope without a model call (#466, #470, #472).
+  `GET /api/v1/signals/services`, `GET /api/v1/signals/changed` and `GET /api/v1/signals/suggestions` list services, what changed and suggested questions, from Prometheus span metrics, ClickHouse traces, Tempo and Elasticsearch or OpenSearch Jaeger span indices, with a rollout suggestion when a service's newest `service.version` starts serving.
+  `as_of` replays a past minute for Admins only (`403 forbidden_role`, and `400` for a relative or future time).
+- Preview the version a proposal would make (#475).
+  `/proposals/<id>/preview` draws the head revision read only with live data, backed by `GET /api/v1/proposals/{id}/panels/{panel_id}/data` and `GET /api/v1/proposals/{id}/variables/{name}/values`, which only a signed-in person calls.
+  A proposal also returns `awaits`, `waiting_for`, `target_version`, `panel_counts`, `panel_changes` and `query_check`, and a run summary returns `proposal_state`.
+- A person asks Admins for read access to an Admins-only datasource (#474, #476).
+  `POST /api/v1/datasources/{uid}/access-requests`, `GET /api/v1/datasources/{uid}/access-requests`, `POST /api/v1/datasource-access-requests/{id}/grant` and `POST /api/v1/datasource-access-requests/{id}/decline` back **Ask an admin**, a `datasource_access` Inbox item, **Access requests** on the **Datasources** page and the activity kinds `datasource_access.requested`, `datasource_access.granted` and `datasource_access.declined`.
+  A datasource from the datasources file or built in answers `409 datasource_read_only`, and no key, agent or MCP tool asks or decides.
+- Public links from a terminal and over MCP (#477).
+  The MCP tools `create_public_link` and `list_public_links` share a dashboard or an RCA revision for a client acting for a person or a key with Manage, and `observe dashboards public-links` and `observe o rca-links` each have `list`, `create` and `revoke` (`--yes`); no MCP tool revokes, and an agent in a run never creates or lists one.
+  The server now has 130 tools, MCP clients get 125 and 32 tools are left out of every run.
+- NaN and infinite values reach the browser (#459).
+  A data frame field writes them as `null` in `values` and lists their indexes in `entities` (`nan`, `inf`, `neg_inf`), and panels, the CLI, CSV downloads and agent tools show `NaN`, `+Inf` and `-Inf`; `query_range`, `query_instant`, `measure_window` and `measure_aggregate` report `non_finite`, and `min`, `max` and `last` read finite values only.
+- A ClickHouse ad hoc filter that no table took is reported as `meta.unapplied_filters` and shown as "Filter not applied" on the panel (#448).
+- Releases after 0.1.6 sign the image with cosign and publish SPDX SBOMs and provenance (#444).
+  The release also carries `checksums.txt.sigstore.json` and an `<archive>.sbom.json` per CLI archive; [Verify the image](https://github.com/slashobserve/slashobserve/blob/main/docs/get-started/install.md#verify-the-image) shows the `cosign verify` command.
+- Run records show more (#465, #469, #474).
+  A failed step keeps its refusal code as `AgentStep.code`, an MCP tool step carries `AgentStep.source`, a running run shows its calls used against its ceiling, stage and focus, and a datasource carries `latency_ms` and `slow`.
+
+### Changed
+
+- The Ask page, Home and the chat pages are one chat start page and a bench (#465, #468, #470, #471, #472, #473, #474, #476).
+  The scope bar sits on top, runs are typed records (Ask, Investigate, Revise) with their steps, stage track and budget, answers cite numbered evidence, and Home has **New observation** as a button, so `/?tab=observe` opens that panel and `/?tab=import` opens `/import`.
+  Rounded corners draw as squircles where the browser supports `corner-shape`.
+- Any signed-in member, a Viewer included, may start a private investigation from Home, and one about a dashboard needs Comment on its folder (#465).
+  An investigation that writes into an observation still needs the Editor role.
+- The daily spend counts the live cost of running built-in runs, and a model call that failed or timed out adds what it spent to the run's usage (#458, #469).
+- Steps align on the dashboard's effective time zone, so a dashboard with a named zone such as `Asia/Kolkata` aligns on its own wall clock, and Elasticsearch and OpenSearch `date_histogram` buckets follow it (#451).
+  UTC dashboards, and `browser` dashboards that send no zone, align as before.
+- Images in Markdown that an agent wrote show as links to their address, and the server fetches nothing (#446, #458).
+  That covers findings, chat answers and text blocks a run, an MCP client or a service-account key added or edited, flagged by `agent_text` on the block, and published RCA revisions keep the flag per block.
+- `meta.truncated` is set only when rows were cut (#448).
+  A ClickHouse result that exactly fills the row limit is no longer flagged, `Lines` and trace logs fetch one row more to tell, and an Elasticsearch or OpenSearch result is flagged only when the hits fill a nonzero `size` and more matched.
+  A ClickHouse range or instant query over the row limit failed with a limit error in 0.1.6 and still does.
+- The web app ignores response members its API document does not declare, so a tab left open across an upgrade keeps working, and parses each response once (#454).
+- Tests, coverage and gates were rewritten (#477).
+  Dead code was removed and every Go, web, harness, benchmark and end-to-end test was rewritten from the code and the rules, with a floor per Go package in `scripts/coverage-floors.tsv`, web thresholds of 91% statements, 84% branches, 90% functions and 92% lines, and a harness floor of 88% lines and 75% functions per file.
+  `make mutate` runs mutation testing outside CI, knip fails on unused exports, and empty web and harness test runs fail.
+
+### Fixed
+
+- Two overlapping `update_panels` calls no longer lose a panel, and a save that answered success is always in the saved version (#458).
+  A write that loses answers `build_changed` after three reads, a rebase no longer runs queries while the run session's row is locked, and a run whose build keeps changing restarts from the latest version.
+- A finished dashboard build opens on the dashboard instead of bouncing back to the chat, because reads report the committed result (`settled`, `result_kind`, `result_version`, `dashboard_id`, `build_state`) from the moment it is written (#458).
+- A claim sweeps the queue at most every 5 seconds, a bad run is no longer re-released forever, and a retried model call drops its unsent live text (#458).
+- The values route of a public link lists only a datasource variable's frozen value, the trace search's clear button works, and the logs page keeps a connection free for a write while the live tail is open (#458).
+- Live stream payloads of the dashboard events, activity, live tail and audit streams ignore members a newer server adds (#458).
+- The logs panel no longer keeps every row height it ever measured, combobox clear and remove buttons have names, and a nested table past ten rows scrolls inside a fixed height (#452).
+- A provision apply on a hidden dashboard answers 404, not 403, and a provisioned save keeps its audit event when the watch stops right after it (#477).
+- Run steps are no longer lost at the end of a run, a continue keeps its agent state, and a draft tool input that is not an object no longer makes the server refuse the turn (#477).
+- Audit filter, Lucene, KQL and DSL error spans point at the right clause, and the audit filter accepts `agent*:da?h` (#477).
+- ClickHouse macro checks no longer give wrong offsets or read a syntax error as a variable warning, and a datasources, service accounts or MCP sources file with a list tagged `!!binary` no longer crashes the server at start (#477).
+- A Grafana import no longer keeps transforms that read variables it drops, reports an unknown stacking mode and an unreadable `maxDataPoints`, and names a panel without a type properly (#477).
+- Null sample cells no longer break the API contract, `spec.Parse` returns schema issues in a stable order, and `replayed` on a repeated `applies_finding_id` is documented (#477).
+- In the web app, clicking an annotation flag no longer opens and closes its card at once, duplicating a panel no longer saves its variable-interpolated title, and the sidebar's "More log sources" link is current only on its own page (#477).
+- The CLI no longer blames a key's role for a missing Manage level on a folder, `observe datasources services` without a uid reports Ctrl-C properly, and `observe dashboards show --json` no longer panics on a `null` reply (#477).
+- `ListDir` in `tools/codeserver` no longer lists `.git` (#477).
+
+### Security
+
+- Public link routes answer one fixed message per error code, never a datasource's own error text, which can name tables, columns or query fragments (#447).
+- `GET /api/v1/snapshots/{id}` follows block visibility: a snapshot reads through a block the caller can see, a published RCA revision that holds it or an editor, and anyone else gets `404 not_found` (#447).
+- Free public links keep datasource variables frozen, as the Breaking changes above say (#447).
+- Cloud metadata addresses, sign-in and OAuth limits per client address, the MCP consent binding to the browser and the installer's checks, as the Breaking changes above say (#443, #444, #445, #453).
+- Agent-written Markdown never makes the server fetch an image (#446).
+
 ## [0.1.6] - 2026-11-28
 
 This release has breaking changes and replaces the migration history despite its patch number.
