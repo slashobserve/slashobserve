@@ -192,7 +192,7 @@ expect "eventually returns once the condition holds" 0 '' sourced 'n=0; third() 
 if [[ "$(grep -c '^sleep 1$' <<<"$calls")" == 2 ]]; then passed=$((passed + 1)); else failed=$((failed + 1)) && printf 'FAIL eventually sleeps between tries only\n'; fi
 expect "eventually fails the item when the condition never holds" 1 $'FAIL  C3 the fleet did not hold within 2s\n--- last 200 log lines of server 1\n--- last 200 log lines of server 2' sourced 'ITEM=C3; docker() { :; }; eventually 2 "the fleet" false'
 
-expect "boot_key creates a world-readable key under a private runtime" 0 '700 755 644' sourced 'boot_key; stat -c %a "$RUNTIME" "$RUNTIME/boot" "$RUNTIME/boot/boot.key" | tr "\n" " " | sed "s/ $//"'
+expect "boot_key creates a world-readable key under a private runtime" 0 '700 755 644' sourced 'boot_key; { stat -c %a "$RUNTIME" "$RUNTIME/boot" "$RUNTIME/boot/boot.key" 2>/dev/null || stat -f %Lp "$RUNTIME" "$RUNTIME/boot" "$RUNTIME/boot/boot.key"; } | tr "\n" " " | sed "s/ $//"'
 first_key="$(cat "$RT/boot/boot.key")"
 if [[ "$first_key" =~ ^sok_[A-Za-z0-9_-]{43}$ ]]; then passed=$((passed + 1)); else failed=$((failed + 1)) && printf 'FAIL the boot key is a URL-safe sok_ key\n'; fi
 sourced 'boot_key' >/dev/null

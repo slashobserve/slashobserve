@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -260,10 +261,11 @@ func equalJSON(t *testing.T, got, want any) bool {
 }
 
 func TestOpen(t *testing.T) {
+	browserOpener, _ := opener(runtime.GOOS, "")
 	bin := t.TempDir()
-	writeScript(t, bin+"/xdg-open", "#!/bin/sh\necho \"$@\" >> \""+bin+"/opened\"\n")
+	writeScript(t, bin+"/"+browserOpener, "#!/bin/sh\necho \"$@\" >> \""+bin+"/opened\"\n")
 	failing := t.TempDir()
-	writeScript(t, failing+"/xdg-open", "#!/bin/sh\nexit 3\n")
+	writeScript(t, failing+"/"+browserOpener, "#!/bin/sh\nexit 3\n")
 	path := map[string]string{"PATH": bin}
 	runCases(t, []cliCase{
 		{name: "open opens the server", env: path, args: []string{"open"}, out: "{server}\n"},
@@ -273,8 +275,8 @@ func TestOpen(t *testing.T) {
 		{name: "open refuses an address on another server", env: path, args: []string{"open", "https://evil.example/x"}, code: 2, err: "https://evil.example/x is not on {server}\n"},
 		{name: "open refuses what is not an address", env: path, args: []string{"open", "not an id"}, code: 2, err: "\"not an id\" is not a dashboard id, a Grafana uid or an http(s) address\n"},
 		{name: "open takes one argument", env: path, args: []string{"open", "a", "b"}, code: 2, err: "observe open takes at most one dashboard id, Grafana uid or address\n"},
-		{name: "open reports a missing opener", env: map[string]string{"PATH": t.TempDir()}, args: []string{"open"}, out: "{server}\n", code: 1, err: "could not open the browser: xdg-open was not found\n"},
-		{name: "open reports a failing opener", env: map[string]string{"PATH": failing}, args: []string{"open"}, out: "{server}\n", code: 1, err: "could not open the browser: xdg-open failed: exit status 3\n"},
+		{name: "open reports a missing opener", env: map[string]string{"PATH": t.TempDir()}, args: []string{"open"}, out: "{server}\n", code: 1, err: "could not open the browser: " + browserOpener + " was not found\n"},
+		{name: "open reports a failing opener", env: map[string]string{"PATH": failing}, args: []string{"open"}, out: "{server}\n", code: 1, err: "could not open the browser: " + browserOpener + " failed: exit status 3\n"},
 		{name: "open reads the saved server", bare: true, env: map[string]string{"PATH": bin, "XDG_CONFIG_HOME": "{dir}"}, files: map[string]string{"slashobserve/cli.json": `{"server":"{server}"}`}, args: []string{"open"}, out: "{server}\n"},
 		{name: "open needs a server", bare: true, env: map[string]string{"PATH": bin, "XDG_CONFIG_HOME": "{dir}"}, args: []string{"open"}, code: 1, err: errNoServer + "\n"},
 		{name: "open reports a bad saved config", bare: true, env: map[string]string{"PATH": bin, "XDG_CONFIG_HOME": "{dir}"}, files: map[string]string{"slashobserve/cli.json": `1`}, args: []string{"open"}, code: 1, err: "{dir}/slashobserve/cli.json is not a valid CLI config (fix or delete it): the top level must be an object\n"},

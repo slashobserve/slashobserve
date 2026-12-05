@@ -104,12 +104,22 @@ func serveFile(c *gin.Context, fsys fs.FS, name, cacheControl string) error {
 	if strings.HasPrefix(name, assetsDir) {
 		c.Header("Vary", "Accept-Encoding")
 	}
+	c.Header("Content-Type", contentType(name))
 	if encoded {
 		c.Header("Content-Encoding", "br")
-		c.Header("Content-Type", mime.TypeByExtension(path.Ext(name)))
 	}
 	http.ServeContent(c.Writer, c.Request, name, info.ModTime(), content)
 	return nil
+}
+
+var explicitContentTypes = map[string]string{".ico": "image/vnd.microsoft.icon"}
+
+func contentType(name string) string {
+	ext := path.Ext(name)
+	if explicit, ok := explicitContentTypes[ext]; ok {
+		return explicit
+	}
+	return mime.TypeByExtension(ext)
 }
 
 func openForRequest(r *http.Request, fsys fs.FS, name string) (fs.File, bool) {

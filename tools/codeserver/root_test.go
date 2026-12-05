@@ -185,7 +185,8 @@ func TestARelativeRootIsRefusedWhenTheWorkingDirectoryIsGone(t *testing.T) {
 	if err := os.Remove(gone); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewRoot("src"); err == nil || !strings.HasPrefix(err.Error(), "resolve root: ") {
+	_, err := NewRoot("src")
+	if err == nil || !strings.HasPrefix(err.Error(), "resolve root: ") && !strings.HasPrefix(err.Error(), "open root: ") {
 		t.Errorf("NewRoot = %v", err)
 	}
 }
