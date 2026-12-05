@@ -92,6 +92,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
 	"github.com/slashobserve/slashobserve/internal/workspace"
+	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -402,7 +403,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverMetrics.Pool(database.Stat)
 
 	ctx = workspace.With(ctx, workspace.Default())
-	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
+	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
+	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -499,7 +501,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		revisions.WithAccess(folderAccess),
 		revisions.WithThreads(threads.NewRuns()),
 		revisions.WithMetrics(serverMetrics.AgentRequests()),
-		revisions.WithDailySpendLimit(cfg.Agent.MaxDailyCostUSD),
+		revisions.WithSettings(workspaceSettings),
 		revisions.WithDatasourceCheck(func(ctx context.Context, by auth.Principal, uid string) bool {
 			_, err := registry.Describe(datasource.WithAccess(ctx, datasource.Access{By: by}), uid)
 			return err == nil
@@ -532,13 +534,13 @@ func Run(ctx context.Context, set extension.Set) error {
 	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
 		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
-		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), RunTimeout: cfg.Agent.RunTimeout, Logger: logger,
+		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), Settings: workspaceSettings, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
 	runSessions := runsession.New(runsession.Config{
 		DB: database, Runs: revisionsService, Claims: claimsService, Builds: dashboardsService, Dashboards: dashboardsService,
 		Imports: importsService, Statuses: registry, Datasources: registry, Steps: claimsService,
-		Prices: cfg.LLM.Prices, MaxRunCostUSD: cfg.Agent.MaxRunCostUSD, Logger: logger,
+		Prices: cfg.LLM.Prices, Settings: workspaceSettings, Logger: logger,
 	})
 	outbound := allowlist.New(database, allowlist.Lock{Locked: cfg.OutboundDomainsLocked, Domains: cfg.OutboundDomains}, logger)
 	egressClient := egress.New(outbound, egress.Options{UserAgent: "SlashObserve/" + Version, Logger: logger})
@@ -606,7 +608,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
 	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
-	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, cfg.ActivityRetention)))
+	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, workspaceSettings)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
@@ -1076,9 +1078,9 @@ func checkModel(cfg config.Config, logger *slog.Logger) (bool, error) {
 func requirePricedModel(cfg config.Config, model string) error {
 	setting := ""
 	switch {
-	case cfg.Agent.MaxRunCostUSD > 0:
+	case cfg.Workspace.AgentRunMaxCostUSD > 0:
 		setting = "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD"
-	case cfg.Agent.MaxDailyCostUSD > 0:
+	case cfg.Workspace.AgentDailyMaxCostUSD > 0:
 		setting = "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD"
 	}
 	if model == "" || setting == "" {
@@ -1134,7 +1136,7 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
-func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
+func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
@@ -1143,6 +1145,9 @@ func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, lo
 	ws, err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger)
 	if err != nil {
 		return applied, workspace.Workspace{}, err
+	}
+	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {
+		return applied, workspace.Workspace{}, withheld("workspace_settings_failed", err)
 	}
 	phases.Enter(server.PhaseProvisioning)
 	return applied, ws, nil

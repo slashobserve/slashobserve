@@ -153,7 +153,7 @@ func TestTheCostLimitPricesTheModelOrFallsBackToTheReportedCost(t *testing.T) {
 		{"an agent cap with no server limit", 0, agent(2), revisions.Usage{Model: "m1", InputTokens: 2}, true},
 		{"under an agent cap", 0, agent(2), revisions.Usage{Model: "m1", InputTokens: 1}, false},
 	} {
-		if got := (&Service{prices: prices, maxRunCost: c.limit}).overCostLimit(c.req, c.u); got != c.want {
+		if got := (&Service{prices: prices}).overCostLimit(agentCapped(c.limit, c.req), c.u); got != c.want {
 			t.Errorf("%s = %v", c.name, got)
 		}
 	}

@@ -97,9 +97,8 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 			return Request{}, released
 		}
 	}
-	if refused, ok := s.dailySpendRefusal(ctx, c, row); ok {
-		s.finishLogged(ctx, row, refused)
-		return Request{}, settled
+	if verdict, handled := s.dailySpendGate(ctx, c, row); handled {
+		return Request{}, verdict
 	}
 	requester, err := s.Requester(ctx, row)
 	switch {

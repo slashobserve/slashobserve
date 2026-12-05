@@ -112,6 +112,7 @@ internal/usertext	98.1
 internal/viewers	93.5
 internal/webhooks	88.8
 internal/workspace	100
+internal/workspacesettings	85.0
 loadtest	98.9
 pkg/extension	100
 pkg/grafana	99.0

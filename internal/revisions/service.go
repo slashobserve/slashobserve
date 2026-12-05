@@ -55,7 +55,7 @@ type Service struct {
 
 	datasourceReadable DatasourceReadable
 	savedAgents        SavedAgents
-	dailyMaxCostUSD    float64
+	settings           Settings
 	catalogue          catalogue.Catalogue
 	queuedKick         chan pgtype.UUID
 }
