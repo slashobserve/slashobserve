@@ -198,7 +198,7 @@ func TestAddingRefusesABadBodyADuplicateAndTheHundredAndFirstDomain(t *testing.T
 	e.do(t, admin, http.MethodPost, "", `{"domain":"example.com"}`)
 	wantError(t, e.do(t, admin, http.MethodPost, "", `{"domain":"EXAMPLE.com"}`), http.StatusConflict, "domain_exists", "that domain is already allowed")
 
-	e.db.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name) SELECT 'd' || g || '.example.net', 'x' FROM generate_series(1, 99) g`)
+	e.db.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name, workspace_id) SELECT 'd' || g || '.example.net', 'x', '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 99) g`)
 	wantError(t, e.do(t, admin, http.MethodPost, "", `{"domain":"one-more.example.net"}`), http.StatusUnprocessableEntity, "too_many_domains", "at most 100 outbound domains can be allowed")
 	if _, err := e.store.Add(t.Context(), admin, mustPattern(t, "again.example.net")); !errors.Is(err, allowlist.ErrTooMany) {
 		t.Errorf("add past the cap = %v", err)
@@ -219,11 +219,11 @@ func TestUsersOfADomainAreShownOnlyToAdmins(t *testing.T) {
 	e := newEnv(t, allowlist.Lock{})
 	e.do(t, admin, http.MethodPost, "", `{"domain":"*.corp.example"}`)
 	e.do(t, admin, http.MethodPost, "", `{"domain":"other.example"}`)
-	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) VALUES
-		('ch', 'clickhouse', 'Clicks', '{"address":"db.corp.example:9000"}'),
-		('prom', 'prometheus', 'Metrics', '{"address":"https://PROM.corp.example/x"}'),
-		('loki', 'loki', 'Logs', '{"address":"https://elsewhere.example"}'),
-		('bad', 'tempo', 'Broken', '{"address":"http://%zz"}')`)
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES
+		('ch', 'clickhouse', 'Clicks', '{"address":"db.corp.example:9000"}', '00000000-0000-0000-0000-000000000001'),
+		('prom', 'prometheus', 'Metrics', '{"address":"https://PROM.corp.example/x"}', '00000000-0000-0000-0000-000000000001'),
+		('loki', 'loki', 'Logs', '{"address":"https://elsewhere.example"}', '00000000-0000-0000-0000-000000000001'),
+		('bad', 'tempo', 'Broken', '{"address":"http://%zz"}', '00000000-0000-0000-0000-000000000001')`)
 	list := decode[listBody](t, e.do(t, admin, http.MethodGet, "", ""))
 	used := list.Domains[0].UsedBy
 	if len(used) != 2 || used[0].Kind != "datasource" || used[0].Name != "Clicks" || used[1].Name != "Metrics" || len(list.Domains[1].UsedBy) != 0 {
@@ -268,7 +268,7 @@ func TestAConnectionAddsItsHostInTheSaveTransactionAndReleasesItWhenUnused(t *te
 		t.Errorf("list = %+v", list)
 	}
 
-	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) VALUES ('g', 'prometheus', 'G', '{"address":"https://grafana.example.com"}')`)
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES ('g', 'prometheus', 'G', '{"address":"https://grafana.example.com"}', '00000000-0000-0000-0000-000000000001')`)
 	if err := e.store.Release(ctx, admin, "grafana.example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +349,7 @@ func TestConfiguredDomainsAreReadOnly(t *testing.T) {
 func TestAStoredDomainThatNoLongerParsesFailsTheAllowedList(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, allowlist.Lock{})
-	e.db.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name) VALUES ('not a domain', 'x')`)
+	e.db.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name, workspace_id) VALUES ('not a domain', 'x', '00000000-0000-0000-0000-000000000001')`)
 	if _, err := e.store.Allowed(t.Context()); err == nil || !strings.Contains(err.Error(), "stored outbound domain is invalid") {
 		t.Errorf("allowed = %v", err)
 	}

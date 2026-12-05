@@ -364,7 +364,7 @@ func TestCredentialsNeedASecretKeyAndTheUIDMustBeFree(t *testing.T) {
 	}
 	e.registry.Remove(t.Context(), "a")
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")), http.StatusConflict, "uid_taken", "")
-	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) SELECT 'd' || g, 'prometheus', 'd', '{"address":"http://10.0.0.1"}' FROM generate_series(1, 99) g`)
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, workspace_id) SELECT 'd' || g, 'prometheus', 'd', '{"address":"http://10.0.0.1"}', '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 99) g`)
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("b", "http://10.0.0.1:9090")), http.StatusUnprocessableEntity, "too_many_datasources", "at most 100 datasources can be added in the app")
 }
 
@@ -393,7 +393,7 @@ func TestADomainAddressIsAllowedOutboundInTheSameSave(t *testing.T) {
 	if allowed, _ = e.domains.Allowed(t.Context()); len(allowed) != 0 {
 		t.Errorf("delete kept the domain: %v", allowed)
 	}
-	e.db.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name) SELECT 'd' || g || '.example.net', 'x' FROM generate_series(1, 100) g`)
+	e.db.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name, workspace_id) SELECT 'd' || g || '.example.net', 'x', '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 100) g`)
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("b", "https://new.example.com")), http.StatusUnprocessableEntity, "too_many_domains", "at most 100 outbound domains can be allowed")
 }
 
@@ -570,11 +570,11 @@ func TestStoredRowsAreLoadedAndAFaultyRowIsServedAsUnavailable(t *testing.T) {
 	if rec := e.do(t, admin, http.MethodPost, "/datasources", merge(promBody("sealed", "http://10.0.0.1:9090"), map[string]any{"secrets": map[string]any{"bearer_token": sealedA}})); rec.Code != http.StatusCreated {
 		t.Fatal(rec.Body)
 	}
-	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) VALUES
-		('notjson', 'prometheus', 'a', '{"address":5}'),
-		('invalid', 'prometheus', 'b', '{"uid":"invalid","type":"prometheus","address":"http://10.0.0.1","limits":{"max_rows":-1}}'),
-		('blocked', 'loki', 'c', '{"uid":"blocked","type":"loki","address":"https://blocked.example.com"}'),
-		('fine', 'loki', 'd', '{"uid":"fine","type":"loki","address":"http://10.0.0.2:3100","limits":{"max_concurrent_queries":3}}')`)
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES
+		('notjson', 'prometheus', 'a', '{"address":5}', '00000000-0000-0000-0000-000000000001'),
+		('invalid', 'prometheus', 'b', '{"uid":"invalid","type":"prometheus","address":"http://10.0.0.1","limits":{"max_rows":-1}}', '00000000-0000-0000-0000-000000000001'),
+		('blocked', 'loki', 'c', '{"uid":"blocked","type":"loki","address":"https://blocked.example.com"}', '00000000-0000-0000-0000-000000000001'),
+		('fine', 'loki', 'd', '{"uid":"fine","type":"loki","address":"http://10.0.0.2:3100","limits":{"max_concurrent_queries":3}}', '00000000-0000-0000-0000-000000000001')`)
 	e.db.Exec(t, `UPDATE datasources SET secrets = '\x00'::bytea || secrets, updated_at = clock_timestamp() WHERE uid = 'sealed'`)
 	if err := e.svc.Load(ctx); err != nil {
 		t.Fatal(err)
@@ -619,29 +619,40 @@ func TestStoredRowsAreLoadedAndAFaultyRowIsServedAsUnavailable(t *testing.T) {
 	e.noSecretsStored(t)
 }
 
-func TestEveryServedWorkspaceHasItsStoredDatasourcesLoaded(t *testing.T) {
+func TestEveryServedWorkspaceHasItsOwnStoredDatasourcesLoaded(t *testing.T) {
 	t.Parallel()
 	other := workspace.Workspace{ID: uuid.New()}
 	unserved := workspace.Workspace{ID: uuid.New()}
 	e := newEnv(t, options{served: []workspace.Workspace{workspace.Default(), other}})
-	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) VALUES ('fine', 'loki', 'd', '{"uid":"fine","type":"loki","address":"http://10.0.0.2:3100","limits":{"max_concurrent_queries":3}}')`)
+	e.db.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'other', 'Other'), ($2, 'unserved', 'Unserved')`, other.ID, unserved.ID)
+	const config = `{"address":"http://10.0.0.2:3100","limits":{"max_concurrent_queries":3}}`
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES ('shared', 'loki', 'd', $1, $2), ('mine', 'loki', 'd', $1, $2), ('shared', 'loki', 'd', $1, $3), ('theirs', 'loki', 'd', $1, $3), ('lost', 'loki', 'd', $1, $4)`, config, workspace.DefaultID, other.ID, unserved.ID)
 	if err := e.svc.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []workspace.Workspace{workspace.Default(), other} {
-		if _, err := e.registry.For(admins(workspace.With(t.Context(), w)), "fine"); err != nil {
-			t.Errorf("a served workspace has no datasource after Load: %v", err)
-		}
+	loaded := func(w workspace.Workspace, uid string) bool {
+		_, err := e.registry.For(admins(workspace.With(t.Context(), w)), uid)
+		return err == nil
 	}
-	if _, err := e.registry.For(admins(workspace.With(t.Context(), unserved)), "fine"); err == nil {
-		t.Error("a workspace the server does not serve got the datasource")
+	for _, c := range []struct {
+		w    workspace.Workspace
+		uid  string
+		want bool
+	}{
+		{workspace.Default(), "shared", true}, {workspace.Default(), "mine", true}, {workspace.Default(), "theirs", false},
+		{other, "shared", true}, {other, "theirs", true}, {other, "mine", false},
+		{unserved, "shared", false}, {unserved, "lost", false},
+	} {
+		if got := loaded(c.w, c.uid); got != c.want {
+			t.Errorf("workspace %s has %q loaded = %v, want %v", c.w.ID, c.uid, got, c.want)
+		}
 	}
 }
 
 func TestAStoredRowCannotShadowAServerDatasource(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{instances: []datasource.Instance{{UID: "file", Datasource: datasource.NewUnavailable("loki", datasource.Errorf(datasource.ErrUnavailable, "x"))}}})
-	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) VALUES ('file', 'loki', 'shadow', '{"address":"http://10.0.0.2:3100"}')`)
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES ('file', 'loki', 'shadow', '{"address":"http://10.0.0.2:3100"}', '00000000-0000-0000-0000-000000000001')`)
 	if err := e.svc.Reconcile(t.Context()); err != nil {
 		t.Fatal(err)
 	}

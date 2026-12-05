@@ -74,7 +74,7 @@ func (q *Queries) DeleteOutboundDomain(ctx context.Context, domain string) (int6
 const insertOutboundDomain = `-- name: InsertOutboundDomain :one
 INSERT INTO outbound_domains (domain, created_by_id, created_by_name, for_connection)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (domain) DO NOTHING
+ON CONFLICT (workspace_id, domain) DO NOTHING
 RETURNING domain, created_at, created_by_name, for_connection
 `
 
@@ -187,10 +187,10 @@ func (q *Queries) ListOutboundUsers(ctx context.Context) ([]ListOutboundUsersRow
 }
 
 const lockOutboundDomains = `-- name: LockOutboundDomains :exec
-SELECT pg_advisory_xact_lock(hashtextextended('outbound_domains', 0))
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-func (q *Queries) LockOutboundDomains(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockOutboundDomains)
+func (q *Queries) LockOutboundDomains(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockOutboundDomains, key)
 	return err
 }

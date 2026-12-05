@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 )
 
@@ -76,7 +77,7 @@ func (s *Store) Add(ctx context.Context, by auth.Principal, pattern domains.Patt
 	}
 	var row dbsqlc.InsertOutboundDomainRow
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockOutboundDomains(ctx); err != nil {
+		if err := egress.LockAllowlist(ctx, q); err != nil {
 			return err
 		}
 		var err error
@@ -127,7 +128,7 @@ func (s *Store) SaveOnAllowedHost(ctx context.Context, by auth.Principal, host s
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		added = ""
 		if !s.lock.Locked {
-			if err := q.LockOutboundDomains(ctx); err != nil {
+			if err := egress.LockAllowlist(ctx, q); err != nil {
 				return err
 			}
 		}
@@ -200,7 +201,7 @@ func (s *Store) Release(ctx context.Context, by auth.Principal, host string) err
 		return nil
 	}
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockOutboundDomains(ctx); err != nil {
+		if err := egress.LockAllowlist(ctx, q); err != nil {
 			return err
 		}
 		users, err := usersIn(ctx, q, pattern)

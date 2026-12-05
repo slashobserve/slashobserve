@@ -143,7 +143,7 @@ func (s *Service) checkHost(ctx context.Context, host string) error {
 }
 
 func (s *Service) lockAllowedHost(ctx context.Context, q *dbsqlc.Queries, host string) error {
-	if err := q.LockOutboundDomains(ctx); err != nil {
+	if err := egress.LockAllowlist(ctx, q); err != nil {
 		return err
 	}
 	return s.checkHost(ctx, host)

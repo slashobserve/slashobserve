@@ -65,7 +65,7 @@ func newWorld(t *testing.T) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Exec(t, `INSERT INTO datasources (uid, type, name, config, audience) VALUES ('audit', 'loki', 'Audit', '{}', 'admins'), ('overridden', 'loki', 'O', '{}', 'everyone')`)
+	d.Exec(t, `INSERT INTO datasources (uid, type, name, config, audience, workspace_id) VALUES ('audit', 'loki', 'Audit', '{}', 'admins', '00000000-0000-0000-0000-000000000001'), ('overridden', 'loki', 'O', '{}', 'everyone', '00000000-0000-0000-0000-000000000001')`)
 	w := &world{t: t, d: d, q: d.Queries(), guard: New(reg), vault: foldertest.AdminsOnly(t, d, "Vault")}
 	w.general = w.uuid(`SELECT id FROM folders WHERE general`)
 	w.owner = w.text(`INSERT INTO users (oidc_issuer, oidc_subject, email, name) VALUES ('t', 'o', 'o@example.com', 'Owen') RETURNING id::text`)

@@ -1,6 +1,7 @@
 package draftbudget
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func TestAnEarlierWindowIsDroppedAtTheNextSpend(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	old := time.Now().UTC().Truncate(Window).Add(-Window)
-	d.Exec(t, `INSERT INTO draft_query_spend (principal_key, window_start, calls) VALUES ('user:ada', $1, $2)`, old, MaxPerWindow)
+	d.Exec(t, `INSERT INTO draft_query_spend (principal_key, window_start, calls, workspace_id) VALUES ('user:ada', $1, $2, $3)`, old, MaxPerWindow, workspace.DefaultID)
 	if allowed, _, err := New(d.DB).Spend(t.Context(), "user:ada"); err != nil || !allowed {
 		t.Fatalf("spend = %v, %v", allowed, err)
 	}
@@ -65,8 +66,12 @@ func TestTwoWorkspacesNeverShareAPrincipalsBudget(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	store := New(d.DB)
-	a := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
-	b := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	inANewWorkspace := func() context.Context {
+		w := workspace.Workspace{ID: uuid.New()}
+		d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'W')`, w.ID, "w-"+w.ID.String()[:8])
+		return workspace.With(t.Context(), w)
+	}
+	a, b := inANewWorkspace(), inANewWorkspace()
 	for range MaxPerWindow {
 		if allowed, _, err := store.Spend(a, "user:ada"); err != nil || !allowed {
 			t.Fatalf("spend in A = %v, %v", allowed, err)
@@ -80,7 +85,7 @@ func TestTwoWorkspacesNeverShareAPrincipalsBudget(t *testing.T) {
 	}
 }
 
-func TestTheDefaultWorkspaceKeepsTheBarePrincipalKey(t *testing.T) {
+func TestASpendIsKeptUnderTheWorkspaceAndTheBarePrincipalKey(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	ctx := workspace.With(t.Context(), workspace.Default())
@@ -88,7 +93,7 @@ func TestTheDefaultWorkspaceKeepsTheBarePrincipalKey(t *testing.T) {
 		t.Fatalf("spend = %v, %v", allowed, err)
 	}
 	var calls int
-	if err := d.SQLDB(t).QueryRow(`SELECT calls FROM draft_query_spend WHERE principal_key = 'user:ada'`).Scan(&calls); err != nil || calls != 1 {
-		t.Fatalf("calls = %d, err = %v, want the one row of servers before workspaces", calls, err)
+	if err := d.SQLDB(t).QueryRow(`SELECT calls FROM draft_query_spend WHERE principal_key = 'user:ada' AND workspace_id = $1`, workspace.DefaultID).Scan(&calls); err != nil || calls != 1 {
+		t.Fatalf("calls = %d, err = %v, want the one row of the default workspace", calls, err)
 	}
 }
