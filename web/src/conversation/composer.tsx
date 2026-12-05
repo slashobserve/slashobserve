@@ -1,4 +1,11 @@
-import { useEffect, useId, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import { useRouteContext } from "@tanstack/react-router"
 import { ArrowUpIcon } from "lucide-react"
 
@@ -25,8 +32,21 @@ import { StopRequestButton } from "@/observe/request-actions"
 import { PromptPicker } from "@/prompts/prompt-picker"
 import { usePromptPicker } from "@/prompts/use-prompt-picker"
 
-import { ModelControl, RecipientLine, RunKindControl } from "./composer-parts"
+import { ModelControl, RecipientLine, RunKindChip } from "./composer-parts"
+import { ThingPicker } from "./thing-picker"
+import { followScroll, TokenMirror } from "./token-mirror"
+import {
+  chipsWithTime,
+  contextSummary,
+  mergedContext,
+  spanToRemove,
+  timeChip,
+  type Mark,
+  type Thing,
+} from "./tokens"
+import { UnreadableNotice } from "./unreadable-notice"
 import { everyoneHere, type ComposerModel } from "./use-composer"
+import { useThingPicker } from "./use-thing-picker"
 
 export type ComposerSize = "full" | "line"
 
@@ -38,6 +58,7 @@ type ComposerProps = {
   formLabel?: string
   chips?: ReactNode
   contextChips?: ContextChip[]
+  things?: readonly Thing[]
   notice?: ReactNode
   hint?: ReactNode
   disabledReason?: string | null
@@ -53,7 +74,7 @@ type ComposerProps = {
 }
 
 const keyboardHint =
-  "Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands."
+  "Enter sends. Shift+Enter adds a new line. Up arrow recalls an earlier prompt. Type a slash for commands, a hash to name a thing in the workspace."
 
 export const holdingText = "Sending when the agent is ready"
 
@@ -186,6 +207,47 @@ function useKeyDown(
   }
 }
 
+function deletesToken(
+  model: ComposerModel,
+  event: KeyboardEvent<HTMLTextAreaElement>
+): boolean {
+  if (event.key !== "Backspace" && event.key !== "Delete") return false
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+    return false
+  const element = event.currentTarget
+  const span = spanToRemove(
+    [...model.tokens, ...model.mentions],
+    { start: element.selectionStart, end: element.selectionEnd },
+    event.key
+  )
+  if (span === null) return false
+  event.preventDefault()
+  model.removeSpan(span)
+  return true
+}
+
+function marksOf(model: ComposerModel): Mark[] {
+  return [
+    ...model.tokens.map((token) => ({
+      start: token.start,
+      end: token.end,
+      kind: model.unreadable.includes(token)
+        ? ("unreadable" as const)
+        : ("thing" as const),
+    })),
+    ...model.mentions.map((span) => ({ ...span, kind: "mention" as const })),
+    ...(model.time === null
+      ? []
+      : [
+          {
+            start: model.time.start,
+            end: model.time.end,
+            kind: "time" as const,
+          },
+        ]),
+  ]
+}
+
 function useSlashFocus(model: ComposerModel, enabled: boolean) {
   const { field } = model
   useEffect(() => {
@@ -230,7 +292,12 @@ function Feedback({
           {holdingText}
         </p>
       ) : null}
-      {model.sendBlock !== null ? (
+      {model.unreadable.length > 0 ? (
+        <UnreadableNotice
+          tokens={model.unreadable}
+          onRemove={(token) => model.removeSpan(token)}
+        />
+      ) : model.sendBlock !== null ? (
         <p className="text-xs text-muted-foreground">{model.sendBlock}</p>
       ) : null}
       {model.failure !== null ? (
@@ -358,6 +425,7 @@ function ComposerBox({
   formLabel = label,
   chips,
   contextChips = [],
+  things = [],
   notice,
   hint,
   disabledReason = null,
@@ -379,6 +447,17 @@ function ComposerBox({
   const hintId = useId()
   const counterId = useId()
   const commandHintId = useId()
+  const contextId = useId()
+  const mirror = useRef<HTMLDivElement | null>(null)
+  const [caret, setCaret] = useState<number | null>(null)
+  const [timeOpen, setTimeOpen] = useState(false)
+  const tokenPicker = useThingPicker({
+    enabled: !model.pending,
+    text: model.text,
+    caret,
+    pageThings: things,
+    onInsert: model.insertThing,
+  })
   const picker = usePromptPicker({
     enabled: promptPicker,
     value: model.text,
@@ -399,7 +478,11 @@ function ComposerBox({
   const onKeyDown = useKeyDown(
     model,
     send,
-    (event) => cancelsHold(model, event) || picker.handleKeyDown(event)
+    (event) =>
+      cancelsHold(model, event) ||
+      tokenPicker.handleKeyDown(event) ||
+      picker.handleKeyDown(event) ||
+      deletesToken(model, event)
   )
   const matches = matchingCommands(model.text, model.commands)
   const counter = promptCounter(model.wire)
@@ -413,6 +496,18 @@ function ComposerBox({
   }, [autoFocus, field])
   useSlashFocus(model, full)
 
+  const { time } = model
+  const pageChips = chipsWithTime(
+    contextChips,
+    time === null
+      ? null
+      : timeChip(time, {
+          open: timeOpen,
+          onOpenChange: setTimeOpen,
+          onUndo: () => model.dismissTime(time),
+          onChoose: (choice) => model.chooseTime(time, choice),
+        })
+  )
   const allChips: ContextChip[] = [
     ...(model.command === null
       ? []
@@ -426,13 +521,15 @@ function ComposerBox({
             },
           },
         ]),
-    ...contextChips,
+    ...pageChips,
   ]
+  const summary = contextSummary(mergedContext(pageChips, model.tokens))
   const describedBy =
     [
       full && !coarse ? hintId : null,
       counter !== null ? counterId : null,
       matches.length > 0 ? commandHintId : null,
+      summary === "" ? null : contextId,
       model.failure !== null ? errorId : null,
     ]
       .filter((id) => id !== null)
@@ -452,7 +549,7 @@ function ComposerBox({
   )
   const chipRow =
     model.command !== null ||
-    contextChips.length > 0 ||
+    pageChips.length > 0 ||
     chips !== undefined ||
     !full ? (
       <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
@@ -463,6 +560,12 @@ function ComposerBox({
         )}
       </div>
     ) : null
+  const fieldText = cn(
+    "[scrollbar-gutter:stable]",
+    full
+      ? "px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
+      : "px-1.5 py-1 text-sm leading-[1.5] narrow:text-base"
+  )
   const textarea = (
     <textarea
       ref={field}
@@ -476,22 +579,52 @@ function ComposerBox({
         model.failure?.invalid === true || counter?.over === true || undefined
       }
       aria-describedby={describedBy}
-      {...picker.textareaAttributes}
+      {...(tokenPicker.open
+        ? tokenPicker.textareaAttributes
+        : picker.textareaAttributes)}
       enterKeyHint={coarse ? "enter" : "send"}
       className={cn(
-        "field-sizing-content min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60",
-        full
-          ? "max-h-60 px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
-          : "max-h-64 flex-1 self-center px-1.5 py-1 text-sm leading-[1.5] narrow:text-base",
-        fill && "max-h-none flex-auto self-stretch"
+        "relative field-sizing-content w-full min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60",
+        fieldText,
+        full ? "max-h-60" : "max-h-64",
+        fill && "h-full max-h-none"
       )}
       onChange={(event) => {
         model.setText(event.target.value, event.target.selectionStart)
         picker.onValueChange(event.target.value)
+        setCaret(event.target.selectionEnd)
       }}
-      onBlur={picker.dismiss}
+      onSelect={(event) => setCaret(event.currentTarget.selectionEnd)}
+      onScroll={(event) => followScroll(mirror.current, event.currentTarget)}
+      onClick={(event) => {
+        const at = event.currentTarget.selectionStart
+        const { time } = model
+        if (time !== null && at > time.start && at < time.end) setTimeOpen(true)
+      }}
+      onBlur={() => {
+        picker.dismiss()
+        setCaret(null)
+      }}
       onKeyDown={onKeyDown}
     />
+  )
+  const fieldBox = (
+    <div
+      className={cn(
+        "relative min-w-0",
+        !full && "flex-1 self-center",
+        fill && "flex min-h-0 flex-auto self-stretch"
+      )}
+    >
+      <TokenMirror
+        mirror={mirror}
+        field={field}
+        text={model.text}
+        marks={marksOf(model)}
+        className={fieldText}
+      />
+      {textarea}
+    </div>
   )
 
   return (
@@ -518,12 +651,15 @@ function ComposerBox({
           {chipRow}
           {full ? (
             <>
-              {textarea}
+              {fieldBox}
               <div className="flex items-center gap-2 pt-1 pr-2 pb-2 pl-3">
-                {model.kinds.length > 0 ? (
-                  <RunKindControl
-                    value={model.command === null ? model.kind : null}
+                {model.kinds.length > 1 &&
+                model.kind !== null &&
+                model.command === null ? (
+                  <RunKindChip
+                    value={model.kind}
                     allowed={model.kinds}
+                    picked={model.kindPicked}
                     onChange={(next) => {
                       model.setKind(next)
                       field.current?.focus()
@@ -565,7 +701,7 @@ function ComposerBox({
                 replaceFrom={model.mention.replaceFrom}
                 disabled={model.pending || unavailable}
               />
-              {textarea}
+              {fieldBox}
               {sendOrStop}
             </div>
           )}
@@ -576,7 +712,18 @@ function ComposerBox({
           ) : null}
         </form>
         {picker.open ? <PickerPopup picker={picker} /> : null}
+        {tokenPicker.open ? <ThingPicker picker={tokenPicker} /> : null}
       </div>
+      {summary === "" ? null : (
+        <p id={contextId} className="sr-only">
+          {summary}
+        </p>
+      )}
+      {tokenPicker.announcement !== "" ? (
+        <p role="status" className="sr-only">
+          {tokenPicker.announcement}
+        </p>
+      ) : null}
       {picker.announcement !== "" ? (
         <p role="status" className="sr-only">
           {picker.announcement}

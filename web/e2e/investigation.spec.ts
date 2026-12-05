@@ -13,10 +13,8 @@ test("an investigation about a dashboard ends in a finding kept as an observatio
   await expect(
     page.getByRole("listitem", { name: `Dashboard: ${title}` })
   ).toBeVisible()
-  await page
-    .getByRole("group", { name: "Run kind" })
-    .getByRole("button", { name: "Investigate" })
-    .click()
+  await page.getByRole("combobox", { name: "Run kind" }).click()
+  await page.getByRole("option", { name: "Investigate" }).click()
   await page
     .getByRole("textbox", { name: "Message the agent" })
     .fill(fixturePrompt("ask-p99.json"))

@@ -1,5 +1,3 @@
-import { Toggle } from "@base-ui/react/toggle"
-import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { CpuIcon, LockIcon, UsersIcon } from "lucide-react"
 
 import { AgentMark } from "@/components/agent-mark"
@@ -8,6 +6,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select"
 import { useAgentInfo } from "@/observe/queries"
 
@@ -20,40 +19,63 @@ import {
 } from "./composer-kind"
 import { useModelChoice } from "./model-choice"
 
-export function RunKindControl({
+export function RunKindChip({
   value,
   allowed,
+  picked,
   onChange,
 }: {
-  value: RunKind | null
+  value: RunKind
   allowed: readonly RunKind[]
+  picked: boolean
   onChange: (kind: RunKind) => void
 }) {
+  const items = runKinds.map((kind) => ({
+    value: kind,
+    label: runKindLabels[kind],
+    unavailable: allowed.includes(kind) ? undefined : kindUnavailableText(kind),
+  }))
   return (
-    <ToggleGroup<RunKind>
-      aria-label="Run kind"
-      value={value === null ? [] : [value]}
+    <Select<RunKind>
+      items={items}
+      value={value}
       onValueChange={(next) => {
-        const kind = next[0]
-        if (kind !== undefined) onChange(kind)
+        if (next !== null) onChange(next)
       }}
-      className="flex w-fit flex-none items-center gap-0.5 rounded-control bg-muted p-px"
     >
-      {runKinds.map((kind) => {
-        const offered = allowed.includes(kind)
-        return (
-          <Toggle<RunKind>
-            key={kind}
-            value={kind}
-            disabled={!offered}
-            title={offered ? undefined : kindUnavailableText(kind)}
-            className="h-6 rounded-chip px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-muted-foreground data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground narrow:h-7"
+      <SelectTrigger
+        size="sm"
+        aria-label="Run kind"
+        title={
+          picked
+            ? "The kind you chose for this message"
+            : "Inferred from your words. Choose another kind."
+        }
+        className="w-fit flex-none gap-1 rounded-chip border-0 bg-primary-container px-2 py-0 text-xs font-medium text-on-primary-container data-[size=sm]:h-6 data-[size=sm]:rounded-chip narrow:data-[size=sm]:h-7 [&_svg:not([class*='size-'])]:size-3"
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false} align="start" side="top">
+        {items.map((item) => (
+          <SelectItem
+            key={item.value}
+            value={item.value}
+            disabled={item.unavailable !== undefined}
           >
-            {runKindLabels[kind]}
-          </Toggle>
-        )
-      })}
-    </ToggleGroup>
+            {item.unavailable === undefined ? (
+              item.label
+            ) : (
+              <span className="flex max-w-64 flex-col">
+                <span>{item.label}</span>
+                <span className="text-xs whitespace-normal text-muted-foreground">
+                  {item.unavailable}
+                </span>
+              </span>
+            )}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 

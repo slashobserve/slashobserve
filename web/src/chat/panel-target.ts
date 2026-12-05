@@ -1,6 +1,10 @@
 import { useEffect, type RefObject } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { SpotTarget } from "@/conversation/send-plan"
+import type { Thing } from "@/conversation/tokens"
+import { asDashboardSpec, latestDashboardQuery } from "@/dashboards/queries"
+import { allPanels, isRowPanel, panelTitle } from "@/spec"
 
 import type { ContextChip } from "./context-chips"
 
@@ -13,8 +17,34 @@ export function panelChips(panel: ChatPanel | null): ContextChip[] {
       id: "panel",
       label: panel.title === "" ? "Untitled panel" : panel.title,
       onRemove: panel.onRemove,
+      covers: { kind: "panel", id: panel.id },
     },
   ]
+}
+
+function panelThings(envelope: { version: { spec: unknown } }): Thing[] {
+  return allPanels(asDashboardSpec(envelope.version.spec))
+    .filter(({ panel }) => !isRowPanel(panel))
+    .map(({ panel }) => ({
+      kind: "panel",
+      id: panel.id,
+      name: panelTitle(panel),
+      detail: "Panel",
+    }))
+}
+
+const noThings: readonly Thing[] = []
+
+export function usePanelThings(dashboardId: string | null): readonly Thing[] {
+  const queryClient = useQueryClient()
+  return (
+    useQuery({
+      ...latestDashboardQuery(queryClient, dashboardId ?? ""),
+      enabled: dashboardId !== null,
+      staleTime: Infinity,
+      select: panelThings,
+    }).data ?? noThings
+  )
 }
 
 export function panelTarget(panel: ChatPanel | null): SpotTarget | undefined {

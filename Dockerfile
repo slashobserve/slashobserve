@@ -3,6 +3,7 @@ WORKDIR /src/web
 COPY web/package.json web/bun.lock web/bunfig.toml ./
 RUN bun install --frozen-lockfile
 COPY web/ ./
+COPY spec/route/ /src/spec/route/
 RUN bun run build
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.2-slim@sha256:cb3bbbb08e13a4a2ff400f24c7a2a1d5efa83f6ef8544d52d95a519631e2fc61 AS harness
@@ -15,6 +16,7 @@ COPY harness/ ./
 COPY internal/agent/prompts/*.md /src/internal/agent/prompts/
 COPY internal/agent/prompts/playbook/ /src/internal/agent/prompts/playbook/
 COPY spec/examples/checkout-service-health.json /src/spec/examples/
+COPY spec/route/ /src/spec/route/
 RUN case "$TARGETARCH" in amd64) bun_arch=x64 ;; arm64) bun_arch=arm64 ;; *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; esac && \
     bun build --compile --minify --target="bun-linux-${bun_arch}" --define "HARNESS_VERSION=\"${VERSION}\"" src/main.ts --outfile /out/slashobserve-harness
 

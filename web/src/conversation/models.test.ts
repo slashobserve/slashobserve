@@ -184,7 +184,7 @@ describe("composer kinds and hints", () => {
     expect(allowedKinds(input)).toEqual(kinds)
   })
 
-  it("explains why a kind is unavailable", () => {
+  it("says why a kind is not offered", () => {
     expect(kindUnavailableText("ask")).toBeUndefined()
     expect(kindUnavailableText("investigate")).toMatch(/Editor role/)
     expect(kindUnavailableText("revise")).toMatch(/chat about one/)

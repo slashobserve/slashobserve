@@ -31,6 +31,7 @@ import {
   panelChips,
   panelTarget,
   useFocusOnPanel,
+  usePanelThings,
   type ChatPanel,
 } from "./panel-target"
 
@@ -212,6 +213,7 @@ function NewChat({
     onSent: (sent) => (sent.via === "chat" ? onSent(sent.request) : undefined),
   })
   useFocusOnPanel(panel, model.field)
+  const things = usePanelThings(dashboardId)
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-end gap-3 pb-1">
       <p className="text-[13px] text-muted-foreground">
@@ -225,9 +227,14 @@ function NewChat({
           rows={2}
           autoFocus
           contextChips={[
-            { id: "dashboard", label: dashboardTitle },
+            {
+              id: "dashboard",
+              label: dashboardTitle,
+              covers: { kind: "dashboard", id: dashboardId },
+            },
             ...panelChips(panel),
           ]}
+          things={things}
           placeholder={`Ask about ${dashboardTitle}`}
         />
         <p className="mt-1.5 text-center text-xs text-muted-foreground">

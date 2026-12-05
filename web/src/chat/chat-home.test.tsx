@@ -67,7 +67,9 @@ describe("the full composer in place", () => {
     expect(
       within(chips).getByRole("button", { name: "Remove Dashboard: Checkout" })
     ).toBeVisible()
-    expect(within(form).getByRole("group", { name: "Run kind" })).toBeVisible()
+    expect(
+      within(form).getByRole("combobox", { name: "Run kind" })
+    ).toHaveTextContent("Investigate")
     expect(
       within(form).getByRole("link", { name: /Import from Grafana/ })
     ).toBeVisible()

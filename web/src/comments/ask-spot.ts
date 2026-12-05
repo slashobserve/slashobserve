@@ -132,7 +132,9 @@ export function askChips(
       title: capitalized(describeAnchor(anchor)),
     },
     ...(parts.shown === null ? [] : [{ id: "shown", label: parts.shown }]),
-    ...(parts.window === null ? [] : [{ id: "window", label: parts.window }]),
+    ...(parts.window === null
+      ? []
+      : [{ id: "window", label: parts.window, time: true }]),
   ]
 }
 

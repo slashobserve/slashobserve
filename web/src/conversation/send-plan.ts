@@ -135,8 +135,8 @@ function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
         ...(subject?.kind === "dashboard" && draft.target?.panelId
           ? { panelId: draft.target.panelId }
           : {}),
-        ...(draft.range ?? {}),
         ...scope,
+        ...(draft.range ?? {}),
       }
       return { via: "chat.turn", input, opens }
     }
@@ -148,6 +148,7 @@ function turnInput(place: Place, subject: Subject | null, draft: Draft): Send {
         ...subjectFields(subject),
         ...spotFields(subject, draft.target),
         ...scope,
+        ...(draft.range ?? {}),
       }
       return { via: "chat.turn", input, opens }
     }

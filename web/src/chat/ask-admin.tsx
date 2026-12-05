@@ -33,22 +33,22 @@ function askedDatasource(
   return noAccess.length === 1 ? (noAccess[0]?.datasource ?? null) : null
 }
 
-type Sent = "sent" | "readable"
+export type Sent = "sent" | "readable"
 
-function sentOf(error: unknown): Sent | null {
+export const sentText: Record<Sent, string> = {
+  sent: "Request sent to Admins",
+  readable: "You can read this datasource now",
+}
+
+export function sentOf(error: unknown): Sent | null {
   if (!(error instanceof ApiError)) return null
   if (error.code === "request_open") return "sent"
   if (error.code === "already_readable") return "readable"
   return null
 }
 
-function AskAdmin({ uid }: { uid: string }) {
-  const reasonId = useId()
-  const [composing, setComposing] = useState(false)
-  const [reason, setReason] = useState("")
-  const [sent, setSent] = useState<Sent | null>(null)
-  const [failed, setFailed] = useState(false)
-  const request = useMutation({
+export function useDatasourceAccessRequest(uid: string) {
+  return useMutation({
     mutationFn: (text: string) =>
       api
         .POST("/datasources/{uid}/access-requests", {
@@ -57,14 +57,21 @@ function AskAdmin({ uid }: { uid: string }) {
         })
         .then(unwrap),
   })
+}
+
+function AskAdmin({ uid }: { uid: string }) {
+  const reasonId = useId()
+  const [composing, setComposing] = useState(false)
+  const [reason, setReason] = useState("")
+  const [sent, setSent] = useState<Sent | null>(null)
+  const [failed, setFailed] = useState(false)
+  const request = useDatasourceAccessRequest(uid)
   const problem = reasonProblem(reason)
 
   if (sent !== null) {
     return (
       <span role="status" className="text-[13px] text-muted-foreground">
-        {sent === "sent"
-          ? "Request sent to Admins"
-          : "You can read this datasource now"}
+        {sentText[sent]}
       </span>
     )
   }

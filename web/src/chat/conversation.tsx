@@ -54,6 +54,7 @@ import {
   panelChips,
   panelTarget,
   useFocusOnPanel,
+  usePanelThings,
   type ChatPanel,
 } from "./panel-target"
 
@@ -188,6 +189,8 @@ function ConversationComposer({
       sent.via === "chat" ? onSent(sent.request, sent.opens) : undefined,
   })
   useFocusOnPanel(panel, model.field)
+  const dashboardId = subject?.kind === "dashboard" ? subject.id : null
+  const things = usePanelThings(dashboardId)
   const hint = runHint(state.active, state.queued)
   const about =
     subject?.kind === "dashboard" || subject?.kind === "observation"
@@ -200,11 +203,18 @@ function ConversationComposer({
       rows={2}
       run={hint === null ? undefined : { hint }}
       contextChips={[
-        ...(dashboardTitle === undefined
+        ...(dashboardTitle === undefined || dashboardId === null
           ? []
-          : [{ id: "dashboard", label: `Dashboard: ${dashboardTitle}` }]),
+          : [
+              {
+                id: "dashboard",
+                label: `Dashboard: ${dashboardTitle}`,
+                covers: { kind: "dashboard" as const, id: dashboardId },
+              },
+            ]),
         ...panelChips(panel),
       ]}
+      things={things}
       placeholder={followUpPlaceholder({
         active: state.active,
         kind: model.command === null ? model.kind : null,

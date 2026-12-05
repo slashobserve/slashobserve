@@ -34,6 +34,12 @@ export default defineConfig({
     },
   },
   server: {
+    fs: {
+      allow: [
+        import.meta.dirname,
+        resolve(import.meta.dirname, "../spec/route"),
+      ],
+    },
     proxy: {
       "/api": devServer,
       "/healthz": devServer,

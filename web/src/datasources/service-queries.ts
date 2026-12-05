@@ -12,7 +12,7 @@ import {
   type ServicesState,
 } from "./services"
 
-function servicesQuery(uid: string, signal: ServiceSignal) {
+export function servicesQuery(uid: string, signal: ServiceSignal) {
   return queryOptions({
     queryKey: datasourceKeys.services(uid, signal),
     queryFn: ({ signal: aborted }) =>
