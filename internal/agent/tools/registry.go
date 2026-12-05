@@ -234,7 +234,7 @@ func (t Tool) onlyInWords() string {
 }
 
 func (t Tool) OfferedInRun(run Run) bool {
-	return t.OfferedInMode(run) && t.InTask(run)
+	return t.OfferedInMode(run) && t.InTask(run) && t.OnAllowlist(run)
 }
 
 func (t Tool) OfferedInMode(run Run) bool {
@@ -265,6 +265,9 @@ type Run struct {
 	BuiltIn       bool
 	Datasources   []string
 	Services      []string
+	SavedAgent    string
+	Tools         []string
+	Folders       []pgtype.UUID
 
 	PrivateInvestigation bool
 }
@@ -514,7 +517,7 @@ func (r *Registry) call(ctx context.Context, name string, input json.RawMessage,
 	if res, ok := r.admitted(ctx, e.tool, run, inRun, input); !ok {
 		return res, nil
 	}
-	ctx = callAccess(ctx, principal, run, inRun)
+	ctx = withFolderScope(callAccess(ctx, principal, run, inRun), run, inRun)
 	input, refused, ok := r.canonical(name, input, inRun)
 	if !ok {
 		return refused, nil
