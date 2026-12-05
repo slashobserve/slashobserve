@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/api"
@@ -32,6 +33,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/grafana"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -194,7 +196,8 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	d := dbtest.New(t)
-	logger, logs := logtest.New()
+	captured, logs := logtest.New()
+	logger := slog.New(workspace.LogHandler(captured.Handler()))
 	fake := &fakeGrafana{
 		token:    glsa,
 		folders:  []apiHit{{UID: "ops", Title: "Ops"}, {UID: "pay", Title: " Payments ", FolderUID: "ops"}, {UID: "misc", Title: "misc"}},
@@ -235,7 +238,7 @@ func newEnv(t *testing.T) *env {
 }
 
 func (e *env) service(edit func(*Deps)) (*Service, context.CancelFunc) {
-	life, stop := context.WithCancel(context.Background())
+	life, stop := context.WithCancel(workspace.With(context.Background(), serverWorkspace))
 	deps := Deps{
 		DB: e.d.DB, Egress: egress.NewDialingTo(e.domains, egress.Options{}, e.addr, nil), Domains: e.domains, Imports: e.imports,
 		Access: e.access, Principals: e.people, InstanceID: "test", SecretKey: testKey, Logger: e.logger,
@@ -759,6 +762,29 @@ func (e *env) gate() chan struct{} {
 	gate := make(chan struct{})
 	e.fake.set(func(g *fakeGrafana) { g.gate = gate })
 	return gate
+}
+
+var serverWorkspace = workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+
+func TestAnImportSettlesAndLogsInTheServersWorkspace(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	id := e.connect(e.svc, "Prod")
+	if started := e.do(e.svc, http.MethodPost, "/"+id+"/imports", `{"folders":"all"}`); started.status != http.StatusAccepted {
+		t.Fatalf("start = %d %s", started.status, started.raw)
+	}
+	e.svc.Wait()
+	e.gate()
+	e.svc.renewEvery = 20 * time.Millisecond
+	e.do(e.svc, http.MethodPost, "/"+id+"/imports", `{"folders":"all"}`)
+	<-e.fake.fetching
+	e.d.Exec(t, `UPDATE grafana_syncs SET lease_id = gen_random_uuid() WHERE state = 'running'`)
+	e.svc.Wait()
+	for _, msg := range []string{"grafana sync finished", "grafana sync lease lost"} {
+		if line := e.logs.Find(t, msg); line["workspace_id"] != workspace.DefaultID {
+			t.Errorf("%q was logged outside the server's workspace: %v", msg, line)
+		}
+	}
 }
 
 func TestAnImportRunsOneAtATimeAndAnAdminCanCancelIt(t *testing.T) {

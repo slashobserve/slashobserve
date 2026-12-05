@@ -17,14 +17,14 @@ const (
 	plainMessage = "harness output"
 )
 
-var reservedFields = []string{"level", "msg", "component", "truncated"}
+var reservedFields = []string{"level", "msg", "component", "truncated", "workspace_id"}
 
-func relay(r io.Reader, logger *slog.Logger) {
+func relay(ctx context.Context, r io.Reader, logger *slog.Logger) {
 	br := bufio.NewReaderSize(r, maxLineBytes+2)
 	for {
 		line, truncated, err := readLine(br)
 		if line != "" || truncated {
-			emit(logger, line, truncated)
+			emit(ctx, logger, line, truncated)
 		}
 		if err != nil {
 			return
@@ -48,7 +48,7 @@ func readLine(br *bufio.Reader) (line string, truncated bool, err error) {
 	return strings.ToValidUTF8(line, "�"), truncated, err
 }
 
-func emit(logger *slog.Logger, line string, truncated bool) {
+func emit(ctx context.Context, logger *slog.Logger, line string, truncated bool) {
 	level, msg, attrs, ok := parseJSONLine(line)
 	if !ok {
 		level, msg, attrs = slog.LevelInfo, plainMessage, []any{slog.String("line", line)}
@@ -57,7 +57,7 @@ func emit(logger *slog.Logger, line string, truncated bool) {
 	if truncated {
 		attrs = append(attrs, slog.Bool("truncated", true))
 	}
-	logger.Log(context.Background(), level, msg, attrs...)
+	logger.Log(ctx, level, msg, attrs...)
 }
 
 func parseJSONLine(line string) (level slog.Level, msg string, attrs []any, ok bool) {

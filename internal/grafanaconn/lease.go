@@ -35,7 +35,7 @@ type held struct {
 
 func (s *Service) drive(h held, client grafanaClient) {
 	s.wg.Go(func() {
-		ctx, cancel := context.WithCancelCause(context.Background())
+		ctx, cancel := context.WithCancelCause(s.afterLife())
 		defer cancel(nil)
 		stop := context.AfterFunc(s.life, func() { cancel(errStopping) })
 		defer stop()
@@ -49,15 +49,15 @@ func (s *Service) drive(h held, client grafanaClient) {
 func (s *Service) settle(h held, cause, err error) {
 	switch {
 	case errors.Is(cause, errLeaseLost):
-		s.logger.WarnContext(context.Background(), "grafana sync lease lost", idAttrs(h.row)...)
+		s.logger.WarnContext(s.afterLife(), "grafana sync lease lost", idAttrs(h.row)...)
 	case errors.Is(cause, errStopping):
 		if s.moveHeld(h.row, ActionRelease, SyncRunning, "") {
-			s.logMove(context.Background(), ActionRelease, SyncRunning, h.row.ConnectionID, h.row.ID)
+			s.logMove(s.afterLife(), ActionRelease, SyncRunning, h.row.ConnectionID, h.row.ID)
 		}
 	case err != nil:
 		message := describe(err)
 		if message == internalMessage {
-			s.logger.ErrorContext(context.Background(), "grafana sync", logattrs.Failure("internal", err, idAttrs(h.row)...)...)
+			s.logger.ErrorContext(s.afterLife(), "grafana sync", logattrs.Failure("internal", err, idAttrs(h.row)...)...)
 		}
 		s.failHeld(h.row, message)
 	default:
@@ -69,12 +69,12 @@ func (s *Service) settle(h held, cause, err error) {
 
 func (s *Service) failHeld(row dbsqlc.GrafanaSync, message string) {
 	if s.moveHeld(row, ActionFail, SyncFailed, message) {
-		s.logMove(context.Background(), ActionFail, SyncFailed, row.ConnectionID, row.ID)
+		s.logMove(s.afterLife(), ActionFail, SyncFailed, row.ConnectionID, row.ID)
 	}
 }
 
 func (s *Service) logFinished(row dbsqlc.GrafanaSync) {
-	ctx, cancel := context.WithTimeout(context.Background(), finishTimeout)
+	ctx, cancel := context.WithTimeout(s.afterLife(), finishTimeout)
 	defer cancel()
 	var counts []slog.Attr
 	done, err := s.store.db.Queries().GetGrafanaSync(ctx, dbsqlc.GetGrafanaSyncParams{ID: row.ID, ConnectionID: row.ConnectionID})
@@ -86,8 +86,12 @@ func (s *Service) logFinished(row dbsqlc.GrafanaSync) {
 	s.logMove(ctx, ActionFinish, SyncFinished, row.ConnectionID, row.ID, counts...)
 }
 
+func (s *Service) afterLife() context.Context {
+	return context.WithoutCancel(s.life)
+}
+
 func (s *Service) moveHeld(row dbsqlc.GrafanaSync, a SyncAction, to SyncState, message string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), finishTimeout)
+	ctx, cancel := context.WithTimeout(s.afterLife(), finishTimeout)
 	defer cancel()
 	n, err := s.store.db.Queries().MoveHeldGrafanaSync(ctx, dbsqlc.MoveHeldGrafanaSyncParams{
 		ToState: string(to), Error: textOf(message), ID: row.ID, LeaseID: row.LeaseID, FromStates: SyncMachine.From(a),
@@ -300,7 +304,7 @@ func (s *Service) resume(ctx context.Context, row dbsqlc.GrafanaSync) bool {
 
 func (s *Service) releaseUnstarted(row dbsqlc.GrafanaSync) {
 	if s.moveHeld(row, ActionRelease, SyncRunning, "") {
-		s.logMove(context.Background(), ActionRelease, SyncRunning, row.ConnectionID, row.ID)
+		s.logMove(s.afterLife(), ActionRelease, SyncRunning, row.ConnectionID, row.ID)
 	}
 }
 

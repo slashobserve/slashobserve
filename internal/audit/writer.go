@@ -236,7 +236,7 @@ func (w *Writer) flush(ctx context.Context, batch []dbsqlc.InsertAuditEventParam
 	lost := w.lost.Swap(0)
 	rows := batch
 	if lost > 0 {
-		if gap, err := w.recorder.row(context.Background(), Event{Action: ActionGap, Data: map[string]any{"lost": lost}}); err == nil {
+		if gap, err := w.recorder.row(ctx, Event{Action: ActionGap, Data: map[string]any{"lost": lost}}); err == nil {
 			rows = append(slices.Clip(batch), gap)
 		} else {
 			w.lost.Add(lost)

@@ -119,7 +119,7 @@ func (s *Supervisor) runChild(ctx context.Context) time.Duration {
 
 	var relays sync.WaitGroup
 	for _, r := range []io.Reader{outR, errR} {
-		relays.Go(func() { relay(r, s.cfg.Logger) })
+		relays.Go(func() { relay(context.WithoutCancel(ctx), r, s.cfg.Logger) })
 	}
 	waitErr := s.wait(ctx, cmd)
 	ran := s.now().Sub(started)

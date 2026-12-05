@@ -5,6 +5,11 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestRelayTurnsChildOutputIntoComponentLogLines(t *testing.T) {
@@ -34,7 +39,7 @@ func TestRelayTurnsChildOutputIntoComponentLogLines(t *testing.T) {
 			return a
 		},
 	}))
-	relay(strings.NewReader(input), logger)
+	relay(t.Context(), strings.NewReader(input), logger)
 	want := []string{
 		`level=ERROR msg="provider failed" big=1e400 code=x ratio=0.5 retry=true status=502 component=harness`,
 		`level=DEBUG msg=tick component=harness`,
@@ -55,5 +60,25 @@ func TestRelayTurnsChildOutputIntoComponentLogLines(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("line %d:\n got %.200s\nwant %.200s", i, got[i], want[i])
 		}
+	}
+}
+
+func TestRelayedLinesCarryTheServersWorkspaceNotTheChilds(t *testing.T) {
+	t.Parallel()
+	captured, logs := logtest.New()
+	logger := slog.New(workspace.LogHandler(captured.Handler()))
+	ctx := workspace.With(t.Context(), workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)})
+	relay(ctx, strings.NewReader(`{"level":"info","msg":"run started","workspace_id":"spoofed"}`+"\nplain\n"), logger)
+	records := logs.Records(t)
+	if len(records) != 2 {
+		t.Fatalf("records = %v", records)
+	}
+	for _, record := range records {
+		if record["workspace_id"] != workspace.DefaultID {
+			t.Errorf("a relayed line = %v", record)
+		}
+	}
+	if strings.Contains(logs.String(), "spoofed") {
+		t.Errorf("the child set the workspace: %s", logs.String())
 	}
 }

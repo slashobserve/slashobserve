@@ -12,7 +12,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type fakeDS struct {
@@ -294,6 +297,41 @@ func TestHealthIsCachedAndAFailureIsRecheckedInTheBackground(t *testing.T) {
 	}
 	if n := strings.Count(logs.String(), "datasource unhealthy"); n != 1 {
 		t.Fatalf("logged %d times", n)
+	}
+}
+
+func TestABackgroundRecheckRunsInTheWorkspaceOfTheReadThatStartedIt(t *testing.T) {
+	t.Parallel()
+	ws := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	var mu sync.Mutex
+	var seen []workspace.Workspace
+	ds := fake("prometheus")
+	ds.check = func(ctx context.Context) error {
+		got, _ := workspace.From(ctx)
+		mu.Lock()
+		defer mu.Unlock()
+		seen = append(seen, got)
+		if len(seen) == 1 {
+			return Errorf(ErrUnavailable, "connection failed")
+		}
+		return nil
+	}
+	r, c, logs := newTestRegistry(t, Instance{UID: "p", Datasource: ds})
+	r.logger = slog.New(workspace.LogHandler(r.logger.Handler()))
+	ctx := workspace.With(sys(t), ws)
+	r.Health(ctx)
+	c.advance(recheckInterval)
+	if got := r.Health(ctx)[0]; got.HealthState != HealthRechecking {
+		t.Fatalf("got %+v", got)
+	}
+	<-r.group.DoChan("p#1", func() (any, error) { return nil, nil })
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 2 || seen[0] != ws || seen[1] != ws {
+		t.Errorf("checks ran in %v, want twice in %v", seen, ws)
+	}
+	if !strings.Contains(logs.String(), "workspace_id="+workspace.DefaultID) {
+		t.Errorf("the unhealthy line has no workspace: %s", logs)
 	}
 }
 

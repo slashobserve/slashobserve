@@ -364,7 +364,7 @@ func (r *Registry) Close() error {
 func (r *Registry) listed(ctx context.Context, in Instance) Status {
 	if e, ok := r.entry(in.UID); ok && !e.status.Healthy {
 		if r.now().Sub(e.at) >= recheckInterval {
-			r.refreshInBackground(in)
+			r.refreshInBackground(ctx, in)
 			e.status.HealthState = HealthRechecking
 		}
 		return e.status
@@ -372,9 +372,9 @@ func (r *Registry) listed(ctx context.Context, in Instance) Status {
 	return r.status(ctx, in, healthTTL)
 }
 
-func (r *Registry) refreshInBackground(in Instance) {
+func (r *Registry) refreshInBackground(ctx context.Context, in Instance) {
 	r.group.DoChan(fmt.Sprintf("%s#%d", in.UID, in.generation), func() (any, error) {
-		return r.check(context.Background(), in), nil
+		return r.check(context.WithoutCancel(ctx), in), nil
 	})
 }
 
@@ -493,7 +493,7 @@ func (r *Registry) check(ctx context.Context, in Instance) Status {
 		return prev.status
 	}
 	if err != nil && conclusive && (!seen || prev.probeErr == nil) {
-		r.logger.Warn("datasource unhealthy", logattrs.Failure("datasource_unhealthy", err, slog.String("uid", in.UID), slog.String("type", s.Type))...)
+		r.logger.WarnContext(ctx, "datasource unhealthy", logattrs.Failure("datasource_unhealthy", err, slog.String("uid", in.UID), slog.String("type", s.Type))...)
 	}
 	return s
 }
