@@ -1,21 +1,35 @@
--- Visibility comes first, as in SearchWorkspace; each branch spells its vector as its index expression.
+-- Candidates come from the indexed paths only (each vector spelled as its index expression, each query_terms column on its own GIN index) and are scored after, so the cost follows the hits and not the table; the folder check runs before any row leaves.
 -- name: ExistingCandidates :many
-WITH dashboard_top AS (
+WITH dashboard_hits AS (
+  SELECT d.id FROM dashboard_versions v
+  JOIN dashboards d ON d.id = v.dashboard_id AND d.latest_version = v.version
+  WHERE 'dashboard' = ANY(@kinds::text[]) AND dashboard_search_vector(v.spec) @@ any_words_query(@words::text[], 'ABCD')
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY(@kinds::text[]) AND t.metrics && @metrics::text[]
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY(@kinds::text[]) AND t.metric_prefixes && @words::text[]
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY(@kinds::text[]) AND t.selectors && @selectors::text[]
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY(@kinds::text[]) AND t.services && @services::text[]
+),
+dashboard_top AS (
   SELECT d.id,
     coalesce(ts_rank_cd(dashboard_search_vector(v.spec), any_words_query(@words::text[], 'ABCD'), 1), 0)::float8
       + coalesce(t.metrics && @metrics::text[], false)::int + coalesce(t.metric_prefixes && @words::text[], false)::int
       + coalesce(t.selectors && @selectors::text[], false)::int + coalesce(t.services && @services::text[], false)::int AS score,
     d.updated_at
-  FROM dashboards d
+  FROM dashboard_hits h
+  JOIN dashboards d ON d.id = h.id
   JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
   LEFT JOIN query_terms t ON t.subject_id = d.id
-  WHERE 'dashboard' = ANY(@kinds::text[])
-    AND d.folder_id = ANY(@folders::uuid[])
-    AND (dashboard_search_vector(v.spec) @@ any_words_query(@words::text[], 'ABCD')
-      OR t.metrics && @metrics::text[] OR t.metric_prefixes && @words::text[]
-      OR t.selectors && @selectors::text[] OR t.services && @services::text[])
+  WHERE d.folder_id = ANY(@folders::uuid[])
   ORDER BY score DESC, d.updated_at DESC, d.id
   LIMIT @row_limit::integer
+),
+observation_hits AS (
+  SELECT o.id FROM observations o
+  WHERE 'observation' = ANY(@kinds::text[]) AND observation_search_vector(o.title, o.summary) @@ any_words_query(@words::text[], 'ABCD')
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY(@kinds::text[]) AND t.metrics && @metrics::text[]
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY(@kinds::text[]) AND t.metric_prefixes && @words::text[]
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY(@kinds::text[]) AND t.selectors && @selectors::text[]
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY(@kinds::text[]) AND t.services && @services::text[]
 ),
 observation_top AS (
   SELECT o.id,
@@ -23,13 +37,10 @@ observation_top AS (
       + coalesce(t.metrics && @metrics::text[], false)::int + coalesce(t.metric_prefixes && @words::text[], false)::int
       + coalesce(t.selectors && @selectors::text[], false)::int + coalesce(t.services && @services::text[], false)::int AS score,
     o.updated_at
-  FROM observations o
+  FROM observation_hits h
+  JOIN observations o ON o.id = h.id
   LEFT JOIN query_terms t ON t.subject_id = o.id
-  WHERE 'observation' = ANY(@kinds::text[])
-    AND o.folder_id = ANY(@folders::uuid[])
-    AND (observation_search_vector(o.title, o.summary) @@ any_words_query(@words::text[], 'ABCD')
-      OR t.metrics && @metrics::text[] OR t.metric_prefixes && @words::text[]
-      OR t.selectors && @selectors::text[] OR t.services && @services::text[])
+  WHERE o.folder_id = ANY(@folders::uuid[])
   ORDER BY score DESC, o.updated_at DESC, o.id
   LIMIT @row_limit::integer
 )

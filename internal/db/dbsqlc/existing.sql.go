@@ -12,51 +12,62 @@ import (
 )
 
 const existingCandidates = `-- name: ExistingCandidates :many
-WITH dashboard_top AS (
+WITH dashboard_hits AS (
+  SELECT d.id FROM dashboard_versions v
+  JOIN dashboards d ON d.id = v.dashboard_id AND d.latest_version = v.version
+  WHERE 'dashboard' = ANY($1::text[]) AND dashboard_search_vector(v.spec) @@ any_words_query($2::text[], 'ABCD')
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY($1::text[]) AND t.metrics && $3::text[]
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY($1::text[]) AND t.metric_prefixes && $2::text[]
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY($1::text[]) AND t.selectors && $4::text[]
+  UNION SELECT t.dashboard_id FROM query_terms t WHERE t.subject_kind = 'dashboard' AND 'dashboard' = ANY($1::text[]) AND t.services && $5::text[]
+),
+dashboard_top AS (
   SELECT d.id,
-    coalesce(ts_rank_cd(dashboard_search_vector(v.spec), any_words_query($1::text[], 'ABCD'), 1), 0)::float8
-      + coalesce(t.metrics && $2::text[], false)::int + coalesce(t.metric_prefixes && $1::text[], false)::int
-      + coalesce(t.selectors && $3::text[], false)::int + coalesce(t.services && $4::text[], false)::int AS score,
+    coalesce(ts_rank_cd(dashboard_search_vector(v.spec), any_words_query($2::text[], 'ABCD'), 1), 0)::float8
+      + coalesce(t.metrics && $3::text[], false)::int + coalesce(t.metric_prefixes && $2::text[], false)::int
+      + coalesce(t.selectors && $4::text[], false)::int + coalesce(t.services && $5::text[], false)::int AS score,
     d.updated_at
-  FROM dashboards d
+  FROM dashboard_hits h
+  JOIN dashboards d ON d.id = h.id
   JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
   LEFT JOIN query_terms t ON t.subject_id = d.id
-  WHERE 'dashboard' = ANY($5::text[])
-    AND d.folder_id = ANY($6::uuid[])
-    AND (dashboard_search_vector(v.spec) @@ any_words_query($1::text[], 'ABCD')
-      OR t.metrics && $2::text[] OR t.metric_prefixes && $1::text[]
-      OR t.selectors && $3::text[] OR t.services && $4::text[])
+  WHERE d.folder_id = ANY($6::uuid[])
   ORDER BY score DESC, d.updated_at DESC, d.id
   LIMIT $7::integer
 ),
+observation_hits AS (
+  SELECT o.id FROM observations o
+  WHERE 'observation' = ANY($1::text[]) AND observation_search_vector(o.title, o.summary) @@ any_words_query($2::text[], 'ABCD')
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY($1::text[]) AND t.metrics && $3::text[]
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY($1::text[]) AND t.metric_prefixes && $2::text[]
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY($1::text[]) AND t.selectors && $4::text[]
+  UNION SELECT t.observation_id FROM query_terms t WHERE t.subject_kind = 'observation' AND 'observation' = ANY($1::text[]) AND t.services && $5::text[]
+),
 observation_top AS (
   SELECT o.id,
-    coalesce(ts_rank_cd(observation_search_vector(o.title, o.summary), any_words_query($1::text[], 'ABCD'), 1), 0)::float8
-      + coalesce(t.metrics && $2::text[], false)::int + coalesce(t.metric_prefixes && $1::text[], false)::int
-      + coalesce(t.selectors && $3::text[], false)::int + coalesce(t.services && $4::text[], false)::int AS score,
+    coalesce(ts_rank_cd(observation_search_vector(o.title, o.summary), any_words_query($2::text[], 'ABCD'), 1), 0)::float8
+      + coalesce(t.metrics && $3::text[], false)::int + coalesce(t.metric_prefixes && $2::text[], false)::int
+      + coalesce(t.selectors && $4::text[], false)::int + coalesce(t.services && $5::text[], false)::int AS score,
     o.updated_at
-  FROM observations o
+  FROM observation_hits h
+  JOIN observations o ON o.id = h.id
   LEFT JOIN query_terms t ON t.subject_id = o.id
-  WHERE 'observation' = ANY($5::text[])
-    AND o.folder_id = ANY($6::uuid[])
-    AND (observation_search_vector(o.title, o.summary) @@ any_words_query($1::text[], 'ABCD')
-      OR t.metrics && $2::text[] OR t.metric_prefixes && $1::text[]
-      OR t.selectors && $3::text[] OR t.services && $4::text[])
+  WHERE o.folder_id = ANY($6::uuid[])
   ORDER BY score DESC, o.updated_at DESC, o.id
   LIMIT $7::integer
 )
 SELECT 'dashboard'::text AS kind, d.id, d.folder_id, f.title AS folder_title, d.title, d.updated_at AS changed_at,
   d.created_by_name AS owner, v.author_name AS changed_by,
   coalesce(t.data_panels, 0)::integer AS data_panels,
-  ARRAY(SELECT u.w FROM unnest($1::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'A'))::text[] AS title_words,
-  ARRAY(SELECT u.w FROM unnest($1::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'AB'))::text[] AS body_words,
-  ARRAY(SELECT u.m FROM unnest($2::text[]) AS u(m) WHERE u.m = ANY(coalesce(t.metrics, '{}')))::text[] AS matched_metrics,
-  ARRAY(SELECT u.s FROM unnest($4::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.services, '{}')))::text[] AS matched_services,
-  ARRAY(SELECT u.s FROM unnest($3::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.selectors, '{}')))::text[] AS matched_selectors,
+  ARRAY(SELECT u.w FROM unnest($2::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'A'))::text[] AS title_words,
+  ARRAY(SELECT u.w FROM unnest($2::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'AB'))::text[] AS body_words,
+  ARRAY(SELECT u.m FROM unnest($3::text[]) AS u(m) WHERE u.m = ANY(coalesce(t.metrics, '{}')))::text[] AS matched_metrics,
+  ARRAY(SELECT u.s FROM unnest($5::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.services, '{}')))::text[] AS matched_services,
+  ARRAY(SELECT u.s FROM unnest($4::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.selectors, '{}')))::text[] AS matched_selectors,
   coalesce(cardinality(t.metrics), 0)::integer AS metric_total,
   coalesce(t.metric_prefixes, '{}')::text[] AS metric_prefixes,
   ARRAY(SELECT (SELECT count(*) FROM unnest(coalesce(t.metrics, '{}')) AS m WHERE left(m, length(u.w) + 1) = u.w || '_')::integer
-    FROM unnest($1::text[]) WITH ORDINALITY AS u(w, n) ORDER BY u.n)::integer[] AS prefix_counts,
+    FROM unnest($2::text[]) WITH ORDINALITY AS u(w, n) ORDER BY u.n)::integer[] AS prefix_counts,
   coalesce(t.datasource_types, '{}')::text[] AS datasource_types,
   coalesce(t.datasource_uids, '{}')::text[] AS datasource_uids
 FROM dashboard_top top
@@ -69,15 +80,15 @@ UNION ALL
 SELECT 'observation'::text AS kind, o.id, o.folder_id, f.title AS folder_title, o.title, o.updated_at AS changed_at,
   o.created_by_name AS owner, ''::text AS changed_by,
   coalesce(t.data_panels, 0)::integer AS data_panels,
-  ARRAY(SELECT u.w FROM unnest($1::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'A'))::text[] AS title_words,
-  ARRAY(SELECT u.w FROM unnest($1::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'AB'))::text[] AS body_words,
-  ARRAY(SELECT u.m FROM unnest($2::text[]) AS u(m) WHERE u.m = ANY(coalesce(t.metrics, '{}')))::text[] AS matched_metrics,
-  ARRAY(SELECT u.s FROM unnest($4::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.services, '{}')))::text[] AS matched_services,
-  ARRAY(SELECT u.s FROM unnest($3::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.selectors, '{}')))::text[] AS matched_selectors,
+  ARRAY(SELECT u.w FROM unnest($2::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'A'))::text[] AS title_words,
+  ARRAY(SELECT u.w FROM unnest($2::text[]) AS u(w) WHERE x.vec @@ any_words_query(ARRAY[u.w], 'AB'))::text[] AS body_words,
+  ARRAY(SELECT u.m FROM unnest($3::text[]) AS u(m) WHERE u.m = ANY(coalesce(t.metrics, '{}')))::text[] AS matched_metrics,
+  ARRAY(SELECT u.s FROM unnest($5::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.services, '{}')))::text[] AS matched_services,
+  ARRAY(SELECT u.s FROM unnest($4::text[]) AS u(s) WHERE u.s = ANY(coalesce(t.selectors, '{}')))::text[] AS matched_selectors,
   coalesce(cardinality(t.metrics), 0)::integer AS metric_total,
   coalesce(t.metric_prefixes, '{}')::text[] AS metric_prefixes,
   ARRAY(SELECT (SELECT count(*) FROM unnest(coalesce(t.metrics, '{}')) AS m WHERE left(m, length(u.w) + 1) = u.w || '_')::integer
-    FROM unnest($1::text[]) WITH ORDINALITY AS u(w, n) ORDER BY u.n)::integer[] AS prefix_counts,
+    FROM unnest($2::text[]) WITH ORDINALITY AS u(w, n) ORDER BY u.n)::integer[] AS prefix_counts,
   coalesce(t.datasource_types, '{}')::text[] AS datasource_types,
   coalesce(t.datasource_uids, '{}')::text[] AS datasource_uids
 FROM observation_top top
@@ -88,11 +99,11 @@ CROSS JOIN LATERAL (SELECT observation_search_vector(o.title, o.summary) AS vec)
 `
 
 type ExistingCandidatesParams struct {
+	Kinds     []string
 	Words     []string
 	Metrics   []string
 	Selectors []string
 	Services  []string
-	Kinds     []string
 	Folders   []pgtype.UUID
 	RowLimit  int32
 }
@@ -119,14 +130,14 @@ type ExistingCandidatesRow struct {
 	DatasourceUids   []string
 }
 
-// Visibility comes first, as in SearchWorkspace; each branch spells its vector as its index expression.
+// Candidates come from the indexed paths only (each vector spelled as its index expression, each query_terms column on its own GIN index) and are scored after, so the cost follows the hits and not the table; the folder check runs before any row leaves.
 func (q *Queries) ExistingCandidates(ctx context.Context, arg ExistingCandidatesParams) ([]ExistingCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, existingCandidates,
+		arg.Kinds,
 		arg.Words,
 		arg.Metrics,
 		arg.Selectors,
 		arg.Services,
-		arg.Kinds,
 		arg.Folders,
 		arg.RowLimit,
 	)
