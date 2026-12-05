@@ -3,6 +3,7 @@ WORKDIR /src/web
 COPY web/package.json web/bun.lock web/bunfig.toml ./
 RUN bun install --frozen-lockfile
 COPY web/ ./
+COPY spec/route/ /src/spec/route/
 RUN bun run build
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.2-slim@sha256:cb3bbbb08e13a4a2ff400f24c7a2a1d5efa83f6ef8544d52d95a519631e2fc61 AS harness

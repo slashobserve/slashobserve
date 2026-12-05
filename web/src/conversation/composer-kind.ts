@@ -22,17 +22,6 @@ export function allowedKinds(input: {
   )
 }
 
-export function kindUnavailableText(kind: RunKind): string | undefined {
-  switch (kind) {
-    case "ask":
-      return undefined
-    case "investigate":
-      return "Starting an investigation here needs the Editor role."
-    case "revise":
-      return "Revise changes a dashboard, so it needs a chat about one."
-  }
-}
-
 export function chosenKind(
   picked: RunKind | null,
   fallback: RunKind,

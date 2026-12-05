@@ -308,7 +308,7 @@ In a chat about an observation, a follow-up and **Ask again** ask about that obs
 Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up about the same scope" in a chat with a scope, and "Ask a follow-up, or describe a dashboard to build" without one.
 After an investigation's finding it reads "Ask about this finding", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
 The follow-up continues the same chat, below the earlier turns.
-In the box's bottom row, **Ask**, **Investigate** and **Revise** pick the kind of the next run; [Run kind](#run-kind) has the details.
+In the box's bottom row, the **Run kind** chip shows the kind of the next run, **Ask**, **Investigate** or **Revise**, and lets you pick another; [Run kind](#run-kind) has the details.
 
 An empty follow-up says "Describe the change you want first." on a dashboard and "Ask a question or describe a dashboard first." without one.
 A message that got no answer, because the connection dropped or the server failed, is safe to send again, edited or not: the box sends it with the same message id, so the server never starts a second run for it.
@@ -742,16 +742,22 @@ For a dashboard you cannot comment on, the box says "You cannot ask about `<titl
 
 #### Run kind
 
-The box holds its text over one row of controls: **Ask**, **Investigate** and **Revise**, who reads the message, the model and a round send button.
-**Ask**, **Investigate** and **Revise** pick what the next send starts.
+The box holds its text over one row of controls: the **Run kind** chip, who reads the message, the model and a round send button.
+The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**, and opens a menu of the kinds this box allows.
 
 - **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
 - **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
-  It is off where `/investigate` is not offered.
-- **Revise** revises the dashboard the chat is about and ends in a proposal; it is off in a chat or on the Ask page with no dashboard.
-- The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise, until you pick another.
-  After a send it goes back to that kind.
-- On a phone the row keeps the three, the **Model** menu (when an Admin allows more than one model) and the send button, and leaves out who reads the message.
+  It is not offered where `/investigate` is not offered.
+- **Revise** revises the dashboard the chat is about and ends in a proposal; it is offered only in a chat or on the Ask page with a dashboard.
+- The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise.
+- From the third word on, the chip follows your words with the same word rules the agent uses to route a question.
+  Words about an incident, such as "why did checkout break" or "what caused the outage", pick **Investigate**, and a change word about the dashboard, such as "add a panel for errors", picks **Revise** where it is offered.
+  Other words leave the kind the box started on.
+  The chip's title says "Inferred from your words. Choose another kind."
+- A kind you pick from the menu stays for that message, whatever you type next, and its title says "The kind you chose for this message".
+  After a send the box goes back to the kind it started on.
+- Where only one kind is allowed, the box shows no chip.
+- On a phone the row keeps the chip, the **Model** menu (when an Admin allows more than one model) and the send button, and leaves out who reads the message.
 - The send and stop buttons are round, 32 pixels across, and 44 on a phone.
 
 #### Slash commands
@@ -771,6 +777,35 @@ Type the command and a space, and it takes effect.
 - `/investigate` in a chat about an observation needs the Editor role, because it writes into the observation; a private one needs only what a private ask needs.
   On Home and the Ask page the box offers `/investigate` to every role, Viewers included, and the investigation stays private until you choose **Create observation**.
 - In a chat about a dashboard, a second chip names that dashboard.
+
+#### Name things in the box
+
+Type `#` to name a thing in the workspace, and `@` in a comment box to mention a person or an agent.
+
+- `#` opens a list above the box of the services, dashboards, panels, datasources and saved searches whose names hold what you type after it, at most eight.
+  Services come from your Tempo and Jaeger datasources, dashboards and saved searches from the workspace search, and panels from the dashboard the chat is about.
+- Up and Down choose, Enter or Tab inserts the name, and Escape closes the list and keeps what you typed.
+  A screen reader hears how many match and which one is chosen.
+- An inserted name, or a mention, shows as a token: a tinted name that Backspace or Delete removes whole.
+  Copying it copies its name.
+  Editing inside a token turns it back into plain text.
+- A `#word` that matches nothing stays plain text.
+- The message still sends as text, with each token as its name.
+- A token you cannot read shows amber, with "You can't read `<name>`.", **Remove it** and, for a datasource or a service, **Ask for access**, which sends the same read-access request as **Ask an admin** on a turn.
+  The box sends nothing while such a token is in it.
+  The box checks a datasource or a service against the datasources you can read, and a dashboard by opening it; a panel or a saved search is not checked.
+
+#### Times in your words
+
+A time phrase in the box sets the time of the question.
+
+- The box understands "last hour", "past 15 minutes", "last 6 hours", "since 13:40", "since 9am", "today", "yesterday" and "yesterday 9 to 11".
+- The first phrase gets a dotted underline and a chip, such as "Last 1 hour", that takes the place of the page's time chip.
+- Click the phrase, or the chip's name, for a menu that changes it to another time or keeps it as plain text.
+  The chip's remove button also keeps it as plain text, and the page's time chip comes back.
+- The message still sends as text.
+
+The box's context, its chips and tokens together, is read to a screen reader after the box's label, with a token that a chip already names counted once.
 
 #### Controls, chips and examples
 

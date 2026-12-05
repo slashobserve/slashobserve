@@ -12,6 +12,7 @@ export type MentionPicks = {
   wire: (text: string) => string
   pick: (option: MentionOption) => string
   adopt: (wire: string) => string
+  displays: readonly string[]
 }
 
 export function useMentionPicks(
@@ -33,5 +34,5 @@ export function useMentionPicks(
     setPicks(shown.picks)
     return shown.text
   }, [])
-  return { wire, pick, adopt }
+  return { wire, pick, adopt, displays: picks.map((pick) => pick.display) }
 }

@@ -75,6 +75,7 @@ function HomeComposer({
                 id: "dashboard",
                 label: `Dashboard: ${about.title}`,
                 onRemove: onRemoveDashboard,
+                covers: { kind: "dashboard", id: about.id },
               },
             ]
       }

@@ -84,6 +84,7 @@ import {
   type Place,
 } from "./delivery"
 import { useSentModel, withModel } from "./model-choice"
+import { inferredKind } from "./run-kind-guess"
 import {
   planSend,
   threadTargetOf,
@@ -103,6 +104,21 @@ import {
   type PlacedSend,
   type SendEvent,
 } from "./send-state"
+import { useReadability } from "./thing-sources"
+import type { TimePhrase } from "./time-phrases"
+import {
+  insertThing as withThing,
+  mentionSpans,
+  remapTokens,
+  timeToken,
+  unreadableText,
+  unreadableTokens,
+  withoutSpan,
+  type Span,
+  type Thing,
+  type ThingToken,
+  type TokenState,
+} from "./tokens"
 
 export type SentResult =
   | { via: "thread"; sent: SentMessage }
@@ -145,7 +161,16 @@ export type ComposerModel = {
   clearCommand: () => void
   kind: RunKind | null
   kinds: readonly RunKind[]
+  kindPicked: boolean
   setKind: (kind: RunKind) => void
+  tokens: readonly ThingToken[]
+  mentions: readonly Span[]
+  time: TimePhrase | null
+  unreadable: readonly ThingToken[]
+  insertThing: (from: number, to: number, thing: Thing) => void
+  removeSpan: (span: Span) => void
+  dismissTime: (phrase: Span) => void
+  chooseTime: (phrase: Span, choice: string) => void
   mention: InlineMention
   picks: MentionPicks
   agents: readonly MentionAgent[]
@@ -227,9 +252,11 @@ export function placeKey(place: Place): string {
 export function sendBlockOf(
   body: string,
   delivery: Delivery,
-  gate: AgentGate
+  gate: AgentGate,
+  unreadable: string | null = null
 ): string | null {
   if (agentMentionsIn(body) > 1) return oneAgentText
+  if (unreadable !== null) return unreadable
   if (delivery.to === "agent" && gate.kind === "blocked") return gate.reason
   return null
 }
@@ -407,15 +434,46 @@ export function useComposer(input: ComposerInput): ComposerModel {
           onDashboard: subject?.kind === "dashboard",
         })
       : []
+  const guessed =
+    kinds.length > 1
+      ? inferredKind({
+          text,
+          dashboard: subject?.kind === "dashboard",
+          allowed: kinds,
+        })
+      : null
   const kind =
     kinds.length === 0
       ? null
-      : chosenKind(picked, input.defaultKind ?? "ask", kinds)
+      : chosenKind(picked, guessed ?? input.defaultKind ?? "ask", kinds)
   const effectiveCommand = sentCommand(kind, command)
+  const [stored, setStored] = useState<TokenState>(() => ({
+    text,
+    tokens: [],
+    dismissed: [],
+  }))
+  const tokenState = remapTokens(stored, text)
+  if (tokenState !== stored) setStored(tokenState)
+  const mentions =
+    place.kind === "chat" ? [] : mentionSpans(text, picks.displays)
+  const time = timeToken(
+    text,
+    [...tokenState.tokens, ...mentions],
+    tokenState.dismissed
+  )
+  const unreadable = unreadableTokens(
+    tokenState.tokens,
+    useReadability(tokenState.tokens)
+  )
   const wire = picks.wire(cleanText(text))
   const delivery = chosenDelivery(place, wire, chosen)
   const gate = deliveryGate(input.gate, delivery)
-  const sendBlock = sendBlockOf(wire, delivery, gate)
+  const sendBlock = sendBlockOf(
+    wire,
+    delivery,
+    gate,
+    unreadableText(unreadable)
+  )
   const pending = delivering(send)
   const queryClient = useQueryClient()
   const holdsForAgent =
@@ -501,6 +559,53 @@ export function useComposer(input: ComposerInput): ComposerModel {
     writeText(value)
     if (cleanText(value) === "") cancelHold()
     dispatch({ type: "edited", place: key })
+  }
+
+  function placeCaret(at: number) {
+    requestAnimationFrame(() => {
+      const element = field.current
+      if (element === null) return
+      element.focus()
+      element.setSelectionRange(at, at)
+    })
+  }
+
+  function rewrite(next: string, caret: number) {
+    writeText(next)
+    if (cleanText(next) === "") cancelHold()
+    setCursor(freshCursor)
+    dispatch({ type: "edited", place: key })
+    placeCaret(caret)
+  }
+
+  function insertThing(from: number, to: number, thing: Thing) {
+    const inserted = withThing(tokenState, from, to, thing)
+    setStored(inserted.state)
+    rewrite(inserted.state.text, inserted.caret)
+    announce(`${thing.name} added`)
+  }
+
+  function removeSpan(span: Span) {
+    const removed = withoutSpan(text, span)
+    rewrite(removed.text, removed.caret)
+  }
+
+  function dismissTime(phrase: Span) {
+    setStored({
+      ...tokenState,
+      dismissed: [
+        ...tokenState.dismissed,
+        { start: phrase.start, end: phrase.end },
+      ],
+    })
+    placeCaret(phrase.end)
+  }
+
+  function chooseTime(phrase: Span, choice: string) {
+    const said =
+      phrase.start === 0 ? choice.replace(/^./, (c) => c.toUpperCase()) : choice
+    const next = `${text.slice(0, phrase.start)}${said}${text.slice(phrase.end)}`
+    rewrite(next, phrase.start + said.length)
   }
 
   function clearCommand() {
@@ -669,7 +774,12 @@ export function useComposer(input: ComposerInput): ComposerModel {
       fail({ text: nothingSentText, invalid: false })
       return
     }
-    const liveBlock = sendBlockOf(wire, delivery, liveGate)
+    const liveBlock = sendBlockOf(
+      wire,
+      delivery,
+      liveGate,
+      unreadableText(unreadable)
+    )
     if (liveBlock !== null) {
       fail({ text: liveBlock, invalid: false })
       return
@@ -761,7 +871,16 @@ export function useComposer(input: ComposerInput): ComposerModel {
     clearCommand,
     kind,
     kinds,
+    kindPicked: picked !== null && kind === picked,
     setKind,
+    tokens: tokenState.tokens,
+    mentions,
+    time,
+    unreadable,
+    insertThing,
+    removeSpan,
+    dismissTime,
+    chooseTime,
     mention,
     picks,
     agents,

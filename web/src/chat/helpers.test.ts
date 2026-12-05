@@ -176,7 +176,12 @@ describe("small chat words", () => {
     const onRemove = vi.fn()
     expect(panelChips(null)).toEqual([])
     expect(panelChips({ id: "p1", title: "", onRemove })).toEqual([
-      { id: "panel", label: "Untitled panel", onRemove },
+      {
+        id: "panel",
+        label: "Untitled panel",
+        onRemove,
+        covers: { kind: "panel", id: "p1" },
+      },
     ])
     expect(panelChips({ id: "p1", title: "Errors", onRemove })[0]?.label).toBe(
       "Errors"

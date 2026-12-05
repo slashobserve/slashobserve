@@ -24,6 +24,7 @@ import {
   type Place,
 } from "./delivery"
 import type { Subject } from "./send-plan"
+import type { Thing } from "./tokens"
 import {
   agentFailedText,
   oneAgentText,
@@ -97,6 +98,7 @@ type HarnessProps = {
   picker?: boolean
   contextChips?: ContextChip[]
   hint?: string
+  things?: Thing[]
 }
 
 function Harness({
@@ -111,6 +113,7 @@ function Harness({
   picker = false,
   contextChips = [],
   hint,
+  things = [],
 }: HarnessProps) {
   const model = useComposer({ subject, place, gate, onSent, ...input })
   return (
@@ -122,6 +125,7 @@ function Harness({
       promptPicker={picker}
       autoFocus={picker}
       contextChips={contextChips}
+      things={things}
       {...(disabledReason === undefined ? {} : { disabledReason })}
       {...(hint === undefined ? {} : { hint })}
       {...(run === undefined ? {} : { run })}
@@ -141,7 +145,7 @@ describe("the full composer", () => {
       <Harness place={{ kind: "chat", chatId: null }} onSent={onSent} />
     )
     await screen.findByText("m1, high")
-    await user.type(field(), "Why is checkout slow?{Enter}")
+    await user.type(field(), "How fast is checkout?{Enter}")
 
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
     expect(onSent.mock.calls[0]?.[0]).toMatchObject({
@@ -149,7 +153,7 @@ describe("the full composer", () => {
       request: { id: "r9" },
     })
     expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
-      prompt: "Why is checkout slow?",
+      prompt: "How fast is checkout?",
       kind: "ask",
     })
     expect(field()).toHaveValue("")
@@ -157,7 +161,7 @@ describe("the full composer", () => {
 
     await user.click(field())
     await user.keyboard("{ArrowUp}")
-    expect(field()).toHaveValue("Why is checkout slow?")
+    expect(field()).toHaveValue("How fast is checkout?")
     const recalled = field()
     if (recalled instanceof HTMLTextAreaElement)
       recalled.setSelectionRange(21, 21)
@@ -207,10 +211,9 @@ describe("the full composer", () => {
     await user.type(field(), "/inv")
     expect(screen.getByText("/investigate")).toBeVisible()
     await user.type(field(), "estigate checkout errors")
-    expect(screen.getByRole("button", { name: "Investigate" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
+    expect(
+      screen.getByRole("combobox", { name: "Run kind" })
+    ).toHaveTextContent("Investigate")
     expect(field()).toHaveValue("checkout errors")
     await user.keyboard("{Enter}")
     await waitFor(() =>
@@ -227,12 +230,12 @@ describe("the full composer", () => {
     const { user } = await renderSignedIn(
       <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
     )
-    await user.click(screen.getByRole("button", { name: "Revise" }))
-    expect(screen.getByRole("button", { name: "Revise" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
-    await user.type(field(), "Add a panel{Enter}")
+    await user.click(screen.getByRole("combobox", { name: "Run kind" }))
+    await user.click(await screen.findByRole("option", { name: "Revise" }))
+    expect(
+      screen.getByRole("combobox", { name: "Run kind" })
+    ).toHaveTextContent("Revise")
+    await user.type(field(), "Why is the panel empty{Enter}")
     await waitFor(() =>
       expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
         kind: "revise",
@@ -245,7 +248,7 @@ describe("the full composer", () => {
     await renderSignedIn(<Harness place={{ kind: "chat", chatId: "c1" }} />, {
       principal: { ...editor, role: "viewer" },
     })
-    expect(screen.getByRole("button", { name: "Investigate" })).toBeDisabled()
+    expect(screen.queryByRole("combobox", { name: "Run kind" })).toBeNull()
   })
 
   it("explains that no model is connected", async () => {
@@ -681,7 +684,7 @@ describe("both sizes", () => {
     expect(form).toHaveAttribute("data-size", size)
     expect(field()).toHaveAttribute("rows", size === "full" ? "2" : "1")
     expect(
-      within(form).queryByRole("group", { name: "Run kind" }) !== null
+      within(form).queryByRole("combobox", { name: "Run kind" }) !== null
     ).toBe(size === "full")
     expect(within(form).queryByText("To: everyone here") !== null).toBe(
       size === "line"
@@ -862,5 +865,210 @@ describe("both sizes", () => {
     const picker = await screen.findByRole("combobox", { name: "Model" })
     expect(form).not.toContainElement(picker)
     expect(within(form).getByText("To: Observe Agent")).toBeVisible()
+  })
+})
+
+describe("tokens", () => {
+  const tempo = fixture(componentSchemas.DatasourceStatus, {
+    uid: "tempo",
+    name: "Tempo",
+    type: "tempo",
+    trace_search: true,
+  })
+  const workspace = {
+    "GET /agent": agentOn,
+    "POST /observe": observed(),
+    "GET /datasources": fixture(componentSchemas.DatasourceList, {
+      datasources: [tempo],
+    }),
+    "GET /datasources/tempo/services": {
+      datasource: "tempo",
+      signal: "traces",
+      field: "service.name",
+      window_seconds: 3600,
+      services: ["checkout", "cart"],
+      truncated: false,
+    },
+    "GET /search": fixture(componentSchemas.SearchResultList, {
+      results: [
+        fixture(componentSchemas.SearchResult, {
+          kind: "dashboard",
+          id: "d7",
+          title: "Checkout overview",
+        }),
+      ],
+    }),
+  }
+
+  it("inserts a thing named after a hash and removes it whole", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "look at #chec")
+    expect(field()).toHaveAttribute("aria-autocomplete", "list")
+    const listbox = await screen.findByRole("listbox", {
+      name: "Insert a token",
+    })
+    await within(listbox).findByRole("option", { name: /Checkout overview/ })
+    const options = within(listbox).getAllByRole("option")
+    expect(options.map((option) => option.textContent)).toEqual([
+      "checkoutService in Tempo",
+      "Checkout overviewDashboard",
+    ])
+    expect(options[0]).toHaveAttribute("aria-selected", "true")
+    await user.keyboard("{Enter}")
+    expect(field()).toHaveValue("look at checkout ")
+    expect(screen.queryByRole("listbox")).toBeNull()
+    expect(screen.getByTestId("token-mirror")).toHaveTextContent(
+      "look at checkout"
+    )
+
+    await user.keyboard("{Backspace}{Backspace}")
+    expect(field()).toHaveValue("look at ")
+    expect(screen.queryByTestId("token-mirror")).toBeNull()
+
+    await user.type(field(), "#cart")
+    await within(
+      await screen.findByRole("listbox", { name: "Insert a token" })
+    ).findByRole("option", { name: /cart/ })
+    await user.keyboard("{Tab}latency{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        prompt: "look at cart latency",
+      })
+    )
+  })
+
+  it("keeps an unknown hash word as text", async () => {
+    fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "see #nowhere")
+    expect(
+      await screen.findByText("Nothing matches. Esc keeps the text.")
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("listbox")).toBeNull()
+    expect(field()).toHaveValue("see #nowhere")
+    expect(screen.queryByTestId("token-mirror")).toBeNull()
+  })
+
+  it("offers the things on the page", async () => {
+    fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        things={[
+          { kind: "panel", id: "p1", name: "Error rate", detail: "Panel" },
+        ]}
+      />
+    )
+    await user.type(field(), "#err")
+    await user.click(await screen.findByRole("option", { name: /Error rate/ }))
+    expect(field()).toHaveValue("Error rate ")
+  })
+
+  it("turns a time phrase into a chip that changes or undoes it", async () => {
+    fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        contextChips={[{ id: "range", label: "Last 6 hours", time: true }]}
+      />
+    )
+    await user.type(field(), "errors in the last hour")
+    const context = screen.getByRole("list", { name: "Context" })
+    expect(within(context).queryByText("Last 6 hours")).toBeNull()
+    expect(within(context).getByText("Last 1 hour")).toBeVisible()
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Time from your words: Last 1 hour. Change it",
+      })
+    )
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Last 15 minutes" })
+    )
+    expect(field()).toHaveValue("errors in the last 15 minutes")
+
+    await user.click(
+      screen.getByRole("button", {
+        name: 'Keep "Last 15 minutes" as plain text',
+      })
+    )
+    expect(field()).toHaveValue("errors in the last 15 minutes")
+    expect(
+      within(screen.getByRole("list", { name: "Context" })).getByText(
+        "Last 6 hours"
+      )
+    ).toBeVisible()
+  })
+
+  it("infers the run kind from the words and keeps a chosen one", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} subject={dashboard} />
+    )
+    const kind = screen.getByRole("combobox", { name: "Run kind" })
+    await user.type(field(), "why did checkout")
+    expect(kind).toHaveTextContent("Investigate")
+    expect(kind).toHaveAttribute(
+      "title",
+      "Inferred from your words. Choose another kind."
+    )
+    await user.click(kind)
+    await user.click(await screen.findByRole("option", { name: "Ask" }))
+    await user.type(field(), " break")
+    expect(kind).toHaveTextContent("Ask")
+    expect(kind).toHaveAttribute("title", "The kind you chose for this message")
+    await user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        kind: "ask",
+        prompt: "why did checkout break",
+      })
+    )
+  })
+
+  it("holds back a thing the person cannot read and asks for access", async () => {
+    const api = fakeApi({
+      ...workspace,
+      "POST /datasources/gone/access-requests": () =>
+        Response.json(fixture(componentSchemas.DatasourceAccessRequest, {}), {
+          status: 201,
+        }),
+    })
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        things={[
+          { kind: "datasource", id: "gone", name: "Old Loki", detail: "loki" },
+        ]}
+      />
+    )
+    await user.type(field(), "check #old")
+    await user.click(await screen.findByRole("option", { name: /Old Loki/ }))
+    expect(await screen.findByText("You can't read Old Loki.")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+    expect(
+      screen
+        .getByTestId("token-mirror")
+        .querySelector('[data-mark="unreadable"]')
+    ).toHaveTextContent("Old Loki")
+
+    await user.click(screen.getByRole("button", { name: "Ask for access" }))
+    expect(await screen.findByText("Request sent to Admins")).toBeVisible()
+    expect(api.sent("POST", "/datasources/gone/access-requests")).toHaveLength(
+      1
+    )
+
+    await user.click(screen.getByRole("button", { name: "Remove it" }))
+    expect(field()).toHaveValue("check ")
+    expect(screen.queryByText("You can't read Old Loki.")).toBeNull()
   })
 })
