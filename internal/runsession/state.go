@@ -38,7 +38,7 @@ type State struct {
 	Wrote             bool                 `json:"wrote,omitempty"`
 	Committed         string               `json:"committed,omitempty"`
 	Usage             revisions.Usage      `json:"usage"`
-	MaxRunCostUSD     float64              `json:"max_run_cost_usd,omitempty"`
+	MaxRunCostUSD     *float64             `json:"max_run_cost_usd,omitempty"`
 
 	Ledger []revisions.Hypothesis `json:"ledger,omitempty"`
 

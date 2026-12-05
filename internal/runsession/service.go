@@ -271,15 +271,29 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 
 func (s *Service) initialWithLimits(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {
 	state, err := s.initial(ctx, req, id)
-	if err != nil || s.settings == nil {
-		return state, err
-	}
-	workspace, err := s.settings.For(ctx)
 	if err != nil {
-		return State{}, fmt.Errorf("read the run's workspace settings: %w", err)
+		return State{}, err
 	}
-	state.MaxRunCostUSD = workspace.AgentRunMaxCostUSD
+	if _, err := s.runCostLimit(ctx, &state); err != nil {
+		return State{}, err
+	}
 	return state, nil
+}
+
+func (s *Service) runCostLimit(ctx context.Context, state *State) (float64, error) {
+	if state.MaxRunCostUSD != nil {
+		return *state.MaxRunCostUSD, nil
+	}
+	limit := 0.0
+	if s.settings != nil {
+		workspace, err := s.settings.For(ctx)
+		if err != nil {
+			return 0, fmt.Errorf("read the run's workspace settings: %w", err)
+		}
+		limit = workspace.AgentRunMaxCostUSD
+	}
+	state.MaxRunCostUSD = &limit
+	return limit, nil
 }
 
 func (s *Service) initial(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {
