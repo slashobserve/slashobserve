@@ -814,6 +814,26 @@ type PublicLink struct {
 	Label         string
 }
 
+type QueryTerm struct {
+	WorkspaceID     pgtype.UUID
+	SubjectKind     string
+	DashboardID     pgtype.UUID
+	ObservationID   pgtype.UUID
+	Version         int32
+	Extractor       int16
+	DatasourceUids  []string
+	DatasourceTypes []string
+	Metrics         []string
+	MetricPrefixes  []string
+	Selectors       []string
+	Services        []string
+	Tables          []string
+	DataPanels      int32
+	Unparsed        int32
+	Truncated       bool
+	IndexedAt       pgtype.Timestamptz
+}
+
 type RunSession struct {
 	AgentRequestID pgtype.UUID
 	Attempt        int32

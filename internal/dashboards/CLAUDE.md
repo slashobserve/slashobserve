@@ -12,6 +12,12 @@
 - Each unverified item carries a `reason` (`unverified_reason.go`), and an item both carried and newly accepted keeps `carried`.
 - Restore and duplicate copy the source's `unverified` list and run no query.
 
+## Query terms
+
+- `insertVersion` is the one writer of a dashboard's `query_terms` row, in the version's transaction, for every create and bump; the terms come from `queryterms.Of` over the saved Spec before the transaction opens (`store.indexed`), and a `newVersion` without them is an error.
+- The upsert keeps the row of the latest version only and replaces it only for a higher `(version, extractor)`, so an out-of-order write or the backfill never replaces newer terms.
+- The datasource types come from the registry under `datasource.Access{System: true}`, so a type is known whoever saves.
+
 ## Builds
 
 - `agent_request_builds` holds one build per request with its progress fields, so nothing parses the Spec to show progress.

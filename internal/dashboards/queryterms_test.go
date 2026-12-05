@@ -1,0 +1,81 @@
+package dashboards
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/queryterms"
+)
+
+func (e *env) termsRow(id string) string {
+	return e.scalar(`SELECT coalesce((SELECT version || ':' || extractor || ':' || array_to_string(metrics, ',') || ':' || array_to_string(datasource_types, ',') FROM query_terms WHERE dashboard_id = $1), 'none')`, id)
+}
+
+func TestQueryTermsFollowEveryVersionOfADashboard(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.person("Ed", auth.RoleEditor)
+	created := decode[DashboardVersionJSON](t, e.do("Ed", "POST", "", `{"spec":`+board("Shop", `rate(node_cpu_seconds_total[5m])`)+`}`), http.StatusCreated)
+	id := created.Dashboard.ID
+	if got := e.termsRow(id); got != "1:1:node_cpu_seconds_total:prometheus" {
+		t.Errorf("after create = %q", got)
+	}
+
+	e.do("Ed", "POST", "/"+id+"/versions", saveBody(board("Shop", `up`), 1, ""))
+	if got := e.termsRow(id); got != "2:1:up:prometheus" {
+		t.Errorf("after save = %q", got)
+	}
+
+	e.do("Ed", "POST", "/"+id+"/versions/1/restore", `{"parent_version":2}`)
+	if got := e.termsRow(id); got != "3:1:node_cpu_seconds_total:prometheus" {
+		t.Errorf("after restore = %q", got)
+	}
+
+	copied := decode[DashboardVersionJSON](t, e.do("Ed", "POST", "/"+id+"/duplicate", `{"title":"Shop copy"}`), http.StatusCreated)
+	if got := e.termsRow(copied.Dashboard.ID); got != "1:1:node_cpu_seconds_total:prometheus" {
+		t.Errorf("after duplicate = %q", got)
+	}
+
+	if rec := e.do("Ed", "DELETE", "/"+id, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if got := e.termsRow(id); got != "none" {
+		t.Errorf("after delete = %q", got)
+	}
+}
+
+func TestAnOlderWriteNeverReplacesNewerQueryTerms(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	id, _ := e.create(ed, e.general, board("Shop", `up`))
+	e.do("Ed", "POST", "/"+id.String()+"/versions", saveBody(board("Shop", `node_load1`), 1, ""))
+	write := func(version int, metric string) {
+		t.Helper()
+		if err := upsertQueryTerms(t.Context(), e.d.Queries(), id, version, queryterms.Terms{Metrics: []string{metric}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write(1, "stale")
+	if got := e.termsRow(id.String()); got != "2:1:node_load1:prometheus" {
+		t.Errorf("after an older version = %q", got)
+	}
+
+	write(2, "same_version")
+	if got := e.termsRow(id.String()); got != "2:1:node_load1:prometheus" {
+		t.Errorf("after the same version and extractor = %q", got)
+	}
+
+	e.scalar(`WITH u AS (UPDATE query_terms SET extractor = 0 WHERE dashboard_id = $1 RETURNING 1) SELECT count(*)::text FROM u`, id)
+	write(2, "upgraded")
+	if got := e.termsRow(id.String()); got != "2:1:upgraded:" {
+		t.Errorf("after an extractor upgrade = %q", got)
+	}
+
+	write(3, "newer")
+	if got := e.termsRow(id.String()); got != "3:1:newer:" {
+		t.Errorf("after a newer version = %q", got)
+	}
+}
