@@ -147,6 +147,17 @@ type Result struct {
 	Query      *revisions.StepQuery
 	Evidence   []revisions.EvidenceQuery
 	Source     string
+	Existing   *ExistingCheck
+}
+
+type ExistingCheck struct {
+	Matches []ExistingMatch
+}
+
+type ExistingMatch struct {
+	Kind  string
+	ID    string
+	Grade string
 }
 
 type Edits struct {
