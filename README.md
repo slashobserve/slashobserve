@@ -90,6 +90,7 @@ Without an LLM provider the demo still starts, with the agent off.
 - Its finding ranks causes with their confidence, and every figure, trace id and onset in it is checked against what the run read.
 - Findings go into observations: pages of text, live panels and frozen snapshots that you can publish as a root cause analysis.
 - An Admin can register MCP servers as sources, such as a code server, and approve the read-only tools the agent may call.
+- Agent Studio keeps saved agents that you run by hand, each with its own scope, tool list, cost cap and observation for its findings; see [Agent Studio](docs/use/studio.md).
 
 ### Build and keep dashboards
 

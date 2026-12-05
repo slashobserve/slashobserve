@@ -16,7 +16,7 @@ The token is either a person's OAuth access token, which [Connect your own agent
 Add `<public url>/mcp` to an MCP client, approve it once in your browser, and the client acts as you.
 The steps below use Claude Code and a server at `https://observe.example.com`.
 For the demo stack, use `http://localhost:58080/mcp`.
-The **Connect an agent** button on the [Agents page](agents.md) shows the Claude Code command with your address filled in.
+The **Connect an agent** button on the [Agent Studio](agents.md) shows the Claude Code command with your address filled in.
 
 1. Add the server to Claude Code:
 
@@ -94,7 +94,7 @@ A refresh token that was already exchanged, and an authorization code that expir
 
 In the web app, open Settings, Connected agents.
 An Admin sees and disconnects everyone's connections in Settings, Agent access.
-The [Agents page](agents.md) lists the same connections with their mode and presence.
+The [Agent Studio](agents.md) lists the same connections with their mode and presence.
 
 Disconnecting a client also ends a run it already claimed: the run's token stops working at once, and the run ends when its lease lapses.
 In Claude Code, `claude mcp logout slashobserve` clears only the credentials Claude Code stored, so disconnect in Settings too.
@@ -369,7 +369,7 @@ Two kinds of credential can claim:
 
 The claim tools are `claim_run`, `report_run`, `finish_run`, `release_run` and `get_run_brief`; MCP lists them like any other tool.
 Connect as in [Connect your own agent](#connect-your-own-agent) or [Connect a bot with a service-account key](#connect-a-bot-with-a-service-account-key), and poll with `claim_run` while the agent is idle.
-An agent that polls shows as `listening` on the [Agents page](agents.md), and as `working` while it holds a run.
+An agent that polls shows as `listening` on the [Agent Studio](agents.md), and as `working` while it holds a run.
 
 The loop of an agent that takes runs:
 
@@ -542,7 +542,7 @@ The presence is one of these:
 - `offline` otherwise.
 
 A connection's `mode` is `direct` by default.
-Its person can switch it to `propose` with `PATCH /api/v1/me/grants/{id}` and the body `{"mode": "propose"}`, and back with `direct`, or with the **Mode** menu on the [Agents page](agents.md#direct-and-propose-mode).
+Its person can switch it to `propose` with `PATCH /api/v1/me/grants/{id}` and the body `{"mode": "propose"}`, and back with `direct`, or with the **Mode** menu on the [Agent Studio](agents.md#direct-and-propose-mode).
 The change applies from the agent's next request, and no key or agent can change it.
 
 In propose mode:

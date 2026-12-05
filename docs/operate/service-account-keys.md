@@ -10,7 +10,7 @@ Only a signed-in Admin can create service accounts and keys.
 ## Create a key
 
 1. Sign in to the web app as an Admin and open `<public url>/keys`.
-   The **API keys** link on the Agents page opens the same page, and the old `/settings/keys` address redirects to it.
+   The **API keys** link on the Agent Studio opens the same page, and the old `/settings/keys` address redirects to it.
 2. Choose **Create key**.
 3. In the panel, name the key and pick the account:
    - **New service account** is the default, so an existing account is never changed by accident.
