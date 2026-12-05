@@ -90,6 +90,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -187,17 +188,21 @@ func warnExposedAppDatasources(ctx context.Context, q *dbsqlc.Queries, sources [
 	}
 }
 
-func checkDatabase(ctx context.Context, q *dbsqlc.Queries, sources []config.Datasource, logger *slog.Logger) error {
+func checkDatabase(ctx context.Context, q *dbsqlc.Queries, sources []config.Datasource, logger *slog.Logger) (workspace.Workspace, error) {
 	if err := checkFileAudiences(ctx, q, sources); err != nil {
-		return err
+		return workspace.Workspace{}, err
 	}
 	warnExposedAppDatasources(ctx, q, sources, logger)
 	instance, err := q.GetInstance(ctx)
 	if err != nil {
-		return withheld("instance_lookup_failed", err)
+		return workspace.Workspace{}, withheld("instance_lookup_failed", err)
 	}
-	logger.Info("database ready", slog.String("instance_id", instance.ID.String()))
-	return nil
+	ws, err := workspace.LoadDefault(ctx, q)
+	if err != nil {
+		return workspace.Workspace{}, withheld("workspace_lookup_failed", err)
+	}
+	logger.Info("database ready", slog.String("instance_id", instance.ID.String()), slog.String("workspace_id", ws.ID.String()))
+	return ws, nil
 }
 
 func checkFileAudiences(ctx context.Context, q *dbsqlc.Queries, sources []config.Datasource) error {
@@ -382,7 +387,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer database.Close()
 	serverMetrics.Pool(database.Stat)
 
-	appliedMigrations, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
+	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -393,6 +398,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	if prepareErr != nil {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
+	ctx = workspace.With(ctx, ws)
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
@@ -640,6 +646,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share}, database, authService)
 	handler, err := newHandler(server.Options{
 		Logger:          logger,
+		Workspace:       ws,
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
 		PublicURL:       cfg.PublicURL,
@@ -1076,17 +1083,18 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
-func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, error) {
+func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
-		return applied, migrationExit(err)
+		return applied, workspace.Workspace{}, migrationExit(err)
 	}
-	if err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger); err != nil {
-		return applied, err
+	ws, err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger)
+	if err != nil {
+		return applied, workspace.Workspace{}, err
 	}
 	phases.Enter(server.PhaseProvisioning)
-	return applied, nil
+	return applied, ws, nil
 }
 
 func recordAppliedBeforeExit(ctx context.Context, logger *slog.Logger, recorder *audit.Recorder, applied []db.AppliedMigration, exit error) error {
@@ -1225,9 +1233,9 @@ func instanceID() string {
 func newLogger(cfg config.Config) *slog.Logger {
 	opts := &slog.HandlerOptions{Level: cfg.LogLevel}
 	if cfg.LogFormat == config.LogFormatText {
-		return slog.New(slog.NewTextHandler(os.Stderr, opts))
+		return slog.New(workspace.LogHandler(slog.NewTextHandler(os.Stderr, opts)))
 	}
-	return slog.New(slog.NewJSONHandler(os.Stderr, opts))
+	return slog.New(workspace.LogHandler(slog.NewJSONHandler(os.Stderr, opts)))
 }
 
 func serve(ctx context.Context, logger *slog.Logger, phases *server.Phases, listener net.Listener, handler http.Handler, onShutdown ...func()) error {

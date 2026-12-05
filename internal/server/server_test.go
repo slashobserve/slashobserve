@@ -28,6 +28,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/clientgone"
 	"github.com/slashobserve/slashobserve/internal/datasource"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type logLines struct {
@@ -237,6 +238,55 @@ func TestRequestLogsNameTheAuditRequestAndPrincipal(t *testing.T) {
 	got := entries[0]
 	if got["request_id"] != rec.Header().Get(audit.RequestIDHeader) || got["route"] != "/api/v1/datasources" || got["principal"] != "user:"+principalID.String() {
 		t.Errorf("line = %v, request id header %q", got, rec.Header().Get(audit.RequestIDHeader))
+	}
+}
+
+func TestEveryRequestRunsInTheServersWorkspaceWithItsAuditScope(t *testing.T) {
+	t.Parallel()
+	inner, lines := newLogger()
+	logger := slog.New(workspace.LogHandler(inner.Handler()))
+	w := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	note := func(ctx context.Context, name string) {
+		got, ok := workspace.From(ctx)
+		_, scoped := audit.ScopeOf(ctx)
+		mu.Lock()
+		defer mu.Unlock()
+		seen[name] = ok && got == w && (scoped || name == "health")
+	}
+	h := newServer(t, Options{
+		Logger: logger, Workspace: w, Auth: as(auth.RoleViewer), Audit: audit.New(audit.Config{}),
+		API: []Registrar{routesFunc(func(r auth.Routes) {
+			r.GET("/here", auth.RoleViewer, func(c *gin.Context) { note(c.Request.Context(), "api"); ok(c) })
+		})},
+		Public: []PublicRegistrar{publicFunc(func(g *gin.RouterGroup) {
+			g.GET("/:token", func(c *gin.Context) { note(c.Request.Context(), "public"); ok(c) })
+		})},
+		Mounts: []Mount{{Path: "/mcp", Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			note(r.Context(), "mount")
+			rw.WriteHeader(http.StatusOK)
+		})}},
+		Readiness: []Check{{Name: "probe", Run: func(ctx context.Context) error { note(ctx, "health"); return nil }}},
+	})
+	for _, target := range []string{"/api/v1/here", "/api/v1/public/tok", "/mcp", "/readyz"} {
+		if rec := serve(h, http.MethodGet, target); rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", target, rec.Code, rec.Body)
+		}
+	}
+	for _, name := range []string{"api", "public", "mount", "health"} {
+		if !seen[name] {
+			t.Errorf("the %s request did not run in the workspace with its audit scope: %v", name, seen)
+		}
+	}
+	entries := lines.withMessage(t, "http request")
+	if len(entries) != 4 {
+		t.Fatalf("request lines = %v", entries)
+	}
+	for _, line := range entries {
+		if line["workspace_id"] != workspace.DefaultID {
+			t.Errorf("a request line without the workspace: %v", line)
+		}
 	}
 }
 

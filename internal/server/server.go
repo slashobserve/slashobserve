@@ -18,6 +18,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/origin"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type Check struct {
@@ -52,6 +53,7 @@ type DatasourceUsage interface {
 
 type Options struct {
 	Logger          *slog.Logger
+	Workspace       workspace.Workspace
 	Readiness       []Check
 	Phase           func() Phase
 	PublicURL       *url.URL
@@ -75,6 +77,7 @@ func New(opts Options) (http.Handler, error) {
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {
 		return nil, err
 	}
+	engine.Use(inWorkspace(opts.Workspace))
 	if opts.Metrics != nil {
 		engine.Use(observeRequests(opts.Metrics))
 	}
@@ -118,6 +121,13 @@ func New(opts Options) (http.Handler, error) {
 		}
 	}
 	return compressReads(engine)
+}
+
+func inWorkspace(w workspace.Workspace) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request = c.Request.WithContext(workspace.With(c.Request.Context(), w))
+		c.Next()
+	}
 }
 
 func principalAccess(c *gin.Context) {

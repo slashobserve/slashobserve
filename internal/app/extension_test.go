@@ -20,6 +20,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -36,6 +37,19 @@ type testEdition struct {
 	loopRunning atomic.Bool
 	loopStopped atomic.Bool
 	unready     atomic.Bool
+	workspaces  sync.Map
+}
+
+func (e *testEdition) noteWorkspace(ctx context.Context, where string) {
+	if w, ok := workspace.From(ctx); ok {
+		e.workspaces.Store(where, w.ID.String())
+	}
+}
+
+func (e *testEdition) workspaceOf(where string) string {
+	id, _ := e.workspaces.Load(where)
+	s, _ := id.(string)
+	return s
 }
 
 func (e *testEdition) set() extension.Set {
@@ -72,14 +86,17 @@ func (e *testEdition) start(_ context.Context, env extension.Env) (extension.Par
 	env.PublicURL.Host = "mutated.invalid"
 	return extension.Parts{
 		API: []extension.Registrar{testEditionRoutes{e}},
-		Mounts: []extension.Mount{{Path: "/test-edition/mount", Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		Mounts: []extension.Mount{{Path: "/test-edition/mount", Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			e.noteWorkspace(r.Context(), "mount")
 			_, _ = w.Write([]byte("mounted"))
 		})}},
-		Jobs: []extension.Job{{Name: "test_edition_job", Every: time.Second, Run: func(context.Context) error {
+		Jobs: []extension.Job{{Name: "test_edition_job", Every: time.Second, Run: func(ctx context.Context) error {
+			e.noteWorkspace(ctx, "job")
 			e.jobRuns.Add(1)
 			return nil
 		}}},
 		Loops: []extension.Loop{{Name: "loop", Run: func(ctx context.Context) {
+			e.noteWorkspace(ctx, "loop")
 			e.loopRunning.Store(true)
 			<-ctx.Done()
 			e.loopStopped.Store(true)
@@ -97,6 +114,7 @@ type testEditionRoutes struct{ edition *testEdition }
 
 func (r testEditionRoutes) Register(api extension.Routes) {
 	api.GET("/test-edition/greeting", extension.RoleAdmin, func(c *gin.Context) {
+		r.edition.noteWorkspace(c.Request.Context(), "route")
 		who, _ := extension.PrincipalFrom(c.Request.Context())
 		c.JSON(http.StatusOK, gin.H{"greeting": r.edition.greeting, "name": who.Name})
 	})
@@ -193,6 +211,11 @@ func TestAnEditionAddsARouteAJobALoopAndAReadinessCheckThroughRun(t *testing.T) 
 	eventually(t, "the edition's job", done, func() bool { return edition.jobRuns.Load() > 0 })
 	if !edition.loopRunning.Load() {
 		t.Error("the edition's loop never started")
+	}
+	for _, where := range []string{"route", "mount", "job", "loop"} {
+		if got := edition.workspaceOf(where); got != workspace.DefaultID {
+			t.Errorf("the edition's %s ran in workspace %q, want %s", where, got, workspace.DefaultID)
+		}
 	}
 
 	stop()

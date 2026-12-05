@@ -76,6 +76,9 @@ Only packages whose purpose the name does not make obvious.
   `Changed` runs only queries it builds itself (no caller text), under `readLimits` with one upstream slot per query, and keeps each datasource's reading 5 minutes per window; `Rank` and its floors are the one rule for what counts as a move.
   `Suggest` is the one builder of suggested questions, from template text with only names, times and titles filled in; a revise names only a dashboard the caller can comment on.
 - `surface`: tests only: the `/observe` guide checks and the API-to-MCP-and-CLI parity.
+- `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
+  The server's outermost middleware (`inWorkspace`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
+  The first workspace has the fixed id `workspace.DefaultID`, so a `workspace_id` column can default to it without rewriting rows.
 
 ## Import boundaries
 

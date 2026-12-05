@@ -33,6 +33,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
@@ -220,22 +221,24 @@ func TestTheBootCheckRefusesAnAdminsOnlyFileDatasourceInASharedFolder(t *testing
 	d := dbtest.New(t)
 	logger, logs := logtest.New()
 	sources := []config.Datasource{{UID: "logs", Audience: datasource.AudienceAdmins}, {UID: "prom"}}
-	if err := checkDatabase(t.Context(), d.Queries(), sources, logger); err != nil {
-		t.Fatalf("an empty database = %v", err)
+	ws, err := checkDatabase(t.Context(), d.Queries(), sources, logger)
+	if err != nil || ws.ID.String() != workspace.DefaultID {
+		t.Fatalf("an empty database = %v, %v", ws, err)
 	}
-	if id, _ := logs.Find(t, "database ready")["instance_id"].(string); len(id) != 36 {
-		t.Errorf("instance id = %q", id)
+	ready := logs.Find(t, "database ready")
+	if id, _ := ready["instance_id"].(string); len(id) != 36 || ready["workspace_id"] != workspace.DefaultID {
+		t.Errorf("database ready = %v", ready)
 	}
 	d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
 		VALUES ('logs', 'Errors', 'logs', '{app="shop"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ada')`)
-	err := checkDatabase(t.Context(), d.Queries(), sources, logger)
+	_, err = checkDatabase(t.Context(), d.Queries(), sources, logger)
 	record, _ := exitRecord(t, err)
 	detail, _ := record["detail"].(string)
 	if record["error_code"] != "datasource_audience_refused" || record["datasource_uid"] != "logs" || record["count"] != 1.0 ||
 		!strings.Contains(detail, `the datasources file makes "logs" Admins only, but 1 dashboard, proposal, observation or saved search outside folders only Admins can read uses it`) {
 		t.Errorf("refusal = %v", record)
 	}
-	if err := checkDatabase(t.Context(), d.Queries(), sources[1:], logger); err != nil {
+	if _, err := checkDatabase(t.Context(), d.Queries(), sources[1:], logger); err != nil {
 		t.Errorf("an everyone datasource in a shared folder = %v", err)
 	}
 }

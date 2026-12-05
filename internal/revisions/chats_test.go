@@ -4,10 +4,14 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -147,6 +151,48 @@ func TestAQueuedTurnStartsWhenTheChatsLastTurnEnds(t *testing.T) {
 	}
 	if got := w.want(ada, http.MethodPut, path, map[string]any{"prompt": "x"}, http.StatusOK); got["queued_turn"] == nil {
 		t.Errorf("a turn queued behind the started one = %v", got)
+	}
+}
+
+func TestAQueuedTurnStartsInTheWorkspaceOfTheLoopThatStartsIt(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var checked []workspace.Workspace
+	w := newWorld(t, WithDatasourceCheck(func(ctx context.Context, _ auth.Principal, _ string) bool {
+		ws, _ := workspace.From(ctx)
+		mu.Lock()
+		defer mu.Unlock()
+		checked = append(checked, ws)
+		return true
+	}))
+	ada := w.user("Ada", auth.RoleEditor)
+	chat := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "datasource_uids": []string{"prom"}})["chat_id"].(string)
+	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare"}, http.StatusOK)
+	held := w.claim(builtin)
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	checked = nil
+	mu.Unlock()
+
+	ws := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	if n, err := w.svc.StartDueQueuedTurns(workspace.With(t.Context(), ws)); err != nil || n != 1 {
+		t.Fatalf("started = %d, %v", n, err)
+	}
+	var state string
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT state FROM agent_requests WHERE chat_id = $1 AND prompt = 'Then compare'`, mustUUID(t, chat)).Scan(&state); err != nil || state != "queued" {
+		t.Fatalf("the queued turn = %s, %v", state, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(checked) == 0 {
+		t.Fatal("the queued turn's start never checked its chat's datasources")
+	}
+	for _, got := range checked {
+		if got != ws {
+			t.Errorf("the queued turn's run context had workspace %v, want %v", got, ws)
+		}
 	}
 }
 
