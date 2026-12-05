@@ -84,23 +84,9 @@ func (r *Registry) findExisting(ctx context.Context, input json.RawMessage) (Res
 	if res, ok := decodeInput(input, &in); !ok {
 		return res, nil
 	}
-	if strings.TrimSpace(in.Ask) == "" {
-		return invalid("ask is required"), nil
-	}
-	if res, ok := checkLength("ask", in.Ask, maxExistingAskBytes); !ok {
+	kinds, res, ok := in.validate()
+	if !ok {
 		return res, nil
-	}
-	for field, items := range map[string][]string{"metric_names": in.MetricNames, "selectors": in.Selectors, "services": in.Services, "datasource_uids": in.DatasourceUIDs} {
-		if res, ok := checkItems(field, items); !ok {
-			return res, nil
-		}
-	}
-	kinds := make([]search.Kind, len(in.Kinds))
-	for i, name := range in.Kinds {
-		kinds[i] = search.Kind(name)
-		if kinds[i] != search.KindDashboard && kinds[i] != search.KindObservation {
-			return invalid("kinds must each be dashboard or observation"), nil
-		}
 	}
 	run, _ := RunFrom(ctx)
 	uids := in.DatasourceUIDs
@@ -145,6 +131,28 @@ func (r *Registry) findExisting(ctx context.Context, input json.RawMessage) (Res
 	res = success(existingStep(out), out)
 	res.Existing = check
 	return res, nil
+}
+
+func (in findExistingInput) validate() ([]search.Kind, Result, bool) {
+	if strings.TrimSpace(in.Ask) == "" {
+		return nil, invalid("ask is required"), false
+	}
+	if res, ok := checkLength("ask", in.Ask, maxExistingAskBytes); !ok {
+		return nil, res, false
+	}
+	for field, items := range map[string][]string{"metric_names": in.MetricNames, "selectors": in.Selectors, "services": in.Services, "datasource_uids": in.DatasourceUIDs} {
+		if res, ok := checkItems(field, items); !ok {
+			return nil, res, false
+		}
+	}
+	kinds := make([]search.Kind, len(in.Kinds))
+	for i, name := range in.Kinds {
+		kinds[i] = search.Kind(name)
+		if kinds[i] != search.KindDashboard && kinds[i] != search.KindObservation {
+			return nil, invalid("kinds must each be dashboard or observation"), false
+		}
+	}
+	return kinds, Result{}, true
 }
 
 func existingCheckRefusal(run Run) (Result, bool) {
