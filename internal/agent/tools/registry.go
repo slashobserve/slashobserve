@@ -277,6 +277,10 @@ type Run struct {
 	Datasources   []string
 	Services      []string
 
+	BuildNew        bool
+	ExistingChecked bool
+	Existing        []ExistingMatch
+
 	PrivateInvestigation bool
 }
 

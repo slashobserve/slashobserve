@@ -143,6 +143,7 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.AsOf = *req.AsOf
 	}
 	run.Datasources, run.Services = req.DatasourceUIDs, req.Services
+	run.BuildNew = req.BuildNew
 	run.PrivateInvestigation = privateInvestigation(req)
 	if req.Investigation && req.ObservationID != "" {
 		run.Observations = append(run.Observations, req.ObservationID)
