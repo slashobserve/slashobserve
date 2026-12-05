@@ -30,8 +30,8 @@ func TestSavedAgents(t *testing.T) {
 		{name: "list refuses a bad limit", args: []string{"agents", "list", "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},
 		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "agents", "list"}, code: 1, err: msgSignIn + "\n"},
 		{
-			name: "get shows the agent and its runs",
-			args: []string{"agents", "get", id1},
+			name:  "get shows the agent and its runs",
+			args:  []string{"agents", "get", id1},
 			calls: []call{{req: "GET saved-agents/" + id1, reply: agent(`,"runs":[{"id":"` + id2 + `","state":"failed","created_at":"` + at1 + `","failure_code":"saved_agent_refused"}]`)}},
 			out: id1 + "  Checkout  active\nowner: bot\ninstructions: Watch it\ndatasources: loki\nfolders: everything the owner can read\ntools: query_range\nmodel: -  effort: -  budget per run: $1.50\nobservation: " + id2 + "\n" +
 				tab("RUN\tSTATE\tSTARTED\tFAILURE", id2+"\tfailed\t2026-01-02T03:04Z\tsaved_agent_refused"),
