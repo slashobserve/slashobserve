@@ -243,6 +243,9 @@ func TestSourcesConnectionsAndWebhooksOfAnOlderDatabaseLandInTheOneWorkspace(t *
 	if after := rawScalar[string](t, raw, files); after != before {
 		t.Errorf("the migration rewrote a table: %s, then %s", before, after)
 	}
+	if def := rawScalar[string](t, raw, `SELECT indexdef FROM pg_indexes WHERE indexname = 'webhook_deliveries_attempted_idx'`); !strings.Contains(def, "(workspace_id, attempted_at)") {
+		t.Errorf("the delivery retention index is %s, want it to lead with workspace_id", def)
+	}
 	for _, table := range sourceTables {
 		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, workspace.DefaultID); n != 1 {
 			t.Errorf("%s has %d rows in the one workspace, want 1", table, n)

@@ -68,6 +68,8 @@ ALTER TABLE webhook_deliveries ALTER COLUMN workspace_id SET DEFAULT current_set
 ALTER TABLE webhook_deliveries ADD CONSTRAINT webhook_deliveries_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES workspaces(id) NOT VALID;
 ALTER TABLE webhook_deliveries DROP CONSTRAINT webhook_deliveries_webhook_id_fkey,
     ADD CONSTRAINT webhook_deliveries_webhook_id_fkey FOREIGN KEY (workspace_id, webhook_id) REFERENCES webhooks (workspace_id, id) ON DELETE CASCADE NOT VALID;
+DROP INDEX webhook_deliveries_attempted_idx;
+CREATE INDEX webhook_deliveries_attempted_idx ON webhook_deliveries USING btree (workspace_id, attempted_at);
 ALTER TABLE webhook_deliveries ENABLE ROW LEVEL SECURITY;
 CREATE POLICY webhook_deliveries_workspace ON webhook_deliveries
     USING (workspace_id = current_setting('slashobserve.workspace_id')::uuid)
@@ -84,7 +86,9 @@ ALTER TABLE webhook_deliveries DISABLE ROW LEVEL SECURITY;
 DELETE FROM webhook_deliveries WHERE workspace_id <> '00000000-0000-0000-0000-000000000001';
 ALTER TABLE webhook_deliveries DROP CONSTRAINT webhook_deliveries_webhook_id_fkey,
     ADD CONSTRAINT webhook_deliveries_webhook_id_fkey FOREIGN KEY (webhook_id) REFERENCES webhooks(id) ON DELETE CASCADE;
+DROP INDEX webhook_deliveries_attempted_idx;
 ALTER TABLE webhook_deliveries DROP COLUMN workspace_id;
+CREATE INDEX webhook_deliveries_attempted_idx ON webhook_deliveries USING btree (attempted_at);
 
 DROP POLICY webhooks_workspace ON webhooks;
 ALTER TABLE webhooks DISABLE ROW LEVEL SECURITY;
