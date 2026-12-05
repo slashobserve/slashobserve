@@ -3,7 +3,7 @@ package scheduler
 import (
 	"context"
 	"errors"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -11,13 +11,17 @@ import (
 
 // A slow workspace gets only its share of what is left of the lease deadline, so the ones after it still run, and the start rotates so no workspace is always last.
 func PerWorkspace(served *workspace.Served, fn func(context.Context) error) func(context.Context) error {
-	var runs atomic.Uint64
+	var mu sync.Mutex
+	var next int
 	return func(ctx context.Context) error {
 		all := served.All()
 		if len(all) == 0 {
 			return nil
 		}
-		start := int((runs.Add(1) - 1) % uint64(len(all)))
+		mu.Lock()
+		start := next % len(all)
+		next = start + 1
+		mu.Unlock()
 		deadline, bounded := ctx.Deadline()
 		var errs []error
 		for i := range all {
