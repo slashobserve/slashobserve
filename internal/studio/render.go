@@ -178,9 +178,7 @@ func (s *Service) render(ctx context.Context, by auth.Principal, rows []dbsqlc.A
 func people(ids []pgtype.UUID, names map[pgtype.UUID]string) []Person {
 	out := make([]Person, 0, len(ids))
 	for _, id := range ids {
-		if name, ok := names[id]; ok {
-			out = append(out, Person{ID: id.String(), Name: name})
-		}
+		out = append(out, Person{ID: id.String(), Name: names[id]})
 	}
 	return out
 }

@@ -3630,8 +3630,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the tools a saved agent of the caller may be given.
-         * @description The investigation tools the caller, as the owner of a new agent, may put on its tool list, with what each does. The MCP source tools appear only while a source is open to the caller.
+         * List the tools a saved agent may be given.
+         * @description The investigation tools the caller, as the owner of a new agent, may put on its tool list, with what each does. The MCP source tools appear only while a source is open to the caller. With `agent_id` the list is the owner's of that agent instead, so an Admin who edits someone else's agent sees what its owner may allow; only the owner and Admins may ask, and anyone else gets 403 or 404 as for the agent itself.
          */
         get: operations["listSavedAgentTools"];
         put?: never;
@@ -8887,6 +8887,7 @@ export interface components {
         SavedAgentPerson: {
             /** Format: uuid */
             id: string;
+            /** @description The person's or team's name; empty when it no longer exists or the person is deactivated. The id stays in the list so saving the agent again does not drop it. */
             name: string;
         };
         SavedAgentOwner: {
@@ -20117,7 +20118,9 @@ export interface operations {
     };
     listSavedAgentTools: {
         parameters: {
-            query?: never;
+            query?: {
+                agent_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -20133,7 +20136,10 @@ export interface operations {
                     "application/json": components["schemas"]["SavedAgentTools"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["Internal"];
         };
     };

@@ -7795,6 +7795,7 @@ components:
           format: uuid
         name:
           type: string
+          description: The person's or team's name; empty when it no longer exists or the person is deactivated. The id stays in the list so saving the agent again does not drop it.
     SavedAgentOwner:
       type: object
       additionalProperties: false

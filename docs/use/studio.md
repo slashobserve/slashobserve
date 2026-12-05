@@ -26,6 +26,8 @@ Its findings land there, and it follows the rules of every [observation](observa
   A run that calls a tool outside the list is refused with a plain reason and carries on.
 - **Tell**: the people and teams the findings are for.
   They are stored and shown; nothing is sent to them yet.
+  Each must exist when you add it.
+  Someone who is deactivated later stays on the list as unavailable until you take them off.
 - **Model and effort**: checked against the models the server allows, like the model of any run.
   Left empty, a run uses the server's default.
   The model must have a price, or the agent cannot be saved or run, because its budget could not be enforced.
@@ -63,7 +65,7 @@ Deleting an agent keeps its observation and findings.
 
 ## Use it from the API, MCP and the CLI
 
-The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run and delete, with `GET /api/v1/saved-agent-tools` listing the tools an owner may allow.
+The API is `/api/v1/saved-agents`: list, create, read, change, pause, resume, run and delete, with `GET /api/v1/saved-agent-tools` listing the tools an owner may allow, and `?agent_id=` giving the list of that agent's owner when an Admin edits someone else's agent.
 The MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`.
 No MCP tool deletes, and an agent inside a run cannot call any of them.
 The CLI has `observe agents list`, `get`, `create`, `update`, `pause`, `resume`, `run` and `delete`.

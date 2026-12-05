@@ -225,7 +225,9 @@ function Body({ agent }: { agent: SavedAgent }) {
   const folderNames = agent.folder_ids.map(
     (id) => folders?.find((f) => f.id === id)?.title ?? id
   )
-  const tell = [...agent.tell.users, ...agent.tell.teams].map((p) => p.name)
+  const tell = [...agent.tell.users, ...agent.tell.teams].map(
+    (p) => p.name || "Unavailable"
+  )
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <Section title="Instructions">

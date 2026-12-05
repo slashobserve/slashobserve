@@ -97,10 +97,18 @@ saved-agent-tools:
   get:
     operationId: listSavedAgentTools
     x-audit: { none: "read; lists are not recorded" }
-    summary: List the tools a saved agent of the caller may be given.
+    summary: List the tools a saved agent may be given.
     description: >-
       The investigation tools the caller, as the owner of a new agent, may put on its tool list, with what each does.
       The MCP source tools appear only while a source is open to the caller.
+      With `agent_id` the list is the owner's of that agent instead, so an Admin who edits someone else's agent sees what its owner may allow; only the owner and Admins may ask, and anyone else gets 403 or 404 as for the agent itself.
+    parameters:
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
     responses:
       "200":
         description: The tools.
@@ -108,8 +116,14 @@ saved-agent-tools:
           application/json:
             schema:
               $ref: "../openapi.yaml#/components/schemas/SavedAgentTools"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
       "401":
         $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
       "500":
         $ref: "../openapi.yaml#/components/responses/Internal"
 saved-agents-id:

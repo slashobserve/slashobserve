@@ -228,7 +228,20 @@ func (h *Handler) list(c *gin.Context) {
 }
 
 func (h *Handler) catalogue(c *gin.Context) {
-	found := h.service.Catalogue(c.Request.Context(), httpapi.Caller(c))
+	var agent *pgtype.UUID
+	if raw := c.Query("agent_id"); raw != "" {
+		id, err := db.ParseUUID(raw)
+		if err != nil {
+			httpapi.AbortError(c, http.StatusBadRequest, "invalid_request", "agent_id must be a UUID")
+			return
+		}
+		agent = &id
+	}
+	found, err := h.service.Catalogue(c.Request.Context(), httpapi.Caller(c), agent)
+	if err != nil {
+		h.fail(c, "list tools for a saved agent", err)
+		return
+	}
 	body := toolsJSON{Tools: make([]toolJSON, len(found))}
 	for i, t := range found {
 		body.Tools[i] = toolJSON(t)

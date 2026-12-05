@@ -125,3 +125,26 @@ func TestTheAPIListsTheToolsAnOwnerMayAllow(t *testing.T) {
 		t.Errorf("tools %v", got)
 	}
 }
+
+func TestTheToolListOfAnAgentIsTheOwnersNotTheEditingAdmins(t *testing.T) {
+	e := newEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"Watch checkout."}`), http.StatusCreated)
+	id := created["id"].(string)
+	names := func(body map[string]any) []string {
+		var out []string
+		for _, tool := range body["tools"].([]any) {
+			out = append(out, tool.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+
+	if got := names(decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools", ""), http.StatusOK)); len(got) != 1 {
+		t.Errorf("the admin's own tools %v", got)
+	}
+	if got := names(decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id="+id, ""), http.StatusOK)); len(got) != 2 || got[1] != "only_for_ed" {
+		t.Errorf("tools for Ed's agent %v, want Ed's list", got)
+	}
+	decodeBody(t, e.do("Eve", http.MethodGet, "/saved-agent-tools?agent_id="+id, ""), http.StatusNotFound)
+	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id=nope", ""), http.StatusBadRequest)
+	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id=0190a5c0-0000-7000-8000-0000000000ff", ""), http.StatusNotFound)
+}

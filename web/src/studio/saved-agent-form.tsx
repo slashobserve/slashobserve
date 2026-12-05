@@ -62,24 +62,38 @@ function Group({
   )
 }
 
+type Person = { id: string; name: string }
+
+function keptLabel(kept: readonly Person[], id: string) {
+  const found = kept.find((person) => person.id === id)
+  if (found === undefined) return id
+  return found.name === "" ? "Unavailable" : found.name
+}
+
 function CheckList({
   label,
   choices,
   selected,
   onChange,
   empty,
+  kept = [],
 }: {
   label: string
   choices: readonly Choice[]
   selected: readonly string[]
   onChange: (next: string[]) => void
   empty: string
+  kept?: readonly Person[]
 }) {
   const known = new Set(choices.map((choice) => choice.id))
   const stale = selected.filter((id) => !known.has(id))
   const all: Choice[] = [
     ...choices,
-    ...stale.map((id) => ({ id, label: id, note: "No longer offered" })),
+    ...stale.map((id) => ({
+      id,
+      label: keptLabel(kept, id),
+      note: "No longer offered",
+    })),
   ]
   if (all.length === 0) {
     return <p className="text-[13px] text-muted-foreground">{empty}</p>
@@ -195,7 +209,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
 
   const datasources = useQuery(datasourcesQuery()).data
   const folders = useQuery(foldersQuery()).data
-  const tools = useQuery(savedAgentToolsQuery()).data
+  const tools = useQuery(savedAgentToolsQuery(agent?.id)).data
   const users = useQuery(usersQuery()).data
   const teams = useQuery(teamsQuery()).data
 
@@ -336,6 +350,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
             selected={form.tellUsers}
             onChange={(next) => change({ tellUsers: next })}
             empty="No people to pick from."
+            kept={agent?.tell.users}
           />
           <CheckList
             label="Teams"
@@ -343,6 +358,7 @@ export function SavedAgentForm({ agent, initial }: Props) {
             selected={form.tellTeams}
             onChange={(next) => change({ tellTeams: next })}
             empty="No teams to pick from."
+            kept={agent?.tell.teams}
           />
         </Group>
         <Group title="Model and effort">

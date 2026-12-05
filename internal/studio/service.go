@@ -3,6 +3,7 @@ package studio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 
@@ -38,8 +39,25 @@ type Tools interface {
 	Allowable(ctx context.Context, owner auth.Principal) []ToolInfo
 }
 
-func (s *Service) Catalogue(ctx context.Context, by auth.Principal) []ToolInfo {
-	return s.Tools.Allowable(ctx, by)
+func (s *Service) Catalogue(ctx context.Context, by auth.Principal, agent *pgtype.UUID) ([]ToolInfo, error) {
+	if agent == nil {
+		return s.Tools.Allowable(ctx, by), nil
+	}
+	row, err := s.open(ctx, by, *agent)
+	if err != nil {
+		return nil, err
+	}
+	if err := permit(by, row, ActionUpdate); err != nil {
+		return nil, err
+	}
+	owner, err := s.ownerOf(ctx, by, row)
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
+		return nil, &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone, so its tools cannot be listed", Cause: err}
+	case err != nil:
+		return nil, err
+	}
+	return s.Tools.Allowable(ctx, owner), nil
 }
 
 type Principals interface {
@@ -150,6 +168,9 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agen
 	if err := s.checkAll(ctx, by, checked, true, true, true); err != nil {
 		return Agent{}, err
 	}
+	if err := s.checkTell(ctx, nil, nil, checked); err != nil {
+		return Agent{}, err
+	}
 	taken, err := s.store.nameTaken(ctx, checked.name, pgtype.UUID{})
 	switch {
 	case err != nil:
@@ -210,6 +231,51 @@ func (s *Service) checkChoice(ctx context.Context, model, effort *string) error 
 		return &InvalidInputError{Code: code, Message: err.Error(), Cause: err}
 	}
 	return err
+}
+
+func (s *Service) checkTell(ctx context.Context, storedUsers, storedTeams []pgtype.UUID, in checked) error {
+	q := s.store.db.Queries()
+	err := unknownIDs("tell_user_ids", "person", in.tellUsers, storedUsers, func(ids []pgtype.UUID) ([]pgtype.UUID, error) {
+		rows, err := q.SavedAgentTellUsers(ctx, ids)
+		found := make([]pgtype.UUID, len(rows))
+		for i, r := range rows {
+			found[i] = r.ID
+		}
+		return found, err
+	})
+	if err != nil {
+		return err
+	}
+	return unknownIDs("tell_team_ids", "team", in.tellTeams, storedTeams, func(ids []pgtype.UUID) ([]pgtype.UUID, error) {
+		rows, err := q.SavedAgentTellTeams(ctx, ids)
+		found := make([]pgtype.UUID, len(rows))
+		for i, r := range rows {
+			found[i] = r.ID
+		}
+		return found, err
+	})
+}
+
+func unknownIDs(field, noun string, wanted, stored []pgtype.UUID, lookup func([]pgtype.UUID) ([]pgtype.UUID, error)) error {
+	var fresh []pgtype.UUID
+	for _, id := range wanted {
+		if !slices.Contains(stored, id) {
+			fresh = append(fresh, id)
+		}
+	}
+	if len(fresh) == 0 {
+		return nil
+	}
+	found, err := lookup(fresh)
+	if err != nil {
+		return fmt.Errorf("check %s: %w", field, err)
+	}
+	for _, id := range fresh {
+		if !slices.Contains(found, id) {
+			return invalid("%s names a %s who does not exist here or cannot be told: %s", field, noun, id)
+		}
+	}
+	return nil
 }
 
 func (s *Service) checkTools(ctx context.Context, owner auth.Principal, names []string) error {
@@ -328,6 +394,9 @@ func (s *Service) recheck(ctx context.Context, by auth.Principal, row dbsqlc.Age
 		case taken:
 			return errNameTaken(in.name)
 		}
+	}
+	if err := s.checkTell(ctx, row.TellUserIds, row.TellTeamIds, in); err != nil {
+		return err
 	}
 	if !scope && !tools && !choice {
 		return nil

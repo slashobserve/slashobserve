@@ -309,4 +309,37 @@ describe("Saved agent form", () => {
       cost_cap_usd: 1.5,
     })
   })
+
+  it("asks for the owner's tools when it edits an agent", async () => {
+    const { calls } = app(`/agents/saved/${agentId}/edit`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+    })
+    await screen.findByLabelText("Name")
+    await waitFor(() => {
+      expect(
+        calls("GET", "/saved-agent-tools").map((call) =>
+          call.search.get("agent_id")
+        )
+      ).toEqual([agentId])
+    })
+  })
+
+  it("keeps an unavailable person on the tell list when it saves", async () => {
+    const gone = "0a1b2c3d-0000-4000-8000-0000000000f1"
+    const { user, calls } = app(`/agents/saved/${agentId}/edit`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        tell: { users: [{ id: gone, name: "" }], teams: [] },
+      }),
+      [`PATCH /saved-agents/${agentId}`]: savedAgent(),
+    })
+    const people = await screen.findByRole("list", { name: "People" })
+    expect(within(people).getByText("Unavailable")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => {
+      expect(calls("PATCH", `/saved-agents/${agentId}`)).toHaveLength(1)
+    })
+    expect(
+      must(calls("PATCH", `/saved-agents/${agentId}`)[0]).body
+    ).toMatchObject({ tell_user_ids: [gone] })
+  })
 })

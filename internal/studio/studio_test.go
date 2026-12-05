@@ -129,8 +129,12 @@ func (f toolsFunc) Check(ctx context.Context, owner auth.Principal, names []stri
 	return f(ctx, owner, names)
 }
 
-func (f toolsFunc) Allowable(context.Context, auth.Principal) []ToolInfo {
-	return []ToolInfo{{Name: "query_range", Description: "Run a range query."}}
+func (f toolsFunc) Allowable(_ context.Context, owner auth.Principal) []ToolInfo {
+	tools := []ToolInfo{{Name: "query_range", Description: "Run a range query."}}
+	if owner.Name == "Ed" {
+		tools = append(tools, ToolInfo{Name: "only_for_ed", Description: "A tool only Ed's sources offer."})
+	}
+	return tools
 }
 
 func (e *env) scalar(query string, args ...any) string {
@@ -607,4 +611,48 @@ func TestAnAgentWhoseModelLostItsPriceDoesNotRunAndIsNotStopped(t *testing.T) {
 	if err := e.service.Admit(t.Context(), a.ID); err != nil {
 		t.Errorf("admit once priced: %v", err)
 	}
+}
+
+func TestTellMustNameExistingPeopleAndTeamsAndAnUnavailableOneIsKept(t *testing.T) {
+	e := newEnv(t)
+	uuid := func(s string) pgtype.UUID {
+		var id pgtype.UUID
+		if err := id.Scan(s); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	ada, vic := uuid(e.people["Ada"].ID), uuid(e.people["Vic"].ID)
+	team := uuid(e.scalar(`INSERT INTO teams (name, workspace_id) VALUES ('Payments', $1) RETURNING id::text`, workspace.DefaultID))
+	stranger := uuid("0190a5c0-0000-7000-8000-0000000000aa")
+
+	_, err := e.service.Create(t.Context(), e.people["Ed"], Input{Name: "a", Instructions: "x", TellUserIDs: []pgtype.UUID{stranger}})
+	wantInvalid(t, err, CodeInvalid)
+	_, err = e.service.Create(t.Context(), e.people["Ed"], Input{Name: "a", Instructions: "x", TellTeamIDs: []pgtype.UUID{stranger}})
+	wantInvalid(t, err, CodeInvalid)
+
+	a := e.create("Ed", Input{Name: "a", Instructions: "x", TellUserIDs: []pgtype.UUID{ada, vic}, TellTeamIDs: []pgtype.UUID{team}})
+	if len(a.Tell.Users) != 2 || a.Tell.Users[0].Name != "Ada" || len(a.Tell.Teams) != 1 || a.Tell.Teams[0].Name != "Payments" {
+		t.Fatalf("tell %+v", a.Tell)
+	}
+
+	e.d.Exec(t, `UPDATE users SET deactivated_at = now() WHERE id = $1`, e.people["Vic"].ID)
+	got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(a))
+	if err != nil || len(got.Tell.Users) != 2 || got.Tell.Users[1].ID != e.people["Vic"].ID || got.Tell.Users[1].Name != "" {
+		t.Fatalf("tell %+v (%v), want the deactivated person kept with no name", got.Tell, err)
+	}
+
+	same := []pgtype.UUID{ada, vic}
+	instructions := "Watch more."
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], e.id(a), Patch{Instructions: &instructions, TellUserIDs: &same}); err != nil {
+		t.Errorf("saving a list that still holds a deactivated person: %v", err)
+	}
+	eve := uuid(e.people["Eve"].ID)
+	e.d.Exec(t, `UPDATE users SET deactivated_at = now() WHERE id = $1`, e.people["Eve"].ID)
+	added := []pgtype.UUID{ada, vic, eve}
+	_, err = e.service.Update(t.Context(), e.people["Ed"], e.id(a), Patch{TellUserIDs: &added})
+	wantInvalid(t, err, CodeInvalid)
+	missing := []pgtype.UUID{stranger}
+	_, err = e.service.Update(t.Context(), e.people["Ed"], e.id(a), Patch{TellTeamIDs: &missing})
+	wantInvalid(t, err, CodeInvalid)
 }
