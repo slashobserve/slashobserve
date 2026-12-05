@@ -89,7 +89,7 @@ func New(cfg Config, database *db.DB, people People) *Server {
 }
 
 func gate(perAddress int, addressWindow time.Duration, total int, share func(int) int) ratelimit.Gate {
-	return ratelimit.Gate{PerClient: ratelimit.New(perAddress, addressWindow, nil), Total: ratelimit.New(total, limitWindow, share)}
+	return ratelimit.Gate{PerClient: ratelimit.New(perAddress, addressWindow, nil), Total: ratelimit.NewShared(total, limitWindow, share)}
 }
 
 // The audit scope holds the client address as resolved through SLASHOBSERVE_TRUSTED_PROXIES.

@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -462,9 +463,7 @@ func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 }
 
 func (w *world) waiters() int {
-	w.svc.hubs.For(inDefault).mu.Lock()
-	defer w.svc.hubs.For(inDefault).mu.Unlock()
-	return w.svc.hubs.For(inDefault).total
+	return int(w.svc.waiting.Load())
 }
 
 func TestTheClaimListenerRetriesWithBackoff(t *testing.T) {
@@ -587,5 +586,25 @@ func TestAWakeReachesOnlyThePollersOfItsWorkspace(t *testing.T) {
 	onListening()
 	if !woken(mine) || !woken(theirs) {
 		t.Errorf("connecting woke default %v, other %v; every poller must re-check", woken(mine), woken(theirs))
+	}
+}
+
+func TestTheCapOnWaitingPollsCountsEveryWorkspaceTogether(t *testing.T) {
+	t.Parallel()
+	all := &atomic.Int64{}
+	mine, theirs := newHub(all), newHub(all)
+	for i := range maxWaiters / maxWaitersPerClaimer {
+		for range maxWaitersPerClaimer {
+			if !mine.acquire(fmt.Sprint("claimer-", i)) {
+				t.Fatalf("no waiter slot for claimer %d under the cap", i)
+			}
+		}
+	}
+	if theirs.acquire("other") {
+		t.Fatal("another workspace's poll went past the process-wide cap")
+	}
+	mine.release("claimer-0")
+	if !theirs.acquire("other") {
+		t.Fatal("a freed slot was not available to the other workspace")
 	}
 }

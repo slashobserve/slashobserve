@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -424,7 +423,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	}
 
 	slots := queryproxy.NewSlots(maxConcurrentQueries(cfg.Datasources), membership.Share)
-	serverMetrics.DatasourceSlots(func() []metrics.SlotUsage { return slotUsage(ctx, slots, served) })
+	serverMetrics.DatasourceSlots(func() []metrics.SlotUsage { return slotUsage(slots) })
 	auditReader := trail.NewReader(database, logger)
 	if err := addAuditDatasource(registry, slots, auditReader, logger); err != nil {
 		return described("audit_datasource_failed", err)
@@ -1194,18 +1193,14 @@ func addAuditDatasource(registry *datasource.Registry, slots *queryproxy.Slots, 
 	return nil
 }
 
-func slotUsage(ctx context.Context, slots *queryproxy.Slots, served *workspace.Served) []metrics.SlotUsage {
-	byDatasource := map[string]metrics.SlotUsage{}
-	for _, w := range served.All() {
-		for _, u := range slots.Usage(workspace.With(ctx, w)) {
-			if u.Datasource == auditsource.UID {
-				continue
-			}
-			sum := byDatasource[u.Datasource]
-			byDatasource[u.Datasource] = metrics.SlotUsage{Datasource: u.Datasource, InUse: sum.InUse + u.InUse, Limit: sum.Limit + u.Limit}
+func slotUsage(slots *queryproxy.Slots) []metrics.SlotUsage {
+	var out []metrics.SlotUsage
+	for _, u := range slots.UsageOfEveryWorkspace() {
+		if u.Datasource != auditsource.UID {
+			out = append(out, metrics.SlotUsage{Datasource: u.Datasource, InUse: u.InUse, Limit: u.Limit})
 		}
 	}
-	return slices.SortedFunc(maps.Values(byDatasource), func(a, b metrics.SlotUsage) int { return cmp.Compare(a.Datasource, b.Datasource) })
+	return out
 }
 
 func startFleet(ctx context.Context, membership *fleet.Membership, logger *slog.Logger) func() {

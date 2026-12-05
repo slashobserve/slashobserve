@@ -24,6 +24,7 @@ type Window struct {
 	maxKeys int
 	now     func() time.Time
 	buckets *workspace.Keyed[*bucket]
+	shared  *bucket
 }
 
 func New(limit int, window time.Duration, share func(total int) int) *Window {
@@ -36,12 +37,26 @@ func New(limit int, window time.Duration, share func(total int) int) *Window {
 	}
 }
 
+// A total over every caller of the process counts every workspace together, as the fleet-wide total it divides.
+func NewShared(limit int, window time.Duration, share func(total int) int) *Window {
+	w := New(limit, window, share)
+	w.shared = &bucket{counts: map[string]int{}}
+	return w
+}
+
+func (w *Window) bucketOf(ctx context.Context) *bucket {
+	if w.shared != nil {
+		return w.shared
+	}
+	return w.buckets.For(ctx)
+}
+
 func (w *Window) Limit() int {
 	return w.share(w.limit)
 }
 
 func (w *Window) Allow(ctx context.Context, key string) bool {
-	b := w.buckets.For(ctx)
+	b := w.bucketOf(ctx)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := w.now()
@@ -62,7 +77,7 @@ func (w *Window) Allow(ctx context.Context, key string) bool {
 }
 
 func (w *Window) RetryAfterSeconds(ctx context.Context) int {
-	b := w.buckets.For(ctx)
+	b := w.bucketOf(ctx)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	left := b.start.Add(w.window).Sub(w.now())

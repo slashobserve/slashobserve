@@ -11,4 +11,5 @@ The claim, report and offer side of agent runs.
   It deletes the run's tokens before the release, because the delete is by run and would take the next holder's token afterwards.
 - `claims.CleanText` is the one cleaner of agent-supplied text.
 - `claim_run` long polls skip the global MCP slot because `claims` caps them.
+  A wake reaches only the polls of its workspace (one hub each), but `maxWaiters` counts every workspace's waiting polls together, because it bounds this process's goroutines; `maxWaitersPerClaimer` is per hub.
 - The run time limit is config's decision; `claims` has no default of its own.

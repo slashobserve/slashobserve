@@ -162,10 +162,26 @@ func TestTwoWorkspacesNeverShareACountAWindowOrATable(t *testing.T) {
 	if !w.Allow(mine, "a") || w.Allow(theirs, "a") {
 		t.Error("the end of one workspace's window reset another's")
 	}
-	total, _ := newWindow(1, nil)
-	g := Gate{PerClient: w, Total: total}
-	c.t = c.t.Add(time.Hour)
-	if g.Allow(mine, "x") != nil || g.Allow(theirs, "y") != nil {
-		t.Error("the total of one workspace was spent by another")
+}
+
+func TestATotalCountsEveryWorkspaceTogether(t *testing.T) {
+	t.Parallel()
+	mine := workspace.With(context.Background(), workspace.Default())
+	theirs := workspace.With(context.Background(), workspace.Workspace{ID: uuid.New()})
+	per, c := newWindow(5, nil)
+	total := NewShared(1, time.Minute, nil)
+	total.now = c.now
+	g := Gate{PerClient: per, Total: total}
+	if g.Allow(mine, "x") != nil {
+		t.Fatal("the first call was refused")
+	}
+	if g.Allow(theirs, "y") != total {
+		t.Error("another workspace spent a total the first already used up")
+	}
+	if g.Allow(mine, "z") != total {
+		t.Error("the total did not hold in the workspace that used it")
+	}
+	if total.RetryAfterSeconds(mine) != total.RetryAfterSeconds(theirs) {
+		t.Error("the shared window has a different end in each workspace")
 	}
 }

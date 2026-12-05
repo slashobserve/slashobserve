@@ -494,8 +494,8 @@ func TestSlotsShareTheTotalAndWakeWaiters(t *testing.T) {
 	if usage := s.Usage(context.Background()); !reflect.DeepEqual(usage, []SlotUsage{}) {
 		t.Errorf("Usage = %+v", usage)
 	}
-	if s.limit(s.spaces.For(context.Background()), "b") != DefaultMaxConcurrentQueries/4 {
-		t.Errorf("default limit = %d", s.limit(s.spaces.For(context.Background()), "b"))
+	if s.limit(context.Background(), "b") != DefaultMaxConcurrentQueries/4 {
+		t.Errorf("default limit = %d", s.limit(context.Background(), "b"))
 	}
 	full := NewSlots(nil, nil)
 	for range maxUpstreamCalls {
@@ -691,7 +691,40 @@ func TestFloorInKeepsTheFirstOfARepeatedHour(t *testing.T) {
 	}
 }
 
-func TestTwoWorkspacesNeverShareASlot(t *testing.T) {
+func TestTwoWorkspacesNeverShareAnAppDatasourceSlot(t *testing.T) {
+	t.Parallel()
+	mine := workspace.With(context.Background(), workspace.Default())
+	theirs := workspace.With(context.Background(), workspace.Workspace{ID: uuid.New()})
+	s := NewSlots(nil, nil)
+	s.SetTotal(mine, "app", 1)
+	s.SetTotal(theirs, "app", 1)
+	release, err := s.Acquire(mine, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	short, cancel := context.WithTimeout(mine, 10*time.Millisecond)
+	defer cancel()
+	if _, err := s.Acquire(short, "app"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a second call in the same workspace = %v, want to wait", err)
+	}
+	other, err := s.Acquire(theirs, "app")
+	if err != nil {
+		t.Fatalf("a call in another workspace waited for the first one's slot: %v", err)
+	}
+	other()
+	if usage := s.Usage(theirs); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "app", Limit: 1}}) {
+		t.Errorf("the other workspace's usage = %+v", usage)
+	}
+	if usage := s.Usage(mine); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "app", InUse: 1, Limit: 1}}) {
+		t.Errorf("the first workspace's usage = %+v", usage)
+	}
+	if usage := s.UsageOfEveryWorkspace(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "app", InUse: 1, Limit: 2}}) {
+		t.Errorf("usage of every workspace = %+v", usage)
+	}
+}
+
+func TestAServerOwnedDatasourceHasOneTotalForEveryWorkspace(t *testing.T) {
 	t.Parallel()
 	mine := workspace.With(context.Background(), workspace.Default())
 	theirs := workspace.With(context.Background(), workspace.Workspace{ID: uuid.New()})
@@ -701,53 +734,44 @@ func TestTwoWorkspacesNeverShareASlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	short, cancel := context.WithTimeout(mine, 10*time.Millisecond)
+	short, cancel := context.WithTimeout(theirs, 10*time.Millisecond)
 	defer cancel()
 	if _, err := s.Acquire(short, "prom"); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("a second call in the same workspace = %v, want to wait", err)
+		t.Fatalf("a call in another workspace = %v, want to wait for the shared total", err)
 	}
-	other, err := s.Acquire(theirs, "prom")
-	if err != nil {
-		t.Fatalf("a call in another workspace waited for the first one's slot: %v", err)
+	for _, ctx := range []context.Context{mine, theirs} {
+		if usage := s.Usage(ctx); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", InUse: 1, Limit: 1}}) {
+			t.Errorf("usage = %+v", usage)
+		}
 	}
-	other()
-	if usage := s.Usage(theirs); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", Limit: 1}}) {
-		t.Errorf("the other workspace's usage = %+v", usage)
+	if usage := s.UsageOfEveryWorkspace(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", InUse: 1, Limit: 1}}) {
+		t.Errorf("usage of every workspace = %+v", usage)
 	}
-	if usage := s.Usage(mine); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", InUse: 1, Limit: 1}}) {
-		t.Errorf("the first workspace's usage = %+v", usage)
+	s.SetOwnedTotal("z", 2)
+	if s.limit(mine, "z") != 2 || s.limit(theirs, "z") != 2 {
+		t.Error("a limit the server owns did not reach every workspace")
 	}
 }
 
-func TestAProcessLimitAndAnAdminsTotalBelongToOneWorkspace(t *testing.T) {
+func TestTwoWorkspacesTogetherCannotExceedTheProcessLimit(t *testing.T) {
 	t.Parallel()
 	mine := workspace.With(context.Background(), workspace.Default())
 	theirs := workspace.With(context.Background(), workspace.Workspace{ID: uuid.New()})
 	s := NewSlots(nil, nil)
-	for range maxUpstreamCalls {
-		if _, err := s.Acquire(mine, "x"); err != nil {
+	for i := range maxUpstreamCalls {
+		ctx := mine
+		if i%2 == 1 {
+			ctx = theirs
+		}
+		if _, err := s.Acquire(ctx, "x"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	short, cancel := context.WithTimeout(mine, 10*time.Millisecond)
-	defer cancel()
-	if _, err := s.Acquire(short, "y"); err == nil {
-		t.Fatal("the process limit did not hold")
-	}
-	if release, err := s.Acquire(theirs, "y"); err != nil {
-		t.Errorf("a workspace using all its calls starved another: %v", err)
-	} else {
-		release()
-	}
-	s.SetTotal(theirs, "y", 3)
-	if got := s.limit(s.spaces.For(theirs), "y"); got != 3 {
-		t.Errorf("limit set in its own workspace = %d, want 3", got)
-	}
-	if got := s.limit(s.spaces.For(mine), "y"); got != DefaultMaxConcurrentQueries {
-		t.Errorf("limit in another workspace = %d, want the default", got)
-	}
-	s.SetOwnedTotal("z", 2)
-	if s.limit(s.spaces.For(mine), "z") != 2 || s.limit(s.spaces.For(theirs), "z") != 2 {
-		t.Error("a limit the server owns did not reach every workspace")
+	for _, ctx := range []context.Context{mine, theirs} {
+		short, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
+		if _, err := s.Acquire(short, "y"); err == nil {
+			t.Error("a workspace went past the process limit the other already filled")
+		}
+		cancel()
 	}
 }
