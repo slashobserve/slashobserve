@@ -199,11 +199,3 @@ func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc) (
 	})
 	return gone, err
 }
-
-func (s *store) setObservation(ctx context.Context, id, observation pgtype.UUID) (dbsqlc.Agent, error) {
-	row, err := s.db.Queries().SetSavedAgentObservation(ctx, dbsqlc.SetSavedAgentObservationParams{ID: id, ObservationID: observation})
-	if err != nil {
-		return dbsqlc.Agent{}, fmt.Errorf("attach the observation to the saved agent: %w", err)
-	}
-	return row, nil
-}

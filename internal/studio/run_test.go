@@ -12,6 +12,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -240,5 +241,58 @@ func TestAFailedOwnerLookupNeverStopsAnAgent(t *testing.T) {
 	}
 	if events := e.d.AuditEvents(t, "saved_agent.stop"); len(events) != 0 {
 		t.Errorf("%d stop events after a lookup failure", len(events))
+	}
+}
+
+func TestTwoRunsRacingToMakeTheObservationEndWithOneObservation(t *testing.T) {
+	e := newEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	var gone pgtype.UUID
+	_ = gone.Scan(agent.ObservationID)
+	if err := e.notes.Delete(t.Context(), e.people["Ed"], gone); err != nil {
+		t.Fatal(err)
+	}
+	before := e.scalar(`SELECT count(*)::text FROM observations`)
+
+	var rival pgtype.UUID
+	e.racing.beforeInsert = func() {
+		e.racing.beforeInsert = nil
+		made, err := e.notes.Create(t.Context(), e.people["Ed"], observations.CreateInput{Title: "Checkout"})
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = rival.Scan(made.ID)
+		if _, err := e.d.DB.Queries().SetSavedAgentObservation(t.Context(), dbsqlc.SetSavedAgentObservationParams{ID: e.id(agent), ObservationID: rival}); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := e.service.RunNow(t.Context(), e.people["Ed"], e.id(agent)); err != nil {
+		t.Fatal(err)
+	}
+	if got := *e.runs.started[0].ObservationID; got != rival.String() {
+		t.Errorf("run used observation %q, want the one the other run attached (%s)", got, rival)
+	}
+	if after := e.scalar(`SELECT count(*)::text FROM observations`); after != "1" || before != "0" {
+		t.Errorf("observations before %s and after %s, want 0 then exactly the attached one", before, after)
+	}
+}
+
+func TestStoppingFollowsTheMachineAndSkipsAnAgentThatIsAlreadyStopped(t *testing.T) {
+	e := newEnv(t)
+	agent := e.create("Ed", basic("Checkout"))
+	id := e.id(agent)
+	row, err := e.service.store.get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		wantInvalid(t, e.service.stop(t.Context(), row, "it lost a folder", nil), CodeStopped)
+	}
+	if got, _ := e.service.Get(t.Context(), e.people["Ed"], id); got.State != StateStoppedLostAccess {
+		t.Errorf("state %v, want stopped_lost_access", got.State)
+	}
+	if events := e.d.AuditEvents(t, "saved_agent.stop"); len(events) != 1 {
+		t.Errorf("%d stop events after stopping twice, want 1", len(events))
 	}
 }

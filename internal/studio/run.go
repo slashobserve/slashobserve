@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -77,23 +78,35 @@ func requestFor(row dbsqlc.Agent, observation pgtype.UUID) revisions.StartReques
 	return req
 }
 
+var errAlreadyAttached = errors.New("saved agent already has an observation")
+
 func (s *Service) observationOf(ctx context.Context, owner auth.Principal, row dbsqlc.Agent) (pgtype.UUID, error) {
 	if row.ObservationID.Valid {
 		return row.ObservationID, nil
 	}
-	created, err := s.Observations.Create(ctx, owner, observations.CreateInput{Title: row.Name})
-	if err != nil {
+	var existing pgtype.UUID
+	created, err := s.Observations.CreateWith(ctx, owner, observations.CreateInput{Title: row.Name}, func(q *dbsqlc.Queries, id pgtype.UUID) error {
+		current, err := q.LockSavedAgent(ctx, row.ID)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrNotFound
+		case err != nil:
+			return err
+		case current.ObservationID.Valid:
+			existing = current.ObservationID
+			return errAlreadyAttached
+		}
+		_, err = q.SetSavedAgentObservation(ctx, dbsqlc.SetSavedAgentObservationParams{ID: row.ID, ObservationID: id})
+		return err
+	})
+	switch {
+	case errors.Is(err, errAlreadyAttached):
+		return existing, nil
+	case err != nil:
 		return pgtype.UUID{}, err
 	}
 	var id pgtype.UUID
 	if err := id.Scan(created.ID); err != nil {
-		return pgtype.UUID{}, err
-	}
-	if _, err := s.store.setObservation(ctx, row.ID, id); err != nil {
-		if gone := s.Observations.Delete(ctx, owner, id); gone != nil {
-			s.Logger.WarnContext(ctx, "observation of a saved agent that was not attached could not be deleted",
-				slog.String("observation_id", created.ID), slog.Any("cause", gone))
-		}
 		return pgtype.UUID{}, err
 	}
 	return id, nil
@@ -105,8 +118,20 @@ func (s *Service) noteRun(ctx context.Context, row dbsqlc.Agent, runID string) e
 	})
 }
 
+var errNotStoppable = errors.New("saved agent is not in a state that can be stopped")
+
 func (s *Service) stop(ctx context.Context, row dbsqlc.Agent, why string, cause error) error {
-	if _, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, func(dbsqlc.Agent) error { return nil }); err != nil && !errors.Is(err, ErrNotFound) {
+	verify := func(current dbsqlc.Agent) error {
+		if _, ok := Machine.Find(State(current.State), ActionStop); !ok {
+			return errNotStoppable
+		}
+		return nil
+	}
+	_, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, verify)
+	switch {
+	case errors.Is(err, errNotStoppable), errors.Is(err, ErrNotFound):
+		return &InvalidInputError{Code: CodeStopped, Message: why, Cause: cause}
+	case err != nil:
 		return fmt.Errorf("stop saved agent that lost access: %w", err)
 	}
 	s.Logger.WarnContext(ctx, "saved agent stopped", slog.String("saved_agent_id", row.ID.String()), slog.String("why", why), slog.Any("cause", cause))
