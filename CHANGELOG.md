@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00019 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00020 run on the first start.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
 The Breaking changes below affect how revisions and investigations end, panel series, outbound addresses, sign-in and OAuth limits, MCP consent, the installer, search variable quoting, public links, cost limits and the Helm chart.
@@ -146,7 +146,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The `slashobserve_agent_requests` wake payload is now JSON naming the workspace, and a bare run id from a server still on the old version during a rolling upgrade is read as the default workspace.
 - Every pooled database statement runs as the database's own Postgres app role, `slashobserve_app_<database name>`, which the server creates and grants at each start, so row-level security applies whatever role the server logs in as and two SlashObserve databases on one cluster never share a role.
   A database name that is not plain lowercase letters, digits and `_`, or is longer than 46 bytes, gets `slashobserve_app_` and the first 16 hex digits of its MD5 instead; the production guide gives a query for it.
-  Saved prompts, starred dashboards and home dashboards belong to a workspace under row-level security (migration 00019).
+  Saved prompts, starred dashboards and home dashboards belong to a workspace under row-level security (migration 00019), and so do teams, team members, service accounts and their keys (migration 00020).
   `/readyz` shows `details.row_security` as `enforced`, `not_enforced` or `unknown`; a login that cannot create roles starts as before with one `app_role_unavailable` warning naming the role until an admin runs `CREATE ROLE <role> NOLOGIN; GRANT <role> TO <login>;` once.
   Restore a dump with `pg_restore --no-privileges`; the server grants again on start.
 
