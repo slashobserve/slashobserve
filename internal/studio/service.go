@@ -22,6 +22,7 @@ import (
 
 type Observations interface {
 	Create(ctx context.Context, by auth.Principal, in observations.CreateInput) (observations.Observation, error)
+	CreateWith(ctx context.Context, by auth.Principal, in observations.CreateInput, alsoInTx func(q *dbsqlc.Queries, id pgtype.UUID) error) (observations.Observation, error)
 	Update(ctx context.Context, by auth.Principal, id pgtype.UUID, in observations.UpdateInput) (observations.Observation, error)
 	Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error
 	Access(ctx context.Context, by auth.Principal, id pgtype.UUID) (observations.Placement, error)
@@ -155,20 +156,17 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agen
 	case taken:
 		return Agent{}, errNameTaken(checked.name)
 	}
-	observation, err := s.Observations.Create(ctx, by, observations.CreateInput{Title: checked.name})
+	params, err := s.store.insertParams(by, checked)
 	if err != nil {
 		return Agent{}, err
 	}
-	var observationID pgtype.UUID
-	if err := observationID.Scan(observation.ID); err != nil {
-		return Agent{}, err
-	}
-	row, err := s.store.insert(ctx, by, checked, observationID)
+	var row dbsqlc.Agent
+	_, err = s.Observations.CreateWith(ctx, by, observations.CreateInput{Title: checked.name}, func(q *dbsqlc.Queries, observation pgtype.UUID) error {
+		var err error
+		row, err = s.store.insertIn(ctx, q, params, observation)
+		return err
+	})
 	if err != nil {
-		if gone := s.Observations.Delete(ctx, by, observationID); gone != nil {
-			s.Logger.WarnContext(ctx, "observation of a saved agent that was not created could not be deleted",
-				slog.String("observation_id", observation.ID), slog.Any("error", gone))
-		}
 		return Agent{}, err
 	}
 	s.Logger.InfoContext(ctx, "saved agent created", slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()))

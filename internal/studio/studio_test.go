@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
@@ -62,15 +63,16 @@ type env struct {
 
 type racingObservations struct {
 	Observations
-	after func(observations.Observation)
+	beforeInsert func()
 }
 
-func (r *racingObservations) Create(ctx context.Context, by auth.Principal, in observations.CreateInput) (observations.Observation, error) {
-	o, err := r.Observations.Create(ctx, by, in)
-	if err == nil && r.after != nil {
-		r.after(o)
-	}
-	return o, err
+func (r *racingObservations) CreateWith(ctx context.Context, by auth.Principal, in observations.CreateInput, alsoInTx func(q *dbsqlc.Queries, id pgtype.UUID) error) (observations.Observation, error) {
+	return r.Observations.CreateWith(ctx, by, in, func(q *dbsqlc.Queries, id pgtype.UUID) error {
+		if r.beforeInsert != nil {
+			r.beforeInsert()
+		}
+		return alsoInTx(q, id)
+	})
 }
 
 func newEnv(t *testing.T) *env {
@@ -246,9 +248,9 @@ func TestNamesAreUniqueIgnoringCase(t *testing.T) {
 	}
 }
 
-func TestARaceOnTheNameDeletesTheObservationItMade(t *testing.T) {
+func TestARaceOnTheNameRollsBackTheObservation(t *testing.T) {
 	e := newEnv(t)
-	e.racing.after = func(observations.Observation) {
+	e.racing.beforeInsert = func() {
 		e.d.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd)
 			VALUES ($1, 'Raced', 'user', $2, 'x', 1)`, workspace.DefaultID, e.people["Ed"].ID)
 	}

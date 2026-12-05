@@ -91,7 +91,7 @@ func record(ctx context.Context, q *dbsqlc.Queries, action audit.Action, row dbs
 	return audit.Record(ctx, q, audit.Event{Action: action, Target: auditTarget(row), Data: data})
 }
 
-func (s *store) insert(ctx context.Context, owner auth.Principal, in checked, observation pgtype.UUID) (dbsqlc.Agent, error) {
+func (s *store) insertParams(owner auth.Principal, in checked) (dbsqlc.InsertSavedAgentParams, error) {
 	params := dbsqlc.InsertSavedAgentParams{
 		Name:           in.name,
 		OwnerKind:      string(owner.Kind),
@@ -104,24 +104,24 @@ func (s *store) insert(ctx context.Context, owner auth.Principal, in checked, ob
 		Model:          text(in.model),
 		Effort:         text(in.effort),
 		CostCapUsd:     in.costCap,
-		ObservationID:  observation,
 	}
 	if err := params.OwnerID.Scan(owner.ID); err != nil {
-		return dbsqlc.Agent{}, fmt.Errorf("owner id %q: %w", owner.ID, err)
+		return params, fmt.Errorf("owner id %q: %w", owner.ID, err)
 	}
-	var row dbsqlc.Agent
-	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		var err error
-		if row, err = q.InsertSavedAgent(ctx, params); err != nil {
-			return err
-		}
-		return record(ctx, q, auditCreate, row, map[string]any{})
-	})
+	return params, nil
+}
+
+func (s *store) insertIn(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.InsertSavedAgentParams, observation pgtype.UUID) (dbsqlc.Agent, error) {
+	params.ObservationID = observation
+	row, err := q.InsertSavedAgent(ctx, params)
 	switch {
 	case db.ViolatedUnique(err) == nameKey:
-		return dbsqlc.Agent{}, errNameTaken(in.name)
+		return dbsqlc.Agent{}, errNameTaken(params.Name)
 	case err != nil:
 		return dbsqlc.Agent{}, fmt.Errorf("insert saved agent: %w", err)
+	}
+	if err := record(ctx, q, auditCreate, row, map[string]any{}); err != nil {
+		return dbsqlc.Agent{}, err
 	}
 	return row, nil
 }
