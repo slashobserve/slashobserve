@@ -267,6 +267,28 @@ func TestATransactionRunsInItsWorkspaceThroughoutAndAroundSavepoints(t *testing.
 	}
 }
 
+func TestATransactionKeepsItsWorkspaceAfterAFirstStatementThatNeverReachedPostgres(t *testing.T) {
+	t.Parallel()
+	raw, d := oneConnection(t, "")
+	addSeenWorkspace(t, raw)
+	ctx, id := inWorkspace(t.Context())
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	err := d.InTx(ctx, func(q *dbsqlc.Queries) error {
+		if _, err := q.CreateFolder(done, dbsqlc.CreateFolderParams{Title: "ws-never-sent"}); err == nil {
+			return errors.New("a statement on a cancelled context was sent")
+		}
+		_, err := q.CreateFolder(ctx, dbsqlc.CreateFolderParams{Title: "ws-after-client-error"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := seenWorkspaces(t, raw); got["ws-after-client-error"] != id {
+		t.Errorf("the statement after a client-side failure ran in %q, want %s", got["ws-after-client-error"], id)
+	}
+}
+
 func TestReadWithinAndCopyRunInTheWorkspace(t *testing.T) {
 	t.Parallel()
 	raw, d := oneConnection(t, "")

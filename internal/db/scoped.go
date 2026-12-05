@@ -47,6 +47,10 @@ func execScoped(ctx context.Context, conn batchSender, workspaceID, sql string, 
 	if err != nil {
 		return pgconn.CommandTag{}, err
 	}
+	return execResult(results)
+}
+
+func execResult(results pgx.BatchResults) (pgconn.CommandTag, error) {
 	tag, err := results.Exec()
 	closeErr := results.Close()
 	if err != nil {
@@ -60,6 +64,10 @@ func queryScoped(ctx context.Context, conn batchSender, workspaceID, sql string,
 	if err != nil {
 		return nil, err
 	}
+	return rowsResult(results)
+}
+
+func rowsResult(results pgx.BatchResults) (pgx.Rows, error) {
 	rows, err := results.Query()
 	if err != nil {
 		if rows != nil {
@@ -196,24 +204,42 @@ func (t *scopedTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.Co
 	if t.set {
 		return t.tx.Exec(ctx, sql, args...)
 	}
-	t.set = true
-	return execScoped(ctx, t.tx, t.workspaceID, sql, args)
+	results, err := t.sendFirst(ctx, sql, args)
+	if err != nil {
+		return pgconn.CommandTag{}, err
+	}
+	return execResult(results)
 }
 
 func (t *scopedTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	if t.set {
 		return t.tx.Query(ctx, sql, args...)
 	}
-	t.set = true
-	return queryScoped(ctx, t.tx, t.workspaceID, sql, args)
+	results, err := t.sendFirst(ctx, sql, args)
+	if err != nil {
+		return nil, err
+	}
+	return rowsResult(results)
 }
 
 func (t *scopedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	if t.set {
 		return t.tx.QueryRow(ctx, sql, args...)
 	}
+	results, err := t.sendFirst(ctx, sql, args)
+	if err != nil {
+		return failedRow{err: err}
+	}
+	return batchRow{results: results}
+}
+
+func (t *scopedTx) sendFirst(ctx context.Context, sql string, args []any) (pgx.BatchResults, error) {
+	results, err := sendScoped(ctx, t.tx, t.workspaceID, sql, args)
+	if err != nil {
+		return nil, err
+	}
 	t.set = true
-	return queryRowScoped(ctx, t.tx, t.workspaceID, sql, args)
+	return results, nil
 }
 
 func (t *scopedTx) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, source pgx.CopyFromSource) (int64, error) {

@@ -24,7 +24,9 @@ var bareDatabaseAllowed = map[string]string{
 	"internal/metrics/metrics.go": "names the *pgxpool.Stat type that DB.Stat returns for the pool gauges; it holds no connection",
 }
 
-var skippedTrees = []string{".git", ".claude", "web", "harness", "node_modules", "internal/db", "testdata"}
+var skippedTrees = []string{".git", ".claude", "web", "harness", "internal/db"}
+
+var skippedDirNames = []string{"node_modules", "testdata"}
 
 func TestOnlyTheDatabasePackageReachesAConnection(t *testing.T) {
 	t.Parallel()
@@ -38,7 +40,7 @@ func TestOnlyTheDatabasePackageReachesAConnection(t *testing.T) {
 		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		if entry.IsDir() {
-			if slices.Contains(skippedTrees, rel) || slices.Contains(skippedTrees, entry.Name()) {
+			if slices.Contains(skippedTrees, rel) || slices.Contains(skippedDirNames, entry.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
