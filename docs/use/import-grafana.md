@@ -16,7 +16,7 @@ To bring over every dashboard of a running Grafana in one run, with its folders,
 Every person can create in their own My Dashboards, so an import always has a place to go.
 A service-account key needs a folder grant that lets it create.
 
-1. Choose **Import from Grafana** in the box's footer on Home or the Ask page, or open `/import`.
+1. Choose **Import from Grafana** in the box's bottom row on Home or the Ask page, or open `/import`.
    On the **Import from Grafana** page, choose **Choose file**, drop a file anywhere on the page, or choose **Paste JSON** and paste the dashboard JSON.
    You can also paste JSON anywhere outside a text field.
    While an import is saving, the page ignores a new file or pasted JSON, so its result always shows.

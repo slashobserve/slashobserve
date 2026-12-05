@@ -2,7 +2,6 @@ import { Toggle } from "@base-ui/react/toggle"
 import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { CpuIcon, LockIcon, UsersIcon } from "lucide-react"
 
-import { agentLabel } from "@/chat/agent-label"
 import { AgentMark } from "@/components/agent-mark"
 import {
   Select,
@@ -10,7 +9,6 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/ui/select"
-import { cn } from "@/lib/utils"
 import { useAgentInfo } from "@/observe/queries"
 
 import {
@@ -26,12 +24,10 @@ export function RunKindControl({
   value,
   allowed,
   onChange,
-  wide,
 }: {
   value: RunKind | null
   allowed: readonly RunKind[]
   onChange: (kind: RunKind) => void
-  wide: boolean
 }) {
   return (
     <ToggleGroup<RunKind>
@@ -41,10 +37,7 @@ export function RunKindControl({
         const kind = next[0]
         if (kind !== undefined) onChange(kind)
       }}
-      className={cn(
-        "flex flex-none items-center gap-0.5 rounded-control bg-muted p-px",
-        wide ? "w-full" : "w-fit"
-      )}
+      className="flex w-fit flex-none items-center gap-0.5 rounded-control bg-muted p-px"
     >
       {runKinds.map((kind) => {
         const offered = allowed.includes(kind)
@@ -54,9 +47,7 @@ export function RunKindControl({
             value={kind}
             disabled={!offered}
             title={offered ? undefined : kindUnavailableText(kind)}
-            className={cn(
-              "h-6 rounded-chip px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-muted-foreground data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground narrow:h-7"
-            )}
+            className="h-6 rounded-chip px-2.5 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:hover:text-muted-foreground data-[pressed]:bg-background data-[pressed]:font-medium data-[pressed]:text-foreground narrow:h-7"
           >
             {runKindLabels[kind]}
           </Toggle>
@@ -66,7 +57,7 @@ export function RunKindControl({
   )
 }
 
-export function ComposerFooter({
+export function RecipientLine({
   recipient,
   onlyYou,
   runHint,
@@ -75,13 +66,6 @@ export function ComposerFooter({
   onlyYou: boolean
   runHint: string | null
 }) {
-  const agent = useAgentInfo()
-  const choice = useModelChoice()
-  const modelText = agentModelText(
-    agent.data === undefined
-      ? undefined
-      : { model: choice.model ?? agent.data.model, effort: agent.data.effort }
-  )
   if (runHint !== null) {
     return (
       <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
@@ -113,59 +97,33 @@ export function ComposerFooter({
         )}
         {onlyYou ? "Only you" : "Everyone here"}
       </span>
-      {modelText === null ? null : (
-        <>
-          <span aria-hidden="true">·</span>
-          {choice.models.length > 1 && choice.model !== null ? (
-            <ModelPicker
-              models={choice.models}
-              value={choice.model}
-              text={modelText}
-              onChange={choice.choose}
-            />
-          ) : (
-            <span className="font-mono">{modelText}</span>
-          )}
-        </>
-      )}
     </p>
   )
 }
 
-export function DockedModel() {
+export function ModelControl({ compact }: { compact: boolean }) {
   const agent = useAgentInfo()
   const choice = useModelChoice()
-  const name = agentLabel(
-    agent.data === undefined
+  const text = agentModelText(
+    agent.data === undefined || !agent.data.available
       ? undefined
       : { model: choice.model ?? agent.data.model, effort: agent.data.effort }
   )
-  if (name === null) return null
+  if (text === null) return null
   if (choice.models.length < 2 || choice.model === null) {
-    return (
-      <span className="truncate text-xs text-muted-foreground">{name}</span>
+    return compact ? null : (
+      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+        {text}
+      </span>
     )
   }
   return (
     <ModelPicker
       models={choice.models}
       value={choice.model}
-      text={name}
+      text={text}
       onChange={choice.choose}
-    />
-  )
-}
-
-export function PhoneModelPicker() {
-  const choice = useModelChoice()
-  if (choice.models.length < 2 || choice.model === null) return null
-  return (
-    <ModelPicker
-      models={choice.models}
-      value={choice.model}
-      text={choice.model}
-      onChange={choice.choose}
-      compact
+      compact={compact}
     />
   )
 }
@@ -175,13 +133,13 @@ function ModelPicker({
   value,
   text,
   onChange,
-  compact = false,
+  compact,
 }: {
   models: readonly string[]
   value: string
   text: string
   onChange: (model: string) => void
-  compact?: boolean
+  compact: boolean
 }) {
   const items = models.map((model) => ({ value: model, label: model }))
   return (
@@ -194,10 +152,10 @@ function ModelPicker({
     >
       {compact ? (
         <SelectTrigger
-          aria-label={`Model: ${text}`}
+          aria-label={`Model: ${value}`}
           title={text}
           icon={<span className="hidden" />}
-          className="size-11 justify-center border-0 p-0 text-muted-foreground hover:text-foreground data-[size=default]:h-11"
+          className="size-11 justify-center rounded-full border-0 p-0 text-muted-foreground hover:text-foreground data-[size=default]:h-11"
         >
           <CpuIcon aria-hidden="true" className="size-[18px]" />
         </SelectTrigger>
@@ -205,14 +163,14 @@ function ModelPicker({
         <SelectTrigger
           size="sm"
           aria-label="Model"
-          className="gap-0.5 border-0 px-1 py-0 font-mono text-xs text-muted-foreground hover:text-foreground data-[size=sm]:h-5 [&_svg:not([class*='size-'])]:size-3"
+          className="min-w-0 gap-0.5 rounded-full border-0 px-2 py-0 font-mono text-xs text-muted-foreground hover:text-foreground data-[size=sm]:h-7 [&_svg:not([class*='size-'])]:size-3"
         >
-          {text}
+          <span className="truncate">{text}</span>
         </SelectTrigger>
       )}
       <SelectContent
         alignItemWithTrigger={false}
-        align={compact ? "end" : "start"}
+        align="end"
         side="top"
         className="w-auto"
       >

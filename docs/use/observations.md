@@ -300,11 +300,11 @@ When nothing matches, the pane says so and **Clear filters** shows everything ag
 A person who can comment writes messages in the box at its foot, which reads "Comment, or type @ to ask an agent" and "Everyone on this observation sees it".
 A person who can only view the observation sees **Request comment access** there instead, which asks the people who manage the folder; see [Ask for comment access](../teams/folders.md#ask-for-comment-access).
 
-The control above the box says where the message goes: **On the whole page**, or **On** one block, which is the block chosen in **Block** until you pick another.
+The control at the top of the box says where the message goes: **On the whole page**, or **On** one block, which is the block chosen in **Block** until you pick another.
 A message written on a block shows "On" and the block's name with **Show**, which scrolls the page to the block.
 A message written on a block that has since been deleted shows nothing extra.
 
-**Reply** on a message puts "Replying to" and its author above the box, with a button that removes it.
+**Reply** on a message puts a "Replying to" chip with its author at the top of the box, with a **Stop replying** button that removes it.
 The reply then shows the quoted message above its text and reads "replied to" and the quoted author.
 
 Each message also has **Add to page** for an editor, or **Suggest for page** for a commenter, which puts the message's text on the page as a text block.

@@ -177,7 +177,7 @@ function PinThread({
       {canReply ? (
         <Composer
           model={model}
-          layout="docked"
+          size="line"
           label="Reply"
           formLabel="Reply in this thread"
           placeholder="Reply in this thread"

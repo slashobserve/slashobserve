@@ -13,7 +13,7 @@ import {
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { useSearch } from "@tanstack/react-router"
 
-import { ContextChips } from "@/chat/context-chips"
+import type { ContextChip } from "@/chat/context-chips"
 import { Composer } from "@/conversation/composer"
 import type { GateInput } from "@/conversation/delivery"
 import { useComposer, type ComposerModel } from "@/conversation/use-composer"
@@ -205,20 +205,20 @@ const commentPlaceholder = "Write a comment"
 
 function CommentForm({
   model,
-  chips,
+  contextChips,
 }: {
   model: ComposerModel
-  chips: ReactNode
+  contextChips: ContextChip[]
 }) {
   return (
     <Composer
       model={model}
-      layout="docked"
+      size="line"
       fill={useBoxSized()}
       label={commentPlaceholder}
       formLabel={commentLabel}
       placeholder={commentPlaceholder}
-      chips={chips}
+      contextChips={contextChips}
     />
   )
 }
@@ -273,7 +273,7 @@ export function CanvasComposer({
     >
       <CommentForm
         model={model}
-        chips={<ContextChips chips={askChips(panelTitle, draft.anchor)} />}
+        contextChips={askChips(panelTitle, draft.anchor)}
       />
     </CanvasPopover>
   )

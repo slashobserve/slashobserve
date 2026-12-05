@@ -132,6 +132,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - Tests, coverage and gates were rewritten (#477).
   Dead code was removed and every Go, web, harness, benchmark and end-to-end test was rewritten from the code and the rules, with a floor per Go package in `scripts/coverage-floors.tsv`, web thresholds of 91% statements, 84% branches, 90% functions and 92% lines, and a harness floor of 88% lines and 75% functions per file.
   `make mutate` runs mutation testing outside CI, knip fails on unused exports, and empty web and harness test runs fail.
+- Every message box in the web app is one composer in two sizes: the full box on Home, the Ask page, a chat and a dashboard's Chat tab holds its text over one row with **Ask**, **Investigate** and **Revise**, who reads the message, the **Model** menu and a round send button that turns teal once there is text and becomes **Stop the run** while a run goes and the box is empty; the one-line box in the activity pane, an observation's discussion, comment pins and the canvas comment and Ask boxes keeps its chips at the top and its text in one row beside the send button.
 
 ### Fixed
 

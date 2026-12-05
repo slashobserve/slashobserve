@@ -83,7 +83,7 @@ The agent adds variables only when the request asks for a breakdown people will 
 It uses the time range you state ("last 6h" becomes `now-6h` to `now`), and otherwise the last hour.
 
 If the run stops early, the chat ends with "The dashboard could not be built" and a **Try again** button; [Read a turn](#read-a-turn) lists the causes.
-To bring a dashboard over without a model, use the **Import from Grafana** link in the box's footer on Home or the Ask page.
+To bring a dashboard over without a model, use the **Import from Grafana** link in the box's bottom row on Home or the Ask page.
 It opens [Import Grafana dashboards](import-grafana.md).
 With no model connected, the link sits under the "No model is connected to this server." note.
 
@@ -223,7 +223,7 @@ It does not delete panels marked unverified unless you ask.
 It saves only after the same checks as a new dashboard.
 If someone saves a version while it works, it restarts once from the newest one.
 
-With **Revise** picked above the box, which a chat about a dashboard offers, the box shows a "Dashboard: `<title>`" chip and reads "Describe another change to `<title>`".
+With **Revise** picked in the box, which a chat about a dashboard offers, the box shows a "Dashboard: `<title>`" chip and reads "Describe another change to `<title>`".
 Your message is then the revision's prompt, and the turn ends in a proposal like the one above.
 
 ### Change an existing dashboard from Home
@@ -308,7 +308,7 @@ In a chat about an observation, a follow-up and **Ask again** ask about that obs
 Before that, when the agent answered a question instead of building, the box reads "Ask a follow-up about the same scope" in a chat with a scope, and "Ask a follow-up, or describe a dashboard to build" without one.
 After an investigation's finding it reads "Ask about this finding", and while an Admin replays a past moment, "Investigate inside the replay window" with **Investigate** picked.
 The follow-up continues the same chat, below the earlier turns.
-Above the box, **Ask**, **Investigate** and **Revise** pick the kind of the next run; [Run kind](#run-kind) has the details.
+In the box's bottom row, **Ask**, **Investigate** and **Revise** pick the kind of the next run; [Run kind](#run-kind) has the details.
 
 An empty follow-up says "Describe the change you want first." on a dashboard and "Ask a question or describe a dashboard first." without one.
 A message that got no answer, because the connection dropped or the server failed, is safe to send again, edited or not: the box sends it with the same message id, so the server never starts a second run for it.
@@ -328,9 +328,9 @@ Its answer and follow-ups show both in the box at that spot and in the Chat tab,
 
 ### Queue a follow-up
 
-While the latest turn still runs, the box stays open: it reads "Queue a follow-up", shows a stop button, and its footer reads "Run in progress. You can queue a follow-up; it starts when this run ends."
-Sending then queues your message on the server with the kind picked above the box and the model you chose, and the server starts it as the next turn of the chat once the run ends, whether the run answered, failed or was stopped.
-A chat holds one queued follow-up: while one waits, the box reads "Replace the queued follow-up", the footer reads "Run in progress. Sending replaces the queued follow-up.", and sending replaces it.
+While the latest turn still runs, the box stays open: it reads "Queue a follow-up", shows a stop button, and its bottom row reads "Run in progress. You can queue a follow-up; it starts when this run ends."
+Sending then queues your message on the server with the kind picked in the box and the model you chose, and the server starts it as the next turn of the chat once the run ends, whether the run answered, failed or was stopped.
+A chat holds one queued follow-up: while one waits, the box reads "Replace the queued follow-up", the bottom row reads "Run in progress. Sending replaces the queued follow-up.", and sending replaces it.
 
 The queued follow-up shows under the running turn as a row with its kind, "Queued" and its text.
 
@@ -459,7 +459,7 @@ When the agent lowers the number of panels it planned after you continue, the fi
 
 Each run is a record, not a message bubble.
 Its first line names the kind of run (**Ask**, **Investigate**, **Revise** or **Build**) and its state with an icon, such as "Running", "Testing", "Concluded", "Proposal ready", "Partial answer", "Stopped at the limit", "Stopped at the ceiling" or "Run failed"; an ask that answered shows only its kind.
-While the run works, **Stop** sits at the right of that line, and on a phone the square stop button next to the composer does the same.
+While the run works, **Stop** sits at the right of that line, and on a phone the round stop button in the box does the same.
 Once it ends, **Steps** there opens every step, and the run's menu holds **Copy request ID**.
 The question follows as the record's title, with who asked and a line such as "step 7 · 1m 12s · about $0.04 so far · 20:19 to 21:19 IST" while the run works, and "12 steps · 22s · under $0.01 · 20:19 to 21:19 IST" once it ends.
 The window shows only times when it is today, the date as well when it is not, and the zone's short name, or its offset such as GMT+5:30 where the browser has no name for it.
@@ -723,7 +723,7 @@ Pressing `/` outside a text field moves the cursor to the box.
 
 - A prompt is 1 to 4000 characters, at least one of them visible, and cannot contain control or bidirectional-text characters; see [Text rules](../reference/text-rules.md).
 - The box shows "Ask a question or describe a dashboard first." when it is empty and "Use at most 4000 characters." when it is too long.
-- From 3600 characters a counter such as "3650 of 4000" appears in the box's footer, and turns red with "too long" past 4000.
+- From 3600 characters a counter such as "3650 of 4000" appears in the box's bottom row, and turns red with "too long" past 4000.
 - A long message of yours, over 600 characters or 6 lines, is shown cut to 6 lines in the conversation with a **Show the whole message** button.
 - The up arrow, with the cursor at the start of the box, recalls your earlier prompts, newest first, and the down arrow steps back toward what you were typing.
   The last 20 prompts are kept in this browser only, never on the server.
@@ -742,7 +742,8 @@ For a dashboard you cannot comment on, the box says "You cannot ask about `<titl
 
 #### Run kind
 
-Above the box, **Ask**, **Investigate** and **Revise** pick what the next send starts.
+The box holds its text over one row of controls: **Ask**, **Investigate** and **Revise**, who reads the message, the model and a round send button.
+**Ask**, **Investigate** and **Revise** pick what the next send starts.
 
 - **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
 - **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
@@ -750,8 +751,8 @@ Above the box, **Ask**, **Investigate** and **Revise** pick what the next send s
 - **Revise** revises the dashboard the chat is about and ends in a proposal; it is off in a chat or on the Ask page with no dashboard.
 - The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise, until you pick another.
   After a send it goes back to that kind.
-- On a phone the three sit across the top of the box, and the box is one row with the send button beside it.
-  The send and stop buttons are 44 pixels square there, and when an Admin allows more than one model, a **Model** menu sits beside them, because a phone's box has no footer.
+- On a phone the row keeps the three, the **Model** menu (when an Admin allows more than one model) and the send button, and leaves out who reads the message.
+- The send and stop buttons are round, 32 pixels across, and 44 on a phone.
 
 #### Slash commands
 
@@ -760,7 +761,7 @@ Type the command and a space, and it takes effect.
 
 | Command | Shows as | What the send does |
 | --- | --- | --- |
-| `/investigate` | **Investigate** picked above the box | Asks a question and answers in an observation, see [Investigate](investigate.md). |
+| `/investigate` | **Investigate** picked in the box | Asks a question and answers in an observation, see [Investigate](investigate.md). |
 | `/import` | An Import chip | Imports a Grafana dashboard from a link or its JSON. |
 
 - While you type a command, a line under the box lists the matching commands and says "Type a space after the command to use it."
@@ -771,17 +772,18 @@ Type the command and a space, and it takes effect.
   On Home and the Ask page the box offers `/investigate` to every role, Viewers included, and the investigation stays private until you choose **Create observation**.
 - In a chat about a dashboard, a second chip names that dashboard.
 
-#### Footer, chips and examples
+#### Controls, chips and examples
 
-- The footer reads "Observe Agent · Only you" and the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
+- The row under the text reads "Observe Agent · Only you", and beside the send button names the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
   When an Admin allows more than one model with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md)), the model is a menu labelled "Model" that lists the server's default first, marked "default".
   The model you pick runs your next turns, and a retry, re-run, continue or resume of a turn keeps the model it ran on.
   The browser remembers your pick for you; when an Admin no longer allows it, the box goes back to the default.
-  With one model the footer names it as plain text.
-- While one of your runs in the chat is queued or running, a square stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
+  With one model the box names it as plain text.
+- The send button turns teal once the box has text.
+- While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
-- On Home and the Ask page the footer also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
+- On Home and the Ask page the row also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
 - Without a model the box is replaced by "No model is connected to this server."
   On Home and the Ask page the note holds the **Import from Grafana** link.
 - Under the example prompts, Home and the Ask page list your saved prompts and those shared with everyone.
@@ -1054,17 +1056,17 @@ They show when you can ask the agent and are not shown on the chat page.
 You can also send a follow-up from the dashboard's activity pane.
 
 1. Write the change in "Comment or request".
-2. Either mention `@observe`, or choose the "To: everyone here" chip above the box so it reads "To: Observe Agent".
+2. Either mention `@observe`, or choose the "To: everyone here" chip at the top of the box so it reads "To: Observe Agent".
 3. Send.
 
 To ask inside a comment thread, choose **Reply** on it.
 The same box shows "Replying in" and the panel or dashboard, and the send goes to that thread.
-The up arrow recalls your earlier prompts there too, and the footer shows the model.
+The up arrow recalls your earlier prompts there too, and the model shows under the box.
 These requests carry on in the activity pane; see [Comments, agent requests and versions](review.md).
 In the conversation, a turn sent from the dashboard shows "Sent from the dashboard".
 
 While a request runs, its entry in the activity pane shows the latest three phases of its timeline, with **Show all steps** for the rest, how long it has been running, and **Cancel run** for the person who asked.
-While your own request runs, the same stop button sits next to the send button.
+While your own request runs and the box is empty, the same stop button takes the place of the send button.
 A revise ends in a proposal: in the Chat tab the turn shows the proposal card with **Apply as version N**, and in the activity pane the reply reads "Opened a proposal" and the proposal is listed until it is merged.
 When a version is saved, its entry reads "Saved as version N" with a link to the change between that version and the one before, and says how long the run took.
 The dashboard reloads the new version, and panels the version added fade in once.

@@ -15,7 +15,6 @@ import { MentionButton } from "@/comments/mention-button"
 import { RunStarted } from "@/comments/run-started"
 import { SendHint } from "@/comments/send-hint"
 import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
 import { useCoarsePointer } from "@/lib/coarse-pointer"
 import { liveRegionText } from "@/lib/live-region"
 import { isEditableTarget, isModEnter, sendsOnEnter } from "@/lib/shortcuts"
@@ -26,40 +25,19 @@ import { StopRequestButton } from "@/observe/request-actions"
 import { PromptPicker } from "@/prompts/prompt-picker"
 import { usePromptPicker } from "@/prompts/use-prompt-picker"
 
-import {
-  ComposerFooter,
-  DockedModel,
-  PhoneModelPicker,
-  RunKindControl,
-} from "./composer-parts"
+import { ModelControl, RecipientLine, RunKindControl } from "./composer-parts"
 import { everyoneHere, type ComposerModel } from "./use-composer"
 
-export function ReplyingChip({
-  label,
-  onLeave,
-}: {
-  label: string
-  onLeave: () => void
-}) {
-  return (
-    <ContextChips
-      chips={[
-        { id: "replying", label: `Replying in ${label}`, onRemove: onLeave },
-      ]}
-    />
-  )
-}
-
-type Layout = "docked" | "page"
+export type ComposerSize = "full" | "line"
 
 type ComposerProps = {
   model: ComposerModel
-  layout: Layout
+  size: ComposerSize
   placeholder: string
-  chips?: ReactNode
   label?: string
   formLabel?: string
-  leading?: ReactNode
+  chips?: ReactNode
+  contextChips?: ContextChip[]
   notice?: ReactNode
   hint?: ReactNode
   disabledReason?: string | null
@@ -67,9 +45,7 @@ type ComposerProps = {
   autoFocus?: boolean
   disabled?: boolean
   promptPicker?: boolean
-  framed?: boolean
   importLink?: boolean
-  contextChips?: ContextChip[]
   showVisibility?: boolean
   fill?: boolean
   runShown?: (runId: string) => boolean
@@ -81,8 +57,7 @@ const keyboardHint =
 
 export const holdingText = "Sending when the agent is ready"
 
-const chipClass =
-  "inline-flex h-6 max-w-full items-center rounded-chip border px-2 text-xs text-muted-foreground"
+const roundButtonClass = "size-8 rounded-full narrow:size-11"
 
 function DeliveryChip({
   text,
@@ -94,14 +69,18 @@ function DeliveryChip({
   onTurn: (() => void) | null
 }) {
   if (onTurn === null) {
-    return <span className={chipClass}>{text}</span>
+    return (
+      <span className="inline-flex h-6 max-w-full items-center rounded-chip border px-2 text-xs text-muted-foreground">
+        {text}
+      </span>
+    )
   }
   return (
     <Button
       type="button"
       variant="outline"
       size="xs"
-      className="max-w-full font-normal"
+      className="max-w-full rounded-chip font-normal"
       aria-label={`${text}. ${turnLabel}`}
       title={turnLabel}
       onClick={onTurn}
@@ -113,10 +92,10 @@ function DeliveryChip({
 
 function DeliveryChips({
   model,
-  showVisibility = true,
+  showVisibility,
 }: {
   model: ComposerModel
-  showVisibility?: boolean | undefined
+  showVisibility: boolean
 }) {
   const toAgent = model.delivery.to === "agent"
   const onlyMe = model.delivery.visibleTo === "me"
@@ -138,10 +117,14 @@ function DeliveryChips({
   )
 }
 
-function sendLabel(model: ComposerModel): string {
-  return model.delivery.to === "agent"
-    ? `Send and ask ${model.recipient}`
-    : "Send"
+function sendLabel(
+  model: ComposerModel,
+  size: ComposerSize,
+  run: { hint: string } | undefined
+): string {
+  if (run !== undefined) return "Queue a follow-up"
+  if (size === "full" || model.delivery.to !== "agent") return "Send"
+  return `Send and ask ${model.recipient}`
 }
 
 function cancelsHold(
@@ -157,11 +140,11 @@ function cancelsHold(
 function useKeyDown(
   model: ComposerModel,
   send: () => void,
-  extra?: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean
+  extra: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean
 ) {
   const coarse = useCoarsePointer()
   return (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (extra?.(event) === true) return
+    if (extra(event)) return
     if (
       (isModEnter(event) && !event.nativeEvent.isComposing) ||
       sendsOnEnter(event, coarse)
@@ -203,6 +186,32 @@ function useKeyDown(
   }
 }
 
+function useSlashFocus(model: ComposerModel, enabled: boolean) {
+  const { field } = model
+  useEffect(() => {
+    if (!enabled) return
+    function focusOnSlash(event: globalThis.KeyboardEvent) {
+      if (
+        event.key !== "/" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        isEditableTarget(event.target)
+      ) {
+        return
+      }
+      const element = field.current
+      if (element === null || element.disabled) return
+      event.preventDefault()
+      element.focus()
+    }
+    window.addEventListener("keydown", focusOnSlash)
+    return () => window.removeEventListener("keydown", focusOnSlash)
+  }, [field, enabled])
+}
+
 function Feedback({
   model,
   errorId,
@@ -210,12 +219,12 @@ function Feedback({
 }: {
   model: ComposerModel
   errorId: string
-  runShown?: ((runId: string) => boolean) | undefined
+  runShown: ((runId: string) => boolean) | undefined
 }) {
   const startedRun = model.started?.sent.run ?? null
   const startedShown = startedRun !== null && runShown?.(startedRun.id) === true
   return (
-    <>
+    <div className="flex flex-col gap-1 text-[13px]">
       {model.holding ? (
         <p role="status" className="text-xs text-muted-foreground">
           {holdingText}
@@ -239,165 +248,41 @@ function Feedback({
       <span role="status" className="sr-only">
         {liveRegionText(model.announcement.text, model.announcement.count)}
       </span>
-    </>
+    </div>
   )
 }
 
-function SendArrow({
+function SendOrStop({
   model,
   label,
   disabled,
-  size,
 }: {
   model: ComposerModel
   label: string
   disabled: boolean
-  size: "icon-sm" | "icon" | "touch"
 }) {
+  if (model.runningRequestId !== undefined && model.wire === "") {
+    return (
+      <StopRequestButton
+        requestId={model.runningRequestId}
+        className={roundButtonClass}
+      />
+    )
+  }
   return (
     <Button
       type="submit"
-      size={size === "touch" ? "icon" : size}
+      variant={model.wire === "" ? "secondary" : "default"}
+      size="icon"
       aria-label={label}
       title={label}
       disabled={disabled}
       focusableWhenDisabled
       aria-busy={model.pending || undefined}
-      className={cn(size === "icon" && "size-7", size === "touch" && "size-11")}
+      className={roundButtonClass}
     >
-      <ArrowUpIcon
-        aria-hidden="true"
-        className={
-          size === "icon"
-            ? "size-[15px]"
-            : size === "touch"
-              ? "size-[18px]"
-              : undefined
-        }
-      />
+      <ArrowUpIcon aria-hidden="true" className="size-4 narrow:size-[18px]" />
     </Button>
-  )
-}
-
-function DockedComposer({
-  model,
-  placeholder,
-  chips,
-  label = "Message",
-  formLabel = label,
-  leading,
-  notice,
-  hint,
-  disabledReason = null,
-  showVisibility,
-  fill = false,
-  runShown,
-}: ComposerProps) {
-  const { field } = model
-  const errorId = useId()
-  const onKeyDown = useKeyDown(
-    model,
-    () => void model.submit(),
-    (event) => cancelsHold(model, event)
-  )
-  const unavailable = typeof disabledReason === "string"
-  const counter = promptCounter(model.wire)
-  return (
-    <form
-      aria-label={formLabel}
-      onSubmit={(event) => {
-        event.preventDefault()
-        void model.submit()
-      }}
-      className={cn("flex flex-col gap-2", fill && "min-h-0 flex-auto")}
-    >
-      {notice}
-      <div
-        className={cn(
-          "rounded-card border border-input bg-background focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50 has-aria-invalid:border-destructive",
-          fill && "flex min-h-0 flex-auto flex-col"
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-1.5 px-2 pt-2">
-          {chips}
-          <DeliveryChips model={model} showVisibility={showVisibility} />
-        </div>
-        <Textarea
-          ref={field}
-          aria-label={label}
-          aria-invalid={
-            model.failure?.invalid === true ||
-            counter?.over === true ||
-            undefined
-          }
-          aria-describedby={model.failure === null ? undefined : errorId}
-          placeholder={placeholder}
-          value={model.text}
-          disabled={unavailable}
-          readOnly={model.pending}
-          className={cn(
-            "field-sizing-content max-h-64 min-h-16 resize-none border-0 px-3 py-2.5 text-[13px] shadow-none focus-visible:ring-0 aria-invalid:ring-0 aria-invalid:focus-visible:ring-0",
-            fill && "max-h-none flex-auto"
-          )}
-          onChange={(event) =>
-            model.setText(event.target.value, event.target.selectionStart)
-          }
-          onKeyDown={onKeyDown}
-        />
-        <div className="flex items-center gap-2 px-2 pb-2">
-          {leading}
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <MentionButton
-              agents={model.agents}
-              people={model.people}
-              target={model.mentionTarget}
-              onPick={model.picks.pick}
-              field={field}
-              value={model.text}
-              onChange={model.replaceText}
-              open={model.mention.open}
-              onOpenChange={model.mention.onOpenChange}
-              replaceFrom={model.mention.replaceFrom}
-              disabled={model.pending || unavailable}
-            />
-            {model.runningRequestId !== undefined ? (
-              <StopRequestButton requestId={model.runningRequestId} />
-            ) : null}
-            <SendArrow
-              model={model}
-              label={sendLabel(model)}
-              size="icon-sm"
-              disabled={
-                model.wire === "" || unavailable || model.sendBlock !== null
-              }
-            />
-          </div>
-        </div>
-      </div>
-      {unavailable ? (
-        <p className="text-xs text-muted-foreground">{disabledReason}</p>
-      ) : (
-        <>
-          {hint === undefined ? null : (
-            <p className="text-xs text-muted-foreground">{hint}</p>
-          )}
-          <SendHint />
-        </>
-      )}
-      {model.delivery.to === "agent" ? <DockedModel /> : null}
-      {counter === null ? null : (
-        <span
-          className={cn(
-            "text-xs text-muted-foreground tabular-nums",
-            counter.over && "text-status-critical"
-          )}
-        >
-          {counter.text}
-          {counter.over ? ", too long" : null}
-        </span>
-      )}
-      <Feedback model={model} errorId={errorId} runShown={runShown} />
-    </form>
   )
 }
 
@@ -410,25 +295,49 @@ function PickerPopup({
   return <PromptPicker picker={picker} principalId={principal.id} />
 }
 
-function PageComposer({
+function Counter({ id, model }: { id: string; model: ComposerModel }) {
+  const counter = promptCounter(model.wire)
+  if (counter === null) return null
+  return (
+    <span
+      id={id}
+      className={cn(
+        "text-xs text-muted-foreground tabular-nums",
+        counter.over && "font-medium text-destructive"
+      )}
+    >
+      {counter.text}
+      {counter.over ? ", too long" : null}
+    </span>
+  )
+}
+
+export function Composer({
   model,
+  size,
   placeholder,
-  chips,
   label = "Message the agent",
+  formLabel = label,
+  chips,
+  contextChips = [],
+  notice,
+  hint,
+  disabledReason = null,
   rows = 2,
   autoFocus = false,
   disabled = false,
   promptPicker = false,
-  framed = true,
-  importLink = true,
-  contextChips = [],
+  importLink = false,
+  showVisibility = true,
+  fill = false,
+  runShown,
   run,
 }: ComposerProps) {
   const { field } = model
+  const full = size === "full"
   const agent = useAgentInfo()
   const coarse = useCoarsePointer()
   const narrow = useNarrow()
-  const inputId = useId()
   const errorId = useId()
   const hintId = useId()
   const counterId = useId()
@@ -445,8 +354,9 @@ function PageComposer({
       })
     },
   })
+  const unavailable = disabled || disabledReason !== null
   function send() {
-    if (disabled) return
+    if (unavailable) return
     void model.submit()
   }
   const onKeyDown = useKeyDown(
@@ -454,9 +364,9 @@ function PageComposer({
     send,
     (event) => cancelsHold(model, event) || picker.handleKeyDown(event)
   )
-  const agentOff = agent.data?.available === false
+  const agentOff = full && agent.data?.available === false
   const matches = matchingCommands(model.text, model.commands)
-  const counter = promptCounter(model.text)
+  const counter = promptCounter(model.wire)
 
   useEffect(() => {
     if (!autoFocus) return
@@ -465,28 +375,7 @@ function PageComposer({
     element.focus()
     element.setSelectionRange(element.value.length, element.value.length)
   }, [autoFocus, agentOff, field])
-
-  useEffect(() => {
-    function focusOnSlash(event: globalThis.KeyboardEvent) {
-      if (
-        event.key !== "/" ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        isEditableTarget(event.target)
-      ) {
-        return
-      }
-      const element = field.current
-      if (element === null || element.disabled) return
-      event.preventDefault()
-      element.focus()
-    }
-    window.addEventListener("keydown", focusOnSlash)
-    return () => window.removeEventListener("keydown", focusOnSlash)
-  }, [field])
+  useSlashFocus(model, full)
 
   if (agentOff) {
     return (
@@ -518,140 +407,150 @@ function PageComposer({
   ]
   const describedBy =
     [
-      coarse ? null : hintId,
+      full && !coarse ? hintId : null,
       counter !== null ? counterId : null,
       matches.length > 0 ? commandHintId : null,
       model.failure !== null ? errorId : null,
     ]
       .filter((id) => id !== null)
       .join(" ") || undefined
-  const busy = model.pending || model.holding
-  const stops = model.runningRequestId !== undefined
-  const showsSend = !(run !== undefined && stops && model.wire === "")
-  const actions = (
-    <div className="flex flex-none items-center gap-1.5">
-      {importLink && !narrow ? <ImportLink /> : null}
-      {narrow ? <PhoneModelPicker /> : null}
-      {model.runningRequestId !== undefined ? (
-        <StopRequestButton
-          requestId={model.runningRequestId}
-          className={narrow ? "size-11" : undefined}
-        />
-      ) : null}
-      {showsSend ? (
-        <SendArrow
-          model={model}
-          label={run === undefined ? "Send" : "Queue a follow-up"}
-          size={narrow ? "touch" : "icon"}
-          disabled={busy || disabled}
-        />
-      ) : null}
-    </div>
+  const sendDisabled =
+    model.pending ||
+    model.holding ||
+    unavailable ||
+    model.sendBlock !== null ||
+    (!full && model.wire === "")
+  const sendOrStop = (
+    <SendOrStop
+      model={model}
+      label={sendLabel(model, size, run)}
+      disabled={sendDisabled}
+    />
   )
-  const counterText =
-    counter === null ? null : (
-      <span
-        id={counterId}
-        className={cn(
-          "text-xs text-muted-foreground tabular-nums",
-          counter.over && "font-medium text-destructive"
-        )}
-      >
-        {counter.text}
-        {counter.over ? ", too long" : null}
-      </span>
-    )
-  const kindOn = model.command === null ? model.kind : null
-  const topRow =
-    model.kinds.length > 0 ||
-    chips !== undefined ||
+  const chipRow =
     model.command !== null ||
-    contextChips.length > 0
+    contextChips.length > 0 ||
+    chips !== undefined ||
+    !full ? (
+      <div className="flex flex-wrap items-center gap-1.5 px-3 pt-2.5">
+        {chips}
+        <ContextChips chips={allChips} />
+        {full ? null : (
+          <DeliveryChips model={model} showVisibility={showVisibility} />
+        )}
+      </div>
+    ) : null
+  const textarea = (
+    <textarea
+      ref={field}
+      aria-label={label}
+      value={model.text}
+      rows={full && !narrow ? rows : 1}
+      placeholder={placeholder}
+      readOnly={model.pending}
+      disabled={unavailable}
+      aria-invalid={
+        model.failure?.invalid === true || counter?.over === true || undefined
+      }
+      aria-describedby={describedBy}
+      {...picker.textareaAttributes}
+      enterKeyHint={coarse ? "enter" : "send"}
+      className={cn(
+        "field-sizing-content min-w-0 resize-none border-0 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60",
+        full
+          ? "max-h-60 px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
+          : "max-h-64 flex-1 self-center px-1.5 py-1 text-sm leading-[1.5] narrow:text-base",
+        fill && "max-h-none flex-auto self-stretch"
+      )}
+      onChange={(event) => {
+        model.setText(event.target.value, event.target.selectionStart)
+        picker.onValueChange(event.target.value)
+      }}
+      onBlur={picker.dismiss}
+      onKeyDown={onKeyDown}
+    />
+  )
 
   return (
-    <div className="w-full">
-      <div className="relative">
+    <div
+      className={cn(
+        "flex w-full flex-col gap-1.5",
+        fill && "min-h-0 flex-auto"
+      )}
+    >
+      {notice}
+      <div className={cn("relative", fill && "flex min-h-0 flex-auto")}>
         <form
+          aria-label={formLabel}
+          data-size={size}
           onSubmit={(event) => {
             event.preventDefault()
             send()
           }}
           className={cn(
-            "flex w-full flex-col",
-            framed &&
-              "rounded-card border bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring"
+            "flex w-full flex-col rounded-card border border-input bg-background focus-within:ring-2 focus-within:ring-ring has-aria-invalid:border-destructive has-aria-invalid:ring-2 has-aria-invalid:ring-destructive/20 has-aria-invalid:focus-within:border-ring has-aria-invalid:focus-within:ring-ring",
+            fill && "min-h-0 flex-auto"
           )}
         >
-          <label htmlFor={inputId} className="sr-only">
-            {label}
-          </label>
-          {topRow ? (
-            <div className="flex flex-wrap items-center gap-2 px-3 pt-2.5">
-              {model.kinds.length > 0 ? (
-                <RunKindControl
-                  value={kindOn}
-                  allowed={model.kinds}
-                  wide={narrow}
-                  onChange={(next) => {
-                    model.setKind(next)
-                    field.current?.focus()
-                  }}
-                />
-              ) : null}
-              {chips}
-              <ContextChips chips={allChips} />
-            </div>
-          ) : null}
-          <div className={cn("flex", narrow && "items-center pr-2.5")}>
-            <textarea
-              ref={field}
-              id={inputId}
-              value={model.text}
-              rows={narrow ? 1 : rows}
-              placeholder={placeholder}
-              readOnly={model.pending}
-              disabled={disabled}
-              aria-invalid={
-                model.failure?.invalid === true || counter?.over === true
-              }
-              aria-describedby={describedBy}
-              {...picker.textareaAttributes}
-              enterKeyHint={coarse ? "enter" : "send"}
+          {chipRow}
+          {full ? (
+            <>
+              {textarea}
+              <div className="flex items-center gap-2 pt-1 pr-2 pb-2 pl-3">
+                {model.kinds.length > 0 ? (
+                  <RunKindControl
+                    value={model.command === null ? model.kind : null}
+                    allowed={model.kinds}
+                    onChange={(next) => {
+                      model.setKind(next)
+                      field.current?.focus()
+                    }}
+                  />
+                ) : null}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                  {narrow ? null : (
+                    <RecipientLine
+                      recipient={model.recipient}
+                      onlyYou={model.delivery.visibleTo === "me"}
+                      runHint={run?.hint ?? null}
+                    />
+                  )}
+                  <Counter id={counterId} model={model} />
+                </div>
+                {importLink && !narrow ? <ImportLink /> : null}
+                <ModelControl compact={narrow} />
+                {sendOrStop}
+              </div>
+            </>
+          ) : (
+            <div
               className={cn(
-                "field-sizing-content max-h-60 min-w-0 flex-1 resize-none border-0 bg-transparent px-4 text-[15px] leading-[1.5] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60 narrow:text-base",
-                narrow ? "py-3.5" : "pt-2.5 pb-1.5"
+                "flex items-end gap-1 p-1.5",
+                fill && "min-h-0 flex-auto"
               )}
-              onChange={(event) => {
-                model.setText(event.target.value, event.target.selectionStart)
-                picker.onValueChange(event.target.value)
-              }}
-              onBlur={picker.dismiss}
-              onKeyDown={onKeyDown}
-            />
-            {narrow ? actions : null}
-          </div>
-          {coarse ? null : (
+            >
+              <MentionButton
+                agents={model.agents}
+                people={model.people}
+                target={model.mentionTarget}
+                onPick={model.picks.pick}
+                field={field}
+                value={model.text}
+                onChange={model.replaceText}
+                open={model.mention.open}
+                onOpenChange={model.mention.onOpenChange}
+                replaceFrom={model.mention.replaceFrom}
+                disabled={model.pending || unavailable}
+              />
+              {textarea}
+              {sendOrStop}
+            </div>
+          )}
+          {full && !coarse ? (
             <p id={hintId} className="sr-only">
               {keyboardHint}
             </p>
-          )}
-          {narrow ? (
-            counterText === null ? null : (
-              <div className="px-4 pb-2">{counterText}</div>
-            )
-          ) : (
-            <div className="flex items-center justify-between gap-3 pt-1 pr-2 pb-2 pl-4">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <ComposerFooter
-                  recipient={model.recipient}
-                  onlyYou={model.delivery.visibleTo === "me"}
-                  runHint={run?.hint ?? null}
-                />
-                {counterText}
-              </div>
-              {actions}
-            </div>
-          )}
+          ) : null}
         </form>
         {picker.open ? <PickerPopup picker={picker} /> : null}
       </div>
@@ -663,7 +562,7 @@ function PageComposer({
       {matches.length > 0 ? (
         <p
           id={commandHintId}
-          className="flex flex-wrap gap-x-3 pt-1.5 text-xs text-muted-foreground"
+          className="flex flex-wrap gap-x-3 text-xs text-muted-foreground"
         >
           {matches.map((name) => (
             <span key={name}>
@@ -673,17 +572,23 @@ function PageComposer({
           <span>Type a space after the command to use it.</span>
         </p>
       ) : null}
-      <div className="flex flex-col gap-1 pt-1.5 text-[13px] empty:hidden">
-        <Feedback model={model} errorId={errorId} />
-      </div>
+      {full ? null : (
+        <div className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
+          {disabledReason !== null ? (
+            <p>{disabledReason}</p>
+          ) : (
+            <>
+              {hint === undefined ? null : <p>{hint}</p>}
+              <SendHint />
+            </>
+          )}
+          {model.delivery.to === "agent" ? (
+            <ModelControl compact={false} />
+          ) : null}
+          <Counter id={counterId} model={model} />
+        </div>
+      )}
+      <Feedback model={model} errorId={errorId} runShown={runShown} />
     </div>
-  )
-}
-
-export function Composer(props: ComposerProps) {
-  return props.layout === "page" ? (
-    <PageComposer {...props} />
-  ) : (
-    <DockedComposer {...props} />
   )
 }
