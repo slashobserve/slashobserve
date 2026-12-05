@@ -473,3 +473,22 @@ func TestHTTPAddrIsReadAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestEachProviderListsItsOwnEffortsAndReplayTakesAnthropics(t *testing.T) {
+	cases := map[string][]string{
+		config.LLMProviderAnthropic: {"low", "medium", "high", "xhigh", "max"},
+		config.LLMProviderOpenAI:    {"none", "minimal", "low", "medium", "high", "xhigh"},
+		config.LLMProviderReplay:    {"low", "medium", "high", "xhigh", "max"},
+		"unknown":                   nil,
+	}
+	for provider, want := range cases {
+		if got := config.LLMEfforts(provider); !reflect.DeepEqual(got, want) {
+			t.Errorf("LLMEfforts(%q) = %v, want %v", provider, got, want)
+		}
+	}
+	efforts := config.LLMEfforts(config.LLMProviderAnthropic)
+	efforts[0] = "changed"
+	if got := config.LLMEfforts(config.LLMProviderAnthropic)[0]; got != "low" {
+		t.Errorf("a caller changed the provider's list: first effort = %q", got)
+	}
+}
