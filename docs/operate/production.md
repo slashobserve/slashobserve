@@ -1,6 +1,6 @@
 ---
 title: Run in production
-description: Put TLS in front of the server, set the public URL and trusted proxies, keep live streams open, check the health endpoints and run behind a connection pooler.
+description: Put TLS in front of the server, set the public URL and trusted proxies, keep live streams open, check the health endpoints, grant the database role and run behind a connection pooler.
 ---
 
 Use this page when you put SlashObserve behind a reverse proxy or load balancer for real users.
@@ -106,10 +106,11 @@ Point your load balancer or orchestrator at these endpoints.
 The `/readyz` body names each check and the phase the server process is in:
 
 ```json
-{"status":"ok","checks":{"database":"ok","migrations":"ok"},"phase":"ready"}
+{"status":"ok","checks":{"database":"ok","migrations":"ok"},"phase":"ready","details":{"row_security":"enforced"}}
 ```
 
 A failing check shows `error` in the body and logs `readiness_check_failed`.
+`details` never fails readiness; `row_security` is described in [Database role and row-level security](#database-role-and-row-level-security).
 `phase` is `ready` while the server serves and `stopping` from the shutdown signal on.
 The same word is the `phase` attribute of the log line each phase starts with (`starting slashobserve-server`, `migrating database`, `provisioning`, `listening`, `shutting down`, `server stopped`) and the `phase` label of the `slashobserve_server_phase` series, so one word finds a phase in a probe, the log and an alert.
 The six phases and their order are in [States](../reference/states.md#server-process).
@@ -117,6 +118,29 @@ Datasources never affect `/readyz`; an unreachable Prometheus shows up as a data
 
 The image's Docker health check runs `slashobserve-server healthcheck`.
 It requests `/readyz` on the listen address and exits 1 unless it answers 200.
+
+## Database role and row-level security
+
+The server keeps every workspace's rows apart with Postgres row-level security.
+Each pooled statement runs as the role `slashobserve_app`, which is not a superuser, has no `BYPASSRLS` and owns no table, and in the workspace it belongs to; the next statement on the connection is back to your login with no workspace set.
+Migrations, backups, the audit partitions and the direct connection keep using your login, which owns the tables and sees every workspace.
+
+On every start, after the migrations and under their lock, the server creates `slashobserve_app` if it is missing, grants it to the login of `SLASHOBSERVE_DATABASE_URL`, and grants it what it needs on every table, view and sequence that lacks it.
+That needs a login that may create roles, such as a superuser.
+On managed Postgres, where the login usually cannot, run this once as an admin, with your login's name:
+
+```sql
+CREATE ROLE slashobserve_app NOLOGIN;
+GRANT slashobserve_app TO <login>;
+```
+
+The server then grants the table privileges itself, because your login owns the tables.
+
+At start the server measures whether row-level security applies to a pooled statement, logs `row security` with `enforced` set to `true` or `false`, and shows `row_security` as `enforced` or `not_enforced` in the `/readyz` `details`.
+If it cannot create or grant the role, it logs one warning, `app_role_unavailable` with the `step` that failed, and runs as before with `row_security` `not_enforced`.
+With one workspace, nothing else changes.
+
+Row-level security here guards against a query of ours that forgets its workspace, not against injected SQL: any statement can reset its role or its workspace setting.
 
 ## Behind a connection pooler
 

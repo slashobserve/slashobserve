@@ -63,7 +63,7 @@ func (q *Queries) ListStars(ctx context.Context, arg ListStarsParams) ([]ListSta
 
 const starDashboard = `-- name: StarDashboard :exec
 INSERT INTO dashboard_stars (user_id, dashboard_id) VALUES ($1, $2)
-ON CONFLICT (user_id, dashboard_id) DO NOTHING
+ON CONFLICT (workspace_id, user_id, dashboard_id) DO NOTHING
 `
 
 type StarDashboardParams struct {

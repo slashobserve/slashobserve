@@ -34,7 +34,11 @@ func oneConnection(t *testing.T, mode string) (*dbtest.Database, *db.DB) {
 		q.Set("default_query_exec_mode", mode)
 	}
 	u.RawQuery = q.Encode()
-	return d, open(t, db.Config{URL: u.String()})
+	scoped := open(t, db.Config{URL: u.String(), DirectURL: d.URL()})
+	if err := scoped.EnsureAppRole(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return d, scoped
 }
 
 func inWorkspace(ctx context.Context) (context.Context, string) {
@@ -306,6 +310,7 @@ func TestReadWithinAndCopyRunInTheWorkspace(t *testing.T) {
 	}
 
 	raw.Exec(t, `CREATE TABLE copied (n integer, seen text DEFAULT current_setting('slashobserve.workspace_id', true))`)
+	raw.Exec(t, `GRANT INSERT ON copied TO `+db.AppRole)
 	n, err := db.ScopedPool(d).CopyFrom(ctx, pgx.Identifier{"copied"}, []string{"n"}, pgx.CopyFromRows([][]any{{1}, {2}}))
 	if err != nil || n != 2 {
 		t.Fatalf("CopyFrom = %d, %v", n, err)

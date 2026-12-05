@@ -1,6 +1,6 @@
 -- name: StarDashboard :exec
 INSERT INTO dashboard_stars (user_id, dashboard_id) VALUES (@user_id, @dashboard_id)
-ON CONFLICT (user_id, dashboard_id) DO NOTHING;
+ON CONFLICT (workspace_id, user_id, dashboard_id) DO NOTHING;
 
 -- name: UnstarDashboard :exec
 DELETE FROM dashboard_stars WHERE user_id = @user_id AND dashboard_id = @dashboard_id;

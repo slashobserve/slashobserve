@@ -126,7 +126,8 @@ func migrateTemplate(ctx context.Context) error {
 
 type Database struct {
 	*db.DB
-	name string
+	name  string
+	login string
 }
 
 func New(t testing.TB) *Database {
@@ -165,6 +166,15 @@ func (tpl *Template) New(t testing.TB) *Database {
 	return create(t, quietLogger(), " TEMPLATE "+tpl.name)
 }
 
+func (d *Database) UngrantedRelations(t testing.TB) []string {
+	t.Helper()
+	names, err := d.DB.UngrantedRelations(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return names
+}
+
 func buildTemplate(prepare func(ctx context.Context, d *db.DB) error) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), setupTimeout)
 	defer cancel()
@@ -187,6 +197,17 @@ func NewUnmigrated(t testing.TB) *Database {
 
 func create(t testing.TB, logger *slog.Logger, options string) *Database {
 	t.Helper()
+	d := createAs(t, logger, "", options)
+	if options != "" {
+		if err := d.EnsureAppRole(t.Context()); err != nil {
+			t.Fatalf("ensure the app role: %v", err)
+		}
+	}
+	return d
+}
+
+func createAs(t testing.TB, logger *slog.Logger, login, options string) *Database {
+	t.Helper()
 	if skipped {
 		t.Skip("Postgres tests are skipped with -short")
 	}
@@ -198,7 +219,8 @@ func create(t testing.TB, logger *slog.Logger, options string) *Database {
 	if err := adminExec(ctx, "CREATE DATABASE "+name+options); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
-	d, err := db.Open(ctx, db.Config{URL: urlFor(name), TestWorkspace: workspace.Default()}, logger)
+	database := &Database{name: name, login: login}
+	d, err := db.Open(ctx, db.Config{URL: database.URL(), TestWorkspace: workspace.Default()}, logger)
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}
@@ -208,11 +230,65 @@ func create(t testing.TB, logger *slog.Logger, options string) *Database {
 			t.Errorf("drop database: %v", err)
 		}
 	})
-	return &Database{DB: d, name: name}
+	database.DB = d
+	return database
+}
+
+var (
+	loginsMu sync.Mutex
+	logins   = map[string]bool{}
+)
+
+// A login belongs to the whole Postgres container, so each grant state needs its own login name.
+func NewOwnedByLogin(t testing.TB, logger *slog.Logger, login string, granted bool) *Database {
+	t.Helper()
+	if skipped {
+		t.Skip("Postgres tests are skipped with -short")
+	}
+	if onDemand {
+		ensureStarted(t)
+	}
+	if err := createLogin(t.Context(), login, granted); err != nil {
+		t.Fatalf("create login %s: %v", login, err)
+	}
+	d := createAs(t, logger, login, " OWNER "+pgx.Identifier{login}.Sanitize())
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("migrate as %s: %v", login, err)
+	}
+	return d
+}
+
+func createLogin(ctx context.Context, login string, granted bool) error {
+	loginsMu.Lock()
+	defer loginsMu.Unlock()
+	if was, ok := logins[login]; ok {
+		if was != granted {
+			return fmt.Errorf("login %s was created with granted=%v", login, was)
+		}
+		return nil
+	}
+	role := pgx.Identifier{login}.Sanitize()
+	if err := adminExec(ctx, "CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEROLE PASSWORD '"+login+"'"); err != nil {
+		return err
+	}
+	if granted {
+		if err := adminExec(ctx, "GRANT "+db.AppRole+" TO "+role); err != nil {
+			return err
+		}
+	}
+	logins[login] = granted
+	return nil
 }
 
 func (d *Database) URL() string {
-	return urlFor(d.name)
+	u, err := url.Parse(urlFor(d.name))
+	if err != nil {
+		panic(err)
+	}
+	if d.login != "" {
+		u.User = url.UserPassword(d.login, d.login)
+	}
+	return u.String()
 }
 
 func (d *Database) Exec(t testing.TB, sql string, args ...any) {

@@ -18,12 +18,13 @@ type healthResponse struct {
 }
 
 type readinessResponse struct {
-	Status string            `json:"status"`
-	Checks map[string]string `json:"checks"`
-	Phase  Phase             `json:"phase"`
+	Status  string            `json:"status"`
+	Checks  map[string]string `json:"checks"`
+	Phase   Phase             `json:"phase"`
+	Details map[string]string `json:"details,omitempty"`
 }
 
-func registerHealthRoutes(engine *gin.Engine, logger *slog.Logger, checks []Check, phase func() Phase) {
+func registerHealthRoutes(engine *gin.Engine, logger *slog.Logger, checks []Check, details map[string]string, phase func() Phase) {
 	if phase == nil {
 		phase = func() Phase { return PhaseReady }
 	}
@@ -40,7 +41,7 @@ func registerHealthRoutes(engine *gin.Engine, logger *slog.Logger, checks []Chec
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), readinessTimeout)
 		defer cancel()
-		resp := readinessResponse{Status: "ok", Checks: make(map[string]string, len(checks)), Phase: now}
+		resp := readinessResponse{Status: "ok", Checks: make(map[string]string, len(checks)), Phase: now, Details: details}
 		status := http.StatusOK
 		for _, check := range checks {
 			if err := check.Run(ctx); err != nil {

@@ -62,6 +62,7 @@ type DB struct {
 	testWorkspace workspace.Workspace
 
 	migrationsApplied atomic.Bool
+	appRoleReady      atomic.Bool
 }
 
 func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
@@ -172,6 +173,7 @@ func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 				return &SetMigrationError{Prefix: extra.set.Prefix, Err: err}
 			}
 		}
+		d.ensureAppRoleOrWarn(ctx)
 		return nil
 	})
 	d.logApplied(ctx, applied)

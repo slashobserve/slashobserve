@@ -33,7 +33,7 @@ func (d *DB) InTxWithSavepoints(ctx context.Context, fn func(*dbsqlc.Queries, Sa
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
-	scoped := &scopedTx{tx: tx, workspaceID: workspaceID}
+	scoped := &scopedTx{tx: tx, scope: d.scope().statement, workspaceID: workspaceID}
 	rollbackOf := func(t pgx.Tx) {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 		defer cancel()
@@ -102,8 +102,7 @@ func (d *DB) ReadWithin(ctx context.Context, timeout time.Duration, fn func(Rows
 		defer cancel()
 		_ = tx.Rollback(rctx)
 	}()
-	if _, err := tx.Exec(ctx, "SELECT set_config('statement_timeout', $1, true), set_config('slashobserve.workspace_id', $2, true)",
-		strconv.FormatInt(timeout.Milliseconds(), 10), workspaceID); err != nil {
+	if _, err := tx.Exec(ctx, d.scope().read, workspaceID, strconv.FormatInt(timeout.Milliseconds(), 10)); err != nil {
 		return fmt.Errorf("set statement timeout and workspace: %w", err)
 	}
 	return fn(tx)

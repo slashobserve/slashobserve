@@ -27,7 +27,8 @@ It holds everything people make in the app: dashboards, observations, comments, 
    That is the datasources file, the OIDC settings and the LLM key.
 4. Protect the dump like the database itself, because it contains session and key hashes and your dashboards.
 
-To restore, create an empty database and run `pg_restore --dbname "<database URL>" slashobserve.dump`.
+To restore, create an empty database and run `pg_restore --no-privileges --dbname "<database URL>" slashobserve.dump`.
+`--no-privileges` leaves out the grants to the `slashobserve_app` role, which the server makes again on its next start; on a new Postgres, create the role first as [Database role and row-level security](production.md#database-role-and-row-level-security) shows if your login cannot.
 
 For the [demo](demo.md), which runs Postgres in Compose:
 
@@ -57,7 +58,8 @@ Reload it to get the new version of the app.
 A database from 0.1.5 or an earlier release is not upgraded, because the migration history of the 0.1.x releases was replaced by one baseline migration and nothing converts a database that has the old history.
 The server refuses to start on it with `migration_failed` and the message "this database is from a release before this one and cannot be upgraded; start this release on a new database", and applies nothing.
 Start the server on a new, empty database instead.
-A database made by 0.1.6 upgrades in place: migrations 00006 to 00018 run on the first start of a newer release, each logged as `applied migration`, and apart from the deletion below they add columns, tables and checks and back-fill a few values.
+A database made by 0.1.6 upgrades in place: migrations 00006 to 00019 run on the first start of a newer release, each logged as `applied migration`, and apart from the deletion below they add columns, tables and checks and back-fill a few values.
+Migration 00019 puts saved prompts, starred dashboards and home dashboards in the one workspace every existing row belongs to, without rewriting the tables, and turns on row-level security for them; the start after it creates and grants the `slashobserve_app` role, as [Database role and row-level security](production.md#database-role-and-row-level-security) describes.
 One of them, migration 00006, deletes the pending MCP connection requests, the ones an agent started in the last 10 minutes and nobody approved yet, so an agent that was connecting starts again.
 Connections that were already approved are kept.
 

@@ -42,7 +42,7 @@ func (q *Queries) GetHomeDashboard(ctx context.Context, userID pgtype.UUID) (Get
 
 const setHomeDashboard = `-- name: SetHomeDashboard :exec
 INSERT INTO home_dashboards (user_id, dashboard_id) VALUES ($1, $2)
-ON CONFLICT (user_id) DO UPDATE
+ON CONFLICT (workspace_id, user_id) DO UPDATE
 SET dashboard_id = EXCLUDED.dashboard_id, set_at = now()
 `
 

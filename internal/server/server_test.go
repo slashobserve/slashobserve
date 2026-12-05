@@ -416,6 +416,11 @@ func TestHealthAndReadiness(t *testing.T) {
 	if rec := serve(plain, http.MethodGet, "/readyz"); rec.Code != 200 || rec.Body.String() != `{"status":"ok","checks":{"postgres":"ok"},"phase":"ready"}` {
 		t.Errorf("without phases = %d %s", rec.Code, rec.Body)
 	}
+
+	detailed := newServer(t, Options{Readiness: []Check{{Name: "postgres", Run: func(context.Context) error { return nil }}}, ReadyDetails: map[string]string{"row_security": "enforced"}})
+	if rec := serve(detailed, http.MethodGet, "/readyz"); rec.Code != 200 || rec.Body.String() != `{"status":"ok","checks":{"postgres":"ok"},"phase":"ready","details":{"row_security":"enforced"}}` {
+		t.Errorf("with details = %d %s", rec.Code, rec.Body)
+	}
 }
 
 type observed struct {

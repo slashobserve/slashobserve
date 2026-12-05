@@ -6,7 +6,7 @@ WHERE h.user_id = @user_id;
 
 -- name: SetHomeDashboard :exec
 INSERT INTO home_dashboards (user_id, dashboard_id) VALUES (@user_id, @dashboard_id)
-ON CONFLICT (user_id) DO UPDATE
+ON CONFLICT (workspace_id, user_id) DO UPDATE
 SET dashboard_id = EXCLUDED.dashboard_id, set_at = now();
 
 -- name: ClearHomeDashboard :exec

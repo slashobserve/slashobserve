@@ -305,6 +305,7 @@ type DashboardStar struct {
 	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
 	StarredAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type DashboardVersion struct {
@@ -506,6 +507,7 @@ type HomeDashboard struct {
 	UserID      pgtype.UUID
 	DashboardID pgtype.UUID
 	SetAt       pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Import struct {
@@ -824,13 +826,14 @@ type RunToken struct {
 }
 
 type SavedPrompt struct {
-	ID        pgtype.UUID
-	OwnerID   pgtype.UUID
-	Name      string
-	Body      string
-	Shared    bool
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	OwnerID     pgtype.UUID
+	Name        string
+	Body        string
+	Shared      bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type SavedSearch struct {
