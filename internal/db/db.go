@@ -40,6 +40,12 @@ type Config struct {
 	URL           string
 	DirectURL     string
 	MaxConnsFloor int
+	MigrationSets []MigrationSet
+}
+
+type extraMigrator struct {
+	set      MigrationSet
+	provider *goose.Provider
 }
 
 type DB struct {
@@ -47,6 +53,7 @@ type DB struct {
 	direct   *pgxpool.Pool
 	sqlDB    *sql.DB
 	migrator *goose.Provider
+	extras   []extraMigrator
 	queries  *dbsqlc.Queries
 	logger   *slog.Logger
 
@@ -54,6 +61,9 @@ type DB struct {
 }
 
 func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
+	if err := ValidateMigrationSets(dbCfg.MigrationSets); err != nil {
+		return nil, fmt.Errorf("migration sets: %w", err)
+	}
 	cfg, err := poolConfig(dbCfg.URL, dbCfg.MaxConnsFloor)
 	if err != nil {
 		return nil, fmt.Errorf("configure database pool: %w", err)
@@ -72,13 +82,13 @@ func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
 		return nil, err
 	}
 	sqlDB := stdlib.OpenDBFromPool(direct)
-	migrator, err := newMigrator(sqlDB, logger)
+	migrator, extras, err := newMigrators(sqlDB, dbCfg.MigrationSets, logger)
 	if err != nil {
 		_ = sqlDB.Close()
 		closePools(pool, direct)
 		return nil, err
 	}
-	return &DB{pool: pool, direct: direct, sqlDB: sqlDB, migrator: migrator, queries: dbsqlc.New(pool), logger: logger}, nil
+	return &DB{pool: pool, direct: direct, sqlDB: sqlDB, migrator: migrator, extras: extras, queries: dbsqlc.New(pool), logger: logger}, nil
 }
 
 func poolConfig(databaseURL string, floor int) (*pgxpool.Config, error) {
@@ -98,17 +108,33 @@ func poolConfig(databaseURL string, floor int) (*pgxpool.Config, error) {
 	return cfg, nil
 }
 
-func newMigrator(sqlDB *sql.DB, logger *slog.Logger) (*goose.Provider, error) {
+func newMigrators(sqlDB *sql.DB, sets []MigrationSet, logger *slog.Logger) (*goose.Provider, []extraMigrator, error) {
 	migrations, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
-		return nil, fmt.Errorf("load embedded migrations: %w", err)
+		return nil, nil, fmt.Errorf("load embedded migrations: %w", err)
 	}
+	core, err := newProvider(sqlDB, migrations, migrationTable, logger)
+	if err != nil {
+		return nil, nil, err
+	}
+	extras := make([]extraMigrator, len(sets))
+	for i, s := range sets {
+		provider, err := newProvider(sqlDB, s.Files, s.versionTable(), logger)
+		if err != nil {
+			return nil, nil, fmt.Errorf("migration set %q: %w", s.Prefix, err)
+		}
+		extras[i] = extraMigrator{set: s, provider: provider}
+	}
+	return core, extras, nil
+}
+
+func newProvider(sqlDB *sql.DB, files fs.FS, table string, logger *slog.Logger) (*goose.Provider, error) {
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return nil, fmt.Errorf("create migration lock: %w", err)
 	}
-	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations,
-		goose.WithTableName(migrationTable),
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, files,
+		goose.WithTableName(table),
 		goose.WithSessionLocker(locker),
 		goose.WithDisableGlobalRegistry(true),
 		goose.WithSlog(logger),
@@ -120,20 +146,28 @@ func newMigrator(sqlDB *sql.DB, logger *slog.Logger) (*goose.Provider, error) {
 }
 
 type AppliedMigration struct {
+	Set      string
 	Version  int64
 	Duration time.Duration
 }
 
 func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
-	var results []*goose.MigrationResult
+	var applied []AppliedMigration
 	err := d.withMigrationLock(ctx, func() error {
 		if err := d.refuseOlderRelease(ctx); err != nil {
 			return err
 		}
-		var err error
-		results, err = d.migrator.Up(ctx)
+		core, err := d.migrator.Up(ctx)
 		if err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
+		}
+		applied = appliedOf("", core)
+		for _, extra := range d.extras {
+			results, err := d.migrateSet(ctx, extra)
+			if err != nil {
+				return &SetMigrationError{Prefix: extra.set.Prefix, Err: err}
+			}
+			applied = append(applied, appliedOf(extra.set.Prefix, results)...)
 		}
 		return nil
 	})
@@ -141,14 +175,29 @@ func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 		return nil, err
 	}
 	d.migrationsApplied.Store(true)
-	applied := make([]AppliedMigration, len(results))
-	for i, result := range results {
-		d.logger.InfoContext(ctx, "applied migration",
-			slog.Int64("version", result.Source.Version),
-			slog.Duration("duration", result.Duration))
-		applied[i] = AppliedMigration{Version: result.Source.Version, Duration: result.Duration}
+	for _, m := range applied {
+		attrs := []any{slog.Int64("version", m.Version), slog.Duration("duration", m.Duration)}
+		if m.Set != "" {
+			attrs = append(attrs, slog.String("set", m.Set))
+		}
+		d.logger.InfoContext(ctx, "applied migration", attrs...)
 	}
 	return applied, nil
+}
+
+func (d *DB) migrateSet(ctx context.Context, extra extraMigrator) ([]*goose.MigrationResult, error) {
+	if err := d.refuseTakenPrefix(ctx, extra.set); err != nil {
+		return nil, err
+	}
+	return extra.provider.Up(ctx)
+}
+
+func appliedOf(set string, results []*goose.MigrationResult) []AppliedMigration {
+	applied := make([]AppliedMigration, len(results))
+	for i, result := range results {
+		applied[i] = AppliedMigration{Set: set, Version: result.Source.Version, Duration: result.Duration}
+	}
+	return applied
 }
 
 // FailedMigrationVersion returns the version of the migration that failed, when err says which one did.
@@ -160,6 +209,14 @@ func FailedMigrationVersion(err error) (int64, bool) {
 	return 0, false
 }
 
+func FailedMigrationSet(err error) (string, bool) {
+	var failed *SetMigrationError
+	if errors.As(err, &failed) {
+		return failed.Prefix, true
+	}
+	return "", false
+}
+
 func (d *DB) Ping(ctx context.Context) error {
 	return d.pool.Ping(ctx)
 }
@@ -168,12 +225,18 @@ func (d *DB) CheckMigrations(ctx context.Context) error {
 	if d.migrationsApplied.Load() {
 		return nil
 	}
-	pending, err := d.migrator.HasPending(ctx)
-	if err != nil {
-		return fmt.Errorf("check migrations: %w", err)
+	providers := []*goose.Provider{d.migrator}
+	for _, extra := range d.extras {
+		providers = append(providers, extra.provider)
 	}
-	if pending {
-		return ErrMigrationsPending
+	for _, provider := range providers {
+		pending, err := provider.HasPending(ctx)
+		if err != nil {
+			return fmt.Errorf("check migrations: %w", err)
+		}
+		if pending {
+			return ErrMigrationsPending
+		}
 	}
 	return nil
 }

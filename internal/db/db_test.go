@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -416,5 +417,57 @@ func TestParseUUIDAcceptsOnlyTheCanonicalForm(t *testing.T) {
 		if (err == nil) != ok || ok && !id.Valid {
 			t.Errorf("ParseUUID(%q) = %v, %v; want ok=%v", s, id, err, ok)
 		}
+	}
+}
+
+func TestMigrationSetPrefixesThatCouldCollideAreRefusedByName(t *testing.T) {
+	t.Parallel()
+	files := fstest.MapFS{}
+	set := func(prefix string) db.MigrationSet { return db.MigrationSet{Prefix: prefix, Files: files} }
+	for _, tc := range []struct {
+		name string
+		sets []db.MigrationSet
+		want string
+	}{
+		{"none", nil, ""},
+		{"one well formed", []db.MigrationSet{set("ee_")}, ""},
+		{"two apart", []db.MigrationSet{set("ee_"), set("other_")}, ""},
+		{"no prefix", []db.MigrationSet{set("")}, "has no table prefix"},
+		{"no trailing underscore", []db.MigrationSet{set("ee")}, "must be lower case"},
+		{"upper case", []db.MigrationSet{set("EE_")}, "must be lower case"},
+		{"a leading digit", []db.MigrationSet{set("1ee_")}, "must be lower case"},
+		{"too long", []db.MigrationSet{set(strings.Repeat("a", 40) + "_")}, "must be lower case"},
+		{"core's own", []db.MigrationSet{set("slashobserve_")}, `inside the core's "slashobserve_"`},
+		{"inside core's", []db.MigrationSet{set("slashobserve_ee_")}, "inside the core's"},
+		{"the same twice", []db.MigrationSet{set("ee_"), set("ee_")}, `"ee_" overlaps "ee_"`},
+		{"nested", []db.MigrationSet{set("ee_"), set("ee_audit_")}, `"ee_audit_" overlaps "ee_"`},
+		{"nested the other way", []db.MigrationSet{set("ee_audit_"), set("ee_")}, `"ee_" overlaps "ee_audit_"`},
+		{"no files", []db.MigrationSet{{Prefix: "ee_"}}, `"ee_" has no files`},
+	} {
+		err := db.ValidateMigrationSets(tc.sets)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestASetWhosePrefixCoreTablesAlreadyUseIsRefusedBeforeItRuns(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	files := fstest.MapFS{"00001_notes.sql": {Data: []byte("-- +goose Up\nCREATE TABLE agent_notes (id int);\n")}}
+	d := open(t, db.Config{URL: empty.URL(), MigrationSets: []db.MigrationSet{{Prefix: "agent_", Files: files}}})
+	_, err := d.Migrate(t.Context())
+	if !errors.Is(err, db.ErrPrefixInUse) {
+		t.Fatalf("Migrate = %v, want ErrPrefixInUse", err)
+	}
+	if set, ok := db.FailedMigrationSet(err); !ok || set != "agent_" {
+		t.Errorf("FailedMigrationSet = %q, %v", set, ok)
+	}
+	var tables int
+	if err := empty.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_tables WHERE tablename IN ('agent_notes', 'agent_migrations')`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("the refused set left %d tables, %v", tables, err)
 	}
 }

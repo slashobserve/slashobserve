@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"regexp"
+	"strings"
 
 	"github.com/pressly/goose/v3/lock"
 )
@@ -16,7 +19,76 @@ const (
 // migrationLockID differs from goose's own lock, which the migrators take inside it.
 const migrationLockID int64 = 4097083627
 
-var ErrNotUpgradable = errors.New("this database is from a release before this one and cannot be upgraded; start this release on a new database")
+const (
+	corePrefix         = "slashobserve_"
+	maxMigrationPrefix = 32
+	versionTableSuffix = "migrations"
+)
+
+var (
+	ErrNotUpgradable = errors.New("this database is from a release before this one and cannot be upgraded; start this release on a new database")
+	ErrPrefixInUse   = errors.New("a migration set's table prefix is already used by tables that are not its own")
+
+	migrationPrefixPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*_$`)
+)
+
+type MigrationSet struct {
+	Prefix string
+	Files  fs.FS
+}
+
+func (s MigrationSet) versionTable() string { return s.Prefix + versionTableSuffix }
+
+type SetMigrationError struct {
+	Prefix string
+	Err    error
+}
+
+func (e *SetMigrationError) Error() string {
+	return fmt.Sprintf("apply the migrations of the set %q: %v", e.Prefix, e.Err)
+}
+
+func (e *SetMigrationError) Unwrap() error { return e.Err }
+
+func ValidateMigrationSets(sets []MigrationSet) error {
+	var errs []error
+	for i, s := range sets {
+		switch {
+		case s.Prefix == "":
+			errs = append(errs, fmt.Errorf("migration set %d has no table prefix", i))
+		case len(s.Prefix) > maxMigrationPrefix || !migrationPrefixPattern.MatchString(s.Prefix):
+			errs = append(errs, fmt.Errorf("migration set prefix %q must be lower case letters, digits and underscores, start with a letter, end with an underscore and be at most %d characters", s.Prefix, maxMigrationPrefix))
+		case strings.HasPrefix(s.Prefix, corePrefix):
+			errs = append(errs, fmt.Errorf("migration set prefix %q is inside the core's %q", s.Prefix, corePrefix))
+		}
+		if s.Files == nil {
+			errs = append(errs, fmt.Errorf("migration set %q has no files", s.Prefix))
+		}
+		for _, earlier := range sets[:i] {
+			if s.Prefix != "" && earlier.Prefix != "" && (strings.HasPrefix(s.Prefix, earlier.Prefix) || strings.HasPrefix(earlier.Prefix, s.Prefix)) {
+				errs = append(errs, fmt.Errorf("migration set prefix %q overlaps %q", s.Prefix, earlier.Prefix))
+			}
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (d *DB) refuseTakenPrefix(ctx context.Context, s MigrationSet) error {
+	started, err := d.tableExists(ctx, s.versionTable())
+	if err != nil || started {
+		return err
+	}
+	var taken bool
+	err = d.sqlDB.QueryRowContext(ctx,
+		"SELECT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND left(tablename, length($1::text)) = $1::text)", s.Prefix).Scan(&taken)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return fmt.Errorf("%w: %q", ErrPrefixInUse, s.Prefix)
+	}
+	return nil
+}
 
 func (d *DB) refuseOlderRelease(ctx context.Context) error {
 	older, err := d.tableExists(ctx, legacyTable)
