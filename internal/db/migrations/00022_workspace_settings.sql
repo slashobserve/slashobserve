@@ -12,7 +12,9 @@ ALTER TABLE workspace_settings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY workspace_settings_workspace ON workspace_settings
     USING (workspace_id = current_setting('slashobserve.workspace_id')::uuid)
     WITH CHECK (workspace_id = current_setting('slashobserve.workspace_id')::uuid);
+ALTER TABLE run_tokens ADD COLUMN time_limited boolean DEFAULT false NOT NULL;
 
 -- +goose Down
+ALTER TABLE run_tokens DROP COLUMN time_limited;
 DROP POLICY workspace_settings_workspace ON workspace_settings;
 DROP TABLE workspace_settings;
