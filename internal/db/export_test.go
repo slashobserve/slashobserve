@@ -20,3 +20,8 @@ func MigrateTo(ctx context.Context, d *DB, version int64) error {
 	_, err := d.migrator.UpTo(ctx, version)
 	return err
 }
+
+func MigrateDownTo(ctx context.Context, d *DB, version int64) error {
+	_, err := d.migrator.DownTo(ctx, version)
+	return err
+}

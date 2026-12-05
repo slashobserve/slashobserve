@@ -146,7 +146,7 @@ func TestDatasourcesAndOutboundAccessOfAnOlderDatabaseLandInTheOneWorkspace(t *t
 	source := rawScalar[string](t, raw, `INSERT INTO datasources (uid, type, name, config) VALUES ('loki', 'loki', 'Logs', '{}') RETURNING id::text`)
 	raw.Exec(t, `INSERT INTO datasource_access_requests (id, datasource_id, requester_id, requester_name, activity_seq) VALUES (gen_random_uuid(), $1, $2, 'Fy', 1)`, source, user)
 	raw.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name) VALUES ('example.com', 'Fy')`)
-	raw.Exec(t, `INSERT INTO draft_query_spend (principal_key, window_start, calls) VALUES ('user:fy', now(), 1)`)
+	raw.Exec(t, `INSERT INTO draft_query_spend (principal_key, window_start, calls) VALUES ('user:fy', now(), 1), (gen_random_uuid()::text || ':user:fy', now(), 1)`)
 	tables := []string{"datasources", "datasource_access_requests", "outbound_domains", "draft_query_spend"}
 	const files = `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN ('datasources', 'datasource_access_requests', 'outbound_domains', 'draft_query_spend')`
 	before := rawScalar[string](t, raw, files)
@@ -173,5 +173,27 @@ func TestDatasourcesAndOutboundAccessOfAnOlderDatabaseLandInTheOneWorkspace(t *t
 	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
 	if rows, err := q.ListDatasources(other); err != nil || len(rows) != 0 {
 		t.Errorf("another workspace lists %d datasources, %v", len(rows), err)
+	}
+}
+
+func TestTakingTheDatasourceMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	datasourceIn(w.a, t, q, "prom")
+	datasourceIn(w.b, t, q, "prom")
+	for _, ctx := range []context.Context{w.a, w.b} {
+		if _, err := q.InsertOutboundDomain(ctx, dbsqlc.InsertOutboundDomainParams{Domain: "example.com", CreatedByName: "Ada"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 20); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]int{"datasources": 1, "outbound_domains": 1} {
+		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table); n != want {
+			t.Errorf("%s keeps %d rows after the way back, want only the default workspace's %d", table, n, want)
+		}
 	}
 }
