@@ -127,6 +127,9 @@ It is never added to the error stored on an agent request or returned by the API
 A request log line records the method, the path, the status, the response size in `bytes` and the duration.
 It also carries the `route` template.
 For `/api/v1`, `/mcp` and the OAuth routes it carries the `request_id` and, once the caller is signed in, the `principal` (`user:<id>` or `service_account:<id>`).
+Every request line carries `workspace_id`, the id of the workspace that served it.
+A server has one workspace, `00000000-0000-0000-0000-000000000001`, which the `database ready` line at startup also names.
+Other lines carry `workspace_id` when the server writes them within a request, a run or a scheduled job.
 
 The path never includes the query string, and the token of a public link is replaced by `:token`.
 

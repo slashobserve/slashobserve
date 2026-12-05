@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/origin"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type Check struct {
@@ -52,6 +54,7 @@ type DatasourceUsage interface {
 
 type Options struct {
 	Logger          *slog.Logger
+	Workspace       workspace.Workspace
 	Readiness       []Check
 	Phase           func() Phase
 	PublicURL       *url.URL
@@ -69,12 +72,18 @@ type Options struct {
 	ContractCheck bool
 }
 
+var errNoWorkspace = errors.New("the server needs the workspace its requests run in")
+
 func New(opts Options) (http.Handler, error) {
+	if opts.Workspace.ID == uuid.Nil {
+		return nil, errNoWorkspace
+	}
 	gin.SetMode(gin.ReleaseMode)
 	engine := gin.New()
 	if err := trustProxies(engine, opts.TrustedProxies); err != nil {
 		return nil, err
 	}
+	engine.Use(inWorkspace(opts.Workspace))
 	if opts.Metrics != nil {
 		engine.Use(observeRequests(opts.Metrics))
 	}
@@ -118,6 +127,13 @@ func New(opts Options) (http.Handler, error) {
 		}
 	}
 	return compressReads(engine)
+}
+
+func inWorkspace(w workspace.Workspace) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request = c.Request.WithContext(workspace.With(c.Request.Context(), w))
+		c.Next()
+	}
 }
 
 func principalAccess(c *gin.Context) {
