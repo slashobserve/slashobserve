@@ -61,9 +61,6 @@ type DB struct {
 }
 
 func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {
-	if err := ValidateMigrationSets(dbCfg.MigrationSets); err != nil {
-		return nil, fmt.Errorf("migration sets: %w", err)
-	}
 	cfg, err := poolConfig(dbCfg.URL, dbCfg.MaxConnsFloor)
 	if err != nil {
 		return nil, fmt.Errorf("configure database pool: %w", err)
@@ -158,23 +155,28 @@ func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 			return err
 		}
 		core, err := d.migrator.Up(ctx)
+		applied = appliedOf("", resultsBefore(core, err))
 		if err != nil {
 			return fmt.Errorf("apply migrations: %w", err)
 		}
-		applied = appliedOf("", core)
 		for _, extra := range d.extras {
 			results, err := d.migrateSet(ctx, extra)
+			applied = append(applied, appliedOf(extra.set.Prefix, resultsBefore(results, err))...)
 			if err != nil {
 				return &SetMigrationError{Prefix: extra.set.Prefix, Err: err}
 			}
-			applied = append(applied, appliedOf(extra.set.Prefix, results)...)
 		}
 		return nil
 	})
+	d.logApplied(ctx, applied)
 	if err != nil {
-		return nil, err
+		return applied, err
 	}
 	d.migrationsApplied.Store(true)
+	return applied, nil
+}
+
+func (d *DB) logApplied(ctx context.Context, applied []AppliedMigration) {
 	for _, m := range applied {
 		attrs := []any{slog.Int64("version", m.Version), slog.Duration("duration", m.Duration)}
 		if m.Set != "" {
@@ -182,7 +184,6 @@ func (d *DB) Migrate(ctx context.Context) ([]AppliedMigration, error) {
 		}
 		d.logger.InfoContext(ctx, "applied migration", attrs...)
 	}
-	return applied, nil
 }
 
 func (d *DB) migrateSet(ctx context.Context, extra extraMigrator) ([]*goose.MigrationResult, error) {
@@ -190,6 +191,14 @@ func (d *DB) migrateSet(ctx context.Context, extra extraMigrator) ([]*goose.Migr
 		return nil, err
 	}
 	return extra.provider.Up(ctx)
+}
+
+func resultsBefore(results []*goose.MigrationResult, err error) []*goose.MigrationResult {
+	var partial *goose.PartialError
+	if errors.As(err, &partial) {
+		return partial.Applied
+	}
+	return results
 }
 
 func appliedOf(set string, results []*goose.MigrationResult) []AppliedMigration {
