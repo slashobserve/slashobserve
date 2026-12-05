@@ -94,7 +94,8 @@ func (c Catalogue) View() View {
 		v.Models = append(v.Models, e)
 	}
 	if len(c.entries) > 0 {
-		v.DefaultModel = &c.entries[0].ID
+		id := c.entries[0].ID
+		v.DefaultModel = &id
 	}
 	return v
 }
