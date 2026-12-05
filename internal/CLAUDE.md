@@ -59,6 +59,7 @@ Only packages whose purpose the name does not make obvious.
 - `presence`: `Of` is the one rule for `working`, `listening` and `offline`.
 - `agentsview`: `GET /agents`, read only; `run_usage->>'cost_usd'` is the only cost source and an unpriced run counts in `unpriced_runs`, never as zero.
 - `search`: one ranked full-text query with visibility joined in the same statement; no service writes for search.
+  `Existing` is the one read behind `find_existing`: candidates by an OR of the ask's words and an overlap with `query_terms`, visibility first, then `Ask.Grade` (pure) decides `same`, `related` or none; an observation grades at most `related`, and a datasource type that never meets caps a dashboard at `related`.
 - `webhooks`: the one writer of `webhooks` and `webhook_deliveries`; `Worker` delivers from a per-webhook `(cursor_xid, cursor_seq)` through `activity.Store.Next` as the owner, so nothing is written in a change's transaction.
   A webhook request goes through `egress.Client.Send`; never log or store its URL, headers, body or the response, only status, error code and duration.
 - `grafanaconn`: imports are `grafana_syncs` rows moved only by `SyncMachine`, held by a 60 s lease renewed every 10 s; a second lease expiry fails the import.

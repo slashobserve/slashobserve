@@ -72,3 +72,31 @@ func TestUnquoteFollowsTheQuoteStyle(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectorTermsReadEqualityPairsAndServices(t *testing.T) {
+	cases := []struct {
+		name         string
+		text         string
+		pairs, names []string
+	}{
+		{"a braced selector", `{service_name="checkout", env="prod"}`, []string{"service_name=checkout", "env=prod"}, []string{"checkout"}},
+		{"bare matchers", `app="cart", env="prod"`, []string{"app=cart", "env=prod"}, []string{"cart"}},
+		{"only equality counts", `{job!="x", a=~"y", b=""}`, nil, nil},
+		{"two groups", `{svc="a"} {svc="b"}`, []string{"svc=a", "svc=b"}, []string{"a", "b"}},
+		{"nothing to read", `just words`, nil, nil},
+	}
+	for _, c := range cases {
+		pairs, names := SelectorTerms(c.text)
+		if !slices.Equal(pairs, c.pairs) || !slices.Equal(names, c.names) {
+			t.Errorf("%s: pairs %q services %q, want %q %q", c.name, pairs, names, c.pairs, c.names)
+		}
+	}
+}
+
+func TestNormalizeMetricDropsOneHistogramSuffix(t *testing.T) {
+	for name, want := range map[string]string{"x_bucket": "x", "x_sum": "x", "x_count": "x", "_count": "_count", "x_total": "x_total"} {
+		if got := NormalizeMetric(name); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+}

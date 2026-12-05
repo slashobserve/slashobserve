@@ -197,7 +197,7 @@ func prefixesOf(names set) []string {
 	return out
 }
 
-func normalizeMetric(name string) string {
+func NormalizeMetric(name string) string {
 	for _, suffix := range []string{"_bucket", "_sum", "_count"} {
 		if trimmed, found := strings.CutSuffix(name, suffix); found && trimmed != "" {
 			return trimmed
@@ -207,7 +207,7 @@ func normalizeMetric(name string) string {
 }
 
 func (c *collector) metric(name string) {
-	c.add(metrics, normalizeMetric(name))
+	c.add(metrics, NormalizeMetric(name))
 }
 
 func (c *collector) pair(key, value string) {
