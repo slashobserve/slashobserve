@@ -97,6 +97,8 @@ func validateMounts(mounts []Mount) []error {
 			errs = append(errs, fmt.Errorf("mount path %q must start with /", m.Path))
 		case m.Path == "/api" || strings.HasPrefix(m.Path, "/api/"):
 			errs = append(errs, fmt.Errorf("mount path %q is under /api, where every route goes through the auth wrappers", m.Path))
+		case strings.ContainsAny(m.Path, ":*"):
+			errs = append(errs, fmt.Errorf("mount path %q has a wildcard segment", m.Path))
 		case seen[m.Path]:
 			errs = append(errs, fmt.Errorf("mount path %q is listed twice", m.Path))
 		}

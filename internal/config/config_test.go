@@ -148,6 +148,23 @@ func TestDefaults(t *testing.T) {
 	}
 }
 
+func TestAnEditionReadsOnlyItsOwnPrefix(t *testing.T) {
+	t.Parallel()
+	vars := map[string]string{"SLASHOBSERVE_EE_LICENSE": "k", "SLASHOBSERVE_DATABASE_URL": dbURL, "OTHER": "x", "SLASHOBSERVE_EE": "bare", "slashobserve_ee_license": "lower"}
+	lookup := config.EditionLookup(lookupOf(vars))
+	if v, ok := lookup("SLASHOBSERVE_EE_LICENSE"); !ok || v != "k" {
+		t.Errorf("its own setting = %q, %v", v, ok)
+	}
+	if _, ok := lookup("SLASHOBSERVE_EE_MISSING"); ok {
+		t.Error("an unset edition setting was found")
+	}
+	for _, name := range []string{"SLASHOBSERVE_DATABASE_URL", "OTHER", "SLASHOBSERVE_EE", "slashobserve_ee_license"} {
+		if v, ok := lookup(name); ok || v != "" {
+			t.Errorf("%s = %q, %v", name, v, ok)
+		}
+	}
+}
+
 func TestEveryVariableIsRead(t *testing.T) {
 	t.Parallel()
 	hexKey := strings.Repeat("ab", 32)

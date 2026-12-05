@@ -30,8 +30,10 @@ Package rules live next to the code and load when a file there is read.
 Only packages whose purpose the name does not make obvious.
 
 - `app`: `Run(ctx, extension.Set)` assembles and serves the server; `cmd/slashobserve-server` only dispatches the subcommands and hands over the build version.
-  An edition's jobs register before the scheduler starts, its loops stop with the server, and a failing `Start` is logged by code only, never its text.
-- `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`).
+  An edition's jobs register before the scheduler starts and its loops stop together with the server; a failing `Configure` or `Start` is logged by code only, never its text.
+  A job, mount path or readiness name the server already uses, or a route it already serves, stops startup as `extension_invalid` (`newHandler`).
+  The edition gets a copy of the public URL.
+- `config`: the only reader of `SLASHOBSERVE_*` environment variables (`config.Load`; an edition gets only `SLASHOBSERVE_EE_*` through `config.EditionLookup`).
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.

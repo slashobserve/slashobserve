@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,6 +26,7 @@ const (
 type testEdition struct {
 	greeting    string
 	env         extension.Env
+	publicHost  string
 	jobRuns     atomic.Int32
 	loopRunning atomic.Bool
 	loopStopped atomic.Bool
@@ -45,6 +48,8 @@ func (e *testEdition) configure(lookup func(string) (string, bool)) error {
 
 func (e *testEdition) start(_ context.Context, env extension.Env) (extension.Parts, error) {
 	e.env = env
+	e.publicHost = env.PublicURL.Host
+	env.PublicURL.Host = "mutated.invalid"
 	return extension.Parts{
 		API: []extension.Registrar{testEditionRoutes{e}},
 		Mounts: []extension.Mount{{Path: "/test-edition/mount", Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -125,7 +130,7 @@ func TestAnEditionAddsARouteAJobALoopAndAReadinessCheckThroughRun(t *testing.T) 
 		return resp.StatusCode == http.StatusOK
 	})
 
-	if edition.env.Logger == nil || edition.env.DB == nil || edition.env.ServerID == "" || edition.env.PublicURL == nil || edition.env.PublicURL.Host != addr {
+	if edition.env.Logger == nil || edition.env.DB == nil || edition.env.ServerID == "" || edition.env.PublicURL == nil || edition.publicHost != addr {
 		t.Errorf("the edition got an incomplete environment: %+v", edition.env)
 	}
 
@@ -141,6 +146,9 @@ func TestAnEditionAddsARouteAJobALoopAndAReadinessCheckThroughRun(t *testing.T) 
 	}
 	if status, me := b.do(http.MethodGet, "/api/v1/me", adminKey, ""); status != http.StatusOK || me["name"] != "admin-bot" {
 		t.Errorf("a core route next to the edition's = %d %v", status, me)
+	}
+	if status := mcpInitializeWithOrigin(t, b.base+"/mcp", adminKey, "http://"+addr); status != http.StatusOK {
+		t.Errorf("/mcp with the public origin = %d, so the edition changed the server's own public URL", status)
 	}
 	if status, body := b.do(http.MethodGet, "/test-edition/mount", "", ""); status != http.StatusOK || body["raw"] != "mounted" {
 		t.Errorf("mount = %d %v", status, body)
@@ -177,15 +185,31 @@ func TestAnEditionAddsARouteAJobALoopAndAReadinessCheckThroughRun(t *testing.T) 
 	}
 }
 
+type routeFunc func(extension.Routes)
+
+func (f routeFunc) Register(api extension.Routes) { f(api) }
+
+func startingWith(parts extension.Parts) func() extension.Set {
+	return func() extension.Set {
+		return extension.Set{Name: "ee", Start: func(context.Context, extension.Env) (extension.Parts, error) { return parts, nil }}
+	}
+}
+
 func TestAnEditionThatCannotConfigureOrStartStopsTheServerWithoutEchoingItsFailure(t *testing.T) {
 	d := dbtest.New(t)
+	noop := func(context.Context) error { return nil }
+	mount := func(path string) extension.Parts {
+		return extension.Parts{Mounts: []extension.Mount{{Path: path, Handler: http.NotFoundHandler()}}}
+	}
 	for _, tc := range []struct {
 		name   string
 		set    func() extension.Set
 		code   string
 		detail string
 	}{
-		{"a setting that is not valid", func() extension.Set { return (&testEdition{}).set() }, "invalid_config", testEditionGreeting + " is required"},
+		{"a setting that is not valid", func() extension.Set {
+			return extension.Set{Name: "ee", Configure: func(func(string) (string, bool)) error { return errors.New("rejected " + testEditionLicense) }}
+		}, "extension_configure_failed", ""},
 		{"a set with parts and no name", func() extension.Set {
 			return extension.Set{Start: func(context.Context, extension.Env) (extension.Parts, error) { return extension.Parts{}, nil }}
 		}, "extension_invalid", "needs a name"},
@@ -194,26 +218,95 @@ func TestAnEditionThatCannotConfigureOrStartStopsTheServerWithoutEchoingItsFailu
 				return extension.Parts{}, errors.New("rejected " + testEditionLicense)
 			}}
 		}, "extension_start_failed", ""},
-		{"parts the server refuses", func() extension.Set {
-			return extension.Set{Name: "ee", Start: func(context.Context, extension.Env) (extension.Parts, error) {
-				return extension.Parts{Jobs: []extension.Job{{Name: "fast", Every: time.Millisecond, Run: func(context.Context) error { return nil }}}}, nil
-			}}
-		}, "extension_invalid", `job "fast" must run every whole number of seconds`},
+		{"parts the server refuses", startingWith(extension.Parts{Jobs: []extension.Job{{Name: "fast", Every: time.Millisecond, Run: noop}}}),
+			"extension_invalid", `job "fast" must run every whole number of seconds`},
+		{"a job named like a job of the server", startingWith(extension.Parts{Jobs: []extension.Job{{Name: "oauth_prune", Every: time.Hour, Run: noop}}}),
+			"extension_invalid", `job "oauth_prune" is already a job of the server`},
+		{"a mount on the MCP path", startingWith(mount("/mcp")), "extension_invalid", `mount path "/mcp" is already served`},
+		{"a mount on an OAuth path", startingWith(mount("/oauth/token")), "extension_invalid", `mount path "/oauth/token" is already served`},
+		{"a mount on the metrics path", startingWith(mount("/metrics")), "extension_invalid", `mount path "/metrics" is already served`},
+		{"a mount on the liveness path", startingWith(mount("/healthz")), "extension_invalid", `mount path "/healthz" is already served`},
+		{"a mount on the readiness path", startingWith(mount("/readyz")), "extension_invalid", `mount path "/readyz" is already served`},
+		{"a mount on the web root", startingWith(mount("/")), "extension_invalid", `mount path "/" is already served`},
+		{"a mount with a wildcard", startingWith(mount("/ee/*rest")), "extension_invalid", "has a wildcard segment"},
+		{"a readiness check named database", startingWith(extension.Parts{Readiness: []extension.Check{{Name: "database", Run: noop}}}),
+			"extension_invalid", `readiness check "database" is already a check`},
+		{"a readiness check named migrations", startingWith(extension.Parts{Readiness: []extension.Check{{Name: "migrations", Run: noop}}}),
+			"extension_invalid", `readiness check "migrations" is already a check`},
+		{"a route the server already serves", startingWith(extension.Parts{API: []extension.Registrar{routeFunc(func(api extension.Routes) {
+			api.GET("/me", extension.RoleViewer, func(*gin.Context) {})
+		})}}), "extension_invalid", "could not be registered"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			editionSettings(t, d, nil)
-			t.Setenv(testEditionGreeting, "")
 			err := Run(t.Context(), tc.set())
 			record, logs := exitRecord(t, err)
-			if record["error_code"] != tc.code || (tc.detail != "" && !strings.Contains(record["detail"].(string), tc.detail)) {
-				t.Errorf("run = %v", record)
+			if record["error_code"] != tc.code {
+				t.Fatalf("run = %v", record)
 			}
-			if tc.code == "extension_start_failed" && record["detail"] != nil {
-				t.Errorf("a start failure kept its text: %v", record)
+			if detail, _ := record["detail"].(string); tc.detail == "" && detail != "" || !strings.Contains(detail, tc.detail) {
+				t.Errorf("detail = %q, want %q in %v", detail, tc.detail, record)
 			}
 			logs.AssertAbsent(t, testEditionLicense)
 		})
 	}
+}
+
+func TestEditionLoopsAreAllCancelledBeforeAnyIsWaitedFor(t *testing.T) {
+	t.Parallel()
+	seen := [2]chan struct{}{make(chan struct{}), make(chan struct{})}
+	var stuck atomic.Int32
+	loop := func(me int) extension.Loop {
+		return extension.Loop{Name: "loop", Run: func(ctx context.Context) {
+			<-ctx.Done()
+			close(seen[me])
+			select {
+			case <-seen[1-me]:
+			case <-time.After(5 * time.Second):
+				stuck.Add(1)
+			}
+		}}
+	}
+	stop := startLoops(t.Context(), "ee", []extension.Loop{loop(0), loop(1)}, slog.New(slog.DiscardHandler))
+	stop()
+	if stuck.Load() != 0 {
+		t.Error("a loop was still waiting for the other one's cancellation, so the loops were stopped one after the other")
+	}
+}
+
+func TestTheEditionGetsItsOwnCopyOfThePublicURL(t *testing.T) {
+	t.Parallel()
+	core, err := url.Parse("https://observe.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := editionEnv(nil, nil, "id", core)
+	env.PublicURL.Host = "mutated.invalid"
+	if core.Host != "observe.example.com" {
+		t.Errorf("the server's own public URL became %s", core)
+	}
+	if editionEnv(nil, nil, "id", nil).PublicURL != nil {
+		t.Error("a missing public URL appeared")
+	}
+}
+
+func mcpInitializeWithOrigin(t *testing.T, target, bearer, origin string) int {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}`
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, target, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode
 }
 
 func TestTheZeroSetAddsNothing(t *testing.T) {

@@ -103,6 +103,18 @@ func TestStateOfReadsTheLeaseTheLastRunAndTheNextRunTime(t *testing.T) {
 	}
 }
 
+func TestRegisteredReportsTheJobsAlreadyRegistered(t *testing.T) {
+	t.Parallel()
+	s := New(slog.New(slog.DiscardHandler), nil, &metrics{}, "a")
+	if !s.Registered(HeartbeatJob) || s.Registered("later") {
+		t.Fatal("Registered does not match the heartbeat job alone")
+	}
+	s.Register("later", time.Hour, nil)
+	if !s.Registered("later") {
+		t.Error("a registered job is not reported")
+	}
+}
+
 func TestRegisterRefusesPartSecondsAndASecondJobOfTheSameName(t *testing.T) {
 	t.Parallel()
 	s := New(slog.New(slog.DiscardHandler), nil, &metrics{}, "a")

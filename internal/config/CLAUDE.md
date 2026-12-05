@@ -1,6 +1,6 @@
 # Configuration
 
-`config.Load` is the only reader of `SLASHOBSERVE_*` variables.
+`config.Load` is the only reader of `SLASHOBSERVE_*` variables; `config.EditionLookup` hands an edition only the `SLASHOBSERVE_EE_*` ones.
 
 ## Runs and models
 

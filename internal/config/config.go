@@ -1061,6 +1061,17 @@ func loadBool(lookup func(string) (string, bool), key string, def bool) (bool, e
 	}
 }
 
+const editionPrefix = "SLASHOBSERVE_EE_"
+
+func EditionLookup(lookup func(string) (string, bool)) func(string) (string, bool) {
+	return func(name string) (string, bool) {
+		if !strings.HasPrefix(name, editionPrefix) {
+			return "", false
+		}
+		return lookup(name)
+	}
+}
+
 func get(lookup func(string) (string, bool), key string) string {
 	v, _ := lookup(key)
 	return strings.TrimSpace(v)

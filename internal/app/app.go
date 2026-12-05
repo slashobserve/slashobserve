@@ -389,9 +389,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		DB: database, Server: serverID, Version: Version, Metrics: auditMetrics, Retention: cfg.AuditRetention, Logger: logger,
 	})
 	audit.Install(recorder)
-	if err := recorder.PartitionJob()(ctx); err != nil {
-		logger.Warn("audit partitions not prepared", logattrs.Failure("audit_partitions_failed", err)...)
-	}
+	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
 	defer stopAudit()
@@ -555,7 +553,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
 	defer stopAgentRuntime()
-	parts, stopExtension, err := startExtension(ctx, set, extension.Env{Logger: logger, DB: database, ServerID: serverID, PublicURL: cfg.PublicURL})
+	parts, stopExtension, err := startExtension(ctx, set, editionEnv(logger, database, serverID, cfg.PublicURL))
 	if err != nil {
 		return err
 	}
@@ -570,7 +568,9 @@ func Run(ctx context.Context, set extension.Set) error {
 	jobs.Register("oauth_prune", time.Hour, mcpauth.PruneJob(database))
 	jobs.Register("run_tokens_prune", time.Hour, claims.PruneJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, revisionsService.Sweep)
-	registerJobs(jobs, parts.Jobs)
+	if err := registerJobs(jobs, parts.Jobs); err != nil {
+		return err
+	}
 	stopScheduler := startScheduler(ctx, jobs, logger)
 	defer stopScheduler()
 	healthCtx, stopHealthRuns := context.WithCancel(ctx)
@@ -632,7 +632,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer stopWebhooks()
 
 	oauthServer := mcpauth.New(mcpauth.Config{PublicURL: cfg.PublicURL, Logger: logger, Share: membership.Share}, database, authService)
-	handler, err := server.New(server.Options{
+	handler, err := newHandler(server.Options{
 		Logger:          logger,
 		TrustedProxies:  cfg.TrustedProxies,
 		Phase:           phases.Current,
@@ -640,7 +640,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		Auth:            authService,
 		Datasources:     registry,
 		DatasourceUsage: dashboardsService,
-		API: slices.Concat([]server.Registrar{
+		API: []server.Registrar{
 			dashboardsService,
 			folders.NewHandler(database, folderAccess, logger).SettleSharingWith(accessRequests.SettleFolder).GuardOpeningWith(dashboardsService.Placement().OpeningGuard()),
 			accessrequests.NewHandler(accessRequests, logger),
@@ -690,25 +690,25 @@ func Run(ctx context.Context, set extension.Set) error {
 			signals.NewHandler(signalsService, logger),
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
-		}, parts.API),
+		},
 		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
 		Mounts: slices.Concat([]server.Mount{{
 			Path: "/mcp",
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL(), Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
-		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics), parts.Mounts),
+		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},
 		Metrics:       serverMetrics.HTTP(),
 		Audit:         recorder,
 		ContractCheck: cfg.APIContractCheck,
-		Readiness: slices.Concat([]server.Check{
+		Readiness: []server.Check{
 			{Name: "database", Run: database.Ping},
 			{Name: "migrations", Run: database.CheckMigrations},
-		}, parts.Readiness),
-	})
+		},
+	}, parts)
 	if err != nil {
-		return described("http_setup_failed", err)
+		return err
 	}
 	return serveRecorded(ctx, logger, phases, cfg.HTTPAddr, serverID, handler, broker.Close)
 }
@@ -1061,6 +1061,12 @@ func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, lo
 	}
 	phases.Enter(server.PhaseProvisioning)
 	return applied, nil
+}
+
+func prepareAuditPartitions(ctx context.Context, recorder *audit.Recorder, logger *slog.Logger) {
+	if err := recorder.PartitionJob()(ctx); err != nil {
+		logger.Warn("audit partitions not prepared", logattrs.Failure("audit_partitions_failed", err)...)
+	}
 }
 
 func poolFloor(workers int) int { return 2*workers + 8 }

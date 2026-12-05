@@ -50,6 +50,8 @@ func TestPartsThatCouldBreakTheServerAreRefusedByName(t *testing.T) {
 		{"a mount without a slash", extension.Parts{Mounts: []extension.Mount{{Path: "ee", Handler: http.NotFoundHandler()}}}, []string{`mount path "ee" must start with /`}},
 		{"a mount at the API root", extension.Parts{Mounts: []extension.Mount{{Path: "/api", Handler: http.NotFoundHandler()}}}, []string{`"/api" is under /api`}},
 		{"a mount under the API", extension.Parts{Mounts: []extension.Mount{{Path: "/api/v1/public/x", Handler: http.NotFoundHandler()}}}, []string{`"/api/v1/public/x" is under /api`}},
+		{"a mount with a parameter", extension.Parts{Mounts: []extension.Mount{{Path: "/ee/:id", Handler: http.NotFoundHandler()}}}, []string{`"/ee/:id" has a wildcard segment`}},
+		{"a mount with a catch-all", extension.Parts{Mounts: []extension.Mount{{Path: "/ee/*rest", Handler: http.NotFoundHandler()}}}, []string{`"/ee/*rest" has a wildcard segment`}},
 		{"a repeated mount", extension.Parts{Mounts: []extension.Mount{{Path: "/ee", Handler: http.NotFoundHandler()}, {Path: "/ee", Handler: http.NotFoundHandler()}}}, []string{`mount path "/ee" is listed twice`}},
 		{"a mount without a handler", extension.Parts{Mounts: []extension.Mount{{Path: "/ee"}}}, []string{`mount "/ee" has no handler`}},
 		{"a nameless job", extension.Parts{Jobs: []extension.Job{okJob("", time.Hour)}}, []string{"a job has no name"}},
