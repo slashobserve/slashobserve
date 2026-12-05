@@ -54,7 +54,7 @@
 
 ## Folders in SQL
 
-- `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the current workspace's General, so a workspace needs its General folder made with it.
+- `dashboards.folder_id` defaults to General through `general_folder_id()`, which reads only the statement's workspace's General (the first workspace's on the owner path), so a workspace needs its General folder made with it.
 - The `users_personal_folder` trigger makes the person's personal folder in the workspace of the statement (the first workspace on the owner path), so a person joining another workspace needs theirs made then.
   `users_personal_folder_contents` with `ON DELETE CASCADE` removes the contents of the person's personal folders, and a trigger on the pooled path sees only one workspace, so removing a person runs on the owner path (`InOwnerTx`).
 - Folders sort by `(NOT personal, general, lower(title), id)` in `FolderFacts`, `ListFolderDetails`, `ListDashboardsByFolder` and `folderCursor`; change them together.

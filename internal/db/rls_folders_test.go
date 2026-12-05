@@ -64,6 +64,13 @@ func TestFoldersOfTwoWorkspacesStayApart(t *testing.T) {
 	if err := general(w.b); err != nil {
 		t.Errorf("workspace B makes its General folder: %v", err)
 	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE id = general_folder_id()`); got != workspace.DefaultID {
+		t.Errorf("general_folder_id() on the owner path picked the General of %s, want the default workspace's", got)
+	}
+	var inB string
+	if err := db.ScopedPool(raw.DB).QueryRow(w.b, `SELECT workspace_id::text FROM folders WHERE id = general_folder_id()`).Scan(&inB); err != nil || inB != w.bID {
+		t.Errorf("general_folder_id() in workspace B = %q, %v, want B's own", inB, err)
+	}
 }
 
 func TestEachPersonHasOnePersonalFolderForEachWorkspace(t *testing.T) {
@@ -221,11 +228,16 @@ func TestTakingTheFolderMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testi
 	if err := savedSearchIn(w.b, raw.DB, opsB.ID, w.user); err != nil {
 		t.Fatal(err)
 	}
+	raw.Exec(t, `INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+		VALUES ('In B', $1, 1, 'user', gen_random_uuid(), 'Seed', 'direct')`, opsB.ID)
 	if err := db.MigrateDownTo(t.Context(), raw.DB, 21); err != nil {
 		t.Fatal(err)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE title = 'Ops'`); n != 1 {
 		t.Errorf("%d Ops folders after the way back, want only the default workspace's", n)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM dashboards WHERE title = 'In B'`); n != 0 {
+		t.Errorf("%d dashboards of the other workspace after the way back, want none", n)
 	}
 	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM saved_searches`); n != 0 {
 		t.Errorf("%d saved searches after the way back, want only the default workspace's none", n)
