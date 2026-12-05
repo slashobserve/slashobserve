@@ -47,6 +47,9 @@
         "model": {
           "type": "string"
         },
+        "effort": {
+          "type": "string"
+        },
         "input_tokens": {
           "type": "integer",
           "minimum": 0

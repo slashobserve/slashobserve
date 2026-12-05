@@ -824,6 +824,68 @@ describe("an investigation", () => {
   })
 })
 
+describe("the model and effort of a claimed run", () => {
+  it("builds the session from them and reports them in usage", async () => {
+    const claim = saving("create_dashboard")
+    const { make } = scripted([{ calls: [["create_dashboard"]] }])
+    const built: Array<[string, string]> = []
+    const perRun: SessionFactory = (settings, start, signal) => {
+      built.push([settings.model, settings.effort])
+      return make(settings, start, signal)
+    }
+    await runLoop(
+      claim,
+      {
+        ...claimed("p"),
+        model: {
+          ...claimed("p").model,
+          provider: "anthropic",
+          model: "claude-haiku-5-5",
+          effort: "low",
+        },
+      },
+      perRun,
+      new AbortController().signal,
+      options
+    )
+    expect(built).toEqual([["claude-haiku-5-5", "low"]])
+    expect(lastUsage(claim)).toMatchObject({
+      provider: "anthropic",
+      model: "claude-haiku-5-5",
+      effort: "low",
+    })
+  })
+
+  it("reports no effort when the claimed run has none", async () => {
+    const claim = await play(saving("create_dashboard"), "create happy path")
+    expect(lastUsage(claim).effort).toBeUndefined()
+  })
+
+  it("plays a replay run the same whatever model and effort it carries", async () => {
+    const claim = saving("create_dashboard")
+    await runLoop(
+      claim,
+      {
+        ...claimed("create happy path"),
+        model: {
+          ...claimed("create happy path").model,
+          model: "any-model",
+          effort: "high",
+        },
+      },
+      factory,
+      new AbortController().signal,
+      options
+    )
+    expect(outcome(claim)).toEqual([{ attempt: 1, outcome: "succeeded" }])
+    expect(lastUsage(claim)).toMatchObject({
+      provider: "replay",
+      model: "any-model",
+      effort: "high",
+    })
+  })
+})
+
 describe("the run's usage", () => {
   it("adds every turn's tokens, a failed call's spend and its retries", async () => {
     const spent = new CallError("anthropic", "call_timeout")

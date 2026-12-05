@@ -287,6 +287,7 @@ export type HypothesisInput = z.infer<typeof hypothesisInput>
 export const usage = z.strictObject({
   provider: z.string(),
   model: z.string(),
+  effort: z.string().optional(),
   input_tokens: count,
   output_tokens: count,
   cache_read_tokens: count,
