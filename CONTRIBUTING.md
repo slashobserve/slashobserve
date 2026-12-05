@@ -55,6 +55,7 @@ A change to how the Grafana importer converts a dashboard needs `make golden`; r
 - A user-visible change updates the page under `docs/` that describes it, in the same pull request.
   Docs pages have `title` and `description` front matter, no `#` heading, and one sentence per line.
 - Write plain prose, and use a plain dash instead of an em dash.
+- Core never imports `ee/`, and the public repository never contains it; [Open-core rules](docs/contributing/open-core.md) lists the guards.
 
 ## Send a pull request
 

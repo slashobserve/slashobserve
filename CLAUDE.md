@@ -125,7 +125,12 @@ Claude Code loads a subdirectory `CLAUDE.md` only when it reads a file there.
   `update_panels` and the panel patch route check only changed items, unless the default `time` changes.
   The agent never deletes an unverified panel unless asked.
 - `imports.original` (the Grafana JSON) is never returned by the API or shown to the agent.
-- Anything Enterprise extends goes behind an interface in `pkg/extension`; core never imports Enterprise code.
+- Anything Enterprise extends goes behind an interface in `pkg/extension`; core never imports `ee/` (depguard in `.golangci.yaml`, `no-restricted-imports` in the web and harness ESLint configs).
+- The public repository never contains `ee/`; the `changes` job in `ci.yml` fails when it does.
+- Extra migrations live in their own set and table, and name their tables with the set's prefix.
+- A seam has an open-source default and a test adapter in upstream CI.
+- A core change the fork needs lands upstream first; `scripts/fork-drift.sh` fails in the fork when a file outside `ee/` and `.github/workflows/ee-*` differs from upstream.
+- Details: `docs/contributing/open-core.md`.
 - `razorpay/slashdocs` is a reference: never import it or copy whole files, and credit verbatim snippets in `NOTICE` (MIT).
 
 ## Workflow

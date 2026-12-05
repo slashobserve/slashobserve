@@ -38,6 +38,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Refuse an ee folder in the public repository
+        if: github.repository == 'slashobserve/slashobserve'
+        run: |
+          if [[ -e ee ]]; then
+            echo "::error::ee/ exists; Enterprise code never belongs in the public repository"
+            exit 1
+          fi
+
       - name: Decide which job groups the changed files need
         id: groups
         shell: bash

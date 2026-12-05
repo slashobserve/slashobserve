@@ -14,6 +14,18 @@ export default defineConfig([
       },
     },
     rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/ee", "**/ee/**"],
+              message:
+                "Core never imports Enterprise code from ee/; an edition extends core only through the server's pkg/extension.",
+            },
+          ],
+        },
+      ],
       "@typescript-eslint/restrict-template-expressions": [
         "error",
         { allowNumber: true },
@@ -36,5 +48,19 @@ export default defineConfig([
   {
     files: ["**/*.js"],
     extends: [js.configs.recommended],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/ee", "**/ee/**"],
+              message:
+                "Core never imports Enterprise code from ee/; an edition extends core only through the server's pkg/extension.",
+            },
+          ],
+        },
+      ],
+    },
   },
 ])

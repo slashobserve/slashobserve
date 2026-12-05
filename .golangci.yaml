@@ -6,6 +6,7 @@ linters:
     - asciicheck
     - bodyclose
     - copyloopvar
+    - depguard
     - errcheck
     - errorlint
     - gocritic
@@ -20,6 +21,14 @@ linters:
     - staticcheck
     - unused
   settings:
+    depguard:
+      rules:
+        core-never-imports-enterprise:
+          deny:
+            - pkg: github.com/slashobserve/slashobserve/ee$
+              desc: Core never imports Enterprise code; put the seam in pkg/extension.
+            - pkg: github.com/slashobserve/slashobserve/ee/
+              desc: Core never imports Enterprise code; put the seam in pkg/extension.
     misspell:
       ignore-rules:
         - andd
@@ -55,6 +64,10 @@ linters:
       - path-except: ^(internal|cmd|pkg)/
         linters:
           - sloglint
+      - path: ^ee/
+        linters:
+          - depguard
+        text: core-never-imports-enterprise
 
 formatters:
   enable:
