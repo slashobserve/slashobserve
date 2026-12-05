@@ -74,6 +74,11 @@ func WithScope(ctx context.Context, scope Scope) context.Context {
 
 type agentKey struct{}
 
+func AgentScopeOf(ctx context.Context) (AgentScope, bool) {
+	agent, ok := ctx.Value(agentKey{}).(AgentScope)
+	return agent, ok
+}
+
 func WithAgent(ctx context.Context, agent AgentScope) context.Context {
 	return context.WithValue(ctx, agentKey{}, agent)
 }
@@ -292,7 +297,7 @@ func (s *Service) startScope(ctx context.Context, by auth.Principal, req StartRe
 		}
 		scope.Services = services
 	}
-	if agent, ok := ctx.Value(agentKey{}).(AgentScope); ok {
+	if agent, ok := AgentScopeOf(ctx); ok {
 		scope.Agent = &agent
 	}
 	return WithScope(ctx, scope), nil
