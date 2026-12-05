@@ -1,0 +1,74 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestSavedAgents(t *testing.T) {
+	t.Parallel()
+	agent := func(fields string) string {
+		return `{"id":"` + id1 + `","name":"Checkout","state":"active","owner":{"kind":"service_account","id":"` + id2 + `","name":"bot"},"instructions":"Watch it","datasource_uids":["loki"],"folder_ids":[],"tools":["query_range"],"model":null,"effort":null,"cost_cap_usd":1.5,"observation_id":"` + id2 + `","updated_at":"` + at1 + `"` + fields + `}`
+	}
+	post := func(verb string) call {
+		return call{req: "POST saved-agents/" + id1 + "/" + verb, body: `{}`, reply: agent("")}
+	}
+	file := filepath.Join(t.TempDir(), "instructions.md")
+	if err := os.WriteFile(file, []byte("  Watch checkout\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runCases(t, []cliCase{
+		{
+			name:  "list prints the saved agents",
+			args:  []string{"agents", "list", "--state", "active", "--limit", "1"},
+			calls: []call{{req: "GET saved-agents?limit=1&state=active", reply: `{"saved_agents":[` + agent("") + `],"next_cursor":"n"}`}},
+			out:   tab("ID\tNAME\tOWNER\tSTATE\tUPDATED", id1+"\tCheckout\tbot\tactive\t2026-01-02T03:04Z"),
+			err:   "Showing 1, and more exist. More: --cursor n, or --all for every page.\n",
+		},
+		{name: "list refuses an unknown state", args: []string{"agents", "list", "--state", "x"}, code: 2, err: "--state must be active, paused or stopped_lost_access, not \"x\"\n"},
+		{name: "list refuses a bad limit", args: []string{"agents", "list", "--limit", "101"}, code: 2, err: "--limit must be 1 to 100\n"},
+		{name: "list needs a key", bare: true, args: []string{"--server", "{server}", "agents", "list"}, code: 1, err: msgSignIn + "\n"},
+		{
+			name: "get shows the agent and its runs",
+			args: []string{"agents", "get", id1},
+			calls: []call{{req: "GET saved-agents/" + id1, reply: agent(`,"runs":[{"id":"` + id2 + `","state":"failed","created_at":"` + at1 + `","failure_code":"saved_agent_refused"}]`)}},
+			out: id1 + "  Checkout  active\nowner: bot\ninstructions: Watch it\ndatasources: loki\nfolders: everything the owner can read\ntools: query_range\nmodel: -  effort: -  budget per run: $1.50\nobservation: " + id2 + "\n" +
+				tab("RUN\tSTATE\tSTARTED\tFAILURE", id2+"\tfailed\t2026-01-02T03:04Z\tsaved_agent_refused"),
+		},
+		{name: "get refuses a bad id", args: []string{"agents", "get", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "get reports a missing agent", args: []string{"agents", "get", id1}, calls: []call{{req: "GET saved-agents/" + id1, status: 404, reply: notFound}}, code: 1, err: "not found (not_found)\n"},
+		{
+			name:  "create saves an agent",
+			args:  []string{"agents", "create", "--name", "Checkout", "--instructions", "Watch it", "--datasource", "loki", "--tool", "query_range", "--tool", "list_dashboards", "--budget", "2"},
+			calls: []call{{req: "POST saved-agents", body: `{"name":"Checkout","instructions":"Watch it","datasource_uids":["loki"],"tools":["query_range","list_dashboards"],"cost_cap_usd":2}`, status: 201, reply: agent("")}},
+			out:   "Checkout\n",
+			err:   "Saved agent " + id1 + "\n",
+		},
+		{
+			name:  "create reads the instructions from a file",
+			args:  []string{"agents", "create", "--name", "Checkout", "--instructions-file", file},
+			calls: []call{{req: "POST saved-agents", body: `{"name":"Checkout","instructions":"Watch checkout"}`, status: 201, reply: agent("")}},
+			out:   "Checkout\n",
+			err:   "Saved agent " + id1 + "\n",
+		},
+		{name: "create needs a name", args: []string{"agents", "create", "--instructions", "x"}, code: 2, err: "--name <name> is required\n"},
+		{name: "create needs instructions", args: []string{"agents", "create", "--name", "n"}, code: 2, err: "--instructions <text> or --instructions-file <path> is required\n"},
+		{name: "create refuses both instruction sources", args: []string{"agents", "create", "--name", "n", "--instructions", "x", "--instructions-file", file}, code: 2, err: "--instructions and --instructions-file exclude each other\n"},
+		{name: "create refuses a missing file", args: []string{"agents", "create", "--name", "n", "--instructions-file", file + ".none"}, code: 2, err: "cannot read the instructions: open " + file + ".none: no such file or directory\n"},
+		{name: "create reports a refused agent", args: []string{"agents", "create", "--name", "n", "--instructions", "x"}, calls: []call{{req: "POST saved-agents", body: `{"name":"n","instructions":"x"}`, status: 422, reply: `{"error":"a saved agent named \"n\" already exists","code":"saved_agent_name_taken"}`}}, code: 1, err: "a saved agent named \"n\" already exists (saved_agent_name_taken)\n"},
+		{name: "update sends only what changed", args: []string{"agents", "update", id1, "--budget", "5", "--model", "", "--tool", "query_range"}, calls: []call{{req: "PATCH saved-agents/" + id1, body: `{"cost_cap_usd":5,"model":"","tools":["query_range"]}`, reply: agent("")}}, out: "Updated saved agent " + id1 + "\n"},
+		{name: "update clears a list", args: []string{"--json", "agents", "update", id1, "--folder", ""}, calls: []call{{req: "PATCH saved-agents/" + id1, body: `{"folder_ids":[]}`, reply: agent("")}}, out: "{reply:0}\n"},
+		{name: "update needs a change", args: []string{"agents", "update", id1}, code: 2, err: "give at least one field to change, such as --name, --instructions, --tool or --budget\n"},
+		{name: "update refuses a bad id", args: []string{"agents", "update", "x", "--name", "n"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "pause pauses it", args: []string{"agents", "pause", id1}, calls: []call{post("pause")}, out: "Paused saved agent " + id1 + "\n"},
+		{name: "resume resumes it", args: []string{"agents", "resume", id1}, calls: []call{post("resume")}, out: "Resumed saved agent " + id1 + "\n"},
+		{name: "pause reports a refusal", args: []string{"agents", "pause", id1}, calls: []call{{req: "POST saved-agents/" + id1 + "/pause", body: `{}`, status: 409, reply: `{"error":"pause is not allowed while the saved agent is paused","code":"invalid_transition"}`}}, code: 1, err: "pause is not allowed while the saved agent is paused (invalid_transition)\n"},
+		{name: "pause refuses a bad id", args: []string{"agents", "pause", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+		{name: "run starts a run and prints its id", args: []string{"agents", "run", id1}, calls: []call{{req: "POST saved-agents/" + id1 + "/run", body: `{}`, status: 202, reply: `{"run_id":"` + id2 + `","state":"queued"}`}}, out: id2 + "\n", err: "Started run " + id2 + "\n"},
+		{name: "run reports a stopped agent", args: []string{"agents", "run", id1}, calls: []call{{req: "POST saved-agents/" + id1 + "/run", body: `{}`, status: 409, reply: `{"error":"Checkout is stopped","code":"saved_agent_stopped"}`}}, code: 1, err: "Checkout is stopped (saved_agent_stopped)\n"},
+		{name: "delete deletes it", args: []string{"agents", "delete", id1}, calls: []call{{req: "DELETE saved-agents/" + id1, status: 204}}, out: "Deleted saved agent " + id1 + "\n"},
+		{name: "delete --json prints nothing", args: []string{"--json", "agents", "delete", id1}, calls: []call{{req: "DELETE saved-agents/" + id1, status: 204}}},
+		{name: "delete refuses a bad id", args: []string{"agents", "delete", "x"}, code: 2, err: "\"x\" is not a valid id\n"},
+	})
+}

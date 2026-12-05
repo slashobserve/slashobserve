@@ -1,0 +1,371 @@
+saved-agents:
+  get:
+    operationId: listSavedAgents
+    x-audit: { none: "list read; lists are not recorded" }
+    x-surfaces:
+      mcp: [list_saved_agents]
+      cli: [observe agents list]
+    summary: List the saved agents the caller can see, most recently changed first.
+    description: >-
+      Lists the saved agents the caller owns, every saved agent for an Admin, and the agents whose observation the caller can view, newest `updated_at` first.
+      `state` keeps only the agents in one state.
+      The list leaves `runs` null; read one agent for its last runs.
+    parameters:
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [active, paused, stopped_lost_access]
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        description: The `next_cursor` of the previous page.
+        schema:
+          type: string
+    responses:
+      "200":
+        description: One page of saved agents.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentList"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  post:
+    operationId: createSavedAgent
+    x-audit: { action: saved_agent.create, target: { kind: saved_agent } }
+    x-surfaces:
+      mcp: [create_saved_agent]
+      cli: [observe agents create]
+    summary: Save an agent that watches part of your data and runs when someone presses Run now.
+    description: >-
+      Needs the Editor role.
+      The caller becomes the owner, so a person owns the agent they save and a service-account key owns the agent it saves.
+      Saving creates exactly one observation named after the agent; the agent's findings land there, and it follows the rules of every observation.
+      `datasource_uids` and `folder_ids` narrow what its runs may read and must be readable by the owner (422 `scope_not_readable`); both empty means everything the owner can read.
+      `tools` is the list of tools its runs may call besides `save_finding`, `note_hypotheses` and `list_more_tools`; each must be an investigation tool the owner may call (422 `tool_not_allowed`), and the MCP source tools need a source open to the owner.
+      `model` and `effort` are checked like a run's (400 `model_not_allowed`, `effort_not_allowed`).
+      `cost_cap_usd` caps what one run may cost and defaults to 1; the server's own limit still applies.
+      `tell_user_ids` and `tell_team_ids` name who the agent's findings are for; they are stored and shown, and nothing is sent yet.
+      A name already used by another saved agent, ignoring case, answers 422 `saved_agent_name_taken`; any other broken field answers 422 `invalid_saved_agent`.
+      The agent starts `active` with the activation `manual`: it runs only when someone presses Run now.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/CreateSavedAgentRequest"
+    responses:
+      "201":
+        description: The saved agent.
+        headers:
+          Location:
+            description: The path of the saved agent.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: A field breaks a rule (`invalid_saved_agent`), the name is taken (`saved_agent_name_taken`), the scope is not readable by the owner (`scope_not_readable`) or a tool is not allowed (`tool_not_allowed`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agent-tools:
+  get:
+    operationId: listSavedAgentTools
+    x-audit: { none: "read; lists are not recorded" }
+    summary: List the tools a saved agent of the caller may be given.
+    description: >-
+      The investigation tools the caller, as the owner of a new agent, may put on its tool list, with what each does.
+      The MCP source tools appear only while a source is open to the caller.
+    responses:
+      "200":
+        description: The tools.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentTools"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  get:
+    operationId: getSavedAgent
+    x-audit: { none: "read; only dashboard, observation and public link views are recorded" }
+    x-surfaces:
+      mcp: [get_saved_agent]
+      cli: [observe agents get]
+    summary: Read one saved agent with its last runs.
+    description: >-
+      Open to the owner, Admins and anyone who can view the agent's observation.
+      `runs` holds the agent's last 10 runs, newest first, for the owner and Admins and is null for everyone else.
+      `observation_id` is null when the agent's observation was deleted; Run now makes it again.
+    responses:
+      "200":
+        description: The saved agent.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  patch:
+    operationId: updateSavedAgent
+    x-audit: { action: saved_agent.update, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [update_saved_agent]
+      cli: [observe agents update]
+    summary: Change a saved agent.
+    description: >-
+      Open to the owner and Admins, in any state.
+      A field that is sent replaces the saved value whole, a field left out keeps it, and an empty `model` or `effort` clears it.
+      Only the fields that changed are checked again, against the owner: scope, tools, and model and effort, with the codes of a save.
+      A rename renames the agent's observation too.
+      A body with no field answers 400.
+      Changing a stopped agent does not start it; resume it.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../openapi.yaml#/components/schemas/UpdateSavedAgentRequest"
+    responses:
+      "200":
+        description: The saved agent as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "413":
+        $ref: "../openapi.yaml#/components/responses/TooLarge"
+      "422":
+        description: A field breaks a rule, the name is taken, the scope is not readable by the owner or a tool is not allowed, with the codes of a save.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+  delete:
+    operationId: deleteSavedAgent
+    x-audit: { action: saved_agent.delete, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      cli: [observe agents delete]
+    summary: Delete a saved agent.
+    description: >-
+      Open to the owner and Admins, in any state.
+      The agent's observation and its findings stay.
+      Runs already queued for the agent end as failed with `saved_agent_refused` when a worker claims them.
+    responses:
+      "204":
+        description: The saved agent is gone.
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-pause:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: pauseSavedAgent
+    x-audit: { action: saved_agent.pause, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [pause_saved_agent]
+      cli: [observe agents pause]
+    summary: Pause an active saved agent.
+    description: >-
+      Open to the owner and Admins.
+      A paused agent refuses Run now, and a run already queued for it ends as failed with `saved_agent_refused` when a worker claims it.
+    responses:
+      "200":
+        description: The paused saved agent.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The action is not allowed in the agent's state (`invalid_transition`).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+                - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-resume:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: resumeSavedAgent
+    x-audit: { action: saved_agent.resume, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [resume_saved_agent]
+      cli: [observe agents resume]
+    summary: Resume a paused or stopped saved agent.
+    description: >-
+      Open to the owner and Admins.
+      The scope is checked again against the owner first, so an agent whose owner still cannot read it answers 422 `scope_not_readable` and stays stopped.
+    responses:
+      "200":
+        description: The active saved agent.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgent"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The action is not allowed in the agent's state (`invalid_transition`).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+                - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
+      "422":
+        description: The owner can no longer read part of the scope (`scope_not_readable`).
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"
+saved-agents-id-run:
+  parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  post:
+    operationId: runSavedAgent
+    x-audit: { action: saved_agent.run, target: { kind: saved_agent, id: path.id } }
+    x-surfaces:
+      mcp: [run_saved_agent]
+      cli: [observe agents run]
+    summary: Run a saved agent now.
+    description: >-
+      Open to the owner and Admins while the agent is `active`.
+      Starts an investigation as the owner with the agent's instructions, datasource scope, model and effort; its tool list, folder scope and cost cap hold for the run, and the finding lands in the agent's observation.
+      The run is an ordinary request: follow it with `GET /observe/{id}` and the run record names the saved agent it ran for.
+      If the owner can no longer read something in the scope the agent moves to `stopped_lost_access` and this answers 409 `saved_agent_stopped` without starting a run.
+      The refusals of `POST /observe` apply too: 429 `too_many_requests` or `agent_busy`, and 503 `agent_unavailable` when no model is set up.
+    responses:
+      "202":
+        description: The run was queued.
+        headers:
+          Location:
+            description: The path of the run.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/SavedAgentStarted"
+      "400":
+        $ref: "../openapi.yaml#/components/responses/BadRequest"
+      "401":
+        $ref: "../openapi.yaml#/components/responses/Unauthorized"
+      "403":
+        $ref: "../openapi.yaml#/components/responses/Forbidden"
+      "404":
+        $ref: "../openapi.yaml#/components/responses/NotFound"
+      "409":
+        description: The agent is not active (`invalid_transition`) or its owner lost access and it was just stopped (`saved_agent_stopped`).
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "../openapi.yaml#/components/schemas/Error"
+                - $ref: "../openapi.yaml#/components/schemas/InvalidTransition"
+      "429":
+        description: Too many requests are running or waiting.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "503":
+        description: The built-in agent has no model set up.
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/Error"
+      "500":
+        $ref: "../openapi.yaml#/components/responses/Internal"

@@ -224,6 +224,16 @@ const schemaShareTargetList = z.strictObject({ targets: z.array(z.strictObject({
 const schemaSharePreview = z.strictObject({ run_id: z.string(), finding_id: z.string(), question: z.string(), from: z.string(), to: z.string(), as_of: z.nullable(z.string()), target: z.strictObject({ kind: z.enum(["dashboard","observation"]), id: z.string(), thread_id: z.nullable(z.string()), new_thread: z.boolean(), on_the_page: z.boolean() }), shared: z.strictObject({ title: z.string(), lead: z.string(), claims: z.array(schemaFindingClaim), evidence: z.array(z.strictObject({ id: z.string(), title: z.string(), datasources: z.array(z.string()), from: z.string(), to: z.string() })), checked: z.array(z.string()), checked_datasources: z.array(schemaFindingCheckedDatasource), not_checked: z.array(schemaFindingNotChecked) }), not_shared: z.array(z.enum(["chat","steps","ledger","unverified","usage"])), restricted: z.nullable(z.strictObject({ code: z.enum(["restricted_content","restricted_answer"]), run_read: z.boolean(), datasources: z.array(z.string()), evidence: z.array(z.string()), refused: z.boolean(), readers_without_access: z.number() })) })
 const schemaFindingEnvelope = z.strictObject({ finding: schemaFinding, folder: z.nullable(schemaDashboardFolder), permissions: schemaPermissions })
 const schemaSavedSearchFilters = z.strictObject({ columns: z.exactOptional(z.array(z.string())), service: z.exactOptional(z.string()), span: z.exactOptional(z.string()), min: z.exactOptional(z.string()), max: z.exactOptional(z.string()), errors: z.exactOptional(z.boolean()), mode: z.exactOptional(z.enum(["graph","table"])) })
+const schemaSavedAgentPerson = z.strictObject({ id: z.string(), name: z.string() })
+const schemaSavedAgentOwner = z.strictObject({ kind: z.enum(["user","service_account"]), id: z.string(), name: z.string() })
+const schemaSavedAgentRun = z.strictObject({ id: z.string(), state: z.enum(["queued","running","canceling","succeeded","failed","canceled"]), created_at: z.string(), finished_at: z.nullable(z.string()), failure_code: z.nullable(z.string()) })
+const schemaSavedAgent = z.strictObject({ id: z.string(), name: z.string(), owner: schemaSavedAgentOwner, instructions: z.string(), datasource_uids: z.array(z.string()), folder_ids: z.array(z.string()), tools: z.array(z.string()), tell: z.strictObject({ users: z.array(schemaSavedAgentPerson), teams: z.array(schemaSavedAgentPerson) }), model: z.nullable(z.string()), effort: z.nullable(z.string()), activation: z.literal("manual"), cost_cap_usd: z.number(), state: z.enum(["active","paused","stopped_lost_access"]), observation_id: z.nullable(z.string()), allowed_actions: z.array(z.enum(["update","pause","resume","run","delete"])), runs: z.nullable(z.array(schemaSavedAgentRun)), created_at: z.string(), updated_at: z.string() })
+const schemaSavedAgentList = z.strictObject({ saved_agents: z.array(schemaSavedAgent), next_cursor: z.nullable(z.string()) })
+const schemaCreateSavedAgentRequest = z.strictObject({ name: z.string(), instructions: z.string(), datasource_uids: z.exactOptional(z.array(z.string())), folder_ids: z.exactOptional(z.array(z.string())), tools: z.exactOptional(z.array(z.string())), tell_user_ids: z.exactOptional(z.array(z.string())), tell_team_ids: z.exactOptional(z.array(z.string())), model: z.exactOptional(z.string()), effort: z.exactOptional(z.string()), cost_cap_usd: z.exactOptional(z.number()) })
+const schemaUpdateSavedAgentRequest = z.strictObject({ name: z.exactOptional(z.string()), instructions: z.exactOptional(z.string()), datasource_uids: z.exactOptional(z.array(z.string())), folder_ids: z.exactOptional(z.array(z.string())), tools: z.exactOptional(z.array(z.string())), tell_user_ids: z.exactOptional(z.array(z.string())), tell_team_ids: z.exactOptional(z.array(z.string())), model: z.exactOptional(z.string()), effort: z.exactOptional(z.string()), cost_cap_usd: z.exactOptional(z.number()) })
+const schemaSavedAgentStarted = z.strictObject({ run_id: z.string(), state: z.enum(["queued","running","canceling","succeeded","failed","canceled"]) })
+const schemaSavedAgentTool = z.strictObject({ name: z.string(), description: z.string() })
+const schemaSavedAgentTools = z.strictObject({ tools: z.array(schemaSavedAgentTool) })
 const schemaSavedSearch = z.strictObject({ id: z.string(), kind: z.enum(["logs","traces","metrics"]), title: z.string(), datasource_uid: z.string(), query: z.nullable(z.string()), filters: schemaSavedSearchFilters, from: z.string(), to: z.string(), folder: schemaDashboardFolder, permissions: schemaPermissions, actor: schemaActor, created_at: z.string(), updated_at: z.string(), url: z.string() })
 const schemaSavedSearchReplayed = z.strictObject({ id: z.string(), kind: z.enum(["logs","traces","metrics"]), title: z.string(), datasource_uid: z.string(), query: z.nullable(z.string()), filters: schemaSavedSearchFilters, from: z.string(), to: z.string(), folder: schemaDashboardFolder, permissions: schemaPermissions, actor: schemaActor, created_at: z.string(), updated_at: z.string(), url: z.string(), replayed: z.boolean() })
 const schemaSavedSearchList = z.strictObject({ saved_searches: z.array(schemaSavedSearch), next_cursor: z.nullable(z.string()) })
@@ -566,6 +576,16 @@ export const componentSchemas = {
   SharePreview: schemaSharePreview,
   FindingEnvelope: schemaFindingEnvelope,
   SavedSearchFilters: schemaSavedSearchFilters,
+  SavedAgentPerson: schemaSavedAgentPerson,
+  SavedAgentOwner: schemaSavedAgentOwner,
+  SavedAgentRun: schemaSavedAgentRun,
+  SavedAgent: schemaSavedAgent,
+  SavedAgentList: schemaSavedAgentList,
+  CreateSavedAgentRequest: schemaCreateSavedAgentRequest,
+  UpdateSavedAgentRequest: schemaUpdateSavedAgentRequest,
+  SavedAgentStarted: schemaSavedAgentStarted,
+  SavedAgentTool: schemaSavedAgentTool,
+  SavedAgentTools: schemaSavedAgentTools,
   SavedSearch: schemaSavedSearch,
   SavedSearchReplayed: schemaSavedSearchReplayed,
   SavedSearchList: schemaSavedSearchList,
@@ -848,6 +868,12 @@ export const responseSchemas = {
   "/observations/{id}/rcas/{revision}": { get: { 200: z.strictObject({ rca: schemaObservationRCA }), 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaRCARefusal, schemaError]), 500: schemaError } },
   "/observations/{id}/rcas/{revision}/public-links": { get: { 200: z.strictObject({ public_links: z.array(schemaRCAPublicLink) }), 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, post: { 201: schemaCreatedRCAPublicLink, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/observations/{id}/public-links/{link_id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError } },
+  "/saved-agents": { get: { 200: schemaSavedAgentList, 400: schemaError, 401: schemaError, 500: schemaError }, post: { 201: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
+  "/saved-agent-tools": { get: { 200: schemaSavedAgentTools, 401: schemaError, 500: schemaError } },
+  "/saved-agents/{id}": { get: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 413: schemaError, 422: schemaError, 500: schemaError } },
+  "/saved-agents/{id}/pause": { post: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 500: schemaError } },
+  "/saved-agents/{id}/resume": { post: { 200: schemaSavedAgent, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 422: schemaError, 500: schemaError } },
+  "/saved-agents/{id}/run": { post: { 202: schemaSavedAgentStarted, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaInvalidTransition]), 429: schemaError, 500: schemaError, 503: schemaError } },
   "/saved-searches": { get: { 200: schemaSavedSearchList, 400: schemaError, 401: schemaError, 404: schemaError, 500: schemaError }, post: { 200: schemaSavedSearchReplayed, 201: schemaSavedSearch, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: schemaRestrictedContentError, 413: schemaError, 422: schemaError, 500: schemaError } },
   "/saved-searches/{id}": { delete: { 204: null, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 500: schemaError }, patch: { 200: schemaSavedSearch, 400: schemaError, 401: schemaError, 403: schemaError, 404: schemaError, 409: z.union([schemaError, schemaRestrictedContentError]), 413: schemaError, 422: schemaError, 500: schemaError } },
   "/news": { get: { 200: schemaNewsFeed, 400: schemaError, 401: schemaError, 403: schemaError, 500: schemaError, 502: schemaError } },
