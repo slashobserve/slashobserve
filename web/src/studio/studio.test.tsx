@@ -1,0 +1,312 @@
+import { screen, waitFor, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { componentSchemas } from "@/api/schema.zod.gen"
+import { fixture } from "@/test/api-fixtures"
+import { must } from "@/test/must"
+import { asRole, problem, renderApp, type Routes } from "@/test/web-app"
+
+const agentId = "0a1b2c3d-0000-4000-8000-0000000000c1"
+const runId = "0a1b2c3d-0000-4000-8000-0000000000d1"
+const observationId = "0a1b2c3d-0000-4000-8000-0000000000e1"
+
+function savedAgent(patch: Record<string, unknown> = {}) {
+  return fixture(componentSchemas.SavedAgent, {
+    id: agentId,
+    name: "Checkout watcher",
+    owner: { kind: "user", id: "u1", name: "Ada Lovelace" },
+    instructions: "Watch checkout for errors.",
+    datasource_uids: [],
+    folder_ids: [],
+    tools: ["query_range"],
+    tell: { users: [], teams: [] },
+    model: null,
+    effort: null,
+    activation: "manual",
+    cost_cap_usd: 1.5,
+    state: "active",
+    observation_id: observationId,
+    allowed_actions: ["update", "pause", "run", "delete"],
+    runs: null,
+    ...patch,
+  })
+}
+
+const tools = {
+  tools: [
+    { name: "query_range", description: "Read a metric over time" },
+    { name: "search_logs", description: "Search logs" },
+  ],
+}
+
+function app(url: string, routes: Routes = {}, role = asRole("editor")) {
+  return renderApp(url, {
+    principal: role,
+    routes: { "GET /saved-agent-tools": tools, ...routes },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("Saved agents tab", () => {
+  it("is the first tab and lists agents with a Run now button", async () => {
+    const { user, calls } = app("/agents", {
+      "GET /saved-agents": {
+        saved_agents: [
+          savedAgent(),
+          savedAgent({
+            id: "0a1b2c3d-0000-4000-8000-0000000000c2",
+            name: "Cart",
+            state: "stopped_lost_access",
+            allowed_actions: ["update", "resume", "delete"],
+          }),
+        ],
+        next_cursor: null,
+      },
+      [`POST /saved-agents/${agentId}/run`]: {
+        run_id: runId,
+        state: "queued",
+      },
+    })
+    const tabs = await screen.findAllByRole("tab")
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Saved agents",
+      "Observe Agent",
+      "Connected agents",
+      "Service accounts",
+    ])
+    const grid = await screen.findByRole("grid", { name: "Saved agents" })
+    expect(
+      within(grid).getByRole("link", { name: "Checkout watcher" })
+    ).toHaveAttribute("href", `/agents/saved/${agentId}`)
+    expect(within(grid).getAllByText("Acts as Ada Lovelace")).toHaveLength(2)
+    expect(within(grid).getByText("Active")).toBeInTheDocument()
+    expect(
+      within(grid).getByText("Stopped: owner lost access")
+    ).toBeInTheDocument()
+    expect(
+      within(grid).getAllByRole("button", { name: /Run .* now/ })
+    ).toHaveLength(1)
+    await user.click(
+      within(grid).getByRole("button", { name: "Run Checkout watcher now" })
+    )
+    await waitFor(() => {
+      expect(calls("POST", `/saved-agents/${agentId}/run`)).toHaveLength(1)
+    })
+  })
+
+  it("invites an Editor to save the first agent", async () => {
+    app("/agents", {
+      "GET /saved-agents": { saved_agents: [], next_cursor: null },
+    })
+    expect(await screen.findByText("No saved agents yet")).toBeInTheDocument()
+    expect(
+      screen.getAllByRole("link", { name: "New agent" })[0]
+    ).toHaveAttribute("href", "/agents/new")
+  })
+
+  it("offers a Viewer no New agent link", async () => {
+    app(
+      "/agents",
+      { "GET /saved-agents": { saved_agents: [], next_cursor: null } },
+      asRole("viewer")
+    )
+    await screen.findByText("No saved agents yet")
+    expect(
+      screen.queryByRole("link", { name: "New agent" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("offers a retry when the agents cannot be loaded", async () => {
+    app("/agents", { "GET /saved-agents": problem(500, "internal", "Down") })
+    expect(
+      await screen.findByText("Could not load the saved agents")
+    ).toBeInTheDocument()
+  })
+})
+
+describe("Saved agent page", () => {
+  it("shows the agent, its last runs and its actions", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        runs: [
+          {
+            id: runId,
+            state: "failed",
+            created_at: "2026-12-04T10:00:00Z",
+            finished_at: "2026-12-04T10:01:00Z",
+            failure_code: "saved_agent_refused",
+          },
+        ],
+      }),
+      [`POST /saved-agents/${agentId}/pause`]: savedAgent({ state: "paused" }),
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Checkout watcher" })
+    ).toBeInTheDocument()
+    expect(screen.getByText("Watch checkout for errors.")).toBeInTheDocument()
+    expect(screen.getByText("Acts as Ada Lovelace")).toBeInTheDocument()
+    expect(screen.getByText("At most $1.50 a run.")).toBeInTheDocument()
+    expect(screen.getByText("query_range")).toBeInTheDocument()
+    expect(
+      screen.getByText("Refused: the agent was paused or stopped")
+    ).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Open run" })).toHaveAttribute(
+      "href",
+      `/c/${runId}`
+    )
+    expect(
+      screen.getByRole("link", { name: "Checkout watcher" })
+    ).toHaveAttribute("href", `/o/${observationId}`)
+    expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Pause" }))
+    await waitFor(() => {
+      expect(calls("POST", `/saved-agents/${agentId}/pause`)).toHaveLength(1)
+    })
+  })
+
+  it("offers Resume on a stopped agent and no Run now", async () => {
+    app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent({
+        state: "stopped_lost_access",
+        allowed_actions: ["update", "resume", "delete"],
+      }),
+    })
+    await screen.findByRole("heading", { name: "Checkout watcher" })
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Run .* now/ })).toBeNull()
+    expect(
+      screen.getAllByText("Stopped: owner lost access").length
+    ).toBeGreaterThan(0)
+  })
+
+  it("deletes the agent after a confirmation", async () => {
+    const { user, calls, router } = app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`DELETE /saved-agents/${agentId}`]: null,
+      "GET /saved-agents": { saved_agents: [], next_cursor: null },
+    })
+    await user.click(await screen.findByRole("button", { name: "Delete" }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete agent" })
+    )
+    await waitFor(() => {
+      expect(calls("DELETE", `/saved-agents/${agentId}`)).toHaveLength(1)
+      expect(router.state.location.pathname).toBe("/agents")
+    })
+  })
+
+  it("says when the agent is not found", async () => {
+    app(`/agents/saved/${agentId}`, {
+      [`GET /saved-agents/${agentId}`]: problem(404, "not_found", "Not found"),
+    })
+    expect(
+      await screen.findByRole("heading", { name: "Saved agent not found" })
+    ).toBeInTheDocument()
+  })
+})
+
+describe("Saved agent form", () => {
+  it("saves a new agent with its scope, tools and budget", async () => {
+    const { user, calls, router } = app("/agents/new", {
+      "GET /datasources": {
+        datasources: [
+          fixture(componentSchemas.DatasourceStatus, {
+            uid: "prom",
+            name: "Prometheus",
+            type: "prometheus",
+          }),
+        ],
+      },
+      "POST /saved-agents": savedAgent(),
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+    })
+    await user.type(await screen.findByLabelText("Name"), "Checkout watcher")
+    await user.type(
+      screen.getByLabelText("What to watch and when to report"),
+      "Watch checkout for errors."
+    )
+    await user.click(
+      await within(
+        await screen.findByRole("list", { name: "Datasources" })
+      ).findByRole("checkbox", { name: /Prometheus/ })
+    )
+    await user.click(
+      await within(
+        await screen.findByRole("list", { name: "Tools" })
+      ).findByRole("checkbox", { name: /query_range/ })
+    )
+    const budget = screen.getByLabelText("Budget per run (USD)")
+    await user.clear(budget)
+    await user.type(budget, "2.5")
+    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    await waitFor(() => {
+      expect(calls("POST", "/saved-agents")).toHaveLength(1)
+    })
+    expect(must(calls("POST", "/saved-agents")[0]).body).toMatchObject({
+      name: "Checkout watcher",
+      instructions: "Watch checkout for errors.",
+      datasource_uids: ["prom"],
+      tools: ["query_range"],
+      cost_cap_usd: 2.5,
+    })
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/agents/saved/${agentId}`)
+    })
+  })
+
+  it("asks for a name and instructions before saving", async () => {
+    const { user, calls } = app("/agents/new")
+    await user.click(await screen.findByRole("button", { name: "Save agent" }))
+    expect(
+      await screen.findByText("Give the agent a name.")
+    ).toBeInTheDocument()
+    expect(calls("POST", "/saved-agents")).toHaveLength(0)
+  })
+
+  it("shows the server's reason when a save is refused", async () => {
+    const { user } = app("/agents/new", {
+      "POST /saved-agents": problem(
+        409,
+        "saved_agent_name_taken",
+        "Name taken"
+      ),
+    })
+    await user.type(await screen.findByLabelText("Name"), "Dup")
+    await user.type(
+      screen.getByLabelText("What to watch and when to report"),
+      "x"
+    )
+    await user.click(screen.getByRole("button", { name: "Save agent" }))
+    expect(
+      await screen.findByText("Another saved agent already has this name.")
+    ).toBeInTheDocument()
+  })
+
+  it("edits an agent by sending every field", async () => {
+    const { user, calls } = app(`/agents/saved/${agentId}/edit`, {
+      [`GET /saved-agents/${agentId}`]: savedAgent(),
+      [`PATCH /saved-agents/${agentId}`]: savedAgent({ name: "Renamed" }),
+    })
+    const name = await screen.findByLabelText("Name")
+    await user.clear(name)
+    await user.type(name, "Renamed")
+    await user.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => {
+      expect(calls("PATCH", `/saved-agents/${agentId}`)).toHaveLength(1)
+    })
+    expect(
+      must(calls("PATCH", `/saved-agents/${agentId}`)[0]).body
+    ).toMatchObject({
+      name: "Renamed",
+      instructions: "Watch checkout for errors.",
+      tools: ["query_range"],
+      model: "",
+      effort: "",
+      cost_cap_usd: 1.5,
+    })
+  })
+})
