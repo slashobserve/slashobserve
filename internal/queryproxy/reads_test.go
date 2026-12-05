@@ -57,7 +57,7 @@ func TestNamesAnswersBusyWhenTheDatasourceHasNoFreeSlot(t *testing.T) {
 	t.Parallel()
 	slots := NewSlots(map[string]int{"prom": 1}, nil)
 	r := NewRunner(newRegistry(t, inst("prom", &fakeDS{typ: "prometheus", catalog: &datasource.Catalog{}})), quiet(), WithSlots(slots), WithUpstreamWait(time.Millisecond))
-	if usage := slots.Usage(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", Limit: 1}}) {
+	if usage := slots.Usage(context.Background()); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", Limit: 1}}) {
 		t.Errorf("Usage before any call = %+v", usage)
 	}
 	release, err := slots.Acquire(context.Background(), "prom")
@@ -65,7 +65,7 @@ func TestNamesAnswersBusyWhenTheDatasourceHasNoFreeSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	if usage := slots.Usage(); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", InUse: 1, Limit: 1}}) {
+	if usage := slots.Usage(context.Background()); !reflect.DeepEqual(usage, []SlotUsage{{Datasource: "prom", InUse: 1, Limit: 1}}) {
 		t.Errorf("Usage while held = %+v", usage)
 	}
 	if _, err := r.Names(viewer(), NamesRequest{Datasource: "prom"}); !errors.Is(err, ErrUpstreamBusy) {

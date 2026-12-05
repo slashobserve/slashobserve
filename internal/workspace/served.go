@@ -1,8 +1,10 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
+	"slices"
 
 	"github.com/google/uuid"
 )
@@ -17,6 +19,15 @@ func NewServed(ws ...Workspace) *Served {
 		s.ids[w.ID] = struct{}{}
 	}
 	return s
+}
+
+func (s *Served) All() []Workspace {
+	out := make([]Workspace, 0, len(s.ids))
+	for id := range s.ids {
+		out = append(out, Workspace{ID: id})
+	}
+	slices.SortFunc(out, func(a, b Workspace) int { return bytes.Compare(a.ID[:], b.ID[:]) })
+	return out
 }
 
 // A payload from a server that predates workspaces has no workspace field and belongs to the default one.

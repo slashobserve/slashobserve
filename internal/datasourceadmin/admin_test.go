@@ -46,7 +46,7 @@ type slots struct {
 	total map[string]int
 }
 
-func (s *slots) SetTotal(uid string, total int) {
+func (s *slots) SetTotal(_ context.Context, uid string, total int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.total[uid] = total

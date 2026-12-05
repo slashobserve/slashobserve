@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -27,7 +28,7 @@ const (
 )
 
 type Slots interface {
-	SetTotal(datasourceUID string, total int)
+	SetTotal(ctx context.Context, datasourceUID string, total int)
 }
 
 type Domains interface {
@@ -110,7 +111,7 @@ type Service struct {
 	outboundLocked bool
 
 	mu      sync.Mutex
-	applied map[string]version
+	applied *workspace.Keyed[map[string]version]
 	list    func(context.Context) ([]dbsqlc.Datasource, error)
 }
 
@@ -119,7 +120,7 @@ func New(d Deps) *Service {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Service{db: d.DB, registry: d.Registry, slots: d.Slots, key: d.Key, domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: map[string]version{}}
+	s := &Service{db: d.DB, registry: d.Registry, slots: d.Slots, key: d.Key, domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
 	s.list = func(ctx context.Context) ([]dbsqlc.Datasource, error) { return s.db.Queries().ListDatasources(ctx) }
 	return s
 }
@@ -155,37 +156,38 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	present := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		present[row.Uid] = true
-		s.applyLocked(row, allowed)
+		s.applyLocked(ctx, row, allowed)
 	}
-	for uid := range s.applied {
+	for uid := range s.applied.For(ctx) {
 		if !present[uid] {
-			s.forgetLocked(uid)
+			s.forgetLocked(ctx, uid)
 		}
 	}
 	return nil
 }
 
-func (s *Service) applyLocked(row dbsqlc.Datasource, allowed domains.List) {
+func (s *Service) applyLocked(ctx context.Context, row dbsqlc.Datasource, allowed domains.List) {
+	applied := s.applied.For(ctx)
 	v := version{id: row.ID, updatedAt: row.UpdatedAt.Time, blocked: s.blocked(row, allowed)}
-	if known, ok := s.applied[row.Uid]; ok && known.sameRow(v) {
+	if known, ok := applied[row.Uid]; ok && known.sameRow(v) {
 		return
 	}
 	instance, total := s.instanceOf(row, v.blocked)
 	if err := s.registry.Put(instance); err != nil {
 		_ = instance.Datasource.Close()
 		v.failed = true
-		s.applied[row.Uid] = v
+		applied[row.Uid] = v
 		s.logger.Warn("stored datasource not loaded", logattrs.Failure(failureCode(err), err, slog.String("uid", row.Uid), slog.String("type", row.Type))...)
 		return
 	}
-	s.applied[row.Uid] = v
-	s.slots.SetTotal(row.Uid, total)
+	applied[row.Uid] = v
+	s.slots.SetTotal(ctx, row.Uid, total)
 }
 
-func (s *Service) forgetLocked(uid string) {
-	delete(s.applied, uid)
+func (s *Service) forgetLocked(ctx context.Context, uid string) {
+	delete(s.applied.For(ctx), uid)
 	if s.registry.Remove(uid) {
-		s.slots.SetTotal(uid, 0)
+		s.slots.SetTotal(ctx, uid, 0)
 	}
 }
 

@@ -5,6 +5,7 @@
 ## Slots and caches
 
 - `queryproxy.Slots` is the one gate on datasource calls: `maxConcurrentQueries` (default 32, fleet-wide) divided by `fleet.Membership.Share`, then 32 per process; both runners share one `Slots`, and every `AcquireUpstream` names its datasource.
+  Each workspace of the context has its own counts, waiters and 32-call process limit; `SetOwnedTotal` sets a limit of a datasource the server owns (file, audit) for every workspace, `SetTotal` one stored in a workspace.
 - Divide a limit with `Share` only when it caps a total over every caller of a shared resource without backpressure; per-caller and per-process limits stay per process.
 - The caches are shared by everyone, so a version that reads `${__user.*}` is cached per principal.
 - The runner that validates saves stays uncached.

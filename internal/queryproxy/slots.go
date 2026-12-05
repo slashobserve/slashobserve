@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"golang.org/x/sync/semaphore"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -22,14 +24,26 @@ type SlotUsage struct {
 	Limit      int
 }
 
-type Slots struct {
-	totals  map[string]int
-	share   func(total int) int
+type slotSpace struct {
 	process *semaphore.Weighted
 
-	mu    sync.Mutex
-	inUse map[string]int
-	freed chan struct{}
+	mu     sync.Mutex
+	totals map[string]int
+	inUse  map[string]int
+	freed  chan struct{}
+}
+
+func (sp *slotSpace) wakeLocked() {
+	close(sp.freed)
+	sp.freed = make(chan struct{})
+}
+
+type Slots struct {
+	share  func(total int) int
+	spaces *workspace.Keyed[*slotSpace]
+
+	ownedMu sync.RWMutex
+	owned   map[string]int
 }
 
 func NewSlots(totals map[string]int, share func(total int) int) *Slots {
@@ -37,11 +51,11 @@ func NewSlots(totals map[string]int, share func(total int) int) *Slots {
 		share = func(total int) int { return total }
 	}
 	return &Slots{
-		totals:  slotTotals(totals),
-		share:   share,
-		process: semaphore.NewWeighted(maxUpstreamCalls),
-		inUse:   map[string]int{},
-		freed:   make(chan struct{}),
+		share: share,
+		owned: slotTotals(totals),
+		spaces: workspace.NewKeyed(func() *slotSpace {
+			return &slotSpace{process: semaphore.NewWeighted(maxUpstreamCalls), totals: map[string]int{}, inUse: map[string]int{}, freed: make(chan struct{})}
+		}),
 	}
 }
 
@@ -55,20 +69,36 @@ func WithSlots(s *Slots) RunnerOption {
 	return func(r *Runner) { r.slots = s }
 }
 
-func (s *Slots) SetTotal(datasourceUID string, total int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if total < 1 {
-		delete(s.totals, datasourceUID)
-	} else {
-		s.totals[datasourceUID] = total
-	}
-	close(s.freed)
-	s.freed = make(chan struct{})
+func (s *Slots) SetOwnedTotal(datasourceUID string, total int) {
+	s.ownedMu.Lock()
+	s.owned[datasourceUID] = total
+	s.ownedMu.Unlock()
+	s.spaces.Each(func(sp *slotSpace) {
+		sp.mu.Lock()
+		defer sp.mu.Unlock()
+		sp.wakeLocked()
+	})
 }
 
-func (s *Slots) limit(datasourceUID string) int {
-	total := s.totals[datasourceUID]
+func (s *Slots) SetTotal(ctx context.Context, datasourceUID string, total int) {
+	sp := s.spaces.For(ctx)
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	if total < 1 {
+		delete(sp.totals, datasourceUID)
+	} else {
+		sp.totals[datasourceUID] = total
+	}
+	sp.wakeLocked()
+}
+
+func (s *Slots) limit(sp *slotSpace, datasourceUID string) int {
+	total := sp.totals[datasourceUID]
+	if total < 1 {
+		s.ownedMu.RLock()
+		total = s.owned[datasourceUID]
+		s.ownedMu.RUnlock()
+	}
 	if total < 1 {
 		total = DefaultMaxConcurrentQueries
 	}
@@ -76,29 +106,30 @@ func (s *Slots) limit(datasourceUID string) int {
 }
 
 func (s *Slots) Acquire(ctx context.Context, datasourceUID string) (release func(), err error) {
-	if err := s.takeDatasource(ctx, datasourceUID); err != nil {
+	sp := s.spaces.For(ctx)
+	if err := s.takeDatasource(ctx, sp, datasourceUID); err != nil {
 		return nil, err
 	}
-	if err := s.process.Acquire(ctx, 1); err != nil {
-		s.releaseDatasource(datasourceUID)
+	if err := sp.process.Acquire(ctx, 1); err != nil {
+		s.releaseDatasource(sp, datasourceUID)
 		return nil, err
 	}
 	return func() {
-		s.process.Release(1)
-		s.releaseDatasource(datasourceUID)
+		sp.process.Release(1)
+		s.releaseDatasource(sp, datasourceUID)
 	}, nil
 }
 
-func (s *Slots) takeDatasource(ctx context.Context, datasourceUID string) error {
+func (s *Slots) takeDatasource(ctx context.Context, sp *slotSpace, datasourceUID string) error {
 	for {
-		s.mu.Lock()
-		if s.inUse[datasourceUID] < s.limit(datasourceUID) {
-			s.inUse[datasourceUID]++
-			s.mu.Unlock()
+		sp.mu.Lock()
+		if sp.inUse[datasourceUID] < s.limit(sp, datasourceUID) {
+			sp.inUse[datasourceUID]++
+			sp.mu.Unlock()
 			return nil
 		}
-		freed := s.freed
-		s.mu.Unlock()
+		freed := sp.freed
+		sp.mu.Unlock()
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -107,29 +138,34 @@ func (s *Slots) takeDatasource(ctx context.Context, datasourceUID string) error 
 	}
 }
 
-func (s *Slots) releaseDatasource(datasourceUID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.inUse[datasourceUID]--; s.inUse[datasourceUID] <= 0 {
-		delete(s.inUse, datasourceUID)
+func (s *Slots) releaseDatasource(sp *slotSpace, datasourceUID string) {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	if sp.inUse[datasourceUID]--; sp.inUse[datasourceUID] <= 0 {
+		delete(sp.inUse, datasourceUID)
 	}
-	close(s.freed)
-	s.freed = make(chan struct{})
+	sp.wakeLocked()
 }
 
-func (s *Slots) Usage() []SlotUsage {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Slots) Usage(ctx context.Context) []SlotUsage {
+	sp := s.spaces.For(ctx)
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
 	uids := map[string]struct{}{}
-	for uid := range s.totals {
+	for uid := range sp.totals {
 		uids[uid] = struct{}{}
 	}
-	for uid := range s.inUse {
+	s.ownedMu.RLock()
+	for uid := range s.owned {
+		uids[uid] = struct{}{}
+	}
+	s.ownedMu.RUnlock()
+	for uid := range sp.inUse {
 		uids[uid] = struct{}{}
 	}
 	usage := make([]SlotUsage, 0, len(uids))
 	for _, uid := range slices.Sorted(maps.Keys(uids)) {
-		usage = append(usage, SlotUsage{Datasource: uid, InUse: s.inUse[uid], Limit: s.limit(uid)})
+		usage = append(usage, SlotUsage{Datasource: uid, InUse: sp.inUse[uid], Limit: s.limit(sp, uid)})
 	}
 	return usage
 }

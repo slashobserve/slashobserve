@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -423,7 +424,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	}
 
 	slots := queryproxy.NewSlots(maxConcurrentQueries(cfg.Datasources), membership.Share)
-	serverMetrics.DatasourceSlots(func() []metrics.SlotUsage { return slotUsage(slots) })
+	serverMetrics.DatasourceSlots(func() []metrics.SlotUsage { return slotUsage(ctx, slots, served) })
 	auditReader := trail.NewReader(database, logger)
 	if err := addAuditDatasource(registry, slots, auditReader, logger); err != nil {
 		return described("audit_datasource_failed", err)
@@ -1189,20 +1190,22 @@ func addAuditDatasource(registry *datasource.Registry, slots *queryproxy.Slots, 
 	if err := registry.AddBuiltIn(in); err != nil {
 		return fmt.Errorf("the audit datasource needs the uid %q, which the datasources file already uses: %w", auditsource.UID, err)
 	}
-	slots.SetTotal(auditsource.UID, auditsource.MaxConcurrentQueries)
+	slots.SetOwnedTotal(auditsource.UID, auditsource.MaxConcurrentQueries)
 	return nil
 }
 
-func slotUsage(slots *queryproxy.Slots) []metrics.SlotUsage {
-	usage := slots.Usage()
-	out := make([]metrics.SlotUsage, 0, len(usage))
-	for _, u := range usage {
-		if u.Datasource == auditsource.UID {
-			continue
+func slotUsage(ctx context.Context, slots *queryproxy.Slots, served *workspace.Served) []metrics.SlotUsage {
+	byDatasource := map[string]metrics.SlotUsage{}
+	for _, w := range served.All() {
+		for _, u := range slots.Usage(workspace.With(ctx, w)) {
+			if u.Datasource == auditsource.UID {
+				continue
+			}
+			sum := byDatasource[u.Datasource]
+			byDatasource[u.Datasource] = metrics.SlotUsage{Datasource: u.Datasource, InUse: sum.InUse + u.InUse, Limit: sum.Limit + u.Limit}
 		}
-		out = append(out, metrics.SlotUsage{Datasource: u.Datasource, InUse: u.InUse, Limit: u.Limit})
 	}
-	return out
+	return slices.SortedFunc(maps.Values(byDatasource), func(a, b metrics.SlotUsage) int { return cmp.Compare(a.Datasource, b.Datasource) })
 }
 
 func startFleet(ctx context.Context, membership *fleet.Membership, logger *slog.Logger) func() {

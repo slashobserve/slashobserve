@@ -451,8 +451,8 @@ func (s *Service) applyRow(ctx context.Context, row dbsqlc.Datasource) {
 		s.logger.WarnContext(ctx, "stored datasource waits for the next sync", logattrs.Failure("datasource_apply_failed", err, slog.String("uid", row.Uid))...)
 		return
 	}
-	delete(s.applied, row.Uid)
-	s.applyLocked(row, allowed)
+	delete(s.applied.For(ctx), row.Uid)
+	s.applyLocked(ctx, row, allowed)
 }
 
 func (s *Service) compose(row dbsqlc.Datasource, def Definition, change SecretsChange) (Secrets, error) {
@@ -586,7 +586,7 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, uid string) err
 		return ErrNotFound
 	}
 	s.mu.Lock()
-	s.forgetLocked(uid)
+	s.forgetLocked(ctx, uid)
 	s.mu.Unlock()
 	if host, problem := endpointOf(current.Definition); problem == nil {
 		s.releaseHost(ctx, by, host)
