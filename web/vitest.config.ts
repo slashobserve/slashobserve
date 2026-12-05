@@ -1,6 +1,8 @@
 import { resolve } from "node:path"
 import { defineConfig } from "vitest/config"
 
+process.env.TZ = "UTC"
+
 const sharedSpecDir = resolve(import.meta.dirname, "../spec")
 
 export default defineConfig({
