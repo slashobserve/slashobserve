@@ -310,7 +310,7 @@ func TestReadWithinAndCopyRunInTheWorkspace(t *testing.T) {
 	}
 
 	raw.Exec(t, `CREATE TABLE copied (n integer, seen text DEFAULT current_setting('slashobserve.workspace_id', true))`)
-	raw.Exec(t, `GRANT INSERT ON copied TO `+db.AppRole)
+	raw.Exec(t, `GRANT INSERT ON copied TO `+raw.AppRole())
 	n, err := db.ScopedPool(d).CopyFrom(ctx, pgx.Identifier{"copied"}, []string{"n"}, pgx.CopyFromRows([][]any{{1}, {2}}))
 	if err != nil || n != 2 {
 		t.Fatalf("CopyFrom = %d, %v", n, err)

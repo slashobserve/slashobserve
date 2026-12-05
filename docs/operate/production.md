@@ -122,22 +122,31 @@ It requests `/readyz` on the listen address and exits 1 unless it answers 200.
 ## Database role and row-level security
 
 The server keeps every workspace's rows apart with Postgres row-level security.
-Each pooled statement runs as the role `slashobserve_app`, which is not a superuser, has no `BYPASSRLS` and owns no table, and in the workspace it belongs to; the next statement on the connection is back to your login with no workspace set.
+Each pooled statement runs as the database's app role, which is not a superuser, has no `BYPASSRLS` and owns no table, and in the workspace it belongs to; the next statement on the connection is back to your login with no workspace set.
 Migrations, backups, the audit partitions and the direct connection keep using your login, which owns the tables and sees every workspace.
 
-On every start, after the migrations and under their lock, the server creates `slashobserve_app` if it is missing, grants it to the login of `SLASHOBSERVE_DATABASE_URL`, and grants it what it needs on every table, view and sequence that lacks it.
-That needs a login that may create roles, such as a superuser.
-On managed Postgres, where the login usually cannot, run this once as an admin, with your login's name:
+Roles belong to the whole Postgres cluster, so each database gets its own app role, and two SlashObserve databases on one cluster never share one.
+It is `slashobserve_app_<database name>` when the name has only lowercase letters, digits and `_` and is at most 46 bytes long, and otherwise `slashobserve_app_` followed by the first 16 hex digits of the name's MD5; this query, run in the database, gives it:
 
 ```sql
-CREATE ROLE slashobserve_app NOLOGIN;
-GRANT slashobserve_app TO <login>;
+SELECT CASE WHEN current_database() ~ '^[a-z0-9_]{1,46}$'
+  THEN 'slashobserve_app_' || current_database()
+  ELSE 'slashobserve_app_' || left(md5(current_database()), 16) END;
+```
+
+On every start, after the migrations and under their lock, the server creates the app role if it is missing, grants it to the login of `SLASHOBSERVE_DATABASE_URL`, and grants it what it needs on every table, view and sequence that lacks it and that your login owns or may grant; a relation it may not grant is left out without stopping the rest.
+That needs a login that may create roles, such as a superuser.
+On managed Postgres, where the login usually cannot, run this once as an admin, with the role the query above gives and your login's name; for a database named `slashobserve`:
+
+```sql
+CREATE ROLE slashobserve_app_slashobserve NOLOGIN;
+GRANT slashobserve_app_slashobserve TO <login>;
 ```
 
 The server then grants the table privileges itself, because your login owns the tables.
 
 At start the server measures whether row-level security applies to a pooled statement, logs `row security` with `enforced` set to `true` or `false`, and shows `row_security` as `enforced` or `not_enforced` in the `/readyz` `details`, or `unknown` when the measurement itself fails.
-If it cannot create or grant the role, it logs one warning, `app_role_unavailable` with the `step` that failed, and runs as before with `row_security` `not_enforced`.
+If it cannot create or grant the role, it logs one warning, `app_role_unavailable` with the `role` it needs and the `step` that failed, and runs as before with `row_security` `not_enforced`.
 With one workspace, nothing else changes.
 
 Row-level security here guards against a query of ours that forgets its workspace, not against injected SQL: any statement can reset its role or its workspace setting.

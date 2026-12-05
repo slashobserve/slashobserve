@@ -23,8 +23,9 @@
 ## Workspace
 
 - The database is reached only through the scoped path, and a context without a workspace is refused with `ErrNoWorkspace` before anything is sent.
-  `Queries()`, `InTx`, `InTxWithSavepoints` and `ReadWithin` run `set_config('role', 'slashobserve_app', true)` and `set_config('slashobserve.workspace_id', <workspace of the context>, true)` as one statement before the caller's statements (`scope`), so every pooled statement runs as `slashobserve_app` (no superuser, no `BYPASSRLS`, owns nothing) under the policies.
-  `Migrate` ends, under its lock, with `ensureAppRole`: it creates the role if missing, grants it to the pooled login, and grants it every table, view and sequence of the schema that lacks it; only when that succeeds does the scoped path switch roles, and otherwise it warns `app_role_unavailable` and runs as the login.
+  `Queries()`, `InTx`, `InTxWithSavepoints` and `ReadWithin` run `set_config('role', <app role>, true)` and `set_config('slashobserve.workspace_id', <workspace of the context>, true)` as one statement before the caller's statements (`scope`), so every pooled statement runs as the app role (no superuser, no `BYPASSRLS`, owns nothing) under the policies.
+  Roles are cluster-wide, so the app role is per database, and only `AppRole(database)` names it; the docs' query computes the same name (`TestTheAppRoleIsNamedAsTheDocsComputeIt`).
+  `Migrate` ends, under its lock, with `ensureAppRole`: it creates the role if missing, grants it to the pooled login, and grants it every table, view and sequence of the schema that lacks it and that the login owns or may grant; only when that succeeds does the scoped path switch roles, and otherwise it warns `app_role_unavailable` with the role and the step and runs as the login.
   `RowSecurityEnforced` measures `row_security_active` through the scoped path; `app` logs it and shows it as the `row_security` readiness detail.
 - Row-level security guards against our own SQL forgetting its workspace, not against injected SQL: any statement can reset the role or the setting.
 - `Queries()` sends the setting and the statement as one pgx batch, which Postgres runs as one implicit transaction, so a statement costs no extra round trip and the setting never outlives it, in every exec mode and behind PgBouncer in transaction mode.
@@ -38,7 +39,7 @@
   A key over a row id needs nothing, ids being unique; a fixed key (`webhooks`, `datasources:count`, `mcp_sources:count`, `outbound_domains`, `agent_requests:claim`, `:observe`, `:suggest`) is still one key for every workspace in its query text, and it guards a count or a queue that row-level security makes per workspace, so converting its table adds the workspace to the key in SQL.
 - `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
   Because tests therefore cannot catch a production context without a workspace, `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every `context.Background` and `context.TODO` outside tests with its reason.
-- `dbtest.New` runs the app role step, so tests run as `slashobserve_app`; a test that creates a table afterwards grants it to `db.AppRole` before using it through the pool, and `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser.
+- `dbtest.New` runs the app role step, so tests run as the database's app role; a test that creates a table afterwards grants it to `d.AppRole()` (or runs `EnsureAppRole` again) before using it through the pool, and `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser, with the role granted by an admin, created by the login, or missing.
 
 ## Spec-derived SQL functions
 

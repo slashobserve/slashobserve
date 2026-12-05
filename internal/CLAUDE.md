@@ -135,7 +135,7 @@ Only packages whose purpose the name does not make obvious.
 - Every payload on `slashobserve_events`, `slashobserve_agent_requests` and `slashobserve_run_text` names its `workspace`; a listener admits it through `workspace.Served.Admit`, which drops a workspace this server does not serve and reads a payload without one, from a server before workspaces, as the default workspace's.
 - The pool may sit behind PgBouncer in transaction mode: `LISTEN`, the migrator and session advisory locks use `SLASHOBSERVE_DATABASE_DIRECT_URL` (`db.DB.direct`), and `NOTIFY` stays on the pooled transaction.
 - `DB.WithSessionLock` serializes boot provisioning across servers.
-- Every pooled statement runs as the role `slashobserve_app` in the workspace of its context, under row-level security on tables in a workspace, and a context without one is refused (`db/CLAUDE.md`).
+- Every pooled statement runs as the database's app role (`slashobserve_app_<database>`) in the workspace of its context, under row-level security on tables in a workspace, and a context without one is refused (`db/CLAUDE.md`).
 - Never add a cost column: a run's cost is `cost_usd` inside `run_usage`, computed once by `runsession`.
 
 ## Logging

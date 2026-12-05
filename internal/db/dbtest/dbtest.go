@@ -168,7 +168,7 @@ func (tpl *Template) New(t testing.TB) *Database {
 
 func (d *Database) UngrantedRelations(t testing.TB) []string {
 	t.Helper()
-	names, err := d.DB.UngrantedRelations(t.Context())
+	names, err := d.DB.UngrantedRelations(t.Context(), d.AppRole())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,18 +229,33 @@ func createAs(t testing.TB, logger *slog.Logger, login, options string) *Databas
 		if err := adminExec(context.Background(), "DROP DATABASE "+name+" WITH (FORCE)"); err != nil {
 			t.Errorf("drop database: %v", err)
 		}
+		if err := adminExec(ctx, "DROP ROLE IF EXISTS "+database.AppRole()); err != nil {
+			t.Errorf("drop app role: %v", err)
+		}
 	})
 	database.DB = d
 	return database
 }
+
+func (d *Database) AppRole() string {
+	return db.AppRole(d.name)
+}
+
+type LoginRights int
+
+const (
+	AdminGrantsTheAppRole LoginRights = iota
+	LoginCreatesRoles
+	NoAppRole
+)
 
 var (
 	loginsMu sync.Mutex
 	logins   = map[string]bool{}
 )
 
-// A login belongs to the whole Postgres container, so each grant state needs its own login name.
-func NewOwnedByLogin(t testing.TB, logger *slog.Logger, login string, granted bool) *Database {
+// A login belongs to the whole Postgres container, so a login that creates roles and one that does not need different names.
+func NewOwnedByLogin(t testing.TB, logger *slog.Logger, login string, rights LoginRights) *Database {
 	t.Helper()
 	if skipped {
 		t.Skip("Postgres tests are skipped with -short")
@@ -248,35 +263,41 @@ func NewOwnedByLogin(t testing.TB, logger *slog.Logger, login string, granted bo
 	if onDemand {
 		ensureStarted(t)
 	}
-	if err := createLogin(t.Context(), login, granted); err != nil {
+	if err := createLogin(t.Context(), login, rights == LoginCreatesRoles); err != nil {
 		t.Fatalf("create login %s: %v", login, err)
 	}
 	d := createAs(t, logger, login, " OWNER "+pgx.Identifier{login}.Sanitize())
+	if rights == AdminGrantsTheAppRole {
+		if err := adminExec(t.Context(), "CREATE ROLE "+d.AppRole()+" NOLOGIN"); err != nil {
+			t.Fatalf("create the app role: %v", err)
+		}
+		if err := adminExec(t.Context(), "GRANT "+d.AppRole()+" TO "+pgx.Identifier{login}.Sanitize()); err != nil {
+			t.Fatalf("grant the app role: %v", err)
+		}
+	}
 	if _, err := d.Migrate(t.Context()); err != nil {
 		t.Fatalf("migrate as %s: %v", login, err)
 	}
 	return d
 }
 
-func createLogin(ctx context.Context, login string, granted bool) error {
+func createLogin(ctx context.Context, login string, createsRoles bool) error {
 	loginsMu.Lock()
 	defer loginsMu.Unlock()
 	if was, ok := logins[login]; ok {
-		if was != granted {
-			return fmt.Errorf("login %s was created with granted=%v", login, was)
+		if was != createsRoles {
+			return fmt.Errorf("login %s was created with createsRoles=%v", login, was)
 		}
 		return nil
 	}
-	role := pgx.Identifier{login}.Sanitize()
-	if err := adminExec(ctx, "CREATE ROLE "+role+" LOGIN NOSUPERUSER NOCREATEROLE PASSWORD '"+login+"'"); err != nil {
+	attributes := " NOCREATEROLE"
+	if createsRoles {
+		attributes = " CREATEROLE"
+	}
+	if err := adminExec(ctx, "CREATE ROLE "+pgx.Identifier{login}.Sanitize()+" LOGIN NOSUPERUSER"+attributes+" PASSWORD '"+login+"'"); err != nil {
 		return err
 	}
-	if granted {
-		if err := adminExec(ctx, "GRANT "+db.AppRole+" TO "+role); err != nil {
-			return err
-		}
-	}
-	logins[login] = granted
+	logins[login] = createsRoles
 	return nil
 }
 

@@ -62,7 +62,7 @@ type DB struct {
 	testWorkspace workspace.Workspace
 
 	migrationsApplied atomic.Bool
-	appRoleReady      atomic.Bool
+	appScope          atomic.Pointer[scopeSQL]
 }
 
 func Open(ctx context.Context, dbCfg Config, logger *slog.Logger) (*DB, error) {

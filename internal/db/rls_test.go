@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -133,7 +134,7 @@ func checkNothingLeaks(t *testing.T, w twoWorkspaces) {
 	if err := db.BarePool(w.d).QueryRow(t.Context(), `SELECT current_user, `+currentWorkspace[len("SELECT "):]).Scan(&user, &setting); err != nil {
 		t.Fatal(err)
 	}
-	if user == db.AppRole || setting != "" {
+	if user == w.raw.AppRole() || setting != "" {
 		t.Errorf("the next statement on the connection ran as %s in %q", user, setting)
 	}
 }
@@ -170,7 +171,7 @@ func TestAStatementAsTheAppRoleWithoutAWorkspaceFails(t *testing.T) {
 	seedTwoWorkspaces(t, raw, d)
 	for _, sql := range []string{`SELECT count(*) FROM saved_prompts`, `INSERT INTO home_dashboards (user_id, dashboard_id) VALUES (gen_random_uuid(), gen_random_uuid())`} {
 		b := &pgx.Batch{}
-		b.Queue(`SELECT set_config('role', $1, true)`, db.AppRole)
+		b.Queue(`SELECT set_config('role', $1, true)`, raw.AppRole())
 		b.Queue(sql)
 		results := db.BarePool(d).SendBatch(t.Context(), b)
 		_, err := results.Exec()
@@ -219,7 +220,7 @@ func TestATransactionAndAReadRunAsTheAppRole(t *testing.T) {
 
 func TestALoginThatOwnsTheTablesIsHeldToItsWorkspaceToo(t *testing.T) {
 	t.Parallel()
-	owned := dbtest.NewOwnedByLogin(t, slog.New(slog.DiscardHandler), "slashobserve_owner", true)
+	owned := dbtest.NewOwnedByLogin(t, slog.New(slog.DiscardHandler), "slashobserve_owner", dbtest.AdminGrantsTheAppRole)
 	w := seedTwoWorkspaces(t, owned, owned.DB)
 	checkWorkspacesAreSeparate(t, w)
 	var all int64
@@ -235,11 +236,11 @@ func TestALoginThatOwnsTheTablesIsHeldToItsWorkspaceToo(t *testing.T) {
 func TestALoginWithoutTheAppRoleStartsWithOneWarningAndNoEnforcement(t *testing.T) {
 	t.Parallel()
 	logger, logs := logtest.New()
-	owned := dbtest.NewOwnedByLogin(t, logger, "slashobserve_ungranted", false)
+	owned := dbtest.NewOwnedByLogin(t, logger, "slashobserve_ungranted", dbtest.NoAppRole)
 	record := logs.Find(t, "row security is not enforced: the app role is unavailable")
 	logs.AssertSafeFailure(t, record, "app_role_unavailable", "slashobserve_ungranted")
-	if record["step"] != "grant_membership" {
-		t.Errorf("the warning names step %v, want grant_membership", record["step"])
+	if record["step"] != "create" || record["role"] != owned.AppRole() {
+		t.Errorf("the warning names step %v and role %v, want create and %s", record["step"], record["role"], owned.AppRole())
 	}
 	if enforced(t, owned.DB) {
 		t.Error("row security reads as enforced")
@@ -255,8 +256,8 @@ func TestALoginWithoutTheAppRoleStartsWithOneWarningAndNoEnforcement(t *testing.
 func TestEnsuringTheAppRoleIsIdempotentAndSafeTwiceAtOnce(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
-	d.Exec(t, `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM `+db.AppRole)
-	d.Exec(t, `REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM `+db.AppRole)
+	d.Exec(t, `REVOKE ALL ON ALL TABLES IN SCHEMA public FROM `+d.AppRole())
+	d.Exec(t, `REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM `+d.AppRole())
 	if len(d.UngrantedRelations(t)) == 0 {
 		t.Fatal("nothing was revoked")
 	}
@@ -280,6 +281,49 @@ func TestEnsuringTheAppRoleIsIdempotentAndSafeTwiceAtOnce(t *testing.T) {
 	}
 }
 
+func TestEachDatabaseHasItsOwnAppRole(t *testing.T) {
+	t.Parallel()
+	for _, rights := range []dbtest.LoginRights{dbtest.AdminGrantsTheAppRole, dbtest.LoginCreatesRoles} {
+		suffix := map[dbtest.LoginRights]string{dbtest.AdminGrantsTheAppRole: "granted", dbtest.LoginCreatesRoles: "creator"}[rights]
+		t.Run(suffix, func(t *testing.T) {
+			t.Parallel()
+			one := dbtest.NewOwnedByLogin(t, slog.New(slog.DiscardHandler), "slashobserve_one_"+suffix, rights)
+			two := dbtest.NewOwnedByLogin(t, slog.New(slog.DiscardHandler), "slashobserve_two_"+suffix, rights)
+			if one.AppRole() == two.AppRole() {
+				t.Fatalf("two databases share the app role %s", one.AppRole())
+			}
+			for _, d := range []*dbtest.Database{one, two} {
+				if !enforced(t, d.DB) {
+					t.Errorf("row security is not enforced in the database of %s", d.AppRole())
+				}
+			}
+			if rawScalar[bool](t, one, `SELECT pg_has_role('slashobserve_one_`+suffix+`', $1, 'MEMBER')`, two.AppRole()) {
+				t.Errorf("the login of one database is a member of %s", two.AppRole())
+			}
+			if _, err := db.BarePool(one.DB).Exec(t.Context(), `SELECT set_config('role', $1, true)`, two.AppRole()); err == nil {
+				t.Errorf("the login of one database can assume %s", two.AppRole())
+			}
+		})
+	}
+}
+
+func TestARelationTheLoginCannotGrantLeavesTheRestEnforced(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewOwnedByLogin(t, slog.New(slog.DiscardHandler), "slashobserve_not_all_owner", dbtest.AdminGrantsTheAppRole)
+	d.Exec(t, `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'slashobserve_someone_else') THEN CREATE ROLE slashobserve_someone_else NOLOGIN; END IF; END $$`)
+	d.Exec(t, `CREATE TABLE someone_elses (id int)`)
+	d.Exec(t, `ALTER TABLE someone_elses OWNER TO slashobserve_someone_else`)
+	if err := d.EnsureAppRole(t.Context()); err != nil {
+		t.Fatalf("a relation the login cannot grant stopped the app role step: %v", err)
+	}
+	if !enforced(t, d.DB) {
+		t.Error("row security is not enforced")
+	}
+	if missing := d.UngrantedRelations(t); len(missing) != 1 || missing[0] != "someone_elses" {
+		t.Errorf("the app role lacks %v, want only someone_elses", missing)
+	}
+}
+
 func TestAViewOverAnInvokerViewKeepsToItsWorkspace(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
@@ -294,6 +338,21 @@ func TestAViewOverAnInvokerViewKeepsToItsWorkspace(t *testing.T) {
 	}
 	if n := w.countIn(w.b, t, `SELECT count(*)::int FROM outer_prompts`); n != 1 {
 		t.Errorf("an owner's view over an invoker view shows workspace B %d prompts, want its 1", n)
+	}
+}
+
+func TestTheAppRoleIsNamedAsTheDocsComputeIt(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	const docs = `SELECT CASE WHEN $1 ~ '^[a-z0-9_]{1,46}$' THEN 'slashobserve_app_' || $1 ELSE 'slashobserve_app_' || left(md5($1), 16) END`
+	for _, name := range []string{"slashobserve", "so_prod_2", "SlashObserve", "so-prod", strings.Repeat("a", 46), strings.Repeat("a", 47), "ünïcode"} {
+		got := db.AppRole(name)
+		if want := rawScalar[string](t, raw, docs, name); got != want {
+			t.Errorf("AppRole(%q) = %s, the docs compute %s", name, got, want)
+		}
+		if len(got) > 63 {
+			t.Errorf("AppRole(%q) = %s is longer than a Postgres name", name, got)
+		}
 	}
 }
 
