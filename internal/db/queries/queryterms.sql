@@ -20,4 +20,5 @@ ON CONFLICT (workspace_id, subject_id) DO UPDATE SET
     unparsed = EXCLUDED.unparsed,
     truncated = EXCLUDED.truncated,
     indexed_at = now()
-WHERE (query_terms.version, query_terms.extractor) < (EXCLUDED.version, EXCLUDED.extractor);
+WHERE query_terms.subject_kind = 'observation'
+   OR (query_terms.version, query_terms.extractor) < (EXCLUDED.version, EXCLUDED.extractor);

@@ -1,0 +1,52 @@
+package observations
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/queryterms"
+	"github.com/slashobserve/slashobserve/internal/termsindex"
+	"github.com/slashobserve/slashobserve/pkg/spec"
+)
+
+const observationTermsVersion = 0
+
+func (s *Service) createObservation(ctx context.Context, q *dbsqlc.Queries, params dbsqlc.CreateObservationParams) (dbsqlc.Observation, error) {
+	row, err := q.CreateObservation(ctx, params)
+	if err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	if err := termsindex.Write(ctx, q, termsindex.Subject{Observation: row.ID}, observationTermsVersion, queryterms.Terms{}); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	return row, nil
+}
+
+func (s *Service) reindex(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation, changed dbsqlc.ObservationBlock) error {
+	if Kind(changed.Kind) != KindPanel {
+		return nil
+	}
+	rows, err := q.BlocksOfObservation(ctx, parent.ID)
+	if err != nil {
+		return fmt.Errorf("list observation blocks: %w", err)
+	}
+	var panels []spec.Panel
+	var variables []spec.Variable
+	unparsed := 0
+	for _, row := range rows {
+		if Kind(row.Kind) != KindPanel || BlockState(row.State) != BlockLive {
+			continue
+		}
+		wrapped, _, _, err := wrapBlock(parent, row)
+		if err != nil {
+			unparsed++
+			continue
+		}
+		panels = append(panels, wrapped.Panels...)
+		variables = append(variables, wrapped.Variables...)
+	}
+	terms := queryterms.OfPanels(panels, variables, s.guard.DatasourceTypes(ctx))
+	terms.Unparsed += unparsed
+	return termsindex.Write(ctx, q, termsindex.Subject{Observation: parent.ID}, observationTermsVersion, terms)
+}

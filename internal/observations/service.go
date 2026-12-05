@@ -160,7 +160,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput)
 			return err
 		}
 		var err error
-		row, err = q.CreateObservation(ctx, dbsqlc.CreateObservationParams{
+		row, err = s.createObservation(ctx, q, dbsqlc.CreateObservationParams{
 			FolderID:      folder.ID,
 			Title:         title,
 			TimeFrom:      timestamptz(in.From),

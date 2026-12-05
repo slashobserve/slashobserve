@@ -15,7 +15,7 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Main(m))
 }
 
-func TestWriteKeepsTheTermsOfTheLatestVersionForEachKindOfSubject(t *testing.T) {
+func TestWriteKeepsTheLatestDashboardVersionAndTheLatestObservationWrite(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
 	d.Exec(t, `INSERT INTO users (id, oidc_issuer, oidc_subject, email, name, role) VALUES ('00000000-0000-0000-0000-0000000000a1', 't', 's', 's@example.com', 'S', 'editor')`)
@@ -49,11 +49,11 @@ func TestWriteKeepsTheTermsOfTheLatestVersionForEachKindOfSubject(t *testing.T) 
 			t.Fatal(err)
 		}
 		got = append(got, kind+" "+metrics)
-		if version != 2 || panels != 1 {
+		if want := map[string][2]int{"dashboard": {2, 1}, "observation": {1, 0}}[kind]; version != want[0] || panels != want[1] {
 			t.Errorf("%s: version %d, panels %d", kind, version, panels)
 		}
 	}
-	if want := []string{"dashboard up", "observation up"}; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+	if want := []string{"dashboard up", "observation stale"}; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("rows = %v, want %v", got, want)
 	}
 }

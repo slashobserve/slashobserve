@@ -167,7 +167,7 @@ func (s *Service) runParent(ctx context.Context, q *dbsqlc.Queries, in RunOpen, 
 	if err != nil {
 		return dbsqlc.Observation{}, err
 	}
-	created, err := q.CreateObservation(ctx, dbsqlc.CreateObservationParams{
+	created, err := s.createObservation(ctx, q, dbsqlc.CreateObservationParams{
 		FolderID:      place.folder,
 		Title:         runTitle(in.Run.Prompt),
 		TimeFrom:      in.Run.ContextFrom,

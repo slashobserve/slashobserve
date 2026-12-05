@@ -9,3 +9,5 @@
 - The `ChatObservations` query is the one link between a chat and the observation that shares its title.
   `Service.Update` renames the chat only for the chat's requester, and `RenameFromChat` renames the observation only when the caller may update it.
 - `Move` goes through `folders.MayMoveInto` and `placement.refuseRestrictedAnswerMove`.
+- An observation's `query_terms` row is written only by `Service`, in the block write's transaction after `LockObservation`, and holds the terms of every `live` panel block at version 0; the row lock is the guard, so the upsert always replaces an observation's row.
+  `createObservation` writes the empty row, and `reindex` runs after a panel block is inserted, updated, kept or deleted.

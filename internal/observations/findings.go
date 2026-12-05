@@ -113,7 +113,7 @@ func (s *Service) createForConclusion(ctx context.Context, q *dbsqlc.Queries, by
 	if params.TimeFrom, params.TimeTo, err = conclusionWindow(ctx, q, c); err != nil {
 		return pgtype.UUID{}, err
 	}
-	created, err := q.CreateObservation(ctx, params)
+	created, err := s.createObservation(ctx, q, params)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("create observation: %w", err)
 	}
