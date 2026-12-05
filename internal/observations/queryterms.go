@@ -27,6 +27,10 @@ func (s *Service) reindex(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.
 	if Kind(changed.Kind) != KindPanel {
 		return nil
 	}
+	return s.reindexTerms(ctx, q, parent)
+}
+
+func (s *Service) reindexTerms(ctx context.Context, q *dbsqlc.Queries, parent dbsqlc.Observation) error {
 	rows, err := q.BlocksOfObservation(ctx, parent.ID)
 	if err != nil {
 		return fmt.Errorf("list observation blocks: %w", err)

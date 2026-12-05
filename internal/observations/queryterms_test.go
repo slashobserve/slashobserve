@@ -71,3 +71,28 @@ func TestAnObservationsQueryTermsFollowItsLivePanelBlocks(t *testing.T) {
 		t.Errorf("after deleting the observation = %q", got)
 	}
 }
+
+func TestTheBackfillIndexesObservationsWithNoRowOrAnOlderExtractor(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	missing := w.create(t, ed, w.general, "Missing", panelBlock(uptimePanel("node_load1")))
+	stale := w.create(t, ed, w.general, "Stale", panelBlock(uptimePanel("node_load5")))
+	current := w.create(t, ed, w.general, "Current", panelBlock(uptimePanel("up")))
+	w.db.Exec(t, `DELETE FROM query_terms WHERE observation_id = $1`, missing.ID)
+	w.db.Exec(t, `UPDATE query_terms SET extractor = 0, metrics = '{}' WHERE observation_id = $1`, stale.ID)
+	w.db.Exec(t, `UPDATE query_terms SET metrics = '{kept}' WHERE observation_id = $1`, current.ID)
+
+	if err := w.svc.BackfillTerms(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		missing.ID: "node_load1|1",
+		stale.ID:   "node_load5|1",
+		current.ID: "kept|1",
+	} {
+		if got := w.termsOf(t, id); got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+}

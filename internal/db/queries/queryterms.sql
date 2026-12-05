@@ -22,3 +22,20 @@ ON CONFLICT (workspace_id, subject_id) DO UPDATE SET
     indexed_at = now()
 WHERE query_terms.subject_kind = 'observation'
    OR (query_terms.version, query_terms.extractor) < (EXCLUDED.version, EXCLUDED.extractor);
+
+-- name: DashboardsNeedingQueryTerms :many
+SELECT d.id, d.latest_version, v.spec
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
+LEFT JOIN query_terms t ON t.subject_id = d.id
+WHERE t.subject_id IS NULL OR t.extractor < @extractor::smallint OR t.version < d.latest_version
+ORDER BY d.id
+LIMIT @row_limit;
+
+-- name: ObservationsNeedingQueryTerms :many
+SELECT o.id
+FROM observations o
+LEFT JOIN query_terms t ON t.subject_id = o.id
+WHERE t.subject_id IS NULL OR t.extractor < @extractor::smallint
+ORDER BY o.id
+LIMIT @row_limit;

@@ -11,6 +11,81 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const dashboardsNeedingQueryTerms = `-- name: DashboardsNeedingQueryTerms :many
+SELECT d.id, d.latest_version, v.spec
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
+LEFT JOIN query_terms t ON t.subject_id = d.id
+WHERE t.subject_id IS NULL OR t.extractor < $1::smallint OR t.version < d.latest_version
+ORDER BY d.id
+LIMIT $2
+`
+
+type DashboardsNeedingQueryTermsParams struct {
+	Extractor int16
+	RowLimit  int32
+}
+
+type DashboardsNeedingQueryTermsRow struct {
+	ID            pgtype.UUID
+	LatestVersion int32
+	Spec          []byte
+}
+
+func (q *Queries) DashboardsNeedingQueryTerms(ctx context.Context, arg DashboardsNeedingQueryTermsParams) ([]DashboardsNeedingQueryTermsRow, error) {
+	rows, err := q.db.Query(ctx, dashboardsNeedingQueryTerms, arg.Extractor, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DashboardsNeedingQueryTermsRow
+	for rows.Next() {
+		var i DashboardsNeedingQueryTermsRow
+		if err := rows.Scan(&i.ID, &i.LatestVersion, &i.Spec); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const observationsNeedingQueryTerms = `-- name: ObservationsNeedingQueryTerms :many
+SELECT o.id
+FROM observations o
+LEFT JOIN query_terms t ON t.subject_id = o.id
+WHERE t.subject_id IS NULL OR t.extractor < $1::smallint
+ORDER BY o.id
+LIMIT $2
+`
+
+type ObservationsNeedingQueryTermsParams struct {
+	Extractor int16
+	RowLimit  int32
+}
+
+func (q *Queries) ObservationsNeedingQueryTerms(ctx context.Context, arg ObservationsNeedingQueryTermsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, observationsNeedingQueryTerms, arg.Extractor, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertQueryTerms = `-- name: UpsertQueryTerms :exec
 INSERT INTO query_terms (
     subject_kind, dashboard_id, observation_id, version, extractor, datasource_uids, datasource_types, metrics,

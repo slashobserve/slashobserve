@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/queryterms"
 	"github.com/slashobserve/slashobserve/internal/termsindex"
@@ -78,5 +80,36 @@ func TestAnOlderWriteNeverReplacesNewerQueryTerms(t *testing.T) {
 	write(3, "newer")
 	if got := e.termsRow(id.String()); got != "3:1:newer:" {
 		t.Errorf("after a newer version = %q", got)
+	}
+}
+
+func TestTheBackfillIndexesWhatHasNoTermsOrAnOlderExtractor(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ed := e.person("Ed", auth.RoleEditor)
+	fresh, _ := e.create(ed, e.general, board("Fresh", `up`))
+	old, _ := e.create(ed, e.general, board("Old", `node_load1`))
+	stale, _ := e.create(ed, e.general, board("Stale", `node_load5`))
+	broken, _ := e.create(ed, e.general, board("Broken", `up`))
+	e.scalar(`WITH d AS (DELETE FROM query_terms WHERE dashboard_id = $1 RETURNING 1) SELECT count(*)::text FROM d`, old)
+	e.scalar(`WITH u AS (UPDATE query_terms SET extractor = 0, metrics = '{}' WHERE dashboard_id = $1 RETURNING 1) SELECT count(*)::text FROM u`, stale)
+	e.scalar(`WITH u AS (UPDATE dashboard_versions SET spec = '{"panels":5}' WHERE dashboard_id = $1 RETURNING 1) SELECT count(*)::text FROM u`, broken)
+	e.scalar(`WITH d AS (DELETE FROM query_terms WHERE dashboard_id = $1 RETURNING 1) SELECT count(*)::text FROM d`, broken)
+
+	if err := e.svc.BackfillTerms(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[pgtype.UUID]string{
+		fresh:  "1:1:up:prometheus",
+		old:    "1:1:node_load1:prometheus",
+		stale:  "1:1:node_load5:prometheus",
+		broken: "1:1::",
+	} {
+		if got := e.termsRow(id.String()); got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+	if got := e.scalar(`SELECT unparsed::text FROM query_terms WHERE dashboard_id = $1`, broken); got != "1" {
+		t.Errorf("a stored spec that does not decode counts as unparsed, got %s", got)
 	}
 }
