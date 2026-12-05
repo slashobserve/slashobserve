@@ -29,6 +29,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -383,7 +384,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, def Definition,
 	}
 	var row dbsqlc.Datasource
 	err = s.saveOnAllowedHost(ctx, by, cand.host, func(q *dbsqlc.Queries) error {
-		if err := q.LockDatasourceUID(ctx, cand.def.UID); err != nil {
+		if err := q.LockDatasourceUID(ctx, workspace.LockKey(ctx, cand.def.UID)); err != nil {
 			return err
 		}
 		if err := refuseWhenFull(ctx, q); err != nil {

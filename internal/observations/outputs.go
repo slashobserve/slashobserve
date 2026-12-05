@@ -23,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/placement"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -111,7 +112,7 @@ func pinOf(dashboardID, annotationID pgtype.UUID) Pin {
 
 func (s *Service) locked(ctx context.Context, name string, fn func(q *dbsqlc.Queries) error) error {
 	return s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockObservationOutput(ctx, name); err != nil {
+		if err := q.LockObservationOutput(ctx, workspace.LockKey(ctx, name)); err != nil {
 			return fmt.Errorf("lock %s: %w", name, err)
 		}
 		return fn(q)

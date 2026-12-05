@@ -22,6 +22,8 @@
 - A transaction sends the setting with its first statement, or before its first savepoint, because rolling a savepoint back would undo it.
 - Only `internal/db` opens or holds a connection (`TestOnlyTheDatabasePackageReachesAConnection`).
   The direct connection serves only the migrator, `WithSessionLock`, `Listen` and `ExecOutsideTransaction`, and none of them sets a workspace.
+- An advisory lock key never repeats across workspaces: `WithSessionLock` adds the context's workspace to its key and refuses a context without one, and a lock query over a name an Admin or a client chooses takes `workspace.LockKey(ctx, name)` as its argument.
+  A key over a row id needs nothing, ids being unique; a fixed key (`webhooks`, `datasources:count`, `mcp_sources:count`, `outbound_domains`, `agent_requests:claim`, `:observe`, `:suggest`) is still one key for every workspace in its query text, and it guards a count or a queue that row-level security makes per workspace, so converting its table adds the workspace to the key in SQL.
 - `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
   Because tests therefore cannot catch a production context without a workspace, `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every `context.Background` and `context.TODO` outside tests with its reason.
 

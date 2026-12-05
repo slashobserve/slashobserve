@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -33,7 +34,7 @@ func (g *Guard) Restricted(ctx context.Context, q *dbsqlc.Queries, refs []string
 	if len(refs) == 0 {
 		return "", false, nil
 	}
-	if err := q.ShareDatasourceUIDs(ctx, refs); err != nil {
+	if err := q.ShareDatasourceUIDs(ctx, workspace.LockKeys(ctx, refs)); err != nil {
 		return "", false, fmt.Errorf("lock datasource uids: %w", err)
 	}
 	rows, err := q.ShareDatasourceAudiences(ctx, refs)

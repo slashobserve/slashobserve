@@ -17,6 +17,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -375,6 +377,71 @@ func TestSessionLocksSerializeHoldersOfTheSameName(t *testing.T) {
 	}
 	if err := d.WithSessionLock(t.Context(), "boot", func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("the lock was not released with its connection: %v", err)
+	}
+}
+
+func TestSessionLocksOfTwoWorkspacesNeverShareAKey(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	mine := workspace.With(t.Context(), workspace.Default())
+	theirs := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- d.WithSessionLock(mine, "boot", func(context.Context) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	ran := false
+	if err := d.WithSessionLock(theirs, "boot", func(context.Context) error { ran = true; return nil }); err != nil || !ran {
+		t.Errorf("another workspace's holder ran=%v err=%v while this one held the name", ran, err)
+	}
+	short, cancel := context.WithTimeout(mine, 200*time.Millisecond)
+	defer cancel()
+	if err := d.WithSessionLock(short, "boot", func(context.Context) error { return nil }); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second holder in the same workspace = %v, want to wait", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTransactionLockKeysOfTwoWorkspacesNeverShareAKey(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	mine := workspace.With(t.Context(), workspace.Default())
+	theirs := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- d.InTx(mine, func(q *dbsqlc.Queries) error {
+			if err := q.LockDatasourceUID(mine, workspace.LockKey(mine, "prom")); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	if err := d.InTx(theirs, func(q *dbsqlc.Queries) error { return q.LockDatasourceUID(theirs, workspace.LockKey(theirs, "prom")) }); err != nil {
+		t.Errorf("the same uid in another workspace waited: %v", err)
+	}
+	short, cancel := context.WithTimeout(mine, 200*time.Millisecond)
+	defer cancel()
+	err := d.InTx(short, func(q *dbsqlc.Queries) error { return q.LockDatasourceUID(short, workspace.LockKey(short, "prom")) })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the same uid in the same workspace = %v, want to wait", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 
