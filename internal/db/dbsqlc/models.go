@@ -1062,3 +1062,12 @@ type WebhookDelivery struct {
 	Outcome     string
 	ErrorCode   pgtype.Text
 }
+
+type Workspace struct {
+	ID        pgtype.UUID
+	Slug      string
+	Name      string
+	State     string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}

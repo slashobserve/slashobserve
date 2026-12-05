@@ -1,0 +1,75 @@
+package workspace_test
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(dbtest.MainOnDemand(m))
+}
+
+func TestTheContextCarriesTheWorkspaceItWasGiven(t *testing.T) {
+	t.Parallel()
+	if _, ok := workspace.From(t.Context()); ok {
+		t.Error("a bare context has a workspace")
+	}
+	w := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	got, ok := workspace.From(workspace.With(t.Context(), w))
+	if !ok || got != w {
+		t.Errorf("From = %v %v, want %v", got, ok, w)
+	}
+}
+
+func TestLogLinesNameTheWorkspaceOfTheirContextOnly(t *testing.T) {
+	t.Parallel()
+	inner, logs := logtest.New()
+	logger := slog.New(workspace.LogHandler(inner.Handler())).With(slog.String("component", "test")).WithGroup("detail")
+	w := workspace.Workspace{ID: uuid.MustParse(workspace.DefaultID)}
+	ctx := workspace.With(t.Context(), w)
+	logger.InfoContext(ctx, "in the workspace")
+	logger.InfoContext(context.Background(), "outside any workspace")
+	logger.Info("without a context")
+
+	in := logs.Find(t, "in the workspace")
+	if detail, _ := in["detail"].(map[string]any); detail["workspace_id"] != workspace.DefaultID || in["component"] != "test" {
+		t.Errorf("a line in the workspace = %v", in)
+	}
+	for _, msg := range []string{"outside any workspace", "without a context"} {
+		if record := logs.Find(t, msg); record["detail"] != nil || record["workspace_id"] != nil {
+			t.Errorf("%q named a workspace: %v", msg, record)
+		}
+	}
+}
+
+func TestTheDefaultWorkspaceIsTheOneTheMigrationCreated(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	w, err := workspace.LoadDefault(t.Context(), d.Queries())
+	if err != nil || w.ID.String() != workspace.DefaultID {
+		t.Fatalf("LoadDefault = %v, %v", w, err)
+	}
+	var slug, name, state string
+	var rows int
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT slug, name, state, (SELECT count(*) FROM workspaces) FROM workspaces WHERE id = $1`, workspace.DefaultID).Scan(&slug, &name, &state, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if slug != "default" || name != "Default" || state != "active" || rows != 1 {
+		t.Errorf("the first workspace = %s %s %s, %d rows", slug, name, state, rows)
+	}
+
+	d.Exec(t, `DELETE FROM workspaces`)
+	if _, err := workspace.LoadDefault(t.Context(), d.Queries()); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("LoadDefault without the row = %v, want no rows", err)
+	}
+}
