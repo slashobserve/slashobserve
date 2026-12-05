@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -69,18 +70,22 @@ type Datasources interface {
 }
 
 type Config struct {
-	DB            *db.DB
-	Runs          *revisions.Service
-	Claims        *claims.Service
-	Builds        Builds
-	Dashboards    Dashboards
-	Imports       brief.ImportReader
-	Statuses      Statuses
-	Datasources   Datasources
-	Steps         revisions.StepRecorder
-	Prices        pricing.Table
-	MaxRunCostUSD float64
-	Logger        *slog.Logger
+	DB          *db.DB
+	Runs        *revisions.Service
+	Claims      *claims.Service
+	Builds      Builds
+	Dashboards  Dashboards
+	Imports     brief.ImportReader
+	Statuses    Statuses
+	Datasources Datasources
+	Steps       revisions.StepRecorder
+	Prices      pricing.Table
+	Settings    Settings
+	Logger      *slog.Logger
+}
+
+type Settings interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
 }
 
 type Service struct {
@@ -94,7 +99,7 @@ type Service struct {
 	datasources Datasources
 	steps       revisions.StepRecorder
 	prices      pricing.Table
-	maxRunCost  float64
+	settings    Settings
 	logger      *slog.Logger
 	inFlight    slots
 	runLocks    runLocks
@@ -110,7 +115,7 @@ func New(c Config) *Service {
 	return &Service{
 		db: c.DB, runs: c.Runs, claims: c.Claims, builds: c.Builds, dashboards: c.Dashboards,
 		loader:   brief.Loader{Dashboards: c.Dashboards, Imports: c.Imports, Logger: c.Logger},
-		statuses: c.Statuses, datasources: c.Datasources, steps: c.Steps, prices: c.Prices, maxRunCost: c.MaxRunCostUSD, logger: c.Logger,
+		statuses: c.Statuses, datasources: c.Datasources, steps: c.Steps, prices: c.Prices, settings: c.Settings, logger: c.Logger,
 		inFlight: make(slots, max(1, c.DB.Stat().MaxConns()/2)),
 	}
 }
@@ -236,7 +241,7 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 	if err != nil {
 		return none, fmt.Errorf("get run for its session: %w", err)
 	}
-	initial, err := s.initial(ctx, req, id)
+	initial, err := s.initialWithLimits(ctx, req, id)
 	if err != nil {
 		return none, err
 	}
@@ -262,6 +267,33 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 		return none, fmt.Errorf("delete older run sessions: %w", err)
 	}
 	return q.GetRunSessionForUpdate(ctx, dbsqlc.GetRunSessionForUpdateParams{AgentRequestID: id, Attempt: attempt})
+}
+
+func (s *Service) initialWithLimits(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {
+	state, err := s.initial(ctx, req, id)
+	if err != nil {
+		return State{}, err
+	}
+	if _, err := s.runCostLimit(ctx, &state); err != nil {
+		return State{}, err
+	}
+	return state, nil
+}
+
+func (s *Service) runCostLimit(ctx context.Context, state *State) (float64, error) {
+	if state.MaxRunCostUSD != nil {
+		return *state.MaxRunCostUSD, nil
+	}
+	limit := 0.0
+	if s.settings != nil {
+		workspace, err := s.settings.For(ctx)
+		if err != nil {
+			return 0, fmt.Errorf("read the run's workspace settings: %w", err)
+		}
+		limit = workspace.AgentRunMaxCostUSD
+	}
+	state.MaxRunCostUSD = &limit
+	return limit, nil
 }
 
 func (s *Service) initial(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {

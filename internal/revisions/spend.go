@@ -8,21 +8,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 )
 
-func WithDailySpendLimit(usd float64) Option {
-	return func(s *Service) { s.dailyMaxCostUSD = usd }
+type Settings interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
 }
 
-func (s *Service) DailySpendLimit() (float64, bool) {
-	return s.dailyMaxCostUSD, s.dailyMaxCostUSD > 0
+func WithSettings(settings Settings) Option {
+	return func(s *Service) { s.settings = settings }
 }
 
-func (s *Service) spendLimitShownTo(row dbsqlc.AgentRequest, caller auth.Principal) *float64 {
-	limit, set := s.DailySpendLimit()
-	if !set || FailureCode(row.FailureCode.String) != FailureDailySpendLimit || !caller.Role.AtLeast(auth.RoleAdmin) {
+func (s *Service) DailySpendLimit(ctx context.Context) (float64, bool, error) {
+	if s.settings == nil {
+		return 0, false, nil
+	}
+	workspace, err := s.settings.For(ctx)
+	if err != nil {
+		return 0, false, err
+	}
+	return workspace.AgentDailyMaxCostUSD, workspace.AgentDailyMaxCostUSD > 0, nil
+}
+
+func (s *Service) spendLimitShownTo(ctx context.Context, row dbsqlc.AgentRequest, caller auth.Principal) *float64 {
+	if FailureCode(row.FailureCode.String) != FailureDailySpendLimit || !caller.Role.AtLeast(auth.RoleAdmin) {
+		return nil
+	}
+	limit, set, err := s.DailySpendLimit(ctx)
+	if err != nil || !set {
 		return nil
 	}
 	return &limit
@@ -45,18 +60,38 @@ func checksDailySpend(c Claimant, row dbsqlc.AgentRequest) bool {
 	return c.Kind == AssignBuiltin && assigneeOf(row).builtin() && row.ClaimEpoch == 1
 }
 
-func (s *Service) dailySpendRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (outcome, bool) {
-	limit, ok := s.DailySpendLimit()
-	if !ok || !checksDailySpend(c, row) {
-		return outcome{}, false
+func (s *Service) dailySpendGate(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (admission, bool) {
+	refused, known := s.dailySpendRefusal(ctx, c, row)
+	switch {
+	case !known:
+		_ = s.releaseLogged(ctx, row, false)
+		return released, true
+	case refused != nil:
+		s.finishLogged(ctx, row, *refused)
+		return settled, true
+	}
+	return admitted, false
+}
+
+func (s *Service) dailySpendRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
+	if !checksDailySpend(c, row) {
+		return nil, true
+	}
+	limit, ok, err := s.DailySpendLimit(ctx)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read the daily agent spend limit; the run is released", logattrs.Failure("agent_daily_spend_limit_unread", err, logAttrs(row)...)...)
+		return nil, false
+	}
+	if !ok {
+		return nil, true
 	}
 	spent, err := s.SpentToday(ctx)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "check the daily agent spend; the run does not start", logattrs.Failure("agent_daily_spend_failed", err, logAttrs(row)...)...)
-		return outcome{message: FailureMessage(FailureDailySpendUnread, SourceOf(row)), code: "agent_daily_spend_unread", failure: FailureDailySpendUnread}, true
+		return &outcome{message: FailureMessage(FailureDailySpendUnread, SourceOf(row)), code: "agent_daily_spend_unread", failure: FailureDailySpendUnread}, true
 	}
 	if spent < limit {
-		return outcome{}, false
+		return nil, true
 	}
-	return outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit}, true
+	return &outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit}, true
 }

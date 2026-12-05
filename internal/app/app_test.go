@@ -315,8 +315,8 @@ func TestTheBuiltInAgentListensOnlyOnLoopbackAndGetsItsSettingsFromConfig(t *tes
 	if plain.APIKey != "sk-key" || plain.BaseURL != "https://llm.internal/v1" || plain.Effort != "low" || question.Effort != "high" || plain.SessionRenewBytes != 4096 || plain == question {
 		t.Errorf("model settings = %+v / %+v", plain, question)
 	}
-	agent := agentSettingsOf(config.Agent{InvestigationCalls: 9, MaxRunModelCalls: 40, CodeMode: true})
-	if agent.InvestigationCalls != 9 || agent.MaxModelCalls != 40 || !agent.CodeMode || agent.DefaultCalls != 30 || agent.ChatCalls != 12 || agent.TaskCalls["incident"] != 30 {
+	agent := agentSettingsOf(config.Agent{InvestigationCalls: 9, CodeMode: true})
+	if agent.InvestigationCalls != 9 || !agent.CodeMode || agent.DefaultCalls != 30 || agent.ChatCalls != 12 || agent.TaskCalls["incident"] != 30 {
 		t.Errorf("agent settings = %+v", agent)
 	}
 

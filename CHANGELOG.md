@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00021 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00022 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -124,6 +124,9 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Changed
 
+- The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
+  `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` and `SLASHOBSERVE_ACTIVITY_RETENTION` still win and set the first workspace's values at every start, so servers that share a database must share these values.
+  The configuration reference marks every setting as a process or a workspace setting.
 - The Ask page, Home and the chat pages are one chat start page and a bench (#465, #468, #470, #471, #472, #473, #474, #476).
   The scope bar sits on top, runs are typed records (Ask, Investigate, Revise) with their steps, stage track and budget, answers cite numbered evidence, and Home has **New observation** as a button, so `/?tab=observe` opens that panel and `/?tab=import` opens `/import`.
   Rounded corners draw as squircles where the browser supports `corner-shape`.

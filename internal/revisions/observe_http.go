@@ -272,7 +272,12 @@ func (h *ObserveHandler) getAgent(c *gin.Context) {
 			return
 		}
 		info.TodayCostUSD = &spent
-		if limit, ok := h.service.DailySpendLimit(); ok {
+		limit, ok, err := h.service.DailySpendLimit(c.Request.Context())
+		if err != nil {
+			h.service.fail(c, "read the daily agent spend limit", err)
+			return
+		}
+		if ok {
 			info.DailyMaxCostUSD = &limit
 		}
 	}
