@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
@@ -55,5 +58,24 @@ func TestASpendFailsWhenTheDatabaseIsGone(t *testing.T) {
 	d.Close()
 	if allowed, _, err := New(d.DB).Spend(t.Context(), "user:ada"); err == nil || allowed {
 		t.Errorf("spend = %v, %v, want an error", allowed, err)
+	}
+}
+
+func TestTwoWorkspacesNeverShareAPrincipalsBudget(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	store := New(d.DB)
+	a := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	b := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	for range MaxPerWindow {
+		if allowed, _, err := store.Spend(a, "user:ada"); err != nil || !allowed {
+			t.Fatalf("spend in A = %v, %v", allowed, err)
+		}
+	}
+	if allowed, _, err := store.Spend(a, "user:ada"); err != nil || allowed {
+		t.Fatalf("A spent past its budget: %v, %v", allowed, err)
+	}
+	if allowed, _, err := store.Spend(b, "user:ada"); err != nil || !allowed {
+		t.Fatalf("A's spending reached B: %v, %v", allowed, err)
 	}
 }

@@ -47,7 +47,7 @@ Only packages whose purpose the name does not make obvious.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
   `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, the private one and `datasource.NewDialer` included.
 - `sealed`: the only place a stored secret is sealed or opened (`SLASHOBSERVE_SECRET_KEY`, one HKDF purpose per kind, the owning row's id as additional data).
-- `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`.
+- `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`, whose principal key carries the workspace until the table has its own column.
 - `drafts`: the in-memory queue whose model turns the harness answers through `claim_draft` and `finish_draft`; no listening harness answers `agent_unavailable` before anything is read.
 - `tailhttp`: the SSE live tail; one poller per stream, 5 per person, no query slot.
 - `tracecompare`: the pure ranking shared by `trace-compare` and `compare_traces`.
