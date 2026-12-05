@@ -574,15 +574,15 @@ func Run(ctx context.Context, set extension.Set) error {
 	}
 	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
-	jobs.Register(healthJob, time.Hour, healthService.Run)
-	jobs.Register("activity_prune", time.Hour, activity.PruneJob(database, cfg.ActivityRetention))
+	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
+	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, cfg.ActivityRetention)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
-	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
+	stopAuditExport := registerAuditExport(ctx, jobs, served, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
-	jobs.Register("webhook_deliveries_prune", time.Hour, webhooks.PruneJob(database))
-	jobs.Register("oauth_prune", time.Hour, mcpauth.PruneJob(database))
-	jobs.Register("run_tokens_prune", time.Hour, claims.PruneJob(database))
-	jobs.Register("agent_requests_sweep", time.Minute, revisionsService.Sweep)
+	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(served, webhooks.PruneJob(database)))
+	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
+	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
+	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -1116,14 +1116,14 @@ func prepareAuditPartitions(ctx context.Context, recorder *audit.Recorder, logge
 
 func poolFloor(workers int) int { return 2*workers + 8 }
 
-func registerAuditExport(ctx context.Context, jobs *scheduler.Scheduler, export config.AuditExport, reader *trail.Reader, database *db.DB, m metrics.Audit, logger *slog.Logger) func() {
+func registerAuditExport(ctx context.Context, jobs *scheduler.Scheduler, served *workspace.Served, export config.AuditExport, reader *trail.Reader, database *db.DB, m metrics.Audit, logger *slog.Logger) func() {
 	if export.Endpoint == nil {
 		return func() {}
 	}
 	cursor := auditexport.NewCursor(database.Queries())
 	sender := auditexport.NewSender(export.Endpoint, export.Headers)
 	exporter := auditexport.New(reader, cursor, sender.Send, m, logger)
-	jobs.Register(auditexport.JobName, auditexport.JobEvery, exporter.Run)
+	jobs.Register(auditexport.JobName, auditexport.JobEvery, scheduler.PerWorkspace(served, exporter.Run))
 	return startBackground(ctx, "audit export lag", auditexport.NewLagWatcher(cursor, m, logger).Run, logger)
 }
 
