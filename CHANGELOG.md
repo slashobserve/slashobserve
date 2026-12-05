@@ -142,7 +142,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
   `make mutate` runs mutation testing outside CI, knip fails on unused exports, and empty web and harness test runs fail.
 - Every message box in the web app is one composer in two sizes: the full box on Home, the Ask page, a chat and a dashboard's Chat tab holds its text over one row with **Ask**, **Investigate** and **Revise**, who reads the message, the **Model** menu and a round send button that turns teal once there is text, with **Stop the run** beside it while a run goes; the one-line box in the activity pane, an observation's discussion, comment pins and the canvas comment and Ask boxes keeps its chips at the top and its text in one row beside the send button.
 - Every database statement runs with the workspace of its request, job or loop in `slashobserve.workspace_id`, sent in the same round trip, including behind PgBouncer in transaction mode; a statement whose context names no workspace is refused.
-- Notifications, advisory locks, the datasource registry, query slots, rate limits, draft budgets, live text and scheduled jobs are kept per workspace; with one workspace every limit has the same value as before. The `slashobserve_agent_requests` wake payload is now JSON naming the workspace, and a server still sending a bare run id during a rolling upgrade is read as the default workspace.
+- Notifications, advisory locks, the datasource registry, query slots, rate limits, draft budgets, live text and scheduled jobs are kept per workspace; process-wide and fleet-wide caps stay shared, and with one workspace every limit, lock key and budget key is the same as before.
+  The `slashobserve_agent_requests` wake payload is now JSON naming the workspace, and a bare run id from a server still on the old version during a rolling upgrade is read as the default workspace.
 
 ### Fixed
 
