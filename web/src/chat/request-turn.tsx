@@ -101,6 +101,7 @@ import { FindingCard } from "@/findings/finding-card"
 import { evidencePanels, type Finding } from "@/findings/queries"
 
 import { AskOnDashboard } from "./ask-on-dashboard"
+import { ExistingMatches } from "./existing-matches"
 import { useAskAdmin } from "./ask-admin"
 import { BuildCard } from "./build-card"
 import { ResultCard } from "./result-card"
@@ -874,6 +875,13 @@ export function RequestTurn({
                 />
               )}
               {shareFinding.panel}
+              {(detail.finding.existing?.length ?? 0) > 0 ? (
+                <ExistingMatches
+                  matches={detail.finding.existing ?? []}
+                  prompt={own && request.dashboard_id === null ? words : null}
+                  chatId={detail.chat_id ?? undefined}
+                />
+              ) : null}
               {detail.finding.ask_on !== null && words !== null ? (
                 <AskOnDashboard askOn={detail.finding.ask_on} prompt={words} />
               ) : null}
