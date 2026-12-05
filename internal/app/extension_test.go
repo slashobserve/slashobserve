@@ -6,13 +6,18 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
 	"github.com/slashobserve/slashobserve/pkg/extension"
@@ -34,7 +39,22 @@ type testEdition struct {
 }
 
 func (e *testEdition) set() extension.Set {
-	return extension.Set{Name: "test-edition", Configure: e.configure, Start: e.start}
+	return extension.Set{Name: "test-edition", Configure: e.configure, Migrations: testEditionMigrations(), Start: e.start}
+}
+
+func oneMigration() fstest.MapFS {
+	return fstest.MapFS{"00001_create_things.sql": {Data: []byte("-- +goose Up\nCREATE TABLE ee_things (id int);\n")}}
+}
+
+func failingMigrations() []extension.MigrationSet {
+	files := fstest.MapFS{"00001_fails.sql": {Data: []byte("-- +goose Up\nSELECT * FROM a_table_that_is_not_there;\n")}}
+	return []extension.MigrationSet{{Prefix: "ee_", Files: files}}
+}
+
+func testEditionMigrations() []extension.MigrationSet {
+	notes := "-- +goose Up\nCREATE TABLE te_notes (id bigserial PRIMARY KEY, author uuid NOT NULL REFERENCES users (id));\n" +
+		"-- +goose Down\nDROP TABLE te_notes;\n"
+	return []extension.MigrationSet{{Prefix: "te_", Files: fstest.MapFS{"00001_create_notes.sql": {Data: []byte(notes)}}}}
 }
 
 func (e *testEdition) configure(lookup func(string) (string, bool)) error {
@@ -134,6 +154,10 @@ func TestAnEditionAddsARouteAJobALoopAndAReadinessCheckThroughRun(t *testing.T) 
 		t.Errorf("the edition got an incomplete environment: %+v", edition.env)
 	}
 
+	if n := countRows(t, d, "te_migrations", "version_id = 1"); n != 1 {
+		t.Errorf("the edition's version table has %d rows for its migration, want 1", n)
+	}
+
 	const greeting = "/api/v1/test-edition/greeting"
 	if status, body := b.do(http.MethodGet, greeting, "", ""); status != http.StatusUnauthorized || body["code"] != "unauthenticated" {
 		t.Errorf("anonymous = %d %v", status, body)
@@ -213,6 +237,26 @@ func TestAnEditionThatCannotConfigureOrStartStopsTheServerWithoutEchoingItsFailu
 		{"a set with parts and no name", func() extension.Set {
 			return extension.Set{Start: func(context.Context, extension.Env) (extension.Parts, error) { return extension.Parts{}, nil }}
 		}, "extension_invalid", "needs a name"},
+		{"a migration set with no prefix", func() extension.Set {
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Files: oneMigration()}}}
+		}, "extension_invalid", "has no table prefix"},
+		{"a migration set inside the core's prefix", func() extension.Set {
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "slashobserve_", Files: oneMigration()}}}
+		}, "extension_invalid", "inside the core's"},
+		{"two migration sets with one prefix", func() extension.Set {
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: oneMigration()}, {Prefix: "ee_", Files: oneMigration()}}}
+		}, "extension_invalid", "overlaps"},
+		{"a migration set with no files", func() extension.Set {
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}
+		}, "extension_invalid", "no migrations found"},
+		{"a migration file with a malformed name", func() extension.Set {
+			files := fstest.MapFS{"create_things.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: files}}}
+		}, "extension_invalid", "migration set"},
+		{"two migration files with one version", func() extension.Set {
+			files := fstest.MapFS{"00001_a.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}, "00001_b.sql": {Data: []byte("-- +goose Up\nSELECT 1;\n")}}
+			return extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: files}}}
+		}, "extension_invalid", "duplicate migration version"},
 		{"a start that fails", func() extension.Set {
 			return extension.Set{Name: "ee", Start: func(context.Context, extension.Env) (extension.Parts, error) {
 				return extension.Parts{}, errors.New("rejected " + testEditionLicense)
@@ -316,4 +360,89 @@ func TestTheZeroSetAddsNothing(t *testing.T) {
 		t.Errorf("the zero set started %+v, %v", parts, err)
 	}
 	stop()
+}
+
+func countRows(t *testing.T, d *dbtest.Database, table, where string) int {
+	t.Helper()
+	var n int
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), "SELECT count(*) FROM "+table+" WHERE "+where).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestAnEditionMigrationRunsAfterCoreIsRecordedInItsOwnTableAndRunsOnceAcrossTwoServers(t *testing.T) {
+	t.Parallel()
+	d := dbtest.NewUnmigrated(t)
+	var wg sync.WaitGroup
+	applied := make([][]db.AppliedMigration, 2)
+	errs := make([]error, 2)
+	for i := range 2 {
+		wg.Go(func() {
+			server, err := db.Open(t.Context(), db.Config{URL: d.URL(), MigrationSets: testEditionMigrations()}, slog.New(slog.DiscardHandler))
+			if err != nil {
+				errs[i] = err
+				return
+			}
+			defer server.Close()
+			applied[i], errs[i] = server.Migrate(t.Context())
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
+
+	all := slices.Concat(applied...)
+	var coreApplied int
+	for i, m := range all {
+		if m.Set == "" {
+			coreApplied++
+			if i >= coreApplied {
+				t.Fatalf("a core migration came after another set's: %+v", all)
+			}
+		}
+	}
+	if edition := all[coreApplied:]; len(edition) != 1 || edition[0].Set != "te_" || edition[0].Version != 1 {
+		t.Fatalf("the edition's migrations were %+v, want its version 1 once after core's", edition)
+	}
+	if n := countRows(t, d, "slashobserve_migrations", "version_id > 0"); n != coreApplied {
+		t.Errorf("core's version table has %d rows, want its %d migrations only", n, coreApplied)
+	}
+	if n := countRows(t, d, "te_migrations", "version_id > 0"); n != 1 {
+		t.Errorf("the edition's version table has %d rows, want 1", n)
+	}
+	if n := countRows(t, d, "pg_tables", "tablename = 'te_notes'"); n != 1 {
+		t.Errorf("te_notes tables = %d, want 1", n)
+	}
+}
+
+func TestReadinessWaitsForAnEditionMigrationAsItDoesForCores(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	server, err := db.Open(t.Context(), db.Config{URL: d.URL(), MigrationSets: testEditionMigrations()}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	if err := server.CheckMigrations(t.Context()); !errors.Is(err, db.ErrMigrationsPending) {
+		t.Fatalf("CheckMigrations with the edition's migration pending = %v, want ErrMigrationsPending", err)
+	}
+}
+
+func TestMigrationsThatAppliedBeforeAnEditionSetFailedAreStillAudited(t *testing.T) {
+	d := dbtest.NewUnmigrated(t)
+	editionSettings(t, d, nil)
+	err := Run(t.Context(), extension.Set{Name: "ee", Migrations: failingMigrations()})
+	record, _ := exitRecord(t, err)
+	if record["error_code"] != "migration_failed" || record["migration_set"] != "ee_" || record["migration_version"] != 1.0 {
+		t.Fatalf("run = %v", record)
+	}
+	core, globErr := filepath.Glob("../../internal/db/migrations/*.sql")
+	if globErr != nil || len(core) == 0 {
+		t.Fatal(core, globErr)
+	}
+	if got := d.AuditEvents(t, "migration.apply"); len(got) != len(core) {
+		t.Errorf("%d core migrations applied and %d were audited", len(core), len(got))
+	}
 }

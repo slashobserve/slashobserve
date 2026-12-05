@@ -232,12 +232,15 @@ func mcpSourcesExit(err error) error {
 }
 
 func migrationExit(err error) error {
-	if errors.Is(err, db.ErrNotUpgradable) {
+	if errors.Is(err, db.ErrNotUpgradable) || errors.Is(err, db.ErrPrefixInUse) {
 		return described("migration_failed", err)
 	}
 	exit := &exitError{code: "migration_failed", cause: err}
 	if version, ok := db.FailedMigrationVersion(err); ok {
-		exit.attrs = []any{slog.Int64("migration_version", version)}
+		exit.attrs = append(exit.attrs, slog.Int64("migration_version", version))
+	}
+	if set, ok := db.FailedMigrationSet(err); ok {
+		exit.attrs = append(exit.attrs, slog.String("migration_set", set))
 	}
 	return exit
 }
@@ -371,7 +374,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	context.AfterFunc(ctx, stop)
 
 	connectCtx, cancelConnect := context.WithTimeout(ctx, connectTimeout)
-	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers)}, logger)
+	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers), MigrationSets: set.Migrations}, logger)
 	cancelConnect()
 	if err != nil {
 		return databaseExit(cfg, err)
@@ -379,10 +382,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	defer database.Close()
 	serverMetrics.Pool(database.Stat)
 
-	appliedMigrations, err := prepareDatabase(ctx, database, cfg, logger, phases)
-	if err != nil {
-		return err
-	}
+	appliedMigrations, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -390,6 +390,9 @@ func Run(ctx context.Context, set extension.Set) error {
 		DB: database, Server: serverID, Version: Version, Metrics: auditMetrics, Retention: cfg.AuditRetention, Logger: logger,
 	})
 	audit.Install(recorder)
+	if prepareErr != nil {
+		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
+	}
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
@@ -1077,13 +1080,21 @@ func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, lo
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
-		return nil, migrationExit(err)
+		return applied, migrationExit(err)
 	}
 	if err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger); err != nil {
-		return nil, err
+		return applied, err
 	}
 	phases.Enter(server.PhaseProvisioning)
 	return applied, nil
+}
+
+func recordAppliedBeforeExit(ctx context.Context, logger *slog.Logger, recorder *audit.Recorder, applied []db.AppliedMigration, exit error) error {
+	if len(applied) > 0 {
+		prepareAuditPartitions(ctx, recorder, logger)
+		recordMigrations(ctx, logger, applied)
+	}
+	return exit
 }
 
 func prepareAuditPartitions(ctx context.Context, recorder *audit.Recorder, logger *slog.Logger) {

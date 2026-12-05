@@ -5,6 +5,9 @@
 - `00001_baseline.sql` is the squashed schema; every change is a new numbered file after it.
 - `Migrate` refuses a database that still has `goose_db_version` with `ErrNotUpgradable` before applying anything.
 - `Migrate` holds its advisory lock polled with `pg_try_advisory_lock`, because a waiter blocked in `pg_advisory_lock` holds a snapshot that a `CREATE INDEX CONCURRENTLY` would wait for.
+- An edition's extra migrations live in their own `extension.MigrationSet`, recorded in the version table `<prefix>migrations`, and every table they create is named with the set's prefix (`ee_` for Enterprise); never add one to core's `migrations/`.
+  `Migrate` runs core's set first and then each extra set under the same lock; `ValidateMigrationSets` refuses an empty, malformed, overlapping or `slashobserve_`-prefixed prefix as `extension_invalid`, and a set's first run refuses a prefix that existing tables already use (`ErrPrefixInUse`).
+  Table names inside a set's SQL are not parsed; the first-run check is what catches a collision with core's tables.
 - `Open` refuses a direct URL that reaches another database (`ErrDirectURLMismatch`).
 - The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
 

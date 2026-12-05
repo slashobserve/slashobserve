@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -416,5 +417,168 @@ func TestParseUUIDAcceptsOnlyTheCanonicalForm(t *testing.T) {
 		if (err == nil) != ok || ok && !id.Valid {
 			t.Errorf("ParseUUID(%q) = %v, %v; want ok=%v", s, id, err, ok)
 		}
+	}
+}
+
+func setFiles(statements ...string) fstest.MapFS {
+	files := fstest.MapFS{}
+	for i, statement := range statements {
+		files[fmt.Sprintf("%05d_things.sql", i+1)] = &fstest.MapFile{Data: []byte("-- +goose Up\n" + statement + "\n")}
+	}
+	return files
+}
+
+func openWithSets(t *testing.T, d *dbtest.Database, logger *slog.Logger, sets ...db.MigrationSet) *db.DB {
+	t.Helper()
+	opened, err := db.Open(t.Context(), db.Config{URL: d.URL(), MigrationSets: sets}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(opened.Close)
+	return opened
+}
+
+func TestMigrationSetPrefixesThatCouldCollideAreRefusedByName(t *testing.T) {
+	t.Parallel()
+	files := setFiles("CREATE TABLE ee_things (id int);")
+	set := func(prefix string) db.MigrationSet { return db.MigrationSet{Prefix: prefix, Files: files} }
+	for _, tc := range []struct {
+		name string
+		sets []db.MigrationSet
+		want string
+	}{
+		{"none", nil, ""},
+		{"one well formed", []db.MigrationSet{set("ee_")}, ""},
+		{"two apart", []db.MigrationSet{set("ee_"), set("other_")}, ""},
+		{"no prefix", []db.MigrationSet{set("")}, "has no table prefix"},
+		{"no trailing underscore", []db.MigrationSet{set("ee")}, "must be lower case"},
+		{"upper case", []db.MigrationSet{set("EE_")}, "must be lower case"},
+		{"a leading digit", []db.MigrationSet{set("1ee_")}, "must be lower case"},
+		{"too long", []db.MigrationSet{set(strings.Repeat("a", 40) + "_")}, "must be lower case"},
+		{"core's own", []db.MigrationSet{set("slashobserve_")}, `inside the core's "slashobserve_"`},
+		{"inside core's", []db.MigrationSet{set("slashobserve_ee_")}, "inside the core's"},
+		{"the same twice", []db.MigrationSet{set("ee_"), set("ee_")}, `"ee_" overlaps "ee_"`},
+		{"nested", []db.MigrationSet{set("ee_"), set("ee_audit_")}, `"ee_audit_" overlaps "ee_"`},
+		{"nested the other way", []db.MigrationSet{set("ee_audit_"), set("ee_")}, `"ee_" overlaps "ee_audit_"`},
+		{"no files", []db.MigrationSet{{Prefix: "ee_"}}, `"ee_" has no files`},
+		{"an empty file system", []db.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}, "no migrations found"},
+		{"a file name without a version", []db.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{"things.sql": files["00001_things.sql"]}}}, `migration set "ee_"`},
+		{"two files with one version", []db.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{"00001_a.sql": files["00001_things.sql"], "00001_b.sql": files["00001_things.sql"]}}}, "duplicate migration version"},
+	} {
+		err := db.ValidateMigrationSets(tc.sets)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestASetWhosePrefixCoreTablesAlreadyUseIsRefusedBeforeItRuns(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	files := fstest.MapFS{"00001_notes.sql": {Data: []byte("-- +goose Up\nCREATE TABLE agent_notes (id int);\n")}}
+	d := open(t, db.Config{URL: empty.URL(), MigrationSets: []db.MigrationSet{{Prefix: "agent_", Files: files}}})
+	_, err := d.Migrate(t.Context())
+	if !errors.Is(err, db.ErrPrefixInUse) {
+		t.Fatalf("Migrate = %v, want ErrPrefixInUse", err)
+	}
+	if set, ok := db.FailedMigrationSet(err); !ok || set != "agent_" {
+		t.Errorf("FailedMigrationSet = %q, %v", set, ok)
+	}
+	var tables int
+	if err := empty.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_tables WHERE tablename IN ('agent_notes', 'agent_migrations')`).Scan(&tables); err != nil || tables != 0 {
+		t.Fatalf("the refused set left %d tables, %v", tables, err)
+	}
+}
+
+func TestAFailedSetStillReportsAndLogsWhatAppliedBeforeIt(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	logger, logs := logtest.New()
+	d := openWithSets(t, empty, logger,
+		db.MigrationSet{Prefix: "ee_", Files: setFiles("CREATE TABLE ee_first (id int);", "SELECT * FROM a_table_that_is_not_there;")})
+	applied, err := d.Migrate(t.Context())
+	if v, ok := db.FailedMigrationVersion(err); !ok || v != 2 {
+		t.Fatalf("Migrate = %v, want a failure of the set's version 2", err)
+	}
+	var core, extra []int64
+	for _, a := range applied {
+		if a.Set == "" {
+			core = append(core, a.Version)
+		} else {
+			extra = append(extra, a.Version)
+		}
+	}
+	if want := migrationVersions(t); !slices.Equal(core, want) {
+		t.Errorf("core versions reported = %v, want %v", core, want)
+	}
+	if !slices.Equal(extra, []int64{1}) {
+		t.Errorf("the set's versions reported = %v, want [1]", extra)
+	}
+	if got := len(logs.Records(t)); got != len(applied) {
+		t.Errorf("logged %d applied migrations, want %d", got, len(applied))
+	}
+	if err := d.CheckMigrations(t.Context()); !errors.Is(err, db.ErrMigrationsPending) {
+		t.Errorf("CheckMigrations after a failed set = %v, want ErrMigrationsPending", err)
+	}
+}
+
+func TestAPrefixCoreTablesUseIsStillRefusedWhenOnlyTheSetsVersionTableExists(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	core := open(t, db.Config{URL: empty.URL()})
+	if _, err := core.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	empty.Exec(t, `CREATE TABLE agent_migrations (id serial PRIMARY KEY, version_id bigint NOT NULL, is_applied boolean NOT NULL, tstamp timestamp DEFAULT now())`)
+	empty.Exec(t, `INSERT INTO agent_migrations (version_id, is_applied) VALUES (0, true)`)
+	d := openWithSets(t, empty, slog.New(slog.DiscardHandler), db.MigrationSet{Prefix: "agent_", Files: setFiles("CREATE TABLE agent_notes (id int);")})
+	if _, err := d.Migrate(t.Context()); !errors.Is(err, db.ErrPrefixInUse) {
+		t.Fatalf("Migrate = %v, want ErrPrefixInUse", err)
+	}
+	var notes int
+	if err := empty.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM pg_tables WHERE tablename = 'agent_notes'`).Scan(&notes); err != nil || notes != 0 {
+		t.Fatalf("the refused set made %d tables, %v", notes, err)
+	}
+}
+
+func TestASetsOwnVersionTableAndSequenceDoNotCountAsAPrefixInUse(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	d := openWithSets(t, empty, slog.New(slog.DiscardHandler), db.MigrationSet{Prefix: "ee_", Files: setFiles("CREATE TABLE ee_notes (id int);")})
+	if err := d.CheckMigrations(t.Context()); !errors.Is(err, db.ErrMigrationsPending) {
+		t.Fatalf("CheckMigrations = %v", err)
+	}
+	if applied, err := d.Migrate(t.Context()); err != nil || len(applied) == 0 {
+		t.Fatalf("Migrate = %v, %v", applied, err)
+	}
+}
+
+func TestAPrefixAViewOrASequenceUsesIsRefusedToo(t *testing.T) {
+	t.Parallel()
+	for _, statement := range []string{"CREATE VIEW zz_view AS SELECT 1 AS one", "CREATE SEQUENCE zz_counter"} {
+		empty := dbtest.NewUnmigrated(t)
+		opened := openWithSets(t, empty, slog.New(slog.DiscardHandler), db.MigrationSet{Prefix: "zz_", Files: setFiles("SELECT 1;")})
+		core := open(t, db.Config{URL: empty.URL()})
+		if _, err := core.Migrate(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		empty.Exec(t, statement)
+		if _, err := opened.Migrate(t.Context()); !errors.Is(err, db.ErrPrefixInUse) {
+			t.Errorf("%s: Migrate = %v, want ErrPrefixInUse", statement, err)
+		}
+	}
+}
+
+func TestOnlyTablesInTheCurrentSchemaCountAsAPrefixInUse(t *testing.T) {
+	t.Parallel()
+	empty := dbtest.NewUnmigrated(t)
+	empty.Exec(t, `CREATE SCHEMA mine`)
+	empty.Exec(t, `CREATE TABLE public.ee_elsewhere (id int)`)
+	d := open(t, db.Config{URL: empty.URL() + "&search_path=mine", MigrationSets: []db.MigrationSet{{Prefix: "ee_", Files: setFiles("CREATE TABLE ee_notes (id int);")}}})
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatalf("Migrate with the set's prefix used only in another schema = %v", err)
 	}
 }

@@ -144,6 +144,7 @@ func exitRecord(t *testing.T, err error) (map[string]any, *logtest.Capture) {
 }
 
 func TestAFatalStartupErrorKeepsItsTextOnlyThroughDescribed(t *testing.T) {
+	inUse := &db.SetMigrationError{Prefix: "ee_", Err: fmt.Errorf("%w: %q", db.ErrPrefixInUse, "ee_")}
 	t.Parallel()
 	databaseURL := "postgres://so:" + dbPassword + "@db.internal:6432/shop"
 	cfg := config.Config{DatabaseURL: databaseURL, DatabaseDirectURL: "postgres://so:" + dbPassword + "@primary.internal:5432/shop"}
@@ -176,6 +177,9 @@ func TestAFatalStartupErrorKeepsItsTextOnlyThroughDescribed(t *testing.T) {
 		{"datasource other", datasourcesExit(errors.New(databaseURL)), map[string]any{"error_code": "datasources_failed"}, true},
 		{"migration", migrationExit(fmt.Errorf("migrate: %w", &goose.PartialError{Failed: &goose.MigrationResult{Source: &goose.Source{Version: 7}}, Err: errors.New(databaseURL)})),
 			map[string]any{"error_code": "migration_failed", "migration_version": 7.0}, true},
+		{"set migration", migrationExit(&db.SetMigrationError{Prefix: "ee_", Err: &goose.PartialError{Failed: &goose.MigrationResult{Source: &goose.Source{Version: 3}}, Err: errors.New(databaseURL)}}),
+			map[string]any{"error_code": "migration_failed", "migration_version": 3.0, "migration_set": "ee_"}, true},
+		{"set prefix in use", migrationExit(inUse), map[string]any{"error_code": "migration_failed", "detail": inUse.Error()}, false},
 		{"migration unknown", migrationExit(errors.New(databaseURL)), map[string]any{"error_code": "migration_failed"}, true},
 		{"not upgradable", migrationExit(db.ErrNotUpgradable), map[string]any{"error_code": "migration_failed", "detail": db.ErrNotUpgradable.Error()}, false},
 		{"mcp source invalid", mcpSourcesExit(invalidSource), map[string]any{"error_code": "mcp_sources_failed", "detail": invalidSource.Error()}, false},
