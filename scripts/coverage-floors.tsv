@@ -87,6 +87,7 @@ internal/public	86.5
 internal/queryproxy	98.6
 internal/queryproxy/expr	99.2
 internal/queryproxy/proxyhttp	98.7
+internal/queryterms	99.6
 internal/ratelimit	100
 internal/repairs	92.8
 internal/revisions	79.2
