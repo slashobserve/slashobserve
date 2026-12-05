@@ -12,7 +12,7 @@ func TestRequestControls(t *testing.T) {
 	done := request(`,"state":"succeeded","dashboard_id":"` + id2 + `"`)
 	getRun := "GET observe/" + id1
 	conflict := func(code, extra string) string { return `{"error":"no","code":"` + code + `"` + extra + `}` }
-	full := request(`,"status":"running","state":"running","intent":"apply","investigation":true,"trigger":"person","usage":{"cost_usd":0.004},"dashboard_id":"` + id2 + `","result_version":2,"proposal_id":"` + id3 + `","url":"u","error":"e","title":"T","prompt":"P","model":"m1","subject_observation_id":"` + id4 + `",` +
+	full := request(`,"status":"running","state":"running","intent":"apply","investigation":true,"trigger":"person","usage":{"cost_usd":0.004},"dashboard_id":"` + id2 + `","result_version":2,"proposal_id":"` + id3 + `","url":"u","error":"e","title":"T","prompt":"P","model":"m1","effort":"high","subject_observation_id":"` + id4 + `",` +
 		`"finding":{"title":"F","markdown":"m","url":"{server}/o/x"},"anchor":{"kind":"position","pos":{"x":0.5,"y":0.5}},"block_id":"` + id4 + `","shared_thread_id":"` + id2 + `","queue_position":3,"continued_by":"` + id3 + `","retried_by":"` + id4 + `","allowed_actions":["retry"],` +
 		`"steps":[{"at":"` + at1 + `","attempt":1,"phase":"query","message":"m"}],"live_text":"line one\nline two"`)
 	runCases(t, []cliCase{
@@ -21,7 +21,7 @@ func TestRequestControls(t *testing.T) {
 			args:  []string{"status", id1},
 			calls: []call{{req: getRun, reply: full}},
 			out: tab("ID\t"+id1, "Status\trunning", "State\tRunning", "Intent\tapply", "Investigation\tyes", "Trigger\tperson", "Cost\tunder $0.01", "Dashboard\t"+id2, "Version\t2", "Proposal\t"+id3, "URL\tu", "Error\te", "Title\tT", "Prompt\tP",
-				"Model\tm1", "About observation\t"+id4, "Finding\tF", "Finding URL\t{server}/o/x", "Points at\t"+anchorDescription(), "On block\t"+id4, "Shared in thread\t"+id2) +
+				"Model\tm1", "Effort\thigh", "About observation\t"+id4, "Finding\tF", "Finding URL\t{server}/o/x", "Points at\t"+anchorDescription(), "On block\t"+id4, "Shared in thread\t"+id2) +
 				"Queued, position 3\nContinued by " + id3 + "\nRetried by " + id4 + "\nRun it again: observe retry " + id1 + "\n\n  query  m\n\nLive text\n  line one\n  line two\n",
 		},
 		{
@@ -60,7 +60,10 @@ func TestRequestControls(t *testing.T) {
 		{name: "retry passes on another conflict", args: []string{"retry", id1}, calls: []call{{req: "POST observe/" + id1 + "/retry", status: 409, reply: conflict("already_retried", "")}}, code: 1, err: "no (already_retried)\n"},
 		{name: "rerun sends the new window and zone", args: []string{"rerun", id1, "--from", "now-1d", "--to", "now", "--time-zone", "UTC", "--as-of", "2026-01-01T00:00:00Z", "--no-wait"}, calls: []call{{req: "POST observe/" + id1 + "/rerun", body: `{"from":"now-1d","to":"now","time_zone":"UTC","as_of":"2026-01-01T00:00:00Z"}`, status: 202, reply: run}}, out: id1 + "\n"},
 		{name: "rerun --live clears the replay time", args: []string{"rerun", id1, "--live", "--no-wait"}, calls: []call{{req: "POST observe/" + id1 + "/rerun", body: `{"as_of":null}`, status: 202, reply: run}}, out: id1 + "\n"},
-		{name: "rerun needs a change", args: []string{"rerun", id1}, code: 2, err: "a re-run changes something: give --from and --to, --as-of, --live or --time-zone\n"},
+		{name: "rerun sends a new model and effort", args: []string{"rerun", id1, "--model", " anthropic/m ", "--effort", "low", "--no-wait"}, calls: []call{{req: "POST observe/" + id1 + "/rerun", body: `{"model":"anthropic/m","effort":"low"}`, status: 202, reply: run}}, out: id1 + "\n"},
+		{name: "rerun refuses an empty effort", args: []string{"rerun", id1, "--effort", " "}, code: 2, err: "--effort must not be empty\n"},
+		{name: "rerun reports a model the server refuses", args: []string{"rerun", id1, "--model", "x"}, calls: []call{{req: "POST observe/" + id1 + "/rerun", body: `{"model":"x"}`, status: 400, reply: conflict("model_not_allowed", "")}}, code: 1, err: "no (model_not_allowed)\n"},
+		{name: "rerun needs a change", args: []string{"rerun", id1}, code: 2, err: "a re-run changes something: give --from and --to, --as-of, --live, --time-zone, --model or --effort\n"},
 		{name: "rerun refuses --live with --as-of", args: []string{"rerun", id1, "--live", "--as-of", "1"}, code: 2, err: "--live excludes --as-of\n"},
 		{name: "rerun refuses a zero timeout", args: []string{"rerun", id1, "--live", "--timeout", "0s"}, code: 2, err: "--timeout must be positive\n"},
 		{name: "rerun refuses half a window", args: []string{"rerun", id1, "--to", "now"}, code: 2, err: "--from and --to go together\n"},

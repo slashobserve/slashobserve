@@ -55,6 +55,8 @@ func TestPrompt(t *testing.T) {
 		{name: "--from needs --to", args: []string{"a b", "--from", "now-1h"}, code: 2, err: "--from and --to go together\n"},
 		{name: "--timeout must be positive", args: []string{"a b", "--timeout", "0s"}, code: 2, err: "--timeout must be positive\n"},
 		{name: "--model must not be empty", args: []string{"a b", "--model", " "}, code: 2, err: "--model must not be empty\n"},
+		{name: "--effort must not be empty", args: []string{"a b", "--effort", " "}, code: 2, err: "--effort must not be empty\n"},
+		{name: "--model and --effort go in the request", args: []string{"a b", "--model", "anthropic/m", "--effort", " high ", "--no-wait", "-q"}, calls: []call{{req: "POST observe", body: `{"prompt":"a b","model":"anthropic/m","effort":"high"}`, status: 202, reply: queued}}, out: id1 + "\n"},
 		{name: "--datasource must not be empty", args: []string{"a b", "--datasource", " "}, code: 2, err: "--datasource must not be empty\n"},
 		{name: "--service takes at most 20", args: append([]string{"a b"}, strings.Split(strings.Repeat("--service s ", 21), " ")[:42]...), code: 2, err: "--service takes at most 20 values\n"},
 		{name: "--datasource takes at most 20", args: append([]string{"a b"}, tooMany...), code: 2, err: "--datasource takes at most 20 values\n"},

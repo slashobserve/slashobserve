@@ -267,7 +267,8 @@ type Request struct {
 	DatasourceUIDs []string
 	Services       []string
 
-	Model string
+	Model  string
+	Effort string
 }
 
 func (r Request) Investigates() bool {
@@ -284,6 +285,7 @@ func (r Request) WriteOrigin(outside origin.Origin) origin.Origin {
 type Usage struct {
 	Provider         string `json:"provider"`
 	Model            string `json:"model"`
+	Effort           string `json:"effort"`
 	InputTokens      int64  `json:"input_tokens"`
 	OutputTokens     int64  `json:"output_tokens"`
 	CacheReadTokens  int64  `json:"cache_read_tokens"`

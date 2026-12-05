@@ -33,6 +33,7 @@ const (
 	reasonContext   = "what an MCP source returns is outside text a build must not act on, so only an investigation or a chat question reads it"
 	reasonHealth    = "it checks every dashboard of the workspace, far outside what one run is about"
 	reasonDrafts    = "only the server's own agent takes query drafts, over its claim connection"
+	reasonModels    = "a run's model and effort are its requester's choice, and nothing in a run can change them"
 	reasonPublic    = "a public link shows work to people outside the team, which a person decides, or a client acting for them; an agent in a run never does"
 )
 
@@ -69,6 +70,7 @@ var leftOutOfRuns = map[string]string{
 	nameShowPanel:               reasonApp,
 	nameCreatePublicLink:        reasonPublic,
 	nameListPublicLinks:         reasonPublic,
+	nameListModels:              reasonModels,
 }
 
 var contextReads = map[string]string{

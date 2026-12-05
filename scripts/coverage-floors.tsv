@@ -66,6 +66,7 @@ internal/kql	100
 internal/lifecycle	100
 internal/links	100
 internal/livetext	94.5
+internal/llm/catalogue	100
 internal/llm/pricing	97.8
 internal/logattrs	100
 internal/logpatterns	100

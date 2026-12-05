@@ -324,11 +324,19 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 - At most 19 models besides the default.
 - The list needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`; every model uses the same provider, credential, base URL, effort and limits.
 - Unset, every run uses the default.
-- A run picks its model with `model` on `POST /observe`, and a model outside the list answers 400 `model_not_allowed`.
-  `GET /agent` lists the allowed models, the default first, and each request records the model it runs on as `model`.
-- A retry, re-run, continue or resume runs on the model of the request it repeats, or on the default when that model is no longer listed.
-- A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model`, and a model outside the list answers 400 `model_not_allowed` and posts nothing.
-- A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and runs on it when it starts, or on the default when that model is no longer listed by then.
+- The models, with the efforts each takes and whether it has a price, make the model catalogue, which `GET /models` and the `list_models` tool answer and `observe models` prints.
+  Each entry's `id` is `provider/model`, such as `anthropic/claude-sonnet-5-5`, and the default model comes first.
+  With `replay` and no model, the one entry is `replay/replay`.
+- A run picks its model with `model` on `POST /observe`, by `id` or by the bare model name, and a model outside the catalogue answers 400 `model_not_allowed`, naming the ones it lists.
+  `GET /agent` lists the allowed model names, the default first, and each request records the model it runs on as `model`.
+- A run picks its reasoning effort with `effort`, one of the efforts of its model, and any other answers 400 `effort_not_allowed`, naming the ones the model takes.
+  The efforts a model takes come from its provider: `low`, `medium`, `high`, `xhigh` and `max` on `anthropic` and `replay`, and `none`, `minimal`, `low`, `medium`, `high` and `xhigh` on `openai`.
+  Without `effort` a run uses `SLASHOBSERVE_LLM_EFFORT`, and on `anthropic` an investigation and a question about a dashboard or an observation use `high` when it is unset; each request records the effort it runs with as `effort`, and the harness reports it in the run's `usage.effort`.
+- A retry, continue or resume runs on the model and effort of the request it repeats, and a re-run keeps them unless it sends `model` or `effort`.
+  A model that is no longer in the catalogue, or an effort its model no longer takes, falls back to the default when the run starts.
+- A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalogue answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.
+- A question queued with `PUT /chats/{id}/queued-turn` takes the same optional `model` and `effort` and runs on them when it starts, or on the defaults when they are no longer allowed by then.
+- With only the `SLASHOBSERVE_LLM_*` variables set, every run behaves as before: the catalogue has the one model, and a run that picks nothing uses it with the configured effort.
 - Each run's cost comes from the price of the model it ran on.
   With `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` or `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` set, every listed model needs a full price, or the server refuses to start.
 

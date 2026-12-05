@@ -186,7 +186,7 @@ When the prompt asked to change one existing dashboard, the answer ends with tha
 ### Quote a prompt that looks like a command
 
 A prompt whose first word is a command name must be quoted as one argument.
-The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version` and `webhooks`.
+The command names are `access`, `activity`, `annotate`, `annotations`, `audit`, `cancel`, `chats`, `comments`, `completion`, `conclude`, `continue`, `dashboards`, `datasources`, `doctor`, `folders`, `grafana`, `health`, `help`, `import`, `investigate`, `login`, `logout`, `logs`, `metrics`, `models`, `o`, `observations`, `open`, `people`, `proposals`, `requests`, `rerun`, `resume`, `retry`, `run`, `save-answer`, `saved-searches`, `search`, `share-answer`, `skill`, `status`, `teams`, `traces`, `version` and `webhooks`.
 
 The CLI also refuses a prompt that is probably a mistyped command, with exit code 2 and before anything is sent.
 A run costs money, and this is almost always a typo.
@@ -239,6 +239,7 @@ Details of the checks:
 - `datasource` is one row per datasource with its health, and a warning when there are none.
 - `model` fails when the server has no model configured, because prompts cannot run.
   Otherwise it names the provider, the default model and its effort, and the other models `--model` takes, if any.
+  `observe models` lists them with the efforts each takes.
 
 ## Open an address
 
@@ -291,9 +292,22 @@ Three flags scope any prompt:
 - `--from` and `--to`, together, set the window of a question about no dashboard, such as `--from now-6h --to now`.
   They exit 2 with `--dashboard`, or one without the other.
 
-`--model <name>` runs the prompt on another model of the built-in agent, one an Admin allows in `SLASHOBSERVE_LLM_MODELS`; without it the run uses the server's default.
-`observe doctor` lists the others on its `model` row, and a model outside the list fails with the server's `model_not_allowed` message, which names the allowed ones.
-`observe status` prints the model a request runs on.
+`--model <name>` runs the prompt on another model of the built-in agent, its `ID` from `observe models` or the bare model name; without it the run uses the server's default.
+`--effort <effort>` sets the reasoning effort, one the model takes; without it the run uses the model's default.
+A model outside the list fails with the server's `model_not_allowed` message, and an effort the model does not take with `effort_not_allowed`, each naming what is allowed.
+`observe status` prints the model and effort a request runs on.
+
+### List the models a run may use
+
+`observe models` lists the models of the built-in agent, the default first, with each one's `ID` in `provider/model` form, its label, the efforts it takes, its default effort, whether the server can price its runs, and which one is the default.
+
+```sh
+observe models
+observe "why is checkout slow" --model anthropic/claude-sonnet-5-5 --effort low
+```
+
+With `--json` it prints the response of `GET /api/v1/models`.
+It prints `No model is configured; prompts cannot run.` when the server has no model provider.
 
 A part of the scope you leave out comes from the chat's, which `observe chats scope` sets; see [Your chats](#your-chats).
 
@@ -425,6 +439,7 @@ observe rerun <request-id> --live
 
 - It works on your own ask from Home or a chat, and on your own investigation, once it has finished.
 - `--from` and `--to`, together, set another window, and `--time-zone` another time zone.
+- `--model <name>` and `--effort <effort>` run it on another model or with another effort, as they do for a prompt.
 - `--as-of <time>` replays it at another time and needs an Admin key, while `--live` runs it on the live clock.
 - A part you leave out keeps the original's value, and the datasources and services are always the original's.
 - It waits like a prompt does and accepts `--no-wait`, `--open` and `--timeout`.
@@ -584,7 +599,7 @@ These flags narrow what the investigation looks at:
   The server refuses it without `--dashboard` or `--observation`.
 - `--block <block-id>` with `--observation` puts that spot in one of its blocks, or without `--at` points the question at that whole block.
 - `--datasource <uid>` and `--service <name>` limit the datasources it reads and name the services it focuses on, as they do for a prompt.
-- `--model <name>` picks the model it runs on, as it does for a prompt.
+- `--model <name>` and `--effort <effort>` pick the model and effort it runs on, as they do for a prompt.
 - `--open`, `--no-wait` and `--timeout` work as they do for a prompt.
 
 The command exits 2 for these mistakes:
@@ -625,7 +640,7 @@ A preview of an answer that is already shared is refused with `already_shared`.
 ## Run a saved prompt
 
 `observe run <name>` runs a saved prompt that someone shared with everyone on the server.
-It waits like a prompt does and prints the dashboard address, and it accepts `--model`, `--no-wait`, `--timeout` and `--open`.
+It waits like a prompt does and prints the dashboard address, and it accepts `--model`, `--effort`, `--no-wait`, `--timeout` and `--open`.
 The name ignores case and its words need no quotes.
 
 ```sh
@@ -2278,8 +2293,8 @@ Every command also takes the global flags.
 | `retry <request-id>` | `--no-wait`, `--timeout` (2h), `--open` |
 | `save-answer <request-id>` | None. |
 | `share-answer <request-id>` | `--thread`, `--observation`, `--note`, `--preview` |
-| `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--open`, `--no-wait`, `--timeout` (2h) |
-| `run [<name>]` | `--no-wait`, `--timeout` (2h), `--open` |
+| `investigate <question...>` | `--dashboard`, `--panel`, `--from`, `--to`, `--observation`, `--block`, `--at`, `--as-of`, `--private`, `--model`, `--effort`, `--open`, `--no-wait`, `--timeout` (2h) |
+| `run [<name>]` | `--model`, `--effort`, `--no-wait`, `--timeout` (2h), `--open` |
 | `requests list` | `--scope` (mine), `--state`, `--q`, `--pinned`, `--dashboard`, `--observation`, `--anchored`, `--limit` (50), `--cursor`, `--all` |
 | `requests pin <id>`, `requests unpin <id>` | None. |
 | `requests rename <id> <title...>` | `--clear` |
@@ -2297,6 +2312,7 @@ Every command also takes the global flags.
 | `version` | None. |
 | `open [<id or address>]` | None. |
 | `doctor` | None. |
+| `models` | None. |
 | `skill install` | `--dir` |
 | `completion bash`, `zsh`, `fish` | None. |
 

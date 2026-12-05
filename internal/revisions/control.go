@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 )
 
 const (
@@ -585,7 +586,7 @@ func againScope(ctx context.Context, row dbsqlc.AgentRequest) context.Context {
 	ctx = WithTimeZone(ctx, row.TimeZone.String)
 	ctx = WithAsOf(ctx, row.AsOf.Time)
 	ctx = withRerunOf(ctx, row.RerunOf)
-	ctx = withModel(ctx, row.Model.String)
+	ctx = withChoice(ctx, catalogue.Choice{Model: row.Model.String, Effort: row.Effort.String})
 	return WithScope(ctx, RunScopeOf(row))
 }
 

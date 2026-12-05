@@ -3,64 +3,77 @@ package revisions
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 )
 
-const CodeModelNotAllowed = "model_not_allowed"
+const (
+	CodeModelNotAllowed  = catalogue.CodeModelNotAllowed
+	CodeEffortNotAllowed = catalogue.CodeEffortNotAllowed
+)
 
-var ErrModelNotAllowed = errors.New("model is not one the agent may run on")
+var (
+	ErrModelNotAllowed  = catalogue.ErrModelNotAllowed
+	ErrEffortNotAllowed = catalogue.ErrEffortNotAllowed
+)
 
-type modelKey struct{}
+type choiceKey struct{}
 
-func WithModels(models []string) Option {
-	return func(s *Service) { s.models = slices.Clone(models) }
+func WithCatalogue(c catalogue.Catalogue) Option {
+	return func(s *Service) { s.catalogue = c }
 }
 
-func (s *Service) Models() []string {
-	return slices.Clone(s.models)
-}
+func (s *Service) Catalogue() catalogue.Catalogue { return s.catalogue }
 
-func (s *Service) checkModel(requested *string) (string, error) {
+func ChoiceCode(err error) (string, bool) {
 	switch {
-	case requested == nil || !s.Available():
-		return "", nil
-	case !slices.Contains(s.models, *requested):
-		return "", fmt.Errorf("%w; pick one of %s", ErrModelNotAllowed, strings.Join(s.models, ", "))
+	case errors.Is(err, ErrModelNotAllowed):
+		return CodeModelNotAllowed, true
+	case errors.Is(err, ErrEffortNotAllowed):
+		return CodeEffortNotAllowed, true
 	}
-	return *requested, nil
+	return "", false
 }
 
-func (s *Service) WithRequestedModel(ctx context.Context, requested *string) (context.Context, error) {
-	model, err := s.checkModel(requested)
+func (s *Service) checkChoice(model, effort *string) (catalogue.Choice, error) {
+	if (model == nil && effort == nil) || !s.Available() {
+		return catalogue.Choice{}, nil
+	}
+	return s.catalogue.Resolve(model, effort)
+}
+
+func (s *Service) WithRequestedChoice(ctx context.Context, model, effort *string) (context.Context, error) {
+	choice, err := s.checkChoice(model, effort)
 	if err != nil {
 		return ctx, err
 	}
-	return withModel(ctx, model), nil
+	return withChoice(ctx, choice), nil
 }
 
-func withModel(ctx context.Context, model string) context.Context {
-	return context.WithValue(ctx, modelKey{}, model)
+func withChoice(ctx context.Context, choice catalogue.Choice) context.Context {
+	return context.WithValue(ctx, choiceKey{}, choice)
 }
 
-func (s *Service) runModel(chosen string) string {
-	if slices.Contains(s.models, chosen) {
-		return chosen
-	}
-	if len(s.models) > 0 {
-		return s.models[0]
-	}
-	return ""
+func choiceOf(ctx context.Context) catalogue.Choice {
+	choice, _ := ctx.Value(choiceKey{}).(catalogue.Choice)
+	return choice
 }
 
 func (s *Service) modelColumn(ctx context.Context, assignee Assignee) pgtype.Text {
 	if !assignee.builtin() || !s.Available() {
 		return pgtype.Text{}
 	}
-	chosen, _ := ctx.Value(modelKey{}).(string)
-	model := s.runModel(chosen)
+	model := s.catalogue.RunModel(choiceOf(ctx).Model)
 	return pgtype.Text{String: model, Valid: model != ""}
+}
+
+func (s *Service) effortColumn(ctx context.Context, assignee Assignee, investigates bool) pgtype.Text {
+	if !assignee.builtin() || !s.Available() {
+		return pgtype.Text{}
+	}
+	chosen := choiceOf(ctx)
+	effort := s.catalogue.RunEffort(s.catalogue.RunModel(chosen.Model), chosen.Effort, investigates)
+	return pgtype.Text{String: effort, Valid: effort != ""}
 }

@@ -7,21 +7,25 @@ import (
 )
 
 type modelFlag struct {
-	name string
+	name   string
+	effort string
 }
 
 func (m *modelFlag) add(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&m.name, "model", "", "run on this model of the built-in agent, one the server allows (observe doctor lists them); without it the server's default")
+	cmd.Flags().StringVar(&m.name, "model", "", "run on this model of the built-in agent, its ID or bare name from observe models; without it the server's default")
+	cmd.Flags().StringVar(&m.effort, "effort", "", "run with this reasoning effort, one the model takes (observe models lists them); without it the model's default")
 }
 
 func (m modelFlag) apply(cmd *cobra.Command, payload map[string]any) error {
-	if !cmd.Flags().Changed("model") {
-		return nil
+	for _, field := range []struct{ flag, value string }{{"model", m.name}, {"effort", m.effort}} {
+		if !cmd.Flags().Changed(field.flag) {
+			continue
+		}
+		value := strings.TrimSpace(field.value)
+		if value == "" {
+			return usagef("--%s must not be empty", field.flag)
+		}
+		payload[field.flag] = value
 	}
-	name := strings.TrimSpace(m.name)
-	if name == "" {
-		return usagef("--model must not be empty")
-	}
-	payload["model"] = name
 	return nil
 }

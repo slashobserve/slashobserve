@@ -39,7 +39,8 @@ type StartRequest struct {
 
 	AppliesFindingID *string `json:"applies_finding_id"`
 
-	Model *string `json:"model"`
+	Model  *string `json:"model"`
+	Effort *string `json:"effort"`
 }
 
 type Started struct {
@@ -103,11 +104,9 @@ func (s *Service) turnOf(ctx context.Context, by auth.Principal, req StartReques
 	if err != nil {
 		return ctx, "", turnInput{}, err
 	}
-	model, err := s.checkModel(req.Model)
-	if err != nil {
+	if ctx, err = s.WithRequestedChoice(ctx, req.Model, req.Effort); err != nil {
 		return ctx, "", turnInput{}, err
 	}
-	ctx = withModel(ctx, model)
 	if req.AsOf != nil {
 		at, err := CheckAsOf(*req.AsOf, by, time.Now())
 		if errors.Is(err, ErrForbidden) {

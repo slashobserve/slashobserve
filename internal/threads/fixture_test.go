@@ -30,6 +30,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
@@ -157,7 +158,7 @@ func newWorld(t *testing.T, builtin bool) *world {
 	})
 	opts := []revisions.Option{revisions.WithAccess(access), revisions.WithThreads(threads.NewRuns())}
 	if builtin {
-		opts = append(opts, revisions.WithBuiltInAgent(), revisions.WithModels([]string{"model-a", "model-b"}))
+		opts = append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"model-a", "model-b"}, Efforts: []string{"low", "high"}, Effort: "low", QuestionEffort: "high"})))
 	}
 	w.queue = revisions.NewService(d.DB, quiet, opts...)
 	w.queue.ReadThreadsWith(func(ctx context.Context, by auth.Principal, messageID pgtype.UUID) error {

@@ -1,0 +1,192 @@
+package revisions
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+)
+
+func choiceOfRun(t *testing.T, view map[string]any) [2]any {
+	t.Helper()
+	return [2]any{view["model"], view["effort"]}
+}
+
+func TestARunWithNoChoiceRecordsTheDefaultModelAndEffort(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+
+	question := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
+	if got := choiceOfRun(t, question); got != [2]any{"claude", "medium"} {
+		t.Errorf("an ask records %v", got)
+	}
+	investigation := w.start(ada, map[string]any{"prompt": "Why is search slow?", "kind": "investigate"})
+	if got := choiceOfRun(t, investigation); got != [2]any{"claude", "high"} {
+		t.Errorf("an investigation records %v", got)
+	}
+	held := w.claim(builtin)
+	if held.Request.Model != "claude" || held.Request.Effort != "medium" {
+		t.Errorf("the claim carries %q %q", held.Request.Model, held.Request.Effort)
+	}
+}
+
+func TestAChosenModelAndEffortAreRecordedAndClaimed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+
+	for _, model := range []string{"haiku", "anthropic/haiku"} {
+		id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": model, "effort": " Low "})["id"].(string)
+		if got := choiceOfRun(t, w.get(ada, id)); got != [2]any{"haiku", "low"} {
+			t.Errorf("%s recorded %v", model, got)
+		}
+		held := w.claim(builtin)
+		if held.Request.Model != "haiku" || held.Request.Effort != "low" || held.Row.Effort.String != "low" {
+			t.Errorf("%s claimed %q %q", model, held.Request.Model, held.Request.Effort)
+		}
+		if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError, Usage: &Usage{Provider: "anthropic", Model: "haiku", Effort: "low", ModelCalls: 1}}); err != nil {
+			t.Fatal(err)
+		}
+		if usage := w.get(ada, id)["usage"].(map[string]any); usage["effort"] != "low" || usage["model"] != "haiku" {
+			t.Errorf("usage = %v", usage)
+		}
+	}
+
+	effortOnly := w.start(ada, map[string]any{"prompt": "Why is search slow?", "effort": "max"})
+	if got := choiceOfRun(t, effortOnly); got != [2]any{"claude", "max"} {
+		t.Errorf("an effort alone records %v", got)
+	}
+}
+
+func TestAModelOrEffortOutsideTheCatalogueIsRefusedWithAPlainReason(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+
+	model := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "model": "gpt-9"}, http.StatusBadRequest)
+	if model["code"] != CodeModelNotAllowed || model["error"] != "model is not one the agent may run on; pick one of anthropic/claude, anthropic/haiku" {
+		t.Errorf("an unlisted model = %v", model)
+	}
+	effort := w.want(ada, http.MethodPost, "/observe", map[string]any{"prompt": "x", "model": "haiku", "effort": "none"}, http.StatusBadRequest)
+	if effort["code"] != CodeEffortNotAllowed || effort["error"] != "effort is not one the model takes; anthropic/haiku takes low, medium, high, xhigh, max" {
+		t.Errorf("an unsupported effort = %v", effort)
+	}
+	if code, _ := w.do(ada, http.MethodGet, "/observe", nil); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	w.noClaim(builtin)
+}
+
+func TestAnEffortOrModelIsRefusedOnEveryRouteThatStartsARun(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude")))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["id"].(string)
+	chat := w.get(ada, id)["chat_id"].(string)
+
+	queue := "/chats/" + chat + "/queued-turn"
+	if got := w.want(ada, http.MethodPut, queue, map[string]any{"prompt": "then", "effort": "none"}, http.StatusBadRequest); got["code"] != CodeEffortNotAllowed {
+		t.Errorf("a queued turn with a bad effort = %v", got)
+	}
+	if got := w.want(ada, http.MethodPut, queue, map[string]any{"prompt": "then", "model": "gpt-9"}, http.StatusBadRequest); got["code"] != CodeModelNotAllowed {
+		t.Errorf("a queued turn with a bad model = %v", got)
+	}
+	w.failWith(id, FailureProviderError)
+	rerun := "/observe/" + id + "/rerun"
+	if got := w.want(ada, http.MethodPost, rerun, map[string]any{"effort": "none"}, http.StatusBadRequest); got["code"] != CodeEffortNotAllowed {
+		t.Errorf("a rerun with a bad effort = %v", got)
+	}
+	if got := w.want(ada, http.MethodPost, rerun, map[string]any{"model": "gpt-9"}, http.StatusBadRequest); got["code"] != CodeModelNotAllowed {
+		t.Errorf("a rerun with a bad model = %v", got)
+	}
+}
+
+func TestARetryAndARerunKeepTheModelAndEffortUnlessChanged(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "haiku", "effort": "low"})["id"].(string)
+	w.failWith(id, FailureProviderError)
+
+	retried := w.want(ada, http.MethodPost, "/observe/"+id+"/retry", nil, http.StatusAccepted)["request"].(map[string]any)
+	if got := choiceOfRun(t, retried); got != [2]any{"haiku", "low"} {
+		t.Errorf("a retry records %v", got)
+	}
+	w.failWith(retried["id"].(string), FailureProviderError)
+
+	kept := w.want(ada, http.MethodPost, "/observe/"+retried["id"].(string)+"/rerun", map[string]any{"time_zone": "UTC"}, http.StatusAccepted)["request"].(map[string]any)
+	if got := choiceOfRun(t, kept); got != [2]any{"haiku", "low"} {
+		t.Errorf("a rerun that changes only the zone records %v", got)
+	}
+	w.failWith(kept["id"].(string), FailureProviderError)
+
+	changed := w.want(ada, http.MethodPost, "/observe/"+kept["id"].(string)+"/rerun", map[string]any{"model": "anthropic/claude", "effort": "high"}, http.StatusAccepted)["request"].(map[string]any)
+	if got := choiceOfRun(t, changed); got != [2]any{"claude", "high"} {
+		t.Errorf("a rerun with another model and effort records %v", got)
+	}
+	w.failWith(changed["id"].(string), FailureProviderError)
+
+	effortOnly := w.want(ada, http.MethodPost, "/observe/"+changed["id"].(string)+"/rerun", map[string]any{"effort": "max"}, http.StatusAccepted)["request"].(map[string]any)
+	if got := choiceOfRun(t, effortOnly); got != [2]any{"claude", "max"} {
+		t.Errorf("a rerun with another effort records %v", got)
+	}
+}
+
+func TestAQueuedTurnKeepsItsChosenModelAndEffort(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+	first := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
+	chat := first["chat_id"].(string)
+	w.want(ada, http.MethodPut, "/chats/"+chat+"/queued-turn", map[string]any{"prompt": "Then compare", "effort": "low"}, http.StatusOK)
+	w.failWith(first["id"].(string), FailureProviderError)
+	if n, err := w.svc.StartDueQueuedTurns(t.Context()); err != nil || n != 1 {
+		t.Fatalf("started = %d, %v", n, err)
+	}
+	held := w.claim(builtin)
+	if held.Request.Prompt != "Then compare" || held.Request.Model != "claude" || held.Request.Effort != "low" {
+		t.Errorf("the queued turn runs %q on %q with %q", held.Request.Prompt, held.Request.Model, held.Request.Effort)
+	}
+}
+
+func TestAChoiceThatLeftTheCatalogueFallsBackToTheDefaultsAtClaim(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "haiku", "effort": "max"})["id"].(string)
+	w.d.Exec(t, `UPDATE agent_requests SET model = 'retired', effort = 'retired' WHERE id = $1`, mustUUID(t, id))
+	held := w.claim(builtin)
+	if held.Request.Model != "claude" || held.Request.Effort != "medium" {
+		t.Errorf("claimed %q %q", held.Request.Model, held.Request.Effort)
+	}
+}
+
+func TestTheCatalogueRouteListsTheModelsForAnyRole(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	viewer := w.user("Vi", auth.RoleViewer)
+	got := w.want(viewer, http.MethodGet, "/models", nil, http.StatusOK)
+	models := got["models"].([]any)
+	first := models[0].(map[string]any)
+	if got["default_model"] != "anthropic/claude" || len(models) != 2 || first["id"] != "anthropic/claude" || first["default_effort"] != "medium" || first["priced"] != false || len(first["efforts"].([]any)) != 5 {
+		t.Errorf("catalogue = %v", got)
+	}
+}
+
+func TestAnInstallWithNoCatalogueRecordsNoModelOrEffort(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ada := w.user("Ada", auth.RoleEditor)
+	if got := w.want(ada, http.MethodGet, "/models", nil, http.StatusOK); len(got["models"].([]any)) != 0 || got["default_model"] != nil {
+		t.Errorf("catalogue = %v", got)
+	}
+	run := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})
+	if run["model"] != nil || run["effort"] != nil {
+		t.Errorf("a run records %v", choiceOfRun(t, run))
+	}
+	held := w.claim(builtin)
+	if held.Request.Model != "" || held.Request.Effort != "" {
+		t.Errorf("the claim carries %q %q", held.Request.Model, held.Request.Effort)
+	}
+}

@@ -34,6 +34,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/health"
 	"github.com/slashobserve/slashobserve/internal/homedash"
 	"github.com/slashobserve/slashobserve/internal/imports"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/observations"
 	"github.com/slashobserve/slashobserve/internal/proposals"
@@ -193,6 +194,7 @@ type Deps struct {
 	DraftQueue     DraftQueue
 	DraftBudget    DraftBudget
 	MCPSources     MCPSources
+	Models         catalogue.Catalogue
 	PublicLinks    *public.Service
 	PublicURL      *url.URL
 	Logger         *slog.Logger

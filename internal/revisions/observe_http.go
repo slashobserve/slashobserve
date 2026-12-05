@@ -101,6 +101,7 @@ type agentRequestJSON struct {
 	Error          *string            `json:"error"`
 	FailureCode    *string            `json:"failure_code"`
 	Model          *string            `json:"model"`
+	Effort         *string            `json:"effort"`
 	Steps          []Step             `json:"steps"`
 	LiveText       *string            `json:"live_text"`
 	StepsTruncated bool               `json:"steps_truncated,omitempty"`
@@ -230,6 +231,7 @@ type agentRequestEnvelopeJSON struct {
 
 func (h *ObserveHandler) Register(api auth.Routes) {
 	api.GET("/agent", auth.RoleViewer, h.getAgent)
+	api.GET("/models", auth.RoleViewer, h.getModels)
 	api.POST("/observe", auth.RoleViewer, h.createObserve)
 	api.GET("/observe", auth.RoleViewer, h.listObserve)
 	api.GET("/observe/:id", auth.RoleViewer, h.getObserve)
@@ -258,10 +260,7 @@ func (h *ObserveHandler) getAgent(c *gin.Context) {
 	info := agentInfoJSON{Available: h.service.Available(), Models: []string{}}
 	if info.Available {
 		info.Provider, info.Model = &h.opts.Provider, &h.opts.Model
-		info.Models = h.service.Models()
-		if len(info.Models) == 0 {
-			info.Models = []string{h.opts.Model}
-		}
+		info.Models = h.service.Catalogue().Models()
 		if h.opts.Effort != "" {
 			info.Effort = &h.opts.Effort
 		}
@@ -278,6 +277,10 @@ func (h *ObserveHandler) getAgent(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, info)
+}
+
+func (h *ObserveHandler) getModels(c *gin.Context) {
+	c.JSON(http.StatusOK, h.service.Catalogue().View())
 }
 
 func (h *ObserveHandler) createObserve(c *gin.Context) {
@@ -489,6 +492,8 @@ type rerunRequest struct {
 	To       *string         `json:"to"`
 	TimeZone *string         `json:"time_zone"`
 	AsOf     json.RawMessage `json:"as_of"`
+	Model    *string         `json:"model"`
+	Effort   *string         `json:"effort"`
 }
 
 func (h *ObserveHandler) rerunObserve(c *gin.Context) {
@@ -500,7 +505,7 @@ func (h *ObserveHandler) rerunObserve(c *gin.Context) {
 	if !httpapi.DecodeBody(c, &req, maxRequestBytes) {
 		return
 	}
-	p := RerunParams{From: req.From, To: req.To, TimeZone: req.TimeZone, ClearAsOf: bytes.Equal(req.AsOf, []byte("null"))}
+	p := RerunParams{From: req.From, To: req.To, TimeZone: req.TimeZone, ClearAsOf: bytes.Equal(req.AsOf, []byte("null")), Model: req.Model, Effort: req.Effort}
 	if len(req.AsOf) > 0 && !p.ClearAsOf {
 		var at string
 		if json.Unmarshal(req.AsOf, &at) != nil {

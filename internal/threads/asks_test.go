@@ -51,7 +51,7 @@ func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryon
 	w.user(t, "co", auth.RoleCommenter)
 	board := w.dashboard(t, ed, w.general, "Checkout")
 
-	first := w.open(t, "co", `{"target":"dashboard:`+board.String()+`","panel_id":"note","model":"model-b","body":"@observe why is it slow?"}`)
+	first := w.open(t, "co", `{"target":"dashboard:`+board.String()+`","panel_id":"note","model":"model-b","effort":"high","body":"@observe why is it slow?"}`)
 
 	if first.To != "agent" || first.Message.Run == nil || first.Message.Run.Status != "queued" || first.Message.Run.AssignedKind != "builtin" || first.Message.RunRefusal != nil {
 		t.Fatalf("first = %+v", first.Message)
@@ -60,7 +60,7 @@ func TestAMentionStartsARunAndTheThreadFollowsItsAgentUntilAMessageGoesToEveryon
 		t.Errorf("agent = %+v", a)
 	}
 	run := first.Message.Run.ID
-	if got := w.text(t, `SELECT concat_ws('|', prompt, intent, trigger, panel_id, model, thread_message_id::text, coalesce(thread_context, '-')) FROM agent_requests WHERE id = $1`, run); got != "why is it slow?|ask|mention|note|model-b|"+first.Message.ID+"|-" {
+	if got := w.text(t, `SELECT concat_ws('|', prompt, intent, trigger, panel_id, model, effort, thread_message_id::text, coalesce(thread_context, '-')) FROM agent_requests WHERE id = $1`, run); got != "why is it slow?|ask|mention|note|model-b|high|"+first.Message.ID+"|-" {
 		t.Errorf("run = %q", got)
 	}
 	if n := w.count(t, `SELECT count(*) FROM audit_events WHERE action = 'thread.agent_set'`); n != 1 {
@@ -207,6 +207,7 @@ func TestAnAskCarriesTheSendersTimeZoneAndIgnoresAnUnknownOne(t *testing.T) {
 		t.Errorf("unknown time zone = %q", got)
 	}
 	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"model":"model-z","body":"@observe x"}`), http.StatusBadRequest, "model_not_allowed", "")
+	wantError(t, w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", `{"effort":"max","body":"@observe x"}`), http.StatusBadRequest, "effort_not_allowed", "")
 	for _, body := range []string{`{"to":"bots","body":"x"}`, `{"client_id":"x","body":"x"}`} {
 		if rec := w.api.do(t, "ed", "POST", "/api/v1/threads/"+th.Thread.ID+"/messages", body); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s = %d %s", body, rec.Code, rec.Body)

@@ -55,7 +55,7 @@ const (
 		`"wait_seconds":{"type":"integer","minimum":0,"maximum":30,"description":"How long to wait for a run, 0 to 30 seconds. Default 30."}},"additionalProperties":false}`
 
 	schemaRunUsage = `{"type":"object","description":"Your cumulative model use.","properties":{` +
-		`"provider":{"type":"string"},"model":{"type":"string"},` +
+		`"provider":{"type":"string"},"model":{"type":"string"},"effort":{"type":"string"},` +
 		`"input_tokens":{"type":"integer","minimum":0},"output_tokens":{"type":"integer","minimum":0},` +
 		`"cache_read_tokens":{"type":"integer","minimum":0},"cache_write_tokens":{"type":"integer","minimum":0},` +
 		`"cost_usd":{"type":"number","minimum":0},` +
@@ -151,6 +151,7 @@ type claimRunInput struct {
 type runUsage struct {
 	Provider            string   `json:"provider"`
 	Model               string   `json:"model"`
+	Effort              string   `json:"effort"`
 	InputTokens         int64    `json:"input_tokens"`
 	OutputTokens        int64    `json:"output_tokens"`
 	CacheReadTokens     int64    `json:"cache_read_tokens"`
@@ -199,7 +200,7 @@ func (u *runUsage) reported() (*revisions.Usage, Result, bool) {
 		return nil, invalid("usage.focus must be at most %d characters", maxHypothesisID), false
 	}
 	return &revisions.Usage{
-		Provider: u.Provider, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+		Provider: u.Provider, Model: u.Model, Effort: u.Effort, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 		CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostUSD: u.CostUSD,
 		ModelCalls: u.ModelCalls, FailedCalls: u.FailedCalls, Retries: u.Retries, Compactions: u.Compactions, Renewals: u.Renewals,
 		ModelMS: u.ModelMS, MaxSaveOutputTokens: u.MaxSaveOutputTokens,

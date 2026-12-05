@@ -111,9 +111,9 @@ func TestReportedUsageIsCleanedAndOnlyEverGrows(t *testing.T) {
 	}
 
 	var s State
-	s.noteModel(revisions.Usage{Provider: "anthropic", Model: "m1", InputTokens: 10, CallsUsed: 4, Stage: "test", StageAtSave: "conclude", Hypotheses: ledger, CostUSD: cost(2), Focus: "h1"})
+	s.noteModel(revisions.Usage{Provider: "anthropic", Model: "m1", Effort: "low", InputTokens: 10, CallsUsed: 4, Stage: "test", StageAtSave: "conclude", Hypotheses: ledger, CostUSD: cost(2), Focus: "h1"})
 	s.noteModel(revisions.Usage{InputTokens: 3, CallsUsed: 2, CostUSD: cost(1)})
-	if u := s.Usage; u.Provider != "anthropic" || u.Model != "m1" || u.InputTokens != 10 || u.CallsUsed != 2 || u.Stage != "test" || u.StageAtSave != "conclude" || len(u.Hypotheses) != 1 || *u.CostUSD != 2 || u.Focus != "" {
+	if u := s.Usage; u.Provider != "anthropic" || u.Model != "m1" || u.Effort != "low" || u.InputTokens != 10 || u.CallsUsed != 2 || u.Stage != "test" || u.StageAtSave != "conclude" || len(u.Hypotheses) != 1 || *u.CostUSD != 2 || u.Focus != "" {
 		t.Errorf("noted = %+v", u)
 	}
 	s.Counts = Counts{ToolCalls: 4, Repairs: 2, BuildSaves: 1, OnePanelRefusals: 1}

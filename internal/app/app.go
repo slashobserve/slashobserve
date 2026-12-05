@@ -60,6 +60,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/inboundmcp"
 	"github.com/slashobserve/slashobserve/internal/links"
 	"github.com/slashobserve/slashobserve/internal/livetext"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/mcpauth"
 	"github.com/slashobserve/slashobserve/internal/metrics"
@@ -478,7 +479,8 @@ func Run(ctx context.Context, set extension.Set) error {
 			return err == nil
 		}),
 	}
-	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, baseObserveOpts, revisionOpts)
+	models := catalogueOf(cfg.LLM)
+	observeOpts, revisionOpts := withBuiltInAgent(cfg.LLM, models, baseObserveOpts, revisionOpts)
 	revisionsService := revisions.NewService(database, logger, revisionOpts...)
 	findingsService.RecordAnswerReadsWith(revisionsService.RecordAnswerRead)
 	threadsService.ReadAnswersWith(revisionsService, threadAnswers{findings: findingsService, runs: revisionsService, url: findingURL})
@@ -537,6 +539,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		DraftBudget:    draftbudget.New(database),
 		PublicURL:      cfg.PublicURL,
 		MCPSources:     mcpSourcesService,
+		Models:         models,
 		PublicLinks:    publicLinks,
 		Logger:         logger,
 		LedgerTool:     cfg.Agent.InvestigationLoop,
@@ -1032,14 +1035,34 @@ func warnOptInLogging(logger *slog.Logger, cfg config.Config) {
 	}
 }
 
-func withBuiltInAgent(cfg config.LLM, observe revisions.ObserveOptions, opts []revisions.Option) (revisions.ObserveOptions, []revisions.Option) {
+func withBuiltInAgent(cfg config.LLM, models catalogue.Catalogue, observe revisions.ObserveOptions, opts []revisions.Option) (revisions.ObserveOptions, []revisions.Option) {
 	provider, model, ok := configuredModel(cfg)
 	if !ok {
 		return observe, opts
 	}
 	observe.Provider, observe.Model = provider, model
 	observe.Effort = reportedEffort(cfg)
-	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithModels(cfg.Models))
+	return observe, append(opts, revisions.WithBuiltInAgent(), revisions.WithCatalogue(models))
+}
+
+func catalogueOf(llm config.LLM) catalogue.Catalogue {
+	defaultEffort := llm.Effort
+	if llm.Provider == config.LLMProviderAnthropic {
+		defaultEffort = cmp.Or(llm.Effort, "medium")
+	}
+	_, model, _ := configuredModel(llm)
+	models := llm.Models
+	if len(models) == 0 {
+		models = []string{model}
+	}
+	return catalogue.New(catalogue.Input{
+		Provider:       llm.Provider,
+		Models:         models,
+		Efforts:        config.LLMEfforts(llm.Provider),
+		Effort:         defaultEffort,
+		QuestionEffort: llm.QuestionEffort,
+		Prices:         llm.Prices,
+	})
 }
 
 func reportedEffort(llm config.LLM) string {

@@ -236,6 +236,8 @@ paths:
     $ref: "./paths/suggestions.yaml#/dashboards-id-suggestions-suggestionid"
   /agent:
     $ref: "./paths/observe.yaml#/agent"
+  /models:
+    $ref: "./paths/models.yaml#/models"
   /observe:
     $ref: "./paths/observe.yaml#/observe"
   /chats:
@@ -5282,6 +5284,48 @@ components:
           type: string
           format: date-time
           nullable: true
+    ModelCatalogue:
+      type: object
+      additionalProperties: false
+      required: [models, default_model]
+      properties:
+        models:
+          type: array
+          description: The models a run may pick, the default first; empty when no agent is configured.
+          items:
+            $ref: "#/components/schemas/ModelEntry"
+        default_model:
+          type: string
+          nullable: true
+          description: The `id` of the model a run without `model` uses; null when no agent is configured.
+    ModelEntry:
+      type: object
+      additionalProperties: false
+      required: [id, provider, model, label, efforts, default_effort, priced]
+      properties:
+        id:
+          type: string
+          description: The model in `provider/model` form, as `model` takes it.
+        provider:
+          type: string
+        model:
+          type: string
+          description: The model name the provider is called with.
+        label:
+          type: string
+          description: The name to show a person.
+        efforts:
+          type: array
+          items:
+            type: string
+          description: The reasoning efforts the model takes, as `effort` takes them; empty when the model takes none.
+        default_effort:
+          type: string
+          nullable: true
+          description: The effort a run uses when it sends none, except that a question or investigation uses `SLASHOBSERVE_LLM_QUESTION_EFFORT` when set; null when the provider picks.
+        priced:
+          type: boolean
+          description: Whether the server can compute a run's cost on this model.
     AgentInfo:
       type: object
       additionalProperties: false
@@ -5480,6 +5524,7 @@ components:
       required:
         - provider
         - model
+        - effort
         - input_tokens
         - output_tokens
         - cache_read_tokens
@@ -5505,6 +5550,9 @@ components:
           type: string
         model:
           type: string
+        effort:
+          type: string
+          description: The reasoning effort the attempt ran with; empty when the provider takes none or the attempt did not report it.
         input_tokens:
           type: integer
           minimum: 0
@@ -5954,6 +6002,10 @@ components:
           type: string
           nullable: true
           description: The model the built-in agent runs this request on, picked with `model` when it started or else the default; null for a run of a connected agent, whose session uses its own model, and for a request made before requests recorded their model.
+        effort:
+          type: string
+          nullable: true
+          description: The reasoning effort the built-in agent runs this request with, picked with `effort` when it started or else the model's default; null for a run of a connected agent, when the provider takes no effort, and for a request made before requests recorded their effort.
         steps:
           type: array
           maxItems: 2000
@@ -6447,6 +6499,9 @@ components:
         model:
           type: string
           description: The model of the built-in agent the turn runs on, as `model` on `POST /observe`; without it the default when it starts, and a model no longer allowed by then runs on the default.
+        effort:
+          type: string
+          description: The effort the turn runs with, as `effort` on `POST /observe`; without it the default when it starts, and an effort the model no longer takes runs on the default.
     ChatList:
       type: object
       additionalProperties: false

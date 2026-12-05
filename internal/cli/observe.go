@@ -42,6 +42,7 @@ type agentRequest struct {
 	LiveText      *string       `json:"live_text"`
 	Usage         *requestUsage `json:"usage"`
 	Model         *string       `json:"model"`
+	Effort        *string       `json:"effort"`
 
 	QueuePosition *int            `json:"queue_position"`
 	FailureCode   *string         `json:"failure_code"`
@@ -356,6 +357,9 @@ func printRequest(out *output, req agentRequest) {
 	}
 	if req.Model != nil {
 		fields = append(fields, [2]string{"Model", text(*req.Model)})
+	}
+	if req.Effort != nil {
+		fields = append(fields, [2]string{"Effort", text(*req.Effort)})
 	}
 	if req.SubjectID != nil {
 		fields = append(fields, [2]string{"About observation", text(*req.SubjectID)})

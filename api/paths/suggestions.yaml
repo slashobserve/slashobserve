@@ -19,7 +19,8 @@ dashboards-id-suggestions:
       `panel` is the editor's current draft of the panel, optional; it is placed into the version at the panel's position and validated there with the Spec rules before anything is queued, must keep the id `panel_id` and stay a data, text or dashboard list panel, must not contain the NUL character and may be at most 63 KiB as compact JSON once placed (a request body over 96 KiB is refused).
       The proposed panel is validated inside the base version with the user's draft, and its queries run with the save rules before the suggestion succeeds.
       A caller may have 2 suggestions queued or running and the instance 10.
-      `model` picks the model the agent runs on, one of `models` from `GET /agent` (400 `model_not_allowed` otherwise); without it the default.
+      `model` picks the model the agent runs on, one of `GET /models` (400 `model_not_allowed` otherwise); without it the default.
+      `effort` picks its reasoning effort, one the model takes (400 `effort_not_allowed` otherwise); without it the model's default.
       Without a configured LLM provider the endpoint answers 503 `agent_unavailable`.
     requestBody:
       required: true
@@ -48,7 +49,10 @@ dashboards-id-suggestions:
                 description: The editor's current draft of the panel. Omit it or send null to start from the stored panel.
               model:
                 type: string
-                description: The model the agent runs the suggestion on, one of `models` from `GET /agent`; without it the default. Any other answers 400 `model_not_allowed`.
+                description: The model the agent runs the suggestion on, one of `GET /models` by `id` or bare name; without it the default. Any other answers 400 `model_not_allowed`.
+              effort:
+                type: string
+                description: The effort the agent runs the suggestion with, one the model takes; without it the model's default. Any other answers 400 `effort_not_allowed`.
     responses:
       "202":
         description: The queued suggestion.

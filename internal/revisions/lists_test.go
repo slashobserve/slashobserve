@@ -23,7 +23,7 @@ func ids(list map[string]any) []string {
 
 func TestTheAgentShowsSpendOnlyToAdminsAndTheDailyLimitStopsNewRuns(t *testing.T) {
 	t.Parallel()
-	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithDailySpendLimit(1), WithModels([]string{"claude", "haiku"}))
+	w := newWorldWith(t, ObserveOptions{Effort: "high"}, WithDailySpendLimit(1), WithCatalogue(testCatalogue("claude", "haiku")))
 	ada, root := w.user("Ada", auth.RoleViewer), w.user("Root", auth.RoleAdmin)
 
 	info := w.want(ada, http.MethodGet, "/agent", nil, http.StatusOK)
