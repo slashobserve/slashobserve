@@ -53,6 +53,7 @@ It takes builds through its `Builds` interface (`buildStore` in `internal/app/ap
 - A chat's `scope` is written only by `SetChatScope` and by the request that creates the chat (`takeChat` stores the request's scope).
 - `inheritChatScope` is the one place a request takes its chat's scope, part by part for what it does not send; a `revise` takes no window and no `as_of`.
 - A run stores what it ran with in `scope`; its `context_from`, `context_to`, `time_zone` and `as_of` columns stay what the run uses, and retry and continue copy all of them (`againScope`).
+- `build_new` is the requester's choice to build without the existing check: only a request for a new dashboard may send it (400 `invalid_request` otherwise), it is a column and not part of `scope` because a chat never inherits it, and retry, continue and re-run copy it through `againScope`.
 - A built-in run records its model in `model` at enqueue (`modelColumn`: the catalogue's default when none was picked) and its `effort` only when one was picked (`effortColumn`, NULL otherwise).
   `admit` puts the default current at claim on a run with no effort (`RunEffort`; `LLM.QuestionEffort` for an investigation), and the run view shows that effort through `effortOf`, or the one in `run_usage` once the run has reported it.
   Only the catalogue (`internal/llm/catalogue`, `WithCatalogue`) refuses a model or effort it does not list (400 `model_not_allowed` or `effort_not_allowed`, `checkChoice`); an effort sent alone is checked against the model the request runs on, and a re-run's against its original run's.

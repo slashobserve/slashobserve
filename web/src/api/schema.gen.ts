@@ -17163,6 +17163,8 @@ export interface operations {
                     applies_finding_id?: string;
                     /** @description A version that exists on the dashboard; only allowed with `kind` `revise`. */
                     base_version?: number;
+                    /** @description Only for a request for a new dashboard (`kind` `ask`, no `dashboard_id` or `observation_id`), where `true` lets the agent build without first checking what already exists, as the requester chose; any other request with `true` answers 400 `invalid_request`. */
+                    build_new?: boolean;
                     /**
                      * @default ask
                      * @enum {string}

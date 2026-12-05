@@ -120,6 +120,7 @@ type AgentRequest struct {
 	ExtraCalls             int32
 	Model                  pgtype.Text
 	Effort                 pgtype.Text
+	BuildNew               bool
 }
 
 type AgentRequestBuild struct {

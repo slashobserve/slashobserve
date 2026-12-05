@@ -326,6 +326,7 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 		RerunOf:          rerunOf(ctx),
 		Model:            s.modelColumn(ctx, Assignee{}),
 		Effort:           s.effortColumn(ctx, Assignee{}),
+		BuildNew:         buildNewColumn(ctx),
 	})
 	if err != nil {
 		return dbsqlc.AgentRequest{}, clientIDTaken(err, turn.clientID, "enqueue observe request")

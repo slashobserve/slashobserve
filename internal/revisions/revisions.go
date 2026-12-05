@@ -267,6 +267,8 @@ type Request struct {
 	DatasourceUIDs []string
 	Services       []string
 
+	BuildNew bool
+
 	Model  string
 	Effort string
 }
