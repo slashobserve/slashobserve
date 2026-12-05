@@ -1,63 +1,151 @@
 import { useSyncExternalStore } from "react"
 import * as z from "zod/mini"
 
+import type { components } from "@/api/schema.gen"
 import { parseJson } from "@/lib/parse"
 import { scopedKey } from "@/lib/scoped-storage"
-import { useAgentInfo } from "@/observe/queries"
+import { effortName } from "@/settings/format"
+import { useModelCatalogue } from "@/observe/queries"
 
-const modelChoiceKey = "slashobserve-chat-model"
+type ModelCatalogue = components["schemas"]["ModelCatalogue"]
+export type ModelEntry = components["schemas"]["ModelEntry"]
 
-type AgentModels = { model: string | null; models?: string[] }
+const modelChoiceKey = "slashobserve-model-choice"
 
-export function allowedModels(agent: AgentModels | undefined): string[] {
-  if (agent === undefined || agent.model === null) return []
-  const listed = agent.models ?? []
-  return listed.length === 0 ? [agent.model] : listed
+const storedChoiceSchema = z.object({
+  model: z.string(),
+  effort: z.nullable(z.string()),
+})
+
+export type StoredChoice = z.infer<typeof storedChoiceSchema>
+
+export type ModelChoice = { entry: ModelEntry; effort: string | null }
+
+export type SentChoice = { model?: string; effort?: string }
+
+function effortFor(entry: ModelEntry, wanted: string | null): string | null {
+  if (entry.efforts.length === 0) return null
+  if (wanted !== null && entry.efforts.includes(wanted)) return wanted
+  return entry.default_effort
 }
 
-export function effectiveModel(
-  stored: string | null,
-  models: readonly string[]
-): string | null {
-  if (stored !== null && models.includes(stored)) return stored
-  return models[0] ?? null
+function pickedEntry(
+  stored: StoredChoice | null,
+  catalogue: ModelCatalogue | undefined
+): ModelEntry | undefined {
+  if (stored === null) return undefined
+  return catalogue?.models.find((entry) => entry.id === stored.model)
 }
 
-export function sentModel(
-  stored: string | null,
-  models: readonly string[]
-): string | undefined {
-  const model = effectiveModel(stored, models)
-  return model === null || model === models[0] ? undefined : model
+export function resolveChoice(
+  stored: StoredChoice | null,
+  catalogue: ModelCatalogue | undefined
+): ModelChoice | null {
+  const picked = pickedEntry(stored, catalogue)
+  const entry =
+    picked ??
+    catalogue?.models.find((model) => model.id === catalogue.default_model) ??
+    catalogue?.models[0]
+  if (entry === undefined) return null
+  return {
+    entry,
+    effort: effortFor(
+      entry,
+      picked === undefined || stored === null ? null : stored.effort
+    ),
+  }
+}
+
+export function choiceText(choice: ModelChoice): string {
+  return choice.effort === null
+    ? choice.entry.label
+    : `${choice.entry.label} · ${effortName(choice.effort)}`
+}
+
+export function choiceHidden(catalogue: ModelCatalogue | undefined): boolean {
+  const models = catalogue?.models ?? []
+  if (models.length === 0) return true
+  return models.length === 1 && models[0]?.efforts.length === 0
+}
+
+export function sentChoice(
+  stored: StoredChoice | null,
+  catalogue: ModelCatalogue | undefined
+): SentChoice {
+  const picked = pickedEntry(stored, catalogue)
+  if (picked === undefined || stored === null) return {}
+  const effort = effortFor(picked, stored.effort)
+  return effort === null ? { model: picked.id } : { model: picked.id, effort }
+}
+
+export function withModelChoice<T extends object>(
+  input: T,
+  sent: SentChoice
+): T & SentChoice {
+  return { ...input, ...sent }
+}
+
+export function choiceAfterModel(
+  current: ModelChoice,
+  entry: ModelEntry
+): StoredChoice {
+  return { model: entry.id, effort: effortFor(entry, current.effort) }
+}
+
+export function choiceAfterEffort(
+  current: ModelChoice,
+  effort: string
+): StoredChoice {
+  return { model: current.entry.id, effort }
+}
+
+export function providerGroups(
+  models: readonly ModelEntry[]
+): { provider: string; models: ModelEntry[] }[] {
+  const groups: { provider: string; models: ModelEntry[] }[] = []
+  for (const entry of models) {
+    const group = groups.find((one) => one.provider === entry.provider)
+    if (group === undefined) {
+      groups.push({ provider: entry.provider, models: [entry] })
+    } else {
+      group.models.push(entry)
+    }
+  }
+  return groups
 }
 
 const listeners = new Set<() => void>()
 let unsaved: string | null = null
 
-function readStoredModel(): string | null {
+function readRaw(): string | null {
   if (unsaved !== null) return unsaved
   const key = scopedKey(modelChoiceKey)
   if (key === null) return null
   try {
-    return parseJson(z.string(), localStorage.getItem(key), null)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-function saved(model: string): boolean {
+function parseStored(raw: string | null): StoredChoice | null {
+  return parseJson(storedChoiceSchema, raw, null)
+}
+
+function saved(raw: string): boolean {
   const key = scopedKey(modelChoiceKey)
   if (key === null) return false
   try {
-    localStorage.setItem(key, JSON.stringify(model))
+    localStorage.setItem(key, raw)
     return true
   } catch {
     return false
   }
 }
 
-function writeStoredModel(model: string) {
-  unsaved = saved(model) ? null : model
+function writeStoredChoice(choice: StoredChoice) {
+  const raw = JSON.stringify(choice)
+  unsaved = saved(raw) ? null : raw
   for (const listener of listeners) listener()
 }
 
@@ -67,28 +155,29 @@ function subscribe(listener: () => void) {
 }
 
 export function useModelChoice(): {
-  models: string[]
-  model: string | null
-  choose: (model: string) => void
+  choice: ModelChoice | null
+  hidden: boolean
+  models: ModelEntry[]
+  chooseModel: (entry: ModelEntry) => void
+  chooseEffort: (effort: string) => void
 } {
-  const agent = useAgentInfo()
-  const stored = useSyncExternalStore(subscribe, readStoredModel, () => null)
-  const models = allowedModels(agent.data)
+  const { data: catalogue } = useModelCatalogue()
+  const raw = useSyncExternalStore(subscribe, readRaw, () => null)
+  const choice = resolveChoice(parseStored(raw), catalogue)
   return {
-    models,
-    model: effectiveModel(stored, models),
-    choose: writeStoredModel,
+    choice,
+    hidden: choiceHidden(catalogue),
+    models: catalogue?.models ?? [],
+    chooseModel: (entry) => {
+      if (choice !== null) writeStoredChoice(choiceAfterModel(choice, entry))
+    },
+    chooseEffort: (effort) => {
+      if (choice !== null) writeStoredChoice(choiceAfterEffort(choice, effort))
+    },
   }
 }
 
-export function useSentModel(): () => string | undefined {
-  const agent = useAgentInfo()
-  return () => sentModel(readStoredModel(), allowedModels(agent.data))
-}
-
-export function withModel<T extends object>(
-  input: T,
-  model: string | undefined
-): T | (T & { model: string }) {
-  return model === undefined ? input : { ...input, model }
+export function useSentChoice(): () => SentChoice {
+  const { data: catalogue } = useModelCatalogue()
+  return () => sentChoice(parseStored(readRaw()), catalogue)
 }

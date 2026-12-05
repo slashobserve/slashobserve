@@ -329,7 +329,7 @@ Its answer and follow-ups show both in the box at that spot and in the Chat tab,
 ### Queue a follow-up
 
 While the latest turn still runs, the box stays open: it reads "Queue a follow-up", shows a stop button, and its bottom row reads "Run in progress. You can queue a follow-up; it starts when this run ends."
-Sending then queues your message on the server with the kind picked in the box and the model you chose, and the server starts it as the next turn of the chat once the run ends, whether the run answered, failed or was stopped.
+Sending then queues your message on the server with the kind picked in the box and the model and effort you chose, and the server starts it as the next turn of the chat once the run ends, whether the run answered, failed or was stopped.
 A chat holds one queued follow-up: while one waits, the box reads "Replace the queued follow-up", the bottom row reads "Run in progress. Sending replaces the queued follow-up.", and sending replaces it.
 
 The queued follow-up shows under the running turn as a row with its kind, "Queued" and its text.
@@ -742,7 +742,7 @@ For a dashboard you cannot comment on, the box says "You cannot ask about `<titl
 
 #### Run kind
 
-The box holds its text over one row of controls: the **Run kind** chip, who reads the message, the model and a round send button.
+The box holds its text over one row of controls: the **Run kind** chip, who reads the message, the model and effort menu and a round send button.
 The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**, and opens a menu of the three.
 A kind this box does not offer is greyed out in the menu with the reason, such as "Starting an investigation here needs the Editor role." or "Revise changes a dashboard, so it needs a chat about one."
 
@@ -759,7 +759,7 @@ A kind this box does not offer is greyed out in the menu with the reason, such a
 - A kind you pick from the menu stays for that message, whatever you type next, and its title says "The kind you chose for this message".
   After a send the box goes back to the kind it started on.
 - Where only one kind is allowed, and while the Import chip is on, the box shows no chip.
-- On a phone the row keeps the chip, the **Model** menu (when an Admin allows more than one model) and the send button, and leaves out who reads the message.
+- On a phone the row keeps the chip, the **Model** menu (when there is a model or an effort to choose) and the send button, and leaves out who reads the message.
 - The send and stop buttons are round, 32 pixels across, and 44 on a phone.
 
 #### Slash commands
@@ -814,11 +814,17 @@ The box's context, its chips and tokens together, is read to a screen reader aft
 
 #### Controls, chips and examples
 
-- The row under the text reads "Observe Agent · Only you", and beside the send button names the model with, when the server sets one, its effort, for example "claude-haiku-5-5, medium".
-  When an Admin allows more than one model with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md)), the model is a menu labelled "Model" that lists the server's default first, marked "default".
-  The model you pick runs your next turns, and a retry, re-run, continue or resume of a turn keeps the model it ran on.
-  The browser remembers your pick for you; when an Admin no longer allows it, the box goes back to the default.
-  With one model the box names it as plain text.
+- The row under the text reads "Observe Agent · Only you", and beside the send button a quiet control names the model and its effort, for example "Sonnet 5.5 · High".
+  It is a menu labelled "Model" with the current model and effort in its name, such as "Model: Sonnet 5.5, effort High".
+  The menu groups the models by provider and, under them, shows an **Effort** row of the efforts the chosen model takes, named as Settings names them, such as "Low", "Medium", "High" and "Extra high".
+  A model without a price shows "No price"; it can still be picked, and its runs show no cost.
+  Move through the menu with the arrow keys and pick with Enter; Escape closes it.
+  Picking a model keeps the effort when the new model takes it and otherwise uses that model's default effort.
+  What you pick runs your next turns, queued follow-ups and replies that ask the agent, and a retry, re-run, continue or resume of a turn keeps the model and effort it ran on.
+  The browser remembers your pick for you; when an Admin no longer allows the model, or the model no longer takes the effort, the box goes back to the server's default.
+  Until you pick, nothing is sent and the server's default model and effort run.
+  An Admin adds models with `SLASHOBSERVE_LLM_MODELS` (see [Configuration](../reference/configuration.md)).
+  With one model that takes no effort the control is not shown.
 - The send button turns teal once the box has text.
 - While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", sits next to the send button, which stays off until you type, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.

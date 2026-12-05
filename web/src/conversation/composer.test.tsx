@@ -61,6 +61,30 @@ const agentOn = fixture(componentSchemas.AgentInfo, {
   effort: "high",
 })
 
+const catalogue = fixture(componentSchemas.ModelCatalogue, {
+  default_model: "anthropic/m1",
+  models: [
+    fixture(componentSchemas.ModelEntry, {
+      id: "anthropic/m1",
+      provider: "anthropic",
+      model: "m1",
+      label: "M1",
+      efforts: ["low", "medium", "high"],
+      default_effort: "high",
+      priced: true,
+    }),
+    fixture(componentSchemas.ModelEntry, {
+      id: "anthropic/m2",
+      provider: "anthropic",
+      model: "m2",
+      label: "M2",
+      efforts: ["low", "high"],
+      default_effort: "low",
+      priced: false,
+    }),
+  ],
+})
+
 function observed(id = "r9") {
   return {
     request: fixture(componentSchemas.AgentRequest, { id, status: "queued" }),
@@ -139,12 +163,16 @@ function field() {
 
 describe("the full composer", () => {
   it("sends a chat turn on Enter and recalls it from history", async () => {
-    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "POST /observe": observed(),
+    })
     const onSent = vi.fn()
     const { user } = await renderSignedIn(
       <Harness place={{ kind: "chat", chatId: null }} onSent={onSent} />
     )
-    await screen.findByText("m1, high")
+    await screen.findByRole("button", { name: "Model: M1, effort High" })
     await user.type(field(), "How fast is checkout?{Enter}")
 
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
@@ -169,18 +197,93 @@ describe("the full composer", () => {
     expect(field()).toHaveValue("")
   })
 
-  it("sends the chosen model when it is not the default", async () => {
-    const api = fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+  it("sends the chosen model and effort", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "POST /observe": observed(),
+    })
     const { user } = await renderSignedIn(
       <Harness place={{ kind: "chat", chatId: null }} />
     )
-    await user.click(await screen.findByRole("combobox", { name: "Model" }))
-    await user.click(await screen.findByRole("option", { name: "m2" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Model: M1, effort High" })
+    )
+    await user.click(await screen.findByRole("menuitemradio", { name: /M2/ }))
+    expect(
+      screen.getByRole("menuitemradio", { name: "High", checked: true })
+    ).toBeVisible()
+    await user.click(screen.getByRole("menuitemradio", { name: "Low" }))
+    await user.keyboard("{Escape}")
     await user.type(field(), "hi{Enter}")
     await waitFor(() =>
       expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
-        model: "m2",
+        model: "anthropic/m2",
+        effort: "low",
       })
+    )
+    expect(
+      await screen.findByRole("button", { name: "Model: M2, effort Low" })
+    ).toHaveTextContent("M2 · Low")
+  })
+
+  it("sends neither model nor effort until one is picked", async () => {
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "POST /observe": observed(),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await screen.findByRole("button", { name: "Model: M1, effort High" })
+    await user.type(field(), "hi{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    const body = api.sent("POST", "/observe")[0]?.body
+    expect(body).not.toHaveProperty("model")
+    expect(body).not.toHaveProperty("effort")
+  })
+
+  it("opens the menu and reaches the effort row from the keyboard", async () => {
+    fakeApi({ "GET /agent": agentOn, "GET /models": catalogue })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    const trigger = await screen.findByRole("button", {
+      name: "Model: M1, effort High",
+    })
+    trigger.focus()
+    await user.keyboard("{Enter}")
+    expect(await screen.findByText("Anthropic")).toBeVisible()
+    expect(screen.getByText("No price")).toBeVisible()
+    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}")
+    expect(
+      await screen.findByRole("menuitemradio", { name: "Low", checked: true })
+    ).toBeVisible()
+  })
+
+  it("hides the picker for one model that takes no effort", async () => {
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": {
+        ...catalogue,
+        models: [
+          fixture(componentSchemas.ModelEntry, {
+            id: "anthropic/m1",
+            provider: "anthropic",
+            model: "m1",
+            label: "M1",
+            efforts: [],
+            default_effort: null,
+            priced: true,
+          }),
+        ],
+      },
+    })
+    await renderSignedIn(<Harness place={{ kind: "chat", chatId: null }} />)
+    await screen.findByRole("textbox", { name: "Message" })
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Model/ })).toBeNull()
     )
   })
 
@@ -315,11 +418,15 @@ describe("the full composer", () => {
     [problem(422, "client_id_reused"), supersededText],
     [problem(400, "invalid", "prompt is bad"), "Prompt is bad."],
   ])("explains a refused send %#", async (answer, text) => {
-    fakeApi({ "GET /agent": agentOn, "POST /observe": answer })
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "POST /observe": answer,
+    })
     const { user } = await renderSignedIn(
       <Harness place={{ kind: "chat", chatId: null }} />
     )
-    await screen.findByText("m1, high")
+    await screen.findByRole("button", { name: "Model: M1, effort High" })
     await user.type(field(), "hi{Enter}")
     expect(await screen.findByRole("alert")).toHaveTextContent(text)
     expect(field()).toHaveValue("hi")
@@ -457,6 +564,7 @@ describe("the full composer", () => {
   it("explains a follow-up that could not be queued", async () => {
     fakeApi({
       "GET /agent": agentOn,
+      "GET /models": catalogue,
       "PUT /chats/c1/queued-turn": problem(409, "no_active_turn"),
       "GET /chats/c1": fixture(componentSchemas.ChatDetail, {
         chat: { id: "c1" },
@@ -468,13 +576,17 @@ describe("the full composer", () => {
         input={{ runningRequestId: "r1", queues: true }}
       />
     )
-    await screen.findByText("m1, high")
+    await screen.findByRole("button", { name: "Model: M1, effort High" })
     await user.type(field(), "next{Enter}")
     expect(await screen.findByRole("alert")).toHaveTextContent(/already ended/)
   })
 
   it("reports a failure to open what was sent", async () => {
-    fakeApi({ "GET /agent": agentOn, "POST /observe": observed() })
+    fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "POST /observe": observed(),
+    })
     const { user } = await renderSignedIn(
       <>
         <Toaster />
@@ -484,7 +596,7 @@ describe("the full composer", () => {
         />
       </>
     )
-    await screen.findByText("m1, high")
+    await screen.findByRole("button", { name: "Model: M1, effort High" })
     await user.type(field(), "hi{Enter}")
     expect(
       await screen.findByText("Sent, but it could not be opened.")
@@ -653,7 +765,9 @@ describe("the one-line composer", () => {
       />
     )
     await user.type(field(), "hi")
-    await waitFor(() => expect(screen.queryByText("m1, high")).toBeNull())
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /^Model/ })).toBeNull()
+    )
     await user.keyboard("{Enter}")
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Nothing was sent."
@@ -858,11 +972,13 @@ describe("both sizes", () => {
 
   it("puts the model picker beside a 44 pixel send button on a phone", async () => {
     phoneScreen()
-    fakeApi({ "GET /agent": agentOn })
+    fakeApi({ "GET /agent": agentOn, "GET /models": catalogue })
     await renderSignedIn(<Harness place={{ kind: "chat", chatId: null }} />)
     const form = screen.getByRole("form", { name: "Message" })
     expect(
-      await within(form).findByRole("combobox", { name: "Model: m1" })
+      await within(form).findByRole("button", {
+        name: "Model: M1, effort High",
+      })
     ).toBeVisible()
     expect(field()).toHaveAttribute("rows", "1")
     expect(within(form).getByRole("button", { name: "Send" })).toHaveClass(
@@ -872,7 +988,7 @@ describe("both sizes", () => {
   })
 
   it("names the model under a one-line box that asks the agent", async () => {
-    fakeApi({ "GET /agent": agentOn })
+    fakeApi({ "GET /agent": agentOn, "GET /models": catalogue })
     await renderSignedIn(
       <Harness
         place={{ kind: "canvas", tool: "ask", chatId: null }}
@@ -881,7 +997,9 @@ describe("both sizes", () => {
       />
     )
     const form = screen.getByRole("form", { name: "Message" })
-    const picker = await screen.findByRole("combobox", { name: "Model" })
+    const picker = await screen.findByRole("button", {
+      name: "Model: M1, effort High",
+    })
     expect(form).not.toContainElement(picker)
     expect(within(form).getByText("To: Observe Agent")).toBeVisible()
   })

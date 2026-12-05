@@ -4,7 +4,7 @@ import { problemText } from "@/api/errors"
 import { RunKindChip, RunStateChip } from "@/bench/run-parts"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { useSentModel, withModel } from "@/conversation/model-choice"
+import { useSentChoice, withModelChoice } from "@/conversation/model-choice"
 import { cleanText } from "@/lib/user-text"
 import { maxPromptLength } from "@/prompts/rules"
 
@@ -36,7 +36,7 @@ export function QueuedTurnRow({
   const [problem, setProblem] = useState<string | null>(null)
   const queue = useQueueTurn()
   const remove = useRemoveQueuedTurn(chatId)
-  const sentModel = useSentModel()
+  const sentChoice = useSentChoice()
   const fieldId = useId()
   const problemId = useId()
   const busy = queue.isPending || remove.isPending
@@ -53,7 +53,7 @@ export function QueuedTurnRow({
       return
     }
     queue.mutate(
-      withModel({ chatId, prompt, kind: queued.kind }, sentModel()),
+      withModelChoice({ chatId, prompt, kind: queued.kind }, sentChoice()),
       {
         onSuccess: () => {
           setEditing(false)

@@ -230,6 +230,16 @@ export function useAgentInfo() {
   return useQuery(agentInfoQuery())
 }
 
+export function useModelCatalogue() {
+  const available = useAgentInfo().data?.available === true
+  return useQuery({
+    queryKey: observeKeys.models(),
+    queryFn: ({ signal }) => api.GET("/models", { signal }).then(unwrap),
+    staleTime: 60_000,
+    enabled: available,
+  })
+}
+
 export function observeRequestQuery(id: string) {
   return queryOptions({
     queryKey: observeKeys.request(id),
@@ -280,6 +290,7 @@ export type ObserveTurn = {
   datasourceUids?: string[]
   services?: string[]
   model?: string
+  effort?: string
 }
 
 type AppliedChange = {
@@ -324,6 +335,7 @@ export function useCreateObserveRequest() {
       datasourceUids,
       services,
       model,
+      effort,
       ...asked
     }: ObserveInput) =>
       resendOnceOffline(clientId, () =>
@@ -353,6 +365,7 @@ export function useCreateObserveRequest() {
               : { observation_id: observationId }),
             ...optionalZone(askZone(timeZone)),
             ...(model === undefined ? {} : { model }),
+            ...(effort === undefined ? {} : { effort }),
           },
         })
       )
