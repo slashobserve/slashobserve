@@ -40,6 +40,7 @@ type Config struct {
 	Observations       Observations
 	Tools              Tools
 	Principals         Principals
+	Runs               Runs
 	DatasourceReadable revisions.DatasourceReadable
 	Choice             func(model, effort *string) error
 	Logger             *slog.Logger
@@ -220,7 +221,14 @@ func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (A
 	if err != nil {
 		return Agent{}, err
 	}
-	return s.one(ctx, by, row)
+	out, err := s.one(ctx, by, row)
+	if err != nil {
+		return Agent{}, err
+	}
+	if isOwner(by, row) || by.Role == auth.RoleAdmin {
+		out.Runs, err = s.runsOf(ctx, row)
+	}
+	return out, err
 }
 
 func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Agent, string, error) {

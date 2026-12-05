@@ -1,0 +1,170 @@
+package studio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+const lastRuns = 10
+
+type Runs interface {
+	Start(ctx context.Context, by auth.Principal, req revisions.StartRequest) (revisions.Started, error)
+	SavedAgentRuns(ctx context.Context, agentID string, limit int) ([]revisions.SavedAgentRun, error)
+}
+
+func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID) (Started, error) {
+	row, err := s.open(ctx, by, id)
+	if err != nil {
+		return Started{}, err
+	}
+	if err := permit(by, row, ActionRun); err != nil {
+		return Started{}, err
+	}
+	owner, err := s.ownerOf(ctx, by, row)
+	if err != nil {
+		return Started{}, s.stop(ctx, row, "its owner no longer exists", err)
+	}
+	if err := s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds); err != nil {
+		var lost *InvalidInputError
+		if errors.As(err, &lost) {
+			return Started{}, s.stop(ctx, row, lost.Message, err)
+		}
+		return Started{}, err
+	}
+	observation, err := s.observationOf(ctx, owner, row)
+	if err != nil {
+		return Started{}, err
+	}
+	run, err := s.Runs.Start(revisions.WithAgent(ctx, scopeOf(row)), owner, requestFor(row, observation))
+	if err != nil {
+		return Started{}, err
+	}
+	if err := s.noteRun(ctx, row, run.ID.String()); err != nil {
+		s.Logger.WarnContext(ctx, "run of a saved agent was not audited",
+			slog.String("saved_agent_id", row.ID.String()), slog.Any("error", err))
+	}
+	s.Logger.InfoContext(ctx, "saved agent run started",
+		slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()), slog.String("run_id", run.ID.String()))
+	return Started{RunID: run.ID.String(), State: revisions.State(run.State)}, nil
+}
+
+func scopeOf(row dbsqlc.Agent) revisions.AgentScope {
+	return revisions.AgentScope{ID: row.ID.String(), Name: row.Name, Tools: row.Tools, FolderIDs: uuidStrings(row.FolderIds), CostCapUSD: row.CostCapUsd}
+}
+
+func requestFor(row dbsqlc.Agent, observation pgtype.UUID) revisions.StartRequest {
+	kind, observationID := revisions.KindInvestigate, observation.String()
+	req := revisions.StartRequest{Prompt: &row.Instructions, Kind: &kind, ObservationID: &observationID}
+	if len(row.DatasourceUids) > 0 {
+		req.DatasourceUIDs = &row.DatasourceUids
+	}
+	if row.Model.Valid {
+		req.Model = &row.Model.String
+	}
+	if row.Effort.Valid {
+		req.Effort = &row.Effort.String
+	}
+	return req
+}
+
+func (s *Service) observationOf(ctx context.Context, owner auth.Principal, row dbsqlc.Agent) (pgtype.UUID, error) {
+	if row.ObservationID.Valid {
+		return row.ObservationID, nil
+	}
+	created, err := s.Observations.Create(ctx, owner, observations.CreateInput{Title: row.Name})
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	var id pgtype.UUID
+	if err := id.Scan(created.ID); err != nil {
+		return pgtype.UUID{}, err
+	}
+	if _, err := s.store.setObservation(ctx, row.ID, id); err != nil {
+		if gone := s.Observations.Delete(ctx, owner, id); gone != nil {
+			s.Logger.WarnContext(ctx, "observation of a saved agent that was not attached could not be deleted",
+				slog.String("observation_id", created.ID), slog.Any("error", gone))
+		}
+		return pgtype.UUID{}, err
+	}
+	return id, nil
+}
+
+func (s *Service) noteRun(ctx context.Context, row dbsqlc.Agent, runID string) error {
+	return s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		return record(ctx, q, auditRun, row, map[string]any{"run_id": runID})
+	})
+}
+
+func (s *Service) stop(ctx context.Context, row dbsqlc.Agent, why string, cause error) error {
+	if _, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, func(dbsqlc.Agent) error { return nil }); err != nil && !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("stop saved agent that lost access: %w", err)
+	}
+	s.Logger.WarnContext(ctx, "saved agent stopped", slog.String("saved_agent_id", row.ID.String()), slog.String("why", why), slog.Any("error", cause))
+	return &InvalidInputError{Code: CodeStopped, Message: fmt.Sprintf("%s is stopped: %s", row.Name, why), Cause: cause}
+}
+
+func (s *Service) Admit(ctx context.Context, agentID string) error {
+	var id pgtype.UUID
+	if err := id.Scan(agentID); err != nil {
+		return &revisions.SavedAgentRefusal{Message: "the saved agent this run was started for does not exist"}
+	}
+	row, err := s.store.get(ctx, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return &revisions.SavedAgentRefusal{Message: "the saved agent this run was started for was deleted"}
+	case err != nil:
+		return err
+	}
+	switch State(row.State) {
+	case StatePaused:
+		return &revisions.SavedAgentRefusal{Message: row.Name + " is paused, so this run did not start"}
+	case StateStoppedLostAccess:
+		return &revisions.SavedAgentRefusal{Message: row.Name + " is stopped because its owner lost access to part of its scope, so this run did not start"}
+	}
+	owner, err := s.Principals.Principal(ctx, auth.PrincipalKind(row.OwnerKind), row.OwnerID.String())
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
+		return s.refuseAndStop(ctx, row, "its owner no longer exists", err)
+	case err != nil:
+		return err
+	}
+	err = s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds)
+	var lost *InvalidInputError
+	switch {
+	case errors.As(err, &lost):
+		return s.refuseAndStop(ctx, row, lost.Message, err)
+	case err != nil:
+		return err
+	}
+	return nil
+}
+
+func (s *Service) refuseAndStop(ctx context.Context, row dbsqlc.Agent, why string, cause error) error {
+	err := s.stop(ctx, row, why, cause)
+	var stopped *InvalidInputError
+	if errors.As(err, &stopped) && stopped.Code == CodeStopped {
+		return &revisions.SavedAgentRefusal{Message: stopped.Message}
+	}
+	return err
+}
+
+func (s *Service) runsOf(ctx context.Context, row dbsqlc.Agent) ([]Run, error) {
+	found, err := s.Runs.SavedAgentRuns(ctx, row.ID.String(), lastRuns)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Run, len(found))
+	for i, r := range found {
+		out[i] = Run{ID: r.ID, State: r.State, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt, FailureCode: r.FailureCode}
+	}
+	return out, nil
+}

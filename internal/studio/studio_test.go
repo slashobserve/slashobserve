@@ -55,6 +55,9 @@ type env struct {
 	tools   fakeTools
 	choice  error
 	racing  *racingObservations
+	runs    *fakeRuns
+	known   fakePrincipals
+	lookup  error
 }
 
 type racingObservations struct {
@@ -77,6 +80,7 @@ func newEnv(t *testing.T) *env {
 	e.notes = observations.New(d.DB, access, nil, nil, slog.Default())
 	e.racing = &racingObservations{Observations: e.notes}
 	principals := fakePrincipals{}
+	e.known, e.runs = principals, &fakeRuns{}
 	e.service = New(Config{
 		DB:           d.DB,
 		Access:       access,
@@ -84,7 +88,13 @@ func newEnv(t *testing.T) *env {
 		Tools: toolsFunc(func(ctx context.Context, owner auth.Principal, names []string) error {
 			return e.tools.Check(ctx, owner, names)
 		}),
-		Principals: principals,
+		Principals: principalsFunc(func(ctx context.Context, kind auth.PrincipalKind, id string) (auth.Principal, error) {
+			if e.lookup != nil {
+				return auth.Principal{}, e.lookup
+			}
+			return principals.Principal(ctx, kind, id)
+		}),
+		Runs: e.runs,
 		DatasourceReadable: func(_ context.Context, _ auth.Principal, uid string) bool {
 			return uid != "gone" && !e.hidden[uid]
 		},
@@ -101,6 +111,12 @@ func newEnv(t *testing.T) *env {
 		principals[id] = who
 	}
 	return e
+}
+
+type principalsFunc func(context.Context, auth.PrincipalKind, string) (auth.Principal, error)
+
+func (f principalsFunc) Principal(ctx context.Context, kind auth.PrincipalKind, id string) (auth.Principal, error) {
+	return f(ctx, kind, id)
 }
 
 type toolsFunc func(context.Context, auth.Principal, []string) error

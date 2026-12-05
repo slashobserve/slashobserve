@@ -28,6 +28,7 @@ const (
 	CodeNameTaken    = "saved_agent_name_taken"
 	CodeScopeNotRead = "scope_not_readable"
 	CodeToolNotAllow = "tool_not_allowed"
+	CodeStopped      = "saved_agent_stopped"
 )
 
 var (
@@ -80,6 +81,7 @@ type Agent struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	AllowedActions []Action
+	Runs           []Run
 }
 
 type Input struct {
@@ -119,4 +121,17 @@ func (f ListFilter) valid() bool {
 func (p Patch) empty() bool {
 	return p.Name == nil && p.Instructions == nil && p.DatasourceUIDs == nil && p.FolderIDs == nil && p.Tools == nil &&
 		p.TellUserIDs == nil && p.TellTeamIDs == nil && p.Model == nil && p.Effort == nil && p.CostCapUSD == nil
+}
+
+type Run struct {
+	ID          string
+	State       revisions.State
+	CreatedAt   time.Time
+	FinishedAt  *time.Time
+	FailureCode string
+}
+
+type Started struct {
+	RunID string
+	State revisions.State
 }
