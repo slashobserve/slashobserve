@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"errors"
@@ -120,7 +120,7 @@ func TestTheHealthcheckSubcommandPassesOnlyWhenReadyzAnswers200(t *testing.T) {
 		{"127.0.0.1", 1},
 		{"127.0.0.1:0", 1},
 	} {
-		if got := healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": tc.addr})); got != tc.want {
+		if got := Healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": tc.addr})); got != tc.want {
 			t.Errorf("healthcheck on %q = %d, want %d", tc.addr, got, tc.want)
 		}
 	}
@@ -137,7 +137,7 @@ func TestTheHealthcheckSubcommandPassesOnlyWhenReadyzAnswers200(t *testing.T) {
 func exitRecord(t *testing.T, err error) (map[string]any, *logtest.Capture) {
 	t.Helper()
 	logger, logs := logtest.New()
-	logger.Error("server exiting", exitAttrs(err)...)
+	logger.Error("server exiting", ExitAttrs(err)...)
 	return logs.Find(t, "server exiting"), logs
 }
 
@@ -463,7 +463,7 @@ func TestStartupRefusesBadSettingsWithoutEchoingThem(t *testing.T) {
 				t.Setenv("PATH", t.TempDir())
 			}
 			setSettings(t, tc.env)
-			err := run()
+			err := Run(t.Context())
 			record, logs := exitRecord(t, err)
 			if record["error_code"] != tc.code || (tc.detail != "" && !strings.Contains(fmt.Sprint(record["detail"]), tc.detail)) {
 				t.Errorf("run = %v", record)

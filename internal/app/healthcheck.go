@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"context"
@@ -15,7 +15,7 @@ const healthcheckTimeout = 3 * time.Second
 
 var healthcheckClient = &http.Client{Transport: &http.Transport{Proxy: nil}}
 
-func healthcheck(lookup func(string) (string, bool)) int {
+func Healthcheck(lookup func(string) (string, bool)) int {
 	addr, err := config.HTTPAddr(lookup)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

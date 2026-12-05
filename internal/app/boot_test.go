@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -96,7 +96,7 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 	})
 
 	done := make(chan error, 1)
-	go func() { done <- run() }()
+	go func() { done <- Run(t.Context()) }()
 	b := booted{t: t, base: "http://" + addr, key: key}
 	eventually(t, "readiness", done, func() bool {
 		resp, err := http.Get(b.base + "/readyz") //nolint:noctx // a probe loop
@@ -106,7 +106,7 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode == http.StatusOK
 	})
-	if code := healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": addr})); code != 0 {
+	if code := Healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": addr})); code != 0 {
 		t.Errorf("healthcheck against the running server = %d", code)
 	}
 

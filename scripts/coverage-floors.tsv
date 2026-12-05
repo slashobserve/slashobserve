@@ -1,7 +1,6 @@
 # package	floor (percent of statements, generated *.gen.go left out)
 api	90.4
 api/apitest	87.0
-cmd/slashobserve-server	80.6
 internal/accessrequests	83.1
 internal/actions	100
 internal/activity	96.5
@@ -14,6 +13,7 @@ internal/agent/tools	90.7
 internal/agentsview	89.5
 internal/anchor	99.1
 internal/annotations	92.4
+internal/app	80.6
 internal/assets	100
 internal/audit	94.0
 internal/audit/export	96.7

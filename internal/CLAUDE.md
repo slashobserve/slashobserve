@@ -75,7 +75,7 @@ Only packages whose purpose the name does not make obvious.
 
 ## Import boundaries
 
-- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `cmd/slashobserve-server/main.go`.
+- `revisions` never imports `dashboards`, `findings`, `observations` or `threads`; it takes them through interfaces and `ObserveOptions` funcs adapted in `internal/app/app.go`.
 - `threads` and `search` never import `findings`.
 - `auth` never imports `mcpauth`, and `public` never imports `queryproxy/proxyhttp`.
 
@@ -133,7 +133,7 @@ Only packages whose purpose the name does not make obvious.
 - The `asset fetch failed` and `action run` lines never hold URLs, paths, queries, bodies or action inputs.
 - A failure is a fixed message plus `logattrs.Failure(code, err, ids...)`, never `err.Error()`; a panic is logged by its type only.
 - `sloglint` forbids the keys `error` and `err`; review keys built through a variable or helper by hand.
-- A fatal startup error keeps its text only through `described` in `cmd/slashobserve-server/main.go`; never echo a URL setting.
+- A fatal startup error keeps its text only through `described` in `internal/app/app.go`; never echo a URL setting.
 - Pass an error through `clientgone.Handle` before logging at ERROR or answering 500.
 - `SLASHOBSERVE_LLM_LOG_PROVIDER_ERRORS` is the one exception that lets the harness log a scrubbed provider message.
 
