@@ -162,6 +162,10 @@ func existingCheckRefusal(run Run) (Result, bool) {
 	return Result{}, false
 }
 
+func ExistingCheckLapsed(name, code string) bool {
+	return name == nameFindExisting && code != codeInvalidRequest
+}
+
 func CreatesNew(name string) bool {
 	return name == nameCreateDashboard || name == nameCreateObservation
 }

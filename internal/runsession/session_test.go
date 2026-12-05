@@ -779,9 +779,35 @@ func TestAnExistingCheckIsKeptForTheRunAndOnlyASuccessCounts(t *testing.T) {
 	if err != nil || !run.ExistingChecked || len(run.Existing) != 1 || !reflect.DeepEqual(run.Existing, matches) {
 		t.Errorf("scope = %+v, %v", run, err)
 	}
+	more := []tools.ExistingMatch{{Kind: "dashboard", ID: "d1", Grade: "related"}, {Kind: "observation", ID: "o1", Grade: "related"}}
+	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{Matches: more}})
 	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{}})
-	if run, _ := w.svc.Scope(t.Context(), req); !run.ExistingChecked || len(run.Existing) != 0 {
-		t.Errorf("a later check must replace the matches: %+v", run)
+	if run, _ := w.svc.Scope(t.Context(), req); !run.ExistingChecked || !reflect.DeepEqual(run.Existing, more) {
+		t.Errorf("each check adds to what the run may cite, newest grade wins: %+v", run.Existing)
+	}
+}
+
+func TestACheckThatFailsForAReasonOfItsOwnStopsHoldingBackTheBuild(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		content map[string]any
+		held    bool
+		step    string
+	}{
+		"bad input":        {map[string]any{"code": "invalid_request", "message": "ask is required"}, true, ""},
+		"a refused role":   {map[string]any{"code": "forbidden_role", "message": "the role cannot do this"}, false, stepCheckLapsed + "the role cannot do this"},
+		"a failed handler": {map[string]any{"code": "tool_failed", "message": "find_existing failed: pq: broken"}, false, stepCheckLapsed + "the check could not run"},
+	} {
+		w := newWorld(t, nil)
+		req := w.claimed(w.user("Ada"), ask("Build"))
+		w.call(req, "find_existing", tools.Result{IsError: true, Content: tc.content})
+		state, _ := w.session(req)
+		if state.ExistingChecked == tc.held {
+			t.Errorf("%s: checked = %v", name, state.ExistingChecked)
+		}
+		if got := strings.Contains(w.messages(req), stepCheckLapsed); got == tc.held || (tc.step != "" && !strings.Contains(w.messages(req), tc.step)) {
+			t.Errorf("%s: steps = %s", name, w.messages(req))
+		}
 	}
 }
 

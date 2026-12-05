@@ -170,6 +170,8 @@ The model is told to finish only when `uncovered` is empty or the `summary` of i
 
 A run that builds a new dashboard, or creates an observation, first calls `find_existing` with the request.
 Until it has, `create_dashboard` and `create_observation` answer `check_existing_first` and create nothing, and the refusal shows as a step with that code.
+A `find_existing` call that fails for a reason other than its input, such as a database error or a refused role, also lifts it, and the run records the step "Could not check what already exists" with the reason, so the build goes on as it did before the check existed; a call sent with input it refuses leaves the refusal in place.
+Every call adds its matches to the ones `save_finding` may name.
 The check that ran is what lifts the refusal, not what it found: when a dashboard or observation it lists already covers the request, the run still ends with an answer that points to it.
 A request sent with `build_new` true, from the Build a new one anyway choice, skips the check, and its run records the step "Built without checking what already exists, as the requester chose".
 When it does, the run ends with `save_finding` naming up to 5 of the matches it listed in `existing`, and no new dashboard or observation.
