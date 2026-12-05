@@ -13,6 +13,17 @@
 - An edition checks its own tables with `dbtest.IsolationProblems(t, d, dbtest.Unconverted{...})`, passing its lists from its own tests instead of adding them to core's.
 - The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
 
+## Workspace
+
+- The database is reached only through the scoped path, and a context without a workspace is refused with `ErrNoWorkspace` before anything is sent.
+  `Queries()`, `InTx`, `InTxWithSavepoints` and `ReadWithin` run `set_config('slashobserve.workspace_id', <workspace of the context>, true)` before the caller's statements.
+- `Queries()` sends the setting and the statement as one pgx batch, which Postgres runs as one implicit transaction, so a statement costs no extra round trip and the setting never outlives it, in every exec mode and behind PgBouncer in transaction mode.
+  Statements from `Queries()` are separate transactions, as on the bare pool; use `InTx` when several must agree.
+- A transaction sends the setting with its first statement, or before its first savepoint, because rolling a savepoint back would undo it.
+- Only `internal/db` opens or holds a connection (`TestOnlyTheDatabasePackageReachesAConnection`).
+  The direct connection serves only the migrator, `WithSessionLock`, `Listen` and `ExecOutsideTransaction`, and none of them sets a workspace.
+- `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
+
 ## Spec-derived SQL functions
 
 - `dashboard_versions.datasource_uids` is generated from `observespec_datasource_uids(spec)`.

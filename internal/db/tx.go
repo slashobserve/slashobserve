@@ -25,10 +25,15 @@ func (d *DB) InTx(ctx context.Context, fn func(*dbsqlc.Queries) error) error {
 
 // A failed savepoint is rolled back on its own and leaves the transaction usable; its error is returned for the caller to handle.
 func (d *DB) InTxWithSavepoints(ctx context.Context, fn func(*dbsqlc.Queries, Savepoint) error) error {
+	workspaceID, err := d.workspaceOf(ctx)
+	if err != nil {
+		return err
+	}
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
+	scoped := &scopedTx{tx: tx, workspaceID: workspaceID}
 	rollbackOf := func(t pgx.Tx) {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackTimeout)
 		defer cancel()
@@ -38,6 +43,9 @@ func (d *DB) InTxWithSavepoints(ctx context.Context, fn func(*dbsqlc.Queries, Sa
 	}
 	rollback := func() { rollbackOf(tx) }
 	savepoint := func(sfn func(*dbsqlc.Queries) error) error {
+		if err := scoped.ensure(ctx); err != nil {
+			return fmt.Errorf("set workspace: %w", err)
+		}
 		sp, err := tx.Begin(ctx)
 		if err != nil {
 			return fmt.Errorf("begin savepoint: %w", err)
@@ -63,7 +71,7 @@ func (d *DB) InTxWithSavepoints(ctx context.Context, fn func(*dbsqlc.Queries, Sa
 			panic(p)
 		}
 	}()
-	if err := fn(dbsqlc.New(tx), savepoint); err != nil {
+	if err := fn(dbsqlc.New(scoped), savepoint); err != nil {
 		rollback()
 		return err
 	}
@@ -81,6 +89,10 @@ type Rows interface {
 }
 
 func (d *DB) ReadWithin(ctx context.Context, timeout time.Duration, fn func(Rows) error) error {
+	workspaceID, err := d.workspaceOf(ctx)
+	if err != nil {
+		return err
+	}
 	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return fmt.Errorf("begin read: %w", err)
@@ -90,8 +102,9 @@ func (d *DB) ReadWithin(ctx context.Context, timeout time.Duration, fn func(Rows
 		defer cancel()
 		_ = tx.Rollback(rctx)
 	}()
-	if _, err := tx.Exec(ctx, "SELECT set_config('statement_timeout', $1, true)", strconv.FormatInt(timeout.Milliseconds(), 10)); err != nil {
-		return fmt.Errorf("set statement timeout: %w", err)
+	if _, err := tx.Exec(ctx, "SELECT set_config('statement_timeout', $1, true), set_config('slashobserve.workspace_id', $2, true)",
+		strconv.FormatInt(timeout.Milliseconds(), 10), workspaceID); err != nil {
+		return fmt.Errorf("set statement timeout and workspace: %w", err)
 	}
 	return fn(tx)
 }
