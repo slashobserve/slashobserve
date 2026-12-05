@@ -291,8 +291,8 @@ func (e *env) key(name, role string) caller {
 		e.t.Fatal(err)
 	}
 	var id string
-	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `WITH a AS (INSERT INTO service_accounts (name, role) VALUES ($1, $2) RETURNING id)
-		INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash) SELECT id, 'k', 'sok_', $3 FROM a RETURNING service_account_id::text`, name, role, hash).Scan(&id); err != nil {
+	if err := e.d.SQLDB(e.t).QueryRowContext(e.t.Context(), `WITH a AS (INSERT INTO service_accounts (name, role, workspace_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id)
+		INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) SELECT id, 'k', 'sok_', $3, '00000000-0000-0000-0000-000000000001' FROM a RETURNING service_account_id::text`, name, role, hash).Scan(&id); err != nil {
 		e.t.Fatal(err)
 	}
 	return caller{id: id, bearer: token}

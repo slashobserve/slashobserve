@@ -171,7 +171,7 @@ func TestAServiceAccountIsAskedOnlyWhileItTakesRuns(t *testing.T) {
 	ed := w.user(t, "ed", auth.RoleEditor)
 	board := w.dashboard(t, ed, w.general, "Checkout")
 	pager := w.runner(t, "pager")
-	idle := w.uuid(t, `INSERT INTO service_accounts (name) VALUES ('idle') RETURNING id`)
+	idle := w.uuid(t, `INSERT INTO service_accounts (name, workspace_id) VALUES ('idle', '00000000-0000-0000-0000-000000000001') RETURNING id`)
 
 	first := w.open(t, "ed", `{"target":"dashboard:`+board.String()+`","body":"@[Whatever](service_account:`+pager.String()+`) look"}`)
 

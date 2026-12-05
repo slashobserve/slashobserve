@@ -75,7 +75,7 @@ func prompt(s string) revisions.StartRequest { return revisions.StartRequest{Pro
 func (w *world) account(name string, takesRuns bool) pgtype.UUID {
 	w.t.Helper()
 	var id pgtype.UUID
-	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO service_accounts (name, takes_runs) VALUES ($1, $2) RETURNING id`, name, takesRuns).Scan(&id); err != nil {
+	if err := w.d.SQLDB(w.t).QueryRowContext(w.t.Context(), `INSERT INTO service_accounts (name, takes_runs, workspace_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id`, name, takesRuns).Scan(&id); err != nil {
 		w.t.Fatal(err)
 	}
 	return id

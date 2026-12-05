@@ -38,7 +38,7 @@ func (q *Queries) ActiveKeyByName(ctx context.Context, arg ActiveKeyByNameParams
 
 const createServiceAccount = `-- name: CreateServiceAccount :one
 INSERT INTO service_accounts (name, description, created_by, role) VALUES ($1, $2, $3, $4)
-RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs
+RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id
 `
 
 type CreateServiceAccountParams struct {
@@ -65,6 +65,7 @@ func (q *Queries) CreateServiceAccount(ctx context.Context, arg CreateServiceAcc
 		&i.Role,
 		&i.Provisioned,
 		&i.TakesRuns,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -160,7 +161,7 @@ func (q *Queries) GetKeyPrincipal(ctx context.Context, tokenHash []byte) (GetKey
 }
 
 const getServiceAccount = `-- name: GetServiceAccount :one
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs FROM service_accounts WHERE id = $1
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts WHERE id = $1
 `
 
 func (q *Queries) GetServiceAccount(ctx context.Context, id pgtype.UUID) (ServiceAccount, error) {
@@ -175,12 +176,13 @@ func (q *Queries) GetServiceAccount(ctx context.Context, id pgtype.UUID) (Servic
 		&i.Role,
 		&i.Provisioned,
 		&i.TakesRuns,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const getServiceAccountByName = `-- name: GetServiceAccountByName :one
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs FROM service_accounts WHERE name = $1
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts WHERE name = $1
 `
 
 func (q *Queries) GetServiceAccountByName(ctx context.Context, name string) (ServiceAccount, error) {
@@ -195,6 +197,7 @@ func (q *Queries) GetServiceAccountByName(ctx context.Context, name string) (Ser
 		&i.Role,
 		&i.Provisioned,
 		&i.TakesRuns,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -308,7 +311,7 @@ func (q *Queries) ListServiceAccountPresence(ctx context.Context, ids []pgtype.U
 }
 
 const listServiceAccounts = `-- name: ListServiceAccounts :many
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs FROM service_accounts ORDER BY name
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts ORDER BY name
 `
 
 func (q *Queries) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error) {
@@ -329,6 +332,7 @@ func (q *Queries) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, er
 			&i.Role,
 			&i.Provisioned,
 			&i.TakesRuns,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -410,7 +414,7 @@ UPDATE service_accounts
 SET role = COALESCE($1::text, role),
     takes_runs = COALESCE($2::boolean, takes_runs)
 WHERE id = $3
-RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs
+RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id
 `
 
 type UpdateServiceAccountParams struct {
@@ -431,15 +435,16 @@ func (q *Queries) UpdateServiceAccount(ctx context.Context, arg UpdateServiceAcc
 		&i.Role,
 		&i.Provisioned,
 		&i.TakesRuns,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const upsertProvisionedServiceAccount = `-- name: UpsertProvisionedServiceAccount :one
 INSERT INTO service_accounts (name, description, role, takes_runs, provisioned) VALUES ($1, $2, $3, $4, true)
-ON CONFLICT (name) DO UPDATE SET role = EXCLUDED.role, description = EXCLUDED.description, takes_runs = EXCLUDED.takes_runs
+ON CONFLICT (workspace_id, name) DO UPDATE SET role = EXCLUDED.role, description = EXCLUDED.description, takes_runs = EXCLUDED.takes_runs
 WHERE service_accounts.provisioned
-RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs
+RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id
 `
 
 type UpsertProvisionedServiceAccountParams struct {
@@ -466,6 +471,7 @@ func (q *Queries) UpsertProvisionedServiceAccount(ctx context.Context, arg Upser
 		&i.Role,
 		&i.Provisioned,
 		&i.TakesRuns,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

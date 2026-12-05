@@ -1,5 +1,5 @@
 -- name: ListTeams :many
-SELECT id, name, created_by_name, created_at FROM teams ORDER BY lower(name), id;
+SELECT id, name, created_by_name, created_at, workspace_id FROM teams ORDER BY lower(name), id;
 
 -- name: ListTeamMembers :many
 SELECT tm.team_id, u.id, u.name, u.email
@@ -8,15 +8,15 @@ WHERE tm.team_id = ANY(@team_ids::uuid[])
 ORDER BY lower(coalesce(nullif(u.name, ''), u.email)), u.id;
 
 -- name: GetTeam :one
-SELECT id, name, created_by_name, created_at FROM teams WHERE id = @id;
+SELECT id, name, created_by_name, created_at, workspace_id FROM teams WHERE id = @id;
 
 -- name: CountTeams :one
 SELECT count(*)::integer FROM teams;
 
 -- name: CreateTeam :one
 INSERT INTO teams (name, created_by_name) VALUES (@name, @created_by_name)
-ON CONFLICT ((lower(name))) DO NOTHING
-RETURNING id, name, created_by_name, created_at;
+ON CONFLICT (workspace_id, (lower(name))) DO NOTHING
+RETURNING id, name, created_by_name, created_at, workspace_id;
 
 -- name: DeleteTeam :execrows
 DELETE FROM teams WHERE id = @id;

@@ -1,19 +1,19 @@
 -- name: CreateServiceAccount :one
 INSERT INTO service_accounts (name, description, created_by, role) VALUES (@name, @description, @created_by, @role)
-RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs;
+RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id;
 
 -- name: ListServiceAccounts :many
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs FROM service_accounts ORDER BY name;
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts ORDER BY name;
 
 -- name: GetServiceAccount :one
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs FROM service_accounts WHERE id = $1;
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts WHERE id = $1;
 
 -- name: UpdateServiceAccount :one
 UPDATE service_accounts
 SET role = COALESCE(sqlc.narg('role')::text, role),
     takes_runs = COALESCE(sqlc.narg('takes_runs')::boolean, takes_runs)
 WHERE id = @id
-RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs;
+RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id;
 
 -- name: ListServiceAccountPresence :many
 SELECT s.id, w.seen_at AS worker_seen_at,
@@ -59,13 +59,13 @@ WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '5 mi
 SELECT id, name, role FROM service_accounts WHERE id = $1;
 
 -- name: GetServiceAccountByName :one
-SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs FROM service_accounts WHERE name = $1;
+SELECT id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id FROM service_accounts WHERE name = $1;
 
 -- name: UpsertProvisionedServiceAccount :one
 INSERT INTO service_accounts (name, description, role, takes_runs, provisioned) VALUES (@name, @description, @role, @takes_runs, true)
-ON CONFLICT (name) DO UPDATE SET role = EXCLUDED.role, description = EXCLUDED.description, takes_runs = EXCLUDED.takes_runs
+ON CONFLICT (workspace_id, name) DO UPDATE SET role = EXCLUDED.role, description = EXCLUDED.description, takes_runs = EXCLUDED.takes_runs
 WHERE service_accounts.provisioned
-RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs;
+RETURNING id, name, description, created_by, created_at, role, provisioned, takes_runs, workspace_id;
 
 -- name: ActiveKeyByName :one
 SELECT id, token_hash FROM service_account_keys

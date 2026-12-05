@@ -58,8 +58,8 @@ Reload it to get the new version of the app.
 A database from 0.1.5 or an earlier release is not upgraded, because the migration history of the 0.1.x releases was replaced by one baseline migration and nothing converts a database that has the old history.
 The server refuses to start on it with `migration_failed` and the message "this database is from a release before this one and cannot be upgraded; start this release on a new database", and applies nothing.
 Start the server on a new, empty database instead.
-A database made by 0.1.6 upgrades in place: migrations 00006 to 00019 run on the first start of a newer release, each logged as `applied migration`, and apart from the deletion below they add columns, tables and checks and back-fill a few values.
-Migration 00019 puts saved prompts, starred dashboards and home dashboards in the one workspace every existing row belongs to, without rewriting the tables, and turns on row-level security for them; the start after it creates and grants the database's app role, as [Database role and row-level security](production.md#database-role-and-row-level-security) describes.
+A database made by 0.1.6 upgrades in place: migrations 00006 to 00020 run on the first start of a newer release, each logged as `applied migration`, and apart from the deletion below they add columns, tables and checks and back-fill a few values.
+Migrations 00019 and 00020 put saved prompts, starred dashboards, home dashboards, teams, team members, service accounts and service account keys in the one workspace every existing row belongs to, without rewriting the tables, and turn on row-level security for them; the start after it creates and grants the database's app role, as [Database role and row-level security](production.md#database-role-and-row-level-security) describes.
 One of them, migration 00006, deletes the pending MCP connection requests, the ones an agent started in the last 10 minutes and nobody approved yet, so an agent that was connecting starts again.
 Connections that were already approved are kept.
 

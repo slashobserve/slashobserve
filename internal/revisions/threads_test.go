@@ -132,10 +132,10 @@ func TestARunAssignedToAServiceAccountGoesOnlyToItAndExpiresUnclaimed(t *testing
 	dash := w.dashboard("Checkout", pgtype.UUID{})
 	var account, idle pgtype.UUID
 	db := w.d.SQLDB(t)
-	if err := db.QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, takes_runs) VALUES ('runner', true) RETURNING id`).Scan(&account); err != nil {
+	if err := db.QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, takes_runs, workspace_id) VALUES ('runner', true, '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&account); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRowContext(t.Context(), `INSERT INTO service_accounts (name) VALUES ('idle') RETURNING id`).Scan(&idle); err != nil {
+	if err := db.QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, workspace_id) VALUES ('idle', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&idle); err != nil {
 		t.Fatal(err)
 	}
 	assigned := func() dbsqlc.AgentRequest {

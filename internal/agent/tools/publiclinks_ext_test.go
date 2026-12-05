@@ -54,7 +54,7 @@ func TestAPublicLinkIsMadeAndListedOnlyByWhoeverManagesTheFolder(t *testing.T) {
 		t.Errorf("%d links after the refusals", n)
 	}
 
-	account := w.text(`INSERT INTO service_accounts (name, role) VALUES ('bot', 'editor') RETURNING id::text`)
+	account := w.text(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('bot', 'editor', '00000000-0000-0000-0000-000000000001') RETURNING id::text`)
 	key := auth.Principal{Kind: auth.KindServiceAccount, ID: account, Name: "bot", Role: auth.RoleEditor}
 	wantCode(t, w.call(key, "create_public_link", map[string]any{"dashboard_id": dash}), "forbidden_role")
 	own := w.dashboard(key, w.folder(key, "Bots"), "Bot status")

@@ -261,10 +261,10 @@ func (w *world) key(name string, role auth.Role, takesRuns bool) (auth.Principal
 	}
 	var id string
 	db := w.d.SQLDB(w.t)
-	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO service_accounts (name, role, takes_runs) VALUES ($1, $2, $3) RETURNING id`, name, string(role), takesRuns).Scan(&id); err != nil {
+	if err := db.QueryRowContext(w.t.Context(), `INSERT INTO service_accounts (name, role, takes_runs, workspace_id) VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000001') RETURNING id`, name, string(role), takesRuns).Scan(&id); err != nil {
 		w.t.Fatal(err)
 	}
-	w.d.Exec(w.t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash) VALUES ($1, 'k', 'sok_', $2)`, id, hash)
+	w.d.Exec(w.t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, '00000000-0000-0000-0000-000000000001')`, id, hash)
 	return auth.Principal{Kind: auth.KindServiceAccount, ID: id, Name: name, Role: role}, token
 }
 

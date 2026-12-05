@@ -871,6 +871,7 @@ type ServiceAccount struct {
 	Role        string
 	Provisioned bool
 	TakesRuns   bool
+	WorkspaceID pgtype.UUID
 }
 
 type ServiceAccountKey struct {
@@ -884,6 +885,7 @@ type ServiceAccountKey struct {
 	ExpiresAt        pgtype.Timestamptz
 	LastUsedAt       pgtype.Timestamptz
 	RevokedAt        pgtype.Timestamptz
+	WorkspaceID      pgtype.UUID
 }
 
 type Session struct {
@@ -924,12 +926,14 @@ type Team struct {
 	Name          string
 	CreatedByName string
 	CreatedAt     pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type TeamMember struct {
-	TeamID  pgtype.UUID
-	UserID  pgtype.UUID
-	AddedAt pgtype.Timestamptz
+	TeamID      pgtype.UUID
+	UserID      pgtype.UUID
+	AddedAt     pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
 }
 
 type Thread struct {

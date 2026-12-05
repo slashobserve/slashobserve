@@ -29,7 +29,7 @@ func (w *world) claimCall(ctx context.Context, name string, input any) out {
 func TestAServiceAccountClaimsReportsAndFinishesItsRun(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)
-	account := w.text(`INSERT INTO service_accounts (name, takes_runs, role) VALUES ('runner', true, 'editor') RETURNING id::text`)
+	account := w.text(`INSERT INTO service_accounts (name, takes_runs, role, workspace_id) VALUES ('runner', true, 'editor', '00000000-0000-0000-0000-000000000001') RETURNING id::text`)
 	sa := auth.Principal{Kind: auth.KindServiceAccount, ID: account, Name: "runner", Role: auth.RoleEditor}
 	id := w.dashboard(w.editor, w.general, "Shop")
 	if _, err := w.runs.Submit(t.Context(), revisions.EnqueueParams{DashboardID: mustID(t, id), Prompt: "Add a panel", BaseVersion: 1, By: w.editor,
