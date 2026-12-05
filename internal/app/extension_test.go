@@ -198,7 +198,8 @@ func TestAnEditionAddsARouteAJobALoopAndAReadinessCheckThroughRun(t *testing.T) 
 
 	status, ready := b.do(http.MethodGet, "/readyz", "", "")
 	checks, _ := ready["checks"].(map[string]any)
-	if status != http.StatusOK || checks["test-edition"] != "ok" || checks["database"] != "ok" {
+	details, _ := ready["details"].(map[string]any)
+	if status != http.StatusOK || checks["test-edition"] != "ok" || checks["database"] != "ok" || details["row_security"] != "enforced" {
 		t.Errorf("readyz = %d %v", status, ready)
 	}
 	edition.unready.Store(true)

@@ -27,7 +27,6 @@ var coreUnconverted = Unconverted{
 		"chat_queued_turns",
 		"chats",
 		"dashboard_health",
-		"dashboard_stars",
 		"dashboard_versions",
 		"dashboard_view_days",
 		"dashboard_viewers",
@@ -43,7 +42,6 @@ var coreUnconverted = Unconverted{
 		"grafana_connections",
 		"grafana_sync_items",
 		"grafana_syncs",
-		"home_dashboards",
 		"imports",
 		"inbox_cursors",
 		"inbox_item_states",
@@ -70,7 +68,6 @@ var coreUnconverted = Unconverted{
 		"public_links",
 		"run_sessions",
 		"run_tokens",
-		"saved_prompts",
 		"saved_searches",
 		"server_instances",
 		"service_account_keys",
@@ -91,7 +88,11 @@ var coreUnconverted = Unconverted{
 	},
 }
 
-const notConverted = " needs a workspace_id column, forced row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on a list"
+const (
+	notConverted    = " needs a workspace_id column, row-level security and only policies comparing workspace_id with current_setting('slashobserve.workspace_id'), or a place on a list"
+	viewNotIsolated = " reads a table in a workspace, so it needs security_invoker or a workspace_id filter on every such table it reads"
+	ownerRights     = " is SECURITY DEFINER, so it runs with its owner's rights and bypasses row-level security wherever it is called"
+)
 
 func IsolationProblems(t testing.TB, d *Database, extra ...Unconverted) []string {
 	t.Helper()
@@ -102,11 +103,21 @@ func IsolationProblems(t testing.TB, d *Database, extra ...Unconverted) []string
 	}
 	var problems []string
 	found := map[string]bool{}
+	converted := map[string]bool{}
 	for _, table := range publicTables(t, d) {
 		found[table.name] = true
+		converted[table.name] = table.converted
 		if problem := table.problem(slices.Contains(shared, table.name), slices.Contains(waiting, table.name)); problem != "" {
 			problems = append(problems, problem)
 		}
+	}
+	for _, view := range publicViews(t, d) {
+		if !view.isolated(converted) {
+			problems = append(problems, view.name+viewNotIsolated)
+		}
+	}
+	for _, function := range ownerRightsFunctions(t, d) {
+		problems = append(problems, function+ownerRights)
 	}
 	var missing []string
 	for _, name := range slices.Concat(shared, waiting) {
@@ -144,7 +155,6 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 		            WHERE a.attrelid = c.oid AND a.attname IN ('version_id', 'is_applied', 'tstamp') AND a.attnum > 0 AND NOT a.attisdropped) = 3,
 		       EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND a.attnum > 0 AND NOT a.attisdropped)
 		       AND c.relrowsecurity
-		       AND c.relforcerowsecurity
 		       AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid)
 		       AND NOT EXISTS (
 		           SELECT 1 FROM pg_policy p
@@ -173,4 +183,4 @@ func publicTables(t testing.TB, d *Database) []tableFacts {
 	return tables
 }
 
-const workspacePolicy = `^\(workspace_id = \(current_setting\('slashobserve\.workspace_id'::text(, true)?\)\)::uuid\)$`
+const workspacePolicy = `^\(workspace_id = \(current_setting\('slashobserve\.workspace_id'::text\)\)::uuid\)$`

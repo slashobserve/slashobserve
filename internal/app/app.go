@@ -205,6 +205,19 @@ func checkDatabase(ctx context.Context, q *dbsqlc.Queries, sources []config.Data
 	return ws, nil
 }
 
+func rowSecurity(ctx context.Context, database *db.DB, logger *slog.Logger) string {
+	enforced, err := database.RowSecurityEnforced(ctx)
+	if err != nil {
+		logger.WarnContext(ctx, "row security not measured", logattrs.Failure("row_security_unmeasured", err)...)
+		return "unknown"
+	}
+	logger.InfoContext(ctx, "row security", slog.Bool("enforced", enforced))
+	if enforced {
+		return "enforced"
+	}
+	return "not_enforced"
+}
+
 func checkFileAudiences(ctx context.Context, q *dbsqlc.Queries, sources []config.Datasource) error {
 	err := placement.CheckFileAudiences(ctx, q, fileAdminsOnly(sources))
 	var misplaced *placement.MisplacedError
@@ -401,6 +414,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	}
 	ctx = workspace.With(ctx, ws)
 	served := workspace.NewServed(ws)
+	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
@@ -721,6 +735,7 @@ func Run(ctx context.Context, set extension.Set) error {
 			{Name: "database", Run: database.Ping},
 			{Name: "migrations", Run: database.CheckMigrations},
 		},
+		ReadyDetails: readyDetails,
 	}, parts)
 	if err != nil {
 		return err

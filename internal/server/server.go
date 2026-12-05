@@ -56,6 +56,7 @@ type Options struct {
 	Logger          *slog.Logger
 	Workspace       workspace.Workspace
 	Readiness       []Check
+	ReadyDetails    map[string]string
 	Phase           func() Phase
 	PublicURL       *url.URL
 	Auth            Auth
@@ -88,7 +89,7 @@ func New(opts Options) (http.Handler, error) {
 		engine.Use(observeRequests(opts.Metrics))
 	}
 	engine.Use(logRequests(opts.Logger), recoverPanics(opts.Logger), securityHeaders(servedOverHTTPS(opts.PublicURL)))
-	registerHealthRoutes(engine, opts.Logger, opts.Readiness, opts.Phase)
+	registerHealthRoutes(engine, opts.Logger, opts.Readiness, opts.ReadyDetails, opts.Phase)
 	recordRequests, err := auditMiddleware(opts.Audit)
 	if err != nil {
 		return nil, err

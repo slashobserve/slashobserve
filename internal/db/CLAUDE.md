@@ -9,24 +9,37 @@
   `Migrate` runs core's set first and then each extra set under the same lock; `ValidateMigrationSets` refuses an empty, malformed, overlapping or `slashobserve_`-prefixed prefix as `extension_invalid`, and a set's first run refuses a prefix that existing tables already use (`ErrPrefixInUse`).
   Table names inside a set's SQL are not parsed; the first-run check is what catches a collision with core's tables.
 - `Open` refuses a direct URL that reaches another database (`ErrDirectURLMismatch`).
-- A new table has a `workspace_id` column, forced row-level security and only policies comparing `workspace_id` with `current_setting('slashobserve.workspace_id')`, or a place on a list in `dbtest/isolation.go` (`TestEveryTableIsInAWorkspaceOrListed`); a partition follows its parent, and every goose version table is shared.
+- Every new table is born with `workspace_id uuid NOT NULL REFERENCES workspaces DEFAULT current_setting('slashobserve.workspace_id')::uuid`, `ENABLE ROW LEVEL SECURITY` and one policy whose USING and WITH CHECK are `workspace_id = current_setting('slashobserve.workspace_id')::uuid`, or it takes a place on a list in `dbtest/isolation.go` (`TestEveryTableIsInAWorkspaceOrListed`); a partition follows its parent, and every goose version table is shared.
+  The policy uses the raising `current_setting` (no `missing_ok`), so a statement without a workspace fails instead of seeing nothing.
+  No `FORCE`: the owner login stays the maintenance identity and bypasses the policy, so `pg_dump`, migrations and the direct connection see every workspace.
+- Converting an existing table adds `workspace_id` with the constant default `workspace.DefaultID` (no rewrite) and then `SET DEFAULT current_setting('slashobserve.workspace_id')::uuid` in the same migration, so inserts keep their text and land in the statement's workspace; its unique keys and the indexes its queries filter by gain `workspace_id` as their first column, and only conflict targets change in the queries.
+  An insert on the owner path (a migration, raw SQL in a test) names `workspace_id`, because no workspace is set there.
+- A view over a table in a workspace has `security_invoker = true` or a `<alias>.workspace_id = current_setting('slashobserve.workspace_id')::uuid` filter on every such table it reads, because a view otherwise runs with its owner's rights and bypasses the policy.
+  The check takes a filter only as a top-level `AND` term of the `WHERE` of the query that reads the table, or of the `ON` of an inner or left join that brings it in, never under `OR` or `NOT`.
+  Each view is checked on its own: Postgres reads an invoker view's tables as the current user even from inside an owner's view, and functions run as the caller, so only `SECURITY DEFINER` functions bypass the policy, and the check refuses every one.
 - An edition checks its own tables with `dbtest.IsolationProblems(t, d, dbtest.Unconverted{...})`, passing its lists from its own tests instead of adding them to core's.
 - The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
 
 ## Workspace
 
 - The database is reached only through the scoped path, and a context without a workspace is refused with `ErrNoWorkspace` before anything is sent.
-  `Queries()`, `InTx`, `InTxWithSavepoints` and `ReadWithin` run `set_config('slashobserve.workspace_id', <workspace of the context>, true)` before the caller's statements.
+  `Queries()`, `InTx`, `InTxWithSavepoints` and `ReadWithin` run `set_config('role', <app role>, true)` and `set_config('slashobserve.workspace_id', <workspace of the context>, true)` as one statement before the caller's statements (`scope`), so every pooled statement runs as the app role (no superuser, no `BYPASSRLS`, owns nothing) under the policies.
+  Roles are cluster-wide, so the app role is per database, and only `AppRole(database)` names it; the docs' query computes the same name (`TestTheAppRoleIsNamedAsTheDocsComputeIt`).
+  `Migrate` ends, under its lock, with `ensureAppRole`: it creates the role if missing, grants it to the pooled login, and grants it every table, view and sequence of the schema that lacks it and that the login owns or may grant; only when that succeeds does the scoped path switch roles, and otherwise it warns `app_role_unavailable` with the role and the step and runs as the login.
+  `RowSecurityEnforced` measures `row_security_active` through the scoped path; `app` logs it and shows it as the `row_security` readiness detail.
+- Row-level security guards against our own SQL forgetting its workspace, not against injected SQL: any statement can reset the role or the setting.
 - `Queries()` sends the setting and the statement as one pgx batch, which Postgres runs as one implicit transaction, so a statement costs no extra round trip and the setting never outlives it, in every exec mode and behind PgBouncer in transaction mode.
   Statements from `Queries()` are separate transactions, as on the bare pool; use `InTx` when several must agree.
 - A transaction sends the setting with its first statement, or before its first savepoint, because rolling a savepoint back would undo it.
 - Only `internal/db` opens or holds a connection (`TestOnlyTheDatabasePackageReachesAConnection`).
-  The direct connection serves only the migrator, `WithSessionLock`, `Listen` and `ExecOutsideTransaction`, and none of them sets a workspace.
+  The direct connection is the owner path: it serves only the migrator, the app role step, `WithSessionLock`, `Listen`, `ExecOutsideTransaction` and `InOwnerTx`, and none of them sets a workspace or the role.
+  A statement that needs the owner's rights (DDL, `ATTACH PARTITION`, as `AddAuditPartition` does) goes through `InOwnerTx` or `ExecOutsideTransaction`, never the pooled path.
 - An advisory lock key never repeats across workspaces: `WithSessionLock` adds the context's workspace to its key and refuses a context without one, and a lock query over a name an Admin or a client chooses takes `workspace.LockKey(ctx, name)` as its argument.
   The default workspace keeps exactly the key servers before workspaces used (`workspace.Qualify`), so a rolling upgrade's old and new servers still exclude each other; only another workspace's key carries its id.
   A key over a row id needs nothing, ids being unique; a fixed key (`webhooks`, `datasources:count`, `mcp_sources:count`, `outbound_domains`, `agent_requests:claim`, `:observe`, `:suggest`) is still one key for every workspace in its query text, and it guards a count or a queue that row-level security makes per workspace, so converting its table adds the workspace to the key in SQL.
 - `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
   Because tests therefore cannot catch a production context without a workspace, `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every `context.Background` and `context.TODO` outside tests with its reason.
+- `dbtest.New` runs the app role step, so tests run as the database's app role; a test that creates a table afterwards grants it to `d.AppRole()` (or runs `EnsureAppRole` again) before using it through the pool, and `dbtest.NewOwnedByLogin` gives a database owned by a login that is not a superuser, with the role granted by an admin, created by the login, or missing.
 
 ## Spec-derived SQL functions
 

@@ -11,8 +11,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const setWorkspace = "SELECT set_config('slashobserve.workspace_id', $1, true)"
-
 var ErrNoWorkspace = errors.New("database call from a context without a workspace")
 
 func (d *DB) workspaceOf(ctx context.Context) (string, error) {
@@ -30,9 +28,9 @@ type batchSender interface {
 }
 
 // One batch ends in one Sync, so outside BEGIN Postgres runs it as one implicit transaction and the setting lasts exactly as long as the statement.
-func sendScoped(ctx context.Context, conn batchSender, workspaceID, sql string, args []any) (pgx.BatchResults, error) {
+func sendScoped(ctx context.Context, conn batchSender, scope, workspaceID, sql string, args []any) (pgx.BatchResults, error) {
 	b := &pgx.Batch{}
-	b.Queue(setWorkspace, workspaceID)
+	b.Queue(scope, workspaceID)
 	b.Queue(sql, args...)
 	results := conn.SendBatch(ctx, b)
 	if _, err := results.Exec(); err != nil {
@@ -42,8 +40,8 @@ func sendScoped(ctx context.Context, conn batchSender, workspaceID, sql string, 
 	return results, nil
 }
 
-func execScoped(ctx context.Context, conn batchSender, workspaceID, sql string, args []any) (pgconn.CommandTag, error) {
-	results, err := sendScoped(ctx, conn, workspaceID, sql, args)
+func execScoped(ctx context.Context, conn batchSender, scope, workspaceID, sql string, args []any) (pgconn.CommandTag, error) {
+	results, err := sendScoped(ctx, conn, scope, workspaceID, sql, args)
 	if err != nil {
 		return pgconn.CommandTag{}, err
 	}
@@ -59,8 +57,8 @@ func execResult(results pgx.BatchResults) (pgconn.CommandTag, error) {
 	return tag, closeErr
 }
 
-func queryScoped(ctx context.Context, conn batchSender, workspaceID, sql string, args []any) (pgx.Rows, error) {
-	results, err := sendScoped(ctx, conn, workspaceID, sql, args)
+func queryScoped(ctx context.Context, conn batchSender, scope, workspaceID, sql string, args []any) (pgx.Rows, error) {
+	results, err := sendScoped(ctx, conn, scope, workspaceID, sql, args)
 	if err != nil {
 		return nil, err
 	}
@@ -79,8 +77,8 @@ func rowsResult(results pgx.BatchResults) (pgx.Rows, error) {
 	return &batchRows{Rows: rows, results: results}, nil
 }
 
-func queryRowScoped(ctx context.Context, conn batchSender, workspaceID, sql string, args []any) pgx.Row {
-	results, err := sendScoped(ctx, conn, workspaceID, sql, args)
+func queryRowScoped(ctx context.Context, conn batchSender, scope, workspaceID, sql string, args []any) pgx.Row {
+	results, err := sendScoped(ctx, conn, scope, workspaceID, sql, args)
 	if err != nil {
 		return failedRow{err: err}
 	}
@@ -151,7 +149,7 @@ func (p scopedPool) Exec(ctx context.Context, sql string, args ...any) (pgconn.C
 	if err != nil {
 		return pgconn.CommandTag{}, err
 	}
-	return execScoped(ctx, p.d.pool, id, sql, args)
+	return execScoped(ctx, p.d.pool, p.d.scope().statement, id, sql, args)
 }
 
 func (p scopedPool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
@@ -159,7 +157,7 @@ func (p scopedPool) Query(ctx context.Context, sql string, args ...any) (pgx.Row
 	if err != nil {
 		return nil, err
 	}
-	return queryScoped(ctx, p.d.pool, id, sql, args)
+	return queryScoped(ctx, p.d.pool, p.d.scope().statement, id, sql, args)
 }
 
 func (p scopedPool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
@@ -167,7 +165,7 @@ func (p scopedPool) QueryRow(ctx context.Context, sql string, args ...any) pgx.R
 	if err != nil {
 		return failedRow{err: err}
 	}
-	return queryRowScoped(ctx, p.d.pool, id, sql, args)
+	return queryRowScoped(ctx, p.d.pool, p.d.scope().statement, id, sql, args)
 }
 
 func (p scopedPool) CopyFrom(ctx context.Context, table pgx.Identifier, columns []string, source pgx.CopyFromSource) (int64, error) {
@@ -177,7 +175,7 @@ func (p scopedPool) CopyFrom(ctx context.Context, table pgx.Identifier, columns 
 	}
 	var copied int64
 	err = pgx.BeginFunc(ctx, p.d.pool, func(tx pgx.Tx) error {
-		copied, err = (&scopedTx{tx: tx, workspaceID: id}).CopyFrom(ctx, table, columns, source)
+		copied, err = (&scopedTx{tx: tx, scope: p.d.scope().statement, workspaceID: id}).CopyFrom(ctx, table, columns, source)
 		return err
 	})
 	return copied, err
@@ -185,6 +183,7 @@ func (p scopedPool) CopyFrom(ctx context.Context, table pgx.Identifier, columns 
 
 type scopedTx struct {
 	tx          pgx.Tx
+	scope       string
 	workspaceID string
 	set         bool
 }
@@ -193,7 +192,7 @@ func (t *scopedTx) ensure(ctx context.Context) error {
 	if t.set {
 		return nil
 	}
-	if _, err := t.tx.Exec(ctx, setWorkspace, t.workspaceID); err != nil {
+	if _, err := t.tx.Exec(ctx, t.scope, t.workspaceID); err != nil {
 		return err
 	}
 	t.set = true
@@ -234,7 +233,7 @@ func (t *scopedTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Ro
 }
 
 func (t *scopedTx) sendFirst(ctx context.Context, sql string, args []any) (pgx.BatchResults, error) {
-	results, err := sendScoped(ctx, t.tx, t.workspaceID, sql, args)
+	results, err := sendScoped(ctx, t.tx, t.scope, t.workspaceID, sql, args)
 	if err != nil {
 		return nil, err
 	}
