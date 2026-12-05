@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
 
+	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
@@ -519,4 +520,25 @@ func fakeHarnessDir(t *testing.T, tokenFile string) string {
 	}
 	writeFile(t, dir, "slashobserve-harness", script+"exec /bin/sleep 600\n", 0o755)
 	return dir
+}
+
+func TestSavedAgentToolsListTheRegistrysAllowableToolsAndCheckNames(t *testing.T) {
+	t.Parallel()
+	adapter := &savedAgentTools{registry: tools.New(tools.Deps{})}
+	owner := auth.Principal{Kind: auth.KindUser, ID: "u1", Name: "Ed", Role: auth.RoleEditor}
+	offered := adapter.Allowable(t.Context(), owner)
+	if len(offered) == 0 {
+		t.Fatal("an editor may allow no tool at all")
+	}
+	for _, tool := range offered {
+		if tool.Name == "save_finding" || tool.Description == "" {
+			t.Errorf("offered %+v: want a described tool other than the always-allowed ones", tool)
+		}
+	}
+	if err := adapter.Check(t.Context(), owner, []string{offered[0].Name}); err != nil {
+		t.Errorf("an offered tool: %v", err)
+	}
+	if err := adapter.Check(t.Context(), owner, []string{"no_such_tool"}); err == nil {
+		t.Error("an unknown tool was allowed")
+	}
 }
