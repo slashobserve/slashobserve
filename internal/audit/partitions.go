@@ -49,7 +49,7 @@ func (r *Recorder) keepPartitions(ctx context.Context, now time.Time) error {
 }
 
 func (r *Recorder) addPartition(ctx context.Context, day time.Time) error {
-	err := r.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := r.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := q.SetAuditLockTimeout(ctx, attachLockTimeout); err != nil {
 			return err
 		}

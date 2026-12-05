@@ -108,3 +108,7 @@ func (d *DB) ReadWithin(ctx context.Context, timeout time.Duration, fn func(Rows
 	}
 	return fn(tx)
 }
+
+func (d *DB) InOwnerTx(ctx context.Context, fn func(*dbsqlc.Queries) error) error {
+	return pgx.BeginFunc(ctx, d.direct, func(tx pgx.Tx) error { return fn(dbsqlc.New(tx)) })
+}
