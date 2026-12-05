@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00016 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00018 run on the first start.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
 The Breaking changes below affect how revisions and investigations end, panel series, outbound addresses, sign-in and OAuth limits, MCP consent, the installer, search variable quoting, public links, cost limits and the Helm chart.
@@ -116,6 +116,8 @@ The Breaking changes below affect how revisions and investigations end, panel se
   `extension.Set.Migrations` lists sets, each with a table `Prefix` (`ee_` for Enterprise); a set runs after the server's own migrations, under the same lock, and is recorded in its own version table `<prefix>migrations`, while the server's table `slashobserve_migrations` is unchanged.
   A prefix that is empty, malformed, inside `slashobserve_` or overlapping another set's, and a set with no migration files, a malformed file name or a repeated version, stop start-up as `extension_invalid`, and a set whose prefix existing tables, views or sequences of the current schema already use is refused on its first run with `migration_failed`.
   The log line `applied migration` carries `set` for an edition's migration, and a failed one adds `migration_set` next to `migration_version` on the exit line.
+- The server has one workspace, `00000000-0000-0000-0000-000000000001` (`default`), in a new `workspaces` table that migration 00018 creates.
+  Request lines, the `database ready` line and lines logged within a run or a scheduled job carry `workspace_id`.
 
 ### Changed
 
