@@ -22,6 +22,8 @@ type (
 	Role      = auth.Role
 	Principal = auth.Principal
 	DB        = db.DB
+
+	MigrationSet = db.MigrationSet
 )
 
 const (
@@ -36,16 +38,19 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 }
 
 type Set struct {
-	Name      string
-	Configure func(lookup func(string) (string, bool)) error
-	Start     func(ctx context.Context, env Env) (Parts, error)
+	Name       string
+	Configure  func(lookup func(string) (string, bool)) error
+	Migrations []MigrationSet
+	Start      func(ctx context.Context, env Env) (Parts, error)
 }
 
 func (s Set) Validate() error {
-	if s.Name == "" && (s.Configure != nil || s.Start != nil) {
-		return errors.New("an extension with settings or parts needs a name")
+	var errs []error
+	if s.Name == "" && (s.Configure != nil || s.Start != nil || len(s.Migrations) > 0) {
+		errs = append(errs, errors.New("an extension with settings, migrations or parts needs a name"))
 	}
-	return nil
+	errs = append(errs, db.ValidateMigrationSets(s.Migrations))
+	return errors.Join(errs...)
 }
 
 type Env struct {

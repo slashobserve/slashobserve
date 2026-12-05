@@ -23,7 +23,7 @@ func recordMigrations(ctx context.Context, logger *slog.Logger, applied []db.App
 	for _, m := range applied {
 		recordSystemEvent(ctx, logger, audit.Event{
 			Action:   "migration.apply",
-			Target:   audit.Target{Kind: "migration", ID: strconv.FormatInt(m.Version, 10)},
+			Target:   audit.Target{Kind: "migration", ID: m.Set + strconv.FormatInt(m.Version, 10)},
 			Duration: m.Duration,
 		})
 	}

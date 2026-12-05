@@ -112,6 +112,10 @@ The Breaking changes below affect how revisions and investigations end, panel se
   The release also carries `checksums.txt.sigstore.json` and an `<archive>.sbom.json` per CLI archive; [Verify the image](https://github.com/slashobserve/slashobserve/blob/main/docs/get-started/install.md#verify-the-image) shows the `cosign verify` command.
 - Run records show more (#465, #469, #474).
   A failed step keeps its refusal code as `AgentStep.code`, an MCP tool step carries `AgentStep.source`, a running run shows its calls used against its ceiling, stage and focus, and a datasource carries `latency_ms` and `slow`.
+- An edition can add migration sets of its own.
+  `extension.Set.Migrations` lists sets, each with a table `Prefix` (`ee_` for Enterprise); a set runs after the server's own migrations, under the same lock, and is recorded in its own version table `<prefix>migrations`, while the server's table `slashobserve_migrations` is unchanged.
+  A prefix that is empty, malformed, inside `slashobserve_` or overlapping another set's stops start-up as `extension_invalid`, and a set whose prefix existing tables already use is refused on its first run with `migration_failed`.
+  The log line `applied migration` carries `set` for an edition's migration, and a failed one adds `migration_set` next to `migration_version` on the exit line.
 
 ### Changed
 

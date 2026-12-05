@@ -232,12 +232,15 @@ func mcpSourcesExit(err error) error {
 }
 
 func migrationExit(err error) error {
-	if errors.Is(err, db.ErrNotUpgradable) {
+	if errors.Is(err, db.ErrNotUpgradable) || errors.Is(err, db.ErrPrefixInUse) {
 		return described("migration_failed", err)
 	}
 	exit := &exitError{code: "migration_failed", cause: err}
 	if version, ok := db.FailedMigrationVersion(err); ok {
-		exit.attrs = []any{slog.Int64("migration_version", version)}
+		exit.attrs = append(exit.attrs, slog.Int64("migration_version", version))
+	}
+	if set, ok := db.FailedMigrationSet(err); ok {
+		exit.attrs = append(exit.attrs, slog.String("migration_set", set))
 	}
 	return exit
 }
@@ -371,7 +374,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	context.AfterFunc(ctx, stop)
 
 	connectCtx, cancelConnect := context.WithTimeout(ctx, connectTimeout)
-	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers)}, logger)
+	database, err := db.Open(connectCtx, db.Config{URL: cfg.DatabaseURL, DirectURL: cfg.DatabaseDirectURL, MaxConnsFloor: poolFloor(cfg.Agent.Workers), MigrationSets: set.Migrations}, logger)
 	cancelConnect()
 	if err != nil {
 		return databaseExit(cfg, err)

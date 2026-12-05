@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/slashobserve/slashobserve/pkg/extension"
@@ -95,6 +96,9 @@ func TestAnExtensionThatDoesSomethingNeedsAName(t *testing.T) {
 		{"a named set", extension.Set{Name: "ee", Configure: configure, Start: start}, true},
 		{"settings without a name", extension.Set{Configure: configure}, false},
 		{"parts without a name", extension.Set{Start: start}, false},
+		{"migrations without a name", extension.Set{Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}, false},
+		{"a named set with migrations", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Prefix: "ee_", Files: fstest.MapFS{}}}}, true},
+		{"migrations with no prefix", extension.Set{Name: "ee", Migrations: []extension.MigrationSet{{Files: fstest.MapFS{}}}}, false},
 	} {
 		if err := tc.set.Validate(); (err == nil) != tc.ok {
 			t.Errorf("%s: %v", tc.name, err)
