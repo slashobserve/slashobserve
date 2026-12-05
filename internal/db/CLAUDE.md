@@ -9,6 +9,7 @@
   `Migrate` runs core's set first and then each extra set under the same lock; `ValidateMigrationSets` refuses an empty, malformed, overlapping or `slashobserve_`-prefixed prefix as `extension_invalid`, and a set's first run refuses a prefix that existing tables already use (`ErrPrefixInUse`).
   Table names inside a set's SQL are not parsed; the first-run check is what catches a collision with core's tables.
 - `Open` refuses a direct URL that reaches another database (`ErrDirectURLMismatch`).
+- A new table has a `workspace_id` column and a row-level security policy, or a place on a list in `isolation_test.go` (`TestEveryTableIsInAWorkspaceOrListed`); a partition follows its parent.
 - The pool floor is `max(16, 2*workers+8)` (`poolFloor` in `main.go`, `minPoolConns` here) unless the URL sets `pool_max_conns`.
 
 ## Spec-derived SQL functions
