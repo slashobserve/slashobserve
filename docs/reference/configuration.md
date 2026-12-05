@@ -34,7 +34,7 @@ These are the workspace settings:
 | `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. |
-| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The one workspace's allowed domains, locked. The list itself stays as it is until [Outbound access](../operate/outbound-access.md) moves to a list for each workspace. |
+| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The first workspace's allowed domains, locked. Each workspace keeps its own list of [allowed domains](../operate/outbound-access.md). |
 
 The audit settings (`SLASHOBSERVE_AUDIT_*`) are process settings, because the audit log is one log for the install.
 `SLASHOBSERVE_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.
