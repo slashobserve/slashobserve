@@ -17,7 +17,7 @@ WITH stale AS (
 )
 INSERT INTO draft_query_spend (principal_key, window_start, calls)
 VALUES ($1, $2, 1)
-ON CONFLICT (principal_key, window_start) DO UPDATE SET calls = draft_query_spend.calls + 1
+ON CONFLICT (workspace_id, principal_key, window_start) DO UPDATE SET calls = draft_query_spend.calls + 1
 WHERE draft_query_spend.calls < $3::int
 RETURNING calls
 `

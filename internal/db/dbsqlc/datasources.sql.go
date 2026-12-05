@@ -35,7 +35,7 @@ func (q *Queries) DeleteDatasource(ctx context.Context, uid string) (int64, erro
 }
 
 const getDatasource = `-- name: GetDatasource :one
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience FROM datasources WHERE uid = $1
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id FROM datasources WHERE uid = $1
 `
 
 func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, error) {
@@ -53,6 +53,7 @@ func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Audience,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -60,7 +61,7 @@ func (q *Queries) GetDatasource(ctx context.Context, uid string) (Datasource, er
 const insertDatasource = `-- name: InsertDatasource :one
 INSERT INTO datasources (id, uid, type, name, audience, config, secrets, secret_names, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id
 `
 
 type InsertDatasourceParams struct {
@@ -100,6 +101,7 @@ func (q *Queries) InsertDatasource(ctx context.Context, arg InsertDatasourcePara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Audience,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -190,7 +192,7 @@ func (q *Queries) ListDatasourceSavedSearches(ctx context.Context, arg ListDatas
 }
 
 const listDatasources = `-- name: ListDatasources :many
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience FROM datasources ORDER BY uid
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id FROM datasources ORDER BY uid
 `
 
 func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
@@ -214,6 +216,7 @@ func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Audience,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -226,7 +229,7 @@ func (q *Queries) ListDatasources(ctx context.Context) ([]Datasource, error) {
 }
 
 const lockDatasource = `-- name: LockDatasource :one
-SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience FROM datasources WHERE uid = $1 FOR UPDATE
+SELECT id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id FROM datasources WHERE uid = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDatasource(ctx context.Context, uid string) (Datasource, error) {
@@ -244,16 +247,17 @@ func (q *Queries) LockDatasource(ctx context.Context, uid string) (Datasource, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Audience,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
 
 const lockDatasourceCount = `-- name: LockDatasourceCount :exec
-SELECT pg_advisory_xact_lock(hashtextextended('datasources:count', 0))
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
 
-func (q *Queries) LockDatasourceCount(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, lockDatasourceCount)
+func (q *Queries) LockDatasourceCount(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockDatasourceCount, key)
 	return err
 }
 
@@ -261,7 +265,7 @@ const updateDatasource = `-- name: UpdateDatasource :one
 UPDATE datasources
 SET name = $1, audience = $2, config = $3, secrets = $4, secret_names = $5, updated_at = clock_timestamp()
 WHERE uid = $6
-RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience
+RETURNING id, uid, type, name, config, secrets, secret_names, created_by, created_at, updated_at, audience, workspace_id
 `
 
 type UpdateDatasourceParams struct {
@@ -295,6 +299,7 @@ func (q *Queries) UpdateDatasource(ctx context.Context, arg UpdateDatasourcePara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Audience,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

@@ -10,7 +10,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
-	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -26,7 +25,7 @@ func (s *Store) Spend(ctx context.Context, principalKey string) (allowed bool, r
 	now := time.Now().UTC()
 	start := now.Truncate(Window)
 	_, err = s.db.Queries().SpendDraftQuery(ctx, dbsqlc.SpendDraftQueryParams{
-		PrincipalKey: budgetKey(ctx, principalKey),
+		PrincipalKey: principalKey,
 		WindowStart:  pgtype.Timestamptz{Time: start, Valid: true},
 		MaxCalls:     MaxPerWindow,
 	})
@@ -34,8 +33,4 @@ func (s *Store) Spend(ctx context.Context, principalKey string) (allowed bool, r
 		return false, start.Add(Window).Sub(now), nil
 	}
 	return err == nil, 0, err
-}
-
-func budgetKey(ctx context.Context, principalKey string) string {
-	return workspace.Qualify(workspace.Field(ctx), principalKey)
 }

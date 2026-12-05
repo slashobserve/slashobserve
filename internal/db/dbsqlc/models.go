@@ -358,6 +358,7 @@ type Datasource struct {
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
 	Audience    string
+	WorkspaceID pgtype.UUID
 }
 
 type DatasourceAccessRequest struct {
@@ -373,12 +374,14 @@ type DatasourceAccessRequest struct {
 	DecidedByKind pgtype.Text
 	DecidedByID   pgtype.UUID
 	DecidedByName pgtype.Text
+	WorkspaceID   pgtype.UUID
 }
 
 type DraftQuerySpend struct {
 	PrincipalKey string
 	WindowStart  pgtype.Timestamptz
 	Calls        int32
+	WorkspaceID  pgtype.UUID
 }
 
 type EvidencePin struct {
@@ -743,6 +746,7 @@ type OutboundDomain struct {
 	CreatedByID   pgtype.UUID
 	CreatedByName string
 	ForConnection bool
+	WorkspaceID   pgtype.UUID
 }
 
 type Proposal struct {

@@ -4,7 +4,7 @@ FROM outbound_domains
 ORDER BY domain COLLATE "C";
 
 -- name: LockOutboundDomains :exec
-SELECT pg_advisory_xact_lock(hashtextextended('outbound_domains', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountOutboundDomains :one
 SELECT count(*) FROM outbound_domains;
@@ -12,7 +12,7 @@ SELECT count(*) FROM outbound_domains;
 -- name: InsertOutboundDomain :one
 INSERT INTO outbound_domains (domain, created_by_id, created_by_name, for_connection)
 VALUES (@domain, @created_by_id, @created_by_name, @for_connection)
-ON CONFLICT (domain) DO NOTHING
+ON CONFLICT (workspace_id, domain) DO NOTHING
 RETURNING domain, created_at, created_by_name, for_connection;
 
 -- name: DeleteOutboundDomain :execrows

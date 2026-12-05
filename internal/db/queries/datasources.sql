@@ -8,7 +8,7 @@ SELECT * FROM datasources WHERE uid = @uid;
 SELECT * FROM datasources WHERE uid = @uid FOR UPDATE;
 
 -- name: LockDatasourceCount :exec
-SELECT pg_advisory_xact_lock(hashtextextended('datasources:count', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: CountDatasources :one
 SELECT count(*) FROM datasources;

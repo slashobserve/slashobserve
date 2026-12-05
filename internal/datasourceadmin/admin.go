@@ -419,7 +419,7 @@ func (s *Service) sealChanged(row dbsqlc.Datasource, secrets Secrets, change Sec
 }
 
 func refuseWhenFull(ctx context.Context, q *dbsqlc.Queries) error {
-	if err := q.LockDatasourceCount(ctx); err != nil {
+	if err := q.LockDatasourceCount(ctx, workspace.LockKey(ctx, "datasources:count")); err != nil {
 		return err
 	}
 	count, err := q.CountDatasources(ctx)

@@ -581,7 +581,7 @@ func TestEveryConnectionRouteRefusesABadRequestWithItsProblem(t *testing.T) {
 	}
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "list grafana connections"), "internal", glsa)
 	e.caller = e.admin
-	e.d.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name) SELECT 'd' || n || '.example.com', 'x' FROM generate_series(1, 100) n`)
+	e.d.Exec(t, `INSERT INTO outbound_domains (domain, created_by_name, workspace_id) SELECT 'd' || n || '.example.com', 'x', '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 100) n`)
 	e.problem(e.do(e.svc, http.MethodPost, "", create("x", "http://full.example.com", glsa)), http.StatusUnprocessableEntity, "too_many_domains", "at most 100 outbound domains can be allowed")
 }
 

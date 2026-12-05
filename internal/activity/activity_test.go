@@ -925,10 +925,10 @@ VALUES ($1, 'discarded', 'Faster p99', 'user', $2, 'Ann', now(), 'user', $3, 'Bo
 	e.add(t, Entry{Type: TypeAccessRequestOpened, TargetID: uid(t, request), Owner: OnDashboard(dash), Actor: by(w.bob),
 		Data: map[string]any{"object": map[string]any{"kind": "dashboard", "id": w.dash}}})
 
-	source := insert(`INSERT INTO datasources (uid, type, name, config) VALUES ('loki', 'loki', 'Prod Loki', '{}')`)
+	source := insert(`INSERT INTO datasources (uid, type, name, config, workspace_id) VALUES ('loki', 'loki', 'Prod Loki', '{}', '00000000-0000-0000-0000-000000000001')`)
 	read := "0190a0b0-0000-7000-8000-0000000000ff"
 	seq := e.add(t, Entry{Type: TypeDatasourceAccessRequested, TargetID: uid(t, read), Actor: by(w.bob)})
-	e.d.Exec(t, `INSERT INTO datasource_access_requests (id, datasource_id, requester_id, requester_name, reason, activity_seq) VALUES ($1, $2, $3, 'Bob', 'debugging checkout', $4)`, read, source, w.bob.ID, seq)
+	e.d.Exec(t, `INSERT INTO datasource_access_requests (id, datasource_id, requester_id, requester_name, reason, activity_seq, workspace_id) VALUES ($1, $2, $3, 'Bob', 'debugging checkout', $4, '00000000-0000-0000-0000-000000000001')`, read, source, w.bob.ID, seq)
 	return w
 }
 
