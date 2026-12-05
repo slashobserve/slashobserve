@@ -84,7 +84,7 @@ type Service struct {
 
 func New(database *db.DB, runner *queryproxy.Runner, access *folders.Access, logger *slog.Logger) *Service {
 	guard := placement.New(runner.Registry())
-	return &Service{store: store{db: database, guard: guard, registry: runner.Registry()}, runner: runner, access: access, logger: logger, guard: guard}
+	return &Service{store: store{db: database, guard: guard}, runner: runner, access: access, logger: logger, guard: guard}
 }
 
 func (s *Service) Placement() *placement.Guard {

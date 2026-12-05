@@ -11,15 +11,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const upsertDashboardQueryTerms = `-- name: UpsertDashboardQueryTerms :exec
+const upsertQueryTerms = `-- name: UpsertQueryTerms :exec
 INSERT INTO query_terms (
-    subject_kind, dashboard_id, version, extractor, datasource_uids, datasource_types, metrics,
+    subject_kind, dashboard_id, observation_id, version, extractor, datasource_uids, datasource_types, metrics,
     metric_prefixes, selectors, services, tables, data_panels, unparsed, truncated
 ) VALUES (
-    'dashboard', $1, $2, $3, $4, $5, $6,
-    $7, $8, $9, $10, $11, $12, $13
+    $1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13, $14, $15
 )
-ON CONFLICT (workspace_id, dashboard_id) DO UPDATE SET
+ON CONFLICT (workspace_id, subject_id) DO UPDATE SET
     version = EXCLUDED.version,
     extractor = EXCLUDED.extractor,
     datasource_uids = EXCLUDED.datasource_uids,
@@ -36,8 +36,10 @@ ON CONFLICT (workspace_id, dashboard_id) DO UPDATE SET
 WHERE (query_terms.version, query_terms.extractor) < (EXCLUDED.version, EXCLUDED.extractor)
 `
 
-type UpsertDashboardQueryTermsParams struct {
+type UpsertQueryTermsParams struct {
+	SubjectKind     string
 	DashboardID     pgtype.UUID
+	ObservationID   pgtype.UUID
 	Version         int32
 	Extractor       int16
 	DatasourceUids  []string
@@ -52,9 +54,11 @@ type UpsertDashboardQueryTermsParams struct {
 	Truncated       bool
 }
 
-func (q *Queries) UpsertDashboardQueryTerms(ctx context.Context, arg UpsertDashboardQueryTermsParams) error {
-	_, err := q.db.Exec(ctx, upsertDashboardQueryTerms,
+func (q *Queries) UpsertQueryTerms(ctx context.Context, arg UpsertQueryTermsParams) error {
+	_, err := q.db.Exec(ctx, upsertQueryTerms,
+		arg.SubjectKind,
 		arg.DashboardID,
+		arg.ObservationID,
 		arg.Version,
 		arg.Extractor,
 		arg.DatasourceUids,

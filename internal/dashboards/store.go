@@ -13,7 +13,6 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/activity"
 	"github.com/slashobserve/slashobserve/internal/actor"
-	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/events"
@@ -25,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
 	"github.com/slashobserve/slashobserve/internal/queryterms"
+	"github.com/slashobserve/slashobserve/internal/termsindex"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -121,9 +121,8 @@ type newVersion struct {
 }
 
 type store struct {
-	db       *db.DB
-	guard    *placement.Guard
-	registry *datasource.Registry
+	db    *db.DB
+	guard *placement.Guard
 }
 
 func (st store) place(ctx context.Context, q *dbsqlc.Queries, folderID pgtype.UUID, in newVersion) error {
@@ -423,7 +422,7 @@ func insertVersion(ctx context.Context, q *dbsqlc.Queries, in newVersion, number
 	if in.terms == nil {
 		return VersionMeta{}, errors.New("new version without query terms")
 	}
-	if err := upsertQueryTerms(ctx, q, in.dashboardID, number, *in.terms); err != nil {
+	if err := termsindex.Write(ctx, q, termsindex.Subject{Dashboard: in.dashboardID}, number, *in.terms); err != nil {
 		return VersionMeta{}, err
 	}
 	meta := metaFromRow(row.Version, row.ParentVersion, row.RestoredFrom, row.Summary, authorFromRow(row.AuthorKind, row.AuthorID, row.AuthorName, row.AuthorEmail), row.CreatedAt, row.Origin, row.OriginClient, row.AgentRequestID, row.MergedProposalID)

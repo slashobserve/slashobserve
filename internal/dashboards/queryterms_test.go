@@ -6,6 +6,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/queryterms"
+	"github.com/slashobserve/slashobserve/internal/termsindex"
 )
 
 func (e *env) termsRow(id string) string {
@@ -53,7 +54,7 @@ func TestAnOlderWriteNeverReplacesNewerQueryTerms(t *testing.T) {
 	e.do("Ed", "POST", "/"+id.String()+"/versions", saveBody(board("Shop", `node_load1`), 1, ""))
 	write := func(version int, metric string) {
 		t.Helper()
-		if err := upsertQueryTerms(t.Context(), e.d.Queries(), id, version, queryterms.Terms{Metrics: []string{metric}}); err != nil {
+		if err := termsindex.Write(t.Context(), e.d.Queries(), termsindex.Subject{Dashboard: id}, version, queryterms.Terms{Metrics: []string{metric}}); err != nil {
 			t.Fatal(err)
 		}
 	}

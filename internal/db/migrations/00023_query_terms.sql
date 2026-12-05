@@ -4,6 +4,7 @@ CREATE TABLE query_terms (
     subject_kind text NOT NULL,
     dashboard_id uuid,
     observation_id uuid,
+    subject_id uuid GENERATED ALWAYS AS (COALESCE(dashboard_id, observation_id)) STORED NOT NULL,
     version integer NOT NULL,
     extractor smallint NOT NULL,
     datasource_uids text[] NOT NULL,
@@ -24,8 +25,7 @@ CREATE TABLE query_terms (
     CONSTRAINT query_terms_subject_check CHECK (((subject_kind = 'dashboard') = (dashboard_id IS NOT NULL)) AND ((subject_kind = 'observation') = (observation_id IS NOT NULL)))
 );
 
-CREATE UNIQUE INDEX query_terms_dashboard_key ON query_terms USING btree (workspace_id, dashboard_id);
-CREATE UNIQUE INDEX query_terms_observation_key ON query_terms USING btree (workspace_id, observation_id);
+CREATE UNIQUE INDEX query_terms_subject_key ON query_terms USING btree (workspace_id, subject_id);
 CREATE INDEX query_terms_metrics ON query_terms USING gin (metrics);
 CREATE INDEX query_terms_prefixes ON query_terms USING gin (metric_prefixes);
 CREATE INDEX query_terms_selectors ON query_terms USING gin (selectors);

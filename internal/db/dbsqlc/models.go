@@ -819,6 +819,7 @@ type QueryTerm struct {
 	SubjectKind     string
 	DashboardID     pgtype.UUID
 	ObservationID   pgtype.UUID
+	SubjectID       pgtype.UUID
 	Version         int32
 	Extractor       int16
 	DatasourceUids  []string
