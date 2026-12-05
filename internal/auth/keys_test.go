@@ -265,9 +265,9 @@ func TestBearerCredentialsThatAreNotLiveKeysAreRejectedAndNeverLogged(t *testing
 	e := newEnv(t)
 	runToken, _, _ := opaquetoken.New("sot_")
 	unknownKey, _, _ := opaquetoken.New("sok_")
-	account := e.one(`INSERT INTO service_accounts (name) VALUES ('ci') RETURNING id`)
+	account := e.one(`INSERT INTO service_accounts (name, workspace_id) VALUES ('ci', '00000000-0000-0000-0000-000000000001') RETURNING id`)
 	expired, hash, _ := opaquetoken.New("sok_")
-	e.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, expires_at) VALUES ($1, 'old', 'sok_x', $2, now() - interval '1 second')`, account, hash)
+	e.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, expires_at, workspace_id) VALUES ($1, 'old', 'sok_x', $2, now() - interval '1 second', '00000000-0000-0000-0000-000000000001')`, account, hash)
 	cases := []struct{ header, reason string }{
 		{"Bearer " + runToken, "unknown_credential"},
 		{"Bearer " + unknownKey, "unknown_credential"},
@@ -313,8 +313,8 @@ func TestValidAndRequestPrincipalReadTheSameCredentials(t *testing.T) {
 	e := newEnv(t)
 	session := e.signIn("ada@example.com")
 	token, hash, _ := opaquetoken.New("sok_")
-	account := e.one(`INSERT INTO service_accounts (name, role) VALUES ('ci', 'viewer') RETURNING id`)
-	e.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash) VALUES ($1, 'k', 'sok_', $2)`, account, hash)
+	account := e.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', '00000000-0000-0000-0000-000000000001') RETURNING id`)
+	e.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, '00000000-0000-0000-0000-000000000001')`, account, hash)
 	e.d.Exec(t, `ALTER TABLE service_accounts DROP CONSTRAINT service_accounts_role_check`)
 	e.d.Exec(t, `UPDATE service_accounts SET role = 'nonsense'`)
 
@@ -348,7 +348,7 @@ func TestPrincipalReloadsAPersonOrAccountAndReportsOnesThatAreGone(t *testing.T)
 	e := newEnv(t)
 	e.signIn("ada@example.com")
 	user := e.one(`SELECT id FROM users`)
-	account := e.one(`INSERT INTO service_accounts (name, role) VALUES ('ci', 'viewer') RETURNING id`)
+	account := e.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', '00000000-0000-0000-0000-000000000001') RETURNING id`)
 	ctx := t.Context()
 	if p, err := e.svc.Principal(ctx, KindUser, user); err != nil || p.Role != RoleAdmin || p.Email != "ada@example.com" {
 		t.Errorf("user = %+v %v", p, err)
@@ -593,8 +593,8 @@ func TestInstanceDescribesSignInWithoutSecrets(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, func(c *Config, _ *fakeIssuer) { c.AllowAnyEmailDomain = true })
 	token, hash, _ := opaquetoken.New("sok_")
-	account := e.one(`INSERT INTO service_accounts (name) VALUES ('ci') RETURNING id`)
-	e.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash) VALUES ($1, 'k', 'sok_', $2)`, account, hash)
+	account := e.one(`INSERT INTO service_accounts (name, workspace_id) VALUES ('ci', '00000000-0000-0000-0000-000000000001') RETURNING id`)
+	e.d.Exec(t, `INSERT INTO service_account_keys (service_account_id, name, display_prefix, token_hash, workspace_id) VALUES ($1, 'k', 'sok_', $2, '00000000-0000-0000-0000-000000000001')`, account, hash)
 	e.svc.cfg.IssuerURL = "https://user:pass@idp.example/realm"
 	body := decode(t, e.do(req{path: "/api/v1/instance", header: bearer(token)}))
 	if body["oidc_issuer_url"] != "https://idp.example/realm" || body["mcp_url"] != "http://so.test/mcp" || body["any_email_domain"] != true ||

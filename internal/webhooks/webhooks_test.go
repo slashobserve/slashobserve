@@ -979,7 +979,7 @@ func TestAnAdminKeyManagesWebhooksAndAnEditorKeyCannot(t *testing.T) {
 	e := newEnv(t)
 	key := func(name string, role auth.Role) auth.Principal {
 		var id string
-		if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, role) VALUES ($1, $2) RETURNING id`, name, string(role)).Scan(&id); err != nil {
+		if err := e.d.SQLDB(t).QueryRowContext(t.Context(), `INSERT INTO service_accounts (name, role, workspace_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id`, name, string(role)).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		p := auth.Principal{Kind: auth.KindServiceAccount, ID: id, Name: name, Role: role}

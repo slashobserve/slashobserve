@@ -45,9 +45,9 @@ func TestATableOnlyPartlyInAWorkspaceFailsTheIsolationCheck(t *testing.T) {
 	d.Exec(t, `CREATE TABLE unlisted_probe (id int)`)
 	d.Exec(t, `CREATE TABLE decoy_migrations (id int)`)
 	d.Exec(t, `CREATE TABLE audit_events_probe PARTITION OF audit_events FOR VALUES FROM ('2001-01-01') TO ('2001-01-02')`)
-	d.Exec(t, `ALTER TABLE teams ADD COLUMN workspace_id uuid`)
-	d.Exec(t, `ALTER TABLE teams ENABLE ROW LEVEL SECURITY`)
-	d.Exec(t, `CREATE POLICY teams_workspace ON teams `+scoped)
+	d.Exec(t, `ALTER TABLE jobs ADD COLUMN workspace_id uuid`)
+	d.Exec(t, `ALTER TABLE jobs ENABLE ROW LEVEL SECURITY`)
+	d.Exec(t, `CREATE POLICY jobs_workspace ON jobs `+scoped)
 	d.Exec(t, `DROP TABLE instance`)
 	d.Exec(t, `CREATE VIEW owner_rights_probe AS SELECT c.id FROM converted_probe c JOIN unlisted_probe u ON u.id = c.id`)
 	d.Exec(t, `CREATE VIEW invoker_probe WITH (security_invoker = true) AS SELECT c.id FROM converted_probe c`)
@@ -73,9 +73,9 @@ func TestATableOnlyPartlyInAWorkspaceFailsTheIsolationCheck(t *testing.T) {
 		"instance is listed but no such table exists",
 		"decoy_migrations" + notConverted,
 		"disabled_probe" + notConverted,
+		"jobs is in a workspace; take it off its list",
 		"missing_ok_probe" + notConverted,
 		"second_policy_probe" + notConverted,
-		"teams is in a workspace; take it off its list",
 		"unlisted_probe" + notConverted,
 		"weak_check_probe" + notConverted,
 		"weak_probe" + notConverted,
@@ -108,7 +108,7 @@ func TestAnEditionsTablesPassTheIsolationCheckFromTheirOwnLists(t *testing.T) {
 	if got := dbtest.IsolationProblems(t, empty, dbtest.Unconverted{NotYetInAWorkspace: []string{"ee_widgets"}}); len(got) != 0 {
 		t.Errorf("problems with the edition's lists = %q", got)
 	}
-	if got, want := dbtest.IsolationProblems(t, empty, dbtest.Unconverted{Shared: []string{"teams"}, NotYetInAWorkspace: []string{"ee_widgets"}}), []string{"teams is on both lists"}; !slices.Equal(got, want) {
+	if got, want := dbtest.IsolationProblems(t, empty, dbtest.Unconverted{Shared: []string{"jobs"}, NotYetInAWorkspace: []string{"ee_widgets"}}), []string{"jobs is on both lists"}; !slices.Equal(got, want) {
 		t.Errorf("problems with a table on two lists = %q, want %q", got, want)
 	}
 }

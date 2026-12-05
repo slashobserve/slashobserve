@@ -98,7 +98,7 @@ func TestOnlyASignedInAdminReachesThePeopleRoutes(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	editor := e.person("ed", auth.RoleEditor)
-	key := auth.Principal{Kind: auth.KindServiceAccount, ID: e.one(`INSERT INTO service_accounts (name, role) VALUES ('ci', 'admin') RETURNING id`), Role: auth.RoleAdmin}
+	key := auth.Principal{Kind: auth.KindServiceAccount, ID: e.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'admin', '00000000-0000-0000-0000-000000000001') RETURNING id`), Role: auth.RoleAdmin}
 	for _, path := range []string{"/api/v1/users", "/api/v1/invites", "/api/v1/teams"} {
 		if code, body := e.do(editor, http.MethodGet, path, ""); code != http.StatusForbidden || body["code"] != "forbidden_role" {
 			t.Errorf("an editor on %s = %d %v", path, code, body)
@@ -420,7 +420,7 @@ func TestATeamCountCapsNewTeams(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	root := e.person("root", auth.RoleAdmin)
-	e.d.Exec(t, `INSERT INTO teams (name) SELECT 'team-' || n FROM generate_series(1, $1::int) n`, maxTeams)
+	e.d.Exec(t, `INSERT INTO teams (name, workspace_id) SELECT 'team-' || n, '00000000-0000-0000-0000-000000000001' FROM generate_series(1, $1::int) n`, maxTeams)
 	if code, body := e.do(root, http.MethodPost, "/api/v1/teams", `{"name":"one more"}`); code != http.StatusUnprocessableEntity || body["code"] != "too_many_teams" {
 		t.Errorf("past the cap = %d %v", code, body)
 	}

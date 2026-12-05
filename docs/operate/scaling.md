@@ -19,6 +19,7 @@ These steps run two servers on Kubernetes against a Postgres behind a pooler.
 2. Set the [Helm values for two or more servers](#helm-values-for-two-or-more-servers).
 3. Upgrade the release.
    A rolling upgrade migrates on the first new pod while the others wait on the lock.
+   The upgrade from 0.1.6 is the exception: stop the 0.1.6 servers first, as [Upgrades and backups](upgrades-and-backups.md#databases-from-older-releases) says.
 4. Check that both servers report in, as [Check it is working](#check-it-is-working) shows.
 
 Without Helm, run each server with the same settings and put a load balancer with no session affinity in front.

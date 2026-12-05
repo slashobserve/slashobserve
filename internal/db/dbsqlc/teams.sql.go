@@ -41,8 +41,8 @@ func (q *Queries) CountTeams(ctx context.Context) (int32, error) {
 
 const createTeam = `-- name: CreateTeam :one
 INSERT INTO teams (name, created_by_name) VALUES ($1, $2)
-ON CONFLICT ((lower(name))) DO NOTHING
-RETURNING id, name, created_by_name, created_at
+ON CONFLICT (workspace_id, (lower(name))) DO NOTHING
+RETURNING id, name, created_by_name, created_at, workspace_id
 `
 
 type CreateTeamParams struct {
@@ -58,6 +58,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Team, e
 		&i.Name,
 		&i.CreatedByName,
 		&i.CreatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -75,7 +76,7 @@ func (q *Queries) DeleteTeam(ctx context.Context, id pgtype.UUID) (int64, error)
 }
 
 const getTeam = `-- name: GetTeam :one
-SELECT id, name, created_by_name, created_at FROM teams WHERE id = $1
+SELECT id, name, created_by_name, created_at, workspace_id FROM teams WHERE id = $1
 `
 
 func (q *Queries) GetTeam(ctx context.Context, id pgtype.UUID) (Team, error) {
@@ -86,6 +87,7 @@ func (q *Queries) GetTeam(ctx context.Context, id pgtype.UUID) (Team, error) {
 		&i.Name,
 		&i.CreatedByName,
 		&i.CreatedAt,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -141,7 +143,7 @@ func (q *Queries) ListTeamMembers(ctx context.Context, teamIds []pgtype.UUID) ([
 }
 
 const listTeams = `-- name: ListTeams :many
-SELECT id, name, created_by_name, created_at FROM teams ORDER BY lower(name), id
+SELECT id, name, created_by_name, created_at, workspace_id FROM teams ORDER BY lower(name), id
 `
 
 func (q *Queries) ListTeams(ctx context.Context) ([]Team, error) {
@@ -158,6 +160,7 @@ func (q *Queries) ListTeams(ctx context.Context) ([]Team, error) {
 			&i.Name,
 			&i.CreatedByName,
 			&i.CreatedAt,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}

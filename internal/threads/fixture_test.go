@@ -304,7 +304,7 @@ func (w *world) grant(t *testing.T, owner auth.Principal, client string) pgtype.
 
 func (w *world) runner(t *testing.T, name string) pgtype.UUID {
 	t.Helper()
-	return w.uuid(t, `INSERT INTO service_accounts (name, takes_runs) VALUES ($1, true) RETURNING id`, name)
+	return w.uuid(t, `INSERT INTO service_accounts (name, takes_runs, workspace_id) VALUES ($1, true, '00000000-0000-0000-0000-000000000001') RETURNING id`, name)
 }
 
 type opened struct {

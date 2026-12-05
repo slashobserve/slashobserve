@@ -301,7 +301,7 @@ func TestARaisedRoleGrantsTheRequestersOpenRequests(t *testing.T) {
 	admin := e.user("root", auth.RoleAdmin)
 	viewer := e.user("vera", auth.RoleViewer)
 	dash := e.dashboard("Checkout", pgtype.UUID{})
-	account := e.uuid(e.one(`INSERT INTO service_accounts (name, role) VALUES ('ci', 'viewer') RETURNING id`))
+	account := e.uuid(e.one(`INSERT INTO service_accounts (name, role, workspace_id) VALUES ('ci', 'viewer', '00000000-0000-0000-0000-000000000001') RETURNING id`))
 	key := auth.Principal{Kind: auth.KindServiceAccount, ID: account.String(), Name: "ci", Role: auth.RoleViewer}
 	for _, p := range []auth.Principal{viewer, key} {
 		if _, err := e.service.Request(t.Context(), p, Object{Kind: KindDashboard, ID: dash}, ""); err != nil {

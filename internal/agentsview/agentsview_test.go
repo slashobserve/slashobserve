@@ -72,7 +72,7 @@ func (f fixture) grant(owner auth.Principal, client any, live bool) string {
 
 func (f fixture) serviceAccount(name string, takesRuns bool) string {
 	f.t.Helper()
-	return f.one(`INSERT INTO service_accounts (name, takes_runs) VALUES ($1, $2) RETURNING id`, name, takesRuns)
+	return f.one(`INSERT INTO service_accounts (name, takes_runs, workspace_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001') RETURNING id`, name, takesRuns)
 }
 
 type run struct {
