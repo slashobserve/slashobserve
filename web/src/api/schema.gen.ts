@@ -7972,6 +7972,16 @@ export interface components {
             datasource_uids: string[];
             /** @description The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them. */
             services: string[];
+            /** @description The saved agent a run ran for, with its name when the run started; absent for a run nobody saved an agent for. The agent may have been deleted since. */
+            saved_agent?: {
+                /**
+                 * Format: uuid
+                 * @description The saved agent's id.
+                 */
+                id: string;
+                /** @description The saved agent's name when the run started. */
+                name: string;
+            };
         };
         /** @description A scope to set: every field is optional, and a field left out is unset. `from` and `to` go together, are relative times like `now-1h` or epoch milliseconds, `from` must be before `to`, and the window may be at most 400 days (400 `invalid_request`). `as_of` is epoch milliseconds or an RFC 3339 time in the past, needs the Admin role (403 `forbidden_role`), and `to` must not resolve after it (400 `invalid_request`). `time_zone` must be an IANA zone (400 `invalid_request`); `UTC` is the same as leaving it out. `datasource_uids` and `services` take at most 20 names each, 1 to 200 characters, repeats dropped; a datasource you cannot read, or that does not exist, answers 400 `invalid_request` without saying which. */
         ScopeInput: {

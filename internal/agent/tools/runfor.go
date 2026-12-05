@@ -143,6 +143,13 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.AsOf = *req.AsOf
 	}
 	run.Datasources, run.Services = req.DatasourceUIDs, req.Services
+	if req.SavedAgent != nil {
+		folders, err := savedAgentFolders(req.SavedAgent.FolderIDs)
+		if err != nil {
+			return Run{}, err
+		}
+		run.SavedAgent, run.Tools, run.Folders = req.SavedAgent.ID, req.SavedAgent.Tools, folders
+	}
 	run.PrivateInvestigation = privateInvestigation(req)
 	if req.Investigation && req.ObservationID != "" {
 		run.Observations = append(run.Observations, req.ObservationID)
@@ -158,4 +165,16 @@ func RunFor(req revisions.Request) (Run, error) {
 	}
 	run.DashboardID = req.DashboardID
 	return run, nil
+}
+
+func savedAgentFolders(ids []string) ([]pgtype.UUID, error) {
+	out := make([]pgtype.UUID, len(ids))
+	for i, raw := range ids {
+		id, err := db.ParseUUID(raw)
+		if err != nil {
+			return nil, fmt.Errorf("%w: saved agent folder id: %w", ErrInvariant, err)
+		}
+		out[i] = id
+	}
+	return out, nil
 }

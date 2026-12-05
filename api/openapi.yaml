@@ -6323,6 +6323,19 @@ components:
           items:
             type: string
           description: The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them.
+        saved_agent:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          description: The saved agent a run ran for, with its name when the run started; absent for a run nobody saved an agent for. The agent may have been deleted since.
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The saved agent's id.
+            name:
+              type: string
+              description: The saved agent's name when the run started.
     ScopeInput:
       type: object
       additionalProperties: false

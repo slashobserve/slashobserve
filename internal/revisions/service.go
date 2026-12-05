@@ -54,6 +54,7 @@ type Service struct {
 	sweepEvery   time.Duration
 
 	datasourceReadable DatasourceReadable
+	savedAgents        SavedAgents
 	dailyMaxCostUSD    float64
 	catalogue          catalogue.Catalogue
 	queuedKick         chan pgtype.UUID

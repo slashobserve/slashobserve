@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
 func TestASavedAgentRunCallsOnlyItsAllowlist(t *testing.T) {
@@ -124,5 +126,28 @@ func TestAllowableToolsAreTheOnesTheOwnerMayPick(t *testing.T) {
 	}
 	if admin := names(w.reg.AllowableTools(w.t.Context(), w.admin)); !slices.Contains(admin, "search_audit_events") {
 		t.Errorf("an Admin may not pick search_audit_events: %v", admin)
+	}
+}
+
+func TestRunForCarriesTheSavedAgentOfARequest(t *testing.T) {
+	t.Parallel()
+	const folder = "6f1b2f2e-0000-4000-8000-000000000001"
+	req := revisions.Request{
+		ID: "0190a5c0-0000-7000-8000-00000000abcd", Intent: revisions.IntentAsk, Investigation: true,
+		SavedAgent: &revisions.AgentScope{ID: "a1", Tools: []string{"query_range"}, FolderIDs: []string{folder}},
+	}
+	run, err := tools.RunFor(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.SavedAgent != "a1" || !slices.Equal(run.Tools, []string{"query_range"}) || len(run.Folders) != 1 || run.Folders[0].String() != folder {
+		t.Errorf("run = %+v", run)
+	}
+	req.SavedAgent.FolderIDs = []string{"not a uuid"}
+	if _, err := tools.RunFor(req); !errors.Is(err, tools.ErrInvariant) {
+		t.Errorf("a bad folder id: %v", err)
+	}
+	if plain, err := tools.RunFor(revisions.Request{ID: req.ID, Intent: revisions.IntentAsk}); err != nil || plain.SavedAgent != "" {
+		t.Errorf("a plain run: %+v %v", plain, err)
 	}
 }

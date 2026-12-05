@@ -153,13 +153,22 @@ func modelCost(prices pricing.Table, u revisions.Usage) (float64, bool) {
 	})
 }
 
-func (s *Service) overCostLimit(u revisions.Usage) bool {
-	if s.maxRunCost <= 0 {
+func (s *Service) costLimit(req revisions.Request) float64 {
+	limit := s.maxRunCost
+	if req.SavedAgent != nil && req.SavedAgent.CostCapUSD > 0 && (limit <= 0 || req.SavedAgent.CostCapUSD < limit) {
+		return req.SavedAgent.CostCapUSD
+	}
+	return limit
+}
+
+func (s *Service) overCostLimit(req revisions.Request, u revisions.Usage) bool {
+	limit := s.costLimit(req)
+	if limit <= 0 {
 		return false
 	}
 	cost, ok := modelCost(s.prices, u)
 	if !ok && u.CostUSD != nil {
 		cost, ok = *u.CostUSD, true
 	}
-	return ok && cost >= s.maxRunCost
+	return ok && cost >= limit
 }

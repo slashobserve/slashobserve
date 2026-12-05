@@ -467,7 +467,7 @@ func keptAgentState(in tools.AgentState) *tools.AgentState {
 func (s *Service) NoteUsage(ctx context.Context, req revisions.Request, u revisions.Usage) (stop bool, err error) {
 	err = s.with(ctx, req, func(ctx context.Context, sess *session) error {
 		sess.state.noteModel(u)
-		if !s.overCostLimit(sess.state.usage()) {
+		if !s.overCostLimit(req, sess.state.usage()) {
 			return nil
 		}
 		stop = true
