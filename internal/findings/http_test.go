@@ -165,6 +165,26 @@ func TestAnAnswerThatPointsToWhatExistsShowsItAsItIsNowAndOnlyToWhoCanView(t *te
 	}
 }
 
+type failingResolver struct{}
+
+func (failingResolver) Resolve(context.Context, auth.Principal, []search.Ref) ([]search.Match, error) {
+	return nil, errors.New("the search is down")
+}
+
+func TestAnAnswerStillLoadsWhenItsExistingMatchesCannotBeResolved(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	shared := w.dashboard(t, ed, w.general, "Node Exporter Full")
+	f := w.save(t, ed, findings.SaveInput{AgentRequestID: w.chatRun(t, ed), Existing: []findings.ExistingItem{{Kind: search.KindDashboard, ID: shared.String(), Grade: search.GradeSame}}})
+	w.svc.ResolveExistingWith(failingResolver{})
+
+	got := decode[envelope](t, w.api.do(t, "ed", "GET", "/api/v1/findings/"+f.ID))
+	if list, _ := got.Finding["existing"].([]any); got.Finding["id"] != f.ID || len(list) != 0 {
+		t.Errorf("finding = %v", got.Finding)
+	}
+}
+
 func TestAnUnsavedAnswerOnADashboardIsReadOnlyWhileTheRequesterCanViewIt(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

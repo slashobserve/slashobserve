@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/search"
 )
 
@@ -49,10 +51,10 @@ func existingOf(raw []byte) []ExistingItem {
 	return items
 }
 
-func (s *Service) existingIfViewable(ctx context.Context, by auth.Principal, f Finding) (Finding, error) {
+func (s *Service) existingIfViewable(ctx context.Context, by auth.Principal, f Finding) Finding {
 	if len(f.Existing) == 0 || s.existing == nil {
 		f.Existing = nil
-		return f, nil
+		return f
 	}
 	refs := make([]search.Ref, len(f.Existing))
 	for i, item := range f.Existing {
@@ -60,7 +62,9 @@ func (s *Service) existingIfViewable(ctx context.Context, by auth.Principal, f F
 	}
 	live, err := s.existing.Resolve(ctx, by, refs)
 	if err != nil {
-		return Finding{}, err
+		s.logger.WarnContext(ctx, "the answer's existing matches left out", logattrs.Failure("existing_resolve_failed", err, slog.String("finding_id", f.ID))...)
+		f.Existing = nil
+		return f
 	}
 	kept := make([]ExistingItem, 0, len(f.Existing))
 	for _, item := range f.Existing {
@@ -72,7 +76,7 @@ func (s *Service) existingIfViewable(ctx context.Context, by auth.Principal, f F
 		kept = append(kept, item)
 	}
 	f.Existing = kept
-	return f, nil
+	return f
 }
 
 type ExistingFolderJSON struct {

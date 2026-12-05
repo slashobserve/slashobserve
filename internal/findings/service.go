@@ -328,7 +328,7 @@ func (s *Service) resolved(ctx context.Context, by auth.Principal, f Finding) (F
 	if err != nil {
 		return Finding{}, err
 	}
-	return s.existingIfViewable(ctx, by, f)
+	return s.existingIfViewable(ctx, by, f), nil
 }
 
 func (s *Service) askOnIfViewable(ctx context.Context, by auth.Principal, f Finding) (Finding, error) {
