@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
@@ -429,20 +430,87 @@ func TestASuggestionRunReadsItsBasePanelAndEndsWithTheSuggestedPanel(t *testing.
 	}
 }
 
-func TestTheAgentsReportsKeepItsStateTaskStepsAndUsageUntilTheCostLimit(t *testing.T) {
+type runCostLimit float64
+
+func (r runCostLimit) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{AgentRunMaxCostUSD: float64(r)}, nil
+}
+
+type unreadSettings struct{}
+
+func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{}, errors.New("unread")
+}
+
+func TestARunSessionIsNotOpenedWhenItsCostLimitCannotBeRead(t *testing.T) {
 	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Settings = unreadSettings{} })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 2}); stop || err == nil {
+		t.Errorf("usage with an unread limit = %v, %v", stop, err)
+	}
+}
+
+func pricedPerToken(t *testing.T) pricing.Table {
+	t.Helper()
 	prices, err := pricing.Parse([]byte("models:\n  m1: { input: 1000000, output: 1000000, cache_read: 0, cache_write: 0 }\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := newWorld(t, func(c *Config) { c.Prices, c.MaxRunCostUSD = prices, 5 })
+	return prices
+}
+
+func TestASessionStoredWithoutACostLimitReadsTheWorkspaceSettingOnceAndKeepsIt(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = pricedPerToken(t), runCostLimit(5) })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if _, err := w.svc.Brief(t.Context(), req, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.d.SQLDB(t).ExecContext(t.Context(), `UPDATE run_sessions SET state = state - 'max_run_cost_usd' WHERE agent_request_id = $1`, w.id(req)); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := w.session(req); state.MaxRunCostUSD != nil {
+		t.Fatalf("stored limit before the first usage = %v", *state.MaxRunCostUSD)
+	}
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 2}); stop || err != nil {
+		t.Fatalf("usage under the limit = %v, %v", stop, err)
+	}
+	if state, _ := w.session(req); state.MaxRunCostUSD == nil || *state.MaxRunCostUSD != 5 {
+		t.Fatalf("stored limit = %v", state.MaxRunCostUSD)
+	}
+	w.svc.settings = runCostLimit(100)
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 5}); !stop || err != nil {
+		t.Errorf("usage past the first-read limit = %v, %v", stop, err)
+	}
+}
+
+func TestAStoredLimitOfZeroMeansNoLimitAndIsNotReplacedByALaterSetting(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = pricedPerToken(t), runCostLimit(0) })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if _, err := w.svc.Brief(t.Context(), req, ""); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := w.session(req); state.MaxRunCostUSD == nil || *state.MaxRunCostUSD != 0 {
+		t.Fatalf("stored limit = %v", state.MaxRunCostUSD)
+	}
+	w.svc.settings = runCostLimit(5)
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 50}); stop || err != nil {
+		t.Errorf("usage under a stored limit of zero = %v, %v", stop, err)
+	}
+}
+
+func TestTheAgentsReportsKeepItsStateTaskStepsAndUsageUntilTheCostLimit(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = pricedPerToken(t), runCostLimit(5) })
 	ada := w.user("Ada")
 	dash := w.dashboard()
 	ctx := t.Context()
 	req := w.claimed(ada, revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(dash.String())})
 
 	task := route.Task("narrow")
-	err = w.svc.NoteAgent(ctx, req, tools.AgentReport{
+	err := w.svc.NoteAgent(ctx, req, tools.AgentReport{
 		State: &tools.AgentState{Session: []byte(`{"turn":3}`), Carry: []byte(` null `)},
 		Task:  &task,
 		Steps: []tools.ReportedStep{

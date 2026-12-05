@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/url"
 
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 )
 
@@ -39,12 +40,13 @@ type AgentSettings struct {
 	CodeMode              bool           `json:"code_mode"`
 }
 
-func (s *Service) agentFor(c Claimer) *AgentSettings {
+func (s *Service) agentFor(c Claimer, workspace config.WorkspaceSettings) *AgentSettings {
 	if c.Kind != revisions.AssignBuiltin || s.agent == nil {
 		return nil
 	}
 	kept := *s.agent
 	kept.TaskCalls = maps.Clone(s.agent.TaskCalls)
+	kept.MaxModelCalls = workspace.AgentRunMaxModelCalls
 	return &kept
 }
 

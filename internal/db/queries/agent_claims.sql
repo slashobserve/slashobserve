@@ -1,6 +1,6 @@
 -- name: InsertRunToken :exec
-INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at)
-VALUES (@token_hash, @agent_request_id, @attempt, @claim_epoch::integer, @expires_at);
+INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at, time_limited)
+VALUES (@token_hash, @agent_request_id, @attempt, @claim_epoch::integer, @expires_at, @time_limited);
 
 -- name: GetRunTokenRun :one
 SELECT sqlc.embed(r), t.expires_at AS token_expires_at, coalesce(g.mode, 'direct')::text AS grant_mode,
@@ -19,7 +19,7 @@ WHERE t.token_hash = @token_hash
   AND t.expires_at > clock_timestamp();
 
 -- name: GetRunTokenDeadline :one
-SELECT max(expires_at)::timestamptz FROM run_tokens
+SELECT max(expires_at)::timestamptz AS deadline, COALESCE(bool_or(time_limited), false)::boolean AS time_limited FROM run_tokens
 WHERE agent_request_id = @agent_request_id AND attempt = @attempt AND claim_epoch = @claim_epoch::integer;
 
 -- name: RenewRunTokens :exec

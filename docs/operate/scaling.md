@@ -31,6 +31,7 @@ Set these on every server:
 - The same `SLASHOBSERVE_SECRET_KEY`, OIDC settings and `SLASHOBSERVE_PUBLIC_URL`.
 - The same datasources file, because each server reads it only at startup.
   A datasource you add in the app is stored in Postgres, and the other servers pick it up within 10 seconds.
+- The same values for the [workspace settings](../reference/configuration.md#process-and-workspace-settings), such as `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` and `SLASHOBSERVE_ACTIVITY_RETENTION`, because each start writes them to the first workspace and a server with other values would overwrite the rest.
 - `SLASHOBSERVE_AGENT_WORKERS`, which defaults to 8.
   The fleet runs the replica count times this many agent requests at once.
 - `SLASHOBSERVE_DATABASE_DIRECT_URL`, whenever `SLASHOBSERVE_DATABASE_URL` goes through a transaction pooler.

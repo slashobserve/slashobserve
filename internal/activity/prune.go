@@ -7,15 +7,24 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
 const pruneBatch = 10000
 
-func PruneJob(database *db.DB, retention time.Duration) func(context.Context) error {
+type Settings interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
+}
+
+func PruneJob(database *db.DB, settings Settings) func(context.Context) error {
 	return func(ctx context.Context) error {
-		_, err := prune(ctx, database.Queries(), time.Now().Add(-retention), pruneBatch)
+		workspace, err := settings.For(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = prune(ctx, database.Queries(), time.Now().Add(-workspace.ActivityRetention), pruneBatch)
 		return err
 	}
 }

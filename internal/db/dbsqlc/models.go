@@ -832,6 +832,7 @@ type RunToken struct {
 	Attempt        int32
 	ExpiresAt      pgtype.Timestamptz
 	ClaimEpoch     int32
+	TimeLimited    bool
 }
 
 type SavedPrompt struct {
@@ -1088,4 +1089,12 @@ type Workspace struct {
 	State     string
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type WorkspaceSetting struct {
+	WorkspaceID pgtype.UUID
+	Key         string
+	Value       string
+	Source      string
+	UpdatedAt   pgtype.Timestamptz
 }

@@ -64,6 +64,8 @@ Migrations 00019 to 00021 and 00023 put saved prompts, starred dashboards, home 
 One of them, migration 00006, deletes the pending MCP connection requests, the ones an agent started in the last 10 minutes and nobody approved yet, so an agent that was connecting starts again.
 Connections that were already approved are kept.
 
+Migration 00022 adds the table that holds each workspace's settings, and the first start after it stores the [workspace settings](../reference/configuration.md#process-and-workspace-settings) you set in the environment for the one workspace.
+
 ## Supported releases
 
 Before 1.0 only the latest release is supported: fixes go into the next release, never into an older one.
