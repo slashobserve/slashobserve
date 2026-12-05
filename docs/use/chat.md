@@ -780,7 +780,7 @@ Type the command and a space, and it takes effect.
   The browser remembers your pick for you; when an Admin no longer allows it, the box goes back to the default.
   With one model the box names it as plain text.
 - The send button turns teal once the box has text.
-- While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", takes the place of the send button until you type, and cancels it; see [Cancel a run](#cancel-a-run).
+- While one of your runs in the chat is queued or running, a round stop button, labelled "Stop the run", sits next to the send button, which stays off until you type, and cancels it; see [Cancel a run](#cancel-a-run).
 - The scope bar above the box shows the datasources and their health.
   The agent can only query datasources the server has configured; see [Prometheus](../connect/prometheus.md), [ClickHouse](../connect/clickhouse.md), [Loki](../connect/loki.md), [Tempo](../connect/tempo.md) and [Jaeger](../connect/jaeger.md).
 - On Home and the Ask page the row also holds the **Import from Grafana** link; a chat's box does not, and on a phone it is left out.
@@ -1066,7 +1066,7 @@ These requests carry on in the activity pane; see [Comments, agent requests and 
 In the conversation, a turn sent from the dashboard shows "Sent from the dashboard".
 
 While a request runs, its entry in the activity pane shows the latest three phases of its timeline, with **Show all steps** for the rest, how long it has been running, and **Cancel run** for the person who asked.
-While your own request runs and the box is empty, the same stop button takes the place of the send button.
+While your own request runs, the same stop button sits next to the send button.
 A revise ends in a proposal: in the Chat tab the turn shows the proposal card with **Apply as version N**, and in the activity pane the reply reads "Opened a proposal" and the proposal is listed until it is merged.
 When a version is saved, its entry reads "Saved as version N" with a link to the change between that version and the one before, and says how long the run took.
 The dashboard reloads the new version, and panels the version added fade in once.

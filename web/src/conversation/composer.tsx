@@ -252,7 +252,7 @@ function Feedback({
   )
 }
 
-function SendOrStop({
+function SendAndStop({
   model,
   label,
   disabled,
@@ -261,14 +261,28 @@ function SendOrStop({
   label: string
   disabled: boolean
 }) {
-  if (model.runningRequestId !== undefined && model.wire === "") {
-    return (
-      <StopRequestButton
-        requestId={model.runningRequestId}
-        className={roundButtonClass}
-      />
-    )
-  }
+  return (
+    <>
+      {model.runningRequestId === undefined ? null : (
+        <StopRequestButton
+          requestId={model.runningRequestId}
+          className={roundButtonClass}
+        />
+      )}
+      <SendButton model={model} label={label} disabled={disabled} />
+    </>
+  )
+}
+
+function SendButton({
+  model,
+  label,
+  disabled,
+}: {
+  model: ComposerModel
+  label: string
+  disabled: boolean
+}) {
   return (
     <Button
       type="submit"
@@ -312,7 +326,31 @@ function Counter({ id, model }: { id: string; model: ComposerModel }) {
   )
 }
 
-export function Composer({
+export function Composer(props: ComposerProps) {
+  return props.size === "full" ? (
+    <FullComposer {...props} />
+  ) : (
+    <ComposerBox {...props} />
+  )
+}
+
+function FullComposer(props: ComposerProps) {
+  const agent = useAgentInfo()
+  if (agent.data?.available !== false) return <ComposerBox {...props} />
+  const { failure } = props.model
+  return (
+    <div className="flex w-full flex-col gap-1.5">
+      {failure === null ? null : (
+        <p role="alert" className="text-xs text-status-critical">
+          {failure.text}
+        </p>
+      )}
+      <NoAgentNote />
+    </div>
+  )
+}
+
+function ComposerBox({
   model,
   size,
   placeholder,
@@ -335,7 +373,6 @@ export function Composer({
 }: ComposerProps) {
   const { field } = model
   const full = size === "full"
-  const agent = useAgentInfo()
   const coarse = useCoarsePointer()
   const narrow = useNarrow()
   const errorId = useId()
@@ -364,7 +401,6 @@ export function Composer({
     send,
     (event) => cancelsHold(model, event) || picker.handleKeyDown(event)
   )
-  const agentOff = full && agent.data?.available === false
   const matches = matchingCommands(model.text, model.commands)
   const counter = promptCounter(model.wire)
 
@@ -374,21 +410,8 @@ export function Composer({
     if (element === null) return
     element.focus()
     element.setSelectionRange(element.value.length, element.value.length)
-  }, [autoFocus, agentOff, field])
+  }, [autoFocus, field])
   useSlashFocus(model, full)
-
-  if (agentOff) {
-    return (
-      <div className="flex w-full flex-col gap-1.5">
-        {model.failure === null ? null : (
-          <p role="alert" className="text-xs text-status-critical">
-            {model.failure.text}
-          </p>
-        )}
-        <NoAgentNote />
-      </div>
-    )
-  }
 
   const allChips: ContextChip[] = [
     ...(model.command === null
@@ -419,9 +442,9 @@ export function Composer({
     model.holding ||
     unavailable ||
     model.sendBlock !== null ||
-    (!full && model.wire === "")
+    (model.wire === "" && (!full || model.runningRequestId !== undefined))
   const sendOrStop = (
-    <SendOrStop
+    <SendAndStop
       model={model}
       label={sendLabel(model, size, run)}
       disabled={sendDisabled}
@@ -572,7 +595,13 @@ export function Composer({
           <span>Type a space after the command to use it.</span>
         </p>
       ) : null}
-      {full ? null : (
+      {full ? (
+        disabledReason !== null || hint !== undefined ? (
+          <p className="text-xs text-muted-foreground">
+            {disabledReason ?? hint}
+          </p>
+        ) : null
+      ) : (
         <div className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
           {disabledReason !== null ? (
             <p>{disabledReason}</p>

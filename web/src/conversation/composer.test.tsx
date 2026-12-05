@@ -96,6 +96,7 @@ type HarnessProps = {
   run?: { hint: string }
   picker?: boolean
   contextChips?: ContextChip[]
+  hint?: string
 }
 
 function Harness({
@@ -109,6 +110,7 @@ function Harness({
   run,
   picker = false,
   contextChips = [],
+  hint,
 }: HarnessProps) {
   const model = useComposer({ subject, place, gate, onSent, ...input })
   return (
@@ -121,6 +123,7 @@ function Harness({
       autoFocus={picker}
       contextChips={contextChips}
       {...(disabledReason === undefined ? {} : { disabledReason })}
+      {...(hint === undefined ? {} : { hint })}
       {...(run === undefined ? {} : { run })}
     />
   )
@@ -336,9 +339,10 @@ describe("the full composer", () => {
       await screen.findByRole("button", { name: "Stop the run" })
     ).toBeVisible()
     expect(
-      screen.queryByRole("button", { name: "Queue a follow-up" })
-    ).toBeNull()
+      screen.getByRole("button", { name: "Queue a follow-up" })
+    ).toHaveAttribute("aria-disabled", "true")
     await user.type(field(), "next")
+    expect(screen.getByRole("button", { name: "Stop the run" })).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Queue a follow-up" }))
     await waitFor(() => expect(onSent).toHaveBeenCalledOnce())
     expect(api.sent("PUT", "/chats/c1/queued-turn")[0]?.body).toEqual({
@@ -685,10 +689,7 @@ describe("both sizes", () => {
   })
 
   it("turns the send button teal once there is text", async () => {
-    fakeApi({
-      "GET /agent": agentOn,
-      "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
-    })
+    fakeApi({ "GET /agents": fixture(componentSchemas.AgentsOverview, {}) })
     const { user } = await renderSignedIn(
       <Harness place={threadPlace(null)} subject={dashboard} size="line" />
     )
@@ -712,7 +713,7 @@ describe("both sizes", () => {
   })
 
   it.each<ComposerSize>(["full", "line"])(
-    "shows Stop in the %s size while a run goes and the box is empty",
+    "keeps Stop beside Send in the %s size while a run goes",
     async (size) => {
       fakeApi({
         "GET /agent": agentOn,
@@ -733,12 +734,75 @@ describe("both sizes", () => {
       )
       const stop = await screen.findByRole("button", { name: "Stop the run" })
       expect(stop).toHaveClass("rounded-full")
-      expect(screen.queryByRole("button", { name: /^Send/ })).toBeNull()
+      expect(screen.getByRole("button", { name: /^Send/ })).toHaveAttribute(
+        "aria-disabled",
+        "true"
+      )
       await user.type(field(), "next")
-      expect(screen.queryByRole("button", { name: "Stop the run" })).toBeNull()
+      expect(screen.getByRole("button", { name: "Stop the run" })).toBeVisible()
+      expect(screen.getByRole("button", { name: /^Send/ })).toHaveAttribute(
+        "aria-disabled",
+        "false"
+      )
+    }
+  )
+
+  it.each<ComposerSize>(["full", "line"])(
+    "offers Send in the %s size while a run that cannot be stopped goes",
+    async (size) => {
+      fakeApi({
+        "GET /agent": agentOn,
+        "GET /agents": fixture(componentSchemas.AgentsOverview, {}),
+        "GET /observe/r1": {
+          request: { ...running.request, can_cancel: false },
+        },
+      })
+      await renderSignedIn(
+        <Harness
+          place={
+            size === "full"
+              ? { kind: "chat", chatId: "c1" }
+              : { kind: "canvas", tool: "ask", chatId: "c1" }
+          }
+          subject={dashboard}
+          size={size}
+          input={{ runningRequestId: "r1" }}
+        />
+      )
+      expect(screen.getByRole("button", { name: /^Send/ })).toBeVisible()
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("button", { name: "Stop the run" })
+        ).toBeNull()
+      )
       expect(screen.getByRole("button", { name: /^Send/ })).toBeVisible()
     }
   )
+
+  it("explains why a full box cannot be used", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        disabledReason="Only editors ask here."
+        hint="Asks about Errors"
+      />
+    )
+    expect(screen.getByText("Only editors ask here.")).toBeVisible()
+    expect(screen.queryByText("Asks about Errors")).toBeNull()
+    expect(field()).toBeDisabled()
+  })
+
+  it("shows the hint under a full box", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        hint="Asks about Errors"
+      />
+    )
+    expect(screen.getByText("Asks about Errors")).toBeVisible()
+  })
 
   it("shows context as chips and drops the removable ones", async () => {
     fakeApi({ "GET /agent": agentOn })
