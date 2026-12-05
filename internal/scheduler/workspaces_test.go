@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -50,5 +52,71 @@ func TestAJobStopsBetweenWorkspacesWhenItsContextEnds(t *testing.T) {
 	})
 	if err := job(ctx); !errors.Is(err, context.Canceled) || calls != 1 {
 		t.Fatalf("calls %d, err %v, want one call and the cancellation", calls, err)
+	}
+}
+
+func TestASlowWorkspaceCannotStarveTheOnesAfterIt(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ws := []workspace.Workspace{{ID: uuid.New()}, {ID: uuid.New()}, {ID: uuid.New()}}
+		var started []uuid.UUID
+		job := PerWorkspace(workspace.NewServed(ws...), func(ctx context.Context) error {
+			w, _ := workspace.From(ctx)
+			started = append(started, w.ID)
+			<-ctx.Done()
+			return ctx.Err()
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 9*time.Minute)
+		defer cancel()
+		err := job(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) || len(started) != 3 {
+			t.Fatalf("started %d of 3 workspaces, err %v", len(started), err)
+		}
+	})
+}
+
+func TestEachWorkspaceGetsAShareOfTheDeadlineAndTheStartRotates(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ws := []workspace.Workspace{{ID: uuid.New()}, {ID: uuid.New()}, {ID: uuid.New()}}
+		var order []uuid.UUID
+		var budgets []time.Duration
+		job := PerWorkspace(workspace.NewServed(ws...), func(ctx context.Context) error {
+			w, _ := workspace.From(ctx)
+			order = append(order, w.ID)
+			deadline, _ := ctx.Deadline()
+			budgets = append(budgets, time.Until(deadline))
+			return nil
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 9*time.Minute)
+		defer cancel()
+		for range 3 {
+			if err := job(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		firsts := map[uuid.UUID]bool{order[0]: true, order[3]: true, order[6]: true}
+		if len(firsts) != 3 {
+			t.Errorf("the first workspace of three runs was %v, want each workspace first once", firsts)
+		}
+		if budgets[0] != 3*time.Minute || budgets[1] != 4*time.Minute+30*time.Second || budgets[2] != 9*time.Minute {
+			t.Errorf("budgets %v, want the thirds of what is left: 3m, 4m30s, 9m", budgets[:3])
+		}
+	})
+}
+
+func TestOneWorkspaceKeepsTheWholeContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	want, _ := ctx.Deadline()
+	job := PerWorkspace(workspace.NewServed(workspace.Default()), func(ctx context.Context) error {
+		if got, _ := ctx.Deadline(); !got.Equal(want) {
+			t.Errorf("deadline %v, want the job's own %v", got, want)
+		}
+		return nil
+	})
+	if err := job(ctx); err != nil {
+		t.Fatal(err)
 	}
 }
