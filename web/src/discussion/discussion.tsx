@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useRouteContext } from "@tanstack/react-router"
-import { XIcon } from "lucide-react"
 
 import { withDayBreaks } from "@/activity/day-label"
 import { EntryAction, EntryFrame, EntryMeta } from "@/activity/entry-frame"
@@ -412,29 +411,28 @@ export function DiscussionFeed({
         readOnlyAction === undefined ? null : (
           <div className="flex flex-col pb-2">{readOnlyAction}</div>
         )}
-        {replying === null ? null : (
-          <div className="flex items-center gap-1 pb-2 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate">
-              Replying to {replying.actor.label}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Stop replying"
-              onClick={() => setReplyingTo(null)}
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          </div>
-        )}
         <Composer
           model={model}
-          layout="docked"
+          size="line"
           label="Message"
           placeholder={placeholder ?? "Comment, or type @ to ask an agent"}
           hint={hint}
-          leading={
+          contextChips={
+            replying === null
+              ? []
+              : [
+                  {
+                    id: "replying",
+                    label: `Replying to ${replying.actor.label}`,
+                    removeLabel: "Stop replying",
+                    onRemove: () => {
+                      setReplyingTo(null)
+                      model.field.current?.focus()
+                    },
+                  },
+                ]
+          }
+          chips={
             blocks === undefined ? undefined : (
               <BlockSelect
                 label="Write on"

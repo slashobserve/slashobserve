@@ -135,7 +135,7 @@ On a touch device Enter adds a line and **Send** sends.
 Every comment box says how to send under it: "Enter to send, Shift+Enter for a new line.", or "Tap the arrow to send." on a touch screen.
 The same keys work in an observation's discussion, in the inbox, in replies and in the edit box.
 
-Above the box, a "To:" chip says who reads the message and a "Visible to:" chip says who sees it.
+At the top of the box, a "To:" chip says who reads the message and a "Visible to:" chip says who sees it.
 A comment that mentions no agent reads "To: everyone here", goes to the team and starts nothing.
 Choose the chip to send it to the agent instead, and choose it again to go back.
 A mention of an agent turns the chip to that agent's name.

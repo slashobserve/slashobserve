@@ -196,9 +196,8 @@ function ConversationComposer({
   return (
     <Composer
       model={model}
-      layout="page"
+      size="full"
       rows={2}
-      importLink={false}
       run={hint === null ? undefined : { hint }}
       contextChips={[
         ...(dashboardTitle === undefined

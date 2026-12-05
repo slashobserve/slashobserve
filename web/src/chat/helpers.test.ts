@@ -4,7 +4,6 @@ import type { RequestSummary } from "@/observe/queries"
 import { fixture, type Partially } from "@/test/api-fixtures"
 import { describe, expect, it, vi } from "vitest"
 
-import { agentLabel } from "./agent-label"
 import { chatFooterText } from "./chat-footer"
 import { groupChats } from "./chat-list"
 import {
@@ -104,15 +103,6 @@ function chat(patch: Partially<Chat> = {}): Chat {
 const uuid = "0b0e5c9e-1111-4a6b-8c7d-9e0f1a2b3c4d"
 
 describe("small chat words", () => {
-  it.each([
-    [undefined, null],
-    [{ model: null, effort: "high" }, null],
-    [{ model: "m", effort: null }, "m"],
-    [{ model: "m", effort: "high" }, "m, high effort"],
-  ])("labels the agent %j", (agent, text) => {
-    expect(agentLabel(agent)).toBe(text)
-  })
-
   it("saves only plain asks as prompts", () => {
     expect(
       canSaveAsPrompt({ intent: "ask", base_version: null, comment_id: null })

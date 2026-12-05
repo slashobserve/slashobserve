@@ -64,7 +64,7 @@ function HomeComposer({
   return (
     <Composer
       model={model}
-      layout="page"
+      size="full"
       rows={3}
       disabled={disabled || noDatasource}
       contextChips={
@@ -83,6 +83,7 @@ function HomeComposer({
       }
       autoFocus
       promptPicker
+      importLink
     />
   )
 }

@@ -18,7 +18,7 @@ Any signed-in member may start one from Home, and one about a dashboard needs Co
 1. Open a chat box.
    Use Home, or a chat about a dashboard.
 2. Type `/investigate`, a space, and your question.
-   The Investigate chip shows above the box.
+   **Investigate** is picked in the box's bottom row.
 3. Send it.
    The agent asks the question instead of building a dashboard.
 

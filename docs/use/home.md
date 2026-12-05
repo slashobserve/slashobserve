@@ -31,7 +31,7 @@ On a narrower window or a phone, and while the panel is closed, the moves are li
 **Your recent chats** lists your five latest chats, with **All chats**, which opens the Chats page at `/chats`.
 It is hidden until you have a chat.
 
-**Import from Grafana** in the box's footer opens [Import Grafana dashboards](import-grafana.md).
+**Import from Grafana** in the box's bottom row opens [Import Grafana dashboards](import-grafana.md).
 
 While the workspace has no datasource you can read, the box is disabled and reads "Add a datasource to ask. The agent will not answer from memory."
 A "Nothing to observe yet" card offers the ways to set one up, as on the Ask page; see [Start with no datasources](chat.md#start-with-no-datasources).

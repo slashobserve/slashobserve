@@ -221,10 +221,9 @@ function NewChat({
       <div>
         <Composer
           model={model}
-          layout="page"
+          size="full"
           rows={2}
           autoFocus
-          importLink={false}
           contextChips={[
             { id: "dashboard", label: dashboardTitle },
             ...panelChips(panel),

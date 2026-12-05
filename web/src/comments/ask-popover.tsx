@@ -14,7 +14,6 @@ import { useActivityStore, useCurrentChat } from "@/activity/activity-store"
 import { keepFocusThroughPaneSwitch } from "@/components/dock/dock-focus"
 import { useChatScroll } from "@/chat/chat-scroll"
 import { useChat } from "@/chat/chats-queries"
-import { ContextChips } from "@/chat/context-chips"
 import { ChatAnswer } from "@/chat/request-turn"
 import { TurnFailure } from "@/chat/turn-failure"
 import { noFindingText } from "@/chat/turn-model"
@@ -246,14 +245,14 @@ function AskDraft({
     <div className={cn("p-2", sized && "flex min-h-0 flex-auto flex-col")}>
       <Composer
         model={model}
-        layout="docked"
+        size="line"
         fill={sized}
         label="Ask about this"
         formLabel="Ask on the canvas"
         placeholder="Ask about this"
         showVisibility={false}
         disabledReason={disabledReasonOf(model)}
-        chips={<ContextChips chips={askChips(panelTitle, spot.anchor)} />}
+        contextChips={askChips(panelTitle, spot.anchor)}
       />
     </div>
   )
@@ -453,7 +452,7 @@ function AskThread({
       <div className="px-3 pb-2.5">
         <Composer
           model={model}
-          layout="docked"
+          size="line"
           label="Ask a follow-up"
           formLabel="Ask a follow-up"
           placeholder="Ask a follow-up"

@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { MentionPerson } from "@/comments/mentions"
-import { Composer, ReplyingChip } from "@/conversation/composer"
+import { Composer } from "@/conversation/composer"
 import {
   threadPlace,
   type GateInput,
@@ -168,23 +168,26 @@ export function ActivityComposer({
     <div className="border-t p-3">
       <Composer
         model={model}
-        layout="docked"
+        size="line"
         label="Comment or request"
         formLabel="Add to the activity"
         placeholder={replying === null ? placeholder : "Reply in this thread"}
         notice={notice}
-        chips={
-          replying === null ? null : (
-            <ReplyingChip
-              label={replying.label}
-              onLeave={() => {
-                onLeaveThread()
-                field.current?.focus()
-              }}
-            />
-          )
+        contextChips={
+          replying === null
+            ? []
+            : [
+                {
+                  id: "replying",
+                  label: `Replying in ${replying.label}`,
+                  onRemove: () => {
+                    onLeaveThread()
+                    field.current?.focus()
+                  },
+                },
+              ]
         }
-        leading={
+        chips={
           replying === null ? (
             <TargetSelect
               panels={panels}
