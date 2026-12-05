@@ -68,7 +68,15 @@ FROM dashboards d
 JOIN folders f ON f.id = d.folder_id AND f.workspace_id = current_setting('slashobserve.workspace_id')::uuid
 LEFT JOIN dashboard_health h ON h.dashboard_id = d.id;
 
+CREATE OR REPLACE FUNCTION general_folder_id() RETURNS uuid
+    LANGUAGE sql STABLE
+    AS $$ SELECT id FROM folders WHERE general AND workspace_id = coalesce(nullif(current_setting('slashobserve.workspace_id', true), '')::uuid, '00000000-0000-0000-0000-000000000001') $$;
+
 -- +goose Down
+CREATE OR REPLACE FUNCTION general_folder_id() RETURNS uuid
+    LANGUAGE sql STABLE
+    AS $$ SELECT id FROM folders WHERE general $$;
+
 CREATE OR REPLACE VIEW dashboard_health_status AS
 SELECT d.id, d.title, d.created_at, d.folder_id,
   f.title AS folder_title, f.general AS folder_general, f.personal AS folder_personal,
@@ -119,6 +127,9 @@ ALTER TABLE folder_permissions DROP COLUMN workspace_id;
 
 DROP POLICY folders_workspace ON folders;
 ALTER TABLE folders DISABLE ROW LEVEL SECURITY;
+DELETE FROM findings WHERE folder_id IN (SELECT id FROM folders WHERE workspace_id <> '00000000-0000-0000-0000-000000000001');
+DELETE FROM observations WHERE folder_id IN (SELECT id FROM folders WHERE workspace_id <> '00000000-0000-0000-0000-000000000001');
+DELETE FROM dashboards WHERE folder_id IN (SELECT id FROM folders WHERE workspace_id <> '00000000-0000-0000-0000-000000000001');
 DELETE FROM folders WHERE workspace_id <> '00000000-0000-0000-0000-000000000001';
 DROP INDEX folders_title_idx;
 CREATE UNIQUE INDEX folders_title_idx ON folders USING btree (lower(title)) WHERE (NOT personal);
