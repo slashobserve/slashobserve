@@ -24,6 +24,8 @@ const (
 	DefaultCostCapUSD   = 1.0
 	maxIdentifierRunes  = 200
 
+	ownerOrAdminMessage = "only the owner of this saved agent or an Admin may do this"
+
 	CodeInvalid      = "invalid_saved_agent"
 	CodeNameTaken    = "saved_agent_name_taken"
 	CodeScopeNotRead = "scope_not_readable"

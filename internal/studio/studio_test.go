@@ -125,6 +125,10 @@ func (f toolsFunc) Check(ctx context.Context, owner auth.Principal, names []stri
 	return f(ctx, owner, names)
 }
 
+func (f toolsFunc) Allowable(context.Context, auth.Principal) []ToolInfo {
+	return []ToolInfo{{Name: "query_range", Description: "Run a range query."}}
+}
+
 func (e *env) scalar(query string, args ...any) string {
 	e.t.Helper()
 	conn, err := e.d.SQLDB(e.t).Conn(context.Background())

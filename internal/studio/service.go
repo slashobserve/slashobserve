@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/forbidden"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/lifecycle"
 	"github.com/slashobserve/slashobserve/internal/observations"
@@ -26,8 +27,18 @@ type Observations interface {
 	Access(ctx context.Context, by auth.Principal, id pgtype.UUID) (observations.Placement, error)
 }
 
+type ToolInfo struct {
+	Name        string
+	Description string
+}
+
 type Tools interface {
 	Check(ctx context.Context, owner auth.Principal, names []string) error
+	Allowable(ctx context.Context, owner auth.Principal) []ToolInfo
+}
+
+func (s *Service) Catalogue(ctx context.Context, by auth.Principal) []ToolInfo {
+	return s.Tools.Allowable(ctx, by)
 }
 
 type Principals interface {
@@ -85,9 +96,16 @@ func permit(by auth.Principal, row dbsqlc.Agent, a Action) error {
 	}
 	refusal := Machine.Refuse(from, a, allowed)
 	if len(refusal.Allowed) == 0 {
-		return folders.ErrForbidden
+		return forbiddenFor(a)
 	}
 	return refusal
+}
+
+func forbiddenFor(a Action) error {
+	if a == ActionCreate {
+		return forbidden.Need(folders.ErrForbidden, forbidden.NeedsRole(string(auth.RoleEditor)))
+	}
+	return forbidden.Need(folders.ErrForbidden, forbidden.Body{Error: ownerOrAdminMessage, Code: forbidden.Code})
 }
 
 func (s *Service) visible(ctx context.Context, by auth.Principal, row dbsqlc.Agent) bool {
@@ -121,7 +139,7 @@ func (s *Service) ownerOf(ctx context.Context, by auth.Principal, row dbsqlc.Age
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agent, error) {
 	if !by.Role.AtLeast(auth.RoleEditor) {
-		return Agent{}, folders.ErrForbidden
+		return Agent{}, forbiddenFor(ActionCreate)
 	}
 	checked, err := clean(in)
 	if err != nil {
