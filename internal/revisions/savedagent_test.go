@@ -29,10 +29,11 @@ func TestASavedAgentRunCarriesItsLimitsFromTheQueueToTheClaimAndTheRunView(t *te
 	t.Parallel()
 	var asked []string
 	fake := &observationsFake{open: func(in RunObservationOpen) (pgtype.UUID, error) { return in.ObservationID, nil }}
-	w := newWorld(t, WithObservations(fake), WithSavedAgents(guardFunc(func(_ context.Context, id string) error {
+	w := newWorld(t, WithObservations(fake))
+	w.svc.SavedAgentsWith(guardFunc(func(_ context.Context, id string) error {
 		asked = append(asked, id)
 		return nil
-	})))
+	}))
 	ed := w.user("Ed", auth.RoleEditor)
 	obs := w.observation(pgtype.UUID{}, ed)
 	agent := AgentScope{ID: "agent-1", Name: "Checkout watcher", Tools: []string{"query_range"}, FolderIDs: []string{"6f1b2f2e-0000-4000-8000-000000000001"}, CostCapUSD: 2}
@@ -63,7 +64,8 @@ func TestAClaimEndsTheRunOfASavedAgentThatMayNoLongerRun(t *testing.T) {
 	verdict := &SavedAgentRefusal{Message: "its owner can no longer read datasource loki"}
 	var err error = verdict
 	fake := &observationsFake{open: func(in RunObservationOpen) (pgtype.UUID, error) { return in.ObservationID, nil }}
-	w := newWorld(t, WithObservations(fake), WithSavedAgents(guardFunc(func(context.Context, string) error { return err })))
+	w := newWorld(t, WithObservations(fake))
+	w.svc.SavedAgentsWith(guardFunc(func(context.Context, string) error { return err }))
 	ed := w.user("Ed", auth.RoleEditor)
 	obs := w.observation(pgtype.UUID{}, ed)
 

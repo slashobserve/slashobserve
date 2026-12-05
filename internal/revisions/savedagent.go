@@ -18,8 +18,8 @@ type SavedAgents interface {
 	Admit(ctx context.Context, agentID string) error
 }
 
-func WithSavedAgents(g SavedAgents) Option {
-	return func(s *Service) { s.savedAgents = g }
+func (s *Service) SavedAgentsWith(g SavedAgents) {
+	s.savedAgents = g
 }
 
 const savedAgentRefusedCode = "saved_agent_refused"
