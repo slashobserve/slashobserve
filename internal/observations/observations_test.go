@@ -2,6 +2,7 @@ package observations_test
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,7 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/observations"
 )
 
 type blockJSON struct {
@@ -437,4 +440,31 @@ func TestAStoreFailureAnswersInternalWithoutLeakingTheCause(t *testing.T) {
 	wantError(t, w.api.do(t, "ed", http.MethodGet, "/api/v1/observations", ""), 500, "internal", "internal error")
 	wantError(t, w.api.do(t, "ed", http.MethodGet, "/api/v1/observations?offset=0", ""), 500, "internal", "internal error")
 	wantError(t, w.api.do(t, "ed", http.MethodPost, "/api/v1/observations", `{"title":"t","folder_id":"`+w.general.String()+`"}`), 500, "internal", "internal error")
+}
+
+func TestCreateWithKeepsTheCallersWriteInTheSameTransaction(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ed := w.user(t, "ed", auth.RoleEditor)
+	var seen pgtype.UUID
+	o, err := w.svc.CreateWith(ctxAs(t, ed), ed, observations.CreateInput{Title: "Kept"}, func(q *dbsqlc.Queries, id pgtype.UUID) error {
+		seen = id
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if seen.String() != o.ID {
+		t.Errorf("the callback saw %s, want %s", seen, o.ID)
+	}
+
+	refused := errors.New("refused")
+	if _, err := w.svc.CreateWith(ctxAs(t, ed), ed, observations.CreateInput{Title: "Rolled back"}, func(*dbsqlc.Queries, pgtype.UUID) error {
+		return refused
+	}); !errors.Is(err, refused) {
+		t.Fatalf("err = %v, want the callback's error", err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM observations WHERE title = 'Rolled back'`); n != 0 {
+		t.Errorf("%d observations survived a refusing callback", n)
+	}
 }

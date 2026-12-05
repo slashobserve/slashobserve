@@ -127,6 +127,10 @@ func (s *Service) write(ctx context.Context, by auth.Principal, id, runID pgtype
 }
 
 func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput) (Observation, error) {
+	return s.CreateWith(ctx, by, in, nil)
+}
+
+func (s *Service) CreateWith(ctx context.Context, by auth.Principal, in CreateInput, alsoInTx func(q *dbsqlc.Queries, id pgtype.UUID) error) (Observation, error) {
 	title, err := validateTitle(in.Title)
 	if err != nil {
 		return Observation{}, err
@@ -155,6 +159,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput)
 		return Observation{}, err
 	}
 	var row dbsqlc.Observation
+	var alsoErr error
 	err = s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := placement.RunWrite(ctx, q, who, folder.ID); err != nil {
 			return err
@@ -178,10 +183,21 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in CreateInput)
 		if err := appendEvent(ctx, q, activity.TypeObservationCreated, who, row.ID, eventData{Title: row.Title}); err != nil {
 			return err
 		}
-		return s.insertCreatedBlocks(ctx, q, row, prepared, who)
+		if err := s.insertCreatedBlocks(ctx, q, row, prepared, who); err != nil {
+			return err
+		}
+		if alsoInTx == nil {
+			return nil
+		}
+		if alsoErr = alsoInTx(q, row.ID); alsoErr != nil {
+			return alsoErr
+		}
+		return nil
 	})
 	var refused *BlockError
 	switch {
+	case alsoErr != nil:
+		return Observation{}, alsoErr
 	case errors.As(err, &refused):
 		return Observation{}, err
 	case db.IsForeignKeyViolation(err):
