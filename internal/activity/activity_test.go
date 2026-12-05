@@ -93,9 +93,9 @@ func (e *env) person(t *testing.T, name string, role auth.Role) auth.Principal {
 }
 
 func (e *env) dashboard(t *testing.T, folder pgtype.UUID, title string, by auth.Principal) string {
-	id := scalar[string](t, e.d, `INSERT INTO dashboards (folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
-VALUES (coalesce($1::uuid, general_folder_id()), $2, 1, 'user', $3, $4, 'direct') RETURNING id::text`, folder, title, by.ID, by.Name)
-	e.d.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ($1, 1, '{}', 'first', 'user', $2, $3)`, id, by.ID, by.Name)
+	id := scalar[string](t, e.d, `INSERT INTO dashboards (workspace_id, folder_id, title, latest_version, created_by_kind, created_by_id, created_by_name, created_via)
+VALUES ('00000000-0000-0000-0000-000000000001', coalesce($1::uuid, general_folder_id()), $2, 1, 'user', $3, $4, 'direct') RETURNING id::text`, folder, title, by.ID, by.Name)
+	e.d.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, '{}', 'first', 'user', $2, $3)`, id, by.ID, by.Name)
 	return id
 }
 

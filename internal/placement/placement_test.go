@@ -99,8 +99,8 @@ func (w *world) text(query string, args ...any) string {
 func reads(uid string) string { return `{"panels":[{"title":"p","datasource":"` + uid + `"}]}` }
 
 func (w *world) dashboard(title string, folder pgtype.UUID, spec string) pgtype.UUID {
-	id := w.uuid(`INSERT INTO dashboards (title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ($1, $2, 1, 'user', gen_random_uuid(), 'x', 'direct') RETURNING id`, title, folder)
-	w.d.Exec(w.t, `INSERT INTO dashboard_versions (dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ($1, 1, $2, 's', 'user', gen_random_uuid(), 'x')`, id, spec)
+	id := w.uuid(`INSERT INTO dashboards (workspace_id, title, folder_id, latest_version, created_by_kind, created_by_id, created_by_name, created_via) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 1, 'user', gen_random_uuid(), 'x', 'direct') RETURNING id`, title, folder)
+	w.d.Exec(w.t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, spec, summary, author_kind, author_id, author_name) VALUES ('00000000-0000-0000-0000-000000000001', $1, 1, $2, 's', 'user', gen_random_uuid(), 'x')`, id, spec)
 	return id
 }
 

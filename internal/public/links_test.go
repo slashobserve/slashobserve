@@ -104,8 +104,8 @@ func TestAManagerCreatesListsAndRevokesAPublicLink(t *testing.T) {
 
 func (w *world) version(t *testing.T, dashboard pgtype.UUID, set string) {
 	t.Helper()
-	w.db.Exec(t, `INSERT INTO dashboard_versions (dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
-		SELECT dashboard_id, version + 1, version, jsonb_set(spec, `+set+`), 'edited', author_kind, author_id, author_name
+	w.db.Exec(t, `INSERT INTO dashboard_versions (workspace_id, dashboard_id, version, parent_version, spec, summary, author_kind, author_id, author_name)
+		SELECT '00000000-0000-0000-0000-000000000001', dashboard_id, version + 1, version, jsonb_set(spec, `+set+`), 'edited', author_kind, author_id, author_name
 		FROM dashboard_versions WHERE dashboard_id = $1 ORDER BY version DESC LIMIT 1`, dashboard)
 	w.db.Exec(t, `UPDATE dashboards SET latest_version = latest_version + 1 WHERE id = $1`, dashboard)
 }

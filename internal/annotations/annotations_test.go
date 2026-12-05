@@ -362,7 +362,7 @@ func TestAStoreFailureAnswersInternalWithoutItsText(t *testing.T) {
 func TestAnAnnotationWithoutACreatorIsChangedOnlyByAnAdmin(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	id := e.uuid(t, `INSERT INTO annotations (dashboard_id, time_from, text, tags) VALUES ($1, '2024-03-01T00:00:00Z', 'imported', '{}') RETURNING id`, e.board)
+	id := e.uuid(t, `INSERT INTO annotations (workspace_id, dashboard_id, time_from, text, tags) VALUES ('00000000-0000-0000-0000-000000000001', $1, '2024-03-01T00:00:00Z', 'imported', '{}') RETURNING id`, e.board)
 	listed := decode[listJSON](t, e.api.do(t, "viewer", http.MethodGet, "/api/v1/annotations?dashboard_id="+e.boardID, ""))
 	if len(listed.Annotations) != 1 || listed.Annotations[0].Actor != nil || listed.Annotations[0].CreatedBy != nil {
 		t.Errorf("listed = %+v", listed)

@@ -24,7 +24,7 @@ func (q *Queries) DeleteAnnotation(ctx context.Context, id pgtype.UUID) (int64, 
 }
 
 const getAnnotation = `-- name: GetAnnotation :one
-SELECT id, dashboard_id, panel_id, time_from, time_to, text, tags, created_by, created_at, created_by_kind, origin, origin_client, copied_restricted_answer
+SELECT id, dashboard_id, panel_id, time_from, time_to, text, tags, created_by, created_at, created_by_kind, origin, origin_client, copied_restricted_answer, workspace_id
 FROM annotations
 WHERE id = $1
 `
@@ -46,6 +46,7 @@ func (q *Queries) GetAnnotation(ctx context.Context, id pgtype.UUID) (Annotation
 		&i.Origin,
 		&i.OriginClient,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -100,7 +101,7 @@ const insertAnnotation = `-- name: InsertAnnotation :one
 INSERT INTO annotations (dashboard_id, panel_id, time_from, time_to, text, tags, created_by, created_by_kind, origin, origin_client, copied_restricted_answer)
 VALUES ($1::uuid, $2, $3, $4::timestamptz, $5, $6::text[], $7,
   $8, $9::text, $10::text, $11)
-RETURNING id, dashboard_id, panel_id, time_from, time_to, text, tags, created_by, created_at, created_by_kind, origin, origin_client, copied_restricted_answer
+RETURNING id, dashboard_id, panel_id, time_from, time_to, text, tags, created_by, created_at, created_by_kind, origin, origin_client, copied_restricted_answer, workspace_id
 `
 
 type InsertAnnotationParams struct {
@@ -146,6 +147,7 @@ func (q *Queries) InsertAnnotation(ctx context.Context, arg InsertAnnotationPara
 		&i.Origin,
 		&i.OriginClient,
 		&i.CopiedRestrictedAnswer,
+		&i.WorkspaceID,
 	)
 	return i, err
 }

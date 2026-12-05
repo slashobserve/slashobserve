@@ -155,7 +155,7 @@ func TestARequestQueuesOneRepairPerDashboardAndSaysWhyItSkipsTheRest(t *testing.
 	e := newEnv(t, revisions.WithBuiltInAgent())
 	starter := e.dashboard(t, e.editor, e.general, "Starter")
 	e.unverify(t, starter)
-	e.db.Exec(t, `INSERT INTO starter_content (key, ref) VALUES ('starter', $1)`, starter)
+	e.db.Exec(t, `INSERT INTO starter_content (workspace_id, key, ref) VALUES ('00000000-0000-0000-0000-000000000001', 'starter', $1)`, starter)
 	ids := []string{e.broken.String(), e.broken.String(), e.fine.String(), e.hidden.String(), unknownID, starter.String()}
 	got := e.request(t, "editor", `{"dashboard_ids":["`+strings.Join(ids, `","`)+`"]}`)
 	if len(got.Queued) != 1 || got.Queued[0].DashboardID != e.broken.String() {

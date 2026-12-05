@@ -109,7 +109,7 @@ func (q *Queries) ListAppliedInFolder(ctx context.Context, folderID pgtype.UUID)
 const upsertAppliedDashboard = `-- name: UpsertAppliedDashboard :exec
 INSERT INTO applied_dashboards (path, dashboard_id, content_sha256, applied_by_id)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (path) DO UPDATE SET
+ON CONFLICT (workspace_id, path) DO UPDATE SET
   dashboard_id = EXCLUDED.dashboard_id,
   content_sha256 = EXCLUDED.content_sha256,
   applied_by_id = EXCLUDED.applied_by_id,
