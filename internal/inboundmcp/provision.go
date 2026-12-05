@@ -10,7 +10,7 @@ import (
 
 func (s *Service) Provision(ctx context.Context, entries []config.MCPSource) error {
 	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockMCPSourceCount(ctx); err != nil {
+		if err := lockCount(ctx, q); err != nil {
 			return err
 		}
 		rows, err := q.ListMCPSources(ctx)

@@ -19,7 +19,7 @@ SET state = $1::text,
   leased_by = NULL,
   lease_until = NULL
 WHERE id = $2 AND connection_id = $3 AND state = ANY($4::text[])
-RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses
+RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id
 `
 
 type CancelGrafanaSyncParams struct {
@@ -55,6 +55,7 @@ func (q *Queries) CancelGrafanaSync(ctx context.Context, arg CancelGrafanaSyncPa
 		&i.LeasedBy,
 		&i.LeaseUntil,
 		&i.LeaseLosses,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -73,7 +74,7 @@ WHERE s.id = (
   FOR UPDATE SKIP LOCKED
   LIMIT 1
 )
-RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses
+RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id
 `
 
 type ClaimGrafanaSyncParams struct {
@@ -103,6 +104,7 @@ func (q *Queries) ClaimGrafanaSync(ctx context.Context, arg ClaimGrafanaSyncPara
 		&i.LeasedBy,
 		&i.LeaseUntil,
 		&i.LeaseLosses,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -176,7 +178,7 @@ func (q *Queries) ExhaustGrafanaSyncs(ctx context.Context, arg ExhaustGrafanaSyn
 }
 
 const getGrafanaSync = `-- name: GetGrafanaSync :one
-SELECT id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses FROM grafana_syncs WHERE id = $1 AND connection_id = $2
+SELECT id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id FROM grafana_syncs WHERE id = $1 AND connection_id = $2
 `
 
 type GetGrafanaSyncParams struct {
@@ -205,6 +207,7 @@ func (q *Queries) GetGrafanaSync(ctx context.Context, arg GetGrafanaSyncParams) 
 		&i.LeasedBy,
 		&i.LeaseUntil,
 		&i.LeaseLosses,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -213,7 +216,7 @@ const insertGrafanaSync = `-- name: InsertGrafanaSync :one
 INSERT INTO grafana_syncs (connection_id, state, request, started_by_kind, started_by_id, lease_id, leased_by, lease_until)
 VALUES ($1, $2::text, $3, $4::text, $5::uuid, gen_random_uuid(), $6::text,
   clock_timestamp() + make_interval(secs => $7::double precision))
-RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses
+RETURNING id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id
 `
 
 type InsertGrafanaSyncParams struct {
@@ -255,6 +258,7 @@ func (q *Queries) InsertGrafanaSync(ctx context.Context, arg InsertGrafanaSyncPa
 		&i.LeasedBy,
 		&i.LeaseUntil,
 		&i.LeaseLosses,
+		&i.WorkspaceID,
 	)
 	return i, err
 }
@@ -294,7 +298,7 @@ func (q *Queries) InsertGrafanaSyncItem(ctx context.Context, arg InsertGrafanaSy
 }
 
 const lastGrafanaSyncs = `-- name: LastGrafanaSyncs :many
-SELECT DISTINCT ON (connection_id) id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses FROM grafana_syncs
+SELECT DISTINCT ON (connection_id) id, connection_id, state, request, started_by_kind, started_by_id, total, done, failed, skipped, error, started_at, finished_at, lease_id, leased_by, lease_until, lease_losses, workspace_id FROM grafana_syncs
 WHERE connection_id = ANY($1::uuid[]) AND finished_at IS NOT NULL
 ORDER BY connection_id, finished_at DESC, id DESC
 `
@@ -326,6 +330,7 @@ func (q *Queries) LastGrafanaSyncs(ctx context.Context, connectionIds []pgtype.U
 			&i.LeasedBy,
 			&i.LeaseUntil,
 			&i.LeaseLosses,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}
@@ -362,7 +367,7 @@ func (q *Queries) ListGrafanaSyncItemUIDs(ctx context.Context, syncID pgtype.UUI
 }
 
 const listGrafanaSyncItems = `-- name: ListGrafanaSyncItems :many
-SELECT id, sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error FROM grafana_sync_items WHERE sync_id = $1 ORDER BY id
+SELECT id, sync_id, uid, title, outcome, dashboard_id, unverified_panels, placeholder_panels, error, workspace_id FROM grafana_sync_items WHERE sync_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListGrafanaSyncItems(ctx context.Context, syncID pgtype.UUID) ([]GrafanaSyncItem, error) {
@@ -384,6 +389,7 @@ func (q *Queries) ListGrafanaSyncItems(ctx context.Context, syncID pgtype.UUID) 
 			&i.UnverifiedPanels,
 			&i.PlaceholderPanels,
 			&i.Error,
+			&i.WorkspaceID,
 		); err != nil {
 			return nil, err
 		}

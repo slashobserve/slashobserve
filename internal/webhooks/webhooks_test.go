@@ -862,8 +862,8 @@ func TestTheWorkerRunsAPassOnEveryWake(t *testing.T) {
 func TestOldDeliveryAttemptsArePrunedInBatches(t *testing.T) {
 	e := newEnv(t)
 	hook, _ := e.create("hook", "", activity.TypeWebhookUpdated)
-	e.d.Exec(t, `INSERT INTO webhook_deliveries (webhook_id, delivery_id, event_type, attempted_at, duration_ms, status_code, outcome)
-SELECT $1, 'd' || n, 'webhook.test', now() - (n || ' days')::interval, 1, 204, 'delivered' FROM generate_series(1, 12) n`, hook)
+	e.d.Exec(t, `INSERT INTO webhook_deliveries (webhook_id, delivery_id, event_type, attempted_at, duration_ms, status_code, outcome, workspace_id)
+SELECT $1, 'd' || n, 'webhook.test', now() - (n || ' days')::interval, 1, 204, 'delivered', '00000000-0000-0000-0000-000000000001' FROM generate_series(1, 12) n`, hook)
 	n, err := prune(t.Context(), e.d.Queries(), time.Now().Add(-attemptRetention), 2)
 	if err != nil || n != 6 {
 		t.Errorf("pruned %d, %v; want the 6 a week old or older", n, err)

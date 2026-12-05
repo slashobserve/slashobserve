@@ -415,7 +415,7 @@ func (s *Service) create(ctx context.Context, by auth.Principal, in Input, provi
 	}
 	var row dbsqlc.McpSource
 	err = s.saveOnAllowedHost(ctx, by, host, func(q *dbsqlc.Queries) error {
-		if err := q.LockMCPSourceCount(ctx); err != nil {
+		if err := lockCount(ctx, q); err != nil {
 			return err
 		}
 		count, err := q.CountMCPSources(ctx)
@@ -618,4 +618,8 @@ func (s *Service) Delete(ctx context.Context, by auth.Principal, uid string) err
 	}
 	s.logger.InfoContext(ctx, "MCP source removed", slog.String("actor_id", by.ID), slog.String("uid", uid))
 	return nil
+}
+
+func lockCount(ctx context.Context, q *dbsqlc.Queries) error {
+	return q.LockMCPSourceCount(ctx, workspace.LockKey(ctx, "mcp_sources:count"))
 }
