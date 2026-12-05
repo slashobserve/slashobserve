@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 )
 
 func choiceOfRun(t *testing.T, view map[string]any) [2]any {
@@ -148,6 +149,57 @@ func TestAQueuedTurnKeepsItsChosenModelAndEffort(t *testing.T) {
 	if held.Request.Prompt != "Then compare" || held.Request.Model != "claude" || held.Request.Effort != "low" {
 		t.Errorf("the queued turn runs %q on %q with %q", held.Request.Prompt, held.Request.Model, held.Request.Effort)
 	}
+}
+
+func TestARunWithNoChosenEffortStoresNoneAndTakesTheDefaultCurrentAtClaim(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?"})["id"].(string)
+	chosen := w.start(ada, map[string]any{"prompt": "Why is search slow?", "effort": "max"})["id"].(string)
+	stored := func(id string) (effort *string) {
+		if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT effort FROM agent_requests WHERE id = $1`, id).Scan(&effort); err != nil {
+			t.Fatal(err)
+		}
+		return effort
+	}
+	if got := stored(id); got != nil {
+		t.Errorf("an unchosen effort was stored as %q", *got)
+	}
+	if got := stored(chosen); got == nil || *got != "max" {
+		t.Errorf("a chosen effort was stored as %v", got)
+	}
+
+	w.svc.catalogue = catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high", "xhigh", "max"}, Effort: "low", QuestionEffort: "high"})
+	if got := choiceOfRun(t, w.get(ada, id)); got != [2]any{"claude", "low"} {
+		t.Errorf("the run view shows %v", got)
+	}
+	held := w.claim(builtin)
+	if held.Request.Effort != "low" {
+		t.Errorf("the claim carries %q, not the default set since", held.Request.Effort)
+	}
+	if _, err := w.svc.End(t.Context(), held.Row, Ending{Failure: FailureProviderError}); err != nil {
+		t.Fatal(err)
+	}
+	retried := w.want(ada, http.MethodPost, "/observe/"+id+"/retry", nil, http.StatusAccepted)["request"].(map[string]any)
+	if got := stored(retried["id"].(string)); got != nil {
+		t.Errorf("a retry of a run with no chosen effort stored %q", *got)
+	}
+}
+
+func TestAnEffortAloneOnARerunIsCheckedAgainstTheRunsOwnModel(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, WithCatalogue(testCatalogue("claude", "haiku")))
+	ada := w.user("Ada", auth.RoleEditor)
+	id := w.start(ada, map[string]any{"prompt": "Why is checkout slow?", "model": "haiku"})["id"].(string)
+	w.failWith(id, FailureProviderError)
+
+	w.d.Exec(t, `UPDATE agent_requests SET model = 'retired' WHERE id = $1`, mustUUID(t, id))
+	rerun := w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"effort": "high"}, http.StatusAccepted)["request"].(map[string]any)
+	if got := choiceOfRun(t, rerun); got != [2]any{"claude", "high"} {
+		t.Errorf("a rerun of a run whose model left the catalogue records %v", got)
+	}
+	w.want(ada, http.MethodPost, "/observe/"+id+"/rerun", map[string]any{"effort": "ludicrous"}, http.StatusBadRequest)
 }
 
 func TestAChoiceThatLeftTheCatalogueFallsBackToTheDefaultsAtClaim(t *testing.T) {

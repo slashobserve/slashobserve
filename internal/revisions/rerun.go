@@ -77,7 +77,12 @@ func (s *Service) Rerun(ctx context.Context, id pgtype.UUID, by auth.Principal, 
 }
 
 func (s *Service) rerunChoice(again dbsqlc.AgentRequest, p RerunParams) (dbsqlc.AgentRequest, error) {
-	choice, err := s.checkChoice(p.Model, p.Effort)
+	model := p.Model
+	if model == nil && p.Effort != nil && again.Model.Valid && s.Available() {
+		kept := s.catalogue.RunModel(again.Model.String)
+		model = &kept
+	}
+	choice, err := s.checkChoice(model, p.Effort)
 	if err != nil {
 		return again, err
 	}

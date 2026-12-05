@@ -331,7 +331,8 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
   `GET /agent` lists the allowed model names, the default first, and each request records the model it runs on as `model`.
 - A run picks its reasoning effort with `effort`, one of the efforts of its model, and any other answers 400 `effort_not_allowed`, naming the ones the model takes.
   The efforts a model takes come from its provider: `low`, `medium`, `high`, `xhigh` and `max` on `anthropic` and `replay`, and `none`, `minimal`, `low`, `medium`, `high` and `xhigh` on `openai`.
-  Without `effort` a run uses `SLASHOBSERVE_LLM_EFFORT`, and on `anthropic` an investigation and a question about a dashboard or an observation use `high` when it is unset; each request records the effort it runs with as `effort`, and the harness reports it in the run's `usage.effort`.
+  Without `effort` a run uses `SLASHOBSERVE_LLM_EFFORT`, and on `anthropic` an investigation and a question about a dashboard or an observation use `high` when it is unset; a request records its `effort` only when one was picked, so a run with none uses the default in force when it is claimed, and the request shows the effort it ran with.
+  The harness reports the effort the run was configured with in `usage.effort`; it may step an individual planning call up from it.
 - A retry, continue or resume runs on the model and effort of the request it repeats, and a re-run keeps them unless it sends `model` or `effort`.
   A model that is no longer in the catalogue, or an effort its model no longer takes, falls back to the default when the run starts.
 - A thread message that asks Observe Agent (`POST /threads` or `POST /threads/{id}/messages`) takes the same optional `model` and `effort`, and one outside the catalogue answers 400 `model_not_allowed` or `effort_not_allowed` and posts nothing.

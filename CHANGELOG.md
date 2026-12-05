@@ -63,7 +63,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - The model catalogue and the effort of a run.
   `GET /api/v1/models`, the MCP tool `list_models` and `observe models` list the models the built-in agent may run on, each with its `provider/model` id, label, the efforts it takes, its default effort and whether the server can price it, and `model` also takes that id.
   A run picks its reasoning effort with `effort` wherever it picks `model`, and with `effort` on `rerun_run`, `--effort` on `observe` prompts, `observe investigate` and `observe run`, and `--model` and `--effort` on `observe rerun`; an effort the model does not take answers `400 effort_not_allowed` and starts nothing.
-  A request records its `effort`, `usage.effort` records the effort the run was configured with, and a re-run keeps the model and effort of the question unless it sends new ones.
+  A request records its `effort` only when one was picked, `usage.effort` records the effort the run was configured with, and a re-run keeps the model and effort of the question unless it sends new ones.
 - Spend and call limits for the built-in agent (#458, #465, #469).
   `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` (unset or `0` is no limit, at most 1000000) caps what built-in runs spend in a UTC day, finished and running together; past it a new request fails `daily_spend_limit` with no steps, and a sum the server cannot read fails it `daily_spend_unread`.
   `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000, unset is no limit) stops an attempt at that many model calls, failed ones included, and fails the request `model_call_limit` with its build kept.

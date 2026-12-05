@@ -5552,7 +5552,7 @@ components:
           type: string
         effort:
           type: string
-          description: The reasoning effort the attempt ran with; empty when the provider takes none or the attempt did not report it.
+          description: 'The reasoning effort the run was configured with; the harness may step an individual planning call up from it. Empty when the provider takes none or the attempt did not report it.'
         input_tokens:
           type: integer
           minimum: 0
@@ -6005,7 +6005,7 @@ components:
         effort:
           type: string
           nullable: true
-          description: The reasoning effort the built-in agent runs this request with, picked with `effort` when it started or else the model's default; null for a run of a connected agent, when the provider takes no effort, and for a request made before requests recorded their effort.
+          description: 'The reasoning effort the built-in agent runs this request with: the one picked with `effort` when it started, else the default in force when the run is claimed (the one the run used, once it has reported its usage); null for a run of a connected agent, when the provider takes no effort, and for a request made before requests recorded their model.'
         steps:
           type: array
           maxItems: 2000

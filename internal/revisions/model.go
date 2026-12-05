@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 )
 
@@ -69,11 +70,20 @@ func (s *Service) modelColumn(ctx context.Context, assignee Assignee) pgtype.Tex
 	return pgtype.Text{String: model, Valid: model != ""}
 }
 
-func (s *Service) effortColumn(ctx context.Context, assignee Assignee, investigates bool) pgtype.Text {
+func (s *Service) effortColumn(ctx context.Context, assignee Assignee) pgtype.Text {
+	chosen := choiceOf(ctx).Effort
 	if !assignee.builtin() || !s.Available() {
 		return pgtype.Text{}
 	}
-	chosen := choiceOf(ctx)
-	effort := s.catalogue.RunEffort(s.catalogue.RunModel(chosen.Model), chosen.Effort, investigates)
-	return pgtype.Text{String: effort, Valid: effort != ""}
+	return pgtype.Text{String: chosen, Valid: chosen != ""}
+}
+
+func (s *Service) effortOf(row dbsqlc.AgentRequest, usage *Usage) string {
+	if usage != nil && usage.Effort != "" {
+		return usage.Effort
+	}
+	if row.Effort.Valid || !row.Model.Valid || !s.Available() {
+		return row.Effort.String
+	}
+	return s.catalogue.RunEffort(s.catalogue.RunModel(row.Model.String), "", RequestOf(row).Investigates())
 }

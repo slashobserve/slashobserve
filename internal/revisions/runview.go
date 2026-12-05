@@ -360,7 +360,6 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		Error:         httpapi.OptionalString(row.Error.String),
 		FailureCode:   httpapi.OptionalString(row.FailureCode.String),
 		Model:         httpapi.OptionalString(row.Model.String),
-		Effort:        httpapi.OptionalString(row.Effort.String),
 		Steps:         []Step{},
 		RequestedBy: authorJSON{
 			Kind: row.RequestedByKind, ID: row.RequestedByID.String(), Name: row.RequestedByName, Email: row.RequestedByEmail.String,
@@ -438,6 +437,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 		hideStepHypotheses(out.Steps)
 	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
+	out.Effort = httpapi.OptionalString(r.service.effortOf(row, out.Usage))
 	out.LiveText = r.liveText(row)
 	out.DailySpendLimitUSD = r.service.spendLimitShownTo(row, caller)
 	return out
