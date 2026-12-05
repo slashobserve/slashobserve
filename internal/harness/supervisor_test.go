@@ -37,35 +37,35 @@ func (l *logSink) String() string {
 	return l.buf.String()
 }
 
-func fakeHarness(t *testing.T, script string) string {
+func fakeHarness(t *testing.T, script string, cfg SupervisorConfig, args ...string) *Supervisor {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "slashobserve-harness")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { //nolint:gosec // the fake harness must be executable
+	path := filepath.Join(t.TempDir(), "slashobserve-harness.sh")
+	if err := os.WriteFile(path, []byte(script+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return path
+	cfg.Path = "/bin/sh"
+	s := NewSupervisor(cfg)
+	s.args = append([]string{path}, args...)
+	return s
 }
 
 func TestSupervisorNeverLogsTheToken(t *testing.T) {
 	t.Parallel()
 	tokenDir := t.TempDir()
 	tokenFile := filepath.Join(tokenDir, "token")
-	path := fakeHarness(t, `printf '%s' "$HARNESS_TOKEN" > "$1"
+	logs := &logSink{ready: make(chan struct{})}
+	exits := 0
+	s := fakeHarness(t, `printf '%s' "$HARNESS_TOKEN" > "$1"
 echo '{"level":"warn","msg":"model slow","slots":'"$HARNESS_SLOTS"'}'
 echo "server $HARNESS_SERVER_URL" >&2
 echo '{"level":"info","msg":"child ready"}'
-exec sleep 30`)
-	logs := &logSink{ready: make(chan struct{})}
-	exits := 0
-	s := NewSupervisor(SupervisorConfig{
-		Path:      path,
+exec sleep 30`, SupervisorConfig{
 		ServerURL: "http://127.0.0.1:8080",
 		Slots:     2,
 		LogLevel:  slog.LevelDebug,
 		Logger:    slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		OnExit:    func(context.Context) { exits++ },
-	})
-	s.args = []string{tokenFile}
+	}, tokenFile)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()
@@ -110,11 +110,10 @@ exec sleep 30`)
 
 func TestAChildThatIgnoresSIGTERMIsKilledAfterTheGrace(t *testing.T) {
 	t.Parallel()
-	path := fakeHarness(t, `trap '' TERM
-echo '{"level":"info","msg":"child ready"}'
-exec sleep 30`)
 	logs := &logSink{ready: make(chan struct{})}
-	s := NewSupervisor(SupervisorConfig{Path: path, Logger: slog.New(slog.NewTextHandler(logs, nil))})
+	s := fakeHarness(t, `trap '' TERM
+echo '{"level":"info","msg":"child ready"}'
+exec sleep 30`, SupervisorConfig{Logger: slog.New(slog.NewTextHandler(logs, nil))})
 	s.grace = 10 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -148,7 +147,7 @@ func TestAnExitedChildIsRestartedWithAGrowingBackoffThatResetsAfterAStableRun(t 
 			t.Parallel()
 			logs := &logSink{}
 			exits := 0
-			s := NewSupervisor(SupervisorConfig{Path: fakeHarness(t, c.script), Logger: slog.New(slog.NewTextHandler(logs, nil)), OnExit: func(ctx context.Context) {
+			s := fakeHarness(t, c.script, SupervisorConfig{Logger: slog.New(slog.NewTextHandler(logs, nil)), OnExit: func(ctx context.Context) {
 				if _, ok := ctx.Deadline(); !ok {
 					t.Error("OnExit has no deadline")
 				}
