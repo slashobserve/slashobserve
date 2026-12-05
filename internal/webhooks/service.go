@@ -21,6 +21,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 type Deps struct {
@@ -200,7 +201,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Crea
 		if err := s.lockAllowedHost(ctx, q, clean.host); err != nil {
 			return err
 		}
-		if err := q.LockWebhooks(ctx); err != nil {
+		if err := q.LockWebhooks(ctx, workspace.LockKey(ctx, "webhooks")); err != nil {
 			return err
 		}
 		count, err := q.CountWebhooks(ctx)

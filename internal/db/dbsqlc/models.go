@@ -472,6 +472,7 @@ type GrafanaConnection struct {
 	LastTestOk          bool
 	LastTestMessage     string
 	LastTestFailureKind pgtype.Text
+	WorkspaceID         pgtype.UUID
 }
 
 type GrafanaSync struct {
@@ -492,6 +493,7 @@ type GrafanaSync struct {
 	LeasedBy      pgtype.Text
 	LeaseUntil    pgtype.Timestamptz
 	LeaseLosses   int32
+	WorkspaceID   pgtype.UUID
 }
 
 type GrafanaSyncItem struct {
@@ -504,6 +506,7 @@ type GrafanaSyncItem struct {
 	UnverifiedPanels  int32
 	PlaceholderPanels int32
 	Error             pgtype.Text
+	WorkspaceID       pgtype.UUID
 }
 
 type HomeDashboard struct {
@@ -583,6 +586,7 @@ type McpSource struct {
 	UpdatedAt    pgtype.Timestamptz
 	AllowPrivate bool
 	Discoveries  int64
+	WorkspaceID  pgtype.UUID
 }
 
 type McpSourceTool struct {
@@ -601,6 +605,7 @@ type McpSourceTool struct {
 	UpdatedAt       pgtype.Timestamptz
 	ReadOnly        bool
 	SeenReadOnly    pgtype.Bool
+	WorkspaceID     pgtype.UUID
 }
 
 type OauthClient struct {
@@ -1059,6 +1064,7 @@ type Webhook struct {
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
 	Format              string
+	WorkspaceID         pgtype.UUID
 }
 
 type WebhookDelivery struct {
@@ -1072,6 +1078,7 @@ type WebhookDelivery struct {
 	StatusCode  pgtype.Int4
 	Outcome     string
 	ErrorCode   pgtype.Text
+	WorkspaceID pgtype.UUID
 }
 
 type Workspace struct {

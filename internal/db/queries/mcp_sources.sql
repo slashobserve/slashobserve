@@ -11,7 +11,7 @@ SELECT * FROM mcp_sources WHERE uid = @uid FOR UPDATE;
 SELECT pg_advisory_xact_lock(hashtextextended('mcp_source:' || @uid::text, 0));
 
 -- name: LockMCPSourceCount :exec
-SELECT pg_advisory_xact_lock(hashtextextended('mcp_sources:count', 0));
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: GetMCPSourceTool :one
 SELECT * FROM mcp_source_tools WHERE source_id = @source_id AND name = @name FOR UPDATE;
