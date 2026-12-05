@@ -213,16 +213,19 @@ func (r *Registry) Put(ctx context.Context, in Instance) error {
 	if err != nil {
 		return err
 	}
-	if _, owned := r.ownedInstance(in.UID); owned {
+	sp := r.spaces.For(ctx)
+	r.ownedMu.RLock()
+	if _, owned := r.owned[in.UID]; owned {
+		r.ownedMu.RUnlock()
 		return ErrServerOwned
 	}
-	sp := r.spaces.For(ctx)
 	sp.instancesMu.Lock()
 	old, exists := sp.instances[in.UID]
 	in.generation = r.generations.Add(1)
 	sp.generation = in.generation
 	sp.instances[in.UID] = in
 	sp.instancesMu.Unlock()
+	r.ownedMu.RUnlock()
 	sp.dropCached(in.UID)
 	if exists {
 		sp.retire(old.Datasource)

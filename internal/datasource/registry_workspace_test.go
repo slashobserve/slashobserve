@@ -3,6 +3,7 @@ package datasource
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -121,5 +122,21 @@ func TestCloseClosesTheAppDatasourcesOfEveryWorkspaceOnce(t *testing.T) {
 	}
 	if err := r.Close(); err != nil || inA.closed.Load() != 1 || inB.closed.Load() != 1 {
 		t.Fatalf("close: %v, closed %d %d", err, inA.closed.Load(), inB.closed.Load())
+	}
+}
+
+func TestAPutAndABuiltInRacingForOneUidNeverBothWin(t *testing.T) {
+	t.Parallel()
+	a, _ := twoWorkspaces(t)
+	for range 200 {
+		r, _, _ := newTestRegistry(t)
+		var putErr, addErr error
+		var racing sync.WaitGroup
+		racing.Go(func() { putErr = r.Put(a, Instance{UID: "x", Datasource: fake("loki")}) })
+		racing.Go(func() { addErr = r.AddBuiltIn(Instance{UID: "x", Datasource: fake("loki")}) })
+		racing.Wait()
+		if putErr == nil && addErr == nil {
+			t.Fatal("a workspace and the server both took the uid")
+		}
 	}
 }

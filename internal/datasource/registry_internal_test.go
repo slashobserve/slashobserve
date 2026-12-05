@@ -324,7 +324,7 @@ func TestABackgroundRecheckRunsInTheWorkspaceOfTheReadThatStartedIt(t *testing.T
 	if got := r.Health(ctx)[0]; got.HealthState != HealthRechecking {
 		t.Fatalf("got %+v", got)
 	}
-	<-r.sp().group.DoChan("p#1", func() (any, error) { return nil, nil })
+	<-r.spaces.For(ctx).group.DoChan("p#1", func() (any, error) { return nil, nil })
 	mu.Lock()
 	defer mu.Unlock()
 	if len(seen) != 2 || seen[0] != ws || seen[1] != ws {
