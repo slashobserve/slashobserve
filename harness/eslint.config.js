@@ -21,7 +21,7 @@ export default defineConfig([
             {
               group: ["**/ee", "**/ee/**"],
               message:
-                "Core never imports Enterprise code; put the seam in pkg/extension.",
+                "Core never imports Enterprise code from ee/; an edition extends core only through the server's pkg/extension.",
             },
           ],
         },
@@ -48,5 +48,19 @@ export default defineConfig([
   {
     files: ["**/*.js"],
     extends: [js.configs.recommended],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/ee", "**/ee/**"],
+              message:
+                "Core never imports Enterprise code from ee/; an edition extends core only through the server's pkg/extension.",
+            },
+          ],
+        },
+      ],
+    },
   },
 ])

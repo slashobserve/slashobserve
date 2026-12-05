@@ -19,6 +19,7 @@ The fork stays cheap to maintain only while a few rules hold, and each rule has 
   Anything an edition extends goes behind an interface in `pkg/extension`, with the open-source behavior as its default.
 - The public repository never contains an `ee/` folder.
   The fork keeps its code there and in workflows named `ee-*`.
+- The fork's code under `ee/` is its own Go module with its own `go.mod`, and its own npm packages, so a dependency it adds never changes the root `go.mod`, `go.sum` or `package.json` files.
 - Extra database migrations live in their own set and their own migration table.
   Their tables carry the set's prefix, so they never clash with a core table.
 - Every seam has an open-source default and a test adapter that runs in upstream CI.
@@ -32,7 +33,8 @@ The fork stays cheap to maintain only while a few rules hold, and each rule has 
 - `make lint-web` and `make lint-harness` refuse an import of an `ee/` path from `web/` and `harness/`, through `no-restricted-imports` in their ESLint configs.
 - The `changes` job in `.github/workflows/ci.yml` fails on `slashobserve/slashobserve` when an `ee/` folder exists.
   The same workflow runs in the fork, where the check is skipped.
-- `scripts/fork-drift.sh` runs in the fork and fails when a file outside `ee/` and `.github/workflows/ee-*` differs from `upstream/main`.
+- `scripts/fork-drift.sh` runs in the fork and fails when a file outside `ee/` and `.github/workflows/ee-*` differs from the commit where the fork last merged `upstream/main`.
+  It counts uncommitted and untracked files too, so a local run fails where CI would.
   Pass another ref as its only argument to compare against it.
 - The `Makefile` ends with `-include ee/ee.mk`, so the fork adds its targets without editing the file, and the public repository ignores the include when the file is absent.
 

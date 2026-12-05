@@ -68,7 +68,8 @@ const gridImports = {
 
 const enterpriseImports = {
   group: ["**/ee", "**/ee/**"],
-  message: "Core never imports Enterprise code; put the seam in pkg/extension.",
+  message:
+    "Core never imports Enterprise code from ee/; an edition extends core only through the server's pkg/extension.",
 }
 
 const typeChecked = ["src/**/*.{ts,tsx}", "e2e/**/*.ts"]
@@ -257,6 +258,9 @@ export default defineConfig([
     files: ["**/*.{js,mjs}"],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [enterpriseImports] }],
+    },
   },
   {
     files: ["public/**/*.js"],

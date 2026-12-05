@@ -24,11 +24,10 @@ linters:
     depguard:
       rules:
         core-never-imports-enterprise:
-          files:
-            - $all
-            - "!**/ee/**"
           deny:
-            - pkg: github.com/slashobserve/slashobserve/ee
+            - pkg: github.com/slashobserve/slashobserve/ee$
+              desc: Core never imports Enterprise code; put the seam in pkg/extension.
+            - pkg: github.com/slashobserve/slashobserve/ee/
               desc: Core never imports Enterprise code; put the seam in pkg/extension.
     misspell:
       ignore-rules:
@@ -65,6 +64,10 @@ linters:
       - path-except: ^(internal|cmd|pkg)/
         linters:
           - sloglint
+      - path: ^ee/
+        linters:
+          - depguard
+        text: core-never-imports-enterprise
 
 formatters:
   enable:

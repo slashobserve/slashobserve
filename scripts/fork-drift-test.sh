@@ -79,8 +79,24 @@ git -C "$TMP/fork" add -A
 git_quiet -C "$TMP/fork" commit -m "edit core"
 git -C "$TMP/fork" branch release
 expect "the upstream ref is a parameter" 0 "fork-drift: no drift from release" drift release
+reset_fork
+echo later >>"$TMP/upstream/pkg/core.go"
+git -C "$TMP/upstream" add -A
+git_quiet -C "$TMP/upstream" commit -m "upstream moves on"
+git -C "$TMP/fork" fetch --quiet upstream
+expect "an upstream change the fork has not merged is not drift" 0 "fork-drift: no drift from upstream/main" drift
+git -C "$TMP/fork" merge --quiet --ff-only upstream/main
+
+reset_fork
+echo untracked >"$TMP/fork/pkg/untracked.go"
+expect "a new core file not yet added is drift" 1 $'fork-drift: these files differ from upstream/main and are neither under ee/ nor an ee-* workflow:\npkg/untracked.go' drift
+
+reset_fork
+echo changed >>"$TMP/fork/pkg/core.go"
+expect "a run from a subfolder still checks the whole fork" 1 $'fork-drift: these files differ from upstream/main and are neither under ee/ nor an ee-* workflow:\npkg/core.go' bash -c "cd '$TMP/fork/.github' && bash '$ROOT/scripts/fork-drift.sh'"
+
 expect "a missing ref fails" 2 "fork-drift: no such ref nowhere" drift nowhere
-expect "more than one ref prints the usage" 2 $'Usage: scripts/fork-drift.sh [upstream-ref]\nRun in the fork. Fails when a file outside ee/ and .github/workflows/ee-* differs from upstream-ref (default upstream/main).' drift a b
+expect "more than one ref prints the usage" 2 $'Usage: scripts/fork-drift.sh [upstream-ref]\nRun in the fork. Fails when a file outside ee/ and .github/workflows/ee-* differs from where the fork last merged upstream-ref (default upstream/main).' drift a b
 
 printf 'fork-drift-test.sh: %d passed, %d failed\n' "$passed" "$failed"
 ((failed == 0))
