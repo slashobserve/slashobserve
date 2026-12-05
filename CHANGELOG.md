@@ -123,10 +123,10 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - The composer's **Model** menu picks the model and its effort together: models are grouped by provider, an **Effort** row sits under them, and a turn, a queued follow-up and a reply that asks the agent send `model` and `effort`; the browser keeps your pick, and the menu is hidden when the server offers one model with no effort choice.
 
 ### Changed
+
 - The agent run timeout, the run and daily cost limits, the run model call cap and activity retention are workspace settings, kept in the database (`workspace_settings`, migration 00022).
   `SLASHOBSERVE_AGENT_RUN_TIMEOUT`, `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD`, `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` and `SLASHOBSERVE_ACTIVITY_RETENTION` still win and set the first workspace's values at every start, so servers that share a database must share these values.
   The configuration reference marks every setting as a process or a workspace setting.
-
 - The Ask page, Home and the chat pages are one chat start page and a bench (#465, #468, #470, #471, #472, #473, #474, #476).
   The scope bar sits on top, runs are typed records (Ask, Investigate, Revise) with their steps, stage track and budget, answers cite numbered evidence, and Home has **New observation** as a button, so `/?tab=observe` opens that panel and `/?tab=import` opens `/import`.
   Rounded corners draw as squircles where the browser supports `corner-shape`.
