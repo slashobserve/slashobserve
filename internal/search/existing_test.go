@@ -178,3 +178,52 @@ func TestResolveFillsWhatItIsNowAndLeavesOutWhatTheCallerCannotSee(t *testing.T)
 		t.Errorf("no refs = %v, %v", none, err)
 	}
 }
+
+func TestExistingAnswersAtMostFiveMatchesAndSkipsWhatOnlyMentionsOneWord(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	for _, title := range []string{"Node Exporter A", "Node Exporter B", "Node Exporter C", "Node Exporter D", "Node Exporter E", "Node Exporter F", "Node Exporter G"} {
+		e.indexed(e.dashboard(title, ""), 1, nodeTerms(40))
+	}
+	e.dashboard("Billing", "")
+
+	got, err := svc.Existing(t.Context(), e.people["Ed"], ExistingRequest{AskInput: AskInput{Text: "node exporter"}})
+	if err != nil || len(got.Matches) != MaxExistingMatches {
+		t.Fatalf("matches = %d, %v", len(got.Matches), err)
+	}
+	one, err := svc.Existing(t.Context(), e.people["Ed"], ExistingRequest{AskInput: AskInput{Text: "checkout"}})
+	if err != nil || one.Verdict != GradeNone || len(one.Matches) != 0 {
+		t.Errorf("a body word alone = %+v, %v", one, err)
+	}
+}
+
+func TestExistingAndResolveRefuseACallerWithoutAValidIdentity(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	nobody := auth.Principal{ID: "not-a-uuid", Role: auth.RoleEditor, Kind: auth.KindUser}
+	if _, err := svc.Existing(t.Context(), nobody, ExistingRequest{AskInput: AskInput{Text: "node"}}); err == nil {
+		t.Error("Existing answered for a caller with no identity")
+	}
+	if _, err := svc.Resolve(t.Context(), nobody, []Ref{{KindDashboard, e.dashboard("Node", "")}}); err == nil {
+		t.Error("Resolve answered for a caller with no identity")
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := svc.Resolve(cancelled, e.people["Ed"], []Ref{{KindDashboard, e.dashboard("Node 2", "")}}); err == nil {
+		t.Error("Resolve answered on a cancelled context")
+	}
+}
+
+func TestResolveReportsAFailedStatement(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	id := e.dashboard("Node", "")
+	e.d.Exec(t, `ALTER TABLE query_terms RENAME TO query_terms_gone`)
+	e.d.Exec(t, `ALTER TABLE observations RENAME TO observations_gone`)
+	if got, err := svc.Resolve(t.Context(), e.people["Ed"], []Ref{{KindDashboard, id}}); err == nil || got != nil {
+		t.Errorf("%v %v", got, err)
+	}
+}
