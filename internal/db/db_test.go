@@ -649,3 +649,23 @@ func TestOnlyTablesInTheCurrentSchemaCountAsAPrefixInUse(t *testing.T) {
 		t.Fatalf("Migrate with the set's prefix used only in another schema = %v", err)
 	}
 }
+
+func TestTheDefaultWorkspaceTakesTheSessionLockKeyOfServersBeforeWorkspaces(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx := workspace.With(t.Context(), workspace.Default())
+	err := d.WithSessionLock(ctx, "boot", func(context.Context) error {
+		var held int
+		row := d.SQLDB(t).QueryRow(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND ((classid::bigint << 32) | objid::bigint) = hashtextextended('session:boot', 0)`)
+		if err := row.Scan(&held); err != nil {
+			return err
+		}
+		if held != 1 {
+			t.Errorf("the lock on the key of 'session:boot' is held %d times, want once", held)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

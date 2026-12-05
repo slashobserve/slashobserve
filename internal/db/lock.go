@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const sessionLockCloseTimeout = 5 * time.Second
@@ -23,7 +25,7 @@ func (d *DB) WithSessionLock(ctx context.Context, name string, fn func(context.C
 		defer cancel()
 		_ = conn.Close(closeCtx)
 	}()
-	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended('session:' || $1 || ':' || $2, 0))", workspaceID, name); err != nil {
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", "session:"+workspace.Qualify(workspaceID, name)); err != nil {
 		return failOrCancel(ctx, "take session lock "+name, err)
 	}
 	return fn(ctx)

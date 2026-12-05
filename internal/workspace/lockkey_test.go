@@ -37,3 +37,17 @@ func TestServedListsItsWorkspacesInAFixedOrderAndFieldNamesTheContextsOne(t *tes
 		t.Error("Field")
 	}
 }
+
+func TestTheDefaultWorkspaceKeepsTheBareKeyAndAnotherOneDiffers(t *testing.T) {
+	t.Parallel()
+	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	inDefault := workspace.With(t.Context(), workspace.Default())
+	for _, name := range []string{"prom", "a:b", ""} {
+		if workspace.LockKey(inDefault, name) != name || workspace.LockKey(t.Context(), name) != name || workspace.Qualify(workspace.DefaultID, name) != name {
+			t.Errorf("the default workspace changed the key %q", name)
+		}
+		if workspace.LockKey(other, name) == name {
+			t.Errorf("another workspace kept the bare key %q", name)
+		}
+	}
+}

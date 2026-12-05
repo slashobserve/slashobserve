@@ -37,8 +37,5 @@ func (s *Store) Spend(ctx context.Context, principalKey string) (allowed bool, r
 }
 
 func budgetKey(ctx context.Context, principalKey string) string {
-	if w := workspace.Field(ctx); w != "" {
-		return w + "/" + principalKey
-	}
-	return principalKey
+	return workspace.Qualify(workspace.Field(ctx), principalKey)
 }

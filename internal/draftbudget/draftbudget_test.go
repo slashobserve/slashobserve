@@ -79,3 +79,16 @@ func TestTwoWorkspacesNeverShareAPrincipalsBudget(t *testing.T) {
 		t.Fatalf("A's spending reached B: %v, %v", allowed, err)
 	}
 }
+
+func TestTheDefaultWorkspaceKeepsTheBarePrincipalKey(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx := workspace.With(t.Context(), workspace.Default())
+	if allowed, _, err := New(d.DB).Spend(ctx, "user:ada"); err != nil || !allowed {
+		t.Fatalf("spend = %v, %v", allowed, err)
+	}
+	var calls int
+	if err := d.SQLDB(t).QueryRow(`SELECT calls FROM draft_query_spend WHERE principal_key = 'user:ada'`).Scan(&calls); err != nil || calls != 1 {
+		t.Fatalf("calls = %d, err = %v, want the one row of servers before workspaces", calls, err)
+	}
+}
