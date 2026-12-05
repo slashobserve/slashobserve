@@ -34,7 +34,7 @@ import { usePromptPicker } from "@/prompts/use-prompt-picker"
 
 import { ModelControl, RecipientLine, RunKindChip } from "./composer-parts"
 import { ThingPicker } from "./thing-picker"
-import { TokenMirror } from "./token-mirror"
+import { followScroll, TokenMirror } from "./token-mirror"
 import {
   chipsWithTime,
   contextSummary,
@@ -560,9 +560,12 @@ function ComposerBox({
         )}
       </div>
     ) : null
-  const fieldText = full
-    ? "px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
-    : "px-1.5 py-1 text-sm leading-[1.5] narrow:text-base"
+  const fieldText = cn(
+    "[scrollbar-gutter:stable]",
+    full
+      ? "px-4 pt-2.5 pb-1.5 text-[15px] leading-[1.5] narrow:text-base"
+      : "px-1.5 py-1 text-sm leading-[1.5] narrow:text-base"
+  )
   const textarea = (
     <textarea
       ref={field}
@@ -592,10 +595,7 @@ function ComposerBox({
         setCaret(event.target.selectionEnd)
       }}
       onSelect={(event) => setCaret(event.currentTarget.selectionEnd)}
-      onScroll={(event) => {
-        if (mirror.current !== null)
-          mirror.current.scrollTop = event.currentTarget.scrollTop
-      }}
+      onScroll={(event) => followScroll(mirror.current, event.currentTarget)}
       onClick={(event) => {
         const at = event.currentTarget.selectionStart
         const { time } = model
@@ -617,7 +617,8 @@ function ComposerBox({
       )}
     >
       <TokenMirror
-        ref={mirror}
+        mirror={mirror}
+        field={field}
         text={model.text}
         marks={marksOf(model)}
         className={fieldText}
@@ -652,7 +653,9 @@ function ComposerBox({
             <>
               {fieldBox}
               <div className="flex items-center gap-2 pt-1 pr-2 pb-2 pl-3">
-                {model.kinds.length > 1 && model.kind !== null ? (
+                {model.kinds.length > 1 &&
+                model.kind !== null &&
+                model.command === null ? (
                   <RunKindChip
                     value={model.kind}
                     allowed={model.kinds}

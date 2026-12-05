@@ -33,6 +33,11 @@ describe("the inferred run kind", () => {
     ["why is it down", true, "investigate"],
     ["why slow", false, null],
     ["explain this dashboard to me", true, null],
+    ["could you add a panel for errors", true, "revise"],
+    ["explain the change in error rate", true, null],
+    ["how many errors since the update", true, null],
+    ["what does the add to cart panel show", true, null],
+    ["why is this panel empty", true, "investigate"],
   ] as const)("%j on a dashboard %j is %j", (text, dashboard, want) => {
     expect(inferredKind({ text, dashboard, allowed: runKinds })).toBe(want)
   })

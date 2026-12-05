@@ -8,6 +8,7 @@ import {
   agentModelText,
   allowedKinds,
   chosenKind,
+  kindUnavailableText,
   sentCommand,
 } from "./composer-kind"
 import {
@@ -181,6 +182,12 @@ describe("composer kinds and hints", () => {
     [{ canInvestigate: false, onDashboard: false }, ["ask"]],
   ])("offers kinds for %j", (input, kinds) => {
     expect(allowedKinds(input)).toEqual(kinds)
+  })
+
+  it("says why a kind is not offered", () => {
+    expect(kindUnavailableText("ask")).toBeUndefined()
+    expect(kindUnavailableText("investigate")).toMatch(/Editor role/)
+    expect(kindUnavailableText("revise")).toMatch(/chat about one/)
   })
 
   it("keeps the picked kind only while allowed", () => {

@@ -243,6 +243,22 @@ describe("the full composer", () => {
     )
   })
 
+  it("says why a viewer cannot investigate from a dashboard chat", async () => {
+    fakeApi({ "GET /agent": agentOn })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: "c1" }} subject={dashboard} />,
+      { principal: { ...editor, role: "viewer" } }
+    )
+    await user.click(screen.getByRole("combobox", { name: "Run kind" }))
+    const investigate = await screen.findByRole("option", {
+      name: /Investigate/,
+    })
+    expect(investigate).toHaveAttribute("aria-disabled", "true")
+    expect(investigate).toHaveTextContent(
+      "Starting an investigation here needs the Editor role."
+    )
+  })
+
   it("offers no investigate kind to a viewer in an existing chat", async () => {
     fakeApi({ "GET /agent": agentOn })
     await renderSignedIn(<Harness place={{ kind: "chat", chatId: "c1" }} />, {
@@ -360,11 +376,14 @@ describe("the full composer", () => {
     const { user } = await renderSignedIn(
       <Harness place={{ kind: "chat", chatId: null }} />
     )
+    expect(screen.getByRole("combobox", { name: "Run kind" })).toBeVisible()
     await user.type(field(), "/import ")
     expect(screen.getByText("Import")).toBeVisible()
     expect(field()).toHaveValue("")
+    expect(screen.queryByRole("combobox", { name: "Run kind" })).toBeNull()
     await user.keyboard("{Backspace}")
     expect(screen.queryByText("Import")).toBeNull()
+    expect(screen.getByRole("combobox", { name: "Run kind" })).toBeVisible()
 
     await user.type(field(), "/import ")
     await user.click(screen.getByRole("button", { name: /Import/ }))
@@ -940,6 +959,22 @@ describe("tokens", () => {
     )
   })
 
+  it("scrolls the tokens with the box when they first show", async () => {
+    fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "look at #car")
+    await screen.findByRole("option", { name: /cart/ })
+    field().scrollTop = 40
+    await user.keyboard("{Enter}")
+    expect(screen.getByTestId("token-mirror").scrollTop).toBe(40)
+    expect(screen.getByTestId("token-mirror")).toHaveClass(
+      "[scrollbar-gutter:stable]"
+    )
+    expect(field()).toHaveClass("[scrollbar-gutter:stable]")
+  })
+
   it("keeps an unknown hash word as text", async () => {
     fakeApi(workspace)
     const { user } = await renderSignedIn(
@@ -953,6 +988,36 @@ describe("tokens", () => {
     expect(screen.queryByRole("listbox")).toBeNull()
     expect(field()).toHaveValue("see #nowhere")
     expect(screen.queryByTestId("token-mirror")).toBeNull()
+  })
+
+  it("never inserts a result the latest letters no longer match", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "see #cart")
+    await screen.findByRole("option", { name: /cart/ })
+    await user.type(field(), "x{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        prompt: "see #cartx",
+      })
+    )
+  })
+
+  it("opens no list after a hash followed by a number", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "is PR #123")
+    expect(screen.queryByRole("listbox")).toBeNull()
+    await user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        prompt: "is PR #123",
+      })
+    )
   })
 
   it("offers the things on the page", async () => {
@@ -1004,6 +1069,39 @@ describe("tokens", () => {
         "Last 6 hours"
       )
     ).toBeVisible()
+  })
+
+  it("sends the window of a time phrase in place of the page's", async () => {
+    const api = fakeApi(workspace)
+    const { user } = await renderSignedIn(
+      <Harness
+        place={{ kind: "chat", chatId: null }}
+        subject={dashboard}
+        input={{
+          target: {
+            panelId: "p1",
+            anchor: {
+              kind: "series",
+              pos: { x: 0.5, y: 0.5 },
+              series: { service: "api" },
+              window: {
+                from: "2026-12-04T10:00:00Z",
+                to: "2026-12-04T11:00:00Z",
+              },
+            },
+          },
+        }}
+      />
+    )
+    await user.type(field(), "How slow was it in the last hour?{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    const body = api.sent("POST", "/observe")[0]?.body
+    expect(body).toMatchObject({
+      from: "now-1h",
+      to: "now",
+      anchor: { kind: "series", series: { service: "api" } },
+    })
+    expect(body).not.toHaveProperty("anchor.window")
   })
 
   it("infers the run kind from the words and keeps a chosen one", async () => {

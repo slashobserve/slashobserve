@@ -80,6 +80,12 @@ export function classify(q: Question): Task {
 }
 
 const inferAfterWords = 3
+const politeLead = ["please", "can", "could", "would", "you"]
+
+function asksForAChange(w: Words): boolean {
+  const verb = w.list.find((word) => !politeLead.includes(word))
+  return verb !== undefined && words.change.includes(verb)
+}
 
 export function inferredKind(input: {
   text: string
@@ -92,6 +98,6 @@ export function inferredKind(input: {
     input.allowed.includes(kind) ? kind : null
   if (classify({ text: input.text }) === "incident")
     return offered("investigate")
-  if (input.dashboard && w.any(words.change)) return offered("revise")
+  if (input.dashboard && asksForAChange(w)) return offered("revise")
   return null
 }

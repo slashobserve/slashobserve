@@ -743,7 +743,8 @@ For a dashboard you cannot comment on, the box says "You cannot ask about `<titl
 #### Run kind
 
 The box holds its text over one row of controls: the **Run kind** chip, who reads the message, the model and a round send button.
-The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**, and opens a menu of the kinds this box allows.
+The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**, and opens a menu of the three.
+A kind this box does not offer is greyed out in the menu with the reason, such as "Starting an investigation here needs the Editor role." or "Revise changes a dashboard, so it needs a chat about one."
 
 - **Ask** asks a question, or on the Ask page and in a chat about nothing may build a dashboard.
 - **Investigate** starts an investigation, the same as `/investigate`; see [Investigate](investigate.md).
@@ -751,12 +752,13 @@ The chip shows what the next send starts, **Ask**, **Investigate** or **Revise**
 - **Revise** revises the dashboard the chat is about and ends in a proposal; it is offered only in a chat or on the Ask page with a dashboard.
 - The box starts on the kind of the latest run: **Investigate** while an investigation runs or an Admin replays a past moment, **Revise** after a revision, and **Ask** otherwise.
 - From the third word on, the chip follows your words with the same word rules the agent uses to route a question.
-  Words about an incident, such as "why did checkout break" or "what caused the outage", pick **Investigate**, and a change word about the dashboard, such as "add a panel for errors", picks **Revise** where it is offered.
+  Words about an incident, such as "why did checkout break", "what caused the outage" or "why is this panel empty", pick **Investigate**.
+  A message that starts with a change word, such as "add a panel for errors" or "could you remove the cpu panel", picks **Revise** where it is offered; a question that only mentions a change, such as "explain the change in error rate", does not.
   Other words leave the kind the box started on.
   The chip's title says "Inferred from your words. Choose another kind."
 - A kind you pick from the menu stays for that message, whatever you type next, and its title says "The kind you chose for this message".
   After a send the box goes back to the kind it started on.
-- Where only one kind is allowed, the box shows no chip.
+- Where only one kind is allowed, and while the Import chip is on, the box shows no chip.
 - On a phone the row keeps the chip, the **Model** menu (when an Admin allows more than one model) and the send button, and leaves out who reads the message.
 - The send and stop buttons are round, 32 pixels across, and 44 on a phone.
 
@@ -789,7 +791,8 @@ Type `#` to name a thing in the workspace, and `@` in a comment box to mention a
 - An inserted name, or a mention, shows as a token: a tinted name that Backspace or Delete removes whole.
   Copying it copies its name.
   Editing inside a token turns it back into plain text.
-- A `#word` that matches nothing stays plain text.
+- A `#word` that matches nothing stays plain text, and Enter then sends the message.
+  A `#` followed only by digits, such as `#123`, opens no list.
 - The message still sends as text, with each token as its name.
 - A token you cannot read shows amber, with "You can't read `<name>`.", **Remove it** and, for a datasource or a service, **Ask for access**, which sends the same read-access request as **Ask an admin** on a turn.
   The box sends nothing while such a token is in it.
@@ -803,7 +806,9 @@ A time phrase in the box sets the time of the question.
 - The first phrase gets a dotted underline and a chip, such as "Last 1 hour", that takes the place of the page's time chip.
 - Click the phrase, or the chip's name, for a menu that changes it to another time or keeps it as plain text.
   The chip's remove button also keeps it as plain text, and the page's time chip comes back.
-- The message still sends as text.
+- The message still sends as text, and the run looks at the phrase's window in place of the page's: "last hour" sends `now-1h` to `now`, and a clock time is read in your time zone.
+  On a chart point, the phrase also takes the place of the point's window.
+  A follow-up queued behind a running turn sends only its text, so it runs over the chat's window.
 
 The box's context, its chips and tokens together, is read to a screen reader after the box's label, with a token that a chip already names counted once.
 

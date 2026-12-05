@@ -49,7 +49,8 @@ import {
 } from "@/comments/use-mention-picks"
 import { useMentionableAgents } from "@/comments/use-mentionable-agents"
 import { roleAtLeast } from "@/lib/roles"
-import { askZone } from "@/lib/time"
+import { agentZone, askZone } from "@/lib/time"
+import { withoutKeys } from "@/lib/without-keys"
 import { cleanText } from "@/lib/user-text"
 import {
   agentInfoQuery,
@@ -105,7 +106,7 @@ import {
   type SendEvent,
 } from "./send-state"
 import { useReadability } from "./thing-sources"
-import type { TimePhrase } from "./time-phrases"
+import { timeWindow, type TimePhrase } from "./time-phrases"
 import {
   insertThing as withThing,
   mentionSpans,
@@ -199,6 +200,11 @@ const nothingSentText = "Nothing was sent."
 const openFailedText = "Sent, but it could not be opened."
 export const supersededText =
   "Your first message was sent. Send again to post this edit."
+
+function withoutWindow(target: SpotTarget | undefined): SpotTarget | undefined {
+  if (target?.anchor?.window === undefined) return target
+  return { ...target, anchor: withoutKeys(target.anchor, ["window"]) }
+}
 
 function newClientId(): string {
   return crypto.randomUUID()
@@ -548,6 +554,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
       writeText(taken.rest)
     } else {
       if (caret !== undefined) mention.typed(text, value, caret)
+      setStored(remapTokens(tokenState, value, caret))
       writeText(value)
     }
     if (cleanText(value) === "") cancelHold()
@@ -587,6 +594,7 @@ export function useComposer(input: ComposerInput): ComposerModel {
 
   function removeSpan(span: Span) {
     const removed = withoutSpan(text, span)
+    setStored(remapTokens(tokenState, removed.text, removed.caret))
     rewrite(removed.text, removed.caret)
   }
 
@@ -605,7 +613,9 @@ export function useComposer(input: ComposerInput): ComposerModel {
     const said =
       phrase.start === 0 ? choice.replace(/^./, (c) => c.toUpperCase()) : choice
     const next = `${text.slice(0, phrase.start)}${said}${text.slice(phrase.end)}`
-    rewrite(next, phrase.start + said.length)
+    const caret = phrase.start + said.length
+    setStored(remapTokens(tokenState, next, caret))
+    rewrite(next, caret)
   }
 
   function clearCommand() {
@@ -726,9 +736,12 @@ export function useComposer(input: ComposerInput): ComposerModel {
       command: turn.command,
       kind: turn.kind,
       queues: input.queues === true,
-      target: input.target,
+      target: time === null ? input.target : withoutWindow(input.target),
       replyToId: input.replyToId,
-      range: input.range,
+      range:
+        time === null
+          ? input.range
+          : timeWindow(time.span, Date.now(), agentZone(input.timeZone)),
       scope: input.scope,
       toChosen: chosen.to !== undefined,
     })

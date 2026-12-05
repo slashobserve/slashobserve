@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { timeChoices, timeLabel, timePhrases } from "./time-phrases"
+import { timeChoices, timeLabel, timePhrases, timeWindow } from "./time-phrases"
 
 function found(text: string) {
   return timePhrases(text).map((phrase) => ({
@@ -77,5 +77,45 @@ describe("time phrases", () => {
     for (const choice of timeChoices) {
       expect(found(choice).map((phrase) => phrase.text)).toEqual([choice])
     }
+  })
+})
+
+describe("timeWindow", () => {
+  const now = Date.parse("2026-12-05T14:30:00Z")
+  const at = (iso: string) => String(Date.parse(iso))
+  const windowOf = (text: string, zone = "UTC") => {
+    const span = timePhrases(text)[0]?.span
+    return span === undefined ? null : timeWindow(span, now, zone)
+  }
+
+  it.each<[string, string, { from: string; to: string }]>([
+    ["last hour", "UTC", { from: "now-1h", to: "now" }],
+    ["past 15 minutes", "UTC", { from: "now-15m", to: "now" }],
+    ["last 2 weeks", "UTC", { from: "now-14d", to: "now" }],
+    ["since 13:40", "UTC", { from: at("2026-12-05T13:40:00Z"), to: "now" }],
+    ["since 15:00", "UTC", { from: at("2026-12-04T15:00:00Z"), to: "now" }],
+    ["today", "UTC", { from: at("2026-12-05T00:00:00Z"), to: "now" }],
+    [
+      "yesterday",
+      "UTC",
+      { from: at("2026-12-04T00:00:00Z"), to: at("2026-12-05T00:00:00Z") },
+    ],
+    [
+      "yesterday 9 to 11",
+      "UTC",
+      { from: at("2026-12-04T09:00:00Z"), to: at("2026-12-04T11:00:00Z") },
+    ],
+    [
+      "today 9 to 11",
+      "Asia/Kolkata",
+      { from: at("2026-12-05T03:30:00Z"), to: at("2026-12-05T05:30:00Z") },
+    ],
+    [
+      "since 13:40",
+      "America/New_York",
+      { from: at("2026-12-04T18:40:00Z"), to: "now" },
+    ],
+  ])("reads %s in %s", (text, zone, window) => {
+    expect(windowOf(text, zone)).toEqual(window)
   })
 })

@@ -69,6 +69,8 @@ describe("the # trigger", () => {
     ["#chec out", 9, null],
     ["no hash", 7, null],
     ["a #b #c", 7, 5],
+    ["see PR #123", 11, null],
+    ["see #1a", 7, 4],
   ] as const)("%j at %i opens at %j", (text, caret, want) => {
     expect(hashTriggerAt(text, caret)).toBe(want)
   })
@@ -108,6 +110,35 @@ describe("editing around tokens", () => {
     expect(moved.tokens[0]).toMatchObject({ start: 4, end: 12 })
     const after = remapTokens(moved, `${moved.text} today`)
     expect(after.tokens[0]).toMatchObject({ start: 4, end: 12 })
+  })
+
+  it("finds the edit at the caret when the typed text repeats a token", () => {
+    const api: Thing = { kind: "service", id: "t/api", name: "api", detail: "" }
+    const one: TokenState = {
+      text: "x api",
+      tokens: [{ start: 2, end: 5, thing: api }],
+      dismissed: [],
+    }
+    expect(remapTokens(one, "x aapi", 3).tokens).toEqual([
+      { start: 3, end: 6, thing: api },
+    ])
+
+    const other: Thing = { ...api, id: "j/api" }
+    const two: TokenState = {
+      text: "api api",
+      tokens: [
+        { start: 0, end: 3, thing: api },
+        { start: 4, end: 7, thing: other },
+      ],
+      dismissed: [],
+    }
+    expect(remapTokens(two, "api api api", 4).tokens).toEqual([
+      { start: 4, end: 7, thing: api },
+      { start: 8, end: 11, thing: other },
+    ])
+    expect(remapTokens(two, "api", 0).tokens).toEqual([
+      { start: 0, end: 3, thing: other },
+    ])
   })
 
   it("turns a token back into text when its name is edited", () => {

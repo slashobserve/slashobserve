@@ -2,20 +2,18 @@ import { useCallback, useId, useState, type KeyboardEvent } from "react"
 
 import { useDebouncedValue } from "@/lib/use-debounced-value"
 
-import { useThingOptions } from "./thing-sources"
+import { rankThings, useThingOptions } from "./thing-sources"
 import { hashTriggerAt, type Thing } from "./tokens"
 
 const settleMs = 200
 
-export type ThingPickerKey =
-  "move-down" | "move-up" | "pick" | "close" | "hold" | "pass"
+export type ThingPickerKey = "move-down" | "move-up" | "pick" | "close" | "pass"
 
 export function thingPickerKey(input: {
   key: string
   shift: boolean
   composing: boolean
   count: number
-  loading: boolean
 }): ThingPickerKey {
   switch (input.key) {
     case "ArrowDown":
@@ -25,9 +23,9 @@ export function thingPickerKey(input: {
     case "Tab":
       return input.count > 0 && !input.shift ? "pick" : "pass"
     case "Enter":
-      if (input.shift || input.composing) return "pass"
-      if (input.count > 0) return "pick"
-      return input.loading ? "hold" : "pass"
+      return input.count > 0 && !input.shift && !input.composing
+        ? "pick"
+        : "pass"
     case "Escape":
       return "close"
     default:
@@ -62,7 +60,7 @@ export function useThingPicker({
   )
   const term = open ? settled : null
   const options = useThingOptions(term, pageThings)
-  const things = open ? options.things : []
+  const things = open ? rankThings(options.things, query) : []
   const loading = open && (term !== query || options.loading)
   const [moved, setMoved] = useState({ query: "", index: 0 })
   const stored = moved.query === query ? moved.index : 0
@@ -87,7 +85,6 @@ export function useThingPicker({
       shift: event.shiftKey,
       composing: event.nativeEvent.isComposing,
       count: things.length,
-      loading,
     })
     if (step === "pass") return false
     event.preventDefault()
@@ -106,8 +103,6 @@ export function useThingPicker({
       case "close":
         event.stopPropagation()
         setDismissedAt(trigger)
-        break
-      case "hold":
         break
     }
     return true

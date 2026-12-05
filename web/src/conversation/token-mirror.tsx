@@ -1,4 +1,4 @@
-import type { Ref } from "react"
+import { useLayoutEffect, type RefObject } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -11,21 +11,34 @@ const markClass: Record<MarkKind, string> = {
   time: "underline decoration-primary decoration-dotted decoration-2 underline-offset-4",
 }
 
+export function followScroll(
+  mirror: HTMLElement | null,
+  field: HTMLElement | null
+) {
+  if (mirror !== null && field !== null) mirror.scrollTop = field.scrollTop
+}
+
 export function TokenMirror({
   text,
   marks,
   className,
-  ref,
+  mirror,
+  field,
 }: {
   text: string
   marks: readonly Mark[]
   className: string
-  ref: Ref<HTMLDivElement>
+  mirror: RefObject<HTMLDivElement | null>
+  field: RefObject<HTMLTextAreaElement | null>
 }) {
-  if (marks.length === 0) return null
+  const shown = marks.length > 0
+  useLayoutEffect(() => {
+    followScroll(mirror.current, field.current)
+  }, [text, shown, mirror, field])
+  if (!shown) return null
   return (
     <div
-      ref={ref}
+      ref={mirror}
       aria-hidden="true"
       data-testid="token-mirror"
       className={cn(

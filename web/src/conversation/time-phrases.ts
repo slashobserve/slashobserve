@@ -1,3 +1,5 @@
+import { zoneOffsetMs } from "@/lib/time"
+
 type TimeUnit = "minute" | "hour" | "day" | "week"
 
 type Clock = { hour: number; minute: number }
@@ -160,3 +162,61 @@ export const timeChoices: readonly string[] = [
   "today",
   "yesterday",
 ]
+
+const unitLetters: Record<TimeUnit, [string, number]> = {
+  minute: ["m", 1],
+  hour: ["h", 1],
+  day: ["d", 1],
+  week: ["d", 7],
+}
+
+const dayMs = 86_400_000
+const midnight: Clock = { hour: 0, minute: 0 }
+
+function wallClockMs(
+  now: number,
+  zone: string,
+  daysBack: number,
+  at: Clock
+): number {
+  const local = new Date(now + zoneOffsetMs(now, zone))
+  const asUtc = Date.UTC(
+    local.getUTCFullYear(),
+    local.getUTCMonth(),
+    local.getUTCDate() - daysBack,
+    at.hour,
+    at.minute
+  )
+  return asUtc - zoneOffsetMs(asUtc - zoneOffsetMs(asUtc, zone), zone)
+}
+
+export function timeWindow(
+  span: TimeSpan,
+  now: number,
+  zone: string
+): { from: string; to: string } {
+  switch (span.kind) {
+    case "last": {
+      const [letter, factor] = unitLetters[span.unit]
+      return { from: `now-${span.amount * factor}${letter}`, to: "now" }
+    }
+    case "since": {
+      const today = wallClockMs(now, zone, 0, span.at)
+      const from = today > now ? today - dayMs : today
+      return { from: String(from), to: "now" }
+    }
+    case "day": {
+      const back = span.day === "today" ? 0 : 1
+      if (span.hours !== null) {
+        return {
+          from: String(wallClockMs(now, zone, back, span.hours[0])),
+          to: String(wallClockMs(now, zone, back, span.hours[1])),
+        }
+      }
+      const from = String(wallClockMs(now, zone, back, midnight))
+      return back === 0
+        ? { from, to: "now" }
+        : { from, to: String(wallClockMs(now, zone, 0, midnight)) }
+    }
+  }
+}

@@ -10,7 +10,13 @@ import {
 } from "@/components/ui/select"
 import { useAgentInfo } from "@/observe/queries"
 
-import { agentModelText, runKindLabels, type RunKind } from "./composer-kind"
+import {
+  agentModelText,
+  kindUnavailableText,
+  runKindLabels,
+  runKinds,
+  type RunKind,
+} from "./composer-kind"
 import { useModelChoice } from "./model-choice"
 
 export function RunKindChip({
@@ -24,9 +30,10 @@ export function RunKindChip({
   picked: boolean
   onChange: (kind: RunKind) => void
 }) {
-  const items = allowed.map((kind) => ({
+  const items = runKinds.map((kind) => ({
     value: kind,
     label: runKindLabels[kind],
+    unavailable: allowed.includes(kind) ? undefined : kindUnavailableText(kind),
   }))
   return (
     <Select<RunKind>
@@ -50,8 +57,21 @@ export function RunKindChip({
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={false} align="start" side="top">
         {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
+          <SelectItem
+            key={item.value}
+            value={item.value}
+            disabled={item.unavailable !== undefined}
+          >
+            {item.unavailable === undefined ? (
+              item.label
+            ) : (
+              <span className="flex max-w-64 flex-col">
+                <span>{item.label}</span>
+                <span className="text-xs whitespace-normal text-muted-foreground">
+                  {item.unavailable}
+                </span>
+              </span>
+            )}
           </SelectItem>
         ))}
       </SelectContent>

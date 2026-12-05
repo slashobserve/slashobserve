@@ -5,7 +5,7 @@ import type { Thing } from "./tokens"
 import { thingPickerKey, type ThingPickerKey } from "./use-thing-picker"
 
 describe("thingPickerKey", () => {
-  const typed = { shift: false, composing: false, count: 2, loading: false }
+  const typed = { shift: false, composing: false, count: 2 }
 
   it.each<[string, Partial<typeof typed>, ThingPickerKey]>([
     ["ArrowDown", {}, "move-down"],
@@ -16,7 +16,6 @@ describe("thingPickerKey", () => {
     ["Tab", { shift: true }, "pass"],
     ["Enter", { shift: true }, "pass"],
     ["Enter", { composing: true }, "pass"],
-    ["Enter", { count: 0, loading: true }, "hold"],
     ["Enter", { count: 0 }, "pass"],
     ["Escape", { count: 0 }, "close"],
     ["a", {}, "pass"],

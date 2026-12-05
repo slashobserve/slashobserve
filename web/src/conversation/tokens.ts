@@ -43,10 +43,31 @@ function sameThing(
   return a.kind === b.kind && a.id === b.id
 }
 
-function editOf(before: string, after: string) {
-  const limit = Math.min(before.length, after.length)
+type Edit = { from: number; to: number; shift: number }
+
+function commonHead(before: string, after: string, limit: number): number {
   let head = 0
   while (head < limit && before[head] === after[head]) head += 1
+  return head
+}
+
+function editAtCaret(
+  before: string,
+  after: string,
+  caret: number
+): Edit | null {
+  const shift = after.length - before.length
+  const to = caret - shift
+  if (to < 0 || to > before.length || caret > after.length) return null
+  if (after.slice(caret) !== before.slice(to)) return null
+  return { from: commonHead(before, after, Math.min(caret, to)), to, shift }
+}
+
+function editOf(before: string, after: string, caret?: number): Edit {
+  const atCaret = caret === undefined ? null : editAtCaret(before, after, caret)
+  if (atCaret !== null) return atCaret
+  const limit = Math.min(before.length, after.length)
+  const head = commonHead(before, after, limit)
   let tail = 0
   while (
     tail < limit - head &&
@@ -64,10 +85,11 @@ function editOf(before: string, after: string) {
 function remapSpans<T extends Span>(
   spans: readonly T[],
   before: string,
-  after: string
+  after: string,
+  caret?: number
 ): T[] {
   if (before === after) return [...spans]
-  const edit = editOf(before, after)
+  const edit = editOf(before, after, caret)
   const kept: T[] = []
   for (const span of spans) {
     if (span.end <= edit.from) kept.push(span)
@@ -82,14 +104,18 @@ function remapSpans<T extends Span>(
   return kept
 }
 
-export function remapTokens(state: TokenState, text: string): TokenState {
+export function remapTokens(
+  state: TokenState,
+  text: string,
+  caret?: number
+): TokenState {
   if (state.text === text) return state
   return {
     text,
-    tokens: remapSpans(state.tokens, state.text, text).filter(
+    tokens: remapSpans(state.tokens, state.text, text, caret).filter(
       (token) => text.slice(token.start, token.end) === token.thing.name
     ),
-    dismissed: remapSpans(state.dismissed, state.text, text),
+    dismissed: remapSpans(state.dismissed, state.text, text, caret),
   }
 }
 
@@ -99,7 +125,8 @@ export function hashTriggerAt(text: string, caret: number): number | null {
   if (at < 0) return null
   const before = text[at - 1]
   if (before !== undefined && !/\s/.test(before)) return null
-  return /\s/.test(head.slice(at + 1)) ? null : at
+  const query = head.slice(at + 1)
+  return /\s/.test(query) || /^\d+$/.test(query) ? null : at
 }
 
 export function insertThing(
@@ -130,7 +157,12 @@ export function insertThing(
     state: {
       text: next,
       tokens: tokens.sort((a, b) => a.start - b.start),
-      dismissed: remapSpans(state.dismissed, text, next),
+      dismissed: remapSpans(
+        state.dismissed,
+        text,
+        next,
+        from + thing.name.length + trail.length
+      ),
     },
     caret: from + thing.name.length + 1,
   }
