@@ -5,7 +5,6 @@ import { fixture } from "@/test/api-fixtures"
 
 import { chipParts, describeAnchor, encodedBytes, type Anchor } from "./anchor"
 import {
-  agentModelText,
   allowedKinds,
   chosenKind,
   kindUnavailableText,
@@ -19,10 +18,15 @@ import {
   runHint,
 } from "./composer-run"
 import {
-  allowedModels,
-  effectiveModel,
-  sentModel,
-  withModel,
+  choiceAfterEffort,
+  choiceAfterModel,
+  choiceHidden,
+  defaultEffortOffered,
+  choiceText,
+  providerGroups,
+  resolveChoice,
+  sentChoice,
+  withModelChoice,
 } from "./model-choice"
 import {
   answerKind,
@@ -204,13 +208,6 @@ describe("composer kinds and hints", () => {
     expect(sentCommand("ask", null)).toBeNull()
   })
 
-  it("names the model and effort", () => {
-    expect(agentModelText(undefined)).toBeNull()
-    expect(agentModelText({ model: null, effort: "high" })).toBeNull()
-    expect(agentModelText({ model: "m", effort: null })).toBe("m")
-    expect(agentModelText({ model: "m", effort: "high" })).toBe("m, high")
-  })
-
   it("hints at queueing while a run goes", () => {
     expect(runHint(false, false)).toBeNull()
     expect(runHint(true, false)).toBe(queueHint)
@@ -282,25 +279,188 @@ describe("composer kinds and hints", () => {
 })
 
 describe("model choice", () => {
-  it("offers the listed models, or the one model", () => {
-    expect(allowedModels(undefined)).toEqual([])
-    expect(allowedModels({ model: null })).toEqual([])
-    expect(allowedModels({ model: "a" })).toEqual(["a"])
-    expect(allowedModels({ model: "a", models: ["a", "b"] })).toEqual([
-      "a",
-      "b",
-    ])
+  const entry = (patch: object) =>
+    fixture(componentSchemas.ModelEntry, {
+      id: "anthropic/sonnet",
+      provider: "anthropic",
+      model: "sonnet",
+      label: "Sonnet",
+      efforts: ["low", "medium", "high"],
+      default_effort: "medium",
+      priced: true,
+      ...patch,
+    })
+  const sonnet = entry({})
+  const haiku = entry({
+    id: "anthropic/haiku",
+    model: "haiku",
+    label: "Haiku",
+    efforts: [],
+    default_effort: null,
+  })
+  const gpt = entry({
+    id: "openai/gpt",
+    provider: "openai",
+    model: "gpt",
+    label: "GPT",
+    efforts: ["low", "high"],
+    default_effort: "high",
+    priced: false,
+  })
+  const catalogue = {
+    models: [sonnet, haiku, gpt],
+    default_model: "anthropic/sonnet",
+  }
+
+  it("uses the workspace default when nothing is stored", () => {
+    expect(resolveChoice(null, catalogue)).toEqual({
+      entry: sonnet,
+      effort: "medium",
+    })
+    expect(
+      resolveChoice(null, { ...catalogue, default_model: "openai/gpt" })
+    ).toEqual({ entry: gpt, effort: "high" })
+    expect(
+      resolveChoice(null, { models: [haiku], default_model: null })
+    ).toEqual({ entry: haiku, effort: null })
+    expect(resolveChoice(null, undefined)).toBeNull()
+    expect(resolveChoice(null, { models: [], default_model: null })).toBeNull()
   })
 
-  it("sends a model only when it differs from the default", () => {
-    expect(effectiveModel("b", ["a", "b"])).toBe("b")
-    expect(effectiveModel("z", ["a", "b"])).toBe("a")
-    expect(effectiveModel(null, [])).toBeNull()
-    expect(sentModel("b", ["a", "b"])).toBe("b")
-    expect(sentModel("a", ["a", "b"])).toBeUndefined()
-    expect(sentModel(null, [])).toBeUndefined()
-    expect(withModel({ x: 1 }, undefined)).toEqual({ x: 1 })
-    expect(withModel({ x: 1 }, "b")).toEqual({ x: 1, model: "b" })
+  it("keeps a stored model and effort the model takes", () => {
+    expect(
+      resolveChoice({ model: "openai/gpt", effort: "low" }, catalogue)
+    ).toEqual({ entry: gpt, effort: "low" })
+  })
+
+  it("falls back to the default when the stored model left the catalogue", () => {
+    expect(
+      resolveChoice({ model: "openai/gone", effort: "low" }, catalogue)
+    ).toEqual({ entry: sonnet, effort: "medium" })
+  })
+
+  it("falls back to the model's default effort when it does not take the stored one", () => {
+    expect(
+      resolveChoice({ model: "openai/gpt", effort: "medium" }, catalogue)
+    ).toEqual({ entry: gpt, effort: "high" })
+    expect(
+      resolveChoice({ model: "anthropic/haiku", effort: "high" }, catalogue)
+    ).toEqual({ entry: haiku, effort: null })
+  })
+
+  it("hides the control for one model that takes no effort", () => {
+    expect(choiceHidden(undefined)).toBe(true)
+    expect(choiceHidden({ models: [], default_model: null })).toBe(true)
+    expect(choiceHidden({ models: [haiku], default_model: haiku.id })).toBe(
+      true
+    )
+    expect(choiceHidden({ models: [sonnet], default_model: sonnet.id })).toBe(
+      false
+    )
+    expect(
+      choiceHidden({ models: [haiku, gpt], default_model: haiku.id })
+    ).toBe(false)
+    expect(
+      choiceHidden({ models: [haiku, haiku], default_model: haiku.id })
+    ).toBe(false)
+  })
+
+  it("sends only what the person picked and the model still takes", () => {
+    expect(sentChoice(null, catalogue)).toEqual({})
+    expect(sentChoice({ model: "gone/x", effort: "low" }, catalogue)).toEqual(
+      {}
+    )
+    expect(
+      sentChoice({ model: "openai/gpt", effort: "low" }, catalogue)
+    ).toEqual({ model: "openai/gpt", effort: "low" })
+    expect(
+      sentChoice({ model: "openai/gpt", effort: "medium" }, catalogue)
+    ).toEqual({ model: "openai/gpt", effort: "high" })
+    expect(
+      sentChoice({ model: "anthropic/haiku", effort: "high" }, catalogue)
+    ).toEqual({ model: "anthropic/haiku" })
+    expect(withModelChoice({ x: 1 }, {})).toEqual({ x: 1 })
+    expect(withModelChoice({ x: 1 }, { model: "a", effort: "low" })).toEqual({
+      x: 1,
+      model: "a",
+      effort: "low",
+    })
+  })
+
+  it("sends the stored pick as it is while the catalogue is missing", () => {
+    expect(
+      sentChoice({ model: "openai/gpt", effort: "low" }, undefined)
+    ).toEqual({ model: "openai/gpt", effort: "low" })
+    expect(sentChoice({ model: "gpt", effort: null }, undefined)).toEqual({
+      model: "gpt",
+    })
+  })
+
+  it("finds a bare model name in the catalogue", () => {
+    expect(
+      resolveChoice({ model: "gpt", effort: null }, catalogue)?.entry
+    ).toBe(gpt)
+    expect(sentChoice({ model: "gpt", effort: null }, catalogue)).toEqual({
+      model: "openai/gpt",
+      effort: "high",
+    })
+  })
+
+  it("offers a Default effort only where the model has none of its own", () => {
+    const quiet = entry({ default_effort: null })
+    expect(defaultEffortOffered(quiet)).toBe(true)
+    expect(defaultEffortOffered(sonnet)).toBe(false)
+    expect(defaultEffortOffered(haiku)).toBe(false)
+    const open = { models: [quiet], default_model: quiet.id }
+    expect(resolveChoice(null, open)).toEqual({ entry: quiet, effort: null })
+    expect(
+      resolveChoice({ model: quiet.id, effort: "high" }, open)?.effort
+    ).toBe("high")
+    expect(sentChoice({ model: quiet.id, effort: null }, open)).toEqual({
+      model: quiet.id,
+    })
+    expect(choiceAfterEffort({ entry: quiet, effort: "high" }, null)).toEqual({
+      model: quiet.id,
+      effort: null,
+    })
+  })
+
+  it("keeps the effort across models that take it and resets it otherwise", () => {
+    const now = { entry: sonnet, effort: "low" }
+    expect(choiceAfterModel(now, gpt)).toEqual({
+      model: "openai/gpt",
+      effort: "low",
+    })
+    expect(choiceAfterModel({ entry: sonnet, effort: "medium" }, gpt)).toEqual({
+      model: "openai/gpt",
+      effort: "high",
+    })
+    expect(choiceAfterModel(now, haiku)).toEqual({
+      model: "anthropic/haiku",
+      effort: null,
+    })
+    expect(choiceAfterEffort(now, "high")).toEqual({
+      model: "anthropic/sonnet",
+      effort: "high",
+    })
+  })
+
+  it("names the model with its effort as the settings page does", () => {
+    expect(choiceText({ entry: sonnet, effort: "high" })).toBe("Sonnet · High")
+    expect(choiceText({ entry: gpt, effort: "xhigh" })).toBe("GPT · Extra high")
+    expect(choiceText({ entry: haiku, effort: null })).toBe("Haiku")
+  })
+
+  it("groups models by provider in catalogue order", () => {
+    expect(
+      providerGroups([sonnet, gpt, haiku]).map((group) => [
+        group.provider,
+        group.models.map((model) => model.label),
+      ])
+    ).toEqual([
+      ["anthropic", ["Sonnet", "Haiku"]],
+      ["openai", ["GPT"]],
+    ])
   })
 })
 

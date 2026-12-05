@@ -49,10 +49,3 @@ export function sentCommand(
   if (command === "import") return command
   return kind === "investigate" ? "investigate" : command
 }
-
-export function agentModelText(
-  agent: { model: string | null; effort: string | null } | undefined
-): string | null {
-  if (agent === undefined || agent.model === null) return null
-  return agent.effort === null ? agent.model : `${agent.model}, ${agent.effort}`
-}

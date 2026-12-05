@@ -84,7 +84,7 @@ import {
   type GateInput,
   type Place,
 } from "./delivery"
-import { useSentModel, withModel } from "./model-choice"
+import { useSentChoice, withModelChoice } from "./model-choice"
 import { inferredKind } from "./run-kind-guess"
 import {
   planSend,
@@ -305,7 +305,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
   const applyChange = useApplySuggestedChange(target)
   const createRequest = useCreateObserveRequest()
   const queueTurn = useQueueTurn()
-  const chosenModel = useSentModel()
+  const sentChoice = useSentChoice()
 
   async function deliver(send: Send): Promise<SentResult> {
     switch (send.via) {
@@ -320,7 +320,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             anchor: send.anchor,
             timeZone: zone,
-            model: chosenModel(),
+            ...sentChoice(),
           }),
         }
       case "thread.reply":
@@ -334,7 +334,7 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
             blockId: send.blockId,
             replyToId: send.replyToId,
             timeZone: zone,
-            model: chosenModel(),
+            ...sentChoice(),
           }),
         }
       case "thread.apply":
@@ -349,21 +349,21 @@ export function useDeliver(subject: Subject | null, timeZone?: string) {
         return {
           via: "chat",
           request: await createRequest.mutateAsync(
-            withModel(
+            withModelChoice(
               {
                 ...send.input,
                 ...(timeZone === undefined ? {} : { timeZone }),
               },
-              chosenModel()
+              sentChoice()
             )
           ),
           opens: send.opens,
         }
       case "chat.queue": {
         const chat = await queueTurn.mutateAsync(
-          withModel(
+          withModelChoice(
             { chatId: send.chatId, prompt: send.prompt, kind: send.kind },
-            chosenModel()
+            sentChoice()
           )
         )
         return { via: "queued", queued: chat.queued_turn }

@@ -119,6 +119,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 - The server has one workspace, `00000000-0000-0000-0000-000000000001` (`default`), in a new `workspaces` table that migration 00018 creates.
   Request lines, the `database ready` line and lines logged within a run or a scheduled job carry `workspace_id`.
 - The composer names things inline: `#` inserts a service, dashboard, panel, datasource or saved search as a token, a mention becomes a token, a time phrase such as "last hour" or "yesterday 9 to 11" becomes a chip that takes the place of the page's time, a token you cannot read shows amber with **Ask for access** and is never sent, and a **Run kind** chip infers Ask, Investigate or Revise from your words with the agent's own word rules, read from `spec/route/words.json`; what is sent stays text.
+- The composer's **Model** menu picks the model and its effort together: models are grouped by provider, an **Effort** row sits under them, and a turn, a queued follow-up and a reply that asks the agent send `model` and `effort`; the browser keeps your pick, and the menu is hidden when the server offers one model with no effort choice.
 
 ### Changed
 

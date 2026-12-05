@@ -41,7 +41,7 @@ The server does not check the model name.
 To read the key from a file, such as a Docker or Kubernetes secret, use `SLASHOBSERVE_LLM_API_KEY_FILE` instead.
 Set only one of the two.
 
-People pick the model and effort of one run from the models you list in `SLASHOBSERVE_LLM_MODELS`, with `model` and `effort` on a request, `--model` and `--effort` in the CLI, or `observe models` and the `list_models` tool to see what is allowed.
+People pick the model and effort of one run from the models you list in `SLASHOBSERVE_LLM_MODELS`, with the model and effort menu in the chat box, `model` and `effort` on a request, `--model` and `--effort` in the CLI, or `observe models` and the `list_models` tool to see what is allowed.
 Every listed model is offered every effort its provider allows, and a model that rejects an effort fails its run.
 A server with only the `SLASHOBSERVE_LLM_*` variables above runs every request on `SLASHOBSERVE_LLM_MODEL` with `SLASHOBSERVE_LLM_EFFORT`, as before.
 [Configuration](../reference/configuration.md#details-of-slashobserve_llm_models) has the rules.

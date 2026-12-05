@@ -93,6 +93,7 @@ export type ChatListFilters = {
 
 export const observeKeys = {
   agent: () => ["agent"] as const,
+  models: () => ["models"] as const,
   request: (id: string) => ["observe", id] as const,
   mine: (filters: ChatListFilters, limit: number) =>
     ["observe-mine", filters, limit] as const,

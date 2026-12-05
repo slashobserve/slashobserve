@@ -52,6 +52,20 @@ describe("the full composer in place", () => {
   it("asks about the dashboard named on Home and lets the person drop it", async () => {
     const api = fakeApi({
       "GET /agent": agentOn,
+      "GET /models": fixture(componentSchemas.ModelCatalogue, {
+        default_model: "anthropic/m1",
+        models: [
+          fixture(componentSchemas.ModelEntry, {
+            id: "anthropic/m1",
+            provider: "anthropic",
+            model: "m1",
+            label: "M1",
+            efforts: [],
+            default_effort: null,
+            priced: true,
+          }),
+        ],
+      }),
       "GET /datasources": datasources,
       "GET /dashboards": dashboards,
       "GET /chats": { chats: [], next_cursor: null },
@@ -73,7 +87,8 @@ describe("the full composer in place", () => {
     expect(
       within(form).getByRole("link", { name: /Import from Grafana/ })
     ).toBeVisible()
-    expect(await within(form).findByText("m1")).toBeVisible()
+    await waitFor(() => expect(api.sent("GET", "/models")).toHaveLength(1))
+    expect(within(form).queryByRole("button", { name: /^Model/ })).toBeNull()
 
     const field = within(form).getByRole("textbox", {
       name: "Message the agent",

@@ -187,6 +187,7 @@ export function useOpenThread(target: string) {
       anchor?: Anchor | undefined
       timeZone?: string | undefined
       model?: string | undefined
+      effort?: string | undefined
     }) =>
       resendOnceOffline(input.clientId, () =>
         api.POST("/threads", {
@@ -205,6 +206,7 @@ export function useOpenThread(target: string) {
               ? {}
               : { time_zone: input.timeZone }),
             ...(input.model === undefined ? {} : { model: input.model }),
+            ...(input.effort === undefined ? {} : { effort: input.effort }),
           },
         })
       )
@@ -226,6 +228,7 @@ export function useReplyToThread(target: string) {
       replyToId?: string | null | undefined
       timeZone?: string | undefined
       model?: string | undefined
+      effort?: string | undefined
     }) =>
       resendOnceOffline(input.clientId, () =>
         api.POST("/threads/{thread_id}/messages", {
@@ -244,6 +247,7 @@ export function useReplyToThread(target: string) {
               ? {}
               : { time_zone: input.timeZone }),
             ...(input.model === undefined ? {} : { model: input.model }),
+            ...(input.effort === undefined ? {} : { effort: input.effort }),
           },
         })
       )
