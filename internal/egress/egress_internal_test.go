@@ -414,3 +414,64 @@ func TestTwoWorkspacesNeverShareAnInFlightFetch(t *testing.T) {
 		t.Errorf("workspace A got %+v %v", got.resp, got.err)
 	}
 }
+
+func TestAJoinerChecksTheFetchAgainstItsOwnNarrowerAllowlist(t *testing.T) {
+	t.Parallel()
+	allow := &readCounter{reads: make(chan struct{}, 4)}
+	allow.set(t, "a.example.com", "b.example.com")
+	entered, release := make(chan struct{}), make(chan struct{})
+	var gated atomic.Bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "a.example.com" {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = io.WriteString(w, "done")
+			return
+		}
+		if gated.CompareAndSwap(false, true) {
+			close(entered)
+			<-release
+		}
+		http.Redirect(w, r, "https://b.example.com/y", http.StatusFound)
+	})
+	c := reachable(t, allow, mux)
+	fetch := func() (Response, error) {
+		return c.Fetch(t.Context(), Request{URL: "https://a.example.com/x", Accept: []string{"text/plain"}})
+	}
+	type outcome struct {
+		resp Response
+		err  error
+	}
+	first, joiner := make(chan outcome, 1), make(chan outcome, 1)
+	go func() {
+		resp, err := fetch()
+		first <- outcome{resp, err}
+	}()
+	<-entered
+	<-allow.reads
+	allow.set(t, "a.example.com")
+	go func() {
+		resp, err := fetch()
+		joiner <- outcome{resp, err}
+	}()
+	<-allow.reads
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	if got := <-first; got.err != nil || string(got.resp.Body) != "done" {
+		t.Errorf("the first caller got %+v %v", got.resp, got.err)
+	}
+	if got := <-joiner; !reflect.DeepEqual(got.err, &HostError{Host: "b.example.com", Err: ErrNotAllowed}) {
+		t.Errorf("a joiner whose allowlist no longer has the redirect host got %+v %v", got.resp, got.err)
+	}
+}
+
+type readCounter struct {
+	mutableList
+	reads chan struct{}
+}
+
+func (r *readCounter) Allowed(ctx context.Context) (domains.List, error) {
+	list, err := r.mutableList.Allowed(ctx)
+	r.reads <- struct{}{}
+	return list, err
+}
