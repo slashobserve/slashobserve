@@ -8,6 +8,7 @@ import {
   type Task,
   taskName,
   tasks,
+  words,
 } from "../src/route/route"
 import { fixtureDir } from "./harness"
 
@@ -57,6 +58,13 @@ describe("a question is routed by what it is asked on", () => {
   test.each(cases.shape.map((c) => [c.name, c] as const))("%s", (_, c) => {
     expect(classify(c.question)).toBe(c.want)
   })
+})
+
+test("the classifier's words are the shared list the web reads", async () => {
+  const shared: unknown = await Bun.file(
+    join(import.meta.dir, "..", "..", "spec", "route", "words.json")
+  ).json()
+  expect(shared).toEqual(words)
 })
 
 test("the full run is named full", () => {
