@@ -879,7 +879,7 @@ export function RequestTurn({
                 <ExistingMatches
                   matches={detail.finding.existing ?? []}
                   prompt={own && request.dashboard_id === null ? words : null}
-                  chatId={detail.chat_id ?? undefined}
+                  request={detail}
                 />
               ) : null}
               {detail.finding.ask_on !== null && words !== null ? (

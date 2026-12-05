@@ -87,7 +87,7 @@ It uses the time range you state ("last 6h" becomes `now-6h` to `now`), and othe
 Before it builds anything, the agent checks the dashboards and observations you can read for one that already covers the request.
 When it finds one, it builds nothing and the chat ends with an answer that lists up to 5 matches, each with its title, folder, owner, when it last changed and whether it covers the request or part of it.
 Each title opens the dashboard or observation, and a match you cannot view is left out.
-Choose **Build a new one anyway** under the answer to send the same words again with the check turned off; the run then records the step "Built without checking what already exists, as the requester chose".
+Choose **Build a new one anyway** under the answer to send the same words again, with the same datasources, services, window, model and effort, and with the check turned off; the run then records the step "Built without checking what already exists, as the requester chose".
 Over HTTP the same choice is `build_new: true` on `POST /observe`, allowed only on a request for a new dashboard; any other request with it answers 400 `invalid_request`.
 
 If the run stops early, the chat ends with "The dashboard could not be built" and a **Try again** button; [Read a turn](#read-a-turn) lists the causes.

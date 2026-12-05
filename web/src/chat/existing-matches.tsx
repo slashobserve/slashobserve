@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button"
 import { RelativeTime } from "@/components/relative-time"
 import type { Finding } from "@/findings/queries"
 import { dashboardLink, observationLink } from "@/lib/links"
-import { describeSubmitError, useCreateObserveRequest } from "@/observe/queries"
+import {
+  describeSubmitError,
+  useCreateObserveRequest,
+  type ObserveRequest,
+} from "@/observe/queries"
 
 export type ExistingMatch = NonNullable<Finding["existing"]>[number]
 
@@ -32,14 +36,34 @@ function MatchLink({ match }: { match: ExistingMatch }) {
   )
 }
 
+function sameRun(
+  request: Pick<ObserveRequest, "chat_id" | "scope" | "model" | "effort">
+) {
+  const { scope } = request
+  return {
+    ...(request.chat_id === null ? {} : { chatId: request.chat_id }),
+    ...(request.model == null ? {} : { model: request.model }),
+    ...(request.effort == null ? {} : { effort: request.effort }),
+    ...(scope === null
+      ? {}
+      : {
+          datasourceUids: scope.datasource_uids,
+          services: scope.services,
+          ...(scope.from === null || scope.to === null
+            ? {}
+            : { from: scope.from, to: scope.to }),
+        }),
+  }
+}
+
 export function ExistingMatches({
   matches,
   prompt,
-  chatId,
+  request,
 }: {
   matches: readonly ExistingMatch[]
   prompt: string | null
-  chatId: string | undefined
+  request: Pick<ObserveRequest, "chat_id" | "scope" | "model" | "effort">
 }) {
   const create = useCreateObserveRequest()
   const navigate = useNavigate()
@@ -84,7 +108,7 @@ export function ExistingMatches({
                   prompt,
                   kind: "ask",
                   buildNew: true,
-                  ...(chatId === undefined ? {} : { chatId }),
+                  ...sameRun(request),
                 },
                 {
                   onSuccess: (request) =>

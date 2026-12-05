@@ -23,6 +23,20 @@ function match(patch: Partial<ExistingMatch> = {}): ExistingMatch {
   })
 }
 
+const ranWith = {
+  chat_id: "r1",
+  model: "anthropic/sonnet",
+  effort: "high",
+  scope: fixture(componentSchemas.Scope, {
+    from: "now-6h",
+    to: "now",
+    time_zone: "Asia/Kolkata",
+    as_of: null,
+    datasource_uids: ["prom"],
+    services: ["checkout"],
+  }),
+}
+
 describe("ExistingMatches", () => {
   it("lists what exists with its folder, owner and last change", async () => {
     fakeApi({})
@@ -39,7 +53,7 @@ describe("ExistingMatches", () => {
           }),
         ]}
         prompt="Build a node dashboard"
-        chatId="r1"
+        request={ranWith}
       />
     )
     expect(
@@ -63,7 +77,7 @@ describe("ExistingMatches", () => {
       <ExistingMatches
         matches={[match({ grade: "related" })]}
         prompt={null}
-        chatId={undefined}
+        request={ranWith}
       />
     )
     expect(
@@ -79,7 +93,7 @@ describe("ExistingMatches", () => {
   it("renders nothing without matches", async () => {
     fakeApi({})
     const { container } = await renderSignedIn(
-      <ExistingMatches matches={[]} prompt="x" chatId={undefined} />
+      <ExistingMatches matches={[]} prompt="x" request={ranWith} />
     )
     expect(container.textContent).toBe("")
   })
@@ -94,7 +108,7 @@ describe("ExistingMatches", () => {
       <ExistingMatches
         matches={[match()]}
         prompt="Build a node dashboard"
-        chatId="r1"
+        request={ranWith}
       />
     )
     await user.click(
@@ -106,6 +120,12 @@ describe("ExistingMatches", () => {
       kind: "ask",
       build_new: true,
       chat_id: "r1",
+      model: "anthropic/sonnet",
+      effort: "high",
+      datasource_uids: ["prom"],
+      services: ["checkout"],
+      from: "now-6h",
+      to: "now",
     })
   })
 })
