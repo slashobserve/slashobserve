@@ -137,6 +137,7 @@ The [known limitations](docs/get-started/known-limitations.md) list what is miss
 | Kubernetes with the Helm chart | [Kubernetes](docs/operate/kubernetes.md) |
 | Production checklist | [Production](docs/operate/production.md) |
 | Dashboards from files | [Provisioning](docs/operate/provisioning.md) |
+| Datasources from a file | [Datasources file](docs/reference/datasources-file.md) |
 
 Release images and checksums are signed with cosign and ship with SBOMs.
 
@@ -158,7 +159,7 @@ See [CLI](docs/use/cli.md) and [MCP](docs/use/mcp.md).
 ## LLM providers
 
 The agent needs a model provider; without one, the server runs with the agent off.
-`anthropic` comes with a default model, and `openai` works with OpenAI and any Chat Completions server with tool calling, including a local Ollama.
+`anthropic` needs only an API key, and `openai` works with OpenAI and any Chat Completions server with tool calling, including a local Ollama, once you name the model.
 The agent sends what its tools return, such as metric names, label values and sampled rows, to the provider, so pick one that fits your data.
 Per-run and daily spend limits cap what the agent costs.
 See [LLM providers](docs/connect/llm-providers.md) and [Local models](docs/connect/local-models.md).
