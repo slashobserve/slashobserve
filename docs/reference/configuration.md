@@ -23,6 +23,7 @@ At start, each workspace setting you set in the environment becomes the value of
 The environment wins: a value set there is the workspace's value on every start, and nothing else changes it.
 A workspace setting you leave out of the environment keeps its default.
 Remove a variable and the next start returns that setting to its default.
+Servers that share one database must share the same values for these variables, because each start stores its own, and a server with different values would overwrite the others'.
 
 These are the workspace settings:
 
@@ -30,7 +31,7 @@ These are the workspace settings:
 | --- | --- | --- |
 | `SLASHOBSERVE_ACTIVITY_RETENTION` | Workspace | The hourly activity prune, once for each workspace. |
 | `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | Workspace | Each run offered to an agent, and each of its reports. |
-| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Each usage report of a run. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Once for each attempt of a run, when its session opens. |
 | `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. |
 | `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. |
 | `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The one workspace's allowed domains, locked. The list itself stays as it is until [Outbound access](../operate/outbound-access.md) moves to a list for each workspace. |

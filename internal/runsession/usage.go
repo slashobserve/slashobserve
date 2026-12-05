@@ -1,7 +1,6 @@
 package runsession
 
 import (
-	"context"
 	"math"
 	"slices"
 
@@ -154,17 +153,13 @@ func modelCost(prices pricing.Table, u revisions.Usage) (float64, bool) {
 	})
 }
 
-func (s *Service) overCostLimit(ctx context.Context, u revisions.Usage) (bool, error) {
-	if s.settings == nil {
-		return false, nil
-	}
-	workspace, err := s.settings.For(ctx)
-	if err != nil || workspace.AgentRunMaxCostUSD <= 0 {
-		return false, err
+func (s *Service) overCostLimit(limit float64, u revisions.Usage) bool {
+	if limit <= 0 {
+		return false
 	}
 	cost, ok := modelCost(s.prices, u)
 	if !ok && u.CostUSD != nil {
 		cost, ok = *u.CostUSD, true
 	}
-	return ok && cost >= workspace.AgentRunMaxCostUSD, nil
+	return ok && cost >= limit
 }

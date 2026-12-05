@@ -241,7 +241,7 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 	if err != nil {
 		return none, fmt.Errorf("get run for its session: %w", err)
 	}
-	initial, err := s.initial(ctx, req, id)
+	initial, err := s.initialWithLimits(ctx, req, id)
 	if err != nil {
 		return none, err
 	}
@@ -267,6 +267,19 @@ func (s *Service) create(ctx context.Context, q *dbsqlc.Queries, req revisions.R
 		return none, fmt.Errorf("delete older run sessions: %w", err)
 	}
 	return q.GetRunSessionForUpdate(ctx, dbsqlc.GetRunSessionForUpdateParams{AgentRequestID: id, Attempt: attempt})
+}
+
+func (s *Service) initialWithLimits(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {
+	state, err := s.initial(ctx, req, id)
+	if err != nil || s.settings == nil {
+		return state, err
+	}
+	workspace, err := s.settings.For(ctx)
+	if err != nil {
+		return State{}, fmt.Errorf("read the run's workspace settings: %w", err)
+	}
+	state.MaxRunCostUSD = workspace.AgentRunMaxCostUSD
+	return state, nil
 }
 
 func (s *Service) initial(ctx context.Context, req revisions.Request, id pgtype.UUID) (State, error) {

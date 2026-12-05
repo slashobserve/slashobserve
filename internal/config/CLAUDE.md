@@ -7,7 +7,8 @@
 - A setting is a process setting (read once by `Load`, kept in `Config`) or a workspace setting (`WorkspaceSettings`, one row per workspace in `workspace_settings`, read through `workspacesettings.Store.For(ctx)`); the table in `workspace.go` is the one list of workspace settings, with its key, environment variable and parser, and a stored value is validated by the same parser as the variable.
 - A workspace setting given in the environment is seeded into the default workspace at every start with source `environment`: it wins, `Store.Set` refuses it, and removing the variable deletes the row so the setting returns to its default.
   A later workspace reads its stored row or the built-in default, never the first workspace's environment value.
-- A reader of a workspace setting takes `For(ctx)` for the context's workspace at each use and never keeps the value; a process-wide cap stays a process setting.
+- A reader of a workspace setting takes `For(ctx)` for the context's workspace once for each request, claim or attempt, not on each model or tool call: `claims` at the offer and each report, `runsession` when an attempt's session is created (the limit is kept in its state), `revisions` at admit; a process-wide cap stays a process setting.
+- Servers sharing a database must share the same environment values for these settings, since each start upserts them.
 - `requirePricedModel` still reads the environment's cost limits at start, so a limit stored later is not checked against the price table.
 
 ## Runs and models

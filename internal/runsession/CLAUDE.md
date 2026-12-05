@@ -17,7 +17,7 @@ It holds the run's lifecycle (build, settle, usage, the single `Finish`) and non
 - The first session of an investigation that continues or resumes another, or of a chat question that resumes one and has no build, is seeded by `continuedFrom` (`prior.go`) with that run's last agent state, marked `continued`, and its ledger; `keptAgentState` drops the mark at the next report, so the harness extends the budget once.
 - Reported `steps` are cleaned with `claims.CleanText` and recorded through `NoteAgent`.
 - `NoteUsage` runs under its own `usageNoteTimeout`, below the harness's report timeout; when it expires the report still renews the lease.
-- The cost is computed once here from the configured model and `llm/pricing`; `overCostLimit` on each usage report ends the attempt as `budget_exhausted` with its build kept.
+- The cost is computed once here from the configured model and `llm/pricing`; `overCostLimit` on each usage report, against the workspace's limit read once when the attempt's session is created, ends the attempt as `budget_exhausted` with its build kept.
 - The ledger is replaced whole by each `note_hypotheses` and capped at `tools.MaxLedgerBytes` before it is stored.
 - `store` writes the run's usage as it stands, cost included, into the session state as `live`; it is the only source of a running run's `usage` and of its share of the daily spend (`BuiltinSpendSince`).
 - A failed call's step keeps the tool's refusal `code` only when it reads as a code (`refusalCode`), so clients never match the message text.

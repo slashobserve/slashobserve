@@ -442,7 +442,7 @@ func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
 	return config.WorkspaceSettings{}, errors.New("unread")
 }
 
-func TestAUsageReportFailsWhenTheCostLimitCannotBeRead(t *testing.T) {
+func TestARunSessionIsNotOpenedWhenItsCostLimitCannotBeRead(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, func(c *Config) { c.Settings = unreadSettings{} })
 	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
