@@ -1,0 +1,498 @@
+package studio
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(dbtest.Main(m))
+}
+
+type fakeTools struct{ refuse map[string]string }
+
+func (f fakeTools) Check(_ context.Context, _ auth.Principal, names []string) error {
+	for _, n := range names {
+		if why, bad := f.refuse[n]; bad {
+			return errors.New(why)
+		}
+	}
+	return nil
+}
+
+type fakePrincipals map[string]auth.Principal
+
+func (f fakePrincipals) Principal(_ context.Context, _ auth.PrincipalKind, id string) (auth.Principal, error) {
+	p, ok := f[id]
+	if !ok {
+		return auth.Principal{}, auth.ErrPrincipalGone
+	}
+	return p, nil
+}
+
+type env struct {
+	t       *testing.T
+	d       *dbtest.Database
+	service *Service
+	notes   *observations.Service
+	people  map[string]auth.Principal
+	hidden  map[string]bool
+	tools   fakeTools
+	choice  error
+	racing  *racingObservations
+}
+
+type racingObservations struct {
+	Observations
+	after func(observations.Observation)
+}
+
+func (r *racingObservations) Create(ctx context.Context, by auth.Principal, in observations.CreateInput) (observations.Observation, error) {
+	o, err := r.Observations.Create(ctx, by, in)
+	if err == nil && r.after != nil {
+		r.after(o)
+	}
+	return o, err
+}
+
+func newEnv(t *testing.T) *env {
+	d := dbtest.New(t)
+	access := folders.NewAccess(d.DB)
+	e := &env{t: t, d: d, people: map[string]auth.Principal{}, hidden: map[string]bool{}, tools: fakeTools{refuse: map[string]string{}}}
+	e.notes = observations.New(d.DB, access, nil, nil, slog.Default())
+	e.racing = &racingObservations{Observations: e.notes}
+	principals := fakePrincipals{}
+	e.service = New(Config{
+		DB:           d.DB,
+		Access:       access,
+		Observations: e.racing,
+		Tools: toolsFunc(func(ctx context.Context, owner auth.Principal, names []string) error {
+			return e.tools.Check(ctx, owner, names)
+		}),
+		Principals: principals,
+		DatasourceReadable: func(_ context.Context, _ auth.Principal, uid string) bool {
+			return uid != "gone" && !e.hidden[uid]
+		},
+		Choice: func(*string, *string) error { return e.choice },
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	for _, p := range []struct {
+		name string
+		role auth.Role
+	}{{"Ada", auth.RoleAdmin}, {"Ed", auth.RoleEditor}, {"Eve", auth.RoleEditor}, {"Vic", auth.RoleViewer}} {
+		id := e.scalar(`INSERT INTO users (oidc_issuer, oidc_subject, email, name, role) VALUES ('t', $1, $1 || '@example.com', $1, $2) RETURNING id::text`, p.name, string(p.role))
+		who := auth.Principal{Kind: auth.KindUser, ID: id, Name: p.name, Role: p.role}
+		e.people[p.name] = who
+		principals[id] = who
+	}
+	return e
+}
+
+type toolsFunc func(context.Context, auth.Principal, []string) error
+
+func (f toolsFunc) Check(ctx context.Context, owner auth.Principal, names []string) error {
+	return f(ctx, owner, names)
+}
+
+func (e *env) scalar(query string, args ...any) string {
+	e.t.Helper()
+	conn, err := e.d.SQLDB(e.t).Conn(context.Background())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	var v string
+	if err := conn.QueryRowContext(context.Background(), query, args...).Scan(&v); err != nil {
+		e.t.Fatalf("%s: %v", query, err)
+	}
+	return v
+}
+
+func (e *env) create(as string, in Input) Agent {
+	e.t.Helper()
+	got, err := e.service.Create(e.t.Context(), e.people[as], in)
+	if err != nil {
+		e.t.Fatalf("create: %v", err)
+	}
+	return got
+}
+
+func (e *env) id(a Agent) pgtype.UUID {
+	e.t.Helper()
+	var id pgtype.UUID
+	if err := id.Scan(a.ID); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+func basic(name string) Input {
+	return Input{Name: name, Instructions: "Watch checkout for errors and report a spike."}
+}
+
+func wantInvalid(t *testing.T, err error, code string) {
+	t.Helper()
+	var invalid *InvalidInputError
+	if !errors.As(err, &invalid) || invalid.Code != code {
+		t.Fatalf("error %v, want invalid input %s", err, code)
+	}
+}
+
+func TestCreateMakesOneObservationNamedAfterTheAgent(t *testing.T) {
+	e := newEnv(t)
+	got := e.create("Ed", basic("Checkout watcher"))
+
+	if got.State != StateActive || got.Activation != ActivationManual || got.CostCapUSD != DefaultCostCapUSD {
+		t.Errorf("created agent %+v: want active, manual, default cap", got)
+	}
+	if got.Owner.Kind != auth.KindUser || got.Owner.ID != e.people["Ed"].ID || got.Owner.Name != "Ed" {
+		t.Errorf("owner %+v, want Ed", got.Owner)
+	}
+	var obsID pgtype.UUID
+	if err := obsID.Scan(got.ObservationID); err != nil || !obsID.Valid {
+		t.Fatalf("observation id %q: %v", got.ObservationID, err)
+	}
+	obs, err := e.notes.Get(t.Context(), e.people["Ed"], obsID)
+	if err != nil || obs.Title != "Checkout watcher" {
+		t.Fatalf("observation %+v: %v, want one named after the agent", obs, err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "1" {
+		t.Errorf("%s observations, want exactly 1", n)
+	}
+	events := e.d.AuditEvents(t, "saved_agent.create")
+	if len(events) != 1 || events[0].TargetID != got.ID || events[0].Data["name"] != "Checkout watcher" {
+		t.Errorf("audit events %+v, want one create for the agent", events)
+	}
+}
+
+func TestCreateRefusesWhatCannotBeSaved(t *testing.T) {
+	e := newEnv(t)
+	long := strings.Repeat("x", MaxNameRunes+1)
+	cap := 0.0
+	tooBig := MaxCostCapUSD + 1
+	for name, in := range map[string]Input{
+		"no name":         {Instructions: "x"},
+		"long name":       {Name: long, Instructions: "x"},
+		"no instructions": {Name: "a"},
+		"cap of zero":     {Name: "a", Instructions: "x", CostCapUSD: &cap},
+		"cap too large":   {Name: "a", Instructions: "x", CostCapUSD: &tooBig},
+		"too many tools":  {Name: "a", Instructions: "x", Tools: manyNames(MaxTools + 1)},
+		"empty folder id": {Name: "a", Instructions: "x", FolderIDs: []pgtype.UUID{{}}},
+	} {
+		if _, err := e.service.Create(t.Context(), e.people["Ed"], in); err == nil {
+			t.Errorf("%s: saved", name)
+		} else {
+			wantInvalid(t, err, CodeInvalid)
+		}
+	}
+	if _, err := e.service.Create(t.Context(), e.people["Vic"], basic("Viewer's")); !errors.Is(err, folders.ErrForbidden) {
+		t.Errorf("a viewer's create: %v, want forbidden", err)
+	}
+	if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "0" {
+		t.Errorf("%s observations after refused creates, want 0", n)
+	}
+}
+
+func manyNames(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "tool_" + strings.Repeat("a", i%5) + string(rune('a'+i%26)) + string(rune('a'+i/26))
+	}
+	return out
+}
+
+func TestNamesAreUniqueIgnoringCase(t *testing.T) {
+	e := newEnv(t)
+	e.create("Ed", basic("Checkout"))
+	_, err := e.service.Create(t.Context(), e.people["Eve"], basic("checkout"))
+	wantInvalid(t, err, CodeNameTaken)
+	if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "1" {
+		t.Errorf("%s observations, want 1: a refused name must not leave an observation", n)
+	}
+}
+
+func TestARaceOnTheNameDeletesTheObservationItMade(t *testing.T) {
+	e := newEnv(t)
+	e.racing.after = func(observations.Observation) {
+		e.d.Exec(t, `INSERT INTO agents (workspace_id, name, owner_kind, owner_id, instructions, cost_cap_usd)
+			VALUES ($1, 'Raced', 'user', $2, 'x', 1)`, workspace.DefaultID, e.people["Ed"].ID)
+	}
+	_, err := e.service.Create(t.Context(), e.people["Ed"], basic("Raced"))
+	wantInvalid(t, err, CodeNameTaken)
+	if n := e.scalar(`SELECT count(*)::text FROM observations`); n != "0" {
+		t.Errorf("%s observations after a lost name race, want 0", n)
+	}
+}
+
+func TestScopeIsCheckedAgainstWhatTheOwnerCanRead(t *testing.T) {
+	e := newEnv(t)
+	e.hidden["audit"] = true
+	_, err := e.service.Create(t.Context(), e.people["Ed"], Input{Name: "a", Instructions: "x", DatasourceUIDs: []string{"audit"}})
+	wantInvalid(t, err, CodeScopeNotRead)
+
+	closed := foldertest.Restricted(t, e.d, "Platform", "platform")
+	_, err = e.service.Create(t.Context(), e.people["Ed"], Input{Name: "a", Instructions: "x", FolderIDs: []pgtype.UUID{closed}})
+	wantInvalid(t, err, CodeScopeNotRead)
+
+	open := foldertest.Open(t, e.d, "Shared")
+	got := e.create("Ed", Input{Name: "a", Instructions: "x", DatasourceUIDs: []string{"loki", "loki"}, FolderIDs: []pgtype.UUID{open}})
+	if len(got.DatasourceUIDs) != 1 || len(got.FolderIDs) != 1 || got.FolderIDs[0] != open.String() {
+		t.Errorf("scope %v %v, want one datasource and the folder", got.DatasourceUIDs, got.FolderIDs)
+	}
+}
+
+func TestToolsAndModelAreCheckedLikeARun(t *testing.T) {
+	e := newEnv(t)
+	e.tools.refuse["grafana_query"] = "grafana_query is not open to its owner"
+	in := basic("a")
+	in.Tools = []string{"query_metrics", "grafana_query"}
+	_, err := e.service.Create(t.Context(), e.people["Ed"], in)
+	wantInvalid(t, err, CodeToolNotAllow)
+
+	e.choice = revisions.ErrModelNotAllowed
+	model := "nope"
+	in = basic("a")
+	in.Model = &model
+	_, err = e.service.Create(t.Context(), e.people["Ed"], in)
+	wantInvalid(t, err, revisions.CodeModelNotAllowed)
+
+	e.choice = revisions.ErrEffortNotAllowed
+	effort := "extreme"
+	in = basic("a")
+	in.Effort = &effort
+	_, err = e.service.Create(t.Context(), e.people["Ed"], in)
+	wantInvalid(t, err, revisions.CodeEffortNotAllowed)
+}
+
+func TestOnlyThoseWhoCanSeeTheObservationOrOwnItSeeAnAgent(t *testing.T) {
+	e := newEnv(t)
+	mine := e.create("Ed", basic("Ed's"))
+	id := e.id(mine)
+
+	if _, err := e.service.Get(t.Context(), e.people["Ed"], id); err != nil {
+		t.Errorf("the owner: %v", err)
+	}
+	if _, err := e.service.Get(t.Context(), e.people["Ada"], id); err != nil {
+		t.Errorf("an Admin: %v", err)
+	}
+	for _, who := range []string{"Eve", "Vic"} {
+		if _, err := e.service.Get(t.Context(), e.people[who], id); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v, want not found", who, err)
+		}
+	}
+
+	var obs pgtype.UUID
+	_ = obs.Scan(mine.ObservationID)
+	open := foldertest.Open(t, e.d, "Shared")
+	if _, err := e.notes.Move(t.Context(), e.people["Ed"], obs, open); err != nil {
+		t.Fatalf("move the observation: %v", err)
+	}
+	if _, err := e.service.Get(t.Context(), e.people["Vic"], id); err != nil {
+		t.Errorf("a viewer of the observation's folder: %v", err)
+	}
+}
+
+func TestListShowsWhatTheCallerMaySeeNewestFirstInPages(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"one", "two", "three"} {
+		e.create("Ed", basic(n))
+	}
+	e.create("Eve", basic("eves"))
+
+	names := func(as string, filter ListFilter, limit int, cursor string) ([]string, string) {
+		got, next, err := e.service.List(t.Context(), e.people[as], filter, limit, cursor)
+		if err != nil {
+			t.Fatalf("list as %s: %v", as, err)
+		}
+		out := make([]string, len(got))
+		for i, a := range got {
+			out[i] = a.Name
+		}
+		return out, next
+	}
+	first, next := names("Ed", ListFilter{}, 2, "")
+	if strings.Join(first, ",") != "three,two" || next == "" {
+		t.Fatalf("first page %v next %q", first, next)
+	}
+	second, next := names("Ed", ListFilter{}, 2, next)
+	if strings.Join(second, ",") != "one" || next != "" {
+		t.Errorf("second page %v next %q", second, next)
+	}
+	if all, _ := names("Ada", ListFilter{}, 10, ""); len(all) != 4 {
+		t.Errorf("an Admin sees %v, want all 4", all)
+	}
+	if none, _ := names("Vic", ListFilter{}, 10, ""); len(none) != 0 {
+		t.Errorf("a viewer sees %v, want none", none)
+	}
+	if _, _, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{State: "bogus"}, 5, ""); err == nil {
+		t.Error("an unknown state filter was accepted")
+	}
+	if _, _, err := e.service.List(t.Context(), e.people["Ed"], ListFilter{}, 5, "!!"); !errors.Is(err, ErrInvalidCursor) {
+		t.Errorf("a bad cursor: %v", err)
+	}
+}
+
+func TestUpdateChangesFieldsAndRenamesTheObservation(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", basic("Before"))
+	id := e.id(a)
+	name, instructions := "After", "Now watch payments."
+	cap := 2.5
+	got, err := e.service.Update(t.Context(), e.people["Ed"], id, Patch{Name: &name, Instructions: &instructions, CostCapUSD: &cap})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "After" || got.Instructions != instructions || got.CostCapUSD != 2.5 {
+		t.Errorf("updated %+v", got)
+	}
+	var obs pgtype.UUID
+	_ = obs.Scan(a.ObservationID)
+	if o, err := e.notes.Get(t.Context(), e.people["Ed"], obs); err != nil || o.Title != "After" {
+		t.Errorf("observation %q (%v), want renamed with the agent", o.Title, err)
+	}
+	events := e.d.AuditEvents(t, "saved_agent.update")
+	if len(events) != 1 || events[0].Data["from_name"] != "Before" {
+		t.Errorf("audit events %+v", events)
+	}
+
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], id, Patch{}); !errors.Is(err, ErrNothingChanged) {
+		t.Errorf("an empty patch: %v", err)
+	}
+	empty := ""
+	model := "m"
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], id, Patch{Model: &model}); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := e.service.Update(t.Context(), e.people["Ed"], id, Patch{Model: &empty})
+	if err != nil || cleared.Model != nil {
+		t.Errorf("clearing the model: %+v %v", cleared.Model, err)
+	}
+}
+
+func TestUpdateChecksScopeAndNameAgainstTheOwner(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", basic("Mine"))
+	e.create("Eve", basic("Taken"))
+	e.hidden["secret"] = true
+
+	taken := "taken"
+	_, err := e.service.Update(t.Context(), e.people["Ed"], e.id(a), Patch{Name: &taken})
+	wantInvalid(t, err, CodeNameTaken)
+
+	scope := []string{"secret"}
+	_, err = e.service.Update(t.Context(), e.people["Ada"], e.id(a), Patch{DatasourceUIDs: &scope})
+	wantInvalid(t, err, CodeScopeNotRead)
+
+	other := "x"
+	if _, err := e.service.Update(t.Context(), e.people["Eve"], e.id(a), Patch{Name: &other}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("someone who cannot see it: %v, want not found", err)
+	}
+	if got, err := e.service.Update(t.Context(), e.people["Ada"], e.id(a), Patch{Name: &other}); err != nil || got.Name != "x" {
+		t.Errorf("an Admin renaming: %+v %v", got, err)
+	}
+}
+
+func TestPauseAndResumeFollowTheMachine(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", basic("a"))
+	id := e.id(a)
+
+	paused, err := e.service.Pause(t.Context(), e.people["Ed"], id)
+	if err != nil || paused.State != StatePaused {
+		t.Fatalf("pause: %+v %v", paused, err)
+	}
+	var refusal *lifecycle.Refusal
+	if _, err := e.service.Pause(t.Context(), e.people["Ed"], id); !errors.As(err, &refusal) {
+		t.Errorf("pausing a paused agent: %v, want a refusal", err)
+	}
+	if !contains(paused.AllowedActions, ActionResume) || contains(paused.AllowedActions, ActionRun) {
+		t.Errorf("allowed actions of a paused agent: %v", paused.AllowedActions)
+	}
+	resumed, err := e.service.Resume(t.Context(), e.people["Ada"], id)
+	if err != nil || resumed.State != StateActive {
+		t.Fatalf("resume: %+v %v", resumed, err)
+	}
+	for _, action := range []string{"saved_agent.pause", "saved_agent.resume"} {
+		if got := e.d.AuditEvents(t, action); len(got) != 1 {
+			t.Errorf("%s audit events %+v, want 1", action, got)
+		}
+	}
+}
+
+func TestAStoppedAgentResumesOnlyOnceItsOwnerReadsTheScopeAgain(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", Input{Name: "a", Instructions: "x", DatasourceUIDs: []string{"loki"}})
+	id := e.id(a)
+	e.d.Exec(t, `UPDATE agents SET state = 'stopped_lost_access' WHERE id = $1`, id)
+	e.hidden["loki"] = true
+
+	_, err := e.service.Resume(t.Context(), e.people["Ed"], id)
+	wantInvalid(t, err, CodeScopeNotRead)
+
+	e.hidden["loki"] = false
+	got, err := e.service.Resume(t.Context(), e.people["Ed"], id)
+	if err != nil || got.State != StateActive {
+		t.Errorf("resume once readable: %+v %v", got, err)
+	}
+}
+
+func TestDeleteKeepsTheObservationAndNeedsTheOwnerOrAnAdmin(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", basic("a"))
+	id := e.id(a)
+	if err := e.service.Delete(t.Context(), e.people["Eve"], id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a stranger: %v, want not found", err)
+	}
+	if err := e.service.Delete(t.Context(), e.people["Ed"], id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.service.Get(t.Context(), e.people["Ed"], id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("after delete: %v", err)
+	}
+	var obs pgtype.UUID
+	_ = obs.Scan(a.ObservationID)
+	if _, err := e.notes.Get(t.Context(), e.people["Ed"], obs); err != nil {
+		t.Errorf("the observation went with the agent: %v", err)
+	}
+	if got := e.d.AuditEvents(t, "saved_agent.delete"); len(got) != 1 {
+		t.Errorf("audit events %+v, want 1", got)
+	}
+}
+
+func TestDeletingTheObservationLeavesTheAgentWithout(t *testing.T) {
+	e := newEnv(t)
+	a := e.create("Ed", basic("a"))
+	var obs pgtype.UUID
+	_ = obs.Scan(a.ObservationID)
+	if err := e.notes.Delete(t.Context(), e.people["Ed"], obs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.service.Get(t.Context(), e.people["Ed"], e.id(a))
+	if err != nil || got.ObservationID != "" {
+		t.Errorf("agent %+v (%v), want no observation id", got.ObservationID, err)
+	}
+}
+
+func contains(actions []Action, want Action) bool {
+	for _, a := range actions {
+		if a == want {
+			return true
+		}
+	}
+	return false
+}

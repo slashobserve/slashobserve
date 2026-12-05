@@ -47,6 +47,28 @@ type Activity struct {
 	ObservationID pgtype.UUID
 }
 
+type Agent struct {
+	ID             pgtype.UUID
+	WorkspaceID    pgtype.UUID
+	Name           string
+	OwnerKind      string
+	OwnerID        pgtype.UUID
+	Instructions   string
+	DatasourceUids []string
+	FolderIds      []pgtype.UUID
+	Tools          []string
+	TellUserIds    []pgtype.UUID
+	TellTeamIds    []pgtype.UUID
+	Model          pgtype.Text
+	Effort         pgtype.Text
+	Activation     string
+	CostCapUsd     float64
+	State          string
+	ObservationID  pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type AgentRequest struct {
 	ID                     pgtype.UUID
 	DashboardID            pgtype.UUID

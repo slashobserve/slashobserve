@@ -1,0 +1,209 @@
+package studio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
+)
+
+const nameKey = "agents_name_key"
+
+type store struct {
+	db *db.DB
+}
+
+type verifyFunc func(dbsqlc.Agent) error
+
+func text(v *string) pgtype.Text {
+	if v == nil {
+		return pgtype.Text{}
+	}
+	return pgtype.Text{String: *v, Valid: true}
+}
+
+func errNameTaken(name string) *InvalidInputError {
+	return &InvalidInputError{Code: CodeNameTaken, Message: fmt.Sprintf("a saved agent named %q already exists", name)}
+}
+
+func (s *store) get(ctx context.Context, id pgtype.UUID) (dbsqlc.Agent, error) {
+	row, err := s.db.Queries().GetSavedAgent(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return dbsqlc.Agent{}, ErrNotFound
+	case err != nil:
+		return dbsqlc.Agent{}, fmt.Errorf("get saved agent: %w", err)
+	}
+	return row, nil
+}
+
+func (s *store) nameTaken(ctx context.Context, name string, except pgtype.UUID) (bool, error) {
+	taken, err := s.db.Queries().SavedAgentNameTaken(ctx, dbsqlc.SavedAgentNameTakenParams{Name: name, ExceptID: except})
+	if err != nil {
+		return false, fmt.Errorf("check the saved agent name: %w", err)
+	}
+	return taken, nil
+}
+
+func (s *store) list(ctx context.Context, by auth.Principal, seesAll bool, folderIDs []pgtype.UUID, state State, after *httpapi.TimeCursor, rows int) ([]dbsqlc.Agent, error) {
+	params := dbsqlc.ListSavedAgentsParams{
+		SeesAll:   seesAll,
+		OwnerKind: string(by.Kind),
+		Folders:   folderIDs,
+		RowLimit:  httpapi.Int32(rows),
+	}
+	if err := params.OwnerID.Scan(by.ID); err != nil {
+		return nil, fmt.Errorf("owner id %q: %w", by.ID, err)
+	}
+	if state != "" {
+		params.State = pgtype.Text{String: string(state), Valid: true}
+	}
+	if after != nil {
+		params.CursorUpdatedAt = pgtype.Timestamptz{Time: after.Time, Valid: true}
+		params.CursorID = after.ID
+	}
+	found, err := s.db.Queries().ListSavedAgents(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("list saved agents: %w", err)
+	}
+	return found, nil
+}
+
+func auditTarget(row dbsqlc.Agent) audit.Target {
+	t := audit.Target{Kind: "saved_agent", ID: row.ID.String(), Name: row.Name}
+	if row.ObservationID.Valid {
+		t.ObservationID = uuid.NullUUID{UUID: row.ObservationID.Bytes, Valid: true}
+	}
+	return t
+}
+
+func record(ctx context.Context, q *dbsqlc.Queries, action audit.Action, row dbsqlc.Agent, data map[string]any) error {
+	data["name"] = row.Name
+	return audit.Record(ctx, q, audit.Event{Action: action, Target: auditTarget(row), Data: data})
+}
+
+func (s *store) insert(ctx context.Context, owner auth.Principal, in checked, observation pgtype.UUID) (dbsqlc.Agent, error) {
+	params := dbsqlc.InsertSavedAgentParams{
+		Name:           in.name,
+		OwnerKind:      string(owner.Kind),
+		Instructions:   in.instructions,
+		DatasourceUids: in.datasources,
+		FolderIds:      in.folders,
+		Tools:          in.tools,
+		TellUserIds:    in.tellUsers,
+		TellTeamIds:    in.tellTeams,
+		Model:          text(in.model),
+		Effort:         text(in.effort),
+		CostCapUsd:     in.costCap,
+		ObservationID:  observation,
+	}
+	if err := params.OwnerID.Scan(owner.ID); err != nil {
+		return dbsqlc.Agent{}, fmt.Errorf("owner id %q: %w", owner.ID, err)
+	}
+	var row dbsqlc.Agent
+	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		var err error
+		if row, err = q.InsertSavedAgent(ctx, params); err != nil {
+			return err
+		}
+		return record(ctx, q, auditCreate, row, map[string]any{})
+	})
+	switch {
+	case db.ViolatedUnique(err) == nameKey:
+		return dbsqlc.Agent{}, errNameTaken(in.name)
+	case err != nil:
+		return dbsqlc.Agent{}, fmt.Errorf("insert saved agent: %w", err)
+	}
+	return row, nil
+}
+
+func (s *store) locked(ctx context.Context, id pgtype.UUID, verify verifyFunc, write func(q *dbsqlc.Queries, current dbsqlc.Agent) error) error {
+	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+		current, err := q.LockSavedAgent(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if err := verify(current); err != nil {
+			return err
+		}
+		return write(q, current)
+	})
+	var invalid *InvalidInputError
+	switch {
+	case errors.Is(err, ErrNotFound), errors.As(err, &invalid):
+		return err
+	case err != nil:
+		return fmt.Errorf("write saved agent: %w", err)
+	}
+	return nil
+}
+
+type change struct {
+	in      checked
+	changed []string
+}
+
+func (s *store) update(ctx context.Context, id pgtype.UUID, c change, verify verifyFunc) (dbsqlc.Agent, error) {
+	var row dbsqlc.Agent
+	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
+		in := c.in
+		var err error
+		row, err = q.UpdateSavedAgent(ctx, dbsqlc.UpdateSavedAgentParams{
+			ID: id, Name: in.name, Instructions: in.instructions, DatasourceUids: in.datasources, FolderIds: in.folders,
+			Tools: in.tools, TellUserIds: in.tellUsers, TellTeamIds: in.tellTeams, Model: text(in.model), Effort: text(in.effort),
+			CostCapUsd: in.costCap,
+		})
+		if err != nil {
+			return err
+		}
+		return record(ctx, q, auditUpdate, row, map[string]any{"changed": c.changed, "from_name": current.Name})
+	})
+	if db.ViolatedUnique(err) == nameKey {
+		return dbsqlc.Agent{}, errNameTaken(c.in.name)
+	}
+	return row, err
+}
+
+func (s *store) setState(ctx context.Context, id pgtype.UUID, to State, action audit.Action, verify verifyFunc) (dbsqlc.Agent, error) {
+	var row dbsqlc.Agent
+	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, _ dbsqlc.Agent) error {
+		var err error
+		if row, err = q.SetSavedAgentState(ctx, dbsqlc.SetSavedAgentStateParams{ID: id, State: string(to)}); err != nil {
+			return err
+		}
+		return record(ctx, q, action, row, map[string]any{})
+	})
+	return row, err
+}
+
+func (s *store) delete(ctx context.Context, id pgtype.UUID, verify verifyFunc) (dbsqlc.Agent, error) {
+	var gone dbsqlc.Agent
+	err := s.locked(ctx, id, verify, func(q *dbsqlc.Queries, current dbsqlc.Agent) error {
+		gone = current
+		if _, err := q.DeleteSavedAgent(ctx, id); err != nil {
+			return err
+		}
+		return record(ctx, q, auditDelete, current, map[string]any{})
+	})
+	return gone, err
+}
+
+func (s *store) setObservation(ctx context.Context, id, observation pgtype.UUID) (dbsqlc.Agent, error) {
+	row, err := s.db.Queries().SetSavedAgentObservation(ctx, dbsqlc.SetSavedAgentObservationParams{ID: id, ObservationID: observation})
+	if err != nil {
+		return dbsqlc.Agent{}, fmt.Errorf("attach the observation to the saved agent: %w", err)
+	}
+	return row, nil
+}

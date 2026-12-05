@@ -1,0 +1,363 @@
+package studio
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/audit"
+	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/folders"
+	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/lifecycle"
+	"github.com/slashobserve/slashobserve/internal/observations"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+type Observations interface {
+	Create(ctx context.Context, by auth.Principal, in observations.CreateInput) (observations.Observation, error)
+	Update(ctx context.Context, by auth.Principal, id pgtype.UUID, in observations.UpdateInput) (observations.Observation, error)
+	Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error
+	Access(ctx context.Context, by auth.Principal, id pgtype.UUID) (observations.Placement, error)
+}
+
+type Tools interface {
+	Check(ctx context.Context, owner auth.Principal, names []string) error
+}
+
+type Principals interface {
+	Principal(ctx context.Context, kind auth.PrincipalKind, id string) (auth.Principal, error)
+}
+
+type Config struct {
+	DB                 *db.DB
+	Access             *folders.Access
+	Observations       Observations
+	Tools              Tools
+	Principals         Principals
+	DatasourceReadable revisions.DatasourceReadable
+	Choice             func(model, effort *string) error
+	Logger             *slog.Logger
+}
+
+type Service struct {
+	store *store
+	Config
+}
+
+func New(cfg Config) *Service {
+	return &Service{store: &store{db: cfg.DB}, Config: cfg}
+}
+
+func isOwner(by auth.Principal, row dbsqlc.Agent) bool {
+	return string(by.Kind) == row.OwnerKind && by.ID == row.OwnerID.String()
+}
+
+func capabilities(by auth.Principal, row dbsqlc.Agent) func(lifecycle.Who) bool {
+	return func(w lifecycle.Who) bool {
+		switch w {
+		case lifecycle.Requester:
+			return isOwner(by, row)
+		case lifecycle.Admin:
+			return by.Role == auth.RoleAdmin
+		case lifecycle.Editor:
+			return by.Role.AtLeast(auth.RoleEditor)
+		}
+		return false
+	}
+}
+
+func permit(by auth.Principal, row dbsqlc.Agent, a Action) error {
+	allowed := capabilities(by, row)
+	from := State(row.State)
+	if mv, found := Machine.Find(from, a); found {
+		for _, w := range mv.Who {
+			if w != lifecycle.System && allowed(w) {
+				return nil
+			}
+		}
+	}
+	refusal := Machine.Refuse(from, a, allowed)
+	if len(refusal.Allowed) == 0 {
+		return folders.ErrForbidden
+	}
+	return refusal
+}
+
+func (s *Service) visible(ctx context.Context, by auth.Principal, row dbsqlc.Agent) bool {
+	if isOwner(by, row) || by.Role == auth.RoleAdmin {
+		return true
+	}
+	if !row.ObservationID.Valid {
+		return false
+	}
+	placed, err := s.Observations.Access(ctx, by, row.ObservationID)
+	return err == nil && placed.Abilities.View
+}
+
+func (s *Service) open(ctx context.Context, by auth.Principal, id pgtype.UUID) (dbsqlc.Agent, error) {
+	row, err := s.store.get(ctx, id)
+	if err != nil {
+		return dbsqlc.Agent{}, err
+	}
+	if !s.visible(ctx, by, row) {
+		return dbsqlc.Agent{}, ErrNotFound
+	}
+	return row, nil
+}
+
+func (s *Service) ownerOf(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (auth.Principal, error) {
+	if isOwner(by, row) {
+		return by, nil
+	}
+	return s.Principals.Principal(ctx, auth.PrincipalKind(row.OwnerKind), row.OwnerID.String())
+}
+
+func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Agent, error) {
+	if !by.Role.AtLeast(auth.RoleEditor) {
+		return Agent{}, folders.ErrForbidden
+	}
+	checked, err := clean(in)
+	if err != nil {
+		return Agent{}, err
+	}
+	if err := s.checkAll(ctx, by, checked, true, true, true); err != nil {
+		return Agent{}, err
+	}
+	taken, err := s.store.nameTaken(ctx, checked.name, pgtype.UUID{})
+	switch {
+	case err != nil:
+		return Agent{}, err
+	case taken:
+		return Agent{}, errNameTaken(checked.name)
+	}
+	observation, err := s.Observations.Create(ctx, by, observations.CreateInput{Title: checked.name})
+	if err != nil {
+		return Agent{}, err
+	}
+	var observationID pgtype.UUID
+	if err := observationID.Scan(observation.ID); err != nil {
+		return Agent{}, err
+	}
+	row, err := s.store.insert(ctx, by, checked, observationID)
+	if err != nil {
+		if gone := s.Observations.Delete(ctx, by, observationID); gone != nil {
+			s.Logger.WarnContext(ctx, "observation of a saved agent that was not created could not be deleted",
+				slog.String("observation_id", observation.ID), slog.Any("error", gone))
+		}
+		return Agent{}, err
+	}
+	s.Logger.InfoContext(ctx, "saved agent created", slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()))
+	return s.one(ctx, by, row)
+}
+
+func (s *Service) checkAll(ctx context.Context, owner auth.Principal, in checked, scope, tools, choice bool) error {
+	if scope {
+		if err := s.checkScope(ctx, owner, in.datasources, in.folders); err != nil {
+			return err
+		}
+	}
+	if tools {
+		if err := s.checkTools(ctx, owner, in.tools); err != nil {
+			return err
+		}
+	}
+	if choice {
+		return s.checkChoice(in.model, in.effort)
+	}
+	return nil
+}
+
+func (s *Service) checkChoice(model, effort *string) error {
+	if model == nil && effort == nil {
+		return nil
+	}
+	err := s.Choice(model, effort)
+	if code, ok := revisions.ChoiceCode(err); ok {
+		return &InvalidInputError{Code: code, Message: err.Error(), Cause: err}
+	}
+	return err
+}
+
+func (s *Service) checkTools(ctx context.Context, owner auth.Principal, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	if err := s.Tools.Check(ctx, owner, names); err != nil {
+		return &InvalidInputError{Code: CodeToolNotAllow, Message: err.Error(), Cause: err}
+	}
+	return nil
+}
+
+func (s *Service) checkScope(ctx context.Context, owner auth.Principal, datasources []string, folderIDs []pgtype.UUID) error {
+	for _, uid := range datasources {
+		if !s.DatasourceReadable(ctx, owner, uid) {
+			return &InvalidInputError{Code: CodeScopeNotRead, Message: "datasource " + uid + " does not exist or its owner cannot read it"}
+		}
+	}
+	if len(folderIDs) == 0 {
+		return nil
+	}
+	levels, err := s.Access.Levels(ctx, owner)
+	if err != nil && !errors.Is(err, folders.ErrForbidden) {
+		return err
+	}
+	for _, id := range folderIDs {
+		if !levels.Of(id).View {
+			return &InvalidInputError{Code: CodeScopeNotRead, Message: "folder " + id.String() + " does not exist or its owner cannot read it"}
+		}
+	}
+	return nil
+}
+
+func (s *Service) Get(ctx context.Context, by auth.Principal, id pgtype.UUID) (Agent, error) {
+	row, err := s.open(ctx, by, id)
+	if err != nil {
+		return Agent{}, err
+	}
+	return s.one(ctx, by, row)
+}
+
+func (s *Service) List(ctx context.Context, by auth.Principal, filter ListFilter, limit int, cursor string) ([]Agent, string, error) {
+	after, ok := httpapi.DecodeTimeCursor(cursor)
+	if !ok || !filter.valid() {
+		return nil, "", ErrInvalidCursor
+	}
+	levels, err := s.Access.Levels(ctx, by)
+	if err != nil && !errors.Is(err, folders.ErrForbidden) {
+		return nil, "", err
+	}
+	rows, err := s.store.list(ctx, by, by.Role == auth.RoleAdmin, levels.Visible(), filter.State, after, limit+1)
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[limit-1]
+		next = httpapi.EncodeTimeCursor(last.UpdatedAt.Time, last.ID.String())
+	}
+	out, err := s.render(ctx, by, rows)
+	return out, next, err
+}
+
+func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID, patch Patch) (Agent, error) {
+	if patch.empty() {
+		return Agent{}, ErrNothingChanged
+	}
+	row, err := s.open(ctx, by, id)
+	if err != nil {
+		return Agent{}, err
+	}
+	if err := permit(by, row, ActionUpdate); err != nil {
+		return Agent{}, err
+	}
+	merged, changed := merge(row, patch)
+	checked, err := clean(merged)
+	if err != nil {
+		return Agent{}, err
+	}
+	if err := s.recheck(ctx, by, row, checked, changed); err != nil {
+		return Agent{}, err
+	}
+	updated, err := s.store.update(ctx, id, change{in: checked, changed: changed}, func(current dbsqlc.Agent) error {
+		return permit(by, current, ActionUpdate)
+	})
+	if err != nil {
+		return Agent{}, err
+	}
+	if updated.Name != row.Name {
+		s.rename(ctx, by, updated)
+	}
+	s.Logger.InfoContext(ctx, "saved agent updated", slog.String("actor_id", by.ID), slog.String("saved_agent_id", id.String()))
+	return s.one(ctx, by, updated)
+}
+
+func (s *Service) recheck(ctx context.Context, by auth.Principal, row dbsqlc.Agent, in checked, changed []string) error {
+	scope := slices.Contains(changed, "datasource_uids") || slices.Contains(changed, "folder_ids")
+	tools := slices.Contains(changed, "tools")
+	choice := slices.Contains(changed, "model") || slices.Contains(changed, "effort")
+	if row.Name != in.name {
+		taken, err := s.store.nameTaken(ctx, in.name, row.ID)
+		switch {
+		case err != nil:
+			return err
+		case taken:
+			return errNameTaken(in.name)
+		}
+	}
+	if !scope && !tools && !choice {
+		return nil
+	}
+	owner, err := s.ownerOf(ctx, by, row)
+	if err != nil {
+		return &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone, so its scope and tools cannot be checked", Cause: err}
+	}
+	return s.checkAll(ctx, owner, in, scope, tools, choice)
+}
+
+func (s *Service) rename(ctx context.Context, by auth.Principal, row dbsqlc.Agent) {
+	if !row.ObservationID.Valid {
+		return
+	}
+	title := row.Name
+	if _, err := s.Observations.Update(ctx, by, row.ObservationID, observations.UpdateInput{Title: &title}); err != nil {
+		s.Logger.WarnContext(ctx, "observation of a renamed saved agent kept its old title",
+			slog.String("saved_agent_id", row.ID.String()), slog.Any("error", err))
+	}
+}
+
+func (s *Service) Pause(ctx context.Context, by auth.Principal, id pgtype.UUID) (Agent, error) {
+	return s.move(ctx, by, id, ActionPause, StatePaused, auditPause)
+}
+
+func (s *Service) Resume(ctx context.Context, by auth.Principal, id pgtype.UUID) (Agent, error) {
+	row, err := s.open(ctx, by, id)
+	if err != nil {
+		return Agent{}, err
+	}
+	if err := permit(by, row, ActionResume); err != nil {
+		return Agent{}, err
+	}
+	if err := s.stillReadable(ctx, by, row); err != nil {
+		return Agent{}, err
+	}
+	return s.move(ctx, by, id, ActionResume, StateActive, auditResume)
+}
+
+func (s *Service) stillReadable(ctx context.Context, by auth.Principal, row dbsqlc.Agent) error {
+	owner, err := s.ownerOf(ctx, by, row)
+	if err != nil {
+		return &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone", Cause: err}
+	}
+	return s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds)
+}
+
+func (s *Service) move(ctx context.Context, by auth.Principal, id pgtype.UUID, a Action, to State, event audit.Action) (Agent, error) {
+	if _, err := s.open(ctx, by, id); err != nil {
+		return Agent{}, err
+	}
+	row, err := s.store.setState(ctx, id, to, event, func(current dbsqlc.Agent) error { return permit(by, current, a) })
+	if err != nil {
+		return Agent{}, err
+	}
+	s.Logger.InfoContext(ctx, "saved agent state changed",
+		slog.String("actor_id", by.ID), slog.String("saved_agent_id", id.String()), slog.String("state", row.State))
+	return s.one(ctx, by, row)
+}
+
+func (s *Service) Delete(ctx context.Context, by auth.Principal, id pgtype.UUID) error {
+	if _, err := s.open(ctx, by, id); err != nil {
+		return err
+	}
+	if _, err := s.store.delete(ctx, id, func(current dbsqlc.Agent) error { return permit(by, current, ActionDelete) }); err != nil {
+		return err
+	}
+	s.Logger.InfoContext(ctx, "saved agent deleted", slog.String("actor_id", by.ID), slog.String("saved_agent_id", id.String()))
+	return nil
+}
