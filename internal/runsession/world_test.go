@@ -23,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
@@ -193,7 +194,7 @@ func newWorld(t *testing.T, edit func(*Config)) *world {
 	}
 	dashes := &fakeDashboards{latest: map[pgtype.UUID]int{}}
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithSpecs(dashes))
-	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger})
+	cl := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger})
 	builds := &fakeBuilds{}
 	c := Config{DB: d.DB, Runs: runs, Claims: cl, Builds: builds, Dashboards: dashes, Statuses: fakeStatuses{}, Datasources: fakeDatasources{}, Steps: revisions.NewSteps(d.DB, logger), Logger: logger}
 	if edit != nil {

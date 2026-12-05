@@ -400,6 +400,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
 	ctx = workspace.With(ctx, ws)
+	served := workspace.NewServed(ws)
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
@@ -462,7 +463,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
 	findingURL := savedFindingURL(cfg.PublicURL)
-	liveText := livetext.New(database, database.Listen, logger)
+	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{
 		DashboardURL:       func(id, title string) string { return links.Dashboard(cfg.PublicURL, id, title) },
 		ObservationURL:     func(id string) string { return links.Observation(cfg.PublicURL, id) },
@@ -500,7 +501,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
-		DB: database, Runs: revisionsService, Listen: database.Listen, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
+		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
 		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), RunTimeout: cfg.Agent.RunTimeout, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
@@ -555,7 +556,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 	})
 
-	broker := events.NewBroker(database.Listen, logger)
+	broker := events.NewBroker(database.Listen, logger, served)
 	go broker.Run(ctx)
 	stopClaims := startBackground(ctx, "claim listener", claimsService.Run, logger)
 	defer stopClaims()
@@ -572,15 +573,15 @@ func Run(ctx context.Context, set extension.Set) error {
 	}
 	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
-	jobs.Register(healthJob, time.Hour, healthService.Run)
-	jobs.Register("activity_prune", time.Hour, activity.PruneJob(database, cfg.ActivityRetention))
+	jobs.Register(healthJob, time.Hour, scheduler.PerWorkspace(served, healthService.Run))
+	jobs.Register("activity_prune", time.Hour, scheduler.PerWorkspace(served, activity.PruneJob(database, cfg.ActivityRetention)))
 	jobs.Register("audit_partitions", 24*time.Hour, recorder.PartitionJob())
 	stopAuditExport := registerAuditExport(ctx, jobs, cfg.AuditExport, auditReader, database, auditMetrics, logger)
 	defer stopAuditExport()
-	jobs.Register("webhook_deliveries_prune", time.Hour, webhooks.PruneJob(database))
-	jobs.Register("oauth_prune", time.Hour, mcpauth.PruneJob(database))
-	jobs.Register("run_tokens_prune", time.Hour, claims.PruneJob(database))
-	jobs.Register("agent_requests_sweep", time.Minute, revisionsService.Sweep)
+	jobs.Register("webhook_deliveries_prune", time.Hour, scheduler.PerWorkspace(served, webhooks.PruneJob(database)))
+	jobs.Register("oauth_prune", time.Hour, scheduler.PerWorkspace(served, mcpauth.PruneJob(database)))
+	jobs.Register("run_tokens_prune", time.Hour, scheduler.PerWorkspace(served, claims.PruneJob(database)))
+	jobs.Register("agent_requests_sweep", time.Minute, scheduler.PerWorkspace(served, revisionsService.Sweep))
 	if err := registerJobs(jobs, parts.Jobs); err != nil {
 		return err
 	}
@@ -613,7 +614,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	datasourceAdmin := datasourceadmin.New(datasourceadmin.Deps{
 		DB: database, Registry: registry, Slots: slots, Key: sealed.Key(cfg.SecretKey.Reveal()),
-		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Logger: logger,
+		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Logger: logger,
 	})
 	if err := datasourceAdmin.Load(ctx); err != nil {
 		return withheld("datasources_load_failed", err)
@@ -640,7 +641,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	stopWebhooks := startBackground(ctx, "webhook worker", webhooks.NewWorker(webhooks.WorkerDeps{
 		DB: database, Activity: activityStore, Principals: authService, Sender: egressClient, Key: sealed.Key(cfg.SecretKey.Reveal()),
-		Followers: broker, InstanceID: serverID, Logger: logger,
+		Followers: broker, Served: served, InstanceID: serverID, Logger: logger,
 	}).Run, logger)
 	defer stopWebhooks()
 
@@ -1188,18 +1189,16 @@ func addAuditDatasource(registry *datasource.Registry, slots *queryproxy.Slots, 
 	if err := registry.AddBuiltIn(in); err != nil {
 		return fmt.Errorf("the audit datasource needs the uid %q, which the datasources file already uses: %w", auditsource.UID, err)
 	}
-	slots.SetTotal(auditsource.UID, auditsource.MaxConcurrentQueries)
+	slots.SetOwnedTotal(auditsource.UID, auditsource.MaxConcurrentQueries)
 	return nil
 }
 
 func slotUsage(slots *queryproxy.Slots) []metrics.SlotUsage {
-	usage := slots.Usage()
-	out := make([]metrics.SlotUsage, 0, len(usage))
-	for _, u := range usage {
-		if u.Datasource == auditsource.UID {
-			continue
+	var out []metrics.SlotUsage
+	for _, u := range slots.UsageOfEveryWorkspace() {
+		if u.Datasource != auditsource.UID {
+			out = append(out, metrics.SlotUsage{Datasource: u.Datasource, InUse: u.InUse, Limit: u.Limit})
 		}
-		out = append(out, metrics.SlotUsage{Datasource: u.Datasource, InUse: u.InUse, Limit: u.Limit})
 	}
 	return out
 }

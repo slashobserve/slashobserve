@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -36,28 +37,34 @@ type entry struct {
 }
 
 type message struct {
-	Run     string `json:"run"`
-	Attempt int    `json:"attempt"`
-	Text    string `json:"text"`
+	Workspace string `json:"workspace,omitempty"`
+	Run       string `json:"run"`
+	Attempt   int    `json:"attempt"`
+	Text      string `json:"text"`
+}
+
+type texts struct {
+	mu   sync.Mutex
+	runs map[string]*entry
 }
 
 type Store struct {
 	db     *db.DB
 	listen events.Listener
+	served *workspace.Served
 	logger *slog.Logger
 	now    func() time.Time
 
-	mu   sync.Mutex
-	runs map[string]*entry
+	texts *workspace.Keyed[*texts]
 }
 
-func New(database *db.DB, listen events.Listener, logger *slog.Logger) *Store {
-	return &Store{db: database, listen: listen, logger: logger, now: time.Now, runs: map[string]*entry{}}
+func New(database *db.DB, listen events.Listener, logger *slog.Logger, served *workspace.Served) *Store {
+	return &Store{db: database, listen: listen, served: served, logger: logger, now: time.Now, texts: workspace.NewKeyed(func() *texts { return &texts{runs: map[string]*entry{}} })}
 }
 
 func (s *Store) Append(ctx context.Context, runID string, attempt int, text string) error {
 	for _, chunk := range chunks(clean(text)) {
-		payload, err := encode(message{Run: runID, Attempt: attempt, Text: chunk})
+		payload, err := encode(message{Workspace: workspace.Field(ctx), Run: runID, Attempt: attempt, Text: chunk})
 		if err != nil {
 			return err
 		}
@@ -72,7 +79,7 @@ func (s *Store) Run(ctx context.Context) {
 	backoff := listenBackoff
 	for ctx.Err() == nil {
 		established := false
-		err := s.listen(ctx, Channel, func() { established = true }, s.apply)
+		err := s.listen(ctx, Channel, func() { established = true }, func(payload string) { s.apply(ctx, payload) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -89,31 +96,37 @@ func (s *Store) Run(ctx context.Context) {
 	}
 }
 
-func (s *Store) Text(runID string, attempt int) (string, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	kept, ok := s.runs[runID]
+func (s *Store) Text(ctx context.Context, runID string, attempt int) (string, bool) {
+	t := s.texts.For(ctx)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	kept, ok := t.runs[runID]
 	if !ok || kept.attempt != attempt {
 		return "", false
 	}
 	return kept.text, true
 }
 
-func (s *Store) apply(payload string) {
+func (s *Store) apply(ctx context.Context, payload string) {
 	var msg message
 	if err := json.Unmarshal([]byte(payload), &msg); err != nil || msg.Run == "" {
 		s.logger.Debug("live text payload dropped")
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	ctx, ok := s.served.Admit(ctx, s.logger, Channel, msg.Workspace)
+	if !ok {
+		return
+	}
+	t := s.texts.For(ctx)
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	now := s.now()
-	s.dropExpired(now)
-	kept, ok := s.runs[msg.Run]
+	t.dropExpired(now)
+	kept, ok := t.runs[msg.Run]
 	switch {
 	case !ok:
-		s.makeRoom()
-		s.runs[msg.Run] = &entry{attempt: msg.Attempt, text: tail(msg.Text), touched: now}
+		t.makeRoom()
+		t.runs[msg.Run] = &entry{attempt: msg.Attempt, text: tail(msg.Text), touched: now}
 	case msg.Attempt > kept.attempt:
 		*kept = entry{attempt: msg.Attempt, text: tail(msg.Text), touched: now}
 	case msg.Attempt == kept.attempt:
@@ -122,24 +135,24 @@ func (s *Store) apply(payload string) {
 	}
 }
 
-func (s *Store) dropExpired(now time.Time) {
-	for id, kept := range s.runs {
+func (t *texts) dropExpired(now time.Time) {
+	for id, kept := range t.runs {
 		if now.Sub(kept.touched) >= entryTTL {
-			delete(s.runs, id)
+			delete(t.runs, id)
 		}
 	}
 }
 
-func (s *Store) makeRoom() {
-	for len(s.runs) >= maxEntries {
+func (t *texts) makeRoom() {
+	for len(t.runs) >= maxEntries {
 		oldestID := ""
 		var oldest time.Time
-		for id, kept := range s.runs {
+		for id, kept := range t.runs {
 			if oldestID == "" || kept.touched.Before(oldest) {
 				oldestID, oldest = id, kept.touched
 			}
 		}
-		delete(s.runs, oldestID)
+		delete(t.runs, oldestID)
 	}
 }
 

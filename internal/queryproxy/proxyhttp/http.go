@@ -628,7 +628,7 @@ func (h *Handler) variableOptions(ctx context.Context, v loadedVersion, cached *
 	if err := h.runner.CheckVariableAccess(ctx, d, name, selections); err != nil {
 		return valuesEntry{}, false, err
 	}
-	key := valuesKey(h.registry.Generation(), cached.id, cached.version, name, rng.From, rng.To, selections, scope)
+	key := valuesKey(h.registry.Generation(ctx), cached.id, cached.version, name, rng.From, rng.To, selections, scope)
 	if entry, _, ok := h.caches.values.Get(key); ok {
 		return entry, true, nil
 	}
@@ -749,7 +749,7 @@ func (h *Handler) loaded(d *spec.Dashboard) loadedVersion {
 }
 
 func (h *Handler) readable(ctx context.Context, v loadedVersion) bool {
-	return datasource.ReadsRestricted(ctx) || !h.runner.UsesRestricted(v.dashboard)
+	return datasource.ReadsRestricted(ctx) || !h.runner.UsesRestricted(ctx, v.dashboard)
 }
 
 func failureAttrs(err error) []any {

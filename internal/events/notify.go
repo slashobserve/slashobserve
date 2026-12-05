@@ -7,17 +7,19 @@ import (
 	"fmt"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 var errEmptyNotice = errors.New("notification carries neither a sequence nor a live event")
 
 type notice struct {
-	Seq int64 `json:"seq,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
+	Seq       int64  `json:"seq,omitempty"`
 	*Event
 }
 
 func Notify(ctx context.Context, q *dbsqlc.Queries, seq int64, live *Event) error {
-	n := notice{Event: live}
+	n := notice{Workspace: workspace.Field(ctx), Event: live}
 	if seq > 0 {
 		n.Seq = seq
 	}

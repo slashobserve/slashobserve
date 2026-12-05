@@ -97,7 +97,7 @@ func (s *Service) login(c *gin.Context) {
 		return
 	}
 
-	if !s.loginLimit.Allow(loginAddress(c)) {
+	if !s.loginLimit.Allow(c.Request.Context(), loginAddress(c)) {
 		refuseLogin(c, "too_many_sign_ins")
 		return
 	}

@@ -297,7 +297,7 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, dashboardID pgt
 	if err != nil {
 		return Created{}, err
 	}
-	return Created{Link: judged(link, false, s.dashboardReason(d), s.now()), Token: token, URL: links.Public(s.publicURL, token)}, nil
+	return Created{Link: judged(link, false, s.dashboardReason(ctx, d), s.now()), Token: token, URL: links.Public(s.publicURL, token)}, nil
 }
 
 func (s *Service) insertLink(ctx context.Context, by auth.Principal, params dbsqlc.CreatePublicLinkParams) (dbsqlc.CreatePublicLinkRow, error) {
@@ -344,7 +344,7 @@ func (s *Service) List(ctx context.Context, by auth.Principal, dashboardID pgtyp
 	if err != nil {
 		return nil, err
 	}
-	hidden := s.dashboardReason(d)
+	hidden := s.dashboardReason(ctx, d)
 	rows, err := s.db.Queries().ListPublicLinks(ctx, dbsqlc.ListPublicLinksParams{DashboardID: dashboardID, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}})
 	if err != nil {
 		return nil, err
@@ -415,7 +415,7 @@ func (s *Service) View(ctx context.Context, token string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	if s.dashboardReason(d) != "" {
+	if s.dashboardReason(ctx, d) != "" {
 		return View{}, ErrNotFound
 	}
 	shown, err := publicSpec(d)
@@ -442,11 +442,11 @@ func linkReason(expiresAt *time.Time, adminsOnlyFolder bool, now time.Time) stri
 	return ""
 }
 
-func (s *Service) dashboardReason(latest *spec.Dashboard) string {
+func (s *Service) dashboardReason(ctx context.Context, latest *spec.Dashboard) string {
 	switch {
 	case queryproxy.DashboardUsesUser(latest):
 		return reasonUserScoped
-	case queryproxy.DashboardUsesRestricted(latest, s.registry):
+	case queryproxy.DashboardUsesRestricted(ctx, latest, s.registry):
 		return reasonRestrictedDatasource
 	}
 	return ""

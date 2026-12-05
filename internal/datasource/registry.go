@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
 
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -87,16 +89,27 @@ func statusFor(in Instance) Status {
 
 type Registry struct {
 	logger *slog.Logger
-	group  singleflight.Group
+	now    func() time.Time
+
+	generations atomic.Uint64
+
+	ownedMu sync.RWMutex
+	owned   map[string]Instance
+
+	spaces *workspace.Keyed[*space]
+}
+
+type space struct {
+	reg   *Registry
+	group singleflight.Group
 
 	instancesMu sync.RWMutex
 	instances   map[string]Instance
-	generations uint64
+	generation  uint64
 	retired     map[*retired]struct{}
 
 	mu     sync.Mutex
 	cached map[string]cacheEntry
-	now    func() time.Time
 }
 
 type retired struct {
@@ -115,22 +128,23 @@ func NewRegistry(logger *slog.Logger, instances ...Instance) (*Registry, error) 
 		logger = slog.Default()
 	}
 	r := &Registry{
-		logger:    logger,
-		instances: make(map[string]Instance, len(instances)),
-		cached:    make(map[string]cacheEntry, len(instances)),
-		retired:   map[*retired]struct{}{},
-		now:       time.Now,
+		logger: logger,
+		now:    time.Now,
+		owned:  make(map[string]Instance, len(instances)),
 	}
+	r.spaces = workspace.NewKeyed(func() *space {
+		return &space{reg: r, instances: map[string]Instance{}, retired: map[*retired]struct{}{}, cached: map[string]cacheEntry{}}
+	})
 	for _, in := range instances {
 		in, err := normalized(in)
 		if err != nil {
 			return nil, err
 		}
-		if _, dup := r.instances[in.UID]; dup {
+		if _, dup := r.owned[in.UID]; dup {
 			return nil, fmt.Errorf("duplicate datasource uid %q", in.UID)
 		}
-		in.generation = r.nextGenerationLocked()
-		r.instances[in.UID] = in
+		in.generation = r.generations.Add(1)
+		r.owned[in.UID] = in
 	}
 	return r, nil
 }
@@ -161,6 +175,13 @@ func normalized(in Instance) (Instance, error) {
 	return in, nil
 }
 
+func (r *Registry) ownedInstance(uid string) (Instance, bool) {
+	r.ownedMu.RLock()
+	defer r.ownedMu.RUnlock()
+	in, ok := r.owned[uid]
+	return in, ok
+}
+
 func (r *Registry) AddBuiltIn(in Instance) error {
 	in.Audience = AudienceAdmins
 	in.Source = SourceBuiltin
@@ -168,87 +189,110 @@ func (r *Registry) AddBuiltIn(in Instance) error {
 	if err != nil {
 		return err
 	}
-	r.instancesMu.Lock()
-	defer r.instancesMu.Unlock()
-	if _, dup := r.instances[in.UID]; dup {
+	r.ownedMu.Lock()
+	defer r.ownedMu.Unlock()
+	_, taken := r.owned[in.UID]
+	r.spaces.Each(func(sp *space) {
+		sp.instancesMu.RLock()
+		defer sp.instancesMu.RUnlock()
+		if _, dup := sp.instances[in.UID]; dup {
+			taken = true
+		}
+	})
+	if taken {
 		return fmt.Errorf("duplicate datasource uid %q", in.UID)
 	}
-	in.generation = r.nextGenerationLocked()
-	r.instances[in.UID] = in
+	in.generation = r.generations.Add(1)
+	r.owned[in.UID] = in
 	return nil
 }
 
-func (r *Registry) Put(in Instance) error {
+func (r *Registry) Put(ctx context.Context, in Instance) error {
 	in.Source = SourceApp
 	in, err := normalized(in)
 	if err != nil {
 		return err
 	}
-	r.instancesMu.Lock()
-	old, exists := r.instances[in.UID]
-	if exists && old.Source != SourceApp {
-		r.instancesMu.Unlock()
+	sp := r.spaces.For(ctx)
+	r.ownedMu.RLock()
+	if _, owned := r.owned[in.UID]; owned {
+		r.ownedMu.RUnlock()
 		return ErrServerOwned
 	}
-	in.generation = r.nextGenerationLocked()
-	r.instances[in.UID] = in
-	r.instancesMu.Unlock()
-	r.dropCached(in.UID)
+	sp.instancesMu.Lock()
+	old, exists := sp.instances[in.UID]
+	in.generation = r.generations.Add(1)
+	sp.generation = in.generation
+	sp.instances[in.UID] = in
+	sp.instancesMu.Unlock()
+	r.ownedMu.RUnlock()
+	sp.dropCached(in.UID)
 	if exists {
-		r.retire(old.Datasource)
+		sp.retire(old.Datasource)
 	}
 	return nil
 }
 
-func (r *Registry) nextGenerationLocked() uint64 {
-	r.generations++
-	return r.generations
+func (r *Registry) Generation(ctx context.Context) uint64 {
+	sp := r.spaces.For(ctx)
+	sp.instancesMu.RLock()
+	latest := sp.generation
+	sp.instancesMu.RUnlock()
+	r.ownedMu.RLock()
+	defer r.ownedMu.RUnlock()
+	for _, in := range r.owned {
+		latest = max(latest, in.generation)
+	}
+	return latest
 }
 
-func (r *Registry) Generation() uint64 {
-	r.instancesMu.RLock()
-	defer r.instancesMu.RUnlock()
-	return r.generations
+func (sp *space) instance(uid string) (Instance, bool) {
+	sp.instancesMu.RLock()
+	in, ok := sp.instances[uid]
+	sp.instancesMu.RUnlock()
+	if ok {
+		return in, true
+	}
+	return sp.reg.ownedInstance(uid)
 }
 
-func (r *Registry) current(in Instance) bool {
-	r.instancesMu.RLock()
-	defer r.instancesMu.RUnlock()
-	latest, ok := r.instances[in.UID]
+func (sp *space) current(in Instance) bool {
+	latest, ok := sp.instance(in.UID)
 	return ok && latest.generation == in.generation
 }
 
-func (r *Registry) Remove(uid string) bool {
-	r.instancesMu.Lock()
-	old, exists := r.instances[uid]
-	if !exists || old.Source != SourceApp {
-		r.instancesMu.Unlock()
+func (r *Registry) Remove(ctx context.Context, uid string) bool {
+	sp := r.spaces.For(ctx)
+	sp.instancesMu.Lock()
+	old, exists := sp.instances[uid]
+	if !exists {
+		sp.instancesMu.Unlock()
 		return false
 	}
-	delete(r.instances, uid)
-	r.instancesMu.Unlock()
-	r.dropCached(uid)
-	r.retire(old.Datasource)
+	delete(sp.instances, uid)
+	sp.instancesMu.Unlock()
+	sp.dropCached(uid)
+	sp.retire(old.Datasource)
 	return true
 }
 
-func (r *Registry) dropCached(uid string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.cached, uid)
+func (sp *space) dropCached(uid string) {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	delete(sp.cached, uid)
 }
 
-func (r *Registry) retire(ds Datasource) {
+func (sp *space) retire(ds Datasource) {
 	entry := &retired{datasource: ds}
-	r.instancesMu.Lock()
+	sp.instancesMu.Lock()
 	entry.timer = time.AfterFunc(closeGrace, func() {
-		r.instancesMu.Lock()
-		delete(r.retired, entry)
-		r.instancesMu.Unlock()
+		sp.instancesMu.Lock()
+		delete(sp.retired, entry)
+		sp.instancesMu.Unlock()
 		_ = ds.Close()
 	})
-	r.retired[entry] = struct{}{}
-	r.instancesMu.Unlock()
+	sp.retired[entry] = struct{}{}
+	sp.instancesMu.Unlock()
 }
 
 func (r *Registry) For(ctx context.Context, uid string) (Instance, error) {
@@ -265,9 +309,7 @@ func (r *Registry) Describe(ctx context.Context, uid string) (Instance, error) {
 	if !ok {
 		return Instance{}, ErrNoAccess
 	}
-	r.instancesMu.RLock()
-	in, ok := r.instances[uid]
-	r.instancesMu.RUnlock()
+	in, ok := r.spaces.For(ctx).instance(uid)
 	if !ok {
 		return Instance{}, ErrNotVisible
 	}
@@ -283,51 +325,55 @@ func (r *Registry) Visible(ctx context.Context) []Instance {
 	if !ok {
 		return nil
 	}
-	return slices.DeleteFunc(r.all(), func(in Instance) bool { return !access.Reads(in.Audience) })
+	return slices.DeleteFunc(r.all(ctx), func(in Instance) bool { return !access.Reads(in.Audience) })
 }
 
 func (r *Registry) VisibleToEveryone(ctx context.Context) []Instance {
 	return slices.DeleteFunc(r.Visible(ctx), func(in Instance) bool { return in.Audience == AudienceAdmins })
 }
 
-func (r *Registry) AdminsOnly(uid string) bool {
-	r.instancesMu.RLock()
-	defer r.instancesMu.RUnlock()
-	return r.instances[uid].Audience == AudienceAdmins
+func (r *Registry) AdminsOnly(ctx context.Context, uid string) bool {
+	in, _ := r.spaces.For(ctx).instance(uid)
+	return in.Audience == AudienceAdmins
 }
 
-func (r *Registry) AdminsOnlyUIDs() []string {
-	r.instancesMu.RLock()
-	defer r.instancesMu.RUnlock()
+func (r *Registry) AdminsOnlyUIDs(ctx context.Context) []string {
 	var uids []string
-	for uid, in := range r.instances {
+	for _, in := range r.all(ctx) {
 		if in.Audience == AudienceAdmins {
-			uids = append(uids, uid)
+			uids = append(uids, in.UID)
 		}
 	}
-	slices.Sort(uids)
 	return uids
 }
 
-func (r *Registry) all() []Instance {
-	r.instancesMu.RLock()
-	out := make([]Instance, 0, len(r.instances))
-	for _, in := range r.instances {
+func (r *Registry) all(ctx context.Context) []Instance {
+	sp := r.spaces.For(ctx)
+	r.ownedMu.RLock()
+	out := make([]Instance, 0, len(r.owned))
+	for _, in := range r.owned {
 		in.GrafanaUIDs = slices.Clone(in.GrafanaUIDs)
 		out = append(out, in)
 	}
-	r.instancesMu.RUnlock()
+	r.ownedMu.RUnlock()
+	sp.instancesMu.RLock()
+	for _, in := range sp.instances {
+		in.GrafanaUIDs = slices.Clone(in.GrafanaUIDs)
+		out = append(out, in)
+	}
+	sp.instancesMu.RUnlock()
 	slices.SortFunc(out, func(a, b Instance) int { return strings.Compare(a.UID, b.UID) })
 	return out
 }
 
 func (r *Registry) Health(ctx context.Context) []Status {
 	list := r.Visible(ctx)
+	sp := r.spaces.For(ctx)
 	out := make([]Status, len(list))
 	var wg sync.WaitGroup
 	for i, in := range list {
 		wg.Go(func() {
-			out[i] = r.listed(ctx, in)
+			out[i] = sp.listed(ctx, in)
 		})
 	}
 	wg.Wait()
@@ -339,61 +385,76 @@ func (r *Registry) Recheck(ctx context.Context, uid string) (Status, bool) {
 	if err != nil {
 		return Status{}, false
 	}
-	return r.status(ctx, in, recheckInterval), true
+	return r.spaces.For(ctx).status(ctx, in, recheckInterval), true
 }
 
 func (r *Registry) Close() error {
 	var errs []error
-	for _, in := range r.all() {
+	r.ownedMu.RLock()
+	owned := slices.SortedFunc(maps.Values(r.owned), func(a, b Instance) int { return strings.Compare(a.UID, b.UID) })
+	r.ownedMu.RUnlock()
+	for _, in := range owned {
 		if err := in.Datasource.Close(); err != nil {
 			errs = append(errs, fmt.Errorf("close datasource %q: %w", in.UID, err))
 		}
 	}
-	r.instancesMu.Lock()
-	pending := slices.Collect(maps.Keys(r.retired))
-	clear(r.retired)
-	r.instancesMu.Unlock()
+	r.spaces.Each(func(sp *space) { errs = append(errs, sp.close()...) })
+	return errors.Join(errs...)
+}
+
+func (sp *space) close() []error {
+	var errs []error
+	sp.instancesMu.Lock()
+	stored := slices.SortedFunc(maps.Values(sp.instances), func(a, b Instance) int { return strings.Compare(a.UID, b.UID) })
+	pending := slices.Collect(maps.Keys(sp.retired))
+	clear(sp.retired)
+	sp.instancesMu.Unlock()
+	for _, in := range stored {
+		if err := in.Datasource.Close(); err != nil {
+			errs = append(errs, fmt.Errorf("close datasource %q: %w", in.UID, err))
+		}
+	}
 	for _, entry := range pending {
 		if entry.timer.Stop() {
 			_ = entry.datasource.Close()
 		}
 	}
-	return errors.Join(errs...)
+	return errs
 }
 
-func (r *Registry) listed(ctx context.Context, in Instance) Status {
-	if e, ok := r.entry(in.UID); ok && !e.status.Healthy {
-		if r.now().Sub(e.at) >= recheckInterval {
-			r.refreshInBackground(ctx, in)
+func (sp *space) listed(ctx context.Context, in Instance) Status {
+	if e, ok := sp.entry(in.UID); ok && !e.status.Healthy {
+		if sp.reg.now().Sub(e.at) >= recheckInterval {
+			sp.refreshInBackground(ctx, in)
 			e.status.HealthState = HealthRechecking
 		}
 		return e.status
 	}
-	return r.status(ctx, in, healthTTL)
+	return sp.status(ctx, in, healthTTL)
 }
 
-func (r *Registry) refreshInBackground(ctx context.Context, in Instance) {
-	r.group.DoChan(fmt.Sprintf("%s#%d", in.UID, in.generation), func() (any, error) {
-		return r.check(context.WithoutCancel(ctx), in), nil
+func (sp *space) refreshInBackground(ctx context.Context, in Instance) {
+	sp.group.DoChan(fmt.Sprintf("%s#%d", in.UID, in.generation), func() (any, error) {
+		return sp.check(context.WithoutCancel(ctx), in), nil
 	})
 }
 
-func (r *Registry) entry(uid string) (cacheEntry, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	e, ok := r.cached[uid]
+func (sp *space) entry(uid string) (cacheEntry, bool) {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	e, ok := sp.cached[uid]
 	return e, ok
 }
 
-func (r *Registry) status(ctx context.Context, in Instance, maxAge time.Duration) Status {
-	if s, ok := r.fresh(in.UID, maxAge); ok {
+func (sp *space) status(ctx context.Context, in Instance, maxAge time.Duration) Status {
+	if s, ok := sp.fresh(in.UID, maxAge); ok {
 		return s
 	}
-	ch := r.group.DoChan(fmt.Sprintf("%s#%d", in.UID, in.generation), func() (any, error) {
-		if s, ok := r.fresh(in.UID, maxAge); ok {
+	ch := sp.group.DoChan(fmt.Sprintf("%s#%d", in.UID, in.generation), func() (any, error) {
+		if s, ok := sp.fresh(in.UID, maxAge); ok {
 			return s, nil
 		}
-		return r.check(ctx, in), nil
+		return sp.check(ctx, in), nil
 	})
 	select {
 	case res := <-ch:
@@ -401,14 +462,14 @@ func (r *Registry) status(ctx context.Context, in Instance, maxAge time.Duration
 	case <-ctx.Done():
 		s := statusFor(in)
 		s.Message = verdictOn(ctx.Err()).text
-		s.CheckedAt = r.now().UTC()
+		s.CheckedAt = sp.reg.now().UTC()
 		return s
 	}
 }
 
-func (r *Registry) fresh(uid string, maxAge time.Duration) (Status, bool) {
-	e, ok := r.entry(uid)
-	if !ok || r.now().Sub(e.at) >= maxAge {
+func (sp *space) fresh(uid string, maxAge time.Duration) (Status, bool) {
+	e, ok := sp.entry(uid)
+	if !ok || sp.reg.now().Sub(e.at) >= maxAge {
 		return Status{}, false
 	}
 	return e.status, true
@@ -420,21 +481,20 @@ func transient(err error) bool {
 	return slices.ContainsFunc(transientKinds, func(kind error) bool { return errors.Is(err, kind) })
 }
 
-func (r *Registry) Answered(uid string) {
-	r.instancesMu.RLock()
-	in, ok := r.instances[uid]
-	r.instancesMu.RUnlock()
+func (r *Registry) Answered(ctx context.Context, uid string) {
+	sp := r.spaces.For(ctx)
+	in, ok := sp.instance(uid)
 	if !ok {
 		return
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	e, cached := r.cached[uid]
-	if !cached || e.status.Healthy || !transient(e.probeErr) || !r.current(in) {
+	sp.mu.Lock()
+	defer sp.mu.Unlock()
+	e, cached := sp.cached[uid]
+	if !cached || e.status.Healthy || !transient(e.probeErr) || !sp.current(in) {
 		return
 	}
-	now := r.now()
-	r.cached[uid] = cacheEntry{status: healthyStatus(in, now), at: now, probeErr: e.probeErr}
+	now := sp.reg.now()
+	sp.cached[uid] = cacheEntry{status: healthyStatus(in, now), at: now, probeErr: e.probeErr}
 }
 
 func healthyStatus(in Instance, at time.Time) Status {
@@ -469,31 +529,31 @@ func (s Status) withLatency(took time.Duration) Status {
 	return s
 }
 
-func (r *Registry) check(ctx context.Context, in Instance) Status {
-	started := r.now()
+func (sp *space) check(ctx context.Context, in Instance) Status {
+	started := sp.reg.now()
 	checkCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), healthTimeout)
 	defer cancel()
-	err := r.safeCheckHealth(checkCtx, in)
+	err := sp.reg.safeCheckHealth(checkCtx, in)
 
-	finished := r.now()
+	finished := sp.reg.now()
 	s, conclusive := checked(in, err, finished)
 	if conclusive {
 		s = s.withLatency(finished.Sub(started))
 	}
 
-	r.mu.Lock()
-	prev, seen := r.cached[in.UID]
+	sp.mu.Lock()
+	prev, seen := sp.cached[in.UID]
 	answeredMeanwhile := err != nil && seen && prev.status.Healthy && prev.at.After(started)
-	if r.current(in) && conclusive && !answeredMeanwhile {
-		r.cached[in.UID] = cacheEntry{status: s, at: r.now(), probeErr: err}
+	if sp.current(in) && conclusive && !answeredMeanwhile {
+		sp.cached[in.UID] = cacheEntry{status: s, at: sp.reg.now(), probeErr: err}
 	}
-	r.mu.Unlock()
+	sp.mu.Unlock()
 
 	if answeredMeanwhile {
 		return prev.status
 	}
 	if err != nil && conclusive && (!seen || prev.probeErr == nil) {
-		r.logger.WarnContext(ctx, "datasource unhealthy", logattrs.Failure("datasource_unhealthy", err, slog.String("uid", in.UID), slog.String("type", s.Type))...)
+		sp.reg.logger.WarnContext(ctx, "datasource unhealthy", logattrs.Failure("datasource_unhealthy", err, slog.String("uid", in.UID), slog.String("type", s.Type))...)
 	}
 	return s
 }

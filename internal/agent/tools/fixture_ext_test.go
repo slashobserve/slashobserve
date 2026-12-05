@@ -57,6 +57,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/tctest"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/viewers"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -237,7 +238,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		}))
 	answers.RecordAnswerReadsWith(runs.RecordAnswerRead)
 	asks := threads.NewAsks(th, runs, true)
-	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: publicURL, InstanceID: "test", Logger: logger})
+	claimService := claims.New(claims.Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), PublicURL: publicURL, InstanceID: "test", Logger: logger})
 	sessions := runsession.New(runsession.Config{
 		DB: d.DB, Runs: runs, Claims: claimService, Builds: dash, Dashboards: dash, Imports: imp, Statuses: registry, Datasources: registry, Steps: claimService, Logger: logger,
 	})
@@ -263,7 +264,7 @@ func newWorld(t *testing.T, extra []datasource.Instance, opts ...worldOption) *w
 		RunControls:    runs,
 		Claims:         claimService,
 		RunSessions:    sessions,
-		LiveText:       livetext.New(d.DB, d.Listen, logger),
+		LiveText:       livetext.New(d.DB, d.Listen, logger, workspace.NewServed(workspace.Default())),
 		Search:         search.New(d.DB, access, publicURL),
 		Stars:          stars.New(d.DB, access),
 		AccessRequests: requests,

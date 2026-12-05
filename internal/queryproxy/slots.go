@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"golang.org/x/sync/semaphore"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -22,14 +24,20 @@ type SlotUsage struct {
 	Limit      int
 }
 
+type slotKey struct {
+	workspace string
+	uid       string
+}
+
 type Slots struct {
-	totals  map[string]int
 	share   func(total int) int
 	process *semaphore.Weighted
 
-	mu    sync.Mutex
-	inUse map[string]int
-	freed chan struct{}
+	mu     sync.Mutex
+	owned  map[string]int
+	totals map[slotKey]int
+	inUse  map[slotKey]int
+	freed  chan struct{}
 }
 
 func NewSlots(totals map[string]int, share func(total int) int) *Slots {
@@ -37,99 +45,152 @@ func NewSlots(totals map[string]int, share func(total int) int) *Slots {
 		share = func(total int) int { return total }
 	}
 	return &Slots{
-		totals:  slotTotals(totals),
 		share:   share,
 		process: semaphore.NewWeighted(maxUpstreamCalls),
-		inUse:   map[string]int{},
+		owned:   maps.Clone(totals),
+		totals:  map[slotKey]int{},
+		inUse:   map[slotKey]int{},
 		freed:   make(chan struct{}),
 	}
-}
-
-func slotTotals(totals map[string]int) map[string]int {
-	out := make(map[string]int, len(totals))
-	maps.Copy(out, totals)
-	return out
 }
 
 func WithSlots(s *Slots) RunnerOption {
 	return func(r *Runner) { r.slots = s }
 }
 
-func (s *Slots) SetTotal(datasourceUID string, total int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if total < 1 {
-		delete(s.totals, datasourceUID)
-	} else {
-		s.totals[datasourceUID] = total
-	}
+func (s *Slots) wakeLocked() {
 	close(s.freed)
 	s.freed = make(chan struct{})
 }
 
-func (s *Slots) limit(datasourceUID string) int {
-	total := s.totals[datasourceUID]
+// A datasource the server owns has one fleet total shared by every workspace, so its count has no workspace in its key; the process limit is shared too.
+func (s *Slots) keyLocked(ctx context.Context, uid string) slotKey {
+	if _, owned := s.owned[uid]; owned {
+		return slotKey{uid: uid}
+	}
+	return slotKey{workspace: workspace.Field(ctx), uid: uid}
+}
+
+func (s *Slots) SetOwnedTotal(datasourceUID string, total int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.owned == nil {
+		s.owned = map[string]int{}
+	}
+	s.owned[datasourceUID] = total
+	s.wakeLocked()
+}
+
+func (s *Slots) SetTotal(ctx context.Context, datasourceUID string, total int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := slotKey{workspace: workspace.Field(ctx), uid: datasourceUID}
+	if total < 1 {
+		delete(s.totals, k)
+	} else {
+		s.totals[k] = total
+	}
+	s.wakeLocked()
+}
+
+func (s *Slots) limitLocked(k slotKey) int {
+	total, owned := s.owned[k.uid]
+	if !owned || k.workspace != "" {
+		total = s.totals[k]
+	}
 	if total < 1 {
 		total = DefaultMaxConcurrentQueries
 	}
 	return max(1, s.share(total))
 }
 
+func (s *Slots) limit(ctx context.Context, datasourceUID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.limitLocked(s.keyLocked(ctx, datasourceUID))
+}
+
 func (s *Slots) Acquire(ctx context.Context, datasourceUID string) (release func(), err error) {
-	if err := s.takeDatasource(ctx, datasourceUID); err != nil {
+	k, err := s.takeDatasource(ctx, datasourceUID)
+	if err != nil {
 		return nil, err
 	}
 	if err := s.process.Acquire(ctx, 1); err != nil {
-		s.releaseDatasource(datasourceUID)
+		s.releaseDatasource(k)
 		return nil, err
 	}
 	return func() {
 		s.process.Release(1)
-		s.releaseDatasource(datasourceUID)
+		s.releaseDatasource(k)
 	}, nil
 }
 
-func (s *Slots) takeDatasource(ctx context.Context, datasourceUID string) error {
+func (s *Slots) takeDatasource(ctx context.Context, datasourceUID string) (slotKey, error) {
 	for {
 		s.mu.Lock()
-		if s.inUse[datasourceUID] < s.limit(datasourceUID) {
-			s.inUse[datasourceUID]++
+		k := s.keyLocked(ctx, datasourceUID)
+		if s.inUse[k] < s.limitLocked(k) {
+			s.inUse[k]++
 			s.mu.Unlock()
-			return nil
+			return k, nil
 		}
 		freed := s.freed
 		s.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return slotKey{}, ctx.Err()
 		case <-freed:
 		}
 	}
 }
 
-func (s *Slots) releaseDatasource(datasourceUID string) {
+func (s *Slots) releaseDatasource(k slotKey) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.inUse[datasourceUID]--; s.inUse[datasourceUID] <= 0 {
-		delete(s.inUse, datasourceUID)
+	if s.inUse[k]--; s.inUse[k] <= 0 {
+		delete(s.inUse, k)
 	}
-	close(s.freed)
-	s.freed = make(chan struct{})
+	s.wakeLocked()
 }
 
-func (s *Slots) Usage() []SlotUsage {
+func (s *Slots) Usage(ctx context.Context) []SlotUsage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	uids := map[string]struct{}{}
-	for uid := range s.totals {
-		uids[uid] = struct{}{}
+	w := workspace.Field(ctx)
+	return s.usageLocked(func(k slotKey) bool { return k.workspace == w || k.workspace == "" })
+}
+
+func (s *Slots) UsageOfEveryWorkspace() []SlotUsage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.usageLocked(func(slotKey) bool { return true })
+}
+
+func (s *Slots) usageLocked(visible func(slotKey) bool) []SlotUsage {
+	keys := map[slotKey]struct{}{}
+	for k := range s.totals {
+		keys[k] = struct{}{}
 	}
-	for uid := range s.inUse {
-		uids[uid] = struct{}{}
+	for k := range s.inUse {
+		keys[k] = struct{}{}
 	}
-	usage := make([]SlotUsage, 0, len(uids))
-	for _, uid := range slices.Sorted(maps.Keys(uids)) {
-		usage = append(usage, SlotUsage{Datasource: uid, InUse: s.inUse[uid], Limit: s.limit(uid)})
+	for uid := range s.owned {
+		keys[slotKey{uid: uid}] = struct{}{}
+	}
+	byUID := map[string]SlotUsage{}
+	for k := range keys {
+		if !visible(k) {
+			continue
+		}
+		u := byUID[k.uid]
+		u.Datasource = k.uid
+		u.InUse += s.inUse[k]
+		u.Limit += s.limitLocked(k)
+		byUID[k.uid] = u
+	}
+	usage := make([]SlotUsage, 0, len(byUID))
+	for _, uid := range slices.Sorted(maps.Keys(byUID)) {
+		usage = append(usage, byUID[uid])
 	}
 	return usage
 }

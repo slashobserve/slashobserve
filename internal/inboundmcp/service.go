@@ -22,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/egress/domains"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -424,7 +425,7 @@ func (s *Service) create(ctx context.Context, by auth.Principal, in Input, provi
 		if count >= MaxSources {
 			return ErrTooMany
 		}
-		if err := q.LockMCPSourceUID(ctx, in.UID); err != nil {
+		if err := q.LockMCPSourceUID(ctx, workspace.LockKey(ctx, in.UID)); err != nil {
 			return err
 		}
 		if row, err = q.InsertMCPSource(ctx, params); err != nil {

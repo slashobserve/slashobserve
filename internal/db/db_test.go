@@ -17,6 +17,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) {
@@ -378,6 +380,71 @@ func TestSessionLocksSerializeHoldersOfTheSameName(t *testing.T) {
 	}
 }
 
+func TestSessionLocksOfTwoWorkspacesNeverShareAKey(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	mine := workspace.With(t.Context(), workspace.Default())
+	theirs := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- d.WithSessionLock(mine, "boot", func(context.Context) error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	ran := false
+	if err := d.WithSessionLock(theirs, "boot", func(context.Context) error { ran = true; return nil }); err != nil || !ran {
+		t.Errorf("another workspace's holder ran=%v err=%v while this one held the name", ran, err)
+	}
+	short, cancel := context.WithTimeout(mine, 200*time.Millisecond)
+	defer cancel()
+	if err := d.WithSessionLock(short, "boot", func(context.Context) error { return nil }); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second holder in the same workspace = %v, want to wait", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTransactionLockKeysOfTwoWorkspacesNeverShareAKey(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	mine := workspace.With(t.Context(), workspace.Default())
+	theirs := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- d.InTx(mine, func(q *dbsqlc.Queries) error {
+			if err := q.LockDatasourceUID(mine, workspace.LockKey(mine, "prom")); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	if err := d.InTx(theirs, func(q *dbsqlc.Queries) error { return q.LockDatasourceUID(theirs, workspace.LockKey(theirs, "prom")) }); err != nil {
+		t.Errorf("the same uid in another workspace waited: %v", err)
+	}
+	short, cancel := context.WithTimeout(mine, 200*time.Millisecond)
+	defer cancel()
+	err := d.InTx(short, func(q *dbsqlc.Queries) error { return q.LockDatasourceUID(short, workspace.LockKey(short, "prom")) })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the same uid in the same workspace = %v, want to wait", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestExecOutsideTransactionRunsStatementsATransactionRefuses(t *testing.T) {
 	t.Parallel()
 	d := dbtest.New(t)
@@ -580,5 +647,25 @@ func TestOnlyTablesInTheCurrentSchemaCountAsAPrefixInUse(t *testing.T) {
 	d := open(t, db.Config{URL: empty.URL() + "&search_path=mine", MigrationSets: []db.MigrationSet{{Prefix: "ee_", Files: setFiles("CREATE TABLE ee_notes (id int);")}}})
 	if _, err := d.Migrate(t.Context()); err != nil {
 		t.Fatalf("Migrate with the set's prefix used only in another schema = %v", err)
+	}
+}
+
+func TestTheDefaultWorkspaceTakesTheSessionLockKeyOfServersBeforeWorkspaces(t *testing.T) {
+	t.Parallel()
+	d := dbtest.New(t)
+	ctx := workspace.With(t.Context(), workspace.Default())
+	err := d.WithSessionLock(ctx, "boot", func(context.Context) error {
+		var held int
+		row := d.SQLDB(t).QueryRow(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND ((classid::bigint << 32) | objid::bigint) = hashtextextended('session:boot', 0)`)
+		if err := row.Scan(&held); err != nil {
+			return err
+		}
+		if held != 1 {
+			t.Errorf("the lock on the key of 'session:boot' is held %d times, want once", held)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

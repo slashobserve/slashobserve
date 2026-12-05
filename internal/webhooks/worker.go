@@ -19,6 +19,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -38,7 +39,7 @@ type Principals interface {
 }
 
 type Followers interface {
-	Follow() (*events.Follower, error)
+	Follow(ctx context.Context) (*events.Follower, error)
 }
 
 type WorkerDeps struct {
@@ -48,6 +49,7 @@ type WorkerDeps struct {
 	Sender     Sender
 	Key        sealed.Key
 	Followers  Followers
+	Served     *workspace.Served
 	InstanceID string
 	Logger     *slog.Logger
 	Now        func() time.Time
@@ -56,20 +58,32 @@ type WorkerDeps struct {
 type Worker struct {
 	WorkerDeps
 	source source
+	slots  chan struct{}
 }
 
 func NewWorker(d WorkerDeps) *Worker {
+	if d.Served == nil {
+		panic("webhooks.NewWorker needs the served workspaces")
+	}
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Worker{WorkerDeps: d, source: source{store: d.Activity}}
+	return &Worker{WorkerDeps: d, source: source{store: d.Activity}, slots: make(chan struct{}, maxConcurrent)}
 }
 
 func (w *Worker) Run(ctx context.Context) {
+	var running sync.WaitGroup
+	for _, served := range w.Served.All() {
+		running.Go(func() { w.runIn(workspace.With(ctx, served)) })
+	}
+	running.Wait()
+}
+
+func (w *Worker) runIn(ctx context.Context) {
 	var wakes <-chan struct{}
 	var gone <-chan struct{}
 	if w.Followers != nil {
-		follower, err := w.Followers.Follow()
+		follower, err := w.Followers.Follow(ctx)
 		if err == nil {
 			defer follower.Close()
 			wakes, gone = follower.Wakes(), follower.Done()
@@ -94,12 +108,11 @@ func (w *Worker) Run(ctx context.Context) {
 
 func (w *Worker) pass(ctx context.Context) {
 	claimed := []pgtype.UUID{}
-	slots := make(chan struct{}, maxConcurrent)
 	var running sync.WaitGroup
 	defer running.Wait()
 	for {
 		select {
-		case slots <- struct{}{}:
+		case w.slots <- struct{}{}:
 		case <-ctx.Done():
 			return
 		}
@@ -107,7 +120,7 @@ func (w *Worker) pass(ctx context.Context) {
 			InstanceID: pgtype.Text{String: w.InstanceID, Valid: true}, LeaseSeconds: leaseTTL.Seconds(), Done: claimed,
 		})
 		if err != nil {
-			<-slots
+			<-w.slots
 			if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
 				w.Logger.ErrorContext(ctx, "claim webhook", logattrs.Failure("webhook_claim_failed", err)...)
 			}
@@ -115,7 +128,7 @@ func (w *Worker) pass(ctx context.Context) {
 		}
 		claimed = append(claimed, row.ID)
 		running.Go(func() {
-			defer func() { <-slots }()
+			defer func() { <-w.slots }()
 			w.serve(ctx, row)
 		})
 	}

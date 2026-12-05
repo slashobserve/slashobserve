@@ -8,9 +8,11 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
@@ -20,6 +22,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/llm/catalogue"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
@@ -41,7 +44,7 @@ func newWorld(t *testing.T, edit func(*Config)) *world {
 		t.Fatal(err)
 	}
 	runs := revisions.NewService(d.DB, logger, revisions.WithPrincipals(principals), revisions.WithAccess(folders.NewAccess(d.DB)), revisions.WithBuiltInAgent(), revisions.WithClaimSweepEvery(0), revisions.WithCatalogue(catalogue.New(catalogue.Input{Provider: "anthropic", Models: []string{"claude", "haiku"}, Efforts: []string{"low", "medium", "high"}, Effort: "medium", QuestionEffort: "high"})))
-	c := Config{DB: d.DB, Runs: runs, Listen: d.Listen, PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger}
+	c := Config{DB: d.DB, Runs: runs, Listen: d.Listen, Served: workspace.NewServed(workspace.Default()), PublicURL: &url.URL{Scheme: "https", Host: "so.example"}, InstanceID: "server-1", Logger: logger}
 	if edit != nil {
 		edit(&c)
 	}
@@ -393,6 +396,8 @@ func TestPruneDropsExpiredTokensAndGoneWorkers(t *testing.T) {
 	}
 }
 
+var inDefault = workspace.With(context.Background(), workspace.Default())
+
 func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)
@@ -400,25 +405,25 @@ func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 	ada := w.user("Ada")
 	me := w.svc.BuiltIn()
 
-	if offer, err := w.svc.Claim(t.Context(), me, 20*time.Millisecond); err != nil || offer.Run != nil || offer.RetryAfterSeconds != 0 {
+	if offer, err := w.svc.Claim(inDefault, me, 20*time.Millisecond); err != nil || offer.Run != nil || offer.RetryAfterSeconds != 0 {
 		t.Errorf("a poll that times out = %+v, %v", offer, err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
+	ctx, cancel := context.WithCancel(inDefault)
 	cancel()
 	if _, err := w.svc.Claim(ctx, me, time.Second); !errors.Is(err, context.Canceled) {
 		t.Errorf("a canceled poll = %v", err)
 	}
 
 	for range maxWaitersPerClaimer {
-		if !w.svc.hub.acquire(me.claimant().Key()) {
+		if !w.svc.hubs.For(inDefault).acquire(me.claimant().Key()) {
 			t.Fatal("no waiter slot")
 		}
 	}
-	if offer, err := w.svc.Claim(t.Context(), me, time.Second); err != nil || offer.RetryAfterSeconds != 5 {
+	if offer, err := w.svc.Claim(inDefault, me, time.Second); err != nil || offer.RetryAfterSeconds != 5 {
 		t.Errorf("a claimer over its waiters = %+v, %v", offer, err)
 	}
 	for range maxWaitersPerClaimer + 1 {
-		w.svc.hub.release(me.claimant().Key())
+		w.svc.hubs.For(inDefault).release(me.claimant().Key())
 	}
 
 	listening := make(chan struct{})
@@ -426,14 +431,14 @@ func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 	w.svc.listen = func(ctx context.Context, channel string, onListening func(), handle func(string)) error {
 		return w.d.Listen(ctx, channel, func() { onListening(); once.Do(func() { close(listening) }) }, handle)
 	}
-	runCtx, stop := context.WithCancel(t.Context())
+	runCtx, stop := context.WithCancel(inDefault)
 	done := make(chan struct{})
 	go func() { w.svc.Run(runCtx); close(done) }()
 	<-listening
 
 	got := make(chan Offer, 1)
 	go func() {
-		offer, err := w.svc.Claim(t.Context(), me, 10*time.Second)
+		offer, err := w.svc.Claim(inDefault, me, 10*time.Second)
 		if err != nil {
 			t.Error(err)
 		}
@@ -458,9 +463,7 @@ func TestALongPollWaitsForARunAndGivesUpAtItsDeadline(t *testing.T) {
 }
 
 func (w *world) waiters() int {
-	w.svc.hub.mu.Lock()
-	defer w.svc.hub.mu.Unlock()
-	return w.svc.hub.total
+	return int(w.svc.waiting.Load())
 }
 
 func TestTheClaimListenerRetriesWithBackoff(t *testing.T) {
@@ -531,5 +534,77 @@ func TestCleanTextTrimsDropsNULAndCaps(t *testing.T) {
 	}
 	if _, ok := ClaimerFrom(t.Context()); ok {
 		t.Errorf("a bare context has a claimer")
+	}
+}
+
+func woken(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
+func TestAWakeReachesOnlyThePollersOfItsWorkspace(t *testing.T) {
+	t.Parallel()
+	other := workspace.Workspace{ID: uuid.New()}
+	w := newWorld(t, func(c *Config) { c.Served = workspace.NewServed(workspace.Default(), other) })
+	inOther := workspace.With(t.Context(), other)
+	handle := make(chan func(string), 1)
+	ready := make(chan func(), 1)
+	w.svc.listen = func(ctx context.Context, _ string, onListening func(), h func(string)) error {
+		handle <- h
+		ready <- onListening
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { w.svc.Run(ctx); close(done) }()
+	defer func() { stop(); <-done }()
+	send, onListening := <-handle, <-ready
+
+	mine, theirs := w.svc.hubs.For(inDefault).wait(), w.svc.hubs.For(inOther).wait()
+	send(revisions.WakePayload(inOther, "run"))
+	if woken(mine) || !woken(theirs) {
+		t.Fatalf("a wake in the other workspace: default woken %v, other woken %v", woken(mine), woken(theirs))
+	}
+
+	theirs = w.svc.hubs.For(inOther).wait()
+	send("5b0d3a38-6f7b-4a8c-9a3e-0d5f5b1f9a11")
+	if !woken(mine) || woken(theirs) {
+		t.Fatalf("a bare run id from a server before workspaces: default woken %v, other woken %v", woken(mine), woken(theirs))
+	}
+
+	mine = w.svc.hubs.For(inDefault).wait()
+	send(revisions.WakePayload(workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()}), "run"))
+	if woken(mine) || woken(theirs) {
+		t.Errorf("a wake for a workspace this server does not serve woke a poller")
+	}
+
+	onListening()
+	if !woken(mine) || !woken(theirs) {
+		t.Errorf("connecting woke default %v, other %v; every poller must re-check", woken(mine), woken(theirs))
+	}
+}
+
+func TestTheCapOnWaitingPollsCountsEveryWorkspaceTogether(t *testing.T) {
+	t.Parallel()
+	all := &atomic.Int64{}
+	mine, theirs := newHub(all), newHub(all)
+	for i := range maxWaiters / maxWaitersPerClaimer {
+		for range maxWaitersPerClaimer {
+			if !mine.acquire(fmt.Sprint("claimer-", i)) {
+				t.Fatalf("no waiter slot for claimer %d under the cap", i)
+			}
+		}
+	}
+	if theirs.acquire("other") {
+		t.Fatal("another workspace's poll went past the process-wide cap")
+	}
+	mine.release("claimer-0")
+	if !theirs.acquire("other") {
+		t.Fatal("a freed slot was not available to the other workspace")
 	}
 }

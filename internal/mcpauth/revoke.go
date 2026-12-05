@@ -16,8 +16,8 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	if !s.preflightOrMethod(w, r) {
 		return
 	}
-	if refused := s.revokeLimit.Allow(clientAddress(r)); refused != nil {
-		tooManyRequests(w, refused)
+	if refused := s.revokeLimit.Allow(r.Context(), clientAddress(r)); refused != nil {
+		tooManyRequests(w, r, refused)
 		return
 	}
 	values, bad := readForm(w, r)

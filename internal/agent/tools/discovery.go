@@ -79,15 +79,15 @@ func (r *Registry) listDatasources(ctx context.Context, input json.RawMessage) (
 	for i, s := range statuses {
 		items[i] = datasourceStatusOut(s)
 		if admin {
-			items[i].Audience = string(r.audienceOf(s.UID))
+			items[i].Audience = string(r.audienceOf(ctx, s.UID))
 		}
 	}
 	items, truncated := fit(items, listBudget)
 	return success("Listed "+plural(len(items), "datasource", "datasources"), datasourcesOut{Datasources: items, Truncated: truncated}), nil
 }
 
-func (r *Registry) audienceOf(uid string) datasource.Audience {
-	if r.deps.Datasources.AdminsOnly(uid) {
+func (r *Registry) audienceOf(ctx context.Context, uid string) datasource.Audience {
+	if r.deps.Datasources.AdminsOnly(ctx, uid) {
 		return datasource.AudienceAdmins
 	}
 	return datasource.AudienceEveryone

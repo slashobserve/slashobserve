@@ -69,16 +69,17 @@ func (s *Service) Claim(ctx context.Context, c Claimer, wait time.Duration) (Off
 	}
 	wait = clampWait(wait)
 	touchedAt := s.touch(ctx, c)
-	woken := s.hub.wait()
+	hub := s.hubs.For(ctx)
+	woken := hub.wait()
 	offer, found, err := s.tryClaim(ctx, c)
 	if err != nil || found {
 		return offer, err
 	}
 	key := c.claimant().Key()
-	if wait == 0 || !s.hub.acquire(key) {
+	if wait == 0 || !hub.acquire(key) {
 		return Offer{RetryAfterSeconds: int(retryAfter / time.Second)}, nil
 	}
-	defer s.hub.release(key)
+	defer hub.release(key)
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	for {
@@ -94,7 +95,7 @@ func (s *Service) Claim(ctx context.Context, c Claimer, wait time.Duration) (Off
 			poll.Stop()
 		case <-poll.C:
 		}
-		woken = s.hub.wait()
+		woken = hub.wait()
 		if time.Since(touchedAt) >= touchEvery {
 			touchedAt = s.touch(ctx, c)
 		}

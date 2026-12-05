@@ -83,7 +83,7 @@ func (g *Guard) adminsOnlyUIDs(ctx context.Context, q *dbsqlc.Queries) ([]string
 	}
 	uids := stored
 	if g != nil && g.reg != nil {
-		for _, uid := range g.reg.AdminsOnlyUIDs() {
+		for _, uid := range g.reg.AdminsOnlyUIDs(ctx) {
 			if !slices.Contains(uids, uid) {
 				uids = append(uids, uid)
 			}

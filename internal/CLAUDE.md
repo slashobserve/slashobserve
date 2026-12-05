@@ -37,7 +37,7 @@ Only packages whose purpose the name does not make obvious.
 - `actor`: who made a write; `Label` and `ClientName` are the only place an actor or an MCP client name becomes display text.
 - `logattrs`: turns an error into log attributes that are safe to write.
 - `llm/pricing`: the one model price table; a model without a complete price is never priced as zero.
-- `ratelimit`: the in-process fixed-window limits (`Window`, at most 10000 keys a window), `Gate` (a caller's own limit before the total, so one caller never spends the total) and `ClientKey` (an IPv6 address counts by its /64).
+- `ratelimit`: the in-process fixed-window limits (`Window`, at most 10000 keys a window, counted and timed apart for each workspace of the context), `Gate` (a caller's own limit before the total, so one caller never spends the total; the total is `NewShared`, one count for every workspace, since it divides a process and fleet cap) and `ClientKey` (an IPv6 address counts by its /64).
   An unauthenticated endpoint keys its limit on the client address resolved through `SLASHOBSERVE_TRUSTED_PROXIES`: gin's `ClientIP`, or the audit scope's `IP` behind a `server.Options.Mounts` handler.
 - `fleet`: each server's heartbeat (times from Postgres only) and `Share(total)`, the one rule for dividing a fleet-wide total among live servers.
 - `tctest`: every testcontainer start in tests goes through its ryuk retry.
@@ -47,7 +47,7 @@ Only packages whose purpose the name does not make obvious.
   `Client.PrivateCallTripper` allows `http` and private addresses, and only an MCP source provisioned with `allowPrivate` reaches it, never the API, CLI or web.
   `egress.MetadataOrLinkLocal` is the one list of link-local and cloud metadata addresses; every dialer refuses it, the private one and `datasource.NewDialer` included.
 - `sealed`: the only place a stored secret is sealed or opened (`SLASHOBSERVE_SECRET_KEY`, one HKDF purpose per kind, the owning row's id as additional data).
-- `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`.
+- `drafthttp`: `POST /datasources/{uid}/draft-query`, the HTTP face of `tools.Registry.DraftQuery`; drafts are synchronous, stored nowhere, capped in process and by `draftbudget`, whose principal key carries the workspace, except the default workspace's, until the table has its own column.
 - `drafts`: the in-memory queue whose model turns the harness answers through `claim_draft` and `finish_draft`; no listening harness answers `agent_unavailable` before anything is read.
 - `tailhttp`: the SSE live tail; one poller per stream, 5 per person, no query slot.
 - `tracecompare`: the pure ranking shared by `trace-compare` and `compare_traces`.
@@ -70,7 +70,7 @@ Only packages whose purpose the name does not make obvious.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
 - `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
-- `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server; never stored in a table.
+- `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server and workspace; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
 - `signals`: the chat's scope and start page reads under `/signals`, deterministic and model-free; it reads only `Visible` datasources and answers a failing source in `unavailable` with a fixed message, never the error's text; `as_of` (Admins only) pins every read through `datasource.WithNow`, and rollouts feed only the suggestions.
   `Changed` runs only queries it builds itself (no caller text), under `readLimits` with one upstream slot per query, and keeps each datasource's reading 5 minutes per window; `Rank` and its floors are the one rule for what counts as a move.
@@ -79,6 +79,9 @@ Only packages whose purpose the name does not make obvious.
 - `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
   The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
   The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
+  In-memory state that holds data of a workspace (slots, limits, caches, registries) lives in a `workspace.Keyed` or a map keyed by the context's workspace, never one shared value; a context without a workspace gets its own empty bucket.
+  A background loop over workspace data (the datasource sync, the webhook worker) runs once for each served workspace, in that workspace's context, and what bounds the process (the worker's delivery slots) stays one count.
+  A scheduler job that touches workspace data is registered through `scheduler.PerWorkspace(served, fn)`, which runs `fn` once in each served workspace's context under the job's one lease and metric, giving each a share of what is left of the lease deadline and starting from a different workspace each run; only a job over install-level tables (`audit_partitions`, the heartbeat, the audit export with its one `audit_export_cursor` row) and an edition's jobs stay on the boot context.
 
 ## Import boundaries
 
@@ -129,6 +132,7 @@ Only packages whose purpose the name does not make obvious.
 - Versions are immutable and linear; the conditional `latest_version` update is the concurrency check (409 `version_conflict`).
 - A change sends one notification inside its transaction, and `events.Notify` is the only sender on `events.Channel`.
 - Event payloads carry ids and capped names, never comment text, to stay under the 8000-byte `pg_notify` limit (`TestCommentEventStaysUnderNotifyLimit`).
+- Every payload on `slashobserve_events`, `slashobserve_agent_requests` and `slashobserve_run_text` names its `workspace`; a listener admits it through `workspace.Served.Admit`, which drops a workspace this server does not serve and reads a payload without one, from a server before workspaces, as the default workspace's.
 - The pool may sit behind PgBouncer in transaction mode: `LISTEN`, the migrator and session advisory locks use `SLASHOBSERVE_DATABASE_DIRECT_URL` (`db.DB.direct`), and `NOTIFY` stays on the pooled transaction.
 - `DB.WithSessionLock` serializes boot provisioning across servers.
 - Every statement runs in the workspace of its context, and a context without one is refused (`db/CLAUDE.md`).

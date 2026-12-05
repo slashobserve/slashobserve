@@ -89,7 +89,7 @@ func New(cfg Config, database *db.DB, people People) *Server {
 }
 
 func gate(perAddress int, addressWindow time.Duration, total int, share func(int) int) ratelimit.Gate {
-	return ratelimit.Gate{PerClient: ratelimit.New(perAddress, addressWindow, nil), Total: ratelimit.New(total, limitWindow, share)}
+	return ratelimit.Gate{PerClient: ratelimit.New(perAddress, addressWindow, nil), Total: ratelimit.NewShared(total, limitWindow, share)}
 }
 
 // The audit scope holds the client address as resolved through SLASHOBSERVE_TRUSTED_PROXIES.
@@ -188,8 +188,8 @@ func (s *Server) preflightOrMethod(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
-func tooManyRequests(w http.ResponseWriter, l *ratelimit.Window) {
-	w.Header().Set("Retry-After", strconv.Itoa(l.RetryAfterSeconds()))
+func tooManyRequests(w http.ResponseWriter, r *http.Request, l *ratelimit.Window) {
+	w.Header().Set("Retry-After", strconv.Itoa(l.RetryAfterSeconds(r.Context())))
 	writeOAuthError(w, &oauthError{http.StatusTooManyRequests, "temporarily_unavailable", "too many requests"})
 }
 

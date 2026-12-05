@@ -449,10 +449,10 @@ func TestDashboardUsesUserAndRestrictedDatasources(t *testing.T) {
 	}
 	reg := newRegistry(t, inst("prom", &fakeDS{typ: "prometheus"}), datasource.Instance{UID: "secret", Datasource: &fakeDS{typ: "loki"}, Audience: datasource.AudienceAdmins})
 	r := NewRunner(reg, quiet())
-	if !r.UsesRestricted(d) || r.UsesRestricted(plain) {
+	if !r.UsesRestricted(t.Context(), d) || r.UsesRestricted(t.Context(), plain) {
 		t.Error("UsesRestricted")
 	}
-	if uid, ok := FirstRestricted([]string{"prom", "secret"}, reg.AdminsOnly); uid != "secret" || !ok {
+	if uid, ok := FirstRestricted([]string{"prom", "secret"}, func(uid string) bool { return reg.AdminsOnly(t.Context(), uid) }); uid != "secret" || !ok {
 		t.Errorf("FirstRestricted = %q, %v", uid, ok)
 	}
 }

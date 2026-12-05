@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/slashobserve/slashobserve/internal/logattrs"
@@ -15,15 +16,16 @@ const (
 	maxListenBackoff = 30 * time.Second
 )
 
+// The cap on waiting polls bounds this process's goroutines, so every workspace's hub draws on one count.
 type hub struct {
 	mu      sync.Mutex
 	changed chan struct{}
 	waiting map[string]int
-	total   int
+	all     *atomic.Int64
 }
 
-func newHub() *hub {
-	return &hub{changed: make(chan struct{}), waiting: map[string]int{}}
+func newHub(all *atomic.Int64) *hub {
+	return &hub{changed: make(chan struct{}), waiting: map[string]int{}, all: all}
 }
 
 func (h *hub) wait() <-chan struct{} {
@@ -42,11 +44,19 @@ func (h *hub) wake() {
 func (h *hub) acquire(key string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.waiting[key] >= maxWaitersPerClaimer || h.total >= maxWaiters {
+	if h.waiting[key] >= maxWaitersPerClaimer {
 		return false
 	}
+	for {
+		n := h.all.Load()
+		if n >= maxWaiters {
+			return false
+		}
+		if h.all.CompareAndSwap(n, n+1) {
+			break
+		}
+	}
 	h.waiting[key]++
-	h.total++
 	return true
 }
 
@@ -60,7 +70,7 @@ func (h *hub) release(key string) {
 	if h.waiting[key] == 0 {
 		delete(h.waiting, key)
 	}
-	h.total--
+	h.all.Add(-1)
 }
 
 func (s *Service) Run(ctx context.Context) {
@@ -69,8 +79,12 @@ func (s *Service) Run(ctx context.Context) {
 		established := false
 		err := s.listen(ctx, revisions.WakeChannel, func() {
 			established = true
-			s.hub.wake()
-		}, func(string) { s.hub.wake() })
+			s.hubs.Each((*hub).wake)
+		}, func(payload string) {
+			if in, ok := s.served.Admit(ctx, s.logger, revisions.WakeChannel, revisions.WakeWorkspace(payload)); ok {
+				s.hubs.For(in).wake()
+			}
+		})
 		if ctx.Err() != nil {
 			return
 		}

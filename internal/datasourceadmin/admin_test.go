@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/datasource"
@@ -24,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/sealed"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 func TestMain(m *testing.M) { os.Exit(dbtest.Main(m)) }
@@ -46,7 +48,7 @@ type slots struct {
 	total map[string]int
 }
 
-func (s *slots) SetTotal(uid string, total int) {
+func (s *slots) SetTotal(_ context.Context, uid string, total int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.total[uid] = total
@@ -106,6 +108,7 @@ type options struct {
 	key       sealed.Key
 	lock      allowlist.Lock
 	instances []datasource.Instance
+	served    []workspace.Workspace
 }
 
 func newEnv(t *testing.T, o options) *env {
@@ -117,6 +120,9 @@ func newEnv(t *testing.T, o options) *env {
 	if o.key == nil {
 		o.key = sealed.Key(bytes.Repeat([]byte{7}, 32))
 	}
+	if o.served == nil {
+		o.served = []workspace.Workspace{workspace.Default()}
+	}
 	logger, logs := logtest.New()
 	reg, err := datasource.NewRegistry(logger, o.instances...)
 	if err != nil {
@@ -124,7 +130,7 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	s := &slots{total: map[string]int{}}
 	store := allowlist.New(d.DB, o.lock, logger)
-	svc := datasourceadmin.New(datasourceadmin.Deps{DB: d.DB, Registry: reg, Slots: s, Key: o.key, Domains: store, OutboundLocked: o.lock.Locked, Access: folders.NewAccess(d.DB), Logger: logger})
+	svc := datasourceadmin.New(datasourceadmin.Deps{DB: d.DB, Registry: reg, Slots: s, Key: o.key, Domains: store, OutboundLocked: o.lock.Locked, Access: folders.NewAccess(d.DB), Served: workspace.NewServed(o.served...), Logger: logger})
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	g := r.Group("/api/v1", func(c *gin.Context) {
@@ -356,7 +362,7 @@ func TestCredentialsNeedASecretKeyAndTheUIDMustBeFree(t *testing.T) {
 	if rec := e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")); rec.Code != http.StatusCreated {
 		t.Fatalf("create without credentials = %d %s", rec.Code, rec.Body)
 	}
-	e.registry.Remove("a")
+	e.registry.Remove(t.Context(), "a")
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")), http.StatusConflict, "uid_taken", "")
 	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) SELECT 'd' || g, 'prometheus', 'd', '{"address":"http://10.0.0.1"}' FROM generate_series(1, 99) g`)
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("b", "http://10.0.0.1:9090")), http.StatusUnprocessableEntity, "too_many_datasources", "at most 100 datasources can be added in the app")
@@ -560,7 +566,7 @@ func TestTestingADefinitionProbesItWithoutStoringIt(t *testing.T) {
 func TestStoredRowsAreLoadedAndAFaultyRowIsServedAsUnavailable(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
-	ctx := t.Context()
+	ctx := workspace.With(t.Context(), workspace.Default())
 	if rec := e.do(t, admin, http.MethodPost, "/datasources", merge(promBody("sealed", "http://10.0.0.1:9090"), map[string]any{"secrets": map[string]any{"bearer_token": sealedA}})); rec.Code != http.StatusCreated {
 		t.Fatal(rec.Body)
 	}
@@ -611,6 +617,25 @@ func TestStoredRowsAreLoadedAndAFaultyRowIsServedAsUnavailable(t *testing.T) {
 	wantError(t, e.do(t, admin, http.MethodGet, "/datasources/notjson/config", nil), http.StatusInternalServerError, "internal", "internal error")
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "read datasource"), "internal")
 	e.noSecretsStored(t)
+}
+
+func TestEveryServedWorkspaceHasItsStoredDatasourcesLoaded(t *testing.T) {
+	t.Parallel()
+	other := workspace.Workspace{ID: uuid.New()}
+	unserved := workspace.Workspace{ID: uuid.New()}
+	e := newEnv(t, options{served: []workspace.Workspace{workspace.Default(), other}})
+	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) VALUES ('fine', 'loki', 'd', '{"uid":"fine","type":"loki","address":"http://10.0.0.2:3100","limits":{"max_concurrent_queries":3}}')`)
+	if err := e.svc.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []workspace.Workspace{workspace.Default(), other} {
+		if _, err := e.registry.For(admins(workspace.With(t.Context(), w)), "fine"); err != nil {
+			t.Errorf("a served workspace has no datasource after Load: %v", err)
+		}
+	}
+	if _, err := e.registry.For(admins(workspace.With(t.Context(), unserved)), "fine"); err == nil {
+		t.Error("a workspace the server does not serve got the datasource")
+	}
 }
 
 func TestAStoredRowCannotShadowAServerDatasource(t *testing.T) {

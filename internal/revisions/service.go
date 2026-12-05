@@ -23,6 +23,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/logattrs"
 	"github.com/slashobserve/slashobserve/internal/origin"
 	"github.com/slashobserve/slashobserve/internal/placement"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -49,7 +50,8 @@ type Service struct {
 	access       *folders.Access
 	leaseTTL     time.Duration
 	reads        *audit.Repeats
-	claimSweep   *sweepGate
+	claimSweep   *workspace.Keyed[*sweepGate]
+	sweepEvery   time.Duration
 
 	datasourceReadable DatasourceReadable
 	dailyMaxCostUSD    float64
@@ -58,7 +60,8 @@ type Service struct {
 }
 
 func NewService(database *db.DB, logger *slog.Logger, opts ...Option) *Service {
-	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), claimSweep: &sweepGate{every: ClaimSweepEvery}, queuedKick: make(chan pgtype.UUID, queuedTurnKickBuffer)}
+	s := &Service{db: database, logger: logger, leaseTTL: LeaseTTL, metrics: noMetrics{}, reads: audit.NewRepeats(), sweepEvery: ClaimSweepEvery, queuedKick: make(chan pgtype.UUID, queuedTurnKickBuffer)}
+	s.claimSweep = workspace.NewKeyed(func() *sweepGate { return &sweepGate{every: s.sweepEvery} })
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -197,8 +200,8 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("notify workers: %w", err)
+	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	return row, nil
 }
@@ -333,8 +336,8 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("notify workers: %w", err)
+	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	return row, nil
 }
@@ -470,8 +473,8 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	if err := lockAnchoredBlock(ctx, q, p); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("notify workers: %w", err)
+	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	return row, nil
 }
@@ -987,7 +990,7 @@ func (s *Service) claim(ctx context.Context, c Claimant) (claimResult, bool, err
 	}
 	var claimed claimResult
 	found := false
-	undoSweep, sweep := s.claimSweep.take(time.Now())
+	undoSweep, sweep := s.claimSweep.For(ctx).take(time.Now())
 	err = s.db.InTxWithSavepoints(ctx, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 		if err := q.LockAgentRequestClaims(ctx); err != nil {
 			return fmt.Errorf("lock agent request claims: %w", err)

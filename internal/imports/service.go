@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/pkg/grafana"
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
@@ -308,7 +309,7 @@ func (s *Service) insertHook(req Request, by auth.Principal, cols columns, resul
 		}
 		params.GrafanaUid = result.Summary.UID
 		if params.GrafanaUid != "" {
-			if err := q.LockImportGrafanaUID(ctx, params.GrafanaUid); err != nil {
+			if err := q.LockImportGrafanaUID(ctx, workspace.LockKey(ctx, params.GrafanaUid)); err != nil {
 				return fmt.Errorf("lock grafana uid: %w", err)
 			}
 			if req.RefuseExisting {

@@ -75,7 +75,7 @@ func (h *AuditHandler) serve(c *gin.Context) {
 	}
 	defer h.slots.release(key)
 
-	follower, err := h.broker.Follow()
+	follower, err := h.broker.Follow(ctx)
 	if err != nil {
 		abort(c, http.StatusServiceUnavailable, "shutting_down", "server is shutting down")
 		return

@@ -9,7 +9,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -24,28 +27,35 @@ var ErrClosed = errors.New("event broker is closed")
 
 type Listener func(ctx context.Context, channel string, onListening func(), handle func(payload string)) error
 
+type subscriberKey struct {
+	workspace   uuid.UUID
+	dashboardID string
+}
+
 type Broker struct {
 	listen     Listener
 	logger     *slog.Logger
+	served     *workspace.Served
 	minBackoff time.Duration
 	maxBackoff time.Duration
 
 	mu     sync.Mutex
 	closed bool
 	done   chan struct{}
-	byID   map[string]map[*Subscription]struct{}
+	byID   map[subscriberKey]map[*Subscription]struct{}
 
 	followers map[*Follower]struct{}
 }
 
-func NewBroker(listen Listener, logger *slog.Logger) *Broker {
+func NewBroker(listen Listener, logger *slog.Logger, served *workspace.Served) *Broker {
 	return &Broker{
 		listen:     listen,
 		logger:     logger,
+		served:     served,
 		minBackoff: minBackoff,
 		maxBackoff: maxBackoff,
 		done:       make(chan struct{}),
-		byID:       map[string]map[*Subscription]struct{}{},
+		byID:       map[subscriberKey]map[*Subscription]struct{}{},
 		followers:  map[*Follower]struct{}{},
 	}
 }
@@ -68,7 +78,7 @@ func (b *Broker) Run(ctx context.Context) {
 			established = true
 			b.listening()
 		}
-		err := b.listen(ctx, Channel, onListening, b.dispatch)
+		err := b.listen(ctx, Channel, onListening, func(payload string) { b.dispatch(ctx, payload) })
 		if ctx.Err() != nil {
 			return
 		}
@@ -85,37 +95,39 @@ func (b *Broker) Run(ctx context.Context) {
 	}
 }
 
-func (b *Broker) Subscribe(dashboardID string) (*Subscription, error) {
+func (b *Broker) Subscribe(ctx context.Context, dashboardID string) (*Subscription, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return nil, ErrClosed
 	}
+	key := subscriberKey{workspace: workspaceOf(ctx), dashboardID: dashboardID}
 	s := &Subscription{
-		broker:      b,
-		dashboardID: dashboardID,
-		events:      make(chan Event, subscriptionBuffer),
-		done:        make(chan struct{}),
+		broker: b,
+		key:    key,
+		events: make(chan Event, subscriptionBuffer),
+		done:   make(chan struct{}),
 	}
-	subs := b.byID[dashboardID]
+	subs := b.byID[key]
 	if subs == nil {
 		subs = map[*Subscription]struct{}{}
-		b.byID[dashboardID] = subs
+		b.byID[key] = subs
 	}
 	subs[s] = struct{}{}
 	return s, nil
 }
 
-func (b *Broker) Follow() (*Follower, error) {
+func (b *Broker) Follow(ctx context.Context) (*Follower, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return nil, ErrClosed
 	}
 	f := &Follower{
-		broker: b,
-		wakes:  make(chan struct{}, 1),
-		done:   make(chan struct{}),
+		broker:    b,
+		workspace: workspaceOf(ctx),
+		wakes:     make(chan struct{}, 1),
+		done:      make(chan struct{}),
 	}
 	b.followers[f] = struct{}{}
 	return f, nil
@@ -144,15 +156,15 @@ func (b *Broker) Close() {
 func (b *Broker) listening() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.wakeFollowersLocked()
-	for id, subs := range b.byID {
+	b.wakeFollowersLocked(nil)
+	for key, subs := range b.byID {
 		for s := range subs {
-			b.deliverLocked(s, Event{Type: TypeResync, DashboardID: id})
+			b.deliverLocked(s, Event{Type: TypeResync, DashboardID: key.dashboardID})
 		}
 	}
 }
 
-func (b *Broker) dispatch(payload string) {
+func (b *Broker) dispatch(ctx context.Context, payload string) {
 	var n notice
 	err := json.Unmarshal([]byte(payload), &n)
 	live := n.Event != nil && n.Type != "" && n.DashboardID != ""
@@ -160,21 +172,34 @@ func (b *Broker) dispatch(payload string) {
 		b.logger.Warn("skipping malformed event payload", slog.String("reason", malformedReason(err)))
 		return
 	}
+	ctx, ok := b.served.Admit(ctx, b.logger, Channel, n.Workspace)
+	if !ok {
+		return
+	}
+	in := workspaceOf(ctx)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if n.Seq > 0 {
-		b.wakeFollowersLocked()
+		b.wakeFollowersLocked(&in)
 	}
 	if !live {
 		return
 	}
-	for s := range b.byID[n.DashboardID] {
+	for s := range b.byID[subscriberKey{workspace: in, dashboardID: n.DashboardID}] {
 		b.deliverLocked(s, *n.Event)
 	}
 }
 
-func (b *Broker) wakeFollowersLocked() {
+func workspaceOf(ctx context.Context) uuid.UUID {
+	w, _ := workspace.From(ctx)
+	return w.ID
+}
+
+func (b *Broker) wakeFollowersLocked(only *uuid.UUID) {
 	for f := range b.followers {
+		if only != nil && f.workspace != *only {
+			continue
+		}
 		select {
 		case f.wakes <- struct{}{}:
 		default:
@@ -193,7 +218,7 @@ func (b *Broker) deliverLocked(s *Subscription, ev Event) {
 	select {
 	case s.events <- ev:
 	default:
-		b.logger.Debug("dropping slow event subscriber", slog.String("dashboard_id", s.dashboardID))
+		b.logger.Debug("dropping slow event subscriber", slog.String("dashboard_id", s.key.dashboardID))
 		s.dropped.Store(true)
 		b.removeLocked(s)
 		s.finish()
@@ -201,20 +226,20 @@ func (b *Broker) deliverLocked(s *Subscription, ev Event) {
 }
 
 func (b *Broker) removeLocked(s *Subscription) {
-	subs := b.byID[s.dashboardID]
+	subs := b.byID[s.key]
 	delete(subs, s)
 	if len(subs) == 0 {
-		delete(b.byID, s.dashboardID)
+		delete(b.byID, s.key)
 	}
 }
 
 type Subscription struct {
-	broker      *Broker
-	dashboardID string
-	events      chan Event
-	done        chan struct{}
-	finishOnce  sync.Once
-	dropped     atomic.Bool
+	broker     *Broker
+	key        subscriberKey
+	events     chan Event
+	done       chan struct{}
+	finishOnce sync.Once
+	dropped    atomic.Bool
 }
 
 func (s *Subscription) Events() <-chan Event { return s.events }
@@ -236,6 +261,7 @@ func (s *Subscription) finish() {
 
 type Follower struct {
 	broker     *Broker
+	workspace  uuid.UUID
 	wakes      chan struct{}
 	done       chan struct{}
 	finishOnce sync.Once

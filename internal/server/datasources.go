@@ -23,7 +23,7 @@ func audienceForAdmin(c *gin.Context, registry *datasource.Registry, uid string)
 	if !datasource.ReadsRestricted(c.Request.Context()) {
 		return ""
 	}
-	if registry.AdminsOnly(uid) {
+	if registry.AdminsOnly(c.Request.Context(), uid) {
 		return datasource.AudienceAdmins
 	}
 	return datasource.AudienceEveryone
