@@ -2,11 +2,16 @@ package webhooks
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/slashobserve/slashobserve/internal/activity"
+	"github.com/slashobserve/slashobserve/internal/egress"
 	stored "github.com/slashobserve/slashobserve/internal/egress/allowlist"
 	"github.com/slashobserve/slashobserve/internal/egress/egresstest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
@@ -46,4 +51,69 @@ func TestAWebhookPassesTheAllowlistOnlyForADomainItsOwnWorkspaceAllows(t *testin
 			t.Errorf("workspace %s delivery = %s %q, want failed %q", ctx.name, got.Outcome, got.ErrorCode, want)
 		}
 	}
+}
+
+type gatedSender struct {
+	release chan struct{}
+	slow    chan struct{}
+	fast    chan struct{}
+}
+
+func (g *gatedSender) Send(ctx context.Context, req egress.SendRequest) (egress.SendResult, error) {
+	if strings.Contains(req.URL, "/slow") {
+		g.slow <- struct{}{}
+		select {
+		case <-g.release:
+		case <-ctx.Done():
+		}
+		return egress.SendResult{Status: http.StatusNoContent}, nil
+	}
+	g.fast <- struct{}{}
+	return egress.SendResult{Status: http.StatusNoContent}, nil
+}
+
+func TestSlowEndpointsOfOneWorkspaceDoNotDelayAnother(t *testing.T) {
+	e := newEnv(t)
+	other := workspace.Workspace{ID: uuid.New()}
+	e.d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, 'b', 'B')`, other.ID)
+	inA, inB := workspace.With(t.Context(), workspace.Default()), workspace.With(t.Context(), other)
+	sender := &gatedSender{release: make(chan struct{}), slow: make(chan struct{}, maxConcurrent), fast: make(chan struct{}, 1)}
+	worker := NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: e.people, Sender: sender, Key: testKey, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default(), other)})
+
+	create := func(ctx context.Context, name, path string) string {
+		created, err := e.svc.Create(ctx, e.admin, Input{Name: name, URL: "https://hooks.example.com/" + path, Format: "generic", EventTypes: []string{activity.TypeWebhookUpdated}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return created.Webhook.ID
+	}
+	for i := range maxConcurrent {
+		create(inA, fmt.Sprintf("slow %d", i), fmt.Sprintf("slow%d", i))
+	}
+	create(inB, "fast", "fast")
+	source := create(inA, "source", "source")
+	name := "renamed"
+	if _, err := e.svc.Update(inA, e.admin, uuidOf(t, source), Patch{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+
+	passes := make(chan struct{}, 2)
+	go func() { worker.pass(inA); passes <- struct{}{} }()
+	for range maxConcurrent {
+		select {
+		case <-sender.slow:
+		case <-time.After(10 * time.Second):
+			t.Fatal("workspace A never held its delivery slots")
+		}
+	}
+	go func() { worker.pass(inB); passes <- struct{}{} }()
+	select {
+	case <-sender.fast:
+	case <-time.After(5 * time.Second):
+		close(sender.release)
+		t.Fatal("workspace B waited on the slow endpoints of workspace A")
+	}
+	close(sender.release)
+	<-passes
+	<-passes
 }
