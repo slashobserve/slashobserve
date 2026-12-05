@@ -760,3 +760,54 @@ func TestAContinueSeedsFromARunThatEndedThroughFinish(t *testing.T) {
 		t.Errorf("seeded ledger = %+v", state.Ledger)
 	}
 }
+
+func TestAnExistingCheckIsKeptForTheRunAndOnlyASuccessCounts(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	req := w.claimed(w.user("Ada"), ask("Build"))
+	if run, err := w.svc.Scope(t.Context(), req); err != nil || run.ExistingChecked || run.BuildNew {
+		t.Fatalf("a new run's scope = %+v, %v", run, err)
+	}
+	w.call(req, "find_existing", tools.Result{IsError: true, Content: map[string]any{"code": "invalid_request"}, Existing: &tools.ExistingCheck{}})
+	if state, _ := w.session(req); state.ExistingChecked {
+		t.Fatal("a refused check counted")
+	}
+	matches := []tools.ExistingMatch{{Kind: "dashboard", ID: "d1", Grade: "same"}}
+	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{Matches: matches}})
+	run, err := w.svc.Scope(t.Context(), req)
+	if err != nil || !run.ExistingChecked || len(run.Existing) != 1 || run.Existing[0] != matches[0] {
+		t.Errorf("scope = %+v, %v", run, err)
+	}
+	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{}})
+	if run, _ := w.svc.Scope(t.Context(), req); !run.ExistingChecked || len(run.Existing) != 0 {
+		t.Errorf("a later check must replace the matches: %+v", run)
+	}
+}
+
+func TestARunThatChoseToBuildNewRecordsTheSkipOnceAtItsFirstCreate(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	req := w.claimed(w.user("Ada"), ask("Build"))
+	req.BuildNew = true
+
+	w.call(req, "create_observation", tools.Result{IsError: true, Content: map[string]any{"code": "invalid_request"}})
+	w.call(req, "create_observation", tools.Result{Content: map[string]any{}, Created: []string{"o1"}})
+	w.call(req, "create_observation", tools.Result{Content: map[string]any{}, Created: []string{"o2"}})
+	skips := 0
+	for _, s := range w.steps(req) {
+		if s.Message == stepBuiltWithoutCheck {
+			skips++
+		}
+	}
+	if skips != 1 {
+		t.Errorf("recorded the skip %d times: %s", skips, w.messages(req))
+	}
+
+	checked := w.claimed(w.user("Bo"), ask("Build another"))
+	checked.BuildNew = true
+	w.call(checked, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{}})
+	w.call(checked, "create_observation", tools.Result{Content: map[string]any{}, Created: []string{"o3"}})
+	if strings.Contains(w.messages(checked), stepBuiltWithoutCheck) {
+		t.Errorf("a run that checked recorded a skip: %s", w.messages(checked))
+	}
+}

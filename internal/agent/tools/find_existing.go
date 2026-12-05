@@ -16,6 +16,9 @@ const (
 
 	descFindExisting = "Check what already exists before you build a dashboard or an observation. Pass the request in `ask`, plus the metric names, selectors, services and datasource uids it names when you know them. Returns a verdict (same, related or none) and up to 5 matching dashboards and observations the key may read, each with its grade, its url, its folder, who owns it, when and by whom it last changed, and the signals that matched (title words, metrics, services, selectors, datasources). `same` means one already covers the ask, so point to it instead of building another; `related` means one covers part of it, so say what is missing or build beside it only when the request needs something it lacks. `checked` counts what was compared, and not_indexed counts what could not be compared yet. A build run must call this before it creates anything."
 
+	codeCheckExistingFirst    = "check_existing_first"
+	messageCheckExistingFirst = "call find_existing with the request first; it lists dashboards and observations that may already cover it"
+
 	maxExistingAskBytes  = 2000
 	maxExistingItems     = 20
 	maxExistingItemBytes = 512
@@ -142,6 +145,17 @@ func (r *Registry) findExisting(ctx context.Context, input json.RawMessage) (Res
 	res = success(existingStep(out), out)
 	res.Existing = check
 	return res, nil
+}
+
+func existingCheckRefusal(run Run) (Result, bool) {
+	if run.Mode == ModeCreate && !run.ExistingChecked && !run.BuildNew {
+		return toolError(codeCheckExistingFirst, messageCheckExistingFirst), true
+	}
+	return Result{}, false
+}
+
+func CreatesNew(name string) bool {
+	return name == nameCreateDashboard || name == nameCreateObservation
 }
 
 func existingStep(out findExistingOut) string {

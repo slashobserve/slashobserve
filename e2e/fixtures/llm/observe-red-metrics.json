@@ -4,6 +4,14 @@
     {
       "tool_calls": [
         {
+          "name": "find_existing",
+          "input": { "ask": "astronomy shop RED metrics by endpoint" }
+        }
+      ]
+    },
+    {
+      "tool_calls": [
+        {
           "name": "list_metrics",
           "input": { "datasource": "prom", "search": "traces_span" }
         },

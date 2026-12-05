@@ -86,3 +86,30 @@ func TestFindExistingLeavesOutTitlesOnlyAdminsCanReadInARun(t *testing.T) {
 	}
 	wantIn(t, w.ok(w.admin, "find_existing", map[string]any{"ask": "payroll latency dashboard"}), `"title":"Payroll latency"`)
 }
+
+func TestACreateRunMustCheckWhatExistsBeforeItCreates(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	req := w.request(w.editor, "ask", nil)
+	spec := map[string]any{"spec": rawJSON(promSpec("Built")), "planned_panels": 1}
+	observation := map[string]any{"title": "Notes", "blocks": []any{map[string]any{"kind": "text", "markdown": "hi"}}}
+
+	unchecked := tools.Run{Mode: tools.ModeCreate, Build: true, RequestID: req}
+	refusedDashboard := w.callIn(w.editor, unchecked, "create_dashboard", spec)
+	wantCode(t, refusedDashboard, "check_existing_first")
+	wantIn(t, refusedDashboard, "call find_existing with the request first")
+	wantCode(t, w.callIn(w.editor, unchecked, "create_observation", observation), "check_existing_first")
+
+	checked := unchecked
+	checked.ExistingChecked = true
+	w.okIn(w.editor, checked, "create_dashboard", spec)
+
+	skipped := tools.Run{Mode: tools.ModeCreate, Build: true, BuildNew: true, RequestID: w.request(w.editor, "ask", nil)}
+	w.okIn(w.editor, skipped, "create_observation", observation)
+
+	investigating := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.editor, "ask", nil)}
+	if o := w.callIn(w.editor, investigating, "create_observation", observation); o.IsError && o.code() == "check_existing_first" {
+		t.Errorf("an investigation was gated: %s", o.raw)
+	}
+	w.ok(w.editor, "create_observation", observation)
+}

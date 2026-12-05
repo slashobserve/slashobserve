@@ -168,6 +168,12 @@ The model is told to finish only when `uncovered` is empty or the `summary` of i
 
 ## The build
 
+A run that builds a new dashboard, or creates an observation, first calls `find_existing` with the request.
+Until it has, `create_dashboard` and `create_observation` answer `check_existing_first` and create nothing, and the refusal shows as a step with that code.
+The check that ran is what lifts the refusal, not what it found: when a dashboard or observation it lists already covers the request, the run still ends with an answer that points to it.
+A request sent with `build_new` true, from the Build a new one anyway choice, skips the check, and its run records the step "Built without checking what already exists, as the requester chose".
+Only runs that build or create are held to it: a revision, an investigation, a Grafana import and an MCP call outside a run are not.
+
 A run does not save versions as it goes.
 Every accepted `create_dashboard`, `update_dashboard` or `update_panels` goes into a build, an unsaved copy of the dashboard that only the person who asked can watch.
 Each save into the build is checked like a version save, so every panel's queries are verified as the panel arrives.

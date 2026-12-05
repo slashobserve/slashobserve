@@ -471,7 +471,7 @@ Some results also carry a note after the content, which an agent reads like any 
 `get_run_brief` takes `run_id`, `attempt`, an optional `claim_epoch` and an optional `reason` (`restart`, `output_limit`, `pending`, `conflict`, `continue`, `renewed`, `call_timeout`, `no_finding` or `no_answer`) and answers `reason`, `build`, `brief` and `agent_state`.
 `brief` holds what SlashObserve's own agent writes the system text and first message of a model session from, as fields:
 
-- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `extra_calls`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none), `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`), `datasource_uids` and `services` (the run's scope, empty when it has none); an unset value is `null`.
+- `request`: the run's `mode` (`create`, `revise`, `suggest` or `investigate`), `source`, `prompt`, `panel_id`, `from`, `to`, `time_zone`, `zone`, `as_of`, `continue_note`, `thread_context`, `continues`, `extra_calls`, `attempt`, `investigation`, `observations` (the observations the run is about, absent when none), `pointer` (`anchor`, `block_id`, `observation_id`, `thread_ask`), `datasource_uids` and `services` (the run's scope, empty when it has none), and `build_new` (true when the requester chose to build without the existing check, so do not call `find_existing`); an unset value is `null`.
   `extra_calls` is the model calls the requester added when continuing an investigation stopped at its budget, and 0 otherwise.
   `zone` is the `label` (such as `CET`, or `UTC-03:00` where the zone has no abbreviation) and `offset_seconds` east of UTC of `time_zone` at `as_of`, or at the time of the call without one, and `null` when `time_zone` is unset or not a known zone.
 - `current`: the dashboard version the run works on, with `dashboard_id`, `number`, `spec`, `unverified` and `conversion` (the import notes of that version), or `null`; for a suggest run it is the base version with the draft panel in it.
@@ -2015,6 +2015,8 @@ Checks what already exists before you build a dashboard or an observation.
   An observation is graded `related` at most.
 - `checked` counts the dashboards and observations compared, and `not_indexed` those that could not be compared yet.
 - It finds only what the key may read, and the built-in agent has it in every run.
+- A run that builds a new dashboard or creates an observation must call it first, or its create answers `check_existing_first` and nothing is created; see [The build](../concepts/agent.md#the-build).
+  The refusal holds only inside such a run, so a call outside a run, a revision and an investigation are not held to it.
 
 #### `list_annotations`
 
