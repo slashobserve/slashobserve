@@ -60,25 +60,38 @@ func checksDailySpend(c Claimant, row dbsqlc.AgentRequest) bool {
 	return c.Kind == AssignBuiltin && assigneeOf(row).builtin() && row.ClaimEpoch == 1
 }
 
-func (s *Service) dailySpendRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (outcome, bool) {
+func (s *Service) dailySpendGate(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (admission, bool) {
+	refused, known := s.dailySpendRefusal(ctx, c, row)
+	switch {
+	case !known:
+		_ = s.releaseLogged(ctx, row, false)
+		return released, true
+	case refused != nil:
+		s.finishLogged(ctx, row, *refused)
+		return settled, true
+	}
+	return admitted, false
+}
+
+func (s *Service) dailySpendRefusal(ctx context.Context, c Claimant, row dbsqlc.AgentRequest) (refused *outcome, known bool) {
 	if !checksDailySpend(c, row) {
-		return outcome{}, false
+		return nil, true
 	}
 	limit, ok, err := s.DailySpendLimit(ctx)
 	if err != nil {
-		s.logger.ErrorContext(ctx, "read the daily agent spend limit; the run does not start", logattrs.Failure("agent_daily_spend_limit_unread", err, logAttrs(row)...)...)
-		return outcome{message: FailureMessage(FailureDailySpendUnread, SourceOf(row)), code: "agent_daily_spend_unread", failure: FailureDailySpendUnread}, true
+		s.logger.ErrorContext(ctx, "read the daily agent spend limit; the run is released", logattrs.Failure("agent_daily_spend_limit_unread", err, logAttrs(row)...)...)
+		return nil, false
 	}
 	if !ok {
-		return outcome{}, false
+		return nil, true
 	}
 	spent, err := s.SpentToday(ctx)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "check the daily agent spend; the run does not start", logattrs.Failure("agent_daily_spend_failed", err, logAttrs(row)...)...)
-		return outcome{message: FailureMessage(FailureDailySpendUnread, SourceOf(row)), code: "agent_daily_spend_unread", failure: FailureDailySpendUnread}, true
+		return &outcome{message: FailureMessage(FailureDailySpendUnread, SourceOf(row)), code: "agent_daily_spend_unread", failure: FailureDailySpendUnread}, true
 	}
 	if spent < limit {
-		return outcome{}, false
+		return nil, true
 	}
-	return outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit}, true
+	return &outcome{message: FailureMessage(FailureDailySpendLimit, SourceOf(row)), code: "agent_daily_spend_limit", failure: FailureDailySpendLimit}, true
 }

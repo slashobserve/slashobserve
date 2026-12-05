@@ -423,6 +423,7 @@ When the built-in agent claims a new request and that cost has reached the value
 An Admin reading such a request also gets `daily_spend_limit_usd`, the value set now, so the failure can name it; nobody else does.
 Requests are still accepted, and they start again after midnight UTC.
 When the server cannot read that cost at the claim, the request ends the same way with `daily_spend_unread` and the error is logged, so a broken read never lets a run past the limit.
+When the server cannot read the limit itself, the request goes back to the queue and is claimed again, because it cannot tell whether a limit applies.
 
 A run already started is not stopped, so a day can pass the limit by what the running runs go on to cost.
 A retry or continue is a new request and is checked the same way; a run handed back after a lost lease is not checked again.
