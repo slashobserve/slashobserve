@@ -24,6 +24,7 @@ const (
 	checkSavedResult     admissionCheck = "could not check the request's saved version"
 	checkRequester       admissionCheck = "could not load the person or key that asked for this run"
 	checkRequesterAccess admissionCheck = "could not check that the requester may still run this request"
+	checkSavedAgent      admissionCheck = "could not check that the saved agent may still run"
 )
 
 func checkFailedOutcome(check admissionCheck, cause error) outcome {

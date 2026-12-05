@@ -8,7 +8,7 @@ SlashObserve is pre-1.0: the dashboard format, the HTTP API and the settings can
 ## [Unreleased]
 
 This release has breaking changes.
-A 0.1.6 database upgrades in place: migrations 00006 to 00023 run on the first start.
+A 0.1.6 database upgrades in place: migrations 00006 to 00025 run on the first start.
 Stop every 0.1.6 server before starting 0.1.7 (no rolling upgrade from 0.1.6): the migrations change keys the older servers write against.
 Migration 00006 deletes the pending MCP connection requests (`oauth_requests`, at most 10 minutes old), so an agent that was in the middle of connecting starts connecting again; connections already approved are kept.
 Take a backup first, because migrations run forward only; [Upgrades and backups](https://github.com/slashobserve/slashobserve/blob/main/docs/operate/upgrades-and-backups.md) says how.
@@ -56,6 +56,10 @@ The Breaking changes below affect how revisions and investigations end, panel se
 
 ### Added
 
+- Saved agents in the new Agent Studio, the Agents page renamed.
+  A saved agent keeps instructions, a datasource and folder scope, a tool list, a model and effort and a cost cap per run, owns one observation for its findings, and runs only when its owner or an Admin presses **Run now**.
+  It has the states `active`, `paused` and `stopped_lost_access`: an owner who loses access to part of its scope stops it, checked when a run is queued and again when it is claimed.
+  The API is `/api/v1/saved-agents`, the MCP tools are `list_saved_agents`, `get_saved_agent`, `create_saved_agent`, `update_saved_agent`, `pause_saved_agent`, `resume_saved_agent` and `run_saved_agent`, and the CLI is `observe agents`.
 - Settings, chart values and the models a run may use (#465, #469, #474, #476).
   `SLASHOBSERVE_LLM_MODELS` (Helm `llm.models`) lists other models of the same provider, at most 19 besides `SLASHOBSERVE_LLM_MODEL`, each at most 200 printable ASCII bytes without a space; it needs `SLASHOBSERVE_LLM_PROVIDER`, and `SLASHOBSERVE_LLM_MODEL` for `replay`.
   A run picks its model with `model` on `POST /api/v1/observe`, `POST /api/v1/threads`, `POST /api/v1/threads/{id}/messages` and `PUT /api/v1/chats/{id}/queued-turn`, with `model` on the MCP tool `start_run` and with `--model` on `observe` prompts and `observe investigate`; a model outside the list answers `400 model_not_allowed` and starts nothing.

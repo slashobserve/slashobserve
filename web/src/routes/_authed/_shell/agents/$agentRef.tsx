@@ -6,7 +6,7 @@ import { useDocumentTitle } from "@/lib/document-title"
 
 export const Route = createFileRoute("/_authed/_shell/agents/$agentRef")({
   staticData: {
-    crumbs: [{ label: "Agents", to: "/agents" }, { label: "Agent" }],
+    crumbs: [{ label: "Agent Studio", to: "/agents" }, { label: "Agent" }],
   },
   component: AgentRoute,
 })

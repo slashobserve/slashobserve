@@ -328,6 +328,18 @@ paths:
     $ref: "./paths/rcas.yaml#/observations-id-rcas-revision-public-links"
   /observations/{id}/public-links/{link_id}:
     $ref: "./paths/rcas.yaml#/observations-id-public-links-link-id"
+  /saved-agents:
+    $ref: "./paths/saved-agents.yaml#/saved-agents"
+  /saved-agent-tools:
+    $ref: "./paths/saved-agents.yaml#/saved-agent-tools"
+  /saved-agents/{id}:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id"
+  /saved-agents/{id}/pause:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id-pause"
+  /saved-agents/{id}/resume:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id-resume"
+  /saved-agents/{id}/run:
+    $ref: "./paths/saved-agents.yaml#/saved-agents-id-run"
   /saved-searches:
     $ref: "./paths/saved-searches.yaml#/saved-searches"
   /saved-searches/{id}:
@@ -6323,6 +6335,19 @@ components:
           items:
             type: string
           description: The services the agent is told to focus on; empty for no focus. The agent may still read others when the question needs them.
+        saved_agent:
+          type: object
+          additionalProperties: false
+          required: [id, name]
+          description: The saved agent a run ran for, with its name when the run started; absent for a run nobody saved an agent for. The agent may have been deleted since.
+          properties:
+            id:
+              type: string
+              format: uuid
+              description: The saved agent's id.
+            name:
+              type: string
+              description: The saved agent's name when the run started.
     ScopeInput:
       type: object
       additionalProperties: false
@@ -7760,6 +7785,290 @@ components:
           type: string
           enum: [graph, table]
           description: A metrics search as a time series (`graph`, the default) or as the table of an instant query.
+    SavedAgentPerson:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The person's or team's name; empty when it no longer exists or the person is deactivated. The id stays in the list so saving the agent again does not drop it.
+    SavedAgentOwner:
+      type: object
+      additionalProperties: false
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          enum: [user, service_account]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    SavedAgentRun:
+      type: object
+      additionalProperties: false
+      required: [id, state, created_at, finished_at, failure_code]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The id of the run, as `GET /observe/{id}` takes it.
+        state:
+          type: string
+          enum: [queued, running, canceling, succeeded, failed, canceled]
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+        failure_code:
+          type: string
+          nullable: true
+          description: Why the run failed; `saved_agent_refused` when the agent was paused, stopped or deleted before a worker claimed it.
+    SavedAgent:
+      type: object
+      additionalProperties: false
+      required: [id, name, owner, instructions, datasource_uids, folder_ids, tools, tell, model, effort, activation, cost_cap_usd, state, observation_id, allowed_actions, runs, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Unique ignoring case. The agent's observation carries the same title.
+        owner:
+          $ref: "#/components/schemas/SavedAgentOwner"
+        instructions:
+          type: string
+          description: What to watch and what is worth reporting; it is the prompt of every run.
+        datasource_uids:
+          type: array
+          items:
+            type: string
+          description: The datasources a run may read; empty for every datasource the owner can read.
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The folders whose dashboards and observations a run may read; empty for every folder the owner can read. Findings still land in the agent's own observation.
+        tools:
+          type: array
+          items:
+            type: string
+          description: The tools a run may call besides `save_finding`, `note_hypotheses` and `list_more_tools`. A call to any other tool is refused with a plain reason.
+        tell:
+          type: object
+          additionalProperties: false
+          required: [users, teams]
+          properties:
+            users:
+              type: array
+              items:
+                $ref: "#/components/schemas/SavedAgentPerson"
+            teams:
+              type: array
+              items:
+                $ref: "#/components/schemas/SavedAgentPerson"
+        model:
+          type: string
+          nullable: true
+          description: The model its runs use; null for the server's default.
+        effort:
+          type: string
+          nullable: true
+          description: The effort its runs use; null for the model's default.
+        activation:
+          type: string
+          enum: [manual]
+          description: What wakes the agent. Only `manual` exists, so it runs when someone presses Run now.
+        cost_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 10000
+          description: The most one run may cost, in US dollars. The server's own limit still applies.
+        state:
+          type: string
+          enum: [active, paused, stopped_lost_access]
+        observation_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The agent's observation, where its findings land; null after it was deleted until the next Run now.
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum: [update, pause, resume, run, delete]
+          description: What the caller may do with the agent in its state.
+        runs:
+          type: array
+          nullable: true
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/SavedAgentRun"
+          description: The last runs, newest first, when the caller is the owner or an Admin and the agent was read singly; null otherwise.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SavedAgentList:
+      type: object
+      additionalProperties: false
+      required: [saved_agents, next_cursor]
+      properties:
+        saved_agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgent"
+        next_cursor:
+          type: string
+          nullable: true
+    CreateSavedAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [name, instructions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        instructions:
+          type: string
+          minLength: 1
+        datasource_uids:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+        tools:
+          type: array
+          items:
+            type: string
+          maxItems: 60
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+        model:
+          type: string
+          description: A model from `GET /models`.
+        effort:
+          type: string
+          description: An effort that model takes.
+        cost_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 10000
+          description: Default 1.
+    UpdateSavedAgentRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        instructions:
+          type: string
+          minLength: 1
+        datasource_uids:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+        folder_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+        tools:
+          type: array
+          items:
+            type: string
+          maxItems: 60
+        tell_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+        tell_team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 20
+        model:
+          type: string
+          description: An empty string clears the model.
+        effort:
+          type: string
+          description: An empty string clears the effort.
+        cost_cap_usd:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 10000
+    SavedAgentStarted:
+      type: object
+      additionalProperties: false
+      required: [run_id, state]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+          description: The id of the queued run, as `GET /observe/{id}` takes it.
+        state:
+          type: string
+          enum: [queued, running, canceling, succeeded, failed, canceled]
+    SavedAgentTool:
+      type: object
+      additionalProperties: false
+      required: [name, description]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    SavedAgentTools:
+      type: object
+      additionalProperties: false
+      required: [tools]
+      properties:
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedAgentTool"
     SavedSearch:
       type: object
       additionalProperties: false

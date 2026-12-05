@@ -291,7 +291,7 @@ It also holds the query's form, the window and the row count.
 - A view of a chat or an agent request, as `chat.view` or `run.view`, is recorded once per reader and subject in 10 minutes.
   The owner's own views count.
 - A list of chats or requests is one `chat.list` or `run.list` event, recorded once per reader and scope in 10 minutes, never one per row.
-- The Agents page's list of one agent's runs is a `run.list` with scope `workspace` for an Admin or `you`.
+- The Agent Studio's list of one agent's runs is a `run.list` with scope `workspace` for an Admin or `you`.
   Its target is the connected agent or service account.
 - A refused view is recorded every time.
 - A call that answers 404 `not_found` for an id the caller cannot see is recorded every time.

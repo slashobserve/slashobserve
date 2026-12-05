@@ -1,28 +1,52 @@
 import { createFileRoute } from "@tanstack/react-router"
 
-import { AgentsPage } from "@/agents/agents-page"
+import { AgentsPage, type StudioTab } from "@/agents/agents-page"
 import { useDocumentTitle } from "@/lib/document-title"
+import { isOneOf } from "@/lib/parse"
 
-type AgentsSearch = { connect?: "1" | undefined }
+type OtherTab = Exclude<StudioTab, "saved">
+
+type AgentsSearch = {
+  connect?: "1" | undefined
+  tab?: OtherTab | undefined
+}
+
+const otherTabs: readonly OtherTab[] = ["observe", "connected", "accounts"]
+
+function tabOf(value: unknown): OtherTab | undefined {
+  return isOneOf(otherTabs, value) ? value : undefined
+}
 
 export const Route = createFileRoute("/_authed/_shell/agents/")({
-  staticData: { crumbs: [{ label: "Agents" }] },
+  staticData: { crumbs: [{ label: "Agent Studio" }] },
   validateSearch: (search: Record<string, unknown>): AgentsSearch => ({
     connect: String(search.connect) === "1" ? "1" : undefined,
+    tab: tabOf(search.tab),
   }),
   component: AgentsRoute,
 })
 
 function AgentsRoute() {
-  useDocumentTitle("Agents - SlashObserve")
+  useDocumentTitle("Agent Studio - SlashObserve")
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const tab: StudioTab =
+    search.connect === "1" ? "connected" : (search.tab ?? "saved")
   return (
     <AgentsPage
+      tab={tab}
+      onTabChange={(next) =>
+        void navigate({
+          search: next === "saved" ? {} : { tab: next },
+          replace: true,
+        })
+      }
       connecting={search.connect === "1"}
       onConnectingChange={(connecting) =>
         void navigate({
-          search: connecting ? { connect: "1" } : {},
+          search: connecting
+            ? { tab: "connected", connect: "1" }
+            : { tab: "connected" },
           replace: !connecting,
         })
       }
