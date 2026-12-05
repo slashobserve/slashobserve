@@ -262,6 +262,84 @@ describe("the full composer", () => {
     ).toBeVisible()
   })
 
+  it("sends the stored pick while the model list has not loaded", async () => {
+    localStorage.setItem(
+      "slashobserve-model-choice:u1",
+      JSON.stringify({ model: "anthropic/m2", effort: "low" })
+    )
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": problem(500, "internal"),
+      "POST /observe": observed(),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await user.type(field(), "hi{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        model: "anthropic/m2",
+        effort: "low",
+      })
+    )
+  })
+
+  it("moves the pick of the old key to the new one", async () => {
+    localStorage.setItem("slashobserve-chat-model:u1", JSON.stringify("m2"))
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": catalogue,
+      "POST /observe": observed(),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    await screen.findByRole("button", { name: "Model: M2, effort Low" })
+    expect(localStorage.getItem("slashobserve-chat-model:u1")).toBeNull()
+    expect(localStorage.getItem("slashobserve-model-choice:u1")).not.toBeNull()
+    await user.type(field(), "hi{Enter}")
+    await waitFor(() =>
+      expect(api.sent("POST", "/observe")[0]?.body).toMatchObject({
+        model: "anthropic/m2",
+        effort: "low",
+      })
+    )
+  })
+
+  it("offers a Default effort that sends none when the model has no default", async () => {
+    const quiet = {
+      ...catalogue,
+      models: catalogue.models.map((model) => ({
+        ...model,
+        default_effort: null,
+      })),
+    }
+    const api = fakeApi({
+      "GET /agent": agentOn,
+      "GET /models": quiet,
+      "POST /observe": observed(),
+    })
+    const { user } = await renderSignedIn(
+      <Harness place={{ kind: "chat", chatId: null }} />
+    )
+    const trigger = await screen.findByRole("button", { name: "Model: M1" })
+    await user.click(trigger)
+    expect(
+      await screen.findByRole("menuitemradio", {
+        name: "Default",
+        checked: true,
+      })
+    ).toBeVisible()
+    await user.click(screen.getByRole("menuitemradio", { name: "High" }))
+    await user.click(screen.getByRole("menuitemradio", { name: "Default" }))
+    await user.keyboard("{Escape}")
+    await user.type(field(), "hi{Enter}")
+    await waitFor(() => expect(api.sent("POST", "/observe")).toHaveLength(1))
+    const body = api.sent("POST", "/observe")[0]?.body
+    expect(body).toMatchObject({ model: "anthropic/m1" })
+    expect(body).not.toHaveProperty("effort")
+  })
+
   it("hides the picker for one model that takes no effort", async () => {
     fakeApi({
       "GET /agent": agentOn,

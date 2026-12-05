@@ -11,6 +11,7 @@ type ModelCatalogue = components["schemas"]["ModelCatalogue"]
 export type ModelEntry = components["schemas"]["ModelEntry"]
 
 const modelChoiceKey = "slashobserve-model-choice"
+const legacyModelKey = "slashobserve-chat-model"
 
 const storedChoiceSchema = z.object({
   model: z.string(),
@@ -34,7 +35,9 @@ function pickedEntry(
   catalogue: ModelCatalogue | undefined
 ): ModelEntry | undefined {
   if (stored === null) return undefined
-  return catalogue?.models.find((entry) => entry.id === stored.model)
+  return catalogue?.models.find(
+    (entry) => entry.id === stored.model || entry.model === stored.model
+  )
 }
 
 export function resolveChoice(
@@ -72,10 +75,20 @@ export function sentChoice(
   stored: StoredChoice | null,
   catalogue: ModelCatalogue | undefined
 ): SentChoice {
+  if (stored === null) return {}
+  if (catalogue === undefined) {
+    return stored.effort === null
+      ? { model: stored.model }
+      : { model: stored.model, effort: stored.effort }
+  }
   const picked = pickedEntry(stored, catalogue)
-  if (picked === undefined || stored === null) return {}
+  if (picked === undefined) return {}
   const effort = effortFor(picked, stored.effort)
   return effort === null ? { model: picked.id } : { model: picked.id, effort }
+}
+
+export function defaultEffortOffered(entry: ModelEntry): boolean {
+  return entry.efforts.length > 0 && entry.default_effort === null
 }
 
 export function withModelChoice<T extends object>(
@@ -94,7 +107,7 @@ export function choiceAfterModel(
 
 export function choiceAfterEffort(
   current: ModelChoice,
-  effort: string
+  effort: string | null
 ): StoredChoice {
   return { model: current.entry.id, effort }
 }
@@ -120,9 +133,17 @@ let unsaved: string | null = null
 function readRaw(): string | null {
   if (unsaved !== null) return unsaved
   const key = scopedKey(modelChoiceKey)
-  if (key === null) return null
+  const legacyKey = scopedKey(legacyModelKey)
+  if (key === null || legacyKey === null) return null
   try {
-    return localStorage.getItem(key)
+    const current = localStorage.getItem(key)
+    if (current !== null) return current
+    const legacy = parseJson(z.string(), localStorage.getItem(legacyKey), null)
+    if (legacy === null) return null
+    const migrated = JSON.stringify({ model: legacy, effort: null })
+    localStorage.setItem(key, migrated)
+    localStorage.removeItem(legacyKey)
+    return migrated
   } catch {
     return null
   }
@@ -159,7 +180,7 @@ export function useModelChoice(): {
   hidden: boolean
   models: ModelEntry[]
   chooseModel: (entry: ModelEntry) => void
-  chooseEffort: (effort: string) => void
+  chooseEffort: (effort: string | null) => void
 } {
   const { data: catalogue } = useModelCatalogue()
   const raw = useSyncExternalStore(subscribe, readRaw, () => null)

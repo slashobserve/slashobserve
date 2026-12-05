@@ -21,6 +21,7 @@ import {
   choiceAfterEffort,
   choiceAfterModel,
   choiceHidden,
+  defaultEffortOffered,
   choiceText,
   providerGroups,
   resolveChoice,
@@ -383,6 +384,44 @@ describe("model choice", () => {
       x: 1,
       model: "a",
       effort: "low",
+    })
+  })
+
+  it("sends the stored pick as it is while the catalogue is missing", () => {
+    expect(
+      sentChoice({ model: "openai/gpt", effort: "low" }, undefined)
+    ).toEqual({ model: "openai/gpt", effort: "low" })
+    expect(sentChoice({ model: "gpt", effort: null }, undefined)).toEqual({
+      model: "gpt",
+    })
+  })
+
+  it("finds a bare model name in the catalogue", () => {
+    expect(
+      resolveChoice({ model: "gpt", effort: null }, catalogue)?.entry
+    ).toBe(gpt)
+    expect(sentChoice({ model: "gpt", effort: null }, catalogue)).toEqual({
+      model: "openai/gpt",
+      effort: "high",
+    })
+  })
+
+  it("offers a Default effort only where the model has none of its own", () => {
+    const quiet = entry({ default_effort: null })
+    expect(defaultEffortOffered(quiet)).toBe(true)
+    expect(defaultEffortOffered(sonnet)).toBe(false)
+    expect(defaultEffortOffered(haiku)).toBe(false)
+    const open = { models: [quiet], default_model: quiet.id }
+    expect(resolveChoice(null, open)).toEqual({ entry: quiet, effort: null })
+    expect(
+      resolveChoice({ model: quiet.id, effort: "high" }, open)?.effort
+    ).toBe("high")
+    expect(sentChoice({ model: quiet.id, effort: null }, open)).toEqual({
+      model: quiet.id,
+    })
+    expect(choiceAfterEffort({ entry: quiet, effort: "high" }, null)).toEqual({
+      model: quiet.id,
+      effort: null,
     })
   })
 

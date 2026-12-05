@@ -27,7 +27,12 @@ import {
   runKinds,
   type RunKind,
 } from "./composer-kind"
-import { choiceText, providerGroups, useModelChoice } from "./model-choice"
+import {
+  choiceText,
+  defaultEffortOffered,
+  providerGroups,
+  useModelChoice,
+} from "./model-choice"
 
 export function RunKindChip({
   value,
@@ -133,6 +138,9 @@ export function RecipientLine({
   )
 }
 
+const effortItemClass =
+  "h-7 flex-1 justify-center rounded-control border border-transparent px-1 pr-1 pl-1 text-xs text-muted-foreground data-checked:border-border data-checked:bg-background data-checked:font-medium data-checked:text-foreground [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
+
 export function ModelControl({ compact }: { compact: boolean }) {
   const { choice, hidden, models, chooseModel, chooseEffort } = useModelChoice()
   if (hidden || choice === null) return null
@@ -195,14 +203,21 @@ export function ModelControl({ compact }: { compact: boolean }) {
               <DropdownMenuLabel>Effort</DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 value={choice.effort ?? ""}
-                onValueChange={chooseEffort}
+                onValueChange={(effort: string) =>
+                  chooseEffort(effort === "" ? null : effort)
+                }
                 className="mx-1.5 mb-1.5 flex gap-0.5 rounded-control bg-muted p-0.5"
               >
+                {defaultEffortOffered(choice.entry) ? (
+                  <DropdownMenuRadioItem value="" className={effortItemClass}>
+                    Default
+                  </DropdownMenuRadioItem>
+                ) : null}
                 {choice.entry.efforts.map((effort) => (
                   <DropdownMenuRadioItem
                     key={effort}
                     value={effort}
-                    className="h-7 flex-1 justify-center rounded-control border border-transparent px-1 pr-1 pl-1 text-xs text-muted-foreground data-checked:border-border data-checked:bg-background data-checked:font-medium data-checked:text-foreground [&>[data-slot=dropdown-menu-radio-item-indicator]]:hidden"
+                    className={effortItemClass}
                   >
                     {effortName(effort)}
                   </DropdownMenuRadioItem>
