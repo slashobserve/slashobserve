@@ -50,7 +50,8 @@ func TestKeyedStateIsPerWorkspace(t *testing.T) {
 	a := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
 	b := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
 	*state.For(a)++
-	if state.For(a) != state.For(a) || state.For(a) == state.For(b) || state.For(t.Context()) == state.For(a) {
+	again := state.For(a)
+	if again != state.For(a) || again == state.For(b) || state.For(t.Context()) == again {
 		t.Fatal("one workspace shares its state with another, or loses its own")
 	}
 	if *state.For(a) != 1 || *state.For(b) != 0 {
