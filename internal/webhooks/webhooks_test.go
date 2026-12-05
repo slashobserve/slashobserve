@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/api"
@@ -164,7 +165,7 @@ func (e *env) service(key sealed.Key, list egress.Allowlist) *Service {
 }
 
 func (e *env) newWorker(key sealed.Key) *Worker {
-	return NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: e.people, Sender: e.recv, Key: key, InstanceID: "test", Logger: e.logger})
+	return NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: e.people, Sender: e.recv, Key: key, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default())})
 }
 
 func (e *env) routerFor(svc *Service) *gin.Engine {
@@ -969,7 +970,7 @@ func TestAClaimSendsAtMostFiftyEventsAndAuditsEachDelivery(t *testing.T) {
 		t.Errorf("a broken list = %d %s", r.status, r.raw)
 	}
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "list webhooks"), "internal", e.d.URL())
-	e.worker = NewWorker(WorkerDeps{DB: closed, Activity: e.store, Principals: e.people, Sender: e.recv, Key: testKey, InstanceID: "test", Logger: e.logger})
+	e.worker = NewWorker(WorkerDeps{DB: closed, Activity: e.store, Principals: e.people, Sender: e.recv, Key: testKey, InstanceID: "test", Logger: e.logger, Served: workspace.NewServed(workspace.Default())})
 	e.worker.pass(t.Context())
 	e.logs.AssertSafeFailure(t, e.logs.Find(t, "claim webhook"), "webhook_claim_failed", e.d.URL())
 }
@@ -1004,5 +1005,32 @@ func TestAnAdminKeyManagesWebhooksAndAnEditorKeyCannot(t *testing.T) {
 		if r := e.do(e.router, method, "", "{}"); r.status != http.StatusForbidden || r.body["code"] != "forbidden_role" {
 			t.Errorf("an Editor key %s = %d %s", method, r.status, r.raw)
 		}
+	}
+}
+
+type recordingFollowers struct {
+	mu   sync.Mutex
+	seen []workspace.Workspace
+}
+
+func (f *recordingFollowers) Follow(ctx context.Context) (*events.Follower, error) {
+	w, _ := workspace.From(ctx)
+	f.mu.Lock()
+	f.seen = append(f.seen, w)
+	f.mu.Unlock()
+	return nil, events.ErrClosed
+}
+
+func TestTheWorkerFollowsEveryServedWorkspace(t *testing.T) {
+	e := newEnv(t)
+	other := workspace.Workspace{ID: uuid.New()}
+	rec := &recordingFollowers{}
+	worker := NewWorker(WorkerDeps{DB: e.d.DB, Activity: e.store, Principals: e.people, Sender: e.recv, Key: testKey, InstanceID: "test", Logger: e.logger,
+		Followers: rec, Served: workspace.NewServed(workspace.Default(), other)})
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	worker.Run(ctx)
+	if len(rec.seen) != 2 || !slices.Contains(rec.seen, workspace.Default()) || !slices.Contains(rec.seen, other) {
+		t.Errorf("followed %v, want the default and the other served workspace", rec.seen)
 	}
 }

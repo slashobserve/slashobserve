@@ -45,6 +45,7 @@ type Deps struct {
 	Domains        Domains
 	OutboundLocked bool
 	Access         *folders.Access
+	Served         *workspace.Served
 	Logger         *slog.Logger
 }
 
@@ -101,6 +102,7 @@ func failureCode(err error) string {
 
 type Service struct {
 	db       *db.DB
+	served   *workspace.Served
 	registry *datasource.Registry
 	slots    Slots
 	key      sealed.Key
@@ -116,16 +118,19 @@ type Service struct {
 }
 
 func New(d Deps) *Service {
+	if d.Served == nil {
+		panic("datasourceadmin.New needs the served workspaces")
+	}
 	logger := d.Logger
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Service{db: d.DB, registry: d.Registry, slots: d.Slots, key: d.Key, domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
+	s := &Service{db: d.DB, served: d.Served, registry: d.Registry, slots: d.Slots, key: d.Key, domains: d.Domains, access: d.Access, outboundLocked: d.OutboundLocked, logger: logger, applied: workspace.NewKeyed(func() map[string]version { return map[string]version{} })}
 	s.list = func(ctx context.Context) ([]dbsqlc.Datasource, error) { return s.db.Queries().ListDatasources(ctx) }
 	return s
 }
 
-func (s *Service) Load(ctx context.Context) error { return s.Reconcile(ctx) }
+func (s *Service) Load(ctx context.Context) error { return s.reconcileServed(ctx) }
 
 func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(pollEvery)
@@ -135,11 +140,21 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := s.Reconcile(ctx); err != nil && ctx.Err() == nil {
+			if err := s.reconcileServed(ctx); err != nil && ctx.Err() == nil {
 				s.logger.Warn("datasource sync failed", logattrs.Failure("datasource_sync_failed", err)...)
 			}
 		}
 	}
+}
+
+func (s *Service) reconcileServed(ctx context.Context) error {
+	var errs []error
+	for _, w := range s.served.All() {
+		if err := s.Reconcile(workspace.With(ctx, w)); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Service) Reconcile(ctx context.Context) error {

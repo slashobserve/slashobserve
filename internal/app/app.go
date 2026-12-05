@@ -614,7 +614,7 @@ func Run(ctx context.Context, set extension.Set) error {
 
 	datasourceAdmin := datasourceadmin.New(datasourceadmin.Deps{
 		DB: database, Registry: registry, Slots: slots, Key: sealed.Key(cfg.SecretKey.Reveal()),
-		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Logger: logger,
+		Domains: outbound, OutboundLocked: cfg.OutboundDomainsLocked, Access: folderAccess, Served: served, Logger: logger,
 	})
 	if err := datasourceAdmin.Load(ctx); err != nil {
 		return withheld("datasources_load_failed", err)
@@ -641,7 +641,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	stopWebhooks := startBackground(ctx, "webhook worker", webhooks.NewWorker(webhooks.WorkerDeps{
 		DB: database, Activity: activityStore, Principals: authService, Sender: egressClient, Key: sealed.Key(cfg.SecretKey.Reveal()),
-		Followers: broker, InstanceID: serverID, Logger: logger,
+		Followers: broker, Served: served, InstanceID: serverID, Logger: logger,
 	}).Run, logger)
 	defer stopWebhooks()
 
