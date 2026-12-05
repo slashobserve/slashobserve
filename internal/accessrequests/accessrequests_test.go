@@ -194,7 +194,7 @@ func TestAFolderAdminGrantsRequestsInTheirFolderAndSeesOnlyThose(t *testing.T) {
 	owner := e.user("olga", auth.RoleEditor)
 	viewer := e.user("vera", auth.RoleViewer, "ops")
 	team := foldertest.Restricted(t, e.d, "Team", "ops")
-	e.d.Exec(t, `INSERT INTO folder_permissions (folder_id, user_id, level) VALUES ($1, $2, 'admin')`, team, owner.ID)
+	e.d.Exec(t, `INSERT INTO folder_permissions (workspace_id, folder_id, user_id, level) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2, 'admin')`, team, owner.ID)
 	obs := e.observation("Latency spike", team)
 	general := e.dashboard("Checkout", pgtype.UUID{})
 

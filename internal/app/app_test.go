@@ -229,8 +229,8 @@ func TestTheBootCheckRefusesAnAdminsOnlyFileDatasourceInASharedFolder(t *testing
 	if id, _ := ready["instance_id"].(string); len(id) != 36 || ready["workspace_id"] != workspace.DefaultID {
 		t.Errorf("database ready = %v", ready)
 	}
-	d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-		VALUES ('logs', 'Errors', 'logs', '{app="shop"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ada')`)
+	d.Exec(t, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+		VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Errors', 'logs', '{app="shop"}', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'Ada')`)
 	_, err = checkDatabase(t.Context(), d.Queries(), sources, logger)
 	record, _ := exitRecord(t, err)
 	detail, _ := record["detail"].(string)

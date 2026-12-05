@@ -1,0 +1,236 @@
+package db_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/slashobserve/slashobserve/internal/db"
+	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+func folderIn(ctx context.Context, t *testing.T, q *dbsqlc.Queries, title string) dbsqlc.Folder {
+	t.Helper()
+	row, err := q.CreateFolder(ctx, dbsqlc.CreateFolderParams{Title: title})
+	if err != nil {
+		t.Fatalf("create folder %s: %v", title, err)
+	}
+	return row
+}
+
+func savedSearchIn(ctx context.Context, d *db.DB, folder, creator pgtype.UUID) error {
+	_, err := db.ScopedPool(d).Exec(ctx, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+		VALUES ('logs', 'Errors', 'logs', '{}', 'now-1h', 'now', $1, 'user', $2, 'Ada')`, folder, creator)
+	return err
+}
+
+func TestFoldersOfTwoWorkspacesStayApart(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+
+	opsA := folderIn(w.a, t, q, "Ops")
+	opsB := folderIn(w.b, t, q, "Ops")
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE id = $1`, opsB.ID); got != w.bID {
+		t.Errorf("a folder created in workspace B landed in %s", got)
+	}
+	if _, err := q.CreateFolder(w.b, dbsqlc.CreateFolderParams{Title: "ops"}); sqlState(err) != "23505" {
+		t.Errorf("a title repeated inside one workspace = %v, want a unique violation", err)
+	}
+	if id, err := q.FolderByTitle(w.a, "ops"); err != nil || id != opsA.ID {
+		t.Errorf("workspace A finds title ops as %v, %v, want its own", id, err)
+	}
+	if _, err := q.GetFolder(w.a, opsB.ID); err == nil {
+		t.Error("workspace A reads workspace B's folder")
+	}
+	if n := w.countIn(w.b, t, `SELECT count(*) FROM folders WHERE general`); n != 0 {
+		t.Errorf("workspace B sees %d General folders before one is made for it", n)
+	}
+	if n := w.countIn(w.a, t, `SELECT count(*) FROM folders WHERE general`); n != 1 {
+		t.Errorf("workspace A sees %d General folders, want 1", n)
+	}
+	general := func(ctx context.Context) error {
+		_, err := db.ScopedPool(raw.DB).Exec(ctx, `INSERT INTO folders (title, general) VALUES ('General', true)`)
+		return err
+	}
+	if err := general(w.a); sqlState(err) != "23505" {
+		t.Errorf("a second General folder in workspace A = %v, want a unique violation", err)
+	}
+	if err := general(w.b); err != nil {
+		t.Errorf("workspace B makes its General folder: %v", err)
+	}
+}
+
+func TestEachPersonHasOnePersonalFolderForEachWorkspace(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	pool := db.ScopedPool(raw.DB)
+	personal := func(ctx context.Context) error {
+		_, err := pool.Exec(ctx, `INSERT INTO folders (title, personal, owner_id, created_by_kind, created_by_id, created_by_name) VALUES ('My Dashboards', true, $1, 'user', $1, 'Ada')`, w.user)
+		return err
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE owner_id = $1`, w.user); got != w.aID {
+		t.Errorf("a person added outside any workspace got their personal folder in %s, want the first workspace", got)
+	}
+	if err := personal(w.a); sqlState(err) != "23505" {
+		t.Errorf("a second personal folder in workspace A = %v, want a unique violation", err)
+	}
+	if err := personal(w.b); err != nil {
+		t.Errorf("the same person's personal folder in workspace B: %v", err)
+	}
+
+	joined := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', 'bo', 'bo@example.com', 'Bo', 'editor', '{}') RETURNING id::text`)
+	if _, err := pool.Exec(w.b, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', 'cy', 'cy@example.com', 'Cy', 'editor', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folders WHERE owner_id = (SELECT id FROM users WHERE email = 'cy@example.com')`); got != w.bID {
+		t.Errorf("a person added in workspace B got their personal folder in %s", got)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE owner_id = $1`, joined); n != 1 {
+		t.Errorf("a person has %d personal folders, want 1", n)
+	}
+}
+
+func TestFolderPermissionsAndSavedSearchesFollowTheirFolderWithinOneWorkspace(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	opsB := folderIn(w.b, t, q, "Ops")
+	grant := func(ctx context.Context) error {
+		return q.InsertFolderPermission(ctx, dbsqlc.InsertFolderPermissionParams{FolderID: opsB.ID, UserID: w.user, Level: "view"})
+	}
+
+	if err := grant(w.a); sqlState(err) != foreignKeyViolation {
+		t.Errorf("workspace A granting on workspace B's folder = %v, want a foreign key refusal", err)
+	}
+	if err := grant(w.b); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM folder_permissions WHERE folder_id = $1`, opsB.ID); got != w.bID {
+		t.Errorf("a grant made in workspace B landed in %s", got)
+	}
+	if err := savedSearchIn(w.a, raw.DB, opsB.ID, w.user); sqlState(err) != foreignKeyViolation {
+		t.Errorf("workspace A saving a search into workspace B's folder = %v, want a foreign key refusal", err)
+	}
+	if err := savedSearchIn(w.b, raw.DB, opsB.ID, w.user); err != nil {
+		t.Fatal(err)
+	}
+	if got := rawScalar[string](t, raw, `SELECT workspace_id::text FROM saved_searches WHERE folder_id = $1`, opsB.ID); got != w.bID {
+		t.Errorf("a saved search made in workspace B landed in %s", got)
+	}
+	if n, err := q.DeleteFolderIfEmpty(w.b, opsB.ID); err != nil || n != 0 {
+		t.Errorf("a folder holding a saved search was deleted: %d, %v", n, err)
+	}
+	raw.Exec(t, `DELETE FROM saved_searches WHERE folder_id = $1`, opsB.ID)
+	raw.Exec(t, `DELETE FROM folders WHERE id = $1`, opsB.ID)
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folder_permissions WHERE folder_id = $1`, opsB.ID); n != 0 {
+		t.Errorf("deleting a folder left %d grants", n)
+	}
+}
+
+func TestRemovingAPersonClearsTheirPersonalFoldersInEveryWorkspace(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	pool := db.ScopedPool(raw.DB)
+	person := pgUUID(t, rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups, deactivated_at) VALUES ('test', 'dee', 'dee@example.com', 'Dee', 'editor', '{}', now()) RETURNING id::text`))
+	if _, err := pool.Exec(w.b, `INSERT INTO folders (title, personal, owner_id, created_by_kind, created_by_id, created_by_name) VALUES ('My Dashboards', true, $1, 'user', $1, 'Dee')`, person); err != nil {
+		t.Fatal(err)
+	}
+	for _, in := range []struct {
+		ctx context.Context
+		id  string
+	}{{w.a, w.aID}, {w.b, w.bID}} {
+		folder := rawScalar[string](t, raw, `SELECT id::text FROM folders WHERE owner_id = $1 AND workspace_id = $2`, person, in.id)
+		if err := savedSearchIn(in.ctx, raw.DB, pgUUID(t, folder), person); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM saved_searches WHERE created_by_id = $1`, person); n != 2 {
+		t.Fatalf("seeded %d saved searches, want one in each workspace", n)
+	}
+
+	if _, err := raw.Queries().RemoveDeactivatedUser(w.a, person); sqlState(err) != "23001" {
+		t.Errorf("removing the person through one workspace's statement = %v, want the other workspace's contents to refuse it", err)
+	}
+	err := raw.InOwnerTx(w.a, func(q *dbsqlc.Queries) error {
+		_, err := q.RemoveDeactivatedUser(w.a, person)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("removing the person on the owner path: %v", err)
+	}
+	for _, table := range []string{"folders WHERE owner_id", "saved_searches WHERE created_by_id"} {
+		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` = $1`, person); n != 0 {
+			t.Errorf("%s: %d rows survive the removal", table, n)
+		}
+	}
+}
+
+func TestFoldersAndSavedSearchesOfAnOlderDatabaseLandInTheOneWorkspace(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.NewUnmigrated(t)
+	d := open(t, db.Config{URL: raw.URL()})
+	if err := db.MigrateTo(t.Context(), d, 21); err != nil {
+		t.Fatal(err)
+	}
+	user := rawScalar[string](t, raw, `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups)
+		VALUES ('test', 'ga', 'ga@example.com', 'Ga', 'editor', '{}') RETURNING id::text`)
+	ops := rawScalar[string](t, raw, `INSERT INTO folders (title) VALUES ('Ops') RETURNING id::text`)
+	raw.Exec(t, `INSERT INTO folder_permissions (folder_id, user_id, level) VALUES ($1, $2, 'view')`, ops, user)
+	raw.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+		VALUES ('logs', 'Errors', 'logs', '{}', 'now-1h', 'now', $1, 'user', $2, 'Ga')`, ops, user)
+	files := `SELECT string_agg(relname || ':' || relfilenode, ',' ORDER BY relname) FROM pg_class WHERE relname IN ('folders', 'folder_permissions', 'saved_searches')`
+	before := rawScalar[string](t, raw, files)
+
+	if _, err := d.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if after := rawScalar[string](t, raw, files); after != before {
+		t.Errorf("the migration rewrote a table: %s, then %s", before, after)
+	}
+	for table, want := range map[string]int{"folders": 3, "folder_permissions": 1, "saved_searches": 1} {
+		if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM `+table+` WHERE workspace_id = $1`, workspace.DefaultID); n != want {
+			t.Errorf("%s has %d rows in the one workspace, want %d", table, n, want)
+		}
+	}
+	ctx := workspace.With(t.Context(), workspace.Default())
+	if _, err := d.Queries().FolderByTitle(ctx, "ops"); err != nil {
+		t.Errorf("the one workspace finds its folder: %v", err)
+	}
+	other := workspace.With(t.Context(), workspace.Workspace{ID: uuid.New()})
+	if _, err := d.Queries().FolderByTitle(other, "ops"); err == nil {
+		t.Error("another workspace finds the folder")
+	}
+}
+
+func TestTakingTheFolderMigrationBackLeavesOnlyTheDefaultWorkspacesRows(t *testing.T) {
+	t.Parallel()
+	raw := dbtest.New(t)
+	w := seedTwoWorkspaces(t, raw, raw.DB)
+	q := raw.Queries()
+	folderIn(w.a, t, q, "Ops")
+	opsB := folderIn(w.b, t, q, "Ops")
+	if err := savedSearchIn(w.b, raw.DB, opsB.ID, w.user); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigrateDownTo(t.Context(), raw.DB, 21); err != nil {
+		t.Fatal(err)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM folders WHERE title = 'Ops'`); n != 1 {
+		t.Errorf("%d Ops folders after the way back, want only the default workspace's", n)
+	}
+	if n := rawScalar[int](t, raw, `SELECT count(*)::int FROM saved_searches`); n != 0 {
+		t.Errorf("%d saved searches after the way back, want only the default workspace's none", n)
+	}
+	if _, err := raw.SQLDB(t).ExecContext(t.Context(), `INSERT INTO users (oidc_issuer, oidc_subject, email, name, role, groups) VALUES ('test', 'hal', 'hal@example.com', 'Hal', 'editor', '{}')`); err != nil {
+		t.Errorf("a person added after the way back: %v", err)
+	}
+}

@@ -41,9 +41,11 @@ func oneConnection(t *testing.T, mode string) (*dbtest.Database, *db.DB) {
 	return d, scoped
 }
 
-func inWorkspace(ctx context.Context) (context.Context, string) {
+func inWorkspace(t *testing.T, raw *dbtest.Database) (context.Context, string) {
+	t.Helper()
 	w := workspace.Workspace{ID: uuid.New()}
-	return workspace.With(ctx, w), w.ID.String()
+	raw.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'scoped')`, w.ID, "s-"+w.ID.String())
+	return workspace.With(t.Context(), w), w.ID.String()
 }
 
 func settingOnTheConnection(t *testing.T, d *db.DB) string {
@@ -90,7 +92,7 @@ func TestEveryStatementRunsInTheWorkspaceOfItsContextAndLeavesNoSettingBehind(t 
 			addSeenWorkspace(t, raw)
 			scoped := db.ScopedPool(d)
 
-			first, firstID := inWorkspace(t.Context())
+			first, firstID := inWorkspace(t, raw)
 			var got string
 			if err := scoped.QueryRow(first, currentWorkspace).Scan(&got); err != nil || got != firstID {
 				t.Fatalf("QueryRow saw %q, %v, want %s", got, err, firstID)
@@ -99,7 +101,7 @@ func TestEveryStatementRunsInTheWorkspaceOfItsContextAndLeavesNoSettingBehind(t 
 				t.Fatalf("the connection kept %q after the statement", leaked)
 			}
 
-			second, secondID := inWorkspace(t.Context())
+			second, secondID := inWorkspace(t, raw)
 			rows, err := scoped.Query(second, currentWorkspace+` FROM generate_series(1, 3)`)
 			if err != nil {
 				t.Fatal(err)
@@ -109,7 +111,7 @@ func TestEveryStatementRunsInTheWorkspaceOfItsContextAndLeavesNoSettingBehind(t 
 				t.Fatalf("Query saw %v, %v, want three rows of %s", seen, err, secondID)
 			}
 
-			third, thirdID := inWorkspace(t.Context())
+			third, thirdID := inWorkspace(t, raw)
 			tag, err := scoped.Exec(third, `INSERT INTO folders (title) VALUES ('ws-exec')`)
 			if err != nil || tag.RowsAffected() != 1 {
 				t.Fatalf("Exec = %v, %v", tag, err)
@@ -132,9 +134,9 @@ func TestScopedResultsAreReadWholeOrClosedEarlyAndFreeTheConnection(t *testing.T
 	for _, mode := range execModes {
 		t.Run("mode="+mode, func(t *testing.T) {
 			t.Parallel()
-			_, d := oneConnection(t, mode)
+			raw, d := oneConnection(t, mode)
 			scoped := db.ScopedPool(d)
-			ctx, _ := inWorkspace(t.Context())
+			ctx, _ := inWorkspace(t, raw)
 
 			rows, err := scoped.Query(ctx, `SELECT g FROM generate_series(1, 1000) g`)
 			if err != nil {
@@ -173,9 +175,9 @@ func TestScopedStatementsFailWithThePostgresErrorTheyFailedWith(t *testing.T) {
 	for _, mode := range execModes {
 		t.Run("mode="+mode, func(t *testing.T) {
 			t.Parallel()
-			_, d := oneConnection(t, mode)
+			raw, d := oneConnection(t, mode)
 			scoped := db.ScopedPool(d)
-			ctx, _ := inWorkspace(t.Context())
+			ctx, _ := inWorkspace(t, raw)
 			if _, err := d.Queries().CreateFolder(ctx, dbsqlc.CreateFolderParams{Title: "ws-twice"}); err != nil {
 				t.Fatal(err)
 			}
@@ -218,7 +220,7 @@ func TestATransactionRunsInItsWorkspaceThroughoutAndAroundSavepoints(t *testing.
 			t.Parallel()
 			raw, d := oneConnection(t, mode)
 			addSeenWorkspace(t, raw)
-			ctx, id := inWorkspace(t.Context())
+			ctx, id := inWorkspace(t, raw)
 			create := func(q *dbsqlc.Queries, title string) error {
 				_, err := q.CreateFolder(ctx, dbsqlc.CreateFolderParams{Title: title})
 				return err
@@ -248,7 +250,7 @@ func TestATransactionRunsInItsWorkspaceThroughoutAndAroundSavepoints(t *testing.
 				t.Errorf("committed %v, want %v", got, want)
 			}
 
-			other, otherID := inWorkspace(t.Context())
+			other, otherID := inWorkspace(t, raw)
 			if err := d.InTxWithSavepoints(other, func(q *dbsqlc.Queries, savepoint db.Savepoint) error {
 				if err := savepoint(func(sq *dbsqlc.Queries) error {
 					_, err := sq.CreateFolder(other, dbsqlc.CreateFolderParams{Title: "ws-first"})
@@ -275,7 +277,7 @@ func TestATransactionKeepsItsWorkspaceAfterAFirstStatementThatNeverReachedPostgr
 	t.Parallel()
 	raw, d := oneConnection(t, "")
 	addSeenWorkspace(t, raw)
-	ctx, id := inWorkspace(t.Context())
+	ctx, id := inWorkspace(t, raw)
 	done, cancel := context.WithCancel(ctx)
 	cancel()
 	err := d.InTx(ctx, func(q *dbsqlc.Queries) error {
@@ -296,7 +298,7 @@ func TestATransactionKeepsItsWorkspaceAfterAFirstStatementThatNeverReachedPostgr
 func TestReadWithinAndCopyRunInTheWorkspace(t *testing.T) {
 	t.Parallel()
 	raw, d := oneConnection(t, "")
-	ctx, id := inWorkspace(t.Context())
+	ctx, id := inWorkspace(t, raw)
 	var got string
 	if err := d.ReadWithin(ctx, time.Minute, func(r db.Rows) error {
 		rows, err := r.Query(ctx, currentWorkspace)

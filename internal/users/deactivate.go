@@ -88,7 +88,7 @@ func (h *Handler) remove(c *gin.Context) {
 	ctx := c.Request.Context()
 	caller := httpapi.Caller(c)
 	active := false
-	err := h.db.InTx(ctx, func(q *dbsqlc.Queries) error {
+	err := h.db.InOwnerTx(ctx, func(q *dbsqlc.Queries) error {
 		name, err := q.RemoveDeactivatedUser(ctx, id)
 		if err == nil {
 			return recordRemoved(ctx, q, caller, id, name)
