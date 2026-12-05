@@ -14,6 +14,18 @@ export default defineConfig([
       },
     },
     rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/ee", "**/ee/**"],
+              message:
+                "Core never imports Enterprise code; put the seam in pkg/extension.",
+            },
+          ],
+        },
+      ],
       "@typescript-eslint/restrict-template-expressions": [
         "error",
         { allowNumber: true },

@@ -66,6 +66,11 @@ const gridImports = {
     "Only @/components/data-grid imports AG Grid; pass columns to DataGrid.",
 }
 
+const enterpriseImports = {
+  group: ["**/ee", "**/ee/**"],
+  message: "Core never imports Enterprise code; put the seam in pkg/extension.",
+}
+
 const typeChecked = ["src/**/*.{ts,tsx}", "e2e/**/*.ts"]
 
 const tests = ["src/**/*.test.{ts,tsx}", "src/test/**", "e2e/**/*.ts"]
@@ -84,7 +89,7 @@ function restrictedImports({ tables, panelTime }) {
         ...(tables ? tableSetupImports : []),
         ...(panelTime ? [panelTimeImports] : []),
       ],
-      patterns: [enterpriseGridImports, gridImports],
+      patterns: [enterpriseGridImports, gridImports, enterpriseImports],
     },
   ]
 }
@@ -228,7 +233,10 @@ export default defineConfig([
     rules: {
       "no-restricted-imports": [
         "error",
-        { paths: tableSetupImports, patterns: [enterpriseGridImports] },
+        {
+          paths: tableSetupImports,
+          patterns: [enterpriseGridImports, enterpriseImports],
+        },
       ],
     },
   },
@@ -241,6 +249,9 @@ export default defineConfig([
     ],
     extends: [js.configs.recommended, tseslint.configs.recommended],
     languageOptions: { globals: globals.node },
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [enterpriseImports] }],
+    },
   },
   {
     files: ["**/*.{js,mjs}"],
