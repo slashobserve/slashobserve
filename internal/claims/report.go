@@ -50,7 +50,11 @@ func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (Report
 	if revisions.State(row.State).Terminal() {
 		return ReportAnswer{State: row.State, Stop: true}, nil
 	}
-	if s.runTimeout > 0 {
+	workspace, err := s.workspaceSettings(ctx)
+	if err != nil {
+		return ReportAnswer{}, err
+	}
+	if workspace.AgentRunTimeout > 0 {
 		passed, err := s.deadlinePassed(ctx, row)
 		if err != nil {
 			return ReportAnswer{}, err
@@ -66,7 +70,7 @@ func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (Report
 	if err != nil {
 		return ReportAnswer{}, err
 	}
-	if s.runTimeout <= 0 {
+	if workspace.AgentRunTimeout <= 0 {
 		if err := s.renewTokens(ctx, row); err != nil {
 			return ReportAnswer{}, err
 		}
@@ -146,7 +150,7 @@ func (s *Service) deadlinePassed(ctx context.Context, row dbsqlc.AgentRequest) (
 
 func (s *Service) renewTokens(ctx context.Context, row dbsqlc.AgentRequest) error {
 	return s.db.Queries().RenewRunTokens(ctx, dbsqlc.RenewRunTokensParams{
-		AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch, ExpiresAt: pgtype.Timestamptz{Time: s.tokenExpiry(), Valid: true},
+		AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch, ExpiresAt: pgtype.Timestamptz{Time: tokenExpiry(0), Valid: true},
 	})
 }
 

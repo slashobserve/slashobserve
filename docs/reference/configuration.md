@@ -10,6 +10,36 @@ The server reads the variables once at startup, so restart it after a change.
 It trims whitespace around each value, and an empty value counts as unset.
 A value that does not parse, or falls outside its range, stops the server at startup, and the error names the variable.
 
+## Process and workspace settings
+
+Every setting is one of two kinds.
+
+- A process setting belongs to the server process and stays in the environment: the database, the listen address, the stored-secret key, sign-in, the model provider and its credential, the agent harness, logging, metrics and the files the server loads at start.
+  Every variable not listed below is a process setting.
+- A workspace setting is a value a workspace owns, kept in the database for each workspace.
+
+The server has one workspace today, so a workspace setting works as it always did.
+At start, each workspace setting you set in the environment becomes the value of that workspace and is read from there.
+The environment wins: a value set there is the workspace's value on every start, and nothing else changes it.
+A workspace setting you leave out of the environment keeps its default.
+Remove a variable and the next start returns that setting to its default.
+
+These are the workspace settings:
+
+| Variable | Kind | Read per |
+| --- | --- | --- |
+| `SLASHOBSERVE_ACTIVITY_RETENTION` | Workspace | The hourly activity prune, once for each workspace. |
+| `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | Workspace | Each run offered to an agent, and each of its reports. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | Workspace | Each usage report of a run. |
+| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | Workspace | The first claim of each built-in run, against that workspace's spend. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | Workspace | Each run offered to the built-in agent. |
+| `SLASHOBSERVE_OUTBOUND_DOMAINS` | Workspace | The one workspace's allowed domains, locked. The list itself stays as it is until [Outbound access](../operate/outbound-access.md) moves to a list for each workspace. |
+
+The audit settings (`SLASHOBSERVE_AUDIT_*`) are process settings, because the audit log is one log for the install.
+`SLASHOBSERVE_SESSION_TTL` and the sign-in variables are process settings, because sign-in is install-wide.
+`SLASHOBSERVE_AGENT_WORKERS` and `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB` are process settings, because they size the process.
+The investigation call limits, the hypothesis ledger, the brief, grounding and Code Mode are process settings for now.
+
 ## Start a server with the minimum
 
 1. Set the two required variables:
@@ -196,7 +226,7 @@ See [Service-account keys](../operate/service-account-keys.md#declare-service-ac
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SLASHOBSERVE_ACTIVITY_RETENTION` | `4320h` | How long to keep events, a Go duration from `24h` to `87600h`. |
+| `SLASHOBSERVE_ACTIVITY_RETENTION` | `4320h` | Workspace setting. How long to keep events, a Go duration from `24h` to `87600h`. |
 
 `4320h` is 180 days.
 The hourly `activity_prune` job deletes [activity](../use/activity.md) events older than this.
@@ -241,7 +271,7 @@ See [Provisioning](../operate/provisioning.md).
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `SLASHOBSERVE_OUTBOUND_DOMAINS` | unset | Locks the allowed domains: `none` or a comma-separated list. |
+| `SLASHOBSERVE_OUTBOUND_DOMAINS` | unset | Workspace setting. Locks the allowed domains: `none` or a comma-separated list. |
 
 Unset, Admins manage the allowed domains in Settings.
 `none` (any case) or a list locks the setting, and a list holds at most 100 domains, duplicates ignored.
@@ -290,10 +320,10 @@ See [LLM providers](../connect/llm-providers.md) for how the settings combine.
 | `SLASHOBSERVE_LLM_MAX_TOKENS` | `16000` | Output token cap of a model call, `1024` to `64000`. |
 | `SLASHOBSERVE_LLM_REQUEST_TIMEOUT` | `10m` | Limit for one model call, `10s` to `60m`, or `0` for none. |
 | `SLASHOBSERVE_LLM_IDLE_TIMEOUT` | `180s` | Silence limit while a call streams, `10s` to `60m`, or `0` for none. |
-| `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | `0` | Cap on one agent run. `0` is no limit. |
-| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | `0` | Cost cap of a run in US dollars. `0` is no limit. |
-| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | unset | What the built-in agent may spend in one UTC day in US dollars. Unset or `0` is no limit. |
-| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Model calls one attempt of a built-in agent's run may make, `20` to `2000`. Unset is no limit. |
+| `SLASHOBSERVE_AGENT_RUN_TIMEOUT` | `0` | Workspace setting. Cap on one agent run. `0` is no limit. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_COST_USD` | `0` | Workspace setting. Cost cap of a run in US dollars. `0` is no limit. |
+| `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD` | unset | Workspace setting. What the built-in agent may spend in one UTC day in US dollars. Unset or `0` is no limit. |
+| `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` | unset | Workspace setting. Model calls one attempt of a built-in agent's run may make, `20` to `2000`. Unset is no limit. |
 | `SLASHOBSERVE_AGENT_WORKERS` | `8` | Agent requests this server runs at once, `1` to `64`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_CALLS` | unset: by task type, `12` to `30` | Model calls an investigation makes, `6` to `60`. |
 | `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` | `true` | Gives investigations of the built-in agent a hypothesis ledger, stages, and a call limit that grows with progress. |
@@ -387,7 +417,7 @@ The server does not start when the value is set and the configured model has no 
 ### Details of `SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD`
 
 The value is a number of US dollars above 0, at most 1000000, and unset or `0` means no limit.
-It caps the instance's built-in agent spend per UTC day: the cost of every built-in agent run that finished since midnight UTC, plus what each built-in run still running has cost so far, across all servers.
+It caps each workspace's built-in agent spend per UTC day: the cost of every built-in agent run of that workspace that finished since midnight UTC, plus what each of its built-in runs still running has cost so far, across all servers.
 When the built-in agent claims a new request and that cost has reached the value, the request ends at once as `failed` with `daily_spend_limit` and no steps.
 An Admin reading such a request also gets `daily_spend_limit_usd`, the value set now, so the failure can name it; nobody else does.
 Requests are still accepted, and they start again after midnight UTC.

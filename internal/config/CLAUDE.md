@@ -2,9 +2,17 @@
 
 `config.Load` is the only reader of `SLASHOBSERVE_*` variables; `config.EditionLookup` hands an edition only the `SLASHOBSERVE_EE_*` ones.
 
+## Process and workspace settings
+
+- A setting is a process setting (read once by `Load`, kept in `Config`) or a workspace setting (`WorkspaceSettings`, one row per workspace in `workspace_settings`, read through `workspacesettings.Store.For(ctx)`); the table in `workspace.go` is the one list of workspace settings, with its key, environment variable and parser, and a stored value is validated by the same parser as the variable.
+- A workspace setting given in the environment is seeded into the default workspace at every start with source `environment`: it wins, `Store.Set` refuses it, and removing the variable deletes the row so the setting returns to its default.
+  A later workspace reads its stored row or the built-in default, never the first workspace's environment value.
+- A reader of a workspace setting takes `For(ctx)` for the context's workspace at each use and never keeps the value; a process-wide cap stays a process setting.
+- `requirePricedModel` still reads the environment's cost limits at start, so a limit stored later is not checked against the price table.
+
 ## Runs and models
 
-- The run loop settings (`SLASHOBSERVE_AGENT_INVESTIGATION_*`, `SLASHOBSERVE_AGENT_FINDING_GROUNDING`, `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB`, `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS`, `SLASHOBSERVE_AGENT_CODE_MODE`) reach the harness only as `agent` in the built-in claimer's offer (`agentSettingsOf`).
+- The run loop settings (`SLASHOBSERVE_AGENT_INVESTIGATION_*`, `SLASHOBSERVE_AGENT_FINDING_GROUNDING`, `SLASHOBSERVE_AGENT_SESSION_RENEW_KIB`, `SLASHOBSERVE_AGENT_CODE_MODE`) reach the harness only as `agent` in the built-in claimer's offer (`agentSettingsOf`); the model call cap, a workspace setting, is put on that offer by `claims` for the run's workspace.
 - The session renew default lives only in the harness (`defaultSessionRenewBytes`); add no Go default.
 - `SLASHOBSERVE_AGENT_FINDING_GROUNDING` accepts `off` or `enforce`; `report` is refused at start-up.
 - `SLASHOBSERVE_AGENT_RUN_TIMEOUT` defaults to no limit and a set value is at least `1m`; a run has no model-call cap unless `SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS` (20 to 2000) is set, and unset reaches the harness as `max_model_calls` 0.

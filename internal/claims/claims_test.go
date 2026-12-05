@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/folders"
@@ -331,9 +332,46 @@ func TestAReleaseHandsTheRunBackAndDropsItsToken(t *testing.T) {
 	}
 }
 
+type fixedSettings config.WorkspaceSettings
+
+func (f fixedSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings(f), nil
+}
+
+type unreadSettings struct{}
+
+func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{}, errors.New("unread")
+}
+
+func TestTheOfferTakesTheModelCallCapFromTheWorkspace(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) {
+		c.Agent = &AgentSettings{DefaultCalls: 9, MaxModelCalls: 7}
+		c.Settings = fixedSettings{AgentRunMaxModelCalls: 300}
+	})
+	w.ask(w.user("Ada"), prompt("Why is checkout slow?"))
+	if offer := w.offer(w.svc.BuiltIn()); offer.Agent == nil || offer.Agent.MaxModelCalls != 300 || offer.Agent.DefaultCalls != 9 {
+		t.Errorf("agent = %+v", offer.Agent)
+	}
+}
+
+func TestARunIsNotOfferedWhenTheWorkspaceSettingsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Settings = unreadSettings{} })
+	row := w.ask(w.user("Ada"), prompt("Why is checkout slow?"))
+	if _, err := w.svc.Claim(t.Context(), w.svc.BuiltIn(), 0); err == nil {
+		t.Fatal("a run was offered without its settings")
+	}
+	if got := w.state(row.ID); got.State != "queued" {
+		t.Errorf("the run is %s, want it released", got.State)
+	}
+	w.logs.AssertSafeFailure(t, w.logs.Find(t, "read the workspace settings; releasing the run"), "workspace_settings_failed")
+}
+
 func TestARunPastItsTimeLimitFailsAtItsNextReport(t *testing.T) {
 	t.Parallel()
-	w := newWorld(t, func(c *Config) { c.RunTimeout = time.Hour })
+	w := newWorld(t, func(c *Config) { c.Settings = fixedSettings{AgentRunTimeout: time.Hour} })
 	ada := w.user("Ada")
 	row := w.ask(ada, prompt("Why is checkout slow?"))
 	me := w.svc.BuiltIn()

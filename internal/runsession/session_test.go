@@ -10,6 +10,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/route"
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/llm/pricing"
@@ -429,13 +430,34 @@ func TestASuggestionRunReadsItsBasePanelAndEndsWithTheSuggestedPanel(t *testing.
 	}
 }
 
+type runCostLimit float64
+
+func (r runCostLimit) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{AgentRunMaxCostUSD: float64(r)}, nil
+}
+
+type unreadSettings struct{}
+
+func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{}, errors.New("unread")
+}
+
+func TestAUsageReportFailsWhenTheCostLimitCannotBeRead(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, func(c *Config) { c.Settings = unreadSettings{} })
+	req := w.claimed(w.user("Ada"), revisions.StartRequest{Prompt: str("Why is checkout slow?"), Kind: str("investigate"), DashboardID: str(w.dashboard().String())})
+	if stop, err := w.svc.NoteUsage(t.Context(), req, revisions.Usage{Model: "m1", InputTokens: 2}); stop || err == nil {
+		t.Errorf("usage with an unread limit = %v, %v", stop, err)
+	}
+}
+
 func TestTheAgentsReportsKeepItsStateTaskStepsAndUsageUntilTheCostLimit(t *testing.T) {
 	t.Parallel()
 	prices, err := pricing.Parse([]byte("models:\n  m1: { input: 1000000, output: 1000000, cache_read: 0, cache_write: 0 }\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := newWorld(t, func(c *Config) { c.Prices, c.MaxRunCostUSD = prices, 5 })
+	w := newWorld(t, func(c *Config) { c.Prices, c.Settings = prices, runCostLimit(5) })
 	ada := w.user("Ada")
 	dash := w.dashboard()
 	ctx := t.Context()

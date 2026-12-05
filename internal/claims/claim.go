@@ -120,7 +120,13 @@ func (s *Service) tryClaim(ctx context.Context, c Claimer) (Offer, bool, error) 
 }
 
 func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claimed) (Offer, error) {
-	session, err := s.openSession(ctx, c, claimed.Row)
+	workspace, err := s.workspaceSettings(ctx)
+	if err != nil {
+		s.logger.ErrorContext(ctx, "read the workspace settings; releasing the run", logattrs.Failure("workspace_settings_failed", err, slog.String("agent_request_id", claimed.Row.ID.String()), slog.Int("attempt", int(claimed.Row.Attempts)))...)
+		_ = s.runs.Release(ctx, claimed.Row)
+		return Offer{}, err
+	}
+	session, err := s.openSession(ctx, c, claimed.Row, workspace.AgentRunTimeout)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "open run session; releasing the run", logattrs.Failure("run_session_failed", err, slog.String("agent_request_id", claimed.Row.ID.String()), slog.Int("attempt", int(claimed.Row.Attempts)))...)
 		_ = s.runs.Release(ctx, claimed.Row)
@@ -133,16 +139,16 @@ func (s *Service) offer(ctx context.Context, c Claimer, claimed revisions.Claime
 		LeaseSeconds: int(revisions.LeaseTTL / time.Second),
 		SystemPrompt: &PromptRef{Name: observePrompt, Arguments: map[string]string{"kind": run.Kind}},
 		Model:        s.modelFor(c, claimed.Request),
-		Agent:        s.agentFor(c),
+		Agent:        s.agentFor(c, workspace),
 	}, nil
 }
 
-func (s *Service) openSession(ctx context.Context, c Claimer, row dbsqlc.AgentRequest) (RunSession, error) {
+func (s *Service) openSession(ctx context.Context, c Claimer, row dbsqlc.AgentRequest, runTimeout time.Duration) (RunSession, error) {
 	secret, hash, err := opaquetoken.New(tokenPrefix)
 	if err != nil {
 		return RunSession{}, err
 	}
-	expires := s.tokenExpiry()
+	expires := tokenExpiry(runTimeout)
 	err = s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := q.DeleteRunTokens(ctx, row.ID); err != nil {
 			return err

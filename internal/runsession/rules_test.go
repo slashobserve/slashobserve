@@ -145,7 +145,7 @@ func TestTheCostLimitPricesTheModelOrFallsBackToTheReportedCost(t *testing.T) {
 		{"unpriced reported over", 5, revisions.Usage{Model: "other", CostUSD: cost(6)}, true},
 		{"unpriced and unreported", 5, revisions.Usage{Model: "other", InputTokens: 1 << 30}, false},
 	} {
-		if got := (&Service{prices: prices, maxRunCost: c.limit}).overCostLimit(c.u); got != c.want {
+		if got, err := (&Service{prices: prices, settings: runCostLimit(c.limit)}).overCostLimit(t.Context(), c.u); got != c.want || err != nil {
 			t.Errorf("%s = %v", c.name, got)
 		}
 	}

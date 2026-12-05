@@ -25,6 +25,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/actor"
 	"github.com/slashobserve/slashobserve/internal/audit"
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
@@ -783,6 +784,31 @@ func TestAStreamStartsAtTheHeadAndHoldsARowBehindAnOpenTransaction(t *testing.T)
 	}
 }
 
+type keptFor time.Duration
+
+func (k keptFor) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{ActivityRetention: time.Duration(k)}, nil
+}
+
+type unreadSettings struct{}
+
+func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
+	return config.WorkspaceSettings{}, errors.New("unread")
+}
+
+func TestPruningDoesNothingWhenTheRetentionCannotBeRead(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.d.Exec(t, `INSERT INTO activity (type, target_kind, target_id, actor_kind, actor_id, actor_name, created_at)
+VALUES ('dashboard.created', 'dashboard', gen_random_uuid(), 'user', gen_random_uuid(), 'X', now() - interval '400 days')`)
+	if err := PruneJob(e.d.DB, unreadSettings{})(t.Context()); err == nil {
+		t.Fatal("the job ran without a retention")
+	}
+	if n := scalar[int](t, e.d, `SELECT count(*) FROM activity`); n != 1 {
+		t.Errorf("%d rows left, want the old one kept", n)
+	}
+}
+
 func TestPruningDeletesOnlyRowsOlderThanTheCutoffInBatches(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -793,7 +819,7 @@ FROM generate_series(1, 5) n`)
 	if n, err := prune(t.Context(), e.d.Queries(), time.Now().Add(-11*24*time.Hour-time.Hour), 2); err != nil || n != 4 {
 		t.Errorf("pruned %d, %v; want the 4 rows older than 11 days", n, err)
 	}
-	if err := PruneJob(e.d.DB, 24*time.Hour)(t.Context()); err != nil {
+	if err := PruneJob(e.d.DB, keptFor(24*time.Hour))(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if n := scalar[int](t, e.d, `SELECT count(*) FROM activity`); n != 1 {
@@ -805,7 +831,7 @@ FROM generate_series(1, 5) n`)
 		t.Errorf("canceled prune = %d, %v", n, err)
 	}
 	e.d.Exec(t, `ALTER TABLE activity RENAME TO gone`)
-	if err := PruneJob(e.d.DB, time.Hour)(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "prune activity:") {
+	if err := PruneJob(e.d.DB, keptFor(time.Hour))(t.Context()); err == nil || !strings.HasPrefix(err.Error(), "prune activity:") {
 		t.Errorf("prune without a table = %v", err)
 	}
 }

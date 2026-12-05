@@ -1,0 +1,81 @@
+package config_test
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/slashobserve/slashobserve/internal/config"
+)
+
+func TestEveryWorkspaceSettingHasAnEnvironmentVariableAndADefault(t *testing.T) {
+	t.Parallel()
+	keys := config.WorkspaceSettingKeys()
+	if len(keys) != 5 {
+		t.Fatalf("keys = %v", keys)
+	}
+	for _, key := range keys {
+		env, ok := config.WorkspaceSettingEnv(key)
+		if !ok || !strings.HasPrefix(env, "SLASHOBSERVE_") {
+			t.Errorf("%s has environment variable %q, %v", key, env, ok)
+		}
+	}
+	if _, ok := config.WorkspaceSettingEnv("nope"); ok {
+		t.Error("an unknown key has an environment variable")
+	}
+}
+
+func TestOnlyTheWorkspaceSettingsGivenInTheEnvironmentAreRecorded(t *testing.T) {
+	t.Parallel()
+	cfg := mustLoad(t, map[string]string{
+		"SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD": " 12.5 ",
+		"SLASHOBSERVE_ACTIVITY_RETENTION":       "48h",
+		"SLASHOBSERVE_AGENT_RUN_TIMEOUT":        "",
+	})
+	want := map[string]string{config.KeyAgentDailyMaxCostUSD: "12.5", config.KeyActivityRetention: "48h"}
+	if !reflect.DeepEqual(cfg.WorkspaceFromEnv, want) {
+		t.Errorf("recorded %v, want %v", cfg.WorkspaceFromEnv, want)
+	}
+	if cfg.Workspace.AgentDailyMaxCostUSD != 12.5 || cfg.Workspace.ActivityRetention != 48*time.Hour || cfg.Workspace.AgentRunTimeout != 0 {
+		t.Errorf("workspace = %+v", cfg.Workspace)
+	}
+}
+
+func TestAWorkspaceSettingIsValidatedByTheSameRulesFromTheEnvironmentAndAStoredValue(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key, env, bad string
+	}{
+		{config.KeyActivityRetention, "SLASHOBSERVE_ACTIVITY_RETENTION", "1h"},
+		{config.KeyAgentRunTimeout, "SLASHOBSERVE_AGENT_RUN_TIMEOUT", "10s"},
+		{config.KeyAgentRunMaxCostUSD, "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD", "-1"},
+		{config.KeyAgentDailyMaxCostUSD, "SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD", "NaN"},
+		{config.KeyAgentRunMaxModelCalls, "SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS", "5"},
+	} {
+		if _, err := config.DefaultWorkspaceSettings().With(tc.key, tc.bad); err == nil || !strings.HasPrefix(err.Error(), tc.key+":") {
+			t.Errorf("stored %s=%q: %v", tc.key, tc.bad, err)
+		}
+		if _, err := load(t, map[string]string{tc.env: tc.bad}); err == nil || !strings.Contains(err.Error(), tc.env+":") {
+			t.Errorf("environment %s=%q: %v", tc.env, tc.bad, err)
+		}
+	}
+	if _, err := config.DefaultWorkspaceSettings().With("nope", "1"); !errors.Is(err, config.ErrUnknownWorkspaceSetting) {
+		t.Errorf("unknown key: %v", err)
+	}
+}
+
+func TestAWorkspaceSettingKeepsTheRestWhenOneIsApplied(t *testing.T) {
+	t.Parallel()
+	base := config.DefaultWorkspaceSettings()
+	got, err := base.With(config.KeyAgentRunMaxModelCalls, " 40 ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := base
+	want.AgentRunMaxModelCalls = 40
+	if got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}

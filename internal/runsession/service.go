@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/agent/tools"
 	"github.com/slashobserve/slashobserve/internal/auth"
 	"github.com/slashobserve/slashobserve/internal/claims"
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/dashboards"
 	"github.com/slashobserve/slashobserve/internal/datasource"
 	"github.com/slashobserve/slashobserve/internal/db"
@@ -69,18 +70,22 @@ type Datasources interface {
 }
 
 type Config struct {
-	DB            *db.DB
-	Runs          *revisions.Service
-	Claims        *claims.Service
-	Builds        Builds
-	Dashboards    Dashboards
-	Imports       brief.ImportReader
-	Statuses      Statuses
-	Datasources   Datasources
-	Steps         revisions.StepRecorder
-	Prices        pricing.Table
-	MaxRunCostUSD float64
-	Logger        *slog.Logger
+	DB          *db.DB
+	Runs        *revisions.Service
+	Claims      *claims.Service
+	Builds      Builds
+	Dashboards  Dashboards
+	Imports     brief.ImportReader
+	Statuses    Statuses
+	Datasources Datasources
+	Steps       revisions.StepRecorder
+	Prices      pricing.Table
+	Settings    Settings
+	Logger      *slog.Logger
+}
+
+type Settings interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
 }
 
 type Service struct {
@@ -94,7 +99,7 @@ type Service struct {
 	datasources Datasources
 	steps       revisions.StepRecorder
 	prices      pricing.Table
-	maxRunCost  float64
+	settings    Settings
 	logger      *slog.Logger
 	inFlight    slots
 	runLocks    runLocks
@@ -110,7 +115,7 @@ func New(c Config) *Service {
 	return &Service{
 		db: c.DB, runs: c.Runs, claims: c.Claims, builds: c.Builds, dashboards: c.Dashboards,
 		loader:   brief.Loader{Dashboards: c.Dashboards, Imports: c.Imports, Logger: c.Logger},
-		statuses: c.Statuses, datasources: c.Datasources, steps: c.Steps, prices: c.Prices, maxRunCost: c.MaxRunCostUSD, logger: c.Logger,
+		statuses: c.Statuses, datasources: c.Datasources, steps: c.Steps, prices: c.Prices, settings: c.Settings, logger: c.Logger,
 		inFlight: make(slots, max(1, c.DB.Stat().MaxConns()/2)),
 	}
 }

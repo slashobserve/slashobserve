@@ -1082,3 +1082,11 @@ type Workspace struct {
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
 }
+
+type WorkspaceSetting struct {
+	WorkspaceID pgtype.UUID
+	Key         string
+	Value       string
+	Source      string
+	UpdatedAt   pgtype.Timestamptz
+}

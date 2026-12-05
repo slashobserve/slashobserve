@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/revisions"
@@ -47,8 +48,12 @@ type Config struct {
 	InstanceID  string
 	Model       func(question bool) *ModelSettings
 	Agent       *AgentSettings
-	RunTimeout  time.Duration
+	Settings    Settings
 	Logger      *slog.Logger
+}
+
+type Settings interface {
+	For(ctx context.Context) (config.WorkspaceSettings, error)
 }
 
 type Service struct {
@@ -61,7 +66,7 @@ type Service struct {
 	instanceID  string
 	model       func(question bool) *ModelSettings
 	agent       *AgentSettings
-	runTimeout  time.Duration
+	settings    Settings
 	logger      *slog.Logger
 	steps       *revisions.Steps
 	hubs        *workspace.Keyed[*hub]
@@ -83,7 +88,7 @@ func New(c Config) *Service {
 		instanceID:  c.InstanceID,
 		model:       c.Model,
 		agent:       c.Agent,
-		runTimeout:  c.RunTimeout,
+		settings:    c.Settings,
 		logger:      c.Logger,
 		steps:       revisions.NewSteps(c.DB, c.Logger),
 		poll:        pollEvery,
@@ -92,9 +97,16 @@ func New(c Config) *Service {
 	return s
 }
 
-func (s *Service) tokenExpiry() time.Time {
-	if s.runTimeout > 0 {
-		return time.Now().Add(s.runTimeout)
+func (s *Service) workspaceSettings(ctx context.Context) (config.WorkspaceSettings, error) {
+	if s.settings == nil {
+		return config.DefaultWorkspaceSettings(), nil
+	}
+	return s.settings.For(ctx)
+}
+
+func tokenExpiry(runTimeout time.Duration) time.Time {
+	if runTimeout > 0 {
+		return time.Now().Add(runTimeout)
 	}
 	return time.Now().Add(revisions.LeaseTTL)
 }

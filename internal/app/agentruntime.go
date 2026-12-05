@@ -120,7 +120,6 @@ func agentSettingsOf(a config.Agent) *claims.AgentSettings {
 		Grounding:             a.FindingGrounding,
 		BriefSweep:            a.InvestigationBrief,
 		SessionRenewBytes:     a.SessionRenewBytes,
-		MaxModelCalls:         a.MaxRunModelCalls,
 		CodeMode:              a.CodeMode,
 	}
 }
