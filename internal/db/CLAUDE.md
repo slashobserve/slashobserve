@@ -23,6 +23,7 @@
 - Only `internal/db` opens or holds a connection (`TestOnlyTheDatabasePackageReachesAConnection`).
   The direct connection serves only the migrator, `WithSessionLock`, `Listen` and `ExecOutsideTransaction`, and none of them sets a workspace.
 - `Config.TestWorkspace` is set only by `dbtest`, so tests may pass `t.Context()`; production never sets it.
+  Because tests therefore cannot catch a production context without a workspace, `TestOnlyListedCodeStartsAContextWithoutAWorkspace` (`internal/workspace`) lists every `context.Background` and `context.TODO` outside tests with its reason.
 
 ## Spec-derived SQL functions
 
