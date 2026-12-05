@@ -8,12 +8,12 @@ import (
 	"github.com/slashobserve/slashobserve/pkg/spec"
 )
 
-func (r *Runner) UsesRestricted(d *spec.Dashboard) bool {
-	return DashboardUsesRestricted(d, r.reg)
+func (r *Runner) UsesRestricted(ctx context.Context, d *spec.Dashboard) bool {
+	return DashboardUsesRestricted(ctx, d, r.reg)
 }
 
-func DashboardUsesRestricted(d *spec.Dashboard, reg *datasource.Registry) bool {
-	_, found := FirstRestricted(DatasourceRefs(d), reg.AdminsOnly)
+func DashboardUsesRestricted(ctx context.Context, d *spec.Dashboard, reg *datasource.Registry) bool {
+	_, found := FirstRestricted(DatasourceRefs(d), func(uid string) bool { return reg.AdminsOnly(ctx, uid) })
 	return found
 }
 

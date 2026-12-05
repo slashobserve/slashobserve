@@ -356,7 +356,7 @@ func TestCredentialsNeedASecretKeyAndTheUIDMustBeFree(t *testing.T) {
 	if rec := e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")); rec.Code != http.StatusCreated {
 		t.Fatalf("create without credentials = %d %s", rec.Code, rec.Body)
 	}
-	e.registry.Remove("a")
+	e.registry.Remove(t.Context(), "a")
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("a", "http://10.0.0.1:9090")), http.StatusConflict, "uid_taken", "")
 	e.db.Exec(t, `INSERT INTO datasources (uid, type, name, config) SELECT 'd' || g, 'prometheus', 'd', '{"address":"http://10.0.0.1"}' FROM generate_series(1, 99) g`)
 	wantError(t, e.do(t, admin, http.MethodPost, "/datasources", promBody("b", "http://10.0.0.1:9090")), http.StatusUnprocessableEntity, "too_many_datasources", "at most 100 datasources can be added in the app")

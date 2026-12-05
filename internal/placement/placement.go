@@ -26,8 +26,8 @@ func New(reg *datasource.Registry) *Guard {
 	return &Guard{reg: reg}
 }
 
-func (g *Guard) fileAdminsOnly(uid string) bool {
-	return g != nil && g.reg != nil && g.reg.AdminsOnly(uid)
+func (g *Guard) fileAdminsOnly(ctx context.Context, uid string) bool {
+	return g != nil && g.reg != nil && g.reg.AdminsOnly(ctx, uid)
 }
 
 func (g *Guard) Restricted(ctx context.Context, q *dbsqlc.Queries, refs []string) (string, bool, error) {
@@ -49,7 +49,7 @@ func (g *Guard) Restricted(ctx context.Context, q *dbsqlc.Queries, refs []string
 		if adminsOnly, ok := stored[uid]; ok {
 			return adminsOnly
 		}
-		return g.fileAdminsOnly(uid)
+		return g.fileAdminsOnly(ctx, uid)
 	})
 	return ds, found, nil
 }

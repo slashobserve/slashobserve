@@ -148,7 +148,7 @@ func TestInstancesAreNormalizedAndShownOnlyToTheirAudience(t *testing.T) {
 	if builtin.Source != SourceBuiltin || builtin.Audience != AudienceAdmins {
 		t.Fatalf("got %+v", builtin)
 	}
-	if !r.AdminsOnly("a") || r.AdminsOnly("b") || r.AdminsOnly("missing") || !reflect.DeepEqual(r.AdminsOnlyUIDs(), []string{"a", "audit"}) {
+	if !r.AdminsOnly(sys(t), "a") || r.AdminsOnly(sys(t), "b") || r.AdminsOnly(sys(t), "missing") || !reflect.DeepEqual(r.AdminsOnlyUIDs(sys(t)), []string{"a", "audit"}) {
 		t.Fatal("admins-only lookups")
 	}
 	names := func(list []Instance) string {
@@ -182,34 +182,34 @@ func TestAppDatasourcesAreReplacedAndRemovedButFileOnesAreNot(t *testing.T) {
 	t.Parallel()
 	file := fake("prometheus")
 	r, _, _ := newTestRegistry(t, Instance{UID: "file", Datasource: file})
-	gen := r.Generation()
-	if err := r.Put(Instance{UID: "file", Datasource: fake("loki")}); !errors.Is(err, ErrServerOwned) {
+	gen := r.Generation(sys(t))
+	if err := r.Put(sys(t), Instance{UID: "file", Datasource: fake("loki")}); !errors.Is(err, ErrServerOwned) {
 		t.Fatalf("got %v", err)
 	}
-	if err := r.Put(Instance{UID: "bad uid", Datasource: fake("loki")}); err == nil {
+	if err := r.Put(sys(t), Instance{UID: "bad uid", Datasource: fake("loki")}); err == nil {
 		t.Fatal("an invalid app datasource was put")
 	}
 	first, second := fake("loki"), fake("loki")
-	if err := r.Put(Instance{UID: "app", Datasource: first}); err != nil {
+	if err := r.Put(sys(t), Instance{UID: "app", Datasource: first}); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := r.Recheck(sys(t), "app"); !ok {
 		t.Fatal("recheck of an app datasource failed")
 	}
-	if err := r.Put(Instance{UID: "app", Datasource: second}); err != nil {
+	if err := r.Put(sys(t), Instance{UID: "app", Datasource: second}); err != nil {
 		t.Fatal(err)
 	}
-	if r.Generation() != gen+2 {
-		t.Fatalf("generation %d, want %d", r.Generation(), gen+2)
+	if r.Generation(sys(t)) != gen+2 {
+		t.Fatalf("generation %d, want %d", r.Generation(sys(t)), gen+2)
 	}
-	if _, cached := r.entry("app"); cached {
+	if _, cached := r.sp().entry("app"); cached {
 		t.Fatal("a replaced datasource kept its health")
 	}
 	in, _ := r.Describe(sys(t), "app")
 	if in.Datasource != second || in.Source != SourceApp || first.closed.Load() != 0 {
 		t.Fatal("the replacement is not current, or the old one closed before its grace")
 	}
-	if r.Remove("file") || r.Remove("missing") || !r.Remove("app") {
+	if r.Remove(sys(t), "file") || r.Remove(sys(t), "missing") || !r.Remove(sys(t), "app") {
 		t.Fatal("Remove")
 	}
 	if _, err := r.Describe(sys(t), "app"); !errors.Is(err, ErrNotVisible) {
@@ -231,11 +231,11 @@ func TestAReplacedOrRemovedDatasourceIsClosedAfterItsGraceAndNotAgainOnClose(t *
 		r, _, _ := newTestRegistry(t)
 		first, second := fake("loki"), fake("loki")
 		for _, ds := range []*fakeDS{first, second} {
-			if err := r.Put(Instance{UID: "app", Datasource: ds}); err != nil {
+			if err := r.Put(sys(t), Instance{UID: "app", Datasource: ds}); err != nil {
 				t.Fatal(err)
 			}
 		}
-		r.Remove("app")
+		r.Remove(sys(t), "app")
 		time.Sleep(closeGrace - time.Nanosecond)
 		synctest.Wait()
 		if first.closed.Load() != 0 || second.closed.Load() != 0 {
@@ -291,7 +291,7 @@ func TestHealthIsCachedAndAFailureIsRecheckedInTheBackground(t *testing.T) {
 	if got := r.Health(ctx)[0]; got.HealthState != HealthRechecking || got.Message != want.Message {
 		t.Fatalf("got %+v", got)
 	}
-	<-r.group.DoChan("p#1", func() (any, error) { return nil, nil })
+	<-r.sp().group.DoChan("p#1", func() (any, error) { return nil, nil })
 	if s := r.Health(ctx)[0]; !s.Healthy || ds.checks.Load() != 3 {
 		t.Fatalf("the background recheck did not land: %+v", s)
 	}
@@ -324,7 +324,7 @@ func TestABackgroundRecheckRunsInTheWorkspaceOfTheReadThatStartedIt(t *testing.T
 	if got := r.Health(ctx)[0]; got.HealthState != HealthRechecking {
 		t.Fatalf("got %+v", got)
 	}
-	<-r.group.DoChan("p#1", func() (any, error) { return nil, nil })
+	<-r.sp().group.DoChan("p#1", func() (any, error) { return nil, nil })
 	mu.Lock()
 	defer mu.Unlock()
 	if len(seen) != 2 || seen[0] != ws || seen[1] != ws {
@@ -344,8 +344,8 @@ func TestAConfigurationFailureIsLoggedOnceAndKeptUntilItChanges(t *testing.T) {
 	if !ok || s.FailureKind != FailureConfiguration || s.Message != "The ClickHouse user must be readonly = 2" {
 		t.Fatalf("got %+v", s)
 	}
-	r.Answered("c")
-	if got, _ := r.fresh("c", time.Hour); got.Healthy {
+	r.Answered(sys(t), "c")
+	if got, _ := r.sp().fresh("c", time.Hour); got.Healthy {
 		t.Fatal("an answered query cleared a configuration failure")
 	}
 	c.advance(recheckInterval)
@@ -365,17 +365,17 @@ func TestAnAnsweredQueryClearsATransientFailure(t *testing.T) {
 	ds := fake("loki")
 	ds.check = func(context.Context) error { return Errorf(ErrUnavailable, "connection failed") }
 	r, _, _ := newTestRegistry(t, Instance{UID: "l", Datasource: ds})
-	r.Answered("l")
-	r.Answered("missing")
-	if _, cached := r.entry("l"); cached {
+	r.Answered(sys(t), "l")
+	r.Answered(sys(t), "missing")
+	if _, cached := r.sp().entry("l"); cached {
 		t.Fatal("an answer without a cached failure cached a status")
 	}
 	s, _ := r.Recheck(sys(t), "l")
 	if s.Detail != "The server could not connect to the datasource's address" || s.FailureKind != FailureTransient {
 		t.Fatalf("got %+v", s)
 	}
-	r.Answered("l")
-	got, _ := r.fresh("l", time.Hour)
+	r.Answered(sys(t), "l")
+	got, _ := r.sp().fresh("l", time.Hour)
 	if !got.Healthy || got.HealthState != HealthHealthy {
 		t.Fatalf("got %+v", got)
 	}
@@ -388,9 +388,9 @@ func TestAQueryAnsweredDuringAFailingCheckWins(t *testing.T) {
 	ds := fake("loki")
 	ds.check = func(context.Context) error {
 		c.advance(time.Second)
-		r.mu.Lock()
-		r.cached["l"] = cacheEntry{status: healthyStatus(Instance{UID: "l", Datasource: ds}, c.now()), at: c.now()}
-		r.mu.Unlock()
+		r.sp().mu.Lock()
+		r.sp().cached["l"] = cacheEntry{status: healthyStatus(Instance{UID: "l", Datasource: ds}, c.now()), at: c.now()}
+		r.sp().mu.Unlock()
 		return Errorf(ErrUnavailable, "x")
 	}
 	r, c, _ = newTestRegistry(t, Instance{UID: "l", Datasource: ds})
@@ -426,7 +426,7 @@ func TestACancelledOrPanickingCheck(t *testing.T) {
 	if s, _ := r.Recheck(sys(t), "t"); s.HealthState != HealthUnchecked || s.LatencyMs != nil {
 		t.Fatalf("a cancelled check: %+v", s)
 	}
-	if _, cached := r.entry("t"); cached {
+	if _, cached := r.sp().entry("t"); cached {
 		t.Fatal("a cancelled check was cached")
 	}
 	s, _ = r.Recheck(sys(t), "j")
@@ -452,7 +452,7 @@ func TestASlowCheckIsMarkedAndAStaleOneIsNotCached(t *testing.T) {
 	}
 	stale := fake("loki")
 	stale.check = func(context.Context) error {
-		if err := r.Put(Instance{UID: "app", Datasource: fake("loki")}); err != nil {
+		if err := r.Put(sys(t), Instance{UID: "app", Datasource: fake("loki")}); err != nil {
 			t.Error(err)
 		}
 		return nil
@@ -462,13 +462,13 @@ func TestASlowCheckIsMarkedAndAStaleOneIsNotCached(t *testing.T) {
 	if !s.Slow || *s.LatencyMs != SlowCheck.Milliseconds() {
 		t.Fatalf("got %+v", s)
 	}
-	if err := r.Put(Instance{UID: "app", Datasource: stale}); err != nil {
+	if err := r.Put(sys(t), Instance{UID: "app", Datasource: stale}); err != nil {
 		t.Fatal(err)
 	}
 	if s, _ := r.Recheck(sys(t), "app"); !s.Healthy {
 		t.Fatalf("got %+v", s)
 	}
-	if _, cached := r.entry("app"); cached {
+	if _, cached := r.sp().entry("app"); cached {
 		t.Fatal("the status of a replaced datasource was cached")
 	}
 	_ = r.Close()
@@ -540,3 +540,5 @@ func TestNewestFirstDoublesEachWindowBackwards(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func (r *Registry) sp() *space { return r.spaces.For(context.Background()) }

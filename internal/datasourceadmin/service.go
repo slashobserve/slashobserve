@@ -173,7 +173,7 @@ func (s *Service) applyLocked(ctx context.Context, row dbsqlc.Datasource, allowe
 		return
 	}
 	instance, total := s.instanceOf(row, v.blocked)
-	if err := s.registry.Put(instance); err != nil {
+	if err := s.registry.Put(ctx, instance); err != nil {
 		_ = instance.Datasource.Close()
 		v.failed = true
 		applied[row.Uid] = v
@@ -186,7 +186,7 @@ func (s *Service) applyLocked(ctx context.Context, row dbsqlc.Datasource, allowe
 
 func (s *Service) forgetLocked(ctx context.Context, uid string) {
 	delete(s.applied.For(ctx), uid)
-	if s.registry.Remove(uid) {
+	if s.registry.Remove(ctx, uid) {
 		s.slots.SetTotal(ctx, uid, 0)
 	}
 }
