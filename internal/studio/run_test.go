@@ -213,3 +213,32 @@ func TestGetShowsTheLastRunsToTheOwnerAndAdminsOnly(t *testing.T) {
 		t.Errorf("admin sees %+v", got.Runs)
 	}
 }
+
+func TestAFailedOwnerLookupNeverStopsAnAgent(t *testing.T) {
+	e := newEnv(t)
+	agent := e.create("Ed", Input{Name: "Checkout", Instructions: "x", DatasourceUIDs: []string{"loki"}})
+	id := e.id(agent)
+	e.lookup = errors.New("database busy")
+
+	if _, err := e.service.RunNow(t.Context(), e.people["Ada"], id); err == nil || errors.As(err, new(*InvalidInputError)) {
+		t.Errorf("run now: %v, want the lookup error itself", err)
+	}
+	name := "Renamed"
+	if _, err := e.service.Update(t.Context(), e.people["Ada"], id, Patch{DatasourceUIDs: &[]string{"tempo"}, Name: &name}); err == nil || errors.As(err, new(*InvalidInputError)) {
+		t.Errorf("update: %v, want the lookup error itself", err)
+	}
+	if _, err := e.service.Pause(t.Context(), e.people["Ed"], id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.service.Resume(t.Context(), e.people["Ada"], id); err == nil || errors.As(err, new(*InvalidInputError)) {
+		t.Errorf("resume: %v, want the lookup error itself", err)
+	}
+	e.lookup = nil
+	got, err := e.service.Get(t.Context(), e.people["Ed"], id)
+	if err != nil || got.State != StatePaused {
+		t.Errorf("state %v %v, want paused: a lookup failure must not stop the agent", got.State, err)
+	}
+	if events := e.d.AuditEvents(t, "saved_agent.stop"); len(events) != 0 {
+		t.Errorf("%d stop events after a lookup failure", len(events))
+	}
+}

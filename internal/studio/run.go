@@ -30,8 +30,11 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 		return Started{}, err
 	}
 	owner, err := s.ownerOf(ctx, by, row)
-	if err != nil {
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
 		return Started{}, s.stop(ctx, row, "its owner no longer exists", err)
+	case err != nil:
+		return Started{}, err
 	}
 	if err := s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds); err != nil {
 		var lost *InvalidInputError

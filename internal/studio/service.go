@@ -319,8 +319,11 @@ func (s *Service) recheck(ctx context.Context, by auth.Principal, row dbsqlc.Age
 		return nil
 	}
 	owner, err := s.ownerOf(ctx, by, row)
-	if err != nil {
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
 		return &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone, so its scope and tools cannot be checked", Cause: err}
+	case err != nil:
+		return err
 	}
 	return s.checkAll(ctx, owner, in, scope, tools, choice)
 }
@@ -356,8 +359,11 @@ func (s *Service) Resume(ctx context.Context, by auth.Principal, id pgtype.UUID)
 
 func (s *Service) stillReadable(ctx context.Context, by auth.Principal, row dbsqlc.Agent) error {
 	owner, err := s.ownerOf(ctx, by, row)
-	if err != nil {
+	switch {
+	case errors.Is(err, auth.ErrPrincipalGone):
 		return &InvalidInputError{Code: CodeScopeNotRead, Message: "the owner of this agent is gone", Cause: err}
+	case err != nil:
+		return err
 	}
 	return s.checkScope(ctx, owner, row.DatasourceUids, row.FolderIds)
 }
