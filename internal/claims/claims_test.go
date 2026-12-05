@@ -338,6 +338,12 @@ func (f fixedSettings) For(context.Context) (config.WorkspaceSettings, error) {
 	return config.WorkspaceSettings(f), nil
 }
 
+type switchableSettings struct{ current atomic.Pointer[Settings] }
+
+func (s *switchableSettings) For(ctx context.Context) (config.WorkspaceSettings, error) {
+	return (*s.current.Load()).For(ctx)
+}
+
 type unreadSettings struct{}
 
 func (unreadSettings) For(context.Context) (config.WorkspaceSettings, error) {
@@ -367,6 +373,51 @@ func TestARunIsNotOfferedWhenTheWorkspaceSettingsCannotBeRead(t *testing.T) {
 		t.Errorf("the run is %s, want it released", got.State)
 	}
 	w.logs.AssertSafeFailure(t, w.logs.Find(t, "read the workspace settings; releasing the run"), "workspace_settings_failed")
+}
+
+func TestAReportUsesTheTimeLimitTheAttemptWasOfferedWith(t *testing.T) {
+	t.Parallel()
+	settings := &switchableSettings{}
+	var offered Settings = fixedSettings{AgentRunTimeout: time.Hour}
+	settings.current.Store(&offered)
+	w := newWorld(t, func(c *Config) { c.Settings = settings })
+	row := w.ask(w.user("Ada"), prompt("Why is checkout slow?"))
+	me := w.svc.BuiltIn()
+	w.offer(me)
+	var changed Settings = unreadSettings{}
+	settings.current.Store(&changed)
+	in := ReportInput{RunID: row.ID.String(), Attempt: 1, ClaimEpoch: 1}
+	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "running" {
+		t.Fatalf("report with unreadable settings = %+v, %v", answer, err)
+	}
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	changed = fixedSettings{}
+	settings.current.Store(&changed)
+	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "failed" || !answer.Stop {
+		t.Errorf("report past the offered limit = %+v, %v", answer, err)
+	}
+}
+
+func TestAReportRenewsTheTokensOfAnAttemptOfferedWithoutATimeLimit(t *testing.T) {
+	t.Parallel()
+	settings := &switchableSettings{}
+	var offered Settings = fixedSettings{}
+	settings.current.Store(&offered)
+	w := newWorld(t, func(c *Config) { c.Settings = settings })
+	row := w.ask(w.user("Ada"), prompt("Why is checkout slow?"))
+	me := w.svc.BuiltIn()
+	w.offer(me)
+	var later Settings = fixedSettings{AgentRunTimeout: time.Hour}
+	settings.current.Store(&later)
+	w.d.Exec(t, `UPDATE run_tokens SET expires_at = now() - interval '1 second' WHERE agent_request_id = $1`, row.ID)
+	in := ReportInput{RunID: row.ID.String(), Attempt: 1, ClaimEpoch: 1}
+	if answer, err := w.svc.Report(t.Context(), me, in); err != nil || answer.State != "running" {
+		t.Fatalf("report = %+v, %v", answer, err)
+	}
+	var live int
+	if err := w.d.SQLDB(t).QueryRowContext(t.Context(), `SELECT count(*) FROM run_tokens WHERE agent_request_id = $1 AND expires_at > now()`, row.ID).Scan(&live); err != nil || live != 1 {
+		t.Errorf("live tokens = %d, %v", live, err)
+	}
 }
 
 func TestARunPastItsTimeLimitFailsAtItsNextReport(t *testing.T) {

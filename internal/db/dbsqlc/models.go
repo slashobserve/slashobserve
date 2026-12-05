@@ -827,6 +827,7 @@ type RunToken struct {
 	Attempt        int32
 	ExpiresAt      pgtype.Timestamptz
 	ClaimEpoch     int32
+	TimeLimited    bool
 }
 
 type SavedPrompt struct {

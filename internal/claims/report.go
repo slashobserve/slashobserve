@@ -50,18 +50,12 @@ func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (Report
 	if revisions.State(row.State).Terminal() {
 		return ReportAnswer{State: row.State, Stop: true}, nil
 	}
-	workspace, err := s.workspaceSettings(ctx)
+	deadline, err := s.runDeadline(ctx, row)
 	if err != nil {
 		return ReportAnswer{}, err
 	}
-	if workspace.AgentRunTimeout > 0 {
-		passed, err := s.deadlinePassed(ctx, row)
-		if err != nil {
-			return ReportAnswer{}, err
-		}
-		if passed {
-			return s.timeOut(ctx, row)
-		}
+	if deadline.passed() {
+		return s.timeOut(ctx, row)
 	}
 	renewal, err := s.runs.RenewLease(ctx, row)
 	if errors.Is(err, revisions.ErrLeaseLost) {
@@ -70,7 +64,7 @@ func (s *Service) Report(ctx context.Context, c Claimer, in ReportInput) (Report
 	if err != nil {
 		return ReportAnswer{}, err
 	}
-	if workspace.AgentRunTimeout <= 0 {
+	if !deadline.limited {
 		if err := s.renewTokens(ctx, row); err != nil {
 			return ReportAnswer{}, err
 		}
@@ -140,12 +134,21 @@ func (s *Service) claimedRun(ctx context.Context, c Claimer, runID string, attem
 	return row, err
 }
 
-func (s *Service) deadlinePassed(ctx context.Context, row dbsqlc.AgentRequest) (bool, error) {
-	deadline, err := s.db.Queries().GetRunTokenDeadline(ctx, dbsqlc.GetRunTokenDeadlineParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
+type runDeadline struct {
+	at      pgtype.Timestamptz
+	limited bool
+}
+
+func (d runDeadline) passed() bool {
+	return !d.at.Valid || d.limited && !d.at.Time.After(time.Now())
+}
+
+func (s *Service) runDeadline(ctx context.Context, row dbsqlc.AgentRequest) (runDeadline, error) {
+	got, err := s.db.Queries().GetRunTokenDeadline(ctx, dbsqlc.GetRunTokenDeadlineParams{AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch})
 	if err != nil {
-		return false, err
+		return runDeadline{}, err
 	}
-	return !deadline.Valid || !deadline.Time.After(time.Now()), nil
+	return runDeadline{at: got.Deadline, limited: got.TimeLimited}, nil
 }
 
 func (s *Service) renewTokens(ctx context.Context, row dbsqlc.AgentRequest) error {

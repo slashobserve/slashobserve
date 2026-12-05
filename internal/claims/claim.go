@@ -155,7 +155,7 @@ func (s *Service) openSession(ctx context.Context, c Claimer, row dbsqlc.AgentRe
 		}
 		return q.InsertRunToken(ctx, dbsqlc.InsertRunTokenParams{
 			TokenHash: hash, AgentRequestID: row.ID, Attempt: row.Attempts, ClaimEpoch: row.ClaimEpoch,
-			ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
+			ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true}, TimeLimited: runTimeout > 0,
 		})
 	})
 	if err != nil {

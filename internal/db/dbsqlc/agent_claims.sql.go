@@ -119,7 +119,7 @@ func (q *Queries) GetClaimedAgentRequest(ctx context.Context, arg GetClaimedAgen
 }
 
 const getRunTokenDeadline = `-- name: GetRunTokenDeadline :one
-SELECT max(expires_at)::timestamptz FROM run_tokens
+SELECT max(expires_at)::timestamptz AS deadline, COALESCE(bool_or(time_limited), false)::boolean AS time_limited FROM run_tokens
 WHERE agent_request_id = $1 AND attempt = $2 AND claim_epoch = $3::integer
 `
 
@@ -129,11 +129,16 @@ type GetRunTokenDeadlineParams struct {
 	ClaimEpoch     int32
 }
 
-func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadlineParams) (pgtype.Timestamptz, error) {
+type GetRunTokenDeadlineRow struct {
+	Deadline    pgtype.Timestamptz
+	TimeLimited bool
+}
+
+func (q *Queries) GetRunTokenDeadline(ctx context.Context, arg GetRunTokenDeadlineParams) (GetRunTokenDeadlineRow, error) {
 	row := q.db.QueryRow(ctx, getRunTokenDeadline, arg.AgentRequestID, arg.Attempt, arg.ClaimEpoch)
-	var column_1 pgtype.Timestamptz
-	err := row.Scan(&column_1)
-	return column_1, err
+	var i GetRunTokenDeadlineRow
+	err := row.Scan(&i.Deadline, &i.TimeLimited)
+	return i, err
 }
 
 const getRunTokenRun = `-- name: GetRunTokenRun :one
@@ -244,8 +249,8 @@ func (q *Queries) GetRunTokenRun(ctx context.Context, tokenHash []byte) (GetRunT
 }
 
 const insertRunToken = `-- name: InsertRunToken :exec
-INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at)
-VALUES ($1, $2, $3, $4::integer, $5)
+INSERT INTO run_tokens (token_hash, agent_request_id, attempt, claim_epoch, expires_at, time_limited)
+VALUES ($1, $2, $3, $4::integer, $5, $6)
 `
 
 type InsertRunTokenParams struct {
@@ -254,6 +259,7 @@ type InsertRunTokenParams struct {
 	Attempt        int32
 	ClaimEpoch     int32
 	ExpiresAt      pgtype.Timestamptz
+	TimeLimited    bool
 }
 
 func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) error {
@@ -263,6 +269,7 @@ func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) 
 		arg.Attempt,
 		arg.ClaimEpoch,
 		arg.ExpiresAt,
+		arg.TimeLimited,
 	)
 	return err
 }
