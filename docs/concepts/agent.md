@@ -526,10 +526,10 @@ The server checks the requester once more when the build commits, and the reques
 
 ### Tools in a run
 
-The server has 131 tools: MCP clients get 126, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
-A run offers 93 of them in a new-dashboard or revision request, 94 in an investigation and 62 in a suggestion.
+The server has 132 tools: MCP clients get 127, every one except `save_finding`, `list_more_tools` and `read_series`, which only a run offers, and `claim_draft` and `finish_draft`, which only the server's own agent calls to take query drafts.
+A run offers 94 of them in a new-dashboard or revision request, 95 in an investigation and 63 in a suggestion.
 `read_series` is offered in an investigation only: it gives every point of a range query, up to 50 series, for the built-in agent's sweep before its first model call, where `query_range` gives only each series' minimum, maximum and last value.
-With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 132 tools, MCP clients outside a run still get 126 and an investigation offers 95.
+With `SLASHOBSERVE_AGENT_INVESTIGATION_LOOP` on, `note_hypotheses` is a fourth tool that only a run offers, in an investigation only: the server has 133 tools, MCP clients outside a run still get 127 and an investigation offers 96.
 Those are an Admin's counts: inside a run each tool needs the same role as over MCP, except `save_finding`, and a run session does not list a tool above the requester's role.
 
 - Reads are offered in every run.
@@ -537,7 +537,7 @@ Those are an Admin's counts: inside a run each tool needs the same role as over 
 - An investigation never gets the Spec writers `create_dashboard`, `update_dashboard`, `update_panels` and `import_grafana_dashboard`.
 - `list_mcp_sources`, `find_mcp_tools` and `call_mcp_tool` are offered in an investigation and in a question asked in a chat, never when a dashboard is built or revised or a panel is suggested.
 - With `SLASHOBSERVE_AGENT_CODE_MODE` on, the built-in agent adds its own `run_code` in the same runs; it is not a server tool, so these counts do not change (see [Code Mode](investigate.md#code-mode)).
-  A question asked from the home page starts as a new-dashboard run, so it offers 96 tools: the 93 and these three.
+  A question asked from the home page starts as a new-dashboard run, so it offers 97 tools: the 94 and these three.
 - An investigation, and a question asked about a dashboard or an observation, offers only the tools of its [task type](investigate.md#task-types) when one is decided, and the full list otherwise.
   `list_more_tools` is offered only then, and calling it offers every investigation tool for the rest of the run.
 

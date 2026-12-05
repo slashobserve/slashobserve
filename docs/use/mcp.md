@@ -333,7 +333,7 @@ Over MCP, `log_context`, `log_patterns`, `log_facets` and `logs_for_trace` read 
 - Folders: `list_folders`, `create_folder` and `rename_folder`.
 - Pins: `pin_dashboard`, `unpin_dashboard` and `list_pinned_dashboards` manage the dashboards in a person's sidebar.
 - Home dashboard: `get_home_dashboard`, `set_home_dashboard` and `clear_home_dashboard`.
-- Search: `search_workspace` runs the workspace [search](search.md).
+- Search: `search_workspace` runs the workspace [search](search.md), and `find_existing` checks whether a dashboard or observation already covers a request before you build one.
 - Saved searches: `save_search`, `list_saved_searches` and `update_saved_search`.
 - Annotations: `list_annotations`, `create_annotation` and `update_annotation`; see [annotations](annotations.md).
 - Activity: `list_activity` reads the [activity](activity.md) log.
@@ -606,6 +606,7 @@ The server uses the role of the key's service account, or of the person for an O
 | `draft_query` | Viewer |
 | `duplicate_dashboard` | Viewer |
 | `edit_comment` | Viewer |
+| `find_existing` | Viewer |
 | `find_mcp_tools` | Viewer |
 | `finish_run` | Viewer |
 | `get_audit_event` | Admin |
@@ -2003,6 +2004,17 @@ Runs the [search](search.md) of the workspace.
 - Each result has its `kind`, `id`, `title`, a plain-text `snippet`, the `url`, the `folder` and `updated_at`.
   For a comment it also has the `target` it is on and its `thread_id`.
 - It finds only what the key may read, and the built-in agent has it too.
+
+#### `find_existing`
+
+Checks what already exists before you build a dashboard or an observation.
+
+- Pass `ask`, the request in plain words, and optionally `metric_names`, `selectors`, `services`, `datasource_uids` (the datasources of the run by default) and `kinds` (`dashboard`, `observation`).
+  Each list takes at most 20 items.
+- It answers a `verdict` of `same`, `related` or `none`, and up to 5 `matches`, each with its `kind`, `id`, `title`, `url`, `folder`, `owner`, `changed_at`, `changed_by`, `grade` and the `why` signals that matched.
+  An observation is graded `related` at most.
+- `checked` counts the dashboards and observations compared, and `not_indexed` those that could not be compared yet.
+- It finds only what the key may read, and the built-in agent has it in every run.
 
 #### `list_annotations`
 
