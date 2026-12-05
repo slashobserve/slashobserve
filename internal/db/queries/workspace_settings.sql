@@ -1,9 +1,6 @@
 -- name: ListWorkspaceSettings :many
 SELECT key, value, source FROM workspace_settings ORDER BY key;
 
--- name: GetWorkspaceSetting :one
-SELECT key, value, source FROM workspace_settings WHERE key = @key;
-
 -- name: LockWorkspaceSettings :exec
 SELECT pg_advisory_xact_lock(hashtextextended('workspace_settings:' || current_setting('slashobserve.workspace_id'), 0));
 

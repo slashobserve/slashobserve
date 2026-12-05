@@ -18,23 +18,6 @@ func (q *Queries) DeleteWorkspaceSettingsFromEnvironmentExcept(ctx context.Conte
 	return err
 }
 
-const getWorkspaceSetting = `-- name: GetWorkspaceSetting :one
-SELECT key, value, source FROM workspace_settings WHERE key = $1
-`
-
-type GetWorkspaceSettingRow struct {
-	Key    string
-	Value  string
-	Source string
-}
-
-func (q *Queries) GetWorkspaceSetting(ctx context.Context, key string) (GetWorkspaceSettingRow, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceSetting, key)
-	var i GetWorkspaceSettingRow
-	err := row.Scan(&i.Key, &i.Value, &i.Source)
-	return i, err
-}
-
 const listWorkspaceSettings = `-- name: ListWorkspaceSettings :many
 SELECT key, value, source FROM workspace_settings ORDER BY key
 `

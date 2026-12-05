@@ -76,22 +76,6 @@ func DefaultWorkspaceSettings() WorkspaceSettings {
 	return WorkspaceSettings{ActivityRetention: defaultActivityRetention, AgentRunTimeout: defaultAgentRunTimeout}
 }
 
-func WorkspaceSettingKeys() []string {
-	keys := make([]string, len(workspaceSettingTable))
-	for i, s := range workspaceSettingTable {
-		keys[i] = s.key
-	}
-	return keys
-}
-
-func WorkspaceSettingEnv(key string) (string, bool) {
-	i := slices.IndexFunc(workspaceSettingTable, func(s workspaceSetting) bool { return s.key == key })
-	if i < 0 {
-		return "", false
-	}
-	return workspaceSettingTable[i].env, true
-}
-
 func (w WorkspaceSettings) With(key, raw string) (WorkspaceSettings, error) {
 	i := slices.IndexFunc(workspaceSettingTable, func(s workspaceSetting) bool { return s.key == key })
 	if i < 0 {

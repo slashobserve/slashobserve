@@ -4,33 +4,27 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
-	"strings"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
-const (
-	sourceEnvironment = "environment"
-	sourceWorkspace   = "workspace"
-)
-
-var (
-	ErrSetByEnvironment = errors.New("the setting is set by the server's environment")
-	ErrInvalidValue     = errors.New("invalid workspace setting value")
-)
+const sourceEnvironment = "environment"
 
 type Store struct {
-	db *db.DB
+	db          *db.DB
+	logger      *slog.Logger
+	environment map[string]string
 }
 
-func New(database *db.DB) *Store {
-	return &Store{db: database}
+func New(database *db.DB, logger *slog.Logger, environment map[string]string) *Store {
+	return &Store{db: database, logger: logger, environment: environment}
 }
 
 func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
@@ -45,46 +39,38 @@ func (s *Store) For(ctx context.Context) (config.WorkspaceSettings, error) {
 		case errors.Is(err, config.ErrUnknownWorkspaceSetting):
 			continue
 		case err != nil:
-			return config.WorkspaceSettings{}, fmt.Errorf("read the workspace settings: %w", err)
+			s.logger.WarnContext(ctx, "stored workspace setting ignored", logattrs.Failure("workspace_setting_invalid", err, slog.String("setting", row.Key))...)
+			next = s.fallback(ctx, settings, row.Key)
 		}
 		settings = next
 	}
 	return settings, nil
 }
 
-func (s *Store) Set(ctx context.Context, key, raw string) error {
-	raw = strings.TrimSpace(raw)
-	_, err := config.DefaultWorkspaceSettings().With(key, raw)
-	switch {
-	case errors.Is(err, config.ErrUnknownWorkspaceSetting):
-		return err
-	case err != nil:
-		return fmt.Errorf("%w: %w", ErrInvalidValue, err)
+func (s *Store) fallback(ctx context.Context, settings config.WorkspaceSettings, key string) config.WorkspaceSettings {
+	current, ok := workspace.From(ctx)
+	if !ok || current.ID != workspace.Default().ID {
+		return settings
 	}
-	return s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := q.LockWorkspaceSettings(ctx); err != nil {
-			return err
-		}
-		current, err := q.GetWorkspaceSetting(ctx, key)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if err == nil && current.Source == sourceEnvironment {
-			return ErrSetByEnvironment
-		}
-		return q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: raw, Source: sourceWorkspace})
-	})
+	raw, given := s.environment[key]
+	if !given {
+		return settings
+	}
+	if next, err := settings.With(key, raw); err == nil {
+		return next
+	}
+	return settings
 }
 
-func (s *Store) SeedFromEnvironment(ctx context.Context, given map[string]string) error {
-	keys := slices.AppendSeq(make([]string, 0, len(given)), maps.Keys(given))
+func (s *Store) SeedFromEnvironment(ctx context.Context) error {
+	keys := slices.AppendSeq(make([]string, 0, len(s.environment)), maps.Keys(s.environment))
 	slices.Sort(keys)
 	err := s.db.InTx(ctx, func(q *dbsqlc.Queries) error {
 		if err := q.LockWorkspaceSettings(ctx); err != nil {
 			return err
 		}
 		for _, key := range keys {
-			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: given[key], Source: sourceEnvironment}); err != nil {
+			if err := q.UpsertWorkspaceSetting(ctx, dbsqlc.UpsertWorkspaceSettingParams{Key: key, Value: s.environment[key], Source: sourceEnvironment}); err != nil {
 				return err
 			}
 		}

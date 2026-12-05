@@ -2,7 +2,6 @@ package workspacesettings_test
 
 import (
 	"context"
-	"errors"
 	"os"
 	"testing"
 	"time"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/config"
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
+	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/workspace"
 	"github.com/slashobserve/slashobserve/internal/workspacesettings"
 )
@@ -35,27 +35,33 @@ func loadEnv(t *testing.T, vars map[string]string) config.Config {
 	return cfg
 }
 
-func newStore(t *testing.T) (*workspacesettings.Store, *dbtest.Database) {
+func storeFor(t *testing.T, d *dbtest.Database, cfg config.Config) (*workspacesettings.Store, *logtest.Capture) {
 	t.Helper()
-	d := dbtest.New(t)
-	return workspacesettings.New(d.DB), d
+	logger, logs := logtest.New()
+	return workspacesettings.New(d.DB, logger, cfg.WorkspaceFromEnv), logs
 }
 
 func defaultCtx(t *testing.T) context.Context {
 	return workspace.With(t.Context(), workspace.Default())
 }
 
-func otherWorkspace(t *testing.T, d *dbtest.Database) context.Context {
+func otherWorkspace(t *testing.T, d *dbtest.Database) (context.Context, uuid.UUID) {
 	t.Helper()
 	w := workspace.Workspace{ID: uuid.New()}
 	d.Exec(t, `INSERT INTO workspaces (id, slug, name) VALUES ($1, $2, 'B')`, w.ID, "b-"+w.ID.String()[:8])
-	return workspace.With(t.Context(), w)
+	return workspace.With(t.Context(), w), w.ID
+}
+
+func storeRow(t *testing.T, d *dbtest.Database, workspaceID any, key, value, source string) {
+	t.Helper()
+	d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value, source) VALUES ($1, $2, $3, $4)`, workspaceID, key, value, source)
 }
 
 func TestAnInstanceWithoutSettingsReadsTodaysDefaults(t *testing.T) {
-	store, _ := newStore(t)
+	d := dbtest.New(t)
 	cfg := loadEnv(t, nil)
-	if err := store.SeedFromEnvironment(defaultCtx(t), cfg.WorkspaceFromEnv); err != nil {
+	store, _ := storeFor(t, d, cfg)
+	if err := store.SeedFromEnvironment(defaultCtx(t)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.For(defaultCtx(t))
@@ -68,17 +74,17 @@ func TestAnInstanceWithoutSettingsReadsTodaysDefaults(t *testing.T) {
 }
 
 func TestAnUpgradedInstanceReadsItsEnvironmentValues(t *testing.T) {
-	store, _ := newStore(t)
+	d := dbtest.New(t)
 	cfg := loadEnv(t, map[string]string{
 		"SLASHOBSERVE_ACTIVITY_RETENTION":        "48h",
 		"SLASHOBSERVE_AGENT_RUN_TIMEOUT":         "20m",
 		"SLASHOBSERVE_AGENT_RUN_MAX_COST_USD":    "2.5",
 		"SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD":  "40",
 		"SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS": "100",
-		"SLASHOBSERVE_AGENT_INVESTIGATION_CALLS": "12",
 	})
+	store, _ := storeFor(t, d, cfg)
 	for range 2 {
-		if err := store.SeedFromEnvironment(defaultCtx(t), cfg.WorkspaceFromEnv); err != nil {
+		if err := store.SeedFromEnvironment(defaultCtx(t)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,12 +100,12 @@ func TestAnUpgradedInstanceReadsItsEnvironmentValues(t *testing.T) {
 	}
 }
 
-func TestChangingASettingOfOneWorkspaceLeavesTheOtherAlone(t *testing.T) {
-	store, d := newStore(t)
-	a, b := defaultCtx(t), otherWorkspace(t, d)
-	if err := store.Set(a, config.KeyAgentDailyMaxCostUSD, "7.5"); err != nil {
-		t.Fatal(err)
-	}
+func TestASettingOfOneWorkspaceLeavesTheOtherAlone(t *testing.T) {
+	d := dbtest.New(t)
+	store, _ := storeFor(t, d, loadEnv(t, nil))
+	a := defaultCtx(t)
+	b, _ := otherWorkspace(t, d)
+	storeRow(t, d, workspace.DefaultID, config.KeyAgentDailyMaxCostUSD, "7.5", "workspace")
 	gotA, err := store.For(a)
 	if err != nil {
 		t.Fatal(err)
@@ -114,21 +120,17 @@ func TestChangingASettingOfOneWorkspaceLeavesTheOtherAlone(t *testing.T) {
 	if gotB != config.DefaultWorkspaceSettings() {
 		t.Errorf("workspace B changed: %+v", gotB)
 	}
-	if err := store.Set(b, config.KeyActivityRetention, "72h"); err != nil {
-		t.Fatal(err)
-	}
-	if again, _ := store.For(a); again.ActivityRetention != config.DefaultWorkspaceSettings().ActivityRetention {
-		t.Errorf("workspace A took B's retention: %v", again.ActivityRetention)
-	}
 }
 
 func TestTheEnvironmentOfTheFirstWorkspaceIsNotAnotherWorkspacesDefault(t *testing.T) {
-	store, d := newStore(t)
+	d := dbtest.New(t)
 	cfg := loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_DAILY_MAX_COST_USD": "40"})
-	if err := store.SeedFromEnvironment(defaultCtx(t), cfg.WorkspaceFromEnv); err != nil {
+	store, _ := storeFor(t, d, cfg)
+	if err := store.SeedFromEnvironment(defaultCtx(t)); err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.For(otherWorkspace(t, d))
+	other, _ := otherWorkspace(t, d)
+	got, err := store.For(other)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,67 +139,37 @@ func TestTheEnvironmentOfTheFirstWorkspaceIsNotAnotherWorkspacesDefault(t *testi
 	}
 }
 
-func TestAnEnvironmentValueWinsAndCannotBeEdited(t *testing.T) {
-	store, _ := newStore(t)
+func TestAnEnvironmentValueReplacesAStoredOneAndAVariableTakenAwayLeavesTheDefault(t *testing.T) {
+	d := dbtest.New(t)
 	ctx := defaultCtx(t)
-	if err := store.Set(ctx, config.KeyAgentRunMaxModelCalls, "50"); err != nil {
-		t.Fatal(err)
-	}
-	cfg := loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS": "200"})
-	if err := store.SeedFromEnvironment(ctx, cfg.WorkspaceFromEnv); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := store.For(ctx); got.AgentRunMaxModelCalls != 200 {
-		t.Errorf("the environment did not win: %d", got.AgentRunMaxModelCalls)
-	}
-	if err := store.Set(ctx, config.KeyAgentRunMaxModelCalls, "60"); !errors.Is(err, workspacesettings.ErrSetByEnvironment) {
-		t.Errorf("edit of an environment setting: got %v, want ErrSetByEnvironment", err)
-	}
-	if got, _ := store.For(ctx); got.AgentRunMaxModelCalls != 200 {
-		t.Errorf("a refused edit changed the value: %d", got.AgentRunMaxModelCalls)
-	}
-}
-
-func TestRemovingAnEnvironmentVariableReturnsTheSettingToItsDefault(t *testing.T) {
-	store, _ := newStore(t)
-	ctx := defaultCtx(t)
-	with := loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "3", "SLASHOBSERVE_AGENT_RUN_TIMEOUT": "5m"})
-	if err := store.SeedFromEnvironment(ctx, with.WorkspaceFromEnv); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Set(ctx, config.KeyActivityRetention, "96h"); err != nil {
-		t.Fatal(err)
-	}
-	without := loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_TIMEOUT": "5m"})
-	if err := store.SeedFromEnvironment(ctx, without.WorkspaceFromEnv); err != nil {
+	storeRow(t, d, workspace.DefaultID, config.KeyAgentRunMaxModelCalls, "50", "workspace")
+	storeRow(t, d, workspace.DefaultID, config.KeyActivityRetention, "96h", "workspace")
+	with := loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS": "200", "SLASHOBSERVE_AGENT_RUN_MAX_COST_USD": "3"})
+	store, _ := storeFor(t, d, with)
+	if err := store.SeedFromEnvironment(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.For(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AgentRunMaxCostUSD != 0 || got.AgentRunTimeout != 5*time.Minute || got.ActivityRetention != 96*time.Hour {
-		t.Errorf("got %+v", got)
+	if got.AgentRunMaxModelCalls != 200 || got.AgentRunMaxCostUSD != 3 || got.ActivityRetention != 96*time.Hour {
+		t.Errorf("after the first start: %+v", got)
 	}
-}
-
-func TestASettingIsValidatedLikeItsEnvironmentVariable(t *testing.T) {
-	store, _ := newStore(t)
-	ctx := defaultCtx(t)
-	if err := store.Set(ctx, config.KeyAgentRunMaxModelCalls, "3"); !errors.Is(err, workspacesettings.ErrInvalidValue) {
-		t.Errorf("out of range: got %v, want ErrInvalidValue", err)
+	without := loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS": "200"})
+	store, _ = storeFor(t, d, without)
+	if err := store.SeedFromEnvironment(ctx); err != nil {
+		t.Fatal(err)
 	}
-	if err := store.Set(ctx, "nope", "1"); !errors.Is(err, config.ErrUnknownWorkspaceSetting) {
-		t.Errorf("unknown key: got %v", err)
-	}
-	if got, _ := store.For(ctx); got != config.DefaultWorkspaceSettings() {
-		t.Errorf("a refused value was stored: %+v", got)
+	if got, _ = store.For(ctx); got.AgentRunMaxCostUSD != 0 || got.AgentRunMaxModelCalls != 200 || got.ActivityRetention != 96*time.Hour {
+		t.Errorf("after the variable was removed: %+v", got)
 	}
 }
 
 func TestAStoredKeyThisServerDoesNotKnowIsIgnored(t *testing.T) {
-	store, d := newStore(t)
-	d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value) VALUES ($1, 'from_a_newer_server', '1')`, workspace.DefaultID)
+	d := dbtest.New(t)
+	store, _ := storeFor(t, d, loadEnv(t, nil))
+	storeRow(t, d, workspace.DefaultID, "from_a_newer_server", "1", "workspace")
 	got, err := store.For(defaultCtx(t))
 	if err != nil {
 		t.Fatal(err)
@@ -207,10 +179,48 @@ func TestAStoredKeyThisServerDoesNotKnowIsIgnored(t *testing.T) {
 	}
 }
 
-func TestAStoredValueThatDoesNotParseIsAnError(t *testing.T) {
-	store, d := newStore(t)
-	d.Exec(t, `INSERT INTO workspace_settings (workspace_id, key, value) VALUES ($1, 'agent_run_max_model_calls', 'many')`, workspace.DefaultID)
-	if _, err := store.For(defaultCtx(t)); err == nil {
-		t.Error("a corrupt value was read as if it were fine")
+func TestAStoredValueThatDoesNotParseFallsBackAndIsLoggedWithoutItsValue(t *testing.T) {
+	d := dbtest.New(t)
+	other, otherID := otherWorkspace(t, d)
+	storeRow(t, d, workspace.DefaultID, config.KeyAgentRunMaxModelCalls, "many-secret", "workspace")
+	storeRow(t, d, workspace.DefaultID, config.KeyAgentRunMaxCostUSD, "4", "workspace")
+	storeRow(t, d, otherID, config.KeyAgentRunMaxModelCalls, "many-secret", "workspace")
+
+	plain, logs := storeFor(t, d, loadEnv(t, nil))
+	got, err := plain.For(defaultCtx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AgentRunMaxModelCalls != 0 || got.AgentRunMaxCostUSD != 4 {
+		t.Errorf("without an environment value: %+v", got)
+	}
+	record := logs.Find(t, "stored workspace setting ignored")
+	if record["setting"] != config.KeyAgentRunMaxModelCalls || record["level"] != "WARN" {
+		t.Errorf("log record = %v", record)
+	}
+	logs.AssertAbsent(t, "many-secret")
+
+	given, _ := storeFor(t, d, loadEnv(t, map[string]string{"SLASHOBSERVE_AGENT_RUN_MAX_MODEL_CALLS": "40"}))
+	if got, _ = given.For(defaultCtx(t)); got.AgentRunMaxModelCalls != 40 {
+		t.Errorf("the first workspace did not fall back to its environment value: %+v", got)
+	}
+	if got, _ = given.For(other); got.AgentRunMaxModelCalls != 0 {
+		t.Errorf("another workspace fell back to the first one's environment value: %+v", got)
+	}
+}
+
+func TestEveryWorkspaceSettingIsReadFromItsStoredRow(t *testing.T) {
+	d := dbtest.New(t)
+	store, _ := storeFor(t, d, loadEnv(t, nil))
+	for key, value := range map[string]string{
+		config.KeyActivityRetention: "30h", config.KeyAgentRunTimeout: "2m", config.KeyAgentRunMaxCostUSD: "1.5",
+		config.KeyAgentDailyMaxCostUSD: "9", config.KeyAgentRunMaxModelCalls: "25",
+	} {
+		storeRow(t, d, workspace.DefaultID, key, value, "workspace")
+	}
+	want := config.WorkspaceSettings{ActivityRetention: 30 * time.Hour, AgentRunTimeout: 2 * time.Minute, AgentRunMaxCostUSD: 1.5, AgentDailyMaxCostUSD: 9, AgentRunMaxModelCalls: 25}
+	got, err := store.For(defaultCtx(t))
+	if err != nil || got != want {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
 	}
 }

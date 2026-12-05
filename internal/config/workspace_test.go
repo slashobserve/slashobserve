@@ -10,23 +10,6 @@ import (
 	"github.com/slashobserve/slashobserve/internal/config"
 )
 
-func TestEveryWorkspaceSettingHasAnEnvironmentVariableAndADefault(t *testing.T) {
-	t.Parallel()
-	keys := config.WorkspaceSettingKeys()
-	if len(keys) != 5 {
-		t.Fatalf("keys = %v", keys)
-	}
-	for _, key := range keys {
-		env, ok := config.WorkspaceSettingEnv(key)
-		if !ok || !strings.HasPrefix(env, "SLASHOBSERVE_") {
-			t.Errorf("%s has environment variable %q, %v", key, env, ok)
-		}
-	}
-	if _, ok := config.WorkspaceSettingEnv("nope"); ok {
-		t.Error("an unknown key has an environment variable")
-	}
-}
-
 func TestOnlyTheWorkspaceSettingsGivenInTheEnvironmentAreRecorded(t *testing.T) {
 	t.Parallel()
 	cfg := mustLoad(t, map[string]string{

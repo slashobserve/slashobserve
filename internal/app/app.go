@@ -402,7 +402,8 @@ func Run(ctx context.Context, set extension.Set) error {
 	serverMetrics.Pool(database.Stat)
 
 	ctx = workspace.With(ctx, workspace.Default())
-	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, cfg, logger, phases)
+	workspaceSettings := workspacesettings.New(database, logger, cfg.WorkspaceFromEnv)
+	appliedMigrations, ws, prepareErr := prepareDatabase(ctx, database, workspaceSettings, cfg, logger, phases)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -414,7 +415,6 @@ func Run(ctx context.Context, set extension.Set) error {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
 	ctx = workspace.With(ctx, ws)
-	workspaceSettings := workspacesettings.New(database)
 	served := workspace.NewServed(ws)
 	readyDetails := map[string]string{"row_security": rowSecurity(ctx, database, logger)}
 	prepareAuditPartitions(ctx, recorder, logger)
@@ -1102,7 +1102,7 @@ func reportedEffort(llm config.LLM) string {
 	return ""
 }
 
-func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
+func prepareDatabase(ctx context.Context, database *db.DB, settings *workspacesettings.Store, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, workspace.Workspace, error) {
 	phases.Enter(server.PhaseMigrating)
 	applied, err := database.Migrate(ctx)
 	if err != nil {
@@ -1112,7 +1112,7 @@ func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, lo
 	if err != nil {
 		return applied, workspace.Workspace{}, err
 	}
-	if err := workspacesettings.New(database).SeedFromEnvironment(workspace.With(ctx, ws), cfg.WorkspaceFromEnv); err != nil {
+	if err := settings.SeedFromEnvironment(workspace.With(ctx, ws)); err != nil {
 		return applied, workspace.Workspace{}, withheld("workspace_settings_failed", err)
 	}
 	phases.Enter(server.PhaseProvisioning)
