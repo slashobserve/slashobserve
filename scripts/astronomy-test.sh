@@ -135,7 +135,7 @@ reset() {
 }
 
 mode() {
-  stat -c %a "$1"
+  stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"
 }
 
 COMPOSE="compose --project-directory R/deploy/astronomy/.upstream --env-file R/deploy/astronomy/.upstream/.env --env-file R/deploy/astronomy/astronomy.env -f R/deploy/astronomy/.upstream/compose.yaml -f R/deploy/astronomy/.upstream/compose.full.yaml -f R/deploy/astronomy/compose.yaml"
@@ -169,7 +169,7 @@ if [[ "$key" =~ ^sok_[A-Za-z0-9_-]{43}$ ]]; then pass; else fail "the key is a U
 if [[ "$(mode "$STATE/keys")/$(mode "$STATE/keys/astronomy.key")/$(mode "$STATE/flagd")/$(mode "$STATE/flagd/demo.flagd.json")" == 750/640/755/644 ]]; then
   pass
 else
-  fail "the key is readable by the group only and the flag file by everyone" "$(stat -c '%n %a' "$STATE/keys" "$STATE/keys/astronomy.key" "$STATE/flagd" "$STATE/flagd/demo.flagd.json")"
+  fail "the key is readable by the group only and the flag file by everyone" "$(for f in "$STATE/keys" "$STATE/keys/astronomy.key" "$STATE/flagd" "$STATE/flagd/demo.flagd.json"; do echo "$f $(mode "$f")"; done)"
 fi
 if cmp -s "$STATE/flagd/demo.flagd.json" "$TMP/upstream/src/flagd/demo.flagd.json"; then pass; else fail "the flag file starts as the upstream one"; fi
 
@@ -300,7 +300,7 @@ ok   loki     healthy, frontend log lines: 3 rows
 ok   tempo    healthy, frontend traces: 3 rows
 ok   jaeger   healthy, frontend traces: 3 rows'
 expect "check reads every datasource through the API" 0 "$check_ok" astronomy -- check
-if [[ "$(grep -c "Authorization: Bearer $key\$" "$LOG")" == "$(wc -l <"$LOG")" ]]; then pass; else fail "every check call sends the service-account key" "$calls"; fi
+if [[ "$(grep -c "Authorization: Bearer $key\$" "$LOG")" == "$(grep -c '' "$LOG")" ]]; then pass; else fail "every check call sends the service-account key" "$calls"; fi
 if grep -q 'curl http://localhost:58080/api/v1/datasources/prom/query' "$LOG"; then pass; else fail "check queries the server on its host port"; fi
 
 expect "check reports an unhealthy datasource and a datasource without data" 1 \

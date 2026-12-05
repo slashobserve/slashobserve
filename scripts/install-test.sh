@@ -16,7 +16,12 @@ mkdir -p "$BIN" "$CORE" "$TMP/home"
 for tool in sh mktemp rm grep sed head awk tar gzip mkdir cp chmod mv; do
   ln -s "$(PATH=/usr/bin:/bin command -v "$tool")" "$CORE/$tool"
 done
-SHA256SUM="$(PATH=/usr/bin:/bin command -v sha256sum)"
+SHA256SUM="$(PATH=/usr/bin:/bin command -v sha256sum || true)"
+if [ -z "$SHA256SUM" ]; then
+  SHA256SUM="$TMP/sha256sum"
+  printf '#!/bin/sh\nexec /usr/bin/shasum -a 256 "$@"\n' >"$SHA256SUM"
+  chmod +x "$SHA256SUM"
+fi
 CURL="$(PATH=/usr/bin:/bin command -v curl)"
 
 cat >"$BIN/uname" <<'EOF'
@@ -135,13 +140,15 @@ check() {
   fi
 }
 
+tmp_root="${TMPDIR:-/tmp}"
+tmp_root="${tmp_root%/}"
 D="$TMP/install"
 not_on_path="install.sh: warning: $D is not on your PATH; add it, for example: export PATH=\"$D:\$PATH\""
 
 expect "the latest release is installed for this platform" 0 "Downloading observe v1.2.3 for linux/amd64
 Installed observe 1.2.3 to $D/observe
 $not_on_path" installer +curl +sha256sum OBSERVE_RELEASES_URL="$URL/" OBSERVE_INSTALL_DIR="$D"
-check "the binary is executable by everyone and nothing is left staged" test "$(stat -c %a "$D/observe")/$(find "$D" -name '.observe.*' | wc -l)" = 755/0
+check "the binary is executable by everyone and nothing is left staged" test "$(stat -c %a "$D/observe" 2>/dev/null || stat -f %Lp "$D/observe")/$(find "$D" -name '.observe.*' | wc -l | tr -d ' ')" = 755/0
 
 expect "a pinned version replaces the installed binary" 0 "Downloading observe v1.1.0 for linux/amd64
 Installed observe 1.1.0 to $D/observe
@@ -223,7 +230,7 @@ check "an installer without a SHA-256 tool installs nothing" test ! -e "$TMP/no-
 expect "cosign verifies the checksums against the release workflow when it is installed" 0 "$installed" \
   installer +curl +sha256sum +stub-cosign OBSERVE_RELEASES_URL="$URL" OBSERVE_INSTALL_DIR="$D"
 check "cosign checks the bundle, the workflow identity of the tag and the issuer" \
-  test "$(sed -E 's#/tmp[^ ]*/#TMP/#g' <<<"$calls")" = "cosign verify-blob --bundle TMP/checksums.txt.sigstore.json --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v1.2.3 --certificate-oidc-issuer https://token.actions.githubusercontent.com TMP/checksums.txt"
+  test "$(sed -E "s#${tmp_root}/[^ ]*/#TMP/#g" <<<"$calls")" = "cosign verify-blob --bundle TMP/checksums.txt.sigstore.json --certificate-identity https://github.com/slashobserve/slashobserve/.github/workflows/release.yml@refs/tags/v1.2.3 --certificate-oidc-issuer https://token.actions.githubusercontent.com TMP/checksums.txt"
 expect "a signature cosign cannot verify stops the install" 1 "install.sh: cosign could not verify the signature of checksums.txt for v1.2.3; not installing" \
   installer +curl +sha256sum +stub-cosign FAKE_COSIGN_EXIT=1 OBSERVE_RELEASES_URL="$URL" OBSERVE_INSTALL_DIR="$TMP/unsigned"
 check "an unverified release installs nothing" test ! -e "$TMP/unsigned"
