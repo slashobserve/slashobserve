@@ -267,6 +267,8 @@ type Request struct {
 	DatasourceUIDs []string
 	Services       []string
 
+	SavedAgent *AgentScope
+
 	Model  string
 	Effort string
 }

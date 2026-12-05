@@ -1,0 +1,150 @@
+package studio
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/slashobserve/slashobserve/internal/auth"
+)
+
+func (e *env) engine() *gin.Engine {
+	engine := gin.New()
+	group := engine.Group("/api/v1", func(c *gin.Context) {
+		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), e.people[c.GetHeader("X-As")]))
+	})
+	NewHandler(e.service, slog.New(slog.DiscardHandler)).Register(auth.NewRoutes(group))
+	return engine
+}
+
+func (e *env) do(as, method, target, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/api/v1"+target, strings.NewReader(body))
+	req.Header.Set("X-As", as)
+	rec := httptest.NewRecorder()
+	e.engine().ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeBody(t *testing.T, rec *httptest.ResponseRecorder, status int) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if rec.Code != status {
+		t.Fatalf("status %d %s, want %d", rec.Code, rec.Body, status)
+	}
+	if rec.Body.Len() > 0 {
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("body %s: %v", rec.Body, err)
+		}
+	}
+	return out
+}
+
+func TestTheAPISavesReadsChangesAndDeletesAnAgent(t *testing.T) {
+	e := newEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"Watch it","datasource_uids":["loki"],"tools":["query_range"],"cost_cap_usd":2}`), http.StatusCreated)
+	id := created["id"].(string)
+	if created["state"] != "active" || created["activation"] != "manual" || created["cost_cap_usd"] != 2.0 || created["observation_id"] == nil {
+		t.Errorf("created %v", created)
+	}
+	got := decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+id, ""), http.StatusOK)
+	if runs, ok := got["runs"].([]any); !ok || len(runs) != 0 {
+		t.Errorf("an owner's read shows runs %v", got["runs"])
+	}
+	if list := decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agents?state=active", ""), http.StatusOK)["saved_agents"].([]any); len(list) != 1 {
+		t.Errorf("admin list %v", list)
+	}
+	patched := decodeBody(t, e.do("Ed", http.MethodPatch, "/saved-agents/"+id, `{"name":"Checkout v2","model":""}`), http.StatusOK)
+	if patched["name"] != "Checkout v2" {
+		t.Errorf("patched %v", patched)
+	}
+	decodeBody(t, e.do("Ed", http.MethodDelete, "/saved-agents/"+id, ""), http.StatusNoContent)
+	decodeBody(t, e.do("Ed", http.MethodGet, "/saved-agents/"+id, ""), http.StatusNotFound)
+}
+
+func TestTheAPIRefusesWithTheRightStatus(t *testing.T) {
+	e := newEnv(t)
+	body := `{"name":"Checkout","instructions":"x"}`
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", body), http.StatusCreated)
+	id := created["id"].(string)
+
+	for name, c := range map[string]struct {
+		as, method, target, body string
+		status                   int
+		code                     string
+	}{
+		"a viewer saving":        {"Vic", http.MethodPost, "/saved-agents", body, http.StatusForbidden, "forbidden_role"},
+		"a taken name":           {"Eve", http.MethodPost, "/saved-agents", body, http.StatusUnprocessableEntity, CodeNameTaken},
+		"a bad folder id":        {"Ed", http.MethodPost, "/saved-agents", `{"name":"a","instructions":"x","folder_ids":["no"]}`, http.StatusBadRequest, "invalid_request"},
+		"a bad tell id":          {"Ed", http.MethodPost, "/saved-agents", `{"name":"a","instructions":"x","tell_user_ids":["no"]}`, http.StatusBadRequest, "invalid_request"},
+		"an empty patch":         {"Ed", http.MethodPatch, "/saved-agents/" + id, `{}`, http.StatusBadRequest, "invalid_request"},
+		"someone else's change":  {"Eve", http.MethodPatch, "/saved-agents/" + id, `{"name":"mine"}`, http.StatusNotFound, "not_found"},
+		"an unknown state":       {"Ed", http.MethodGet, "/saved-agents?state=x", "", http.StatusBadRequest, "invalid_request"},
+		"a bad id":               {"Ed", http.MethodGet, "/saved-agents/x", "", http.StatusBadRequest, "invalid_request"},
+		"resuming an active one": {"Ed", http.MethodPost, "/saved-agents/" + id + "/resume", "", http.StatusConflict, "invalid_transition"},
+	} {
+		got := decodeBody(t, e.do(c.as, c.method, c.target, c.body), c.status)
+		if got["code"] != c.code {
+			t.Errorf("%s: code %v, want %s", name, got["code"], c.code)
+		}
+	}
+}
+
+func TestTheAPIPausesResumesAndRuns(t *testing.T) {
+	e := newEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"x","datasource_uids":["loki"]}`), http.StatusCreated)
+	id := created["id"].(string)
+
+	if paused := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/"+id+"/pause", ""), http.StatusOK); paused["state"] != "paused" {
+		t.Errorf("paused %v", paused)
+	}
+	decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/"+id+"/run", ""), http.StatusConflict)
+	if resumed := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/"+id+"/resume", ""), http.StatusOK); resumed["state"] != "active" {
+		t.Errorf("resumed %v", resumed)
+	}
+	started := decodeBody(t, e.do("Ada", http.MethodPost, "/saved-agents/"+id+"/run", ""), http.StatusAccepted)
+	if started["run_id"] == "" || started["state"] != "queued" {
+		t.Errorf("started %v", started)
+	}
+
+	e.hidden["loki"] = true
+	if stopped := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents/"+id+"/run", ""), http.StatusConflict); stopped["code"] != CodeStopped {
+		t.Errorf("stopped %v", stopped)
+	}
+}
+
+func TestTheAPIListsTheToolsAnOwnerMayAllow(t *testing.T) {
+	e := newEnv(t)
+	got := decodeBody(t, e.do("Vic", http.MethodGet, "/saved-agent-tools", ""), http.StatusOK)
+	tools := got["tools"].([]any)
+	if len(tools) != 1 || tools[0].(map[string]any)["name"] != "query_range" {
+		t.Errorf("tools %v", got)
+	}
+}
+
+func TestTheToolListOfAnAgentIsTheOwnersNotTheEditingAdmins(t *testing.T) {
+	e := newEnv(t)
+	created := decodeBody(t, e.do("Ed", http.MethodPost, "/saved-agents", `{"name":"Checkout","instructions":"Watch checkout."}`), http.StatusCreated)
+	id := created["id"].(string)
+	names := func(body map[string]any) []string {
+		var out []string
+		for _, tool := range body["tools"].([]any) {
+			out = append(out, tool.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+
+	if got := names(decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools", ""), http.StatusOK)); len(got) != 1 {
+		t.Errorf("the admin's own tools %v", got)
+	}
+	if got := names(decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id="+id, ""), http.StatusOK)); len(got) != 2 || got[1] != "only_for_ed" {
+		t.Errorf("tools for Ed's agent %v, want Ed's list", got)
+	}
+	decodeBody(t, e.do("Eve", http.MethodGet, "/saved-agent-tools?agent_id="+id, ""), http.StatusNotFound)
+	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id=nope", ""), http.StatusBadRequest)
+	decodeBody(t, e.do("Ada", http.MethodGet, "/saved-agent-tools?agent_id=0190a5c0-0000-7000-8000-0000000000ff", ""), http.StatusNotFound)
+}

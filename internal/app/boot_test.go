@@ -107,6 +107,10 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode == http.StatusOK
 	})
+	var stored string
+	if err := d.SQLDB(t).QueryRowContext(t.Context(), `SELECT value FROM workspace_settings WHERE key = 'agent_run_max_cost_usd' AND source = 'environment'`).Scan(&stored); err != nil || stored != "5" {
+		t.Errorf("the environment's run cost limit stored as %q, %v", stored, err)
+	}
 	if code := Healthcheck(lookupOf(map[string]string{"SLASHOBSERVE_HTTP_ADDR": addr})); code != 0 {
 		t.Errorf("healthcheck against the running server = %d", code)
 	}

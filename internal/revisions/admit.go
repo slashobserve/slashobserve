@@ -97,9 +97,8 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 			return Request{}, released
 		}
 	}
-	if refused, ok := s.dailySpendRefusal(ctx, c, row); ok {
-		s.finishLogged(ctx, row, refused)
-		return Request{}, settled
+	if verdict, handled := s.dailySpendGate(ctx, c, row); handled {
+		return Request{}, verdict
 	}
 	requester, err := s.Requester(ctx, row)
 	switch {
@@ -120,6 +119,14 @@ func (s *Service) admit(ctx context.Context, c Claimant, row dbsqlc.AgentRequest
 	case err != nil:
 		s.logger.ErrorContext(ctx, "check agent request requester access", logattrs.Failure("agent_requester_access_failed", err, logAttrs(row)...)...)
 		return Request{}, s.checkFailedAdmission(ctx, row, checkRequesterAccess, err)
+	}
+	switch refused, err := s.admitSavedAgent(ctx, row); {
+	case refused != nil:
+		s.finishLogged(ctx, row, *refused)
+		return Request{}, settled
+	case err != nil:
+		s.logger.ErrorContext(ctx, "check the saved agent of an agent request", logattrs.Failure("agent_saved_agent_check_failed", err, logAttrs(row)...)...)
+		return Request{}, s.checkFailedAdmission(ctx, row, checkSavedAgent, err)
 	}
 	if !actsFor(c, requester) {
 		s.finishLogged(ctx, row, outcome{message: actsForAnotherMessage, code: "agent_acts_for_another", failure: FailureRequesterForbidden})
@@ -389,6 +396,7 @@ func RequestOf(row dbsqlc.AgentRequest) Request {
 
 		DatasourceUIDs: scope.DatasourceUIDs,
 		Services:       scope.Services,
+		SavedAgent:     scope.Agent,
 	}
 }
 

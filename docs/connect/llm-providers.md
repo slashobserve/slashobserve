@@ -124,7 +124,7 @@ The cost shows in these places:
 - The request's `usage`.
 - The `run.succeeded`, `run.failed` and `run.canceled` events of the [activity log](../use/activity.md).
 
-The Agents page adds up the recorded costs of each agent's runs over the last 7 days, and shows "Not priced" when a finished run has none.
+The Agent Studio adds up the recorded costs of each agent's runs over the last 7 days, and shows "Not priced" when a finished run has none.
 
 ### Price a model that is not in the table
 

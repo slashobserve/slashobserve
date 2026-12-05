@@ -131,6 +131,26 @@ An RCA revision is one published copy of an observation, returned by `GET /obser
 | `unshare` | `shared` | `published`, `superseded` | `public_link.revoked` | admin |
 | `withdraw` | `published`, `superseded` | `withdrawn` | `observation.rca_withdrawn` | editor |
 
+## Saved agent
+
+A saved agent is a named set of instructions, scope, tools, model and budget that its owner runs by hand, returned by `GET /api/v1/saved-agents/{id}` as `state`.
+
+| State | Meaning | Actions |
+| --- | --- | --- |
+| `active` | Saved and ready: Run now starts a run as its owner. | `update`, `pause`, `run`, `delete` |
+| `paused` | Switched off by its owner or an Admin; nothing runs it until it is resumed. | `update`, `resume`, `delete` |
+| `stopped_lost_access` | Stopped by the server because its owner can no longer read a datasource or folder in its scope; resume it once the access is back or change its scope. | `update`, `resume`, `delete` |
+
+| Action | From | To | Event | By |
+| --- | --- | --- | --- | --- |
+| `create` | - | `active` | `saved_agent.create` | editor |
+| `update` | `active`, `paused`, `stopped_lost_access` | - | `saved_agent.update` | requester, admin |
+| `pause` | `active` | `paused` | `saved_agent.pause` | requester, admin |
+| `resume` | `paused`, `stopped_lost_access` | `active` | `saved_agent.resume` | requester, admin |
+| `run` | `active` | - | `saved_agent.run` | requester, admin |
+| `stop` | `active`, `paused` | `stopped_lost_access` | `saved_agent.stop` | server |
+| `delete` | `active`, `paused`, `stopped_lost_access` | - | `saved_agent.delete` | requester, admin |
+
 ## Proposal
 
 A proposal is a change to a dashboard that someone who can edit merges or discards, returned by `GET /api/v1/proposals/{id}`.

@@ -13,6 +13,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
 	"github.com/slashobserve/slashobserve/internal/logattrs"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -28,6 +29,7 @@ var (
 )
 
 type held struct {
+	ws  workspace.Workspace
 	row dbsqlc.GrafanaSync
 	by  auth.Principal
 	req SyncRequest
@@ -35,7 +37,7 @@ type held struct {
 
 func (s *Service) drive(h held, client grafanaClient) {
 	s.wg.Go(func() {
-		ctx, cancel := context.WithCancelCause(s.afterLife())
+		ctx, cancel := context.WithCancelCause(s.afterLife(h.ws))
 		defer cancel(nil)
 		stop := context.AfterFunc(s.life, func() { cancel(errStopping) })
 		defer stop()
@@ -49,32 +51,32 @@ func (s *Service) drive(h held, client grafanaClient) {
 func (s *Service) settle(h held, cause, err error) {
 	switch {
 	case errors.Is(cause, errLeaseLost):
-		s.logger.WarnContext(s.afterLife(), "grafana sync lease lost", idAttrs(h.row)...)
+		s.logger.WarnContext(s.afterLife(h.ws), "grafana sync lease lost", idAttrs(h.row)...)
 	case errors.Is(cause, errStopping):
-		if s.moveHeld(h.row, ActionRelease, SyncRunning, "") {
-			s.logMove(s.afterLife(), ActionRelease, SyncRunning, h.row.ConnectionID, h.row.ID)
+		if s.moveHeld(h.ws, h.row, ActionRelease, SyncRunning, "") {
+			s.logMove(s.afterLife(h.ws), ActionRelease, SyncRunning, h.row.ConnectionID, h.row.ID)
 		}
 	case err != nil:
 		message := describe(err)
 		if message == internalMessage {
-			s.logger.ErrorContext(s.afterLife(), "grafana sync", logattrs.Failure("internal", err, idAttrs(h.row)...)...)
+			s.logger.ErrorContext(s.afterLife(h.ws), "grafana sync", logattrs.Failure("internal", err, idAttrs(h.row)...)...)
 		}
-		s.failHeld(h.row, message)
+		s.failHeld(h.ws, h.row, message)
 	default:
-		if s.moveHeld(h.row, ActionFinish, SyncFinished, "") {
-			s.logFinished(h.row)
+		if s.moveHeld(h.ws, h.row, ActionFinish, SyncFinished, "") {
+			s.logFinished(h.ws, h.row)
 		}
 	}
 }
 
-func (s *Service) failHeld(row dbsqlc.GrafanaSync, message string) {
-	if s.moveHeld(row, ActionFail, SyncFailed, message) {
-		s.logMove(s.afterLife(), ActionFail, SyncFailed, row.ConnectionID, row.ID)
+func (s *Service) failHeld(ws workspace.Workspace, row dbsqlc.GrafanaSync, message string) {
+	if s.moveHeld(ws, row, ActionFail, SyncFailed, message) {
+		s.logMove(s.afterLife(ws), ActionFail, SyncFailed, row.ConnectionID, row.ID)
 	}
 }
 
-func (s *Service) logFinished(row dbsqlc.GrafanaSync) {
-	ctx, cancel := context.WithTimeout(s.afterLife(), finishTimeout)
+func (s *Service) logFinished(ws workspace.Workspace, row dbsqlc.GrafanaSync) {
+	ctx, cancel := context.WithTimeout(s.afterLife(ws), finishTimeout)
 	defer cancel()
 	var counts []slog.Attr
 	done, err := s.store.db.Queries().GetGrafanaSync(ctx, dbsqlc.GetGrafanaSyncParams{ID: row.ID, ConnectionID: row.ConnectionID})
@@ -86,12 +88,12 @@ func (s *Service) logFinished(row dbsqlc.GrafanaSync) {
 	s.logMove(ctx, ActionFinish, SyncFinished, row.ConnectionID, row.ID, counts...)
 }
 
-func (s *Service) afterLife() context.Context {
-	return context.WithoutCancel(s.life)
+func (s *Service) afterLife(ws workspace.Workspace) context.Context {
+	return workspace.With(context.WithoutCancel(s.life), ws)
 }
 
-func (s *Service) moveHeld(row dbsqlc.GrafanaSync, a SyncAction, to SyncState, message string) bool {
-	ctx, cancel := context.WithTimeout(s.afterLife(), finishTimeout)
+func (s *Service) moveHeld(ws workspace.Workspace, row dbsqlc.GrafanaSync, a SyncAction, to SyncState, message string) bool {
+	ctx, cancel := context.WithTimeout(s.afterLife(ws), finishTimeout)
 	defer cancel()
 	n, err := s.store.db.Queries().MoveHeldGrafanaSync(ctx, dbsqlc.MoveHeldGrafanaSyncParams{
 		ToState: string(to), Error: textOf(message), ID: row.ID, LeaseID: row.LeaseID, FromStates: SyncMachine.From(a),
@@ -213,11 +215,13 @@ func (s *Service) record(ctx context.Context, h held, res SyncResult) (bool, err
 }
 
 func (s *Service) Start() {
-	s.wg.Go(func() { s.resumeLoop(s.life) })
+	for _, w := range s.served.All() {
+		s.wg.Go(func() { s.resumeLoop(workspace.With(s.life, w), w) })
+	}
 }
 
-func (s *Service) resumeLoop(ctx context.Context) {
-	s.resumePass(ctx)
+func (s *Service) resumeLoop(ctx context.Context, ws workspace.Workspace) {
+	s.resumePass(ctx, ws)
 	ticker := time.NewTicker(s.resumeEvery)
 	defer ticker.Stop()
 	for {
@@ -225,12 +229,12 @@ func (s *Service) resumeLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.resumePass(ctx)
+			s.resumePass(ctx, ws)
 		}
 	}
 }
 
-func (s *Service) resumePass(ctx context.Context) {
+func (s *Service) resumePass(ctx context.Context, ws workspace.Workspace) {
 	q := s.store.db.Queries()
 	exhausted, err := q.ExhaustGrafanaSyncs(ctx, dbsqlc.ExhaustGrafanaSyncsParams{
 		ToState: string(SyncFailed), Error: exhaustedMessage, FromStates: SyncMachine.From(ActionExhaust),
@@ -257,54 +261,54 @@ func (s *Service) resumePass(ctx context.Context) {
 			}
 			return
 		}
-		if !s.resume(ctx, row) {
+		if !s.resume(ctx, ws, row) {
 			return
 		}
 	}
 }
 
-func (s *Service) resume(ctx context.Context, row dbsqlc.GrafanaSync) bool {
+func (s *Service) resume(ctx context.Context, ws workspace.Workspace, row dbsqlc.GrafanaSync) bool {
 	req, err := decodeRequest(row.Request)
 	if err != nil {
 		s.logger.ErrorContext(ctx, "read grafana sync request", logattrs.Failure("grafana_sync_request_unreadable", err, idAttrs(row)...)...)
-		s.failHeld(row, describe(err))
+		s.failHeld(ws, row, describe(err))
 		return true
 	}
 	by, err := s.principals.Principal(ctx, auth.PrincipalKind(row.StartedByKind.String), row.StartedByID.String())
 	switch {
 	case errors.Is(err, auth.ErrPrincipalGone) || (err == nil && by.Role != auth.RoleAdmin):
-		s.failHeld(row, starterGoneMessage)
+		s.failHeld(ws, row, starterGoneMessage)
 		return true
 	case err != nil:
 		s.logResumeFailure(ctx, "read grafana sync starter", "grafana_sync_starter_failed", err, row)
-		s.releaseUnstarted(row)
+		s.releaseUnstarted(ws, row)
 		return false
 	}
 	ctx = datasource.WithAccess(ctx, datasource.Access{By: by})
 	if err := s.checkMapping(ctx, req.Mapping); err != nil {
-		s.failHeld(row, describe(err))
+		s.failHeld(ws, row, describe(err))
 		return true
 	}
 	_, client, err := s.client(ctx, row.ConnectionID)
 	switch {
 	case errors.Is(err, ErrNoSecretKey), errors.Is(err, ErrUnreadableToken):
-		s.failHeld(row, describe(err))
+		s.failHeld(ws, row, describe(err))
 		return true
 	case errors.Is(err, ErrNotFound):
 		return true
 	case err != nil:
 		s.logResumeFailure(ctx, "open grafana connection to resume a sync", "grafana_sync_connection_failed", err, row)
-		s.releaseUnstarted(row)
+		s.releaseUnstarted(ws, row)
 		return false
 	}
 	s.logMove(ctx, ActionClaim, SyncRunning, row.ConnectionID, row.ID, slog.Int("lease_losses", int(row.LeaseLosses)))
-	s.drive(held{row: row, by: by, req: req}, client)
+	s.drive(held{ws: ws, row: row, by: by, req: req}, client)
 	return true
 }
 
-func (s *Service) releaseUnstarted(row dbsqlc.GrafanaSync) {
-	if s.moveHeld(row, ActionRelease, SyncRunning, "") {
-		s.logMove(s.afterLife(), ActionRelease, SyncRunning, row.ConnectionID, row.ID)
+func (s *Service) releaseUnstarted(ws workspace.Workspace, row dbsqlc.GrafanaSync) {
+	if s.moveHeld(ws, row, ActionRelease, SyncRunning, "") {
+		s.logMove(s.afterLife(ws), ActionRelease, SyncRunning, row.ConnectionID, row.ID)
 	}
 }
 

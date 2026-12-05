@@ -183,3 +183,29 @@ func TestAProviderWithNoEffortDefaultLeavesTheRunsEffortEmpty(t *testing.T) {
 		t.Errorf("effort = %q", got)
 	}
 }
+
+func TestAModelIsPricedWhenItsEntryHasAFullPriceAndTheDefaultIsUsedWhenNoneIsGiven(t *testing.T) {
+	t.Parallel()
+	c := anthropic()
+	for name, tc := range map[string]struct {
+		model *string
+		want  bool
+	}{
+		"the default":        {nil, true},
+		"a priced model":     {text("claude-haiku-5-5"), true},
+		"its provider form":  {text("anthropic/claude-haiku-5-5"), true},
+		"an unpriced model":  {text("claude-unpriced"), false},
+		"a model not listed": {text("other"), false},
+	} {
+		if got := c.Priced(tc.model); got != tc.want {
+			t.Errorf("%s: priced = %v, want %v", name, got, tc.want)
+		}
+	}
+	unpricedDefault := New(Input{Provider: "openai", Models: []string{"local"}, Efforts: []string{"low"}, Prices: pricing.Default()})
+	if unpricedDefault.Priced(nil) {
+		t.Error("an unpriced default model reads as priced")
+	}
+	if !New(Input{}).Priced(nil) {
+		t.Error("a server with no model has nothing to price")
+	}
+}

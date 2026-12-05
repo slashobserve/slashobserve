@@ -16,6 +16,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/httpapi"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -172,7 +173,8 @@ func (s *Service) StartSync(ctx context.Context, by auth.Principal, id pgtype.UU
 		return Sync{}, fmt.Errorf("start grafana sync: %w", err)
 	}
 	s.logMove(ctx, ActionStart, SyncRunning, row.ConnectionID, row.ID, slog.String("actor_id", by.ID))
-	s.drive(held{row: row, by: by, req: req}, client)
+	ws, _ := workspace.From(ctx)
+	s.drive(held{ws: ws, row: row, by: by, req: req}, client)
 	return syncOf(row), nil
 }
 

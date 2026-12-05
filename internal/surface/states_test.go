@@ -24,6 +24,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/scheduler"
 	"github.com/slashobserve/slashobserve/internal/server"
+	"github.com/slashobserve/slashobserve/internal/studio"
 	"github.com/slashobserve/slashobserve/internal/threads"
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
@@ -60,6 +61,8 @@ func stateDocs(t *testing.T) []lifecycle.Doc {
 			"A block is one item on an observation's page: Markdown, a live panel, a frozen snapshot or an agent run.")),
 		machine(observations.RCAMachine, observations.RCAMachine.Doc("RCA revision",
 			"An RCA revision is one published copy of an observation, returned by `GET /observations/{id}/rcas`; its state is computed on read from the newer revisions and the live public links, never stored.")),
+		machine(studio.Machine, studio.Machine.Doc("Saved agent",
+			"A saved agent is a named set of instructions, scope, tools, model and budget that its owner runs by hand, returned by `GET /api/v1/saved-agents/{id}` as `state`.")),
 		machine(proposals.ProposalMachine, proposals.ProposalMachine.Doc("Proposal",
 			"A proposal is a change to a dashboard that someone who can edit merges or discards, returned by `GET /api/v1/proposals/{id}`.")),
 		revisions.BuildStates.Doc("Build",

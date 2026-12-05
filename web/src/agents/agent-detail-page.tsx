@@ -30,7 +30,7 @@ function NotFound() {
         This agent does not exist or is not yours to see.
       </p>
       <Link to="/agents" className={cn(buttonVariants({ variant: "outline" }))}>
-        Back to Agents
+        Back to Agent Studio
       </Link>
     </div>
   )

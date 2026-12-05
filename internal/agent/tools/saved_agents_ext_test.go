@@ -1,0 +1,93 @@
+package tools_test
+
+import (
+	"testing"
+
+	"github.com/slashobserve/slashobserve/internal/agent/tools"
+	"github.com/slashobserve/slashobserve/internal/revisions"
+)
+
+func (w *world) savedAgent(extra map[string]any) out {
+	w.t.Helper()
+	input := map[string]any{"name": "Checkout watcher", "instructions": "Watch checkout for errors.", "tools": []string{"list_dashboards", "query_range"}}
+	for k, v := range extra {
+		input[k] = v
+	}
+	return w.ok(w.editor, "create_saved_agent", input)
+}
+
+func TestSavedAgentsAreManagedFromMCP(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	created := w.savedAgent(map[string]any{"datasource_uids": []string{"prom"}})
+	id := created.str("id")
+	if created.str("state") != "active" || created.str("observation_id") == "" || id == "" {
+		t.Fatalf("create_saved_agent = %s", created.raw)
+	}
+	if w.count(`SELECT count(*) FROM observations WHERE id = $1`, created.str("observation_id")) != 1 {
+		t.Errorf("the agent has no observation: %s", created.raw)
+	}
+
+	wantCode(t, w.call(w.viewer, "create_saved_agent", map[string]any{"name": "Nope", "instructions": "x"}), "forbidden_role")
+	wantCode(t, w.call(w.editor, "create_saved_agent", map[string]any{"name": "Bad tool", "instructions": "x", "tools": []string{"create_dashboard"}}), "tool_not_allowed")
+	wantCode(t, w.call(w.editor, "create_saved_agent", map[string]any{"name": "checkout WATCHER", "instructions": "x"}), "saved_agent_name_taken")
+
+	listed := w.ok(w.editor, "list_saved_agents", nil)
+	if len(listed.list("saved_agents")) != 1 {
+		t.Errorf("list_saved_agents = %s", listed.raw)
+	}
+	got := w.ok(w.editor, "get_saved_agent", map[string]any{"id": id})
+	wantIn(t, got, "Checkout watcher", "list_dashboards")
+
+	wantCode(t, w.call(w.viewer, "pause_saved_agent", map[string]any{"id": id}), "not_found")
+	updated := w.ok(w.editor, "update_saved_agent", map[string]any{"id": id, "instructions": "Watch checkout and cart."})
+	wantIn(t, updated, "Watch checkout and cart.")
+	wantCode(t, w.call(w.editor, "update_saved_agent", map[string]any{"id": id}), "invalid_request")
+
+	paused := w.ok(w.editor, "pause_saved_agent", map[string]any{"id": id})
+	if paused.str("state") != "paused" {
+		t.Errorf("pause_saved_agent = %s", paused.raw)
+	}
+	wantCode(t, w.call(w.editor, "run_saved_agent", map[string]any{"id": id}), "invalid_transition")
+	wantCode(t, w.call(w.editor, "pause_saved_agent", map[string]any{"id": id}), "invalid_transition")
+	resumed := w.ok(w.editor, "resume_saved_agent", map[string]any{"id": id})
+	if resumed.str("state") != "active" {
+		t.Errorf("resume_saved_agent = %s", resumed.raw)
+	}
+	wantCode(t, w.call(w.editor, "get_saved_agent", map[string]any{"id": "not-a-uuid"}), "invalid_request")
+}
+
+func TestARunOfASavedAgentKeepsItsFindingInTheAgentsObservation(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	created := w.savedAgent(map[string]any{"datasource_uids": []string{"prom"}})
+	started := w.ok(w.editor, "run_saved_agent", map[string]any{"id": created.str("id")})
+	runID := started.str("run_id")
+	if runID == "" {
+		t.Fatalf("run_saved_agent = %s", started.raw)
+	}
+
+	row, err := w.db.Queries().GetAgentRequestByID(w.t.Context(), mustID(t, runID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := tools.RunFor(revisions.RequestOf(row))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.SavedAgent != created.str("id") || run.Mode != tools.ModeInvestigate {
+		t.Fatalf("run = %+v", run)
+	}
+
+	finding := map[string]any{"title": "Checkout errors", "markdown": "Checkout returns 500s.", "evidence": []any{rawJSON(upPanel)}, "from": "2026-12-04T00:00:00Z", "to": "2026-12-04T01:00:00Z"}
+	w.okIn(w.editor, run, "save_finding", finding)
+	if n := w.count(`SELECT count(*) FROM observations WHERE id = $1`, created.str("observation_id")); n != 1 {
+		t.Fatalf("observation count %d", n)
+	}
+	wantCode(t, w.callIn(w.editor, run, "query_instant", map[string]any{"datasource": "prom", "query": "vector(1)"}), tools.CodeToolNotAllowed)
+	for _, tl := range w.reg.List() {
+		if tl.Name == "run_saved_agent" && tl.OfferedInRun(run) {
+			t.Error("a run is offered run_saved_agent")
+		}
+	}
+}
