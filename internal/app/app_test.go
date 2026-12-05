@@ -32,6 +32,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/placement"
 	"github.com/slashobserve/slashobserve/internal/revisions"
 	"github.com/slashobserve/slashobserve/internal/threads"
+	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
 func TestMain(m *testing.M) {
@@ -463,7 +464,7 @@ func TestStartupRefusesBadSettingsWithoutEchoingThem(t *testing.T) {
 				t.Setenv("PATH", t.TempDir())
 			}
 			setSettings(t, tc.env)
-			err := Run(t.Context())
+			err := Run(t.Context(), extension.Set{})
 			record, logs := exitRecord(t, err)
 			if record["error_code"] != tc.code || (tc.detail != "" && !strings.Contains(fmt.Sprint(record["detail"]), tc.detail)) {
 				t.Errorf("run = %v", record)

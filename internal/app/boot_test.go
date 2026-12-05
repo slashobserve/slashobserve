@@ -14,6 +14,7 @@ import (
 
 	"github.com/slashobserve/slashobserve/internal/db/dbtest"
 	"github.com/slashobserve/slashobserve/internal/opaquetoken"
+	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
 type booted struct {
@@ -96,7 +97,7 @@ func TestTheServerMigratesServesAndRecordsItsLifecycle(t *testing.T) {
 	})
 
 	done := make(chan error, 1)
-	go func() { done <- Run(t.Context()) }()
+	go func() { done <- Run(t.Context(), extension.Set{}) }()
 	b := booted{t: t, base: "http://" + addr, key: key}
 	eventually(t, "readiness", done, func() bool {
 		resp, err := http.Get(b.base + "/readyz") //nolint:noctx // a probe loop

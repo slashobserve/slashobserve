@@ -8,6 +8,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/slashobserve/slashobserve/internal/app"
+	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
 var (
@@ -24,7 +25,7 @@ func main() {
 		return
 	}
 	app.Version, app.Commit = version, commit
-	if err := app.Run(context.Background()); err != nil {
+	if err := app.Run(context.Background(), extension.Set{}); err != nil {
 		slog.Error("server exiting", app.ExitAttrs(err)...)
 		os.Exit(1)
 	}

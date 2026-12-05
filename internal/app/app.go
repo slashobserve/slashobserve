@@ -89,6 +89,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/users"
 	"github.com/slashobserve/slashobserve/internal/viewers"
 	"github.com/slashobserve/slashobserve/internal/webhooks"
+	"github.com/slashobserve/slashobserve/pkg/extension"
 )
 
 var (
@@ -333,10 +334,10 @@ func logDatasources(cfg config.Config, logger *slog.Logger) {
 	logger.Info("datasources configured", slog.Int("count", len(cfg.Datasources)))
 }
 
-func Run(ctx context.Context) error {
-	cfg, err := config.Load(os.LookupEnv)
+func Run(ctx context.Context, set extension.Set) error {
+	cfg, err := loadSettings(set)
 	if err != nil {
-		return described("invalid_config", err)
+		return err
 	}
 	logger := newLogger(cfg)
 	slog.SetDefault(logger)
@@ -377,15 +378,10 @@ func Run(ctx context.Context) error {
 	defer database.Close()
 	serverMetrics.Pool(database.Stat)
 
-	phases.Enter(server.PhaseMigrating)
-	appliedMigrations, err := database.Migrate(ctx)
+	appliedMigrations, err := prepareDatabase(ctx, database, cfg, logger, phases)
 	if err != nil {
-		return migrationExit(err)
-	}
-	if err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger); err != nil {
 		return err
 	}
-	phases.Enter(server.PhaseProvisioning)
 
 	serverID := instanceID()
 	auditMetrics := serverMetrics.Audit()
@@ -559,6 +555,11 @@ func Run(ctx context.Context) error {
 
 	supervisor, stopAgentRuntime := sidecar.start(ctx, cfg, claimsService, logger)
 	defer stopAgentRuntime()
+	parts, stopExtension, err := startExtension(ctx, set, extension.Env{Logger: logger, DB: database, ServerID: serverID, PublicURL: cfg.PublicURL})
+	if err != nil {
+		return err
+	}
+	defer stopExtension()
 	jobs := scheduler.New(logger, database, serverMetrics.Scheduler(), serverID)
 	jobs.Register(healthJob, time.Hour, healthService.Run)
 	jobs.Register("activity_prune", time.Hour, activity.PruneJob(database, cfg.ActivityRetention))
@@ -569,6 +570,7 @@ func Run(ctx context.Context) error {
 	jobs.Register("oauth_prune", time.Hour, mcpauth.PruneJob(database))
 	jobs.Register("run_tokens_prune", time.Hour, claims.PruneJob(database))
 	jobs.Register("agent_requests_sweep", time.Minute, revisionsService.Sweep)
+	registerJobs(jobs, parts.Jobs)
 	stopScheduler := startScheduler(ctx, jobs, logger)
 	defer stopScheduler()
 	healthCtx, stopHealthRuns := context.WithCancel(ctx)
@@ -638,7 +640,7 @@ func Run(ctx context.Context) error {
 		Auth:            authService,
 		Datasources:     registry,
 		DatasourceUsage: dashboardsService,
-		API: []server.Registrar{
+		API: slices.Concat([]server.Registrar{
 			dashboardsService,
 			folders.NewHandler(database, folderAccess, logger).SettleSharingWith(accessRequests.SettleFolder).GuardOpeningWith(dashboardsService.Placement().OpeningGuard()),
 			accessrequests.NewHandler(accessRequests, logger),
@@ -688,22 +690,22 @@ func Run(ctx context.Context) error {
 			signals.NewHandler(signalsService, logger),
 			pins.NewHandler(pins.New(database, folderAccess), logger),
 			oauthServer,
-		},
+		}, parts.API),
 		Public: []server.PublicRegistrar{publicLinksHandler, proxyhttp.NewPublicData(proxyHandler, publicLinks)},
 		Mounts: slices.Concat([]server.Mount{{
 			Path: "/mcp",
 			Handler: mcp.NewHandler(toolRegistry, mcpCredentials{keys: authService, runs: claimsService, oauth: oauthServer, supervisor: supervisor}, mcp.Options{
 				PublicURL: cfg.PublicURL, ResourceMetadataURL: oauthServer.ResourceMetadataURL(), Version: Version, Logger: logger, Runs: runSessions, PanelApp: mcp.BuiltPanel(),
 			}),
-		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics)),
+		}}, oauthMounts(oauthServer), metricsMounts(cfg.Metrics, serverMetrics), parts.Mounts),
 		Redirects:     server.Redirects{GrafanaDashboard: grafanaService.DashboardRedirect(authService.RequestPrincipal)},
 		Metrics:       serverMetrics.HTTP(),
 		Audit:         recorder,
 		ContractCheck: cfg.APIContractCheck,
-		Readiness: []server.Check{
+		Readiness: slices.Concat([]server.Check{
 			{Name: "database", Run: database.Ping},
 			{Name: "migrations", Run: database.CheckMigrations},
-		},
+		}, parts.Readiness),
 	})
 	if err != nil {
 		return described("http_setup_failed", err)
@@ -1046,6 +1048,19 @@ func reportedEffort(llm config.LLM) string {
 	}
 
 	return ""
+}
+
+func prepareDatabase(ctx context.Context, database *db.DB, cfg config.Config, logger *slog.Logger, phases *server.Phases) ([]db.AppliedMigration, error) {
+	phases.Enter(server.PhaseMigrating)
+	applied, err := database.Migrate(ctx)
+	if err != nil {
+		return nil, migrationExit(err)
+	}
+	if err := checkDatabase(ctx, database.Queries(), cfg.Datasources, logger); err != nil {
+		return nil, err
+	}
+	phases.Enter(server.PhaseProvisioning)
+	return applied, nil
 }
 
 func poolFloor(workers int) int { return 2*workers + 8 }
