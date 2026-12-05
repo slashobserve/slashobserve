@@ -42,11 +42,11 @@ func (f *fakeRuns) SavedAgentRuns(context.Context, string, int) ([]revisions.Sav
 
 func TestRunNowStartsAnInvestigationAsTheOwnerWithTheAgentsLimits(t *testing.T) {
 	e := newEnv(t)
-	model, effort, cap := "fast", "low", 2.5
+	model, effort, costCap := "fast", "low", 2.5
 	open := foldertest.Open(t, e.d, "Shared")
 	agent := e.create("Ed", Input{
 		Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"loki"}, FolderIDs: []pgtype.UUID{open},
-		Tools: []string{"query_range"}, Model: &model, Effort: &effort, CostCapUSD: &cap,
+		Tools: []string{"query_range"}, Model: &model, Effort: &effort, CostCapUSD: &costCap,
 	})
 
 	started, err := e.service.RunNow(t.Context(), e.people["Ada"], e.id(agent))

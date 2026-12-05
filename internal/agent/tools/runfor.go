@@ -143,12 +143,8 @@ func RunFor(req revisions.Request) (Run, error) {
 		run.AsOf = *req.AsOf
 	}
 	run.Datasources, run.Services = req.DatasourceUIDs, req.Services
-	if req.SavedAgent != nil {
-		folders, err := savedAgentFolders(req.SavedAgent.FolderIDs)
-		if err != nil {
-			return Run{}, err
-		}
-		run.SavedAgent, run.Tools, run.Folders = req.SavedAgent.ID, req.SavedAgent.Tools, folders
+	if err := run.withSavedAgent(req.SavedAgent); err != nil {
+		return Run{}, err
 	}
 	run.PrivateInvestigation = privateInvestigation(req)
 	if req.Investigation && req.ObservationID != "" {
@@ -165,6 +161,18 @@ func RunFor(req revisions.Request) (Run, error) {
 	}
 	run.DashboardID = req.DashboardID
 	return run, nil
+}
+
+func (r *Run) withSavedAgent(agent *revisions.AgentScope) error {
+	if agent == nil {
+		return nil
+	}
+	folders, err := savedAgentFolders(agent.FolderIDs)
+	if err != nil {
+		return err
+	}
+	r.SavedAgent, r.Tools, r.Folders = agent.ID, agent.Tools, folders
+	return nil
 }
 
 func savedAgentFolders(ids []string) ([]pgtype.UUID, error) {

@@ -93,7 +93,7 @@ type toolsJSON struct {
 func peopleJSON(in []Person) []personJSON {
 	out := make([]personJSON, len(in))
 	for i, p := range in {
-		out[i] = personJSON{ID: p.ID, Name: p.Name}
+		out[i] = personJSON(p)
 	}
 	return out
 }
@@ -231,7 +231,7 @@ func (h *Handler) catalogue(c *gin.Context) {
 	found := h.service.Catalogue(c.Request.Context(), httpapi.Caller(c))
 	body := toolsJSON{Tools: make([]toolJSON, len(found))}
 	for i, t := range found {
-		body.Tools[i] = toolJSON{Name: t.Name, Description: t.Description}
+		body.Tools[i] = toolJSON(t)
 	}
 	c.JSON(http.StatusOK, body)
 }
@@ -350,7 +350,7 @@ func (h *Handler) run(c *gin.Context) {
 		return
 	}
 	c.Header("Location", "/api/v1/observe/"+started.RunID)
-	c.JSON(http.StatusAccepted, startedJSON{RunID: started.RunID, State: started.State})
+	c.JSON(http.StatusAccepted, startedJSON(started))
 }
 
 func (h *Handler) fail(c *gin.Context, action string, err error) {

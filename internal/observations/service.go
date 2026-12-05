@@ -161,38 +161,13 @@ func (s *Service) CreateWith(ctx context.Context, by auth.Principal, in CreateIn
 	var row dbsqlc.Observation
 	var alsoErr error
 	err = s.store.db.InTx(ctx, func(q *dbsqlc.Queries) error {
-		if err := placement.RunWrite(ctx, q, who, folder.ID); err != nil {
-			return err
-		}
 		var err error
-		row, err = q.CreateObservation(ctx, dbsqlc.CreateObservationParams{
-			FolderID:      folder.ID,
-			Title:         title,
-			TimeFrom:      timestamptz(in.From),
-			TimeTo:        timestamptz(in.To),
-			CreatedByKind: cols.Kind,
-			CreatedByID:   cols.ID,
-			CreatedByName: cols.Name,
-			Origin:        cols.Origin,
-			OriginClient:  cols.Client,
-			RunID:         cols.RunID,
-		})
-		if err != nil {
+		row, err = s.createRow(ctx, q, who, cols, folder.ID, title, in, prepared)
+		if err != nil || alsoInTx == nil {
 			return err
 		}
-		if err := appendEvent(ctx, q, activity.TypeObservationCreated, who, row.ID, eventData{Title: row.Title}); err != nil {
-			return err
-		}
-		if err := s.insertCreatedBlocks(ctx, q, row, prepared, who); err != nil {
-			return err
-		}
-		if alsoInTx == nil {
-			return nil
-		}
-		if alsoErr = alsoInTx(q, row.ID); alsoErr != nil {
-			return alsoErr
-		}
-		return nil
+		alsoErr = alsoInTx(q, row.ID)
+		return alsoErr
 	})
 	var refused *BlockError
 	switch {
@@ -208,6 +183,34 @@ func (s *Service) CreateWith(ctx context.Context, by auth.Principal, in CreateIn
 	s.logger.InfoContext(ctx, "observation created",
 		slog.String("actor_id", by.ID), slog.String("observation_id", row.ID.String()), slog.String("folder_id", folder.ID.String()))
 	return s.Get(ctx, by, row.ID)
+}
+
+func (s *Service) createRow(ctx context.Context, q *dbsqlc.Queries, who actor.Actor, cols actor.Columns, folderID pgtype.UUID, title string, in CreateInput, prepared []preparedBlock) (dbsqlc.Observation, error) {
+	if err := placement.RunWrite(ctx, q, who, folderID); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	row, err := q.CreateObservation(ctx, dbsqlc.CreateObservationParams{
+		FolderID:      folderID,
+		Title:         title,
+		TimeFrom:      timestamptz(in.From),
+		TimeTo:        timestamptz(in.To),
+		CreatedByKind: cols.Kind,
+		CreatedByID:   cols.ID,
+		CreatedByName: cols.Name,
+		Origin:        cols.Origin,
+		OriginClient:  cols.Client,
+		RunID:         cols.RunID,
+	})
+	if err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	if err := appendEvent(ctx, q, activity.TypeObservationCreated, who, row.ID, eventData{Title: row.Title}); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	if err := s.insertCreatedBlocks(ctx, q, row, prepared, who); err != nil {
+		return dbsqlc.Observation{}, err
+	}
+	return row, nil
 }
 
 func (s *Service) insertCreatedBlocks(ctx context.Context, q *dbsqlc.Queries, row dbsqlc.Observation, blocks []preparedBlock, who actor.Actor) error {

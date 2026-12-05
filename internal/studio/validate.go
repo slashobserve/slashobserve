@@ -35,7 +35,7 @@ func cleanText(field, raw string, rule usertext.Rule) (string, error) {
 	return cleaned, nil
 }
 
-func cleanList(field string, in []string, max int) ([]string, error) {
+func cleanList(field string, in []string, limit int) ([]string, error) {
 	out := make([]string, 0, len(in))
 	for _, raw := range in {
 		item, err := cleanText(field, raw, usertext.Line(maxIdentifierRunes))
@@ -46,13 +46,13 @@ func cleanList(field string, in []string, max int) ([]string, error) {
 			out = append(out, item)
 		}
 	}
-	if len(out) > max {
-		return nil, invalid("%s takes at most %d entries; got %d", field, max, len(out))
+	if len(out) > limit {
+		return nil, invalid("%s takes at most %d entries; got %d", field, limit, len(out))
 	}
 	return out, nil
 }
 
-func cleanIDs(field string, in []pgtype.UUID, max int) ([]pgtype.UUID, error) {
+func cleanIDs(field string, in []pgtype.UUID, limit int) ([]pgtype.UUID, error) {
 	out := make([]pgtype.UUID, 0, len(in))
 	for _, id := range in {
 		if !id.Valid {
@@ -62,8 +62,8 @@ func cleanIDs(field string, in []pgtype.UUID, max int) ([]pgtype.UUID, error) {
 			out = append(out, id)
 		}
 	}
-	if len(out) > max {
-		return nil, invalid("%s takes at most %d entries; got %d", field, max, len(out))
+	if len(out) > limit {
+		return nil, invalid("%s takes at most %d entries; got %d", field, limit, len(out))
 	}
 	return out, nil
 }

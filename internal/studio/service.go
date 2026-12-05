@@ -332,7 +332,7 @@ func (s *Service) rename(ctx context.Context, by auth.Principal, row dbsqlc.Agen
 	title := row.Name
 	if _, err := s.Observations.Update(ctx, by, row.ObservationID, observations.UpdateInput{Title: &title}); err != nil {
 		s.Logger.WarnContext(ctx, "observation of a renamed saved agent kept its old title",
-			slog.String("saved_agent_id", row.ID.String()), slog.Any("error", err))
+			slog.String("saved_agent_id", row.ID.String()), slog.Any("cause", err))
 	}
 }
 

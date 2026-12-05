@@ -205,13 +205,13 @@ func TestCreateMakesOneObservationNamedAfterTheAgent(t *testing.T) {
 func TestCreateRefusesWhatCannotBeSaved(t *testing.T) {
 	e := newEnv(t)
 	long := strings.Repeat("x", MaxNameRunes+1)
-	cap := 0.0
+	costCap := 0.0
 	tooBig := MaxCostCapUSD + 1
 	for name, in := range map[string]Input{
 		"no name":         {Instructions: "x"},
 		"long name":       {Name: long, Instructions: "x"},
 		"no instructions": {Name: "a"},
-		"cap of zero":     {Name: "a", Instructions: "x", CostCapUSD: &cap},
+		"cap of zero":     {Name: "a", Instructions: "x", CostCapUSD: &costCap},
 		"cap too large":   {Name: "a", Instructions: "x", CostCapUSD: &tooBig},
 		"too many tools":  {Name: "a", Instructions: "x", Tools: manyNames(MaxTools + 1)},
 		"empty folder id": {Name: "a", Instructions: "x", FolderIDs: []pgtype.UUID{{}}},
@@ -374,8 +374,8 @@ func TestUpdateChangesFieldsAndRenamesTheObservation(t *testing.T) {
 	a := e.create("Ed", basic("Before"))
 	id := e.id(a)
 	name, instructions := "After", "Now watch payments."
-	cap := 2.5
-	got, err := e.service.Update(t.Context(), e.people["Ed"], id, Patch{Name: &name, Instructions: &instructions, CostCapUSD: &cap})
+	costCap := 2.5
+	got, err := e.service.Update(t.Context(), e.people["Ed"], id, Patch{Name: &name, Instructions: &instructions, CostCapUSD: &costCap})
 	if err != nil {
 		t.Fatal(err)
 	}

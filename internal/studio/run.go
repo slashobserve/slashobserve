@@ -50,7 +50,7 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id pgtype.UUID)
 	}
 	if err := s.noteRun(ctx, row, run.ID.String()); err != nil {
 		s.Logger.WarnContext(ctx, "run of a saved agent was not audited",
-			slog.String("saved_agent_id", row.ID.String()), slog.Any("error", err))
+			slog.String("saved_agent_id", row.ID.String()), slog.Any("cause", err))
 	}
 	s.Logger.InfoContext(ctx, "saved agent run started",
 		slog.String("actor_id", by.ID), slog.String("saved_agent_id", row.ID.String()), slog.String("run_id", run.ID.String()))
@@ -91,7 +91,7 @@ func (s *Service) observationOf(ctx context.Context, owner auth.Principal, row d
 	if _, err := s.store.setObservation(ctx, row.ID, id); err != nil {
 		if gone := s.Observations.Delete(ctx, owner, id); gone != nil {
 			s.Logger.WarnContext(ctx, "observation of a saved agent that was not attached could not be deleted",
-				slog.String("observation_id", created.ID), slog.Any("error", gone))
+				slog.String("observation_id", created.ID), slog.Any("cause", gone))
 		}
 		return pgtype.UUID{}, err
 	}
@@ -108,7 +108,7 @@ func (s *Service) stop(ctx context.Context, row dbsqlc.Agent, why string, cause 
 	if _, err := s.store.setState(ctx, row.ID, StateStoppedLostAccess, auditStop, func(dbsqlc.Agent) error { return nil }); err != nil && !errors.Is(err, ErrNotFound) {
 		return fmt.Errorf("stop saved agent that lost access: %w", err)
 	}
-	s.Logger.WarnContext(ctx, "saved agent stopped", slog.String("saved_agent_id", row.ID.String()), slog.String("why", why), slog.Any("error", cause))
+	s.Logger.WarnContext(ctx, "saved agent stopped", slog.String("saved_agent_id", row.ID.String()), slog.String("why", why), slog.Any("cause", cause))
 	return &InvalidInputError{Code: CodeStopped, Message: fmt.Sprintf("%s is stopped: %s", row.Name, why), Cause: cause}
 }
 
