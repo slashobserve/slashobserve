@@ -463,8 +463,8 @@ VALUES ('00000000-0000-0000-0000-000000000001', 'logs', 'Search', 'audit', 'q', 
 func TestACensusStopsListingAtTwentyAndCountsTheRest(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
-	w.d.Exec(t, `INSERT INTO saved_searches (kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
-SELECT 'logs', 'S' || n, 'audit', 'q', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'x' FROM generate_series(1, 205) n`)
+	w.d.Exec(t, `INSERT INTO saved_searches (workspace_id, kind, title, datasource_uid, query, time_from, time_to, folder_id, created_by_kind, created_by_id, created_by_name)
+SELECT '00000000-0000-0000-0000-000000000001', 'logs', 'S' || n, 'audit', 'q', 'now-1h', 'now', general_folder_id(), 'user', gen_random_uuid(), 'x' FROM generate_series(1, 205) n`)
 	census, err := SharedCensus(t.Context(), w.q, "audit")
 	if err != nil || census.Shared != 205 || len(census.Listed) != MaxListed || census.Unlisted() != 185 {
 		t.Errorf("census = %d listed, %d shared, %v", len(census.Listed), census.Shared, err)
