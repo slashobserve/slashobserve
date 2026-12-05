@@ -48,7 +48,7 @@ type ObserveOptions struct {
 	SaveAnswer         AnswerSaver
 	ShareAnswer        AnswerSharer
 	PreviewShare       SharePreviewer
-	LiveText           func(runID string, attempt int) (string, bool)
+	LiveText           func(ctx context.Context, runID string, attempt int) (string, bool)
 	ShareTitle         TitleSharer
 	ObservationVisible func(ctx context.Context, by auth.Principal, id pgtype.UUID) (bool, error)
 }

@@ -75,8 +75,8 @@ func (s *Service) SubmitSuggestion(ctx context.Context, dashboardID pgtype.UUID,
 		if row, err = placement.InheritRestricted(ctx, q, row); err != nil {
 			return err
 		}
-		if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-			return fmt.Errorf("notify workers: %w", err)
+		if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+			return err
 		}
 		return nil
 	})

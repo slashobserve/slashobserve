@@ -15,6 +15,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/events"
 	"github.com/slashobserve/slashobserve/internal/revisions"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const (
@@ -39,6 +40,7 @@ type Config struct {
 	DB          *db.DB
 	Runs        *revisions.Service
 	Listen      events.Listener
+	Served      *workspace.Served
 	PublicURL   *url.URL
 	InternalURL *url.URL
 	InstanceID  string
@@ -52,6 +54,7 @@ type Service struct {
 	db          *db.DB
 	runs        *revisions.Service
 	listen      events.Listener
+	served      *workspace.Served
 	publicURL   *url.URL
 	internalURL *url.URL
 	instanceID  string
@@ -60,18 +63,19 @@ type Service struct {
 	runTimeout  time.Duration
 	logger      *slog.Logger
 	steps       *revisions.Steps
-	hub         *hub
+	hubs        *workspace.Keyed[*hub]
 	poll        time.Duration
 }
 
 func New(c Config) *Service {
-	if c.DB == nil || c.Runs == nil || c.Listen == nil || c.PublicURL == nil {
-		panic("claims.New needs a database, the runs service, a listener and the public URL")
+	if c.DB == nil || c.Runs == nil || c.Listen == nil || c.Served == nil || c.PublicURL == nil {
+		panic("claims.New needs a database, the runs service, a listener, the served workspaces and the public URL")
 	}
 	return &Service{
 		db:          c.DB,
 		runs:        c.Runs,
 		listen:      c.Listen,
+		served:      c.Served,
 		publicURL:   c.PublicURL,
 		internalURL: c.InternalURL,
 		instanceID:  c.InstanceID,
@@ -80,7 +84,7 @@ func New(c Config) *Service {
 		runTimeout:  c.RunTimeout,
 		logger:      c.Logger,
 		steps:       revisions.NewSteps(c.DB, c.Logger),
-		hub:         newHub(),
+		hubs:        workspace.NewKeyed(newHub),
 		poll:        pollEvery,
 	}
 }

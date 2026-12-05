@@ -38,7 +38,7 @@ type Principals interface {
 }
 
 type Followers interface {
-	Follow() (*events.Follower, error)
+	Follow(ctx context.Context) (*events.Follower, error)
 }
 
 type WorkerDeps struct {
@@ -69,7 +69,7 @@ func (w *Worker) Run(ctx context.Context) {
 	var wakes <-chan struct{}
 	var gone <-chan struct{}
 	if w.Followers != nil {
-		follower, err := w.Followers.Follow()
+		follower, err := w.Followers.Follow(ctx)
 		if err == nil {
 			defer follower.Close()
 			wakes, gone = follower.Wakes(), follower.Done()

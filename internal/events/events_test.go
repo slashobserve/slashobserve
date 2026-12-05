@@ -3,6 +3,7 @@ package events
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"reflect"
@@ -12,9 +13,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
+	"github.com/slashobserve/slashobserve/internal/workspace"
+)
+
+var (
+	inDefault      = workspace.With(context.Background(), workspace.Default())
+	otherWorkspace = workspace.Workspace{ID: uuid.New()}
+	inOther        = workspace.With(context.Background(), otherWorkspace)
 )
 
 type syncBuffer struct {
@@ -36,7 +45,7 @@ func (b *syncBuffer) String() string {
 
 func newBroker(listen Listener) (*Broker, *syncBuffer) {
 	logs := &syncBuffer{}
-	b := NewBroker(listen, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	b := NewBroker(listen, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})), workspace.NewServed(workspace.Default(), otherWorkspace))
 	b.minBackoff, b.maxBackoff = time.Nanosecond, time.Nanosecond
 	return b, logs
 }
@@ -65,11 +74,11 @@ func empty[T any](t *testing.T, ch <-chan T) {
 func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
 	t.Parallel()
 	b, logs := newBroker(nil)
-	d1, _ := b.Subscribe("d1")
-	d2, _ := b.Subscribe("d2")
-	f, _ := b.Follow()
+	d1, _ := b.Subscribe(inDefault, "d1")
+	d2, _ := b.Subscribe(inDefault, "d2")
+	f, _ := b.Follow(inDefault)
 
-	b.dispatch(`{"seq":7,"type":"version.created","dashboard_id":"d1","version":3,"author":{"kind":"user","id":"u","name":"Ada"}}`)
+	b.dispatch(inDefault, `{"seq":7,"type":"version.created","dashboard_id":"d1","version":3,"author":{"kind":"user","id":"u","name":"Ada"}}`)
 	got := next(t, d1.Events())
 	want := Event{Type: TypeVersionCreated, DashboardID: "d1", Version: 3, Author: &Author{Kind: "user", ID: "u", Name: "Ada"}}
 	if got.Type != want.Type || got.DashboardID != want.DashboardID || got.Version != want.Version || *got.Author != *want.Author {
@@ -78,26 +87,26 @@ func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
 	empty(t, d2.Events())
 	next(t, f.Wakes())
 
-	b.dispatch(`{"seq":8}`)
-	b.dispatch(`{"seq":9}`)
+	b.dispatch(inDefault, `{"seq":8}`)
+	b.dispatch(inDefault, `{"seq":9}`)
 	next(t, f.Wakes())
 	empty(t, f.Wakes())
 	empty(t, d1.Events())
 
-	b.dispatch(`{"type":"comment.created","dashboard_id":"d2","comment_id":"c"}`)
+	b.dispatch(inDefault, `{"type":"comment.created","dashboard_id":"d2","comment_id":"c"}`)
 	if got := next(t, d2.Events()); got != (Event{Type: TypeCommentCreated, DashboardID: "d2", CommentID: "c"}) {
 		t.Errorf("live event = %+v", got)
 	}
 	empty(t, f.Wakes())
 
-	b.dispatch(`not json`)
-	b.dispatch(`{"type":"comment.created"}`)
+	b.dispatch(inDefault, `not json`)
+	b.dispatch(inDefault, `{"type":"comment.created"}`)
 	if got := logValues(logs.String(), "reason="); !reflect.DeepEqual(got, []string{"not an event object", "missing type or dashboard_id"}) {
 		t.Errorf("reasons %q in logs = %s", got, logs)
 	}
 
 	d1.Close()
-	b.dispatch(`{"type":"version.created","dashboard_id":"d1"}`)
+	b.dispatch(inDefault, `{"type":"version.created","dashboard_id":"d1"}`)
 	select {
 	case <-d1.Done():
 	default:
@@ -111,9 +120,9 @@ func TestEventsReachOnlyTheirDashboardAndSequencesWakeFollowers(t *testing.T) {
 func TestASlowSubscriberIsDroppedInsteadOfBlocking(t *testing.T) {
 	t.Parallel()
 	b, _ := newBroker(nil)
-	s, _ := b.Subscribe("d")
+	s, _ := b.Subscribe(inDefault, "d")
 	for range subscriptionBuffer + 1 {
-		b.dispatch(`{"type":"comment.updated","dashboard_id":"d"}`)
+		b.dispatch(inDefault, `{"type":"comment.updated","dashboard_id":"d"}`)
 	}
 	<-s.Done()
 	if !s.Dropped() || len(b.byID) != 0 {
@@ -127,8 +136,8 @@ func TestClosingTheBrokerEndsEverySubscriberAndRefusesNewOnes(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	})
-	s, _ := b.Subscribe("d")
-	f, _ := b.Follow()
+	s, _ := b.Subscribe(inDefault, "d")
+	f, _ := b.Follow(inDefault)
 	b.Close()
 	b.Close()
 	<-s.Done()
@@ -136,10 +145,10 @@ func TestClosingTheBrokerEndsEverySubscriberAndRefusesNewOnes(t *testing.T) {
 	if s.Dropped() {
 		t.Error("a closed broker marks its subscribers dropped")
 	}
-	if _, err := b.Subscribe("d"); !errors.Is(err, ErrClosed) {
+	if _, err := b.Subscribe(inDefault, "d"); !errors.Is(err, ErrClosed) {
 		t.Errorf("Subscribe err = %v", err)
 	}
-	if _, err := b.Follow(); !errors.Is(err, ErrClosed) {
+	if _, err := b.Follow(inDefault); !errors.Is(err, ErrClosed) {
 		t.Errorf("Follow err = %v", err)
 	}
 	b.Run(context.Background())
@@ -167,8 +176,8 @@ func TestTheListenerIsRetriedAndEachReconnectResyncsSubscribers(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	})
-	s, _ := b.Subscribe("d")
-	f, _ := b.Follow()
+	s, _ := b.Subscribe(inDefault, "d")
+	f, _ := b.Follow(inDefault)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { b.Run(ctx); close(done) }()
@@ -306,12 +315,65 @@ func TestCancellingDuringTheRetryWaitStopsTheBrokerWithoutAnotherAttempt(t *test
 	b := NewBroker(func(context.Context, string, func(), func(string)) error {
 		attempts++
 		return errors.New("dial failed")
-	}, slog.New(slog.NewTextHandler(cancelOnWrite{cancel}, nil)))
+	}, slog.New(slog.NewTextHandler(cancelOnWrite{cancel}, nil)), workspace.NewServed(workspace.Default()))
 	b.minBackoff, b.maxBackoff = time.Hour, time.Hour
 	done := make(chan struct{})
 	go func() { b.Run(ctx); close(done) }()
 	next(t, done)
 	if attempts != 1 {
 		t.Errorf("attempts = %d, want 1", attempts)
+	}
+}
+
+func TestAnEventReachesOnlyTheSubscribersAndFollowersOfItsWorkspace(t *testing.T) {
+	t.Parallel()
+	b, _ := newBroker(nil)
+	mine, _ := b.Subscribe(inDefault, "d")
+	theirs, _ := b.Subscribe(inOther, "d")
+	myFollower, _ := b.Follow(inDefault)
+	theirFollower, _ := b.Follow(inOther)
+
+	b.dispatch(inDefault, `{"workspace":"`+otherWorkspace.ID.String()+`","seq":4,"type":"comment.created","dashboard_id":"d","comment_id":"c"}`)
+	if got := next(t, theirs.Events()); got.CommentID != "c" {
+		t.Errorf("event = %+v", got)
+	}
+	next(t, theirFollower.Wakes())
+	empty(t, mine.Events())
+	empty(t, myFollower.Wakes())
+}
+
+func TestAPayloadWithoutAWorkspaceIsTheDefaultWorkspacesAndAnUnservedOneIsDropped(t *testing.T) {
+	t.Parallel()
+	b, logs := newBroker(nil)
+	mine, _ := b.Subscribe(inDefault, "d")
+	theirs, _ := b.Subscribe(inOther, "d")
+	f, _ := b.Follow(inDefault)
+
+	b.dispatch(inDefault, `{"seq":1,"type":"comment.created","dashboard_id":"d","comment_id":"old"}`)
+	if got := next(t, mine.Events()); got.CommentID != "old" {
+		t.Errorf("event = %+v", got)
+	}
+	next(t, f.Wakes())
+	empty(t, theirs.Events())
+
+	b.dispatch(inDefault, `{"workspace":"`+uuid.NewString()+`","seq":2,"type":"comment.created","dashboard_id":"d"}`)
+	b.dispatch(inDefault, `{"workspace":"not-a-uuid","seq":2,"type":"comment.created","dashboard_id":"d"}`)
+	empty(t, mine.Events())
+	empty(t, theirs.Events())
+	empty(t, f.Wakes())
+	if got := strings.Count(logs.String(), "dropped"); got != 2 {
+		t.Errorf("dropped payloads logged %d times, want 2: %s", got, logs)
+	}
+}
+
+func TestAnEventNamesTheWorkspaceItWasSentIn(t *testing.T) {
+	t.Parallel()
+	db := &recordingDB{}
+	if err := Notify(inOther, dbsqlc.New(db), 3, nil); err != nil {
+		t.Fatal(err)
+	}
+	var n notice
+	if err := json.Unmarshal([]byte(db.args[1].(string)), &n); err != nil || n.Workspace != otherWorkspace.ID.String() || n.Seq != 3 {
+		t.Errorf("payload %v = %+v, %v", db.args, n, err)
 	}
 }

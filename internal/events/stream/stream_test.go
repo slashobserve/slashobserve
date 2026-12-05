@@ -30,7 +30,10 @@ import (
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/logtest"
 	"github.com/slashobserve/slashobserve/internal/queryproxy"
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
+
+var inDefault = workspace.With(context.Background(), workspace.Default())
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
@@ -86,10 +89,10 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	d := dbtest.New(t)
 	logger, logs := logtest.New()
-	broker := events.NewBroker(d.Listen, logger)
+	broker := events.NewBroker(d.Listen, logger, workspace.NewServed(workspace.Default()))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	ready, err := broker.Follow()
+	ready, err := broker.Follow(inDefault)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +138,7 @@ const spec = `{"specVersion":"0","title":"%s","time":{"from":"now-15m","to":"now
 
 func (e *env) dispatched(change func()) {
 	e.t.Helper()
-	f, err := e.broker.Follow()
+	f, err := e.broker.Follow(inDefault)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -210,7 +213,7 @@ func (e *env) serve(h registrar) *httptest.Server {
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
-		c.Request = c.Request.WithContext(auth.WithPrincipal(c.Request.Context(), p))
+		c.Request = c.Request.WithContext(workspace.With(auth.WithPrincipal(c.Request.Context(), p), workspace.Default()))
 	})
 	h.Register(auth.NewRoutes(g))
 	srv := httptest.NewServer(r)

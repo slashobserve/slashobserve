@@ -197,8 +197,8 @@ func (s *Service) enqueue(ctx context.Context, q *dbsqlc.Queries, p EnqueueParam
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("notify workers: %w", err)
+	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	return row, nil
 }
@@ -333,8 +333,8 @@ func (s *Service) enqueueObserve(ctx context.Context, q *dbsqlc.Queries, by auth
 	if err := recordChatTurn(ctx, q, slot, row); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("notify workers: %w", err)
+	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	return row, nil
 }
@@ -470,8 +470,8 @@ func (s *Service) enqueueInvestigate(ctx context.Context, q *dbsqlc.Queries, p I
 	if err := lockAnchoredBlock(ctx, q, p); err != nil {
 		return dbsqlc.AgentRequest{}, err
 	}
-	if err := q.NotifyEvent(ctx, dbsqlc.NotifyEventParams{Channel: WakeChannel, Payload: row.ID.String()}); err != nil {
-		return dbsqlc.AgentRequest{}, fmt.Errorf("notify workers: %w", err)
+	if err := notifyWorkers(ctx, q, row.ID.String()); err != nil {
+		return dbsqlc.AgentRequest{}, err
 	}
 	return row, nil
 }

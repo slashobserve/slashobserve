@@ -803,16 +803,16 @@ func TestATestDeliveryReachesTheReceiverAndIsRecorded(t *testing.T) {
 
 type followers struct{ err error }
 
-func (f followers) Follow() (*events.Follower, error) { return nil, f.err }
+func (f followers) Follow(context.Context) (*events.Follower, error) { return nil, f.err }
 
 func TestTheWorkerRunsAPassOnEveryWake(t *testing.T) {
 	e := newEnv(t)
-	broker := events.NewBroker(e.d.Listen, e.logger)
-	ready, err := broker.Follow()
+	broker := events.NewBroker(e.d.Listen, e.logger, workspace.NewServed(workspace.Default()))
+	ctx, cancel := context.WithCancel(workspace.With(context.Background(), workspace.Default()))
+	ready, err := broker.Follow(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
 	brokerDone := make(chan struct{})
 	go func() {
 		defer close(brokerDone)

@@ -400,6 +400,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return recordAppliedBeforeExit(ctx, logger, recorder, appliedMigrations, prepareErr)
 	}
 	ctx = workspace.With(ctx, ws)
+	served := workspace.NewServed(ws)
 	prepareAuditPartitions(ctx, recorder, logger)
 	untilServed := context.WithoutCancel(ctx)
 	stopAudit := startBackground(untilServed, "audit writer", recorder.Run, logger)
@@ -462,7 +463,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
 	findingURL := savedFindingURL(cfg.PublicURL)
-	liveText := livetext.New(database, database.Listen, logger)
+	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{
 		DashboardURL:       func(id, title string) string { return links.Dashboard(cfg.PublicURL, id, title) },
 		ObservationURL:     func(id string) string { return links.Observation(cfg.PublicURL, id) },
@@ -500,7 +501,7 @@ func Run(ctx context.Context, set extension.Set) error {
 	})
 	asks := threads.NewAsks(threadsService, revisionsService, modelConfigured)
 	claimsConfig := claims.Config{
-		DB: database, Runs: revisionsService, Listen: database.Listen, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
+		DB: database, Runs: revisionsService, Listen: database.Listen, Served: served, PublicURL: cfg.PublicURL, InternalURL: sidecar.internalURL(),
 		InstanceID: serverID, Model: sidecar.modelSettings(cfg), Agent: sidecar.agentSettings(cfg), RunTimeout: cfg.Agent.RunTimeout, Logger: logger,
 	}
 	claimsService := claims.New(claimsConfig)
@@ -555,7 +556,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		LedgerTool:     cfg.Agent.InvestigationLoop,
 	})
 
-	broker := events.NewBroker(database.Listen, logger)
+	broker := events.NewBroker(database.Listen, logger, served)
 	go broker.Run(ctx)
 	stopClaims := startBackground(ctx, "claim listener", claimsService.Run, logger)
 	defer stopClaims()

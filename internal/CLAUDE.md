@@ -70,7 +70,7 @@ Only packages whose purpose the name does not make obvious.
 - `savedsearches`: the one writer of `saved_searches`; it never runs a query.
 - `pins`: the one writer of `evidence_pins`, a person's record that a chat's evidence went into a dashboard version or an observation block they added; `List` returns only pins whose target the reader can view, and keys get 403 (`RequireUser`).
 - `specfiles`: the dashboard file layout; `DirName` escapes only `%` and `/`, so any title round-trips.
-- `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server; never stored in a table.
+- `livetext`: the running text of a run, sent on `slashobserve_run_text` and kept in memory per server and workspace; never stored in a table.
 - `taste`: layout and field rules for the reference dashboards' test.
 - `signals`: the chat's scope and start page reads under `/signals`, deterministic and model-free; it reads only `Visible` datasources and answers a failing source in `unavailable` with a fixed message, never the error's text; `as_of` (Admins only) pins every read through `datasource.WithNow`, and rollouts feed only the suggestions.
   `Changed` runs only queries it builds itself (no caller text), under `readLimits` with one upstream slot per query, and keeps each datasource's reading 5 minutes per window; `Rank` and its floors are the one rule for what counts as a move.
@@ -79,6 +79,7 @@ Only packages whose purpose the name does not make obvious.
 - `workspace`: the workspace a request, run or job runs in, and the `workspace_id` log attribute (`LogHandler`).
   The server's first gin middleware (`inWorkspace`, inside `compressReads`) is the only place a request gets its workspace; `app` puts it on the context every loop and job derives from.
   The first workspace has the fixed id `workspace.DefaultID` (`workspace.Default()`), so a `workspace_id` column can default to it without rewriting rows; boot runs in it until the server has loaded its workspace.
+  In-memory state that holds data of a workspace (slots, limits, caches, registries) lives in a `workspace.Keyed` or a map keyed by the context's workspace, never one shared value; a context without a workspace gets its own empty bucket.
 
 ## Import boundaries
 
@@ -129,6 +130,7 @@ Only packages whose purpose the name does not make obvious.
 - Versions are immutable and linear; the conditional `latest_version` update is the concurrency check (409 `version_conflict`).
 - A change sends one notification inside its transaction, and `events.Notify` is the only sender on `events.Channel`.
 - Event payloads carry ids and capped names, never comment text, to stay under the 8000-byte `pg_notify` limit (`TestCommentEventStaysUnderNotifyLimit`).
+- Every payload on `slashobserve_events`, `slashobserve_agent_requests` and `slashobserve_run_text` names its `workspace`; a listener admits it through `workspace.Served.Admit`, which drops a workspace this server does not serve and reads a payload without one, from a server before workspaces, as the default workspace's.
 - The pool may sit behind PgBouncer in transaction mode: `LISTEN`, the migrator and session advisory locks use `SLASHOBSERVE_DATABASE_DIRECT_URL` (`db.DB.direct`), and `NOTIFY` stays on the pooled transaction.
 - `DB.WithSessionLock` serializes boot provisioning across servers.
 - Every statement runs in the workspace of its context, and a context without one is refused (`db/CLAUDE.md`).

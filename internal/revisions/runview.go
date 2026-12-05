@@ -438,7 +438,7 @@ func (r *RunDesk) view(ctx context.Context, row dbsqlc.AgentRequest, caller auth
 	}
 	out.Usage = usageShownTo(r.service.decodeUsage(ctx, out.ID, row.RunUsage), row, caller)
 	out.Effort = httpapi.OptionalString(r.service.effortOf(row, out.Usage))
-	out.LiveText = r.liveText(row)
+	out.LiveText = r.liveText(ctx, row)
 	out.DailySpendLimitUSD = r.service.spendLimitShownTo(row, caller)
 	return out
 }
@@ -572,11 +572,11 @@ func titleShownTo(row dbsqlc.AgentRequest, caller auth.Principal) string {
 	return requestTitle(row.Title, row.Prompt)
 }
 
-func (r *RunDesk) liveText(row dbsqlc.AgentRequest) *string {
+func (r *RunDesk) liveText(ctx context.Context, row dbsqlc.AgentRequest) *string {
 	if State(row.State) != StateRunning || r.opts.LiveText == nil {
 		return nil
 	}
-	text, ok := r.opts.LiveText(row.ID.String(), int(row.Attempts))
+	text, ok := r.opts.LiveText(ctx, row.ID.String(), int(row.Attempts))
 	if !ok {
 		return nil
 	}

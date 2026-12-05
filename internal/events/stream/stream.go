@@ -93,7 +93,7 @@ func (h *Handler) serve(c *gin.Context) {
 	defer h.slots.release(key)
 
 	dashboardID := id.String()
-	sub, err := h.broker.Subscribe(dashboardID)
+	sub, err := h.broker.Subscribe(c.Request.Context(), dashboardID)
 	if err != nil {
 		abort(c, http.StatusServiceUnavailable, "shutting_down", "server is shutting down")
 		return
