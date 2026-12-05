@@ -26,6 +26,7 @@ const (
 type ExistingRequest struct {
 	AskInput
 	Kinds []Kind
+	Limit int
 }
 
 type Match struct {
@@ -106,8 +107,8 @@ func (s *Service) Existing(ctx context.Context, by auth.Principal, r ExistingReq
 		out.Matches = append(out.Matches, s.matchOf(row, verdict))
 	}
 	slices.SortFunc(out.Matches, compareMatches)
-	if len(out.Matches) > MaxExistingMatches {
-		out.Matches = out.Matches[:MaxExistingMatches]
+	if limit := cmp.Or(r.Limit, MaxExistingMatches); len(out.Matches) > limit {
+		out.Matches = out.Matches[:limit]
 	}
 	if len(out.Matches) > 0 {
 		out.Verdict = out.Matches[0].Grade

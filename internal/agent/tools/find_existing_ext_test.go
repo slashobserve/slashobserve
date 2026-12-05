@@ -87,6 +87,24 @@ func TestFindExistingLeavesOutTitlesOnlyAdminsCanReadInARun(t *testing.T) {
 	wantIn(t, w.ok(w.admin, "find_existing", map[string]any{"ask": "payroll latency dashboard"}), `"title":"Payroll latency"`)
 }
 
+func TestFindExistingFillsItsFiveFromWhatTheRunMayListEvenWhenLeftOutOnesRankHigher(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, nil)
+	secret := w.folder(w.admin, "Secret")
+	w.exec(`UPDATE folders SET admins_only = true WHERE id = $1`, secret)
+	w.promDashboard(w.admin, w.general, "Payroll latency")
+	for _, title := range []string{"Payroll latency A", "Payroll latency B", "Payroll latency C", "Payroll latency D", "Payroll latency E", "Payroll latency F"} {
+		w.promDashboard(w.admin, secret, title)
+	}
+	run := tools.Run{Mode: tools.ModeInvestigate, RequestID: w.request(w.admin, "ask", nil)}
+
+	got := w.okIn(w.admin, run, "find_existing", map[string]any{"ask": "payroll latency"})
+	wantIn(t, got, `"title":"Payroll latency"`, `"left_out":6`)
+	if len(got.Existing.Matches) != 1 {
+		t.Errorf("matches = %+v", got.Existing.Matches)
+	}
+}
+
 func TestACreateRunMustCheckWhatExistsBeforeItCreates(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t, nil)

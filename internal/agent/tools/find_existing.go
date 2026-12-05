@@ -19,6 +19,7 @@ const (
 	codeCheckExistingFirst    = "check_existing_first"
 	messageCheckExistingFirst = "call find_existing with the request first; it lists dashboards and observations that may already cover it"
 
+	existingPool         = 25
 	maxExistingAskBytes  = 2000
 	maxExistingItems     = 20
 	maxExistingItemBytes = 512
@@ -108,11 +109,13 @@ func (r *Registry) findExisting(ctx context.Context, input json.RawMessage) (Res
 			DatasourceTypes: r.datasourceTypes(ctx, uids),
 		},
 		Kinds: kinds,
+		Limit: existingPool,
 	})
 	if err != nil {
 		return searchFailure(err)
 	}
 	found.Matches = keepReadable(titles, found.Matches, func(m search.Match) (string, string) { return m.Folder.ID, m.ID })
+	found.Matches = found.Matches[:min(len(found.Matches), search.MaxExistingMatches)]
 	titles.done(ctx)
 	out := findExistingOut{
 		Verdict:    search.GradeNone,
