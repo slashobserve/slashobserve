@@ -2013,7 +2013,7 @@ Checks what already exists before you build a dashboard or an observation.
 - Pass `ask`, the request in plain words, and optionally `metric_names`, `selectors`, `services`, `datasource_uids` (the datasources of the run by default) and `kinds` (`dashboard`, `observation`).
   Each list takes at most 20 items.
 - It answers a `verdict` of `same`, `related` or `none`, and up to 5 `matches`, each with its `kind`, `id`, `title`, `url`, `folder`, `owner`, `changed_at`, `changed_by`, `grade` and the `why` signals that matched.
-  An observation is graded `related` at most.
+  An observation is graded `same` only when it holds at least one panel block that reads data.
 - `checked` counts the dashboards and observations compared, and `not_indexed` those that could not be compared yet.
 - It finds only what the key may read, and the built-in agent has it in every run.
 - A run that builds a new dashboard or creates an observation must call it first, or its create answers `check_existing_first` and nothing is created; see [The build](../concepts/agent.md#the-build).

@@ -53,7 +53,7 @@ func TestExistingFindsWhatAlreadyCoversTheAskWhereTheCallerMayLook(t *testing.T)
 	e.indexed(hidden, 1, nodeTerms(40))
 	e.dashboard("Billing", "")
 	obs := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
-	e.indexed(obs, 0, nodeTerms(1))
+	e.indexed(obs, 0, nodeTerms(0))
 
 	got, err := svc.Existing(t.Context(), ed, ExistingRequest{AskInput: AskInput{Text: "create a node exporter dashboard", DatasourceTypes: []string{"prometheus"}}})
 	if err != nil {
@@ -113,6 +113,20 @@ func TestExistingFindsWhatAlreadyCoversTheAskWhereTheCallerMayLook(t *testing.T)
 	cancel()
 	if _, err := svc.Existing(gone, ed, ExistingRequest{AskInput: AskInput{Text: "node"}}); err == nil {
 		t.Error("a cancelled request is not answered")
+	}
+}
+
+func TestExistingGradesAnObservationWithDataPanelsAsTheSame(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	obs := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Node exporter outage', 'node exporter was down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+	e.indexed(obs, 0, nodeTerms(2))
+
+	got, err := svc.Existing(t.Context(), e.people["Ed"], ExistingRequest{AskInput: AskInput{Text: "node exporter outage"}})
+	if err != nil || got.Verdict != GradeSame || len(got.Matches) != 1 || got.Matches[0].Kind != KindObservation || got.Matches[0].ID != obs {
+		t.Errorf("%+v, %v", got, err)
 	}
 }
 

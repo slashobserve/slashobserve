@@ -57,7 +57,7 @@ The Breaking changes below affect how revisions and investigations end, panel se
 ### Added
 
 - Agents check what already exists before they build.
-  `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched; an observation grades `related` at most.
+  `find_existing` is a read tool, on the MCP server and in every run, that lists up to 5 dashboards and observations the key may read which already cover a request, each graded `same` or `related` with the signals that matched.
   A run that builds a new dashboard or creates an observation must call it first: `create_dashboard` and `create_observation` answer `check_existing_first` until it has, for the built-in agent and for a connected agent with a run token.
   When it lists a match the run ends with `save_finding` naming up to 5 of them in the new `existing` field, which `GET /api/v1/findings/{id}` and a run's finding return as each one is now, with its title, url, folder, owner and last change, and without any the reader cannot view.
   `POST /api/v1/observe` takes `build_new` on a request for a new dashboard to skip the check, which the chat's **Build a new one anyway** button sends; any other request with it answers 400 `invalid_request`, and `get_run_brief` returns it in `request`.

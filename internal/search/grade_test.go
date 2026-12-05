@@ -140,9 +140,15 @@ func TestGradeSameRules(t *testing.T) {
 			GradeSame,
 		},
 		{
-			"an observation is never the same",
+			"an observation with data panels can be the same",
 			Ask{Words: []string{"checkout", "latency"}},
 			Candidate{Kind: KindObservation, DataPanels: 9, TitleWords: []string{"checkout", "latency"}},
+			GradeSame,
+		},
+		{
+			"an observation with no data panel is never the same",
+			Ask{Words: []string{"checkout", "latency"}},
+			Candidate{Kind: KindObservation, DataPanels: 0, TitleWords: []string{"checkout", "latency"}},
 			GradeRelated,
 		},
 	}

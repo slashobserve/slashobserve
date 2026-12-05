@@ -233,7 +233,7 @@ func (a Ask) relatedRules(c Candidate, m measures) bool {
 
 func (a Ask) Grade(c Candidate) Verdict {
 	m := a.measure(c)
-	same := c.Kind == "dashboard" && c.DataPanels >= 1 && !m.conflict && a.sameRules(c, m)
+	same := c.DataPanels >= 1 && !m.conflict && a.sameRules(c, m)
 	grade := GradeNone
 	switch {
 	case same:

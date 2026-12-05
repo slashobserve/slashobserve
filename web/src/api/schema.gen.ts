@@ -8624,7 +8624,7 @@ export interface components {
             /** @description Who changed it last; empty for an observation. */
             changed_by: string;
             /**
-             * @description How well it covered the request when the agent checked. An observation is `related` at most.
+             * @description How well it covered the request when the agent checked.
              * @enum {string}
              */
             grade: "same" | "related";
