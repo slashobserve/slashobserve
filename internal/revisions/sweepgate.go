@@ -32,5 +32,5 @@ func (g *sweepGate) swept(at time.Time) {
 }
 
 func WithClaimSweepEvery(d time.Duration) Option {
-	return func(s *Service) { s.claimSweep.every = d }
+	return func(s *Service) { s.sweepEvery = d }
 }
