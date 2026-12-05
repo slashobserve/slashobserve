@@ -42,8 +42,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if !s.preflightOrMethod(w, r) {
 		return
 	}
-	if refused := s.registerLimit.Allow(clientAddress(r)); refused != nil {
-		tooManyRequests(w, refused)
+	if refused := s.registerLimit.Allow(r.Context(), clientAddress(r)); refused != nil {
+		tooManyRequests(w, r, refused)
 		return
 	}
 	req, bad := decodeRegistration(w, r)
@@ -70,7 +70,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		s.refused(ctx, audit.ActionOAuthRegister, audit.OutcomeDenied, "too_many_clients", audit.Target{Kind: "oauth_client", Name: name}, nil)
-		tooManyRequests(w, s.registerLimit.Total)
+		tooManyRequests(w, r, s.registerLimit.Total)
 		return
 	}
 	if err != nil {

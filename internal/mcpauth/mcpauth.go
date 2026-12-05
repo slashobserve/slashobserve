@@ -188,8 +188,8 @@ func (s *Server) preflightOrMethod(w http.ResponseWriter, r *http.Request) bool 
 	return false
 }
 
-func tooManyRequests(w http.ResponseWriter, l *ratelimit.Window) {
-	w.Header().Set("Retry-After", strconv.Itoa(l.RetryAfterSeconds()))
+func tooManyRequests(w http.ResponseWriter, r *http.Request, l *ratelimit.Window) {
+	w.Header().Set("Retry-After", strconv.Itoa(l.RetryAfterSeconds(r.Context())))
 	writeOAuthError(w, &oauthError{http.StatusTooManyRequests, "temporarily_unavailable", "too many requests"})
 }
 

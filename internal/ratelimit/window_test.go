@@ -1,10 +1,17 @@
 package ratelimit
 
 import (
+	"context"
 	"net/netip"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
+
+var bare = context.Background()
 
 type clock struct{ t time.Time }
 
@@ -20,7 +27,7 @@ func newWindow(limit int, share func(int) int) (*Window, *clock) {
 func TestAWindowCountsEachKeyAndResetsWhenItEnds(t *testing.T) {
 	t.Parallel()
 	w, c := newWindow(2, nil)
-	got := []bool{w.Allow("a"), w.Allow("a"), w.Allow("a"), w.Allow("b")}
+	got := []bool{w.Allow(bare, "a"), w.Allow(bare, "a"), w.Allow(bare, "a"), w.Allow(bare, "b")}
 	if want := []bool{true, true, false, true}; !equal(got, want) {
 		t.Fatalf("Allow = %v, want %v", got, want)
 	}
@@ -40,16 +47,16 @@ func TestAWindowCountsEachKeyAndResetsWhenItEnds(t *testing.T) {
 		{time.Hour, 1},
 	} {
 		c.t = start.Add(step.elapsed)
-		if got := w.RetryAfterSeconds(); got != step.want {
+		if got := w.RetryAfterSeconds(bare); got != step.want {
 			t.Errorf("RetryAfterSeconds after %s = %d, want %d", step.elapsed, got, step.want)
 		}
 	}
 	c.t = start.Add(time.Minute - time.Nanosecond)
-	if w.Allow("a") {
+	if w.Allow(bare, "a") {
 		t.Errorf("the window ended early")
 	}
 	c.t = start.Add(time.Minute)
-	if !w.Allow("a") {
+	if !w.Allow(bare, "a") {
 		t.Errorf("a new window still refuses")
 	}
 }
@@ -60,7 +67,7 @@ func TestTheShareDividesTheLimit(t *testing.T) {
 	if w.Limit() != 2 {
 		t.Fatalf("Limit = %d, want 2", w.Limit())
 	}
-	got := []bool{w.Allow("k"), w.Allow("k"), w.Allow("k")}
+	got := []bool{w.Allow(bare, "k"), w.Allow(bare, "k"), w.Allow(bare, "k")}
 	if want := []bool{true, true, false}; !equal(got, want) {
 		t.Errorf("Allow = %v, want %v", got, want)
 	}
@@ -70,9 +77,9 @@ func TestAFullTablePassesNewKeysOn(t *testing.T) {
 	t.Parallel()
 	w, _ := newWindow(1, nil)
 	w.maxKeys = 2
-	w.Allow("a")
-	w.Allow("b")
-	got := []bool{w.Allow("c"), w.Allow("c"), w.Allow("a")}
+	w.Allow(bare, "a")
+	w.Allow(bare, "b")
+	got := []bool{w.Allow(bare, "c"), w.Allow(bare, "c"), w.Allow(bare, "a")}
 	if want := []bool{true, true, false}; !equal(got, want) {
 		t.Errorf("Allow = %v, want %v", got, want)
 	}
@@ -93,7 +100,7 @@ func TestAGateChecksTheCallersOwnLimitBeforeTheTotal(t *testing.T) {
 		{"c", total},
 	}
 	for i, s := range steps {
-		if got := g.Allow(s.client); got != s.want {
+		if got := g.Allow(bare, s.client); got != s.want {
 			t.Errorf("step %d (%s): refused by %p, want %p", i, s.client, got, s.want)
 		}
 	}
@@ -125,4 +132,40 @@ func equal(a, b []bool) bool {
 		}
 	}
 	return true
+}
+
+func TestTwoWorkspacesNeverShareACountAWindowOrATable(t *testing.T) {
+	t.Parallel()
+	mine := workspace.With(context.Background(), workspace.Default())
+	theirs := workspace.With(context.Background(), workspace.Workspace{ID: uuid.New()})
+	w, c := newWindow(1, nil)
+	w.maxKeys = 1
+	if !w.Allow(mine, "a") || w.Allow(mine, "a") {
+		t.Fatal("the first workspace's own limit did not hold")
+	}
+	c.t = c.t.Add(30 * time.Second)
+	if !w.Allow(theirs, "a") {
+		t.Error("another workspace's caller was refused for the first one's count")
+	}
+	if w.Allow(theirs, "a") {
+		t.Error("the other workspace's own limit did not hold")
+	}
+	w.maxKeys = 2
+	w.Allow(mine, "b")
+	if !w.Allow(theirs, "x") || w.Allow(theirs, "x") {
+		t.Error("a table filled in one workspace passed another's new key on")
+	}
+	if w.RetryAfterSeconds(mine) != 30 || w.RetryAfterSeconds(theirs) != 60 {
+		t.Errorf("retry after: mine %d, theirs %d, want 30 and 60", w.RetryAfterSeconds(mine), w.RetryAfterSeconds(theirs))
+	}
+	c.t = c.t.Add(31 * time.Second)
+	if !w.Allow(mine, "a") || w.Allow(theirs, "a") {
+		t.Error("the end of one workspace's window reset another's")
+	}
+	total, _ := newWindow(1, nil)
+	g := Gate{PerClient: w, Total: total}
+	c.t = c.t.Add(time.Hour)
+	if g.Allow(mine, "x") != nil || g.Allow(theirs, "y") != nil {
+		t.Error("the total of one workspace was spent by another")
+	}
 }

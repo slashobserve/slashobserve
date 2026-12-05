@@ -1,59 +1,71 @@
 package ratelimit
 
 import (
+	"context"
 	"net/netip"
 	"sync"
 	"time"
+
+	"github.com/slashobserve/slashobserve/internal/workspace"
 )
 
 const maxKeys = 10000
 
+type bucket struct {
+	mu     sync.Mutex
+	counts map[string]int
+	start  time.Time
+}
+
 type Window struct {
-	mu      sync.Mutex
 	limit   int
 	share   func(total int) int
 	window  time.Duration
 	maxKeys int
 	now     func() time.Time
-	counts  map[string]int
-	start   time.Time
+	buckets *workspace.Keyed[*bucket]
 }
 
 func New(limit int, window time.Duration, share func(total int) int) *Window {
 	if share == nil {
 		share = func(total int) int { return total }
 	}
-	return &Window{limit: limit, share: share, window: window, maxKeys: maxKeys, now: time.Now, counts: map[string]int{}}
+	return &Window{
+		limit: limit, share: share, window: window, maxKeys: maxKeys, now: time.Now,
+		buckets: workspace.NewKeyed(func() *bucket { return &bucket{counts: map[string]int{}} }),
+	}
 }
 
 func (w *Window) Limit() int {
 	return w.share(w.limit)
 }
 
-func (w *Window) Allow(key string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
+func (w *Window) Allow(ctx context.Context, key string) bool {
+	b := w.buckets.For(ctx)
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	now := w.now()
-	if w.start.IsZero() || now.Sub(w.start) >= w.window {
-		w.counts = map[string]int{}
-		w.start = now
+	if b.start.IsZero() || now.Sub(b.start) >= w.window {
+		b.counts = map[string]int{}
+		b.start = now
 	}
-	n, seen := w.counts[key]
-	if !seen && len(w.counts) >= w.maxKeys {
+	n, seen := b.counts[key]
+	if !seen && len(b.counts) >= w.maxKeys {
 		// A full table passes new keys on to the overall limit, so many sources cannot lock every other one out.
 		return true
 	}
 	if n >= w.share(w.limit) {
 		return false
 	}
-	w.counts[key] = n + 1
+	b.counts[key] = n + 1
 	return true
 }
 
-func (w *Window) RetryAfterSeconds() int {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	left := w.start.Add(w.window).Sub(w.now())
+func (w *Window) RetryAfterSeconds(ctx context.Context) int {
+	b := w.buckets.For(ctx)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	left := b.start.Add(w.window).Sub(w.now())
 	return max(1, int((left+time.Second-1)/time.Second))
 }
 
@@ -62,11 +74,11 @@ type Gate struct {
 	Total     *Window
 }
 
-func (g Gate) Allow(client string) (refusedBy *Window) {
-	if !g.PerClient.Allow(client) {
+func (g Gate) Allow(ctx context.Context, client string) (refusedBy *Window) {
+	if !g.PerClient.Allow(ctx, client) {
 		return g.PerClient
 	}
-	if !g.Total.Allow("") {
+	if !g.Total.Allow(ctx, "") {
 		return g.Total
 	}
 	return nil
