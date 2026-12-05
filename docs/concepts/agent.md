@@ -172,6 +172,8 @@ A run that builds a new dashboard, or creates an observation, first calls `find_
 Until it has, `create_dashboard` and `create_observation` answer `check_existing_first` and create nothing, and the refusal shows as a step with that code.
 The check that ran is what lifts the refusal, not what it found: when a dashboard or observation it lists already covers the request, the run still ends with an answer that points to it.
 A request sent with `build_new` true, from the Build a new one anyway choice, skips the check, and its run records the step "Built without checking what already exists, as the requester chose".
+When it does, the run ends with `save_finding` naming up to 5 of the matches it listed in `existing`, and no new dashboard or observation.
+The answer shows each one as it is now, with its title, owner, folder and when it last changed, and leaves out any the reader cannot view.
 Only runs that build or create are held to it: a revision, an investigation, a Grafana import and an MCP call outside a run are not.
 
 A run does not save versions as it goes.

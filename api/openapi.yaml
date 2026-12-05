@@ -7475,6 +7475,81 @@ components:
         inferred:
           type: boolean
           description: True when the claim cites no evidence panel, so the agent reasoned it from what it read rather than showing it.
+    FindingExisting:
+      type: object
+      additionalProperties: false
+      required: [kind, id, title, url, folder, owner, changed_at, changed_by, grade, why]
+      properties:
+        kind:
+          type: string
+          enum: [dashboard, observation]
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: The title it has now.
+        url:
+          type: string
+        folder:
+          type: object
+          additionalProperties: false
+          required: [id, title]
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+        owner:
+          type: string
+          description: Who created it, as it is now.
+        changed_at:
+          type: string
+          format: date-time
+          description: When it last changed.
+        changed_by:
+          type: string
+          description: Who changed it last; empty for an observation.
+        grade:
+          type: string
+          enum: [same, related]
+          description: How well it covered the request when the agent checked. An observation is `related` at most.
+        why:
+          type: array
+          description: The signals that matched, stored when the agent checked.
+          items:
+            type: object
+            additionalProperties: false
+            required: [signal]
+            properties:
+              signal:
+                type: string
+                enum: [title, text, metrics, metric_prefix, service, selector, datasource]
+              words:
+                type: array
+                items:
+                  type: string
+              metrics:
+                type: array
+                items:
+                  type: string
+              services:
+                type: array
+                items:
+                  type: string
+              selectors:
+                type: array
+                items:
+                  type: string
+              uids:
+                type: array
+                items:
+                  type: string
+              prefix:
+                type: string
+              share:
+                type: number
     FindingAskOn:
       type: object
       additionalProperties: false
@@ -7542,6 +7617,14 @@ components:
             The one dashboard the agent resolved for a request made on Home that asks to change an existing dashboard, which a Home request cannot do.
             Start an ordinary revision with the same prompt and this `dashboard_id` to make the change.
             Null when the finding is about a dashboard, when the agent named none or several, and for a reader who cannot view the dashboard; the list routes always leave it null.
+        existing:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/FindingExisting"
+          description: >-
+            For the answer to a request for a new dashboard that already exists: up to 5 dashboards or observations the agent found with `find_existing` and cited, best first, with their title, folder, owner and last change as they are now.
+            One the reader cannot view is left out, and the list routes always leave this empty.
         title:
           type: string
           minLength: 1

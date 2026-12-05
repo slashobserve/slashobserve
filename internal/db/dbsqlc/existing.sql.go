@@ -195,3 +195,64 @@ func (q *Queries) ExistingChecked(ctx context.Context, arg ExistingCheckedParams
 	err := row.Scan(&i.Dashboards, &i.Observations, &i.NotIndexed)
 	return i, err
 }
+
+const existingResolve = `-- name: ExistingResolve :many
+SELECT 'dashboard'::text AS kind, d.id, d.folder_id, f.title AS folder_title, d.title, d.updated_at AS changed_at,
+  d.created_by_name AS owner, v.author_name AS changed_by
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
+JOIN folders f ON f.id = d.folder_id
+WHERE d.id = ANY($1::uuid[]) AND d.folder_id = ANY($2::uuid[])
+UNION ALL
+SELECT 'observation'::text AS kind, o.id, o.folder_id, f.title AS folder_title, o.title, o.updated_at AS changed_at,
+  o.created_by_name AS owner, ''::text AS changed_by
+FROM observations o
+JOIN folders f ON f.id = o.folder_id
+WHERE o.id = ANY($3::uuid[]) AND o.folder_id = ANY($2::uuid[])
+`
+
+type ExistingResolveParams struct {
+	Dashboards   []pgtype.UUID
+	Folders      []pgtype.UUID
+	Observations []pgtype.UUID
+}
+
+type ExistingResolveRow struct {
+	Kind        string
+	ID          pgtype.UUID
+	FolderID    pgtype.UUID
+	FolderTitle string
+	Title       string
+	ChangedAt   pgtype.Timestamptz
+	Owner       string
+	ChangedBy   string
+}
+
+func (q *Queries) ExistingResolve(ctx context.Context, arg ExistingResolveParams) ([]ExistingResolveRow, error) {
+	rows, err := q.db.Query(ctx, existingResolve, arg.Dashboards, arg.Folders, arg.Observations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExistingResolveRow
+	for rows.Next() {
+		var i ExistingResolveRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.FolderID,
+			&i.FolderTitle,
+			&i.Title,
+			&i.ChangedAt,
+			&i.Owner,
+			&i.ChangedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

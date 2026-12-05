@@ -82,3 +82,17 @@ SELECT
     WHERE d.folder_id = ANY(@folders::uuid[]) AND (t.subject_id IS NULL OR t.extractor < @extractor::smallint))::integer
   + (SELECT count(*) FROM observations o LEFT JOIN query_terms t ON t.subject_id = o.id
     WHERE o.folder_id = ANY(@folders::uuid[]) AND (t.subject_id IS NULL OR t.extractor < @extractor::smallint))::integer AS not_indexed;
+
+-- name: ExistingResolve :many
+SELECT 'dashboard'::text AS kind, d.id, d.folder_id, f.title AS folder_title, d.title, d.updated_at AS changed_at,
+  d.created_by_name AS owner, v.author_name AS changed_by
+FROM dashboards d
+JOIN dashboard_versions v ON v.dashboard_id = d.id AND v.version = d.latest_version
+JOIN folders f ON f.id = d.folder_id
+WHERE d.id = ANY(@dashboards::uuid[]) AND d.folder_id = ANY(@folders::uuid[])
+UNION ALL
+SELECT 'observation'::text AS kind, o.id, o.folder_id, f.title AS folder_title, o.title, o.updated_at AS changed_at,
+  o.created_by_name AS owner, ''::text AS changed_by
+FROM observations o
+JOIN folders f ON f.id = o.folder_id
+WHERE o.id = ANY(@observations::uuid[]) AND o.folder_id = ANY(@folders::uuid[]);

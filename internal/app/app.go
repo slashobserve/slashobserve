@@ -478,6 +478,7 @@ func Run(ctx context.Context, set extension.Set) error {
 		return err
 	})
 	findingsService.NameDatasourcesWith(readableDatasourceNames(registry))
+	findingsService.ResolveExistingWith(searchService)
 	findingURL := savedFindingURL(cfg.PublicURL)
 	liveText := livetext.New(database, database.Listen, logger, served)
 	baseObserveOpts := revisions.ObserveOptions{

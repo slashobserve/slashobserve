@@ -155,9 +155,10 @@ type ExistingCheck struct {
 }
 
 type ExistingMatch struct {
-	Kind  string
-	ID    string
-	Grade string
+	Kind  string       `json:"kind"`
+	ID    string       `json:"id"`
+	Grade string       `json:"grade"`
+	Why   []search.Why `json:"why,omitempty"`
 }
 
 type Edits struct {

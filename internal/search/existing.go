@@ -8,7 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/slashobserve/slashobserve/internal/auth"
+	"github.com/slashobserve/slashobserve/internal/db"
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 	"github.com/slashobserve/slashobserve/internal/folders"
 	"github.com/slashobserve/slashobserve/internal/links"
@@ -134,23 +137,8 @@ func candidateOf(row dbsqlc.ExistingCandidatesRow) Candidate {
 }
 
 func (s *Service) matchOf(row dbsqlc.ExistingCandidatesRow, v Verdict) Match {
-	m := Match{
-		Kind:      Kind(row.Kind),
-		ID:        row.ID.String(),
-		Title:     row.Title,
-		Folder:    ResultFolder{ID: row.FolderID.String(), Title: row.FolderTitle},
-		Owner:     row.Owner,
-		ChangedBy: row.ChangedBy,
-		ChangedAt: row.ChangedAt.Time.UTC(),
-		Grade:     v.Grade,
-		Score:     v.Score,
-		Why:       v.Why,
-	}
-	if m.Kind == KindDashboard {
-		m.URL = links.Dashboard(s.publicURL, m.ID, m.Title)
-	} else {
-		m.URL = links.Observation(s.publicURL, m.ID)
-	}
+	m := s.matchAt(Kind(row.Kind), row.ID.String(), row.Title, row.FolderID.String(), row.FolderTitle, row.Owner, row.ChangedBy, row.ChangedAt.Time)
+	m.Grade, m.Score, m.Why = v.Grade, v.Score, v.Why
 	return m
 }
 
@@ -172,4 +160,55 @@ func rankOf(g Grade) int {
 		return 1
 	}
 	return 0
+}
+
+type Ref struct {
+	Kind Kind
+	ID   string
+}
+
+func (s *Service) Resolve(ctx context.Context, by auth.Principal, refs []Ref) ([]Match, error) {
+	var dashboards, observations []pgtype.UUID
+	for _, ref := range refs {
+		id, err := db.ParseUUID(ref.ID)
+		if err != nil {
+			continue
+		}
+		switch ref.Kind {
+		case KindDashboard:
+			dashboards = append(dashboards, id)
+		case KindObservation:
+			observations = append(observations, id)
+		}
+	}
+	if len(dashboards)+len(observations) == 0 {
+		return nil, nil
+	}
+	levels, err := s.access.Levels(ctx, by)
+	if err != nil {
+		return nil, err
+	}
+	audience, err := folders.AudienceOf(by, levels)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Queries().ExistingResolve(ctx, dbsqlc.ExistingResolveParams{Dashboards: dashboards, Observations: observations, Folders: audience.Folders})
+	if err != nil {
+		return nil, fmt.Errorf("resolve existing matches: %w", err)
+	}
+	out := make([]Match, len(rows))
+	for i, row := range rows {
+		out[i] = s.matchAt(Kind(row.Kind), row.ID.String(), row.Title, row.FolderID.String(), row.FolderTitle, row.Owner, row.ChangedBy, row.ChangedAt.Time)
+	}
+	return out, nil
+}
+
+func (s *Service) matchAt(kind Kind, id, title, folderID, folderTitle, owner, changedBy string, changedAt time.Time) Match {
+	m := Match{Kind: kind, ID: id, Title: title, Folder: ResultFolder{ID: folderID, Title: folderTitle}, Owner: owner, ChangedBy: changedBy, ChangedAt: changedAt.UTC()}
+	if kind == KindDashboard {
+		m.URL = links.Dashboard(s.publicURL, id, title)
+	} else {
+		m.URL = links.Observation(s.publicURL, id)
+	}
+	return m
 }

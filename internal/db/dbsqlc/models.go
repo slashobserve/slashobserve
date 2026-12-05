@@ -436,6 +436,7 @@ type Finding struct {
 	EvidenceWindows    []byte
 	Coverage           []byte
 	Hypotheses         []byte
+	Existing           []byte
 }
 
 type Folder struct {

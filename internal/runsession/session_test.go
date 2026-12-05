@@ -3,6 +3,7 @@ package runsession
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -775,7 +776,7 @@ func TestAnExistingCheckIsKeptForTheRunAndOnlyASuccessCounts(t *testing.T) {
 	matches := []tools.ExistingMatch{{Kind: "dashboard", ID: "d1", Grade: "same"}}
 	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{Matches: matches}})
 	run, err := w.svc.Scope(t.Context(), req)
-	if err != nil || !run.ExistingChecked || len(run.Existing) != 1 || run.Existing[0] != matches[0] {
+	if err != nil || !run.ExistingChecked || len(run.Existing) != 1 || !reflect.DeepEqual(run.Existing, matches) {
 		t.Errorf("scope = %+v, %v", run, err)
 	}
 	w.call(req, "find_existing", tools.Result{Content: map[string]any{}, Existing: &tools.ExistingCheck{}})

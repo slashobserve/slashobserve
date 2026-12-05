@@ -14,6 +14,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/findings"
 	"github.com/slashobserve/slashobserve/internal/folders/foldertest"
 	"github.com/slashobserve/slashobserve/internal/forbidden"
+	"github.com/slashobserve/slashobserve/internal/search"
 )
 
 type envelope struct {
@@ -116,6 +117,51 @@ func TestAnAnswerAskedOnADashboardNamesItOnlyWhileTheReaderCanViewIt(t *testing.
 	}
 	if got := decode[envelope](t, w.api.do(t, "admin", "GET", "/api/v1/findings/"+f.ID)); got.Finding["ask_on"] == nil {
 		t.Error("an admin lost ask_on")
+	}
+}
+
+func TestAnAnswerThatPointsToWhatExistsShowsItAsItIsNowAndOnlyToWhoCanView(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	admin := w.user(t, "admin", auth.RoleAdmin)
+	vi := w.user(t, "vi", auth.RoleViewer, "sre")
+	shared := w.dashboard(t, admin, w.general, "Node Exporter Full")
+	hidden := w.dashboard(t, admin, foldertest.Restricted(t, w.db, "SRE", "sre"), "Node Exporter Secret")
+	notes := w.observation(t, admin, w.general, "Node outage")
+	why := []search.Why{{Signal: "title", Words: []string{"node", "exporter"}}}
+	f := w.save(t, vi, findings.SaveInput{AgentRequestID: w.chatRun(t, vi), Existing: []findings.ExistingItem{
+		{Kind: search.KindDashboard, ID: shared.String(), Grade: search.GradeSame, Why: why},
+		{Kind: search.KindObservation, ID: notes.String(), Grade: search.GradeRelated},
+		{Kind: search.KindDashboard, ID: hidden.String(), Grade: search.GradeRelated},
+	}})
+	existing := func(as string) []any {
+		t.Helper()
+		got := decode[envelope](t, w.api.do(t, as, "GET", "/api/v1/findings/"+f.ID))
+		list, _ := got.Finding["existing"].([]any)
+		return list
+	}
+
+	list := existing("vi")
+	if len(list) != 3 {
+		t.Fatalf("existing = %v", list)
+	}
+	first := list[0].(map[string]any)
+	if first["id"] != shared.String() || first["title"] != "Node Exporter Full" || first["grade"] != "same" || first["owner"] == "" || first["changed_at"] == "" ||
+		first["url"] != "https://observe.example.com/d/"+shared.String()+"/node-exporter-full" || first["folder"].(map[string]any)["title"] != "General" || len(first["why"].([]any)) != 1 {
+		t.Errorf("first = %v", first)
+	}
+	if second := list[1].(map[string]any); second["kind"] != "observation" || second["grade"] != "related" || len(second["why"].([]any)) != 0 {
+		t.Errorf("second = %v", second)
+	}
+
+	w.exec(t, `UPDATE dashboards SET title = 'Hosts' WHERE id = $1`, shared)
+	foldertest.Move(t, w.db, hidden, foldertest.Restricted(t, w.db, "DB", "dba"))
+	list = existing("vi")
+	if len(list) != 2 || list[0].(map[string]any)["title"] != "Hosts" {
+		t.Errorf("after a rename and a move, existing = %v", list)
+	}
+	if len(existing("admin")) != 3 {
+		t.Error("an admin lost an item")
 	}
 }
 

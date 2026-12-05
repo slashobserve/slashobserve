@@ -148,3 +148,33 @@ func TestExistingReportsAFailedStatementWithoutAnAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveFillsWhatItIsNowAndLeavesOutWhatTheCallerCannotSee(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	svc := New(e.d.DB, folders.NewAccess(e.d.DB), &url.URL{Scheme: "https", Host: "observe.example.com"})
+	general := e.scalar(`SELECT id::text FROM folders WHERE general`)
+	open := e.dashboard("Node Exporter Full", "")
+	hidden := e.dashboard("Node Exporter Secret", foldertest.Restricted(t, e.d, "Hidden", "nobody").String())
+	obs := e.scalar(`INSERT INTO observations (folder_id, title, summary, created_by_kind, created_by_id, created_by_name) VALUES ($1, 'Node exporter outage', 'down', 'user', gen_random_uuid(), 'Ed') RETURNING id::text`, general)
+
+	refs := []Ref{{KindDashboard, open}, {KindDashboard, hidden}, {KindObservation, obs}, {KindDashboard, "not-a-uuid"}, {KindComment, open}}
+	got, err := svc.Resolve(t.Context(), e.people["Ed"], refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, m := range got {
+		titles = append(titles, m.Title)
+		if m.URL == "" || m.Folder.Title != "General" || m.Owner == "" || m.ChangedAt.IsZero() {
+			t.Errorf("unresolved match %+v", m)
+		}
+	}
+	slices.Sort(titles)
+	if want := []string{"Node Exporter Full", "Node exporter outage"}; !slices.Equal(titles, want) {
+		t.Errorf("resolved %v, want %v", titles, want)
+	}
+	if none, err := svc.Resolve(t.Context(), e.people["Ed"], nil); err != nil || none != nil {
+		t.Errorf("no refs = %v, %v", none, err)
+	}
+}

@@ -8601,6 +8601,46 @@ export interface components {
             /** @description True when the claim cites no evidence panel, so the agent reasoned it from what it read rather than showing it. */
             inferred: boolean;
         };
+        FindingExisting: {
+            /** @enum {string} */
+            kind: "dashboard" | "observation";
+            /** Format: uuid */
+            id: string;
+            /** @description The title it has now. */
+            title: string;
+            url: string;
+            folder: {
+                /** Format: uuid */
+                id: string;
+                title: string;
+            };
+            /** @description Who created it, as it is now. */
+            owner: string;
+            /**
+             * Format: date-time
+             * @description When it last changed.
+             */
+            changed_at: string;
+            /** @description Who changed it last; empty for an observation. */
+            changed_by: string;
+            /**
+             * @description How well it covered the request when the agent checked. An observation is `related` at most.
+             * @enum {string}
+             */
+            grade: "same" | "related";
+            /** @description The signals that matched, stored when the agent checked. */
+            why: {
+                /** @enum {string} */
+                signal: "title" | "text" | "metrics" | "metric_prefix" | "service" | "selector" | "datasource";
+                words?: string[];
+                metrics?: string[];
+                services?: string[];
+                selectors?: string[];
+                uids?: string[];
+                prefix?: string;
+                share?: number;
+            }[];
+        };
         FindingAskOn: {
             /** Format: uuid */
             dashboard_id: string;
@@ -8632,6 +8672,8 @@ export interface components {
             folder_id: string | null;
             /** @description The one dashboard the agent resolved for a request made on Home that asks to change an existing dashboard, which a Home request cannot do. Start an ordinary revision with the same prompt and this `dashboard_id` to make the change. Null when the finding is about a dashboard, when the agent named none or several, and for a reader who cannot view the dashboard; the list routes always leave it null. */
             ask_on: components["schemas"]["FindingAskOn"] | null;
+            /** @description For the answer to a request for a new dashboard that already exists: up to 5 dashboards or observations the agent found with `find_existing` and cited, best first, with their title, folder, owner and last change as they are now. One the reader cannot view is left out, and the list routes always leave this empty. */
+            existing?: components["schemas"]["FindingExisting"][];
             title: string;
             /** @description The finding as Markdown of at most 400 words. */
             markdown: string;

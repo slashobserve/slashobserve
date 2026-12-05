@@ -137,7 +137,7 @@ func (r *Registry) findExisting(ctx context.Context, input json.RawMessage) (Res
 	check := &ExistingCheck{Matches: make([]ExistingMatch, 0, len(found.Matches))}
 	for _, m := range found.Matches {
 		out.Matches = append(out.Matches, existingMatchOf(m))
-		check.Matches = append(check.Matches, ExistingMatch{Kind: string(m.Kind), ID: m.ID, Grade: string(m.Grade)})
+		check.Matches = append(check.Matches, ExistingMatch{Kind: string(m.Kind), ID: m.ID, Grade: string(m.Grade), Why: m.Why})
 	}
 	if len(found.Matches) > 0 {
 		out.Verdict = found.Matches[0].Grade
