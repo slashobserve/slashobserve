@@ -518,3 +518,43 @@ func contains(actions []Action, want Action) bool {
 	}
 	return false
 }
+
+func TestAnUpdateCountsOnlyFieldsWhoseValueDiffers(t *testing.T) {
+	e := newEnv(t)
+	model, cost := "fast", 3.0
+	a := e.create("Ed", Input{
+		Name: "Checkout", Instructions: "Watch checkout.", DatasourceUIDs: []string{"loki"}, Tools: []string{"query_range"},
+		Model: &model, CostCapUSD: &cost,
+	})
+	id := e.id(a)
+	e.hidden["loki"] = true
+	e.tools.refuse["query_range"] = "not allowed any more"
+	e.choice = errors.New("unknown model")
+
+	same := Patch{
+		Name: &a.Name, Instructions: &a.Instructions, DatasourceUIDs: &a.DatasourceUIDs, Tools: &a.Tools,
+		Model: &model, CostCapUSD: &cost,
+	}
+	got, err := e.service.Update(t.Context(), e.people["Ed"], id, same)
+	if err != nil || got.Name != "Checkout" {
+		t.Fatalf("resending every stored value: %v, want it accepted without rechecking anything", err)
+	}
+	if events := e.d.AuditEvents(t, "saved_agent.update"); len(events) != 0 {
+		t.Errorf("%d update events for an update that changed nothing", len(events))
+	}
+
+	e.hidden["loki"], e.choice = false, nil
+	delete(e.tools.refuse, "query_range")
+	instructions := "Watch checkout and payments."
+	same.Instructions = &instructions
+	if _, err := e.service.Update(t.Context(), e.people["Ed"], id, same); err != nil {
+		t.Fatal(err)
+	}
+	events := e.d.AuditEvents(t, "saved_agent.update")
+	if len(events) != 1 {
+		t.Fatalf("%d update events, want 1", len(events))
+	}
+	if changed, _ := events[0].Data["changed"].([]any); len(changed) != 1 || changed[0] != "instructions" {
+		t.Errorf("audit changed %v, want only instructions", events[0].Data["changed"])
+	}
+}

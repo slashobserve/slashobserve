@@ -3,6 +3,7 @@ package studio
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -10,7 +11,7 @@ import (
 	"github.com/slashobserve/slashobserve/internal/db/dbsqlc"
 )
 
-func merge(row dbsqlc.Agent, p Patch) (Input, []string) {
+func merge(row dbsqlc.Agent, p Patch) Input {
 	in := Input{
 		Name:           row.Name,
 		Instructions:   row.Instructions,
@@ -27,42 +28,82 @@ func merge(row dbsqlc.Agent, p Patch) (Input, []string) {
 	if row.Effort.Valid {
 		in.Effort = &row.Effort.String
 	}
-	var changed []string
-	set := func(field string, apply func()) {
-		apply()
-		changed = append(changed, field)
-	}
 	if p.Name != nil {
-		set("name", func() { in.Name = *p.Name })
+		in.Name = *p.Name
 	}
 	if p.Instructions != nil {
-		set("instructions", func() { in.Instructions = *p.Instructions })
+		in.Instructions = *p.Instructions
 	}
 	if p.DatasourceUIDs != nil {
-		set("datasource_uids", func() { in.DatasourceUIDs = *p.DatasourceUIDs })
+		in.DatasourceUIDs = *p.DatasourceUIDs
 	}
 	if p.FolderIDs != nil {
-		set("folder_ids", func() { in.FolderIDs = *p.FolderIDs })
+		in.FolderIDs = *p.FolderIDs
 	}
 	if p.Tools != nil {
-		set("tools", func() { in.Tools = *p.Tools })
+		in.Tools = *p.Tools
 	}
 	if p.TellUserIDs != nil {
-		set("tell_user_ids", func() { in.TellUserIDs = *p.TellUserIDs })
+		in.TellUserIDs = *p.TellUserIDs
 	}
 	if p.TellTeamIDs != nil {
-		set("tell_team_ids", func() { in.TellTeamIDs = *p.TellTeamIDs })
+		in.TellTeamIDs = *p.TellTeamIDs
 	}
 	if p.Model != nil {
-		set("model", func() { in.Model = p.Model })
+		in.Model = p.Model
 	}
 	if p.Effort != nil {
-		set("effort", func() { in.Effort = p.Effort })
+		in.Effort = p.Effort
 	}
 	if p.CostCapUSD != nil {
-		set("cost_cap_usd", func() { in.CostCapUSD = p.CostCapUSD })
+		in.CostCapUSD = p.CostCapUSD
 	}
-	return in, changed
+	return in
+}
+
+func storedOf(row dbsqlc.Agent) checked {
+	out := checked{
+		name: row.Name, instructions: row.Instructions, datasources: row.DatasourceUids, folders: row.FolderIds, tools: row.Tools,
+		tellUsers: row.TellUserIds, tellTeams: row.TellTeamIds, costCap: row.CostCapUsd,
+	}
+	if row.Model.Valid {
+		out.model = &row.Model.String
+	}
+	if row.Effort.Valid {
+		out.effort = &row.Effort.String
+	}
+	return out
+}
+
+func (c checked) differences(from checked) []string {
+	var changed []string
+	for _, f := range []struct {
+		field string
+		same  bool
+	}{
+		{"name", c.name == from.name},
+		{"instructions", c.instructions == from.instructions},
+		{"datasource_uids", slices.Equal(c.datasources, from.datasources)},
+		{"folder_ids", slices.Equal(c.folders, from.folders)},
+		{"tools", slices.Equal(c.tools, from.tools)},
+		{"tell_user_ids", slices.Equal(c.tellUsers, from.tellUsers)},
+		{"tell_team_ids", slices.Equal(c.tellTeams, from.tellTeams)},
+		{"model", equalText(c.model, from.model)},
+		{"effort", equalText(c.effort, from.effort)},
+		{"cost_cap_usd", c.costCap == from.costCap},
+	} {
+		if !f.same {
+			changed = append(changed, f.field)
+		}
+	}
+	return changed
+}
+
+func equalText(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (s *Service) one(ctx context.Context, by auth.Principal, row dbsqlc.Agent) (Agent, error) {

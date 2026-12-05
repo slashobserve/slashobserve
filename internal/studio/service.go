@@ -281,10 +281,13 @@ func (s *Service) Update(ctx context.Context, by auth.Principal, id pgtype.UUID,
 	if err := permit(by, row, ActionUpdate); err != nil {
 		return Agent{}, err
 	}
-	merged, changed := merge(row, patch)
-	checked, err := clean(merged)
+	checked, err := clean(merge(row, patch))
 	if err != nil {
 		return Agent{}, err
+	}
+	changed := checked.differences(storedOf(row))
+	if len(changed) == 0 {
+		return s.one(ctx, by, row)
 	}
 	if err := s.recheck(ctx, by, row, checked, changed); err != nil {
 		return Agent{}, err
